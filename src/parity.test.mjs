@@ -96,14 +96,9 @@ const RUST_NAMES = extractRustCommandNames(MAIN_RS);
  * These are enumerated here so the gap is explicit and auditable.
  */
 const NATIVE_ONLY_COMMANDS = new Set([
-	"tend_models",
-	"tend_execute_intent",
-	"tend_list_prs",
 	"tend_ssh_hosts",
 	"tend_ssh_connect",
 	"tend_provision_remote",
-	"tend_session_suggest_name",
-	"tend_session_rename",
 	// The journal tail needs a live event emitter (Tauri AppHandle / SSE sink).
 	"tend_journal_subscribe",
 ]);
@@ -191,11 +186,23 @@ const COMMAND_SURFACE = {
 import { readdirSync } from "node:fs";
 
 function appSourceHaystack() {
+	// Recurse: callers now live both at the top level (main.js, tend-client.js)
+	// and in vendored subdirs (app/vendor/core/*.js, e.g. feed-channel.js which
+	// invokes tend_journal_subscribe), so a flat readdir would miss them.
 	const appDir = path.join(DIR, "..", "app");
-	return readdirSync(appDir)
-		.filter((name) => name.endsWith(".js"))
-		.map((name) => readFileSync(path.join(appDir, name), "utf8"))
-		.join("\n");
+	const sources = [];
+	const walk = (dir) => {
+		for (const entry of readdirSync(dir, { withFileTypes: true })) {
+			const full = path.join(dir, entry.name);
+			if (entry.isDirectory()) {
+				walk(full);
+			} else if (entry.name.endsWith(".js")) {
+				sources.push(readFileSync(full, "utf8"));
+			}
+		}
+	};
+	walk(appDir);
+	return sources.join("\n");
 }
 
 test("every dispatch command has an app caller or an explicit tombstone", () => {

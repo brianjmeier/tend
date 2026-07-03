@@ -14,11 +14,16 @@ try {
 }
 
 if (process.exitCode !== 1) {
-	const response = commandName
+	// dispatchTendCommand returns an envelope directly for synchronous commands
+	// and a Promise for the one command that performs a bounded network call
+	// (tend_session_suggest_name); Promise.resolve handles both uniformly.
+	const dispatched = commandName
 		? dispatchTendCommand(commandName, request)
 		: ipcError("INVALID_COMMAND", "command name is required");
-	write(response);
-	process.exitCode = response.ok ? 0 : 1;
+	Promise.resolve(dispatched).then((response) => {
+		write(response);
+		process.exitCode = response.ok ? 0 : 1;
+	});
 }
 
 function write(value) {
