@@ -295,13 +295,209 @@ button {
 .board-shell {
 	height: 100vh;
 	display: grid;
-	/* Fractal slice 7: row 1 is the pane workspace (the 1–4 pane tiling grid), row 2
-	   is the blended status bar (global chrome, spanning every pane). The screen
-	   containers no longer live directly in this grid — they live inside the PRIMARY
-	   pane's body, which re-establishes the old board inner-grid. */
+	/* Fractal slice 7 + ticket 024 slice 2: column 1 is the persistent sidebar,
+	   column 2 row 1 is the pane workspace (the 1–4 pane tiling grid), row 2 is
+	   the blended status bar (global chrome, spanning both columns). The screen
+	   containers live inside the PRIMARY pane's body. */
 	grid-template-rows: minmax(0, 1fr) auto;
-	grid-template-columns: minmax(0, 1fr);
+	grid-template-columns: 248px minmax(0, 1fr);
 }
+
+/* ================================================================ sidebar
+   (ticket 024 slice 2). Islands → session rows, fed by the same islandCard /
+   classifyAttention models as the board. One step darker than the canvas
+   (--sidebar-bg), hairline seam, no boxes inside — groups separate by
+   whitespace + label per the reference board. */
+.sidebar {
+	grid-row: 1;
+	grid-column: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	background: var(--sidebar-bg);
+	border-right: 1px solid var(--border);
+}
+
+body.session-active:not(.multi-pane) .sidebar {
+	display: none !important; /* the fixed session takeover owns the viewport */
+}
+
+/* The rollup: the loudest element in the app when work needs the operator —
+   the ONE solid-red-9 surface (same budget rule as the board headline chip). */
+.sb-needyou {
+	margin: 10px 10px 2px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 10px;
+	border: none;
+	border-radius: var(--radius);
+	background: var(--red-9);
+	color: var(--destructive-foreground);
+	font-size: 12.5px;
+	font-weight: 600;
+	cursor: pointer;
+	text-align: left;
+	white-space: nowrap;
+	min-width: 0;
+}
+.sb-needyou .sb-why {
+	margin-left: auto;
+	min-width: 0;
+	font-weight: 400;
+	font-size: 11px;
+	opacity: 0.85;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.sb-islands {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 2px 0 8px;
+}
+
+.sb-island { margin-top: 10px; }
+
+.sb-island-h {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 3px 10px 3px 8px;
+	border: none;
+	background: none;
+	color: var(--muted-foreground);
+	font-size: 11px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.02em;
+	cursor: pointer;
+	text-align: left;
+}
+.sb-island-h:hover { color: var(--foreground); }
+.sb-island-h .sb-chev {
+	flex: none;
+	width: 10px;
+	color: var(--faint);
+	font-size: 9px;
+}
+.sb-island-h .sb-name {
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sb-island-h .sb-chips {
+	margin-left: auto;
+	display: flex;
+	gap: 4px;
+	flex: none;
+}
+
+/* Rows: 3-column grid (glyph · title-over-narration · age), 2px state edge
+   bar reserved for the current subject, hover = background shift only. */
+.sb-row {
+	display: grid;
+	grid-template-columns: 16px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 7px;
+	width: 100%;
+	padding: 4px 10px 4px 12px;
+	min-height: 30px;
+	border: none;
+	border-left: 2px solid transparent;
+	background: none;
+	color: var(--foreground);
+	cursor: pointer;
+	text-align: left;
+	font-size: 12.5px;
+}
+.sb-row:hover { background: var(--muted); }
+.sb-row[aria-current="true"] {
+	background: var(--muted);
+	border-left-color: var(--accent);
+}
+.sb-row .gl { font-size: 12px; text-align: center; }
+.sb-row .sb-body { min-width: 0; }
+.sb-row .sb-title {
+	display: block;
+	font-weight: 500;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sb-row .sb-sub {
+	display: block;
+	font-family: var(--mono);
+	font-size: 10.5px;
+	color: var(--faint);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	margin-top: 1px;
+}
+.sb-row .age {
+	color: var(--faint);
+	font-size: 10.5px;
+	font-variant-numeric: tabular-nums;
+	align-self: start;
+	margin-top: 3px;
+}
+
+/* Cause fold: the island's failure rollup, same red-edge language as the
+   board's .row.cause, compacted. */
+.sb-fold {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	width: 100%;
+	padding: 4px 10px 4px 12px;
+	min-height: 26px;
+	border: none;
+	border-left: 2px solid var(--red-9);
+	background: none;
+	color: var(--red-11);
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	text-align: left;
+}
+.sb-fold:hover { background: var(--muted); }
+.sb-fold .sb-fold-act {
+	margin-left: auto;
+	color: var(--muted-foreground);
+	font-size: 11px;
+	font-weight: 400;
+}
+
+.sb-empty {
+	padding: 4px 10px 4px 20px;
+	color: var(--faint);
+	font-size: 11.5px;
+}
+
+.sb-foot {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 7px 12px;
+	border-top: 1px solid var(--border);
+	color: var(--faint);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	overflow: hidden;
+}
+.sb-foot > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.sb-foot .sb-foot-warn { color: var(--warn); }
 
 /* ================================================================ pane multiplexer
    (fractal slice 7, design rule 5). #workspace tiles 1–4 panes; data-n picks the
@@ -309,7 +505,7 @@ button {
    from tmp/proposals/fractal.html (~lines 92-118) onto the shadcn tokens. */
 #workspace {
 	grid-row: 1;
-	grid-column: 1;
+	grid-column: 2;
 	min-height: 0;
 	display: grid;
 	gap: 1px;
@@ -570,9 +766,9 @@ button {
 /* ---- Status bar (the app's only chrome) ---- */
 .statusbar {
 	/* Global chrome: outside #workspace, in the board-shell's second row so it spans
-	   every pane (slice 7). */
+	   every pane (slice 7) AND the sidebar column (024 slice 2). */
 	grid-row: 2;
-	grid-column: 1;
+	grid-column: 1 / -1;
 	position: relative;
 	z-index: 40;
 	display: flex;

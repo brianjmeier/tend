@@ -285,6 +285,12 @@ const remoteManualZellij = document.querySelector("#remote-manual-zellij");
 // New-context modal: name + intent. Submit scaffolds the recipe, then opens a
 // primed session whose agent interviews the user and authors the context.
 const newContextButton = document.querySelector("#new-context");
+// Sidebar containers (024 slice 2) — queried here (not in the sidebar section) because
+// bootstrapRenderer() runs at module eval and its renderWorkspaceChrome →
+// updateSidebarCurrent path reads them before the section's statements execute.
+const sidebarIslandsEl = document.querySelector("#sb-islands");
+const sidebarNeedYouEl = document.querySelector("#sb-needyou");
+const sidebarFootEl = document.querySelector("#sb-foot");
 const contextModal = document.querySelector("#context-modal");
 const contextForm = document.querySelector("#context-form");
 const contextNameInput = document.querySelector("#context-name");
@@ -1337,6 +1343,10 @@ function onFeedRecords(records) {
 	// board is actually on screen. While a session is focused the state is already
 	// updated above; the detach path repaints from currentBoardState.
 	if (result.changedContextIds.length === 0) return;
+	// The sidebar is visible in every mode the board isn't (island screen, multi-pane
+	// session) — patch its touched island groups BEFORE the board's visibility
+	// early-returns below (024 slice 2).
+	for (const contextId of result.changedContextIds) repaintSidebarIsland(contextId);
 	if (document.body.classList.contains("session-active")) return;
 	// When the Island screen is open, the board cards are hidden — reconcile the focus
 	// (a razed island falls to the board) and repaint the open island from the fresh
@@ -1377,6 +1387,217 @@ function repaintContextCard(contextId) {
 	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
 	existing.replaceWith(renderContext(context, attention));
 }
+
+// ------------------------------------------------------------ sidebar (024 slice 2)
+// The agent-manager sidebar: a persistent projection of the SAME models the board
+// renders — orderContexts for island order, islandCard for cause folds / state rows /
+// chips, boardHeadline for the rollup + vitals. Read-only this slice: rows enter the
+// session on the focused flow, headers descend to the island, ⌘click opens a split.
+// Collapse state is view comfort, persisted like the board order. (The sb-* element
+// consts live up in the DOM-queries block — bootstrap reads them at module eval.)
+const SIDEBAR_COLLAPSED_KEY = "tend.sidebarCollapsed";
+
+function readSidebarCollapsed() {
+	try {
+		const raw = window.localStorage?.getItem(SIDEBAR_COLLAPSED_KEY);
+		const list = raw ? JSON.parse(raw) : [];
+		return new Set(Array.isArray(list) ? list.map(String) : []);
+	} catch {
+		return new Set();
+	}
+}
+let sidebarCollapsed = readSidebarCollapsed();
+
+function persistSidebarCollapsed() {
+	try {
+		window.localStorage?.setItem(SIDEBAR_COLLAPSED_KEY, JSON.stringify([...sidebarCollapsed]));
+	} catch {
+		// storage unavailable — collapse state lives for the session only
+	}
+}
+
+// Sidebar row order inside an island: attention first, then activity, then the
+// tail — the classifier already assigned the states; this is display order only.
+const SIDEBAR_STATE_WEIGHT = { failed: 0, waiting: 1, working: 2, idle: 3, done: 4 };
+
+function renderSidebar(attention) {
+	if (!sidebarIslandsEl) return;
+	const state = currentBoardState;
+	const contexts = orderContexts(Array.isArray(state?.contexts) ? state.contexts : [], readBoardOrder());
+	const groups =
+		attention ?? classifyAttention({ board: state, records: recentJournalRecords, now: Date.now() });
+
+	// Rollup: the sidebar's copy of the board headline. Click = `n` (next fire).
+	if (sidebarNeedYouEl) {
+		const head = boardHeadline({ attention: groups, board: state });
+		sidebarNeedYouEl.hidden = head.clear;
+		if (!head.clear) {
+			sidebarNeedYouEl.replaceChildren(
+				el("span", "", `${head.total} need you`),
+				el("span", "sb-why", head.causeText),
+			);
+			sidebarNeedYouEl.title = "Go to the next session that needs you (n)";
+		}
+		if (sidebarFootEl) {
+			const parts = [`${head.sessionCount} session${head.sessionCount === 1 ? "" : "s"}`];
+			if (head.monitorsAll > 0) parts.push(`${head.monitorsUp}/${head.monitorsAll} monitors`);
+			sidebarFootEl.replaceChildren(
+				el("span", "", parts.join(" · ")),
+				...(head.automationPaused ? [el("span", "sb-foot-warn", "· automation paused")] : []),
+			);
+		}
+	}
+
+	if (contexts.length === 0) {
+		sidebarIslandsEl.replaceChildren(el("p", "sb-empty", "No contexts yet — + New context to start."));
+		return;
+	}
+	sidebarIslandsEl.replaceChildren(...contexts.map((context) => renderSidebarIsland(context, groups)));
+}
+
+function renderSidebarIsland(context, attention) {
+	const card = islandCard({ context, attention });
+	const section = document.createElement("section");
+	section.className = "sb-island";
+	section.dataset.contextId = card.id;
+	const collapsed = sidebarCollapsed.has(card.id);
+
+	// Header: chevron (collapse toggle) + name (descend to the island; ⌘click splits)
+	// + the same count chips as the board card. One button, two hit targets — the
+	// chevron stops propagation so collapsing never navigates.
+	const header = document.createElement("button");
+	header.type = "button";
+	header.className = "sb-island-h";
+	header.setAttribute("aria-expanded", String(!collapsed));
+	const chev = el("span", "sb-chev", collapsed ? "▸" : "▾");
+	chev.title = collapsed ? "Expand" : "Collapse";
+	chev.addEventListener("click", (event) => {
+		event.stopPropagation();
+		if (sidebarCollapsed.has(card.id)) sidebarCollapsed.delete(card.id);
+		else sidebarCollapsed.add(card.id);
+		persistSidebarCollapsed();
+		repaintSidebarIsland(card.id);
+	});
+	const chips = el("span", "sb-chips");
+	chips.replaceChildren(...islandChips(card.chips));
+	header.replaceChildren(chev, el("span", "sb-name", card.name), chips);
+	header.title = `Open ${card.name}`;
+	header.addEventListener("click", (event) => {
+		if (event.metaKey || event.ctrlKey) {
+			event.preventDefault();
+			openInSplitPane(screenStateFromNav(`island:${card.id}`));
+			return;
+		}
+		ensurePrimaryFocus();
+		descendToIsland(card.id, null);
+	});
+	section.appendChild(header);
+	if (collapsed) return section;
+
+	// Cause folds lead (the anomaly stays loud), then state rows attention-first.
+	for (const fold of card.causeRows) section.appendChild(renderSidebarFold(fold, context));
+	const rows = [...card.rows].sort(
+		(a, b) => (SIDEBAR_STATE_WEIGHT[a.state] ?? 9) - (SIDEBAR_STATE_WEIGHT[b.state] ?? 9),
+	);
+	const foldedOrEmpty = card.causeRows.length === 0 && rows.length === 0;
+	if (foldedOrEmpty) section.appendChild(el("p", "sb-empty", "no sessions"));
+	for (const row of rows) section.appendChild(renderSidebarRow(row, context));
+	return section;
+}
+
+function renderSidebarFold(fold, context) {
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = "sb-fold";
+	button.dataset.nav = `island:${context.id}`;
+	button.title = fold.reason ? `“${fold.reason}” — open ${context.name ?? context.id}` : `Open ${context.name ?? context.id}`;
+	button.replaceChildren(
+		el("span", "", `✕ ${fold.label} ×${fold.count}`),
+		el("span", "sb-fold-act", "Retry all"),
+	);
+	// The row navigates to the island (where the slab lives); the Retry all label is
+	// part of the row's promise, so the whole row retries when clicked with Alt? No —
+	// keep ONE behavior: click opens the island slab; the retry action stays on the
+	// board/island surfaces. (Drag + row actions land in later slices.)
+	button.addEventListener("click", (event) => {
+		if (event.metaKey || event.ctrlKey) {
+			event.preventDefault();
+			openInSplitPane(screenStateFromNav(`island:${context.id}`));
+			return;
+		}
+		ensurePrimaryFocus();
+		descendToIsland(context.id, null);
+	});
+	return button;
+}
+
+function renderSidebarRow(rowModel, context) {
+	const session = (Array.isArray(context.sessions) ? context.sessions : []).find(
+		(entry) => String(entry?.id ?? "") === rowModel.id,
+	);
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = "sb-row";
+	button.dataset.sessionId = rowModel.id;
+	button.dataset.nav = `session:${rowModel.id}`;
+
+	const glyph = el("span", `gl ${ROW_GLYPH_TONE[rowModel.state] ?? "idle"}`, ROW_GLYPH[rowModel.state] ?? "○");
+
+	// Sub-line: live narration wins (the journal feed patches it), branch/status
+	// falls back — same precedence as the board row.
+	const narration =
+		typeof session?.narrationLine === "string" && session.narrationLine.trim() ? session.narrationLine.trim() : "";
+	const subText = narration || (session?.branch ? session.branch : (session?.status ?? ""));
+	const body = el("span", "sb-body");
+	body.replaceChildren(el("span", "sb-title", rowModel.title), el("span", "sb-sub", subText));
+
+	button.replaceChildren(glyph, body, el("span", "age", rowModel.age));
+	button.title = subText ? `${rowModel.title} — ${subText}` : rowModel.title;
+	// Current-subject marker: the primary flow's focused session gets the accent edge.
+	if (screenState.level === "session" && screenState.sessionId === rowModel.id) {
+		button.setAttribute("aria-current", "true");
+	}
+	button.addEventListener("click", (event) => {
+		if (event.metaKey || event.ctrlKey) {
+			event.preventDefault();
+			openInSplitPane(screenStateFromNav(`session:${rowModel.id}`));
+			return;
+		}
+		ensurePrimaryFocus();
+		void enterSession(rowModel.id);
+	});
+	return button;
+}
+
+// Patch ONE island group in place (heartbeats), mirroring repaintContextCard. The
+// sidebar is always on screen (board, island, even multi-pane session views), so this
+// runs before the board's own visibility early-returns.
+function repaintSidebarIsland(contextId) {
+	if (!sidebarIslandsEl) return;
+	const contexts = Array.isArray(currentBoardState?.contexts) ? currentBoardState.contexts : [];
+	const context = contexts.find((entry) => entry?.id === contextId);
+	if (!context) return;
+	const safeId = String(contextId).replace(/["\\]/g, "\\$&");
+	const existing = sidebarIslandsEl.querySelector(`.sb-island[data-context-id="${safeId}"]`);
+	if (!existing || typeof existing.replaceWith !== "function") return;
+	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
+	existing.replaceWith(renderSidebarIsland(context, attention));
+}
+
+// Cheap current-subject refresh: toggle the accent edge on the focused session's row
+// without rebuilding the list. Called from renderWorkspaceChrome so every navigation
+// (enter/detach/jump/split-focus) keeps the sidebar marker honest.
+function updateSidebarCurrent() {
+	if (!sidebarIslandsEl) return;
+	const currentId = screenState.level === "session" ? String(screenState.sessionId ?? "") : "";
+	for (const row of queryAll(sidebarIslandsEl, ".sb-row")) {
+		if (row.dataset.sessionId === currentId) row.setAttribute("aria-current", "true");
+		else row.removeAttribute("aria-current");
+	}
+}
+
+// The rollup fires the same routing as the `n` key and the board headline chip.
+sidebarNeedYouEl?.addEventListener("click", () => fireAttention("next"));
 
 // A lineage gap: feed-source has already re-anchored + refetched from disk. Restart
 // the native tail from the new cursor. Deferred (and coalesced) so the source's
@@ -1587,6 +1808,8 @@ function renderBoard(state) {
 	// pane chrome + read-only secondary projections from the same models.
 	reconcileAllPanes(state);
 	renderWorkspaceChrome();
+	// The sidebar re-projects the same snapshot + the same classifier pass (024 slice 2).
+	renderSidebar(attention);
 	// Whether the window is in the session view (board hidden, full-bleed terminal,
 	// `session-active`) is owned by show/hideTerminalPanel — i.e. by local attachment
 	// — not by the board payload's focusedSession.
@@ -1653,6 +1876,9 @@ function queryAll(root, selector) {
 
 function renderWorkspaceChrome() {
 	if (!wsEl) return;
+	// Keep the sidebar's current-subject edge in sync with the focused flow — this
+	// runs on every navigation and workspace mutation (024 slice 2).
+	updateSidebarCurrent();
 	const n = workspace.panes.length;
 	wsEl.dataset.n = String(n);
 	wsEl.dataset.layout = layoutFor(n);

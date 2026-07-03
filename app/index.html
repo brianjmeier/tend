@@ -17,6 +17,18 @@
 		<div class="titlebar-drag" data-tauri-drag-region></div>
 
 		<main class="board-shell">
+			<!-- Ticket 024 slice 2: the agent-manager sidebar. A persistent projection of
+			     the SAME state the board renders — islands (board-layout order) holding
+			     classifier-fed session rows (islandCard models: cause folds, state rows,
+			     count chips) with live narration sub-lines patched by the journal feed.
+			     Read-only this slice: clicks navigate the focused flow (rows enter the
+			     session, headers descend to the island, ⌘click opens a split); drag
+			     arrives with the canvas slices. main.js owns every child. -->
+			<nav id="sidebar" class="sidebar" aria-label="Sessions by island">
+				<button id="sb-needyou" type="button" class="sb-needyou" hidden></button>
+				<div id="sb-islands" class="sb-islands"></div>
+				<footer id="sb-foot" class="sb-foot" aria-label="Fleet vitals"></footer>
+			</nav>
 			<!-- Fractal slice 7: the pane multiplexer (design rule 5). The workspace is a
 			     1–4 pane tiling grid; data-n drives the layout (full / vertical / main+
 			     stacked / 2×2). The PRIMARY pane keeps the app's singleton screen
