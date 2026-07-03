@@ -33,7 +33,7 @@
 			     1–4 pane tiling grid; data-n drives the layout (full / vertical / main+
 			     stacked / 2×2). The PRIMARY pane keeps the app's singleton screen
 			     containers (session panel + board head/grid + island screen + xterm mounts)
-			     — all existing navigation, morphs, and the terminal live here, on the
+			     — all existing navigation and the terminal live here, on the
 			     FOCUSED-primary flow. Additional panes (2-4) are appended by main.js as
 			     lightweight READ-ONLY projections built from the same board models, so all
 			     panes share the ONE feed subscription. Each pane owns a .pane-head crumb
@@ -274,12 +274,6 @@
 				</div>
 			</article>
 		</template>
-
-		<!-- Fractal slice 6: the shared-element morph layer. Topmost flying layer —
-		     runMorph() appends a solid card flyer here and transitions its rect from
-		     the clicked box to the destination screen (descent) or back to the origin
-		     row (ascent). pointer-events:none so it never intercepts clicks. -->
-		<div id="morphs" aria-hidden="true"></div>
 
 		<script src="./vendor/xterm.js"></script>
 		<script src="./vendor/addon-fit.js"></script>

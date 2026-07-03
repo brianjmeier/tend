@@ -53,6 +53,14 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	const css = readFileSync("app/styles.css", "utf8");
 
 	assert.match(html, /<main class="board-shell"/);
+	// 024 slice 7: the morph choreography is a tombstone — navigation is instant
+	// cuts (sidebar / drag / digits); no flyer layer, holds, or landing flash.
+	assert.doesNotMatch(html, /id="morphs"/);
+	assert.doesNotMatch(js, /runMorph|holdForMorph|morph-rects|m-hold|hero-in|landedflash/);
+	assert.doesNotMatch(css, /\.morph\b|m-hold|hero-in|landedflash/);
+	// 024 slice 2: the agent-manager sidebar is the persistent summary.
+	assert.match(html, /id="sidebar"/);
+	assert.match(html, /id="sb-islands"/);
 	// The board is the hero: no top bar — the only chrome is a blended status bar.
 	// The Refresh button is gone (the board hot-reloads; manual refresh is in the menu).
 	assert.match(html, /id="statusbar"/);
@@ -234,19 +242,9 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(css, /\.scr-session/);
 	assert.match(css, /\.crumb/);
 	assert.match(css, /\.err-banner/);
-	// Fractal slice 6: the morph IS the element. Every navigation transition
-	// flies a solid card between the source box and the destination pane
-	// (descent grows to the WHOLE pane while the screen is held invisible;
-	// ascent shrinks back into the scrolled-to row); reduced motion swaps
-	// instantly.
-	assert.match(js, /from "\.\/vendor\/core\/morph-rects\.js"/);
-	assert.match(js, /function runMorph\(/);
-	assert.match(js, /function holdForMorph\(/);
-	assert.match(js, /descentFrames\(|ascentFrames\(/);
-	assert.match(css, /\.morph\b/);
-	assert.match(css, /\.m-hold/);
-	assert.match(css, /\.hero-in/);
-	assert.match(css, /\.landedflash/);
+	// (Fractal slice 6's morph choreography retired in 024 slice 7 — the
+	// tombstone assertions live in the app-shell test above; navigation is
+	// instant cuts. morph-rects.js remains in core as the tested record.)
 	assert.match(css, /prefers-reduced-motion/);
 	// Fractal slice 7: the pane multiplexer (design rule 5). 1-4 panes, each
 	// owning one screen-model state; ⌘click/⧉ opens the target in a split;

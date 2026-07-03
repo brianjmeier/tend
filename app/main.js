@@ -31,7 +31,6 @@ import { boardHeadline, islandCard } from "./vendor/core/board-screen.js";
 import { islandScreen } from "./vendor/core/island-screen.js";
 import { crumbs, descend, formatScreenHash, jumpTo, parseScreenHash, reconcile, rise } from "./vendor/core/screen-model.js";
 import { addPane, closePane, createWorkspace, focusedPane, focusPane, layoutFor, restoreWorkspace, serializeWorkspace, setPaneScreen, swapPanes } from "./vendor/core/pane-layout.js";
-import { ascentFrames, descentFrames, morphToneFor, TIMINGS } from "./vendor/core/morph-rects.js";
 import { moveContextInOrder, orderContexts } from "./vendor/core/board-layout.js";
 import { createTendClient } from "./vendor/core/client.js";
 import {
@@ -62,117 +61,9 @@ const board = document.querySelector(".isl-grid");
 // terminal panel, orthogonal to this level (owned by session-active).
 const islandScreenEl = document.querySelector("#island-screen");
 
-// ---------------------------------------------------------------- morph choreography
-// Fractal slice 6 (design rule 2: "the morph IS the element"). A shared-element flyer
-// connects the three screens: on descent the clicked box grows into the WHOLE
-// destination pane while that screen is held invisible; on ascent the screen shrinks
-// back into its origin row. Lifted from the interactive prototype (tmp/proposals/
-// fractal.html) — hand-verified with Brian through two correction rounds. Pure rect +
-// tone + timing math lives in morph-rects.js; this is the DOM half.
-//
-// The one bit of runtime state: whether the operator prefers reduced motion. When so,
-// runMorph / holdForMorph become no-ops and every navigation swaps instantly. Guarded
-// because the bootstrap DOM stub has no matchMedia.
-const REDUCED_MOTION = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
-const morphsEl = document.querySelector("#morphs");
-
-// Fly a solid card flyer from rect `a` to rect `b`, landing once. `label` rides the
-// card (the screen title for a descent), `className` is the full "morph [tone] [grow]"
-// string from descentFrames/ascentFrames. onLand() fires exactly when the flight lands
-// (transitionend on left|top, or the FALLBACK_MS timer if a suppressed/interrupted
-// transition never fires) — that is when the real element is revealed — THEN the flyer
-// fades and removes. Reduced motion or a missing rect = land immediately, no flyer.
-function runMorph(a, b, label, className = "morph", onLand = null) {
-	if (REDUCED_MOTION || !morphsEl || !a || !b) {
-		if (onLand) onLand();
-		return;
-	}
-	const flyer = document.createElement("div");
-	flyer.className = className;
-	flyer.textContent = label || "";
-	Object.assign(flyer.style, { left: `${a.left}px`, top: `${a.top}px`, width: `${a.width}px`, height: `${a.height}px` });
-	morphsEl.appendChild(flyer);
-	// Force layout so the start rect commits before we set the end rect — otherwise the
-	// browser coalesces both into one frame and there is no transition to land on.
-	void flyer.offsetWidth;
-	// A pane body can be shorter than a header's min height; keep the landed rect at
-	// least 30px tall so the title stays legible mid-flight.
-	Object.assign(flyer.style, {
-		left: `${b.left}px`,
-		top: `${b.top}px`,
-		width: `${b.width}px`,
-		height: `${Math.max(b.height, 30)}px`,
-	});
-	let landed = false;
-	const land = () => {
-		if (landed) return;
-		landed = true;
-		// Reveal the real element FIRST, then fade the flyer — never both at once, so the
-		// destination is already painted underneath when the flyer dissolves.
-		if (onLand) onLand();
-		flyer.style.opacity = "0";
-		setTimeout(() => flyer.remove(), 180);
-	};
-	flyer.addEventListener("transitionend", (event) => {
-		if (event.propertyName === "left" || event.propertyName === "top") land();
-	});
-	setTimeout(land, TIMINGS.FALLBACK_MS);
-}
-
-// Hold an element invisible for the duration of a flight; returns the reveal fn. The
-// destination screen (descent) or origin row (ascent) is held so the flyer is the only
-// thing moving, then popped in (.hero-in fade) exactly when the flight lands. Reduced
-// motion / missing element = a no-op reveal, so callers can always call the result.
-function holdForMorph(el) {
-	if (!el || REDUCED_MOTION) return () => {};
-	el.classList.add("m-hold");
-	return () => {
-		el.classList.remove("m-hold");
-		el.classList.add("hero-in");
-		setTimeout(() => el.classList.remove("hero-in"), TIMINGS.REVEAL_MS + 60);
-	};
-}
-
-// The read rect of an element, or null when it can't be measured (no element, or a DOM
-// stub without getBoundingClientRect). Callers pass null through runMorph, which then
-// lands instantly — so a missing source/target degrades to an instant swap, never a
-// throw.
-function morphRect(el) {
-	if (!el || typeof el.getBoundingClientRect !== "function") return null;
-	return el.getBoundingClientRect();
-}
-
-// The dominant state of an island (for the descent tone), by the same precedence the
-// headline chips use: any failure paints the flyer bad, else waiting → warn, else
-// working → ok, else a calm neutral card.
-function islandDominantState(islandId) {
-	const context = contextById(islandId);
-	const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
-	let waiting = false;
-	let working = false;
-	for (const session of sessions) {
-		const state = String(session?.status ?? "").toLowerCase();
-		if (state === "failed") return "failed";
-		if (state === "waiting") waiting = true;
-		else if (state === "working" || state === "running") working = true;
-	}
-	if (waiting) return "waiting";
-	if (working) return "working";
-	return "idle";
-}
-
-// The tone for a single session by id (for the session-descent flyer), off the live
-// board snapshot.
-function sessionStateTone(sessionId) {
-	const context = contextById(ownerIslandId(currentBoardState, sessionId));
-	const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
-	const session = sessions.find((entry) => String(entry?.id ?? "") === String(sessionId));
-	return morphToneFor(String(session?.status ?? "").toLowerCase());
-}
-
 // The navigation level for THIS window: { level: "board" } | { level: "island",
 // islandId } | { level: "session", ... }. Descend on an ic-head click, rise on the
-// back button / Esc; instant swaps (the shared-element morphs land in slice 6). The
+// back button / Esc; instant swaps (024 slice 7: the morph flights are retired). The
 // journal feed reconciles it against each fresh board so a dismissed session falls to
 // its island and a razed island falls to the board. Seeded from the deep-link hash on
 // boot (parseScreenHash → board on anything malformed) so a reload lands back on the
@@ -186,7 +77,7 @@ let deepLinkPending = true;
 // ---------------------------------------------------------------- pane multiplexer
 // Fractal slice 7 (design rule 5). The workspace is 1–4 panes; the PRIMARY pane
 // (panes[0], id "p1") keeps the app's singleton screen containers and owns all live
-// navigation, morphs, and the terminal — its screenState IS the `screenState` var
+// navigation and the terminal — its screenState IS the `screenState` var
 // above. Additional panes (2-4) are read-only projections rendered from the same
 // board models on every feed fan-out. Focus moves the blue underline (n≥2 only) and
 // tracks the hash; any interactive gesture refocuses the primary first, so the live
@@ -304,7 +195,6 @@ const sessionPanel = document.querySelector("#session-panel");
 // the terminal. renderSessionScreen() paints the breadcrumb (from crumbs()), the
 // title, the meta line (workspace/branch · age), and unhides the error banner on a
 // failed session. The state badge reuses #terminal-state (restyled as a chip).
-const sessionHead = document.querySelector("#session-head");
 const sessionBackButton = document.querySelector("#session-back");
 const sessionCrumb = document.querySelector("#session-crumb");
 const sessionTitle = document.querySelector("#session-title");
@@ -696,8 +586,7 @@ document.addEventListener("keydown", (event) => {
 });
 // Fractal slice 8: attention routing keys. `n` fires the FOCUSED (primary) flow at the
 // next waiting subject the router picks (skip-visible-in-any-pane + current); `p` walks
-// it backward; digits 1-9 jump to the Nth island in board order (descend-morph from the
-// board, instant jump otherwise). Inert while typing in a form field OR while the
+// it backward; digits 1-4 focus tiles (024 slice 6). Inert while typing in a form field OR while the
 // terminal owns keyboard focus in a live session (Pi keeps its keys) — same discipline
 // as the Esc chain above. A modal open swallows these too.
 document.addEventListener("keydown", (event) => handleAttentionKeys(event));
@@ -759,7 +648,7 @@ function currentAttention() {
 // Fire the FOCUSED flow (design rule 5: acts on the focused pane) at the next/previous
 // waiting subject. The router skips subjects already visible in ANY pane and the primary's
 // current subject, then wraps. Jump the PRIMARY flow to the target's session via the
-// normal enterSession path — the descent morph runs naturally. null → nothing to fire at.
+// normal enterSession path. null → nothing to fire at.
 function fireAttention(direction) {
 	const query = { attention: currentAttention(), panes: workspace.panes, current: screenState };
 	const fire = direction === "prev" ? prevFire(query) : nextFire(query);
@@ -771,7 +660,7 @@ function fireAttention(direction) {
 // (024 slice 6: the digit island-jump retired — digits focus tiles now. Islands are
 // one sidebar click or drag away; jumpPrimaryToIsland below survives for drops.)
 
-// Jump the primary flow to an island without a morph (used when a digit is pressed off the
+// Jump the primary flow to an island (used by canvas drops landing on the primary; formerly the
 // board level). Detaches a live session first, then lands on the island screen.
 function jumpPrimaryToIsland(islandId) {
 	if (document.body.classList.contains("session-active")) {
@@ -1587,7 +1476,7 @@ function renderSidebarIsland(context, attention) {
 			return;
 		}
 		ensurePrimaryFocus();
-		descendToIsland(card.id, null);
+		descendToIsland(card.id);
 	});
 	section.appendChild(header);
 	if (collapsed) return section;
@@ -1624,7 +1513,7 @@ function renderSidebarFold(fold, context) {
 			return;
 		}
 		ensurePrimaryFocus();
-		descendToIsland(context.id, null);
+		descendToIsland(context.id);
 	});
 	return button;
 }
@@ -2051,7 +1940,7 @@ function reconcileSecondaryPanes(state) {
 }
 
 // Show the Board screen (head + grid + New-context) or the Island screen per the
-// screen-model level; instant swaps (morphs are slice 6). The Session LEVEL is not
+// screen-model level; instant swaps. The Session LEVEL is not
 // toggled here — the existing session-active terminal panel owns that flow and hides
 // every board container via CSS regardless of this level. board.hidden is still driven
 // by show/hideTerminalPanel for the terminal takeover, so only touch it for the island
@@ -2248,7 +2137,7 @@ function renderPaneCrumb(el, state) {
 }
 
 // Jump the PRIMARY pane to a crumb segment (Board or Island). Refocuses the primary,
-// then re-uses the existing navigation paths so morphs/hash behave normally.
+// then re-uses the existing navigation paths so the hash behaves normally.
 function jumpPrimaryTo(segment) {
 	ensurePrimaryFocus();
 	if (document.body.classList.contains("session-active")) {
@@ -2486,14 +2375,14 @@ function splitButton(nav) {
 // land. A no-op (identity) if the id is missing or we're not at the board — descend
 // guards that. `srcEl` is the clicked .isl-card; without it (or under reduced motion)
 // the swap is instant.
-function descendToIsland(islandId, srcEl = null) {
-	// Slice 7: the descent always runs on the primary pane (it owns the morph +
-	// island screen). Refocus it first so a click that started while a secondary pane
-	// was focused still drives the live flow.
+function descendToIsland(islandId) {
+	// The descent always runs on the primary pane (it owns the island screen).
+	// Refocus it first so a click that started while a secondary pane was focused
+	// still drives the live flow. 024 slice 7: an instant cut — the morph flights
+	// retired with the agent-manager IA (sidebar/drag/digits are the navigation).
 	ensurePrimaryFocus();
 	const next = descend(screenState, { islandId });
 	if (next === screenState) return;
-	const sourceRect = morphRect(srcEl);
 	screenState = next;
 	commitFocusedScreen();
 	renderIslandScreen(islandId);
@@ -2501,18 +2390,6 @@ function descendToIsland(islandId, srcEl = null) {
 	renderWorkspaceChrome();
 	syncScreenHash();
 	if (islandScreenEl?.scrollTo) islandScreenEl.scrollTo(0, 0);
-	flyDescent(sourceRect, islandScreenEl, contextById(islandId)?.name ?? "", morphToneFor(islandDominantState(islandId)));
-}
-
-// Shared descent flight: grow the source rect into the destination screen while that
-// screen is held invisible, revealing it on land. `screenEl` is the container the
-// destination just painted into; label + tone dress the flyer. No source rect (deep-link
-// boot, reconcile-forced, or reduced motion) → instant, the screen shows as painted.
-function flyDescent(sourceRect, screenEl, label, tone) {
-	if (!sourceRect || REDUCED_MOTION || !screenEl) return;
-	const reveal = holdForMorph(screenEl);
-	const frames = descentFrames({ source: sourceRect, target: morphRect(screenEl), tone });
-	runMorph(frames.start, frames.end, label, frames.className, reveal);
 }
 
 // Rise one level toward the board (back button / Esc at island level). The island
@@ -2522,60 +2399,13 @@ function flyDescent(sourceRect, screenEl, label, tone) {
 // it + slate-5 flash. A no-op (identity) if we're already at the board — rise guards it.
 function riseFromIsland() {
 	ensurePrimaryFocus();
-	const leavingIslandId = screenState.islandId;
 	const next = rise(screenState);
 	if (next === screenState) return;
-	const screenRect = morphRect(islandScreenEl);
 	screenState = next;
 	commitFocusedScreen();
 	renderScreen();
 	renderWorkspaceChrome();
 	syncScreenHash();
-	flyAscentToCard(screenRect, leavingIslandId);
-}
-
-// Shared island-ascent flight: shrink the leaving island screen into its board card.
-// Scrolls the card into view before measuring so the flyer lands where the card is;
-// reveals + flashes the card on land. Missing rect / reduced motion → instant.
-function flyAscentToCard(screenRect, islandId) {
-	if (!screenRect || REDUCED_MOTION) return;
-	const card = board?.querySelector?.(`.isl-card[data-context-id="${islandId}"]`);
-	if (!card) return;
-	card.scrollIntoView?.({ block: "nearest" });
-	const reveal = holdForMorph(card);
-	const frames = ascentFrames({ source: screenRect, target: morphRect(card), tone: morphToneFor(islandDominantState(islandId)) });
-	runMorph(frames.start, frames.end, contextById(islandId)?.name ?? "", frames.className, () => {
-		reveal();
-		flashLanded(card);
-	});
-}
-
-// Shared session-ascent flight: shrink the leaving session panel back into the session's
-// row on the destination screen (the island it belonged to, or the board if the island
-// vanished). Scrolls the row into view first, holds + reveals it, flashes on land.
-function flyAscentToSessionRow(panelRect, sessionId) {
-	if (!panelRect || REDUCED_MOTION) return;
-	const row =
-		islandScreenEl?.querySelector?.(`[data-session-id="${sessionId}"]`) ??
-		board?.querySelector?.(`.row[data-session-id="${sessionId}"]`);
-	if (!row) return;
-	row.scrollIntoView?.({ block: "nearest" });
-	const frames = ascentFrames({ source: panelRect, target: morphRect(row), tone: sessionStateTone(sessionId) });
-	const reveal = holdForMorph(row);
-	runMorph(frames.start, frames.end, sessionTitleOf(currentSessionRecord(sessionId)) || sessionId, frames.className, () => {
-		reveal();
-		flashLanded(row);
-	});
-}
-
-// The slate-5 landing flash on an ascent target: restart the keyframe by removing then
-// re-adding the class (force reflow between so the animation actually replays).
-function flashLanded(el) {
-	if (!el?.classList) return;
-	el.classList.remove("landedflash");
-	void el.offsetWidth;
-	el.classList.add("landedflash");
-	el.addEventListener("animationend", () => el.classList.remove("landedflash"), { once: true });
 }
 
 // Mirror the FOCUSED pane's screen-model into the location hash so a reload deep-links
@@ -2722,13 +2552,6 @@ function renderSessionCrumb(trail) {
 // only clickable ancestors of a session; both leave the terminal by detaching first
 // (so the takeover releases) then landing on the target screen.
 function jumpToCrumb(crumb) {
-	// Remember where the jump is FROM so the ascent morph can shrink the leaving screen
-	// into the crumb target. A single-level crumb rise (island→board, or session→island)
-	// gets a shared-element flight; a multi-level jump (session→board) has no clean single
-	// origin, so it swaps instantly.
-	const from = screenState.level;
-	const fromIslandId = screenState.islandId;
-	const fromSessionId = screenState.sessionId;
 	if (crumb.level === "board") {
 		screenState = jumpTo(screenState, { level: "board" });
 	} else if (crumb.level === "island") {
@@ -2739,19 +2562,13 @@ function jumpToCrumb(crumb) {
 	commitFocusedScreen();
 	// Leaving the session: drop the terminal attachment, then show the target screen.
 	if (document.body.classList.contains("session-active")) {
-		const panelRect = morphRect(sessionPanel);
 		void detachToScreen();
-		// session→island: shrink the panel back into the session's row (single-level rise).
-		if (crumb.level === "island" && from === "session") flyAscentToSessionRow(panelRect, fromSessionId);
 		return;
 	}
-	const screenRect = from === "island" ? morphRect(islandScreenEl) : null;
 	if (screenState.level === "island") renderIslandScreen(screenState.islandId);
 	renderScreen();
 	renderWorkspaceChrome();
 	syncScreenHash();
-	// island→board: shrink the island screen back into its board card.
-	if (crumb.level === "board" && from === "island") flyAscentToCard(screenRect, fromIslandId);
 }
 
 // Detach the terminal but keep the already-set screenState target (a breadcrumb jump
@@ -2933,7 +2750,7 @@ function renderSlabMember(member, context) {
 			openInSplitPane(screenStateFromNav(`session:${member.id}`));
 			return;
 		}
-		enterSession(member.id, row);
+		enterSession(member.id);
 	});
 
 	const glyph = document.createElement("span");
@@ -2953,7 +2770,7 @@ function renderSlabMember(member, context) {
 	retry.title = "Revive and open this session";
 	retry.addEventListener("click", (event) => {
 		event.stopPropagation();
-		void enterSession(member.id, row);
+		void enterSession(member.id);
 	});
 	const dismiss = document.createElement("button");
 	dismiss.type = "button";
@@ -3109,21 +2926,18 @@ function renderContext(context, attention) {
 	node.querySelector(".ic-kind").textContent = context.sessionStartPolicy ?? "";
 	node.querySelector(".ic-name").textContent = card.name;
 	node.querySelector(".ic-chips").replaceChildren(...islandChips(card.chips));
-	// ic-head descends into the Island screen (fractal slice 4). The data-nav id is the
-	// morph hook slice 6 reads; the click descends now. A drag on the head reorders the
-	// context (configureContextReorder) — a plain click (no drag) navigates.
+	// ic-head descends into the Island screen (instant cut). A drag on the head
+	// reorders the context (configureContextReorder) — a plain click navigates.
 	const icHead = node.querySelector(".ic-head");
 	icHead.dataset.nav = `island:${card.id}`;
-	// The morph flies from the whole card (.isl-card), not just the clicked head — the
-	// card IS the island, growing into the island screen. A drag reorders instead.
-	// Slice 7: ⌘/Ctrl-click opens the island in a NEW pane instead of descending.
+	// ⌘/Ctrl-click opens the island in a NEW pane instead of descending.
 	icHead.addEventListener("click", (event) => {
 		if (event.metaKey || event.ctrlKey) {
 			event.preventDefault();
 			openInSplitPane(screenStateFromNav(`island:${card.id}`));
 			return;
 		}
-		descendToIsland(card.id, node);
+		descendToIsland(card.id);
 	});
 	// The ⧉ hover affordance (design rule 5): explicit open-in-split.
 	icHead.appendChild(splitButton(`island:${card.id}`));
@@ -3460,7 +3274,7 @@ function renderSession(rowModel, context) {
 			openInSplitPane(screenStateFromNav(`session:${session.id}`));
 			return;
 		}
-		enterSession(session.id, row);
+		enterSession(session.id);
 	});
 
 	// Live activity drives a subtle per-row treatment: a pulsing dot while a turn is
@@ -4227,17 +4041,11 @@ async function moveSession(sessionId, contextId) {
 	await loadBoard();
 }
 
-async function enterSession(sessionId, srcEl = null) {
-	// Slice 7: the terminal always attaches in the primary pane, so refocus it before the
-	// descent (a click that began while a secondary pane was focused still lands here).
+async function enterSession(sessionId) {
+	// The terminal always attaches in the primary pane, so refocus it before the
+	// descent (a click that began while a secondary pane was focused still lands
+	// here). 024 slice 7: an instant cut — the descent flight retired.
 	ensurePrimaryFocus();
-	// Descent: the clicked row grows into the WHOLE session panel (design rule 2). Measure
-	// the source row NOW, at click time, before any await re-renders or scrolls the board
-	// out from under it; the tone reads the session's live state. The flyer is launched
-	// once the panel is actually visible (after showTerminalPanel), so its target rect is
-	// real. The terminal attach continues in parallel — the animation never blocks it.
-	const sourceRect = morphRect(srcEl);
-	const tone = sourceRect ? sessionStateTone(sessionId) : "";
 	setConnection("Opening");
 	const state = await invokeTend("tend_board_get", boardRequest());
 	if (!state.ok) {
@@ -4263,9 +4071,6 @@ async function enterSession(sessionId, srcEl = null) {
 		renderSessionScreen();
 		renderWorkspaceChrome();
 		syncScreenHash();
-		// The panel + slim header are now visible; grow the clicked row into them, holding
-		// both invisible until the flyer lands so there is no header-first pop-in.
-		flyDescent(sourceRect, sessionPanel, sessionTitleOf(currentSessionRecord(sessionId)) || sessionId, tone);
 	}
 }
 
@@ -4288,11 +4093,6 @@ async function detachFocusedSession() {
 	// Detach is local first: drop this window's attachment and return to the canvas
 	// immediately, regardless of the backend. The session keeps running in its mux;
 	// the detach call is best-effort bookkeeping (marks it running, records lastPrompt).
-	// Ascent: the session panel shrinks back into the session's row on the island it
-	// belongs to. Measure the panel BEFORE hideTerminalPanel tears it down, remember the
-	// leaving session id, then swap to the island and fly the shrink into its row.
-	const leavingSessionId = sessionId;
-	const panelRect = screenState.level === "session" ? morphRect(sessionPanel) : null;
 	hideTerminalPanel();
 	// Rise the screen-model out of the session back to its island and show that screen
 	// (the terminal takeover hid every board container; renderScreen swaps them back).
@@ -4304,7 +4104,6 @@ async function detachFocusedSession() {
 		renderScreen();
 		renderWorkspaceChrome();
 		syncScreenHash();
-		flyAscentToSessionRow(panelRect, leavingSessionId);
 	}
 	if (!sessionId) return;
 	setConnection("Detaching");
