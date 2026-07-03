@@ -589,15 +589,30 @@ body.session-fullscreen.session-active #statusbar {
 .pc .seg:hover { color: var(--foreground); }
 .pc .seg.here { color: var(--foreground); font-weight: 500; cursor: default; }
 .pc .sep { opacity: 0.5; flex: none; }
-.ph-close {
-	margin-left: auto;
+.ph-close,
+.ph-expand {
 	width: 20px;
 	height: 20px;
 	border-radius: var(--radius-sm);
 	color: var(--faint);
 	flex: none;
 }
-.ph-close:hover { background: var(--slate-4); color: var(--foreground); }
+.ph-expand { margin-left: auto; }
+.ph-expand + .ph-close { margin-left: 0; }
+.ph-close { margin-left: auto; }
+.ph-close:hover,
+.ph-expand:hover { background: var(--slate-4); color: var(--foreground); }
+
+/* 024 slice 6: expand-to-focus — pure VIEW state over the untouched pane model
+   (the arrangement persists; ⤢/⌘↵ restores). The expanded tile takes the whole
+   canvas; siblings hide. Overrides the data-n templates by source order. */
+#workspace[data-expanded] { grid-template: 1fr / 1fr; }
+#workspace[data-expanded] > .pane { display: none; }
+#workspace[data-expanded] > .pane.expanded {
+	display: flex;
+	grid-row: auto;
+	grid-column: auto;
+}
 /* The pane body is the scroll region for a pane; the primary pane's body re-hosts
    the app's board inner-grid so board-head / island grid / island screen keep their
    old stacked placement inside it. */

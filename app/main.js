@@ -197,6 +197,10 @@ let deepLinkPending = true;
 // the new state back into the focused pane so the workspace and the var never diverge.
 const PRIMARY_PANE_ID = "p1";
 let workspace = createWorkspace();
+// Expand-to-focus view state (024 slice 6) — declared here because bootstrap's
+// first renderWorkspaceChrome runs at module eval, before the slice-6 section.
+let expandedPaneId = null;
+let expandedPaneCount = 0;
 // Seed the primary pane with the hash-parsed boot state so a deep-link reload lands
 // on the right screen in pane 1.
 workspace = setPaneScreen(workspace, PRIMARY_PANE_ID, screenState);
@@ -629,6 +633,46 @@ document.addEventListener("keydown", (event) => {
 	event.preventDefault();
 	themeToggleButton?.click();
 });
+
+// 024 slice 6: ⌘↵ expands the focused tile to the whole canvas and back — view
+// state only, the arrangement survives underneath (see toggleExpandFocusedPane).
+document.addEventListener("keydown", (event) => {
+	if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+	if (event.key !== "Enter") return;
+	if (workspace.panes.length < 2) return;
+	event.preventDefault();
+	toggleExpandFocusedPane();
+});
+
+// 024 slice 6: sidebar keyboard navigation — ↑/↓ rove across headers, folds, and
+// rows; →/← expand/collapse on an island header; ↵ activates natively (they are
+// buttons, and the synthesized click carries the modifier for ⌘↵-to-split).
+sidebarIslandsEl?.addEventListener("keydown", (event) => {
+	const { key } = event;
+	const active = document.activeElement;
+	if (key === "ArrowDown" || key === "ArrowUp") {
+		const stops = queryAll(sidebarIslandsEl, ".sb-island-h, .sb-fold, .sb-row");
+		if (stops.length === 0) return;
+		const ix = stops.indexOf(active);
+		const next = stops[ix < 0 ? 0 : Math.min(stops.length - 1, Math.max(0, ix + (key === "ArrowDown" ? 1 : -1)))];
+		event.preventDefault();
+		next?.focus();
+		return;
+	}
+	if ((key === "ArrowRight" || key === "ArrowLeft") && active?.classList?.contains("sb-island-h")) {
+		const collapsed = active.getAttribute("aria-expanded") === "false";
+		if ((key === "ArrowRight") === collapsed) {
+			event.preventDefault();
+			active.querySelector(".sb-chev")?.click();
+			// The repaint replaced the header node — restore keyboard focus to it.
+			const contextId = active.closest(".sb-island")?.dataset.contextId;
+			if (contextId) {
+				const safeId = String(contextId).replace(/["\\]/g, "\\$&");
+				sidebarIslandsEl.querySelector(`.sb-island[data-context-id="${safeId}"] .sb-island-h`)?.focus();
+			}
+		}
+	}
+});
 // Esc exits the full-screen session — but only when the terminal is not focused,
 // so Pi still owns Esc while you are typing in it.
 document.addEventListener("keydown", (event) => {
@@ -695,9 +739,14 @@ function handleAttentionKeys(event) {
 		fireAttention("prev");
 		return;
 	}
-	if (key >= "1" && key <= "9") {
+	// 024 slice 6: digits focus TILES (the agent-manager gesture) — the old 1-9
+	// island jump retired with the board-as-screen IA; islands are one sidebar
+	// click (or drag) away.
+	if (key >= "1" && key <= "4") {
+		const pane = workspace.panes[Number(key) - 1];
+		if (!pane) return;
 		event.preventDefault();
-		jumpToIslandIndex(Number(key) - 1);
+		focusWorkspacePane(pane.id);
 	}
 }
 
@@ -719,24 +768,8 @@ function fireAttention(direction) {
 	void enterSession(fire.sessionId);
 }
 
-// Digit jump: descend the FOCUSED flow into the Nth island in board order (the order the
-// cards render in). From the board a descend-morph runs; from anywhere else it's an
-// instant jump. Out-of-range digits are a no-op.
-function jumpToIslandIndex(index) {
-	const ordered = orderContexts(
-		Array.isArray(currentBoardState?.contexts) ? currentBoardState.contexts : [],
-		readBoardOrder(),
-	);
-	const target = ordered[index];
-	if (!target?.id) return;
-	ensurePrimaryFocus();
-	if (screenState.level === "board") {
-		const card = board?.querySelector?.(`.isl-card[data-context-id="${target.id}"]`);
-		descendToIsland(target.id, card ?? null);
-	} else {
-		jumpPrimaryToIsland(target.id);
-	}
-}
+// (024 slice 6: the digit island-jump retired — digits focus tiles now. Islands are
+// one sidebar click or drag away; jumpPrimaryToIsland below survives for drops.)
 
 // Jump the primary flow to an island without a morph (used when a digit is pressed off the
 // board level). Detaches a live session first, then lands on the island screen.
@@ -2069,6 +2102,16 @@ function renderWorkspaceChrome() {
 		// and swaps can address it; its head is a swap handle too.
 		primaryPaneEl.dataset.paneId = PRIMARY_PANE_ID;
 		configurePaneDragSource(primaryPaneEl.querySelector(":scope > .pane-head"), PRIMARY_PANE_ID);
+		// 024 slice 6: the primary's static ⤢ expands it (wire once).
+		const expandEl = primaryPaneEl.querySelector(":scope > .pane-head > .ph-expand");
+		if (expandEl && !expandEl.dataset.wired) {
+			expandEl.dataset.wired = "1";
+			expandEl.addEventListener("click", (event) => {
+				event.stopPropagation();
+				focusWorkspacePane(PRIMARY_PANE_ID);
+				toggleExpandFocusedPane();
+			});
+		}
 		const crumbEl = primaryPaneEl.querySelector(":scope > .pane-head > .pc");
 		if (crumbEl) renderPaneCrumb(crumbEl, focusedPaneById(PRIMARY_PANE_ID).screenState);
 		// The primary pane can never close (it hosts the singleton containers + the
@@ -2118,6 +2161,10 @@ function renderWorkspaceChrome() {
 		}
 	}
 
+	// 024 slice 6: expand-to-focus is view state applied over whatever the model
+	// just rendered (self-clears when the expanded pane vanished or n changed).
+	applyExpandState();
+
 	// 024 slice 5: every workspace mutation flows through here — persist it.
 	persistWorkspace();
 }
@@ -2138,6 +2185,17 @@ function buildSecondaryPane(id) {
 	const crumb = document.createElement("span");
 	crumb.className = "pc";
 	crumb.setAttribute("aria-label", "Pane breadcrumb");
+	const expand = document.createElement("button");
+	expand.type = "button";
+	expand.className = "ph-expand";
+	expand.title = "Expand tile (⌘↵)";
+	expand.setAttribute("aria-label", "Expand tile");
+	expand.textContent = "⤢";
+	expand.addEventListener("click", (event) => {
+		event.stopPropagation();
+		focusWorkspacePane(id);
+		toggleExpandFocusedPane();
+	});
 	const close = document.createElement("button");
 	close.type = "button";
 	close.className = "ph-close";
@@ -2148,7 +2206,7 @@ function buildSecondaryPane(id) {
 		event.stopPropagation();
 		closeWorkspacePane(id);
 	});
-	head.append(crumb, close);
+	head.append(crumb, expand, close);
 	const body = document.createElement("div");
 	body.className = "pane-body";
 	section.append(head, body);
@@ -2324,6 +2382,32 @@ function focusWorkspacePane(id) {
 	workspace = next;
 	renderWorkspaceChrome();
 	syncScreenHash();
+}
+
+// 024 slice 6: expand-to-focus. Pure VIEW state over the untouched pane model —
+// the arrangement (and its persistence) never changes; CSS hides the siblings and
+// the expanded tile takes the canvas. Any pane-count change (add/close) clears it,
+// so a new tile is never born invisible. The per-pane ResizeObserver refits the
+// terminal on both edges of the toggle. (The state lets live up by the workspace
+// state — bootstrap renders before this section's statements run.)
+function toggleExpandFocusedPane() {
+	if (workspace.panes.length < 2) return;
+	expandedPaneId = expandedPaneId === workspace.focusedId ? null : workspace.focusedId;
+	expandedPaneCount = workspace.panes.length;
+	renderWorkspaceChrome();
+}
+
+function applyExpandState() {
+	if (!wsEl) return;
+	if (expandedPaneId) {
+		const stillThere = workspace.panes.some((pane) => pane.id === expandedPaneId);
+		if (!stillThere || workspace.panes.length !== expandedPaneCount) expandedPaneId = null;
+	}
+	if (expandedPaneId) wsEl.dataset.expanded = "1";
+	else delete wsEl.dataset.expanded;
+	for (const paneEl of queryAll(wsEl, ":scope > .pane")) {
+		paneEl.classList.toggle("expanded", paneEl.dataset.paneId === expandedPaneId);
+	}
 }
 
 // Close a pane by id (✕ / ⌘W). closePane refocuses a neighbor and never reaches zero.
