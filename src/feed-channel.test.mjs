@@ -12,8 +12,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFeedChannel } from "../app/feed-channel.js";
-import { JOURNAL_RECORDS_EVENT } from "../app/transport-invoke.js";
+import { createFeedChannel } from "../packages/core/src/feed-channel.js";
+import { JOURNAL_RECORDS_EVENT } from "../packages/core/src/transport-invoke.js";
 
 function recorder() {
 	const calls = [];

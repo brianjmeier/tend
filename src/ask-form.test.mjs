@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildAskSubmission } from "../app/ask-form.js";
+import { buildAskSubmission } from "../packages/core/src/ask-form.js";
 
 const FORM = {
 	type: "question-form",

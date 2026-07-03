@@ -149,7 +149,7 @@ import {
 // webview renders through (app/view-schema.js) rejects a malformed review doc AT
 // PUBLISH so the authoring agent self-corrects. view-schema.js is DOM-free and
 // dependency-free, so bun bundles it into tend.bundle.mjs cleanly.
-import { validateDescriptors } from "../../app/view-schema.js";
+import { validateDescriptors } from "../../packages/core/src/view-schema.js";
 
 const rpcProcesses = new Map<string, ReturnType<typeof spawn>>();
 let currentPi: ExtensionAPI | undefined;

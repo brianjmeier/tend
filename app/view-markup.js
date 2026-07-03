@@ -14,7 +14,7 @@
 // Browser-only: relies on DOMParser + document. Verified via the in-app browser
 // harness (app/dev/view-markup-harness.html); the pure allowlist core it stands on is
 // exhaustively unit-tested in src/view-html.test.mjs.
-import { isAllowedTag, sanitizeAttributes, bindText } from "./view-html.js";
+import { isAllowedTag, sanitizeAttributes, bindText } from "./vendor/core/view-html.js";
 
 // Build inert DOM from untrusted agent HTML bound to `data`. Returns a
 // DocumentFragment ready to append, or null when there is nothing to render.

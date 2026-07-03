@@ -8,7 +8,7 @@ import {
 	crumbs,
 	parseScreenHash,
 	formatScreenHash,
-} from "../app/screen-model.js";
+} from "../packages/core/src/screen-model.js";
 
 // Fractal slice 2 — the pure navigation reducer behind the three screens
 // (Board → Island → Session). DOM-free by design: every pane of the slice-7

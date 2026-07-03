@@ -5,7 +5,7 @@ import {
 	morphToneFor,
 	descentFrames,
 	ascentFrames,
-} from "../app/morph-rects.js";
+} from "../packages/core/src/morph-rects.js";
 
 // Fractal slice 6 — the pure half of the morph choreography (v4.2 rule 2:
 // "the morph IS the element"). The DOM half (runMorph/holdForMorph) is lifted

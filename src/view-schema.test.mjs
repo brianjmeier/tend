@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { resolvePath, validateDescriptors, VIEW_CATALOG, buildView } from "../app/view-schema.js";
+import { resolvePath, validateDescriptors, VIEW_CATALOG, buildView } from "../packages/core/src/view-schema.js";
 
 // --------------------------------------------------------------------------
 // resolvePath — SAFE dot-path resolution

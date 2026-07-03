@@ -9,7 +9,7 @@ import {
 	formatProvisionProgress,
 	formatProvisionSummary,
 	PROVISION_COMMAND,
-} from "../app/provision-remote.js";
+} from "../packages/core/src/provision-remote.js";
 
 const repoFile = (rel) => readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), "utf8");
 
@@ -96,7 +96,7 @@ test("the renderer dispatches provisioning through the ONE invokeTend choke poin
 });
 
 test("provisioning is NOT in the local-only allowlist, so it carries the transport", () => {
-	const client = repoFile("app/tend-client.js");
+	const client = repoFile("packages/core/src/client.mjs");
 	// The command must be transport-stamped: it must NOT appear in the local-only
 	// exclusion set, or it would run against the operator's own machine.
 	const allowlist = client.slice(client.indexOf("LOCAL_ONLY_COMMANDS"));

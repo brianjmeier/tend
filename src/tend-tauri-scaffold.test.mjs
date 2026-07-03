@@ -64,7 +64,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// Ticket 018: agent-authored surfaces render through the inert view-schema path
 	// (validated descriptors -> DOM-free view -> textContent-only DOM), with action
 	// affordances routed through an intent id, never a command string.
-	assert.match(js, /from "\.\/view-schema\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/view-schema\.js"/);
 	assert.match(js, /function (mountView|renderSurface)\(/);
 	assert.match(js, /data-intent/);
 	assert.match(css, /\.vs-card/);
@@ -176,9 +176,9 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// event-class records debounce one quiet reload) and the feed modules are wired.
 	assert.doesNotMatch(js, /function boardSignature\(/);
 	assert.doesNotMatch(js, /lastBoardSignature/);
-	assert.match(js, /from "\.\/feed-source\.js"/);
-	assert.match(js, /from "\.\/feed-channel\.js"/);
-	assert.match(js, /from "\.\/board-reduce\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/feed-source\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/feed-channel\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/board-reduce\.js"/);
 	assert.match(js, /applyJournalRecords\(/);
 	// Fractal slice 3: the Board screen replaces grid+rail. The rail and its
 	// rendering are TOMBSTONES; the classifier LIVES and now feeds a headline
@@ -188,9 +188,9 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(html, /board-rail|rail-waiting-badge/);
 	assert.doesNotMatch(js, /renderRail|renderWaitingGroup|renderAutomationNotice/);
 	assert.doesNotMatch(css, /\.board-rail|\.rail-group|\.automation-notice/);
-	assert.match(js, /from "\.\/rail-groups\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/rail-groups\.js"/);
 	assert.match(js, /classifyAttention\(/);
-	assert.match(js, /from "\.\/board-screen\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/board-screen\.js"/);
 	assert.match(js, /boardHeadline\(/);
 	assert.match(js, /islandCard\(/);
 	assert.match(js, /function renderBoardHead\(/);
@@ -213,8 +213,8 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// the slice-6 morphs). The island owns the cause slab (Retry all / Dismiss
 	// all + per-member actions) and the mon-cards WITH actions; the board card
 	// foot compacts to one-line .mach entries.
-	assert.match(js, /from "\.\/screen-model\.js"/);
-	assert.match(js, /from "\.\/island-screen\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/screen-model\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/island-screen\.js"/);
 	assert.match(js, /islandScreen\(/);
 	assert.match(js, /descend\(/);
 	assert.match(js, /function renderScreen\(/);
@@ -239,7 +239,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// (descent grows to the WHOLE pane while the screen is held invisible;
 	// ascent shrinks back into the scrolled-to row); reduced motion swaps
 	// instantly.
-	assert.match(js, /from "\.\/morph-rects\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/morph-rects\.js"/);
 	assert.match(js, /function runMorph\(/);
 	assert.match(js, /function holdForMorph\(/);
 	assert.match(js, /descentFrames\(|ascentFrames\(/);
@@ -251,7 +251,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// Fractal slice 7: the pane multiplexer (design rule 5). 1-4 panes, each
 	// owning one screen-model state; ⌘click/⧉ opens the target in a split;
 	// focused-pane underline only when n≥2; ONE feed subscription fans out.
-	assert.match(js, /from "\.\/pane-layout\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/pane-layout\.js"/);
 	assert.match(js, /addPane\(/);
 	assert.match(js, /closePane\(/);
 	assert.match(js, /focusPane\(/);
@@ -265,7 +265,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// (skip-visible-in-any-pane), 1-9 jump to islands, the need-you chip and
 	// the board-head Next fire button ride the same router; keys are inert
 	// while typing. The primary pane's no-op ✕ is hidden (slice-7 wart).
-	assert.match(js, /from "\.\/attention-route\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/attention-route\.js"/);
 	assert.match(js, /nextFire\(/);
 	assert.match(js, /function handleAttentionKeys\(|function attentionKeydown\(/);
 	assert.match(js, /data-act="next-fire"|id="next-fire"/);
@@ -286,7 +286,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(html, /id="toggle-review"/);
 	assert.match(html, /id="toggle-docs"/);
 	assert.match(js, /from "\.\/vendor\/core\/diff-doc\.js"/);
-	assert.match(js, /from "\.\/ask-form\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/ask-form\.js"/);
 	assert.match(js, /buildAskSubmission\(/);
 	assert.match(js, /function renderReviewPanel\(/);
 	assert.match(js, /function renderDocsPanel\(/);
@@ -303,7 +303,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// Reimagine slice 13: operator-arranged context order (state-over-position —
 	// the arrangement carries no meaning). Drag a context heading to reorder;
 	// the order persists per profile and applies at render.
-	assert.match(js, /from "\.\/board-layout\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/board-layout\.js"/);
 	assert.match(js, /orderContexts\(/);
 	assert.match(js, /function configureContextReorder\(/);
 	assert.match(js, /application\/x-tend-context/);
@@ -317,7 +317,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// The Wire never renders as silent dead space — quiet states say why.
 	assert.match(js, /function wireEmptyMessage\(/);
 	// Remote transport state is surfaced through the DOM-free reducer module.
-	assert.match(js, /from "\.\/transport-state\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/transport-state\.js"/);
 	assert.match(js, /reduceTransport\(/);
 	assert.match(js, /function setTransportState\(/);
 	assert.match(css, /\[data-state="reconnecting"\]/);
@@ -364,7 +364,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /function loadContextModels\(/);
 	// The raw-id → readable-label formatter lives in the shared model-label module
 	// (imported, not defined inline), so it is unit-testable under node.
-	assert.match(js, /from "\.\/model-label\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/model-label\.js"/);
 	assert.match(js, /formatModelLabel\(/);
 	// Session naming is FULLY AUTOMATIC. The manual ✨ button + name-field
 	// helpers are gone; the renderer auto-assigns names at creation and upgrades
@@ -372,7 +372,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(js, /suggestSessionName|updateNameButtonState|newSessionNameContext/);
 	assert.doesNotMatch(js, /new-session-name/);
 	// Curated creature placeholders come from the shared session-names module.
-	assert.match(js, /from "\.\/session-names\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/session-names\.js"/);
 	assert.match(js, /pickCreatureName|isCreatureName/);
 	// At creation the auto-name is threaded into the start request as request.name.
 	assert.match(js, /request\.name = await autoNameForNewSession|request\.name = pickCreatureName/);
@@ -406,11 +406,11 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// sessionId: session.id); the renderer imports and calls it per pane.
 	assert.match(js, /buildTerminalAttachRequest,/);
 	assert.match(js, /buildTerminalAttachRequest\(session,/);
-	assert.match(js, /from "\.\/transport-profile\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/transport-profile\.js"/);
 	// Transport stamping is centralized in the transport-bound client (the single
 	// invokeTend choke point), not hand-stamped per call site. main.js wires the
 	// client with the live profile + state-dir accessors.
-	assert.match(js, /from "\.\/tend-client\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/client\.js"/);
 	assert.match(js, /createTendClient\(\{[\s\S]*getProfile:[\s\S]*getStateDir:/);
 	assert.match(js, /tend_session_terminal_attach/);
 	assert.match(js, /tend_session_terminal_write/);
@@ -424,7 +424,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /window\.__TAURI__\?\.core\?\.invoke/);
 	// The Tauri command-bridge wiring (the tend_dispatch envelope) now lives in
 	// the transport-bound client module; the renderer dispatches through it.
-	const client = readFileSync("app/tend-client.js", "utf8");
+	const client = readFileSync("packages/core/src/client.mjs", "utf8");
 	assert.match(client, /window\?\.__TAURI__\?\.core\?\.invoke/);
 	assert.match(client, /"tend_dispatch", \{ request: \{ command, request \} \}/);
 	assert.match(css, /grid-template-columns/);

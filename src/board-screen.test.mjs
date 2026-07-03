@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyAttention } from "../app/rail-groups.js";
-import { boardHeadline, islandCard } from "../app/board-screen.js";
+import { classifyAttention } from "../packages/core/src/rail-groups.js";
+import { boardHeadline, islandCard } from "../packages/core/src/board-screen.js";
 
 // Fractal slice 3 — the DOM-free models behind the Board screen. The rail is
 // dead; its classifier (classifyAttention + groupWaitingByCause) now feeds a

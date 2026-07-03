@@ -4,50 +4,50 @@ import {
 	buildTerminalResizeRequest,
 	buildTerminalWriteRequest,
 	routeTerminalEvent,
-} from "./terminal-bridge.js";
+} from "./vendor/core/terminal-bridge.js";
 import {
 	isRemoteProfile,
 	profileLabel,
 	resolveProfile,
-} from "./transport-profile.js";
+} from "./vendor/core/transport-profile.js";
 import {
 	initialTransportState,
 	isReconnectableCode,
 	nextProbeAllowedAt,
 	reduceTransport,
-} from "./transport-state.js";
+} from "./vendor/core/transport-state.js";
 import {
 	JOURNAL_RECORDS_EVENT,
 	parseServeEventData,
 	serveEventStreamUrl,
 	TERMINAL_OUTPUT_EVENT,
-} from "./transport-invoke.js";
-import { createFeedChannel } from "./feed-channel.js";
-import { createFeedSource } from "./feed-source.js";
-import { applyJournalRecords } from "./board-reduce.js";
-import { classifyAttention, groupWaitingByCause, smartTruncate } from "./rail-groups.js";
-import { nextFire, prevFire } from "./attention-route.js";
-import { boardHeadline, islandCard } from "./board-screen.js";
-import { islandScreen } from "./island-screen.js";
-import { crumbs, descend, formatScreenHash, jumpTo, parseScreenHash, reconcile, rise } from "./screen-model.js";
-import { addPane, closePane, createWorkspace, focusedPane, focusPane, layoutFor, setPaneScreen } from "./pane-layout.js";
-import { ascentFrames, descentFrames, morphToneFor, TIMINGS } from "./morph-rects.js";
-import { moveContextInOrder, orderContexts } from "./board-layout.js";
-import { createTendClient } from "./tend-client.js";
+} from "./vendor/core/transport-invoke.js";
+import { createFeedChannel } from "./vendor/core/feed-channel.js";
+import { createFeedSource } from "./vendor/core/feed-source.js";
+import { applyJournalRecords } from "./vendor/core/board-reduce.js";
+import { classifyAttention, groupWaitingByCause, smartTruncate } from "./vendor/core/rail-groups.js";
+import { nextFire, prevFire } from "./vendor/core/attention-route.js";
+import { boardHeadline, islandCard } from "./vendor/core/board-screen.js";
+import { islandScreen } from "./vendor/core/island-screen.js";
+import { crumbs, descend, formatScreenHash, jumpTo, parseScreenHash, reconcile, rise } from "./vendor/core/screen-model.js";
+import { addPane, closePane, createWorkspace, focusedPane, focusPane, layoutFor, setPaneScreen } from "./vendor/core/pane-layout.js";
+import { ascentFrames, descentFrames, morphToneFor, TIMINGS } from "./vendor/core/morph-rects.js";
+import { moveContextInOrder, orderContexts } from "./vendor/core/board-layout.js";
+import { createTendClient } from "./vendor/core/client.js";
 import {
 	formatProvisionFailure,
 	formatProvisionProgress,
 	formatProvisionSummary,
 	PROVISION_COMMAND,
-} from "./provision-remote.js";
+} from "./vendor/core/provision-remote.js";
 import { createCustomDropdown } from "./custom-dropdown.js";
-import { isCreatureName, pickCreatureName } from "./session-names.js";
-import { formatModelLabel } from "./model-label.js";
+import { isCreatureName, pickCreatureName } from "./vendor/core/session-names.js";
+import { formatModelLabel } from "./vendor/core/model-label.js";
 import { installModalFocusTrap } from "./modal-focus-trap.js";
-import { buildView, validateDescriptors } from "./view-schema.js";
+import { buildView, validateDescriptors } from "./vendor/core/view-schema.js";
 import { mountMarkup } from "./view-markup.js";
 import { parseUnifiedDiff } from "./vendor/core/diff-doc.js";
-import { buildAskSubmission } from "./ask-form.js";
+import { buildAskSubmission } from "./vendor/core/ask-form.js";
 
 // The Board screen (fractal slice 3): a headline strip (#board-head) folding the
 // fleet into one need-you line + vitals, and a dense grid of island cards

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyAttention } from "../app/rail-groups.js";
-import { islandScreen } from "../app/island-screen.js";
+import { classifyAttention } from "../packages/core/src/rail-groups.js";
+import { islandScreen } from "../packages/core/src/island-screen.js";
 
 // Fractal slice 4 — the DOM-free model behind the Island screen: cause slabs
 // WITH their member rows, state groups under hairline headers (fixed order,

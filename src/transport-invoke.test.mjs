@@ -11,8 +11,8 @@ import {
 	serveJournalStreamUrl,
 	tauriInvokeEnvelope,
 	TERMINAL_OUTPUT_EVENT,
-} from "../app/transport-invoke.js";
-import { interpretTerminalEvent } from "../app/terminal-bridge.js";
+} from "../packages/core/src/transport-invoke.js";
+import { interpretTerminalEvent } from "../packages/core/src/terminal-bridge.js";
 
 // The whole point of the abstraction: desktop (Tauri IPC) and browser (HTTP)
 // issue the SAME command over different wrappers. These tests lock that parity

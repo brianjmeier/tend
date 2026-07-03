@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyAttention } from "../app/rail-groups.js";
-import { nextFire } from "../app/attention-route.js";
+import { classifyAttention } from "../packages/core/src/rail-groups.js";
+import { nextFire } from "../packages/core/src/attention-route.js";
 
 // Fractal slice 8 — the attention router behind `n`/the need-you chip.
 // Ordering: biggest cause fold first (groupWaitingByCause order), oldest

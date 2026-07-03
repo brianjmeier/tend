@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyJournalRecords } from "../app/board-reduce.js";
+import { applyJournalRecords } from "../packages/core/src/board-reduce.js";
 
 function board() {
 	return {

@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createFeedSource } from "../app/feed-source.js";
+import { createFeedSource } from "../packages/core/src/feed-source.js";
 
 function harness({ mode, snapshotCursors = [], fetchPages = [], pollIntervalMs = 1000, maxIntervalMs = 60_000 }) {
 	const calls = { snapshot: 0, fetch: [], records: [], gaps: 0, timers: [] };

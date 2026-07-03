@@ -6,6 +6,7 @@
 	"description": "Everything Tend can do — domain logic with no knowledge of any frontend. Frontends render; core decides.",
 	"exports": {
 		".": "./src/tend-command-contract.mjs",
+		"./client": "./src/client.mjs",
 		"./*": "./src/*"
 	},
 	"scripts": {

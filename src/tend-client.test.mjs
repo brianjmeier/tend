@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createTendClient, LOCAL_ONLY_COMMANDS } from "../app/tend-client.js";
+import { createTendClient, LOCAL_ONLY_COMMANDS } from "../packages/core/src/client.mjs";
 
 // The transport-bound IPC client is the single choke point (B7): transport
 // stamping moved OFF the ~17 call sites and INTO invokeTend, so a forgotten

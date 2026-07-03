@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 // These tests pin the CONTRACT (what survives vs. is stripped), never internal
 // helper names or the exact allowlist data structure. The module does NOT exist
 // yet — this suite fails to import (RED) until view-html.js is written.
-import { isAllowedTag, sanitizeStyle, sanitizeAttributes, bindText } from "../app/view-html.js";
+import { isAllowedTag, sanitizeStyle, sanitizeAttributes, bindText } from "../packages/core/src/view-html.js";
 
 // ==========================================================================
 // 1. isAllowedTag(tag) -> boolean

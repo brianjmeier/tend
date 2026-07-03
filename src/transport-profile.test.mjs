@@ -8,7 +8,7 @@ import {
 	isRemoteProfile,
 	profileLabel,
 	resolveProfile,
-} from "../app/transport-profile.js";
+} from "../packages/core/src/transport-profile.js";
 
 const repoFile = (rel) => readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), "utf8");
 
@@ -102,11 +102,11 @@ test("a LOCAL state dir never crosses the transport (the /Users-on-a-devbox EACC
 
 test("the renderer resolves transport from one profile, not per-call-site globals", () => {
 	const main = repoFile("app/main.js");
-	assert.match(main, /from "\.\/transport-profile\.js"/);
+	assert.match(main, /from "\.\/vendor\/core\/transport-profile\.js"/);
 	// Transport stamping is centralized in the transport-bound client (the single
 	// invokeTend choke point), NOT hand-stamped at each call site: main.js wires
 	// the client and never calls applyTransport itself anymore.
-	assert.match(main, /from "\.\/tend-client\.js"/);
+	assert.match(main, /from "\.\/vendor\/core\/client\.js"/);
 	assert.match(main, /createTendClient\(/);
 	assert.doesNotMatch(main, /applyTransport\(/);
 	// Transport comes from one resolved profile. The legacy console-snippet
@@ -116,7 +116,7 @@ test("the renderer resolves transport from one profile, not per-call-site global
 	// The client itself is where applyTransport now lives, and it preserves the
 	// audited local-only exclusion set (terminal write/resize + the local reads),
 	// so a forgotten call site can't silently run locally under a remote profile.
-	const client = repoFile("app/tend-client.js");
+	const client = repoFile("packages/core/src/client.mjs");
 	assert.match(client, /applyTransport\(/);
 	for (const command of [
 		"tend_ssh_hosts",

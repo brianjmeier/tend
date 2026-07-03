@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyAttention, groupWaitingByCause, sanitizeReason, smartTruncate } from "../app/rail-groups.js";
+import { classifyAttention, groupWaitingByCause, sanitizeReason, smartTruncate } from "../packages/core/src/rail-groups.js";
 
 const NOW = Date.parse("2026-07-02T12:00:00.000Z");
 const minsAgo = (n) => new Date(NOW - n * 60_000).toISOString();

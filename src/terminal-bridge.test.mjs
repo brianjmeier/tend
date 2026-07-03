@@ -13,7 +13,7 @@ import {
 	interpretTerminalEvent,
 	normalizeDimension,
 	routeTerminalEvent,
-} from "../app/terminal-bridge.js";
+} from "../packages/core/src/terminal-bridge.js";
 
 const repoFile = (rel) => readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), "utf8");
 const terminal = { sessionId: "work-1", terminalId: "pi" };
@@ -147,7 +147,7 @@ test("the renderer reuses Pi's terminal and drops the custom chat input", () => 
 	assert.doesNotMatch(html, /id="terminal-input"/);
 
 	const main = repoFile("app/main.js");
-	assert.match(main, /from "\.\/terminal-bridge\.js"/);
+	assert.match(main, /from "\.\/vendor\/core\/terminal-bridge\.js"/);
 	assert.match(main, /window\.Terminal/);
 	assert.match(main, /\.onData\(/);
 	assert.match(main, /tend_session_terminal_resize/);

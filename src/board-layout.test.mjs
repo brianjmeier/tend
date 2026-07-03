@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { moveContextInOrder, orderContexts } from "../app/board-layout.js";
+import { moveContextInOrder, orderContexts } from "../packages/core/src/board-layout.js";
 
 const contexts = (ids) => ids.map((id) => ({ id, name: id }));
 

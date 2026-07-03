@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildView, validateDescriptors, VIEW_CATALOG } from "../app/view-schema.js";
+import { buildView, validateDescriptors, VIEW_CATALOG } from "../packages/core/src/view-schema.js";
 
 const DOC_OPTIONS = { allowedCategories: ["display", "input"], maxNodes: 500, maxDepth: 8 };
 

@@ -10,7 +10,7 @@ import {
 	RECONNECTABLE_SSH_CODES,
 	reduceTransport,
 	REPROBE_BACKOFF_MS,
-} from "../app/transport-state.js";
+} from "../packages/core/src/transport-state.js";
 
 const repoFile = (rel) => readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), "utf8");
 

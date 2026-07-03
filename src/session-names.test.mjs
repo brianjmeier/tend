@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CREATURE_NAMES, isCreatureName, pickCreatureName } from "../app/session-names.js";
+import { CREATURE_NAMES, isCreatureName, pickCreatureName } from "../packages/core/src/session-names.js";
 
 test("creature pool is a non-trivial, unique, lowercase list", () => {
 	assert.ok(CREATURE_NAMES.length >= 30, "expected a sizable creature pool");

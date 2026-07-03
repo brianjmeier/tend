@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createWorkspace, addPane, closePane, focusPane, layoutFor } from "../app/pane-layout.js";
+import { createWorkspace, addPane, closePane, focusPane, layoutFor } from "../packages/core/src/pane-layout.js";
 
 // Fractal slice 7 — the pure pane model behind the multiplexer (design rule
 // 5): 1-4 panes, each owning ONE screen-model state; never zero panes.
