@@ -9,6 +9,7 @@ use std::process::Command;
 fn main() {
     build_tend_extension_bundle();
     build_tend_cli_bundle();
+    build_core_dispatch_bundle();
     tauri_build::build();
 }
 
@@ -125,5 +126,36 @@ fn build_tend_cli_bundle() {
         Ok(status) if status.success() => {}
         Ok(status) => panic!("bun failed to bundle the tend CLI runtime: exit {status}"),
         Err(error) => panic!("could not run bun to bundle the tend CLI runtime: {error}"),
+    }
+}
+
+/// Bundle the @tend/core command dispatcher (`tend-command-cli.mjs`) into a
+/// single self-contained ESM file. `tend_core_dispatch` embeds it and spawns
+/// `node <bundle> <command>` as the generic pass-through that replaces native
+/// Rust command implementations one at a time (core-package-plan M4).
+fn build_core_dispatch_bundle() {
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .expect("CARGO_MANIFEST_DIR is set by cargo during build");
+    let out_dir = std::env::var("OUT_DIR").expect("OUT_DIR is set by cargo during build");
+    let repo_root = Path::new(&manifest_dir)
+        .parent()
+        .expect("src-tauri has a parent (the repo root)");
+    let core_src = repo_root.join("packages").join("core").join("src");
+    let out_bundle = Path::new(&out_dir).join("tend-command-cli.bundle.mjs");
+
+    let status = Command::new("bun")
+        .arg("build")
+        .arg("tend-command-cli.mjs")
+        .arg("--target")
+        .arg("node")
+        .arg("--outfile")
+        .arg(&out_bundle)
+        .current_dir(&core_src)
+        .status();
+
+    match status {
+        Ok(status) if status.success() => {}
+        Ok(status) => panic!("bun failed to bundle the core command dispatcher: exit {status}"),
+        Err(error) => panic!("could not run bun to bundle the core command dispatcher: {error}"),
     }
 }

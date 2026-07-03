@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 
 mod tend_authz;
+mod tend_core_dispatch;
 mod tend_extension;
 mod tend_feedback;
 mod tend_file;
@@ -139,11 +140,58 @@ fn persist_focus_local(request: &serde_json::Value, result: &serde_json::Value) 
     }
 }
 
+/// Commands whose implementation lives in @tend/core (real Node handlers,
+/// not stubs). Local requests route through the generic core pass-through;
+/// remote (SSH) legs stay native until the transport stack is ported —
+/// see docs/core-package-plan.md M4.
+const CORE_ROUTED_COMMANDS: [&str; 8] = [
+    "tend_board_get",
+    "tend_session_enter",
+    "tend_session_detach",
+    "tend_session_move",
+    "tend_working_session_prepare",
+    "tend_session_review_prepare",
+    "tend_session_upload_prepare",
+    "tend_journal_get",
+];
+
 pub fn dispatch_tend(
     request: &DispatchRequest,
     terminal_state: &TerminalManagerState,
     journal_tail_state: &JournalTailState,
 ) -> IpcResult {
+    // M4 pass-through: core-implemented commands go to the @tend/core
+    // dispatcher. `persist_focus_local` side effects are preserved for the
+    // two focus-mutating commands, matching the native path exactly.
+    if CORE_ROUTED_COMMANDS.contains(&request.command.as_str())
+        && !tend_core_dispatch::request_is_remote(&request.request)
+    {
+        return match tend_core_dispatch::dispatch_via_core(&request.command, &request.request) {
+            Ok(envelope) => {
+                if envelope.get("ok") == Some(&Value::Bool(true)) {
+                    let data = envelope.get("data").cloned().unwrap_or(Value::Null);
+                    if request.command == "tend_session_enter"
+                        || request.command == "tend_session_detach"
+                    {
+                        persist_focus_local(&request.request, &data);
+                    }
+                    ipc_success(data)
+                } else {
+                    ipc_error(
+                        envelope
+                            .get("code")
+                            .and_then(Value::as_str)
+                            .unwrap_or("TEND_COMMAND_FAILED"),
+                        envelope
+                            .get("message")
+                            .and_then(Value::as_str)
+                            .unwrap_or("Tend command failed"),
+                    )
+                }
+            }
+            Err(error) => ipc_error(&error.code, &error.message),
+        };
+    }
     if request.command == "tend_board_get" {
         return match tend_state::load_tend_app_state(&request.request) {
             Ok(value) => ipc_success(value),
