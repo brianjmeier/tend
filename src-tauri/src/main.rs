@@ -144,7 +144,7 @@ fn persist_focus_local(request: &serde_json::Value, result: &serde_json::Value) 
 /// not stubs). Local requests route through the generic core pass-through;
 /// remote (SSH) legs stay native until the transport stack is ported —
 /// see docs/core-package-plan.md M4.
-const CORE_ROUTED_COMMANDS: [&str; 12] = [
+const CORE_ROUTED_COMMANDS: [&str; 23] = [
     "tend_board_get",
     "tend_session_enter",
     "tend_session_detach",
@@ -160,6 +160,25 @@ const CORE_ROUTED_COMMANDS: [&str; 12] = [
     "tend_working_session_start",
     "tend_monitor_runtime",
     "tend_scaffold",
+    // M4c: five commands with no prior Node handler, now implemented in
+    // @tend/core. Local requests route through the core pass-through; remote
+    // legs stay native (guarded by `request_is_remote` and the per-command `if`
+    // blocks below).
+    "tend_models",
+    "tend_execute_intent",
+    "tend_list_prs",
+    "tend_session_suggest_name",
+    "tend_session_rename",
+    // M4d/M4e: the local leg of these six session-scoped commands is handled by
+    // @tend/core (it loads the trusted board state itself and runs the ported
+    // tend_authz rebind). Remote (SSH) legs stay native via `request_is_remote`
+    // and the per-command `if` blocks below.
+    "tend_session_review_snapshot",
+    "tend_session_review_decide",
+    "tend_session_upload_transfer",
+    "tend_session_files_list",
+    "tend_session_file_preview",
+    "tend_session_feedback",
 ];
 
 pub fn dispatch_tend(

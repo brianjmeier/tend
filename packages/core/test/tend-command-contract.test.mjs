@@ -34,6 +34,11 @@ test("lists stable contexts command names without old habitat or engine vocabula
 			"tend_session_terminal_close",
 			"tend_journal_get",
 			"tend_session_feedback",
+			"tend_models",
+			"tend_execute_intent",
+			"tend_list_prs",
+			"tend_session_suggest_name",
+			"tend_session_rename",
 		],
 	);
 	assert.ok(commands.every((command) => command.name.startsWith("tend_")));
@@ -153,11 +158,17 @@ test("serializes unknown commands and domain errors into shared error envelopes"
 	assert.equal(scaffold.ok, false);
 	assert.equal(scaffold.code, "SCAFFOLD_NATIVE_ONLY");
 
-	const reviewSnapshot = dispatchTendCommand("tend_session_review_snapshot", {});
+	// M4d/M4e: the local leg of these six session-scoped commands now runs in
+	// @tend/core (covered by their own test suites against temp workspaces/git
+	// repos). A request carrying an SSH target still belongs to the native remote
+	// transport and must re-throw its original *_NATIVE_ONLY error.
+	const reviewSnapshot = dispatchTendCommand("tend_session_review_snapshot", { sshTarget: "devbox" });
 	assert.equal(reviewSnapshot.ok, false);
 	assert.equal(reviewSnapshot.code, "REVIEW_SNAPSHOT_NATIVE_ONLY");
 
-	const reviewDecision = dispatchTendCommand("tend_session_review_decide", {});
+	const reviewDecision = dispatchTendCommand("tend_session_review_decide", {
+		transport: { target: "devbox" },
+	});
 	assert.equal(reviewDecision.ok, false);
 	assert.equal(reviewDecision.code, "REVIEW_DECISION_NATIVE_ONLY");
 
@@ -165,17 +176,21 @@ test("serializes unknown commands and domain errors into shared error envelopes"
 	assert.equal(terminal.ok, false);
 	assert.equal(terminal.code, "TERMINAL_NATIVE_ONLY");
 
-	const uploadTransfer = dispatchTendCommand("tend_session_upload_transfer", {});
+	const uploadTransfer = dispatchTendCommand("tend_session_upload_transfer", { sshTarget: "devbox" });
 	assert.equal(uploadTransfer.ok, false);
 	assert.equal(uploadTransfer.code, "UPLOAD_TRANSFER_NATIVE_ONLY");
 
-	const filesList = dispatchTendCommand("tend_session_files_list", {});
+	const filesList = dispatchTendCommand("tend_session_files_list", { sshTarget: "devbox" });
 	assert.equal(filesList.ok, false);
 	assert.equal(filesList.code, "FILES_LIST_NATIVE_ONLY");
 
-	const filePreview = dispatchTendCommand("tend_session_file_preview", {});
+	const filePreview = dispatchTendCommand("tend_session_file_preview", { sshTarget: "devbox" });
 	assert.equal(filePreview.ok, false);
 	assert.equal(filePreview.code, "FILE_PREVIEW_NATIVE_ONLY");
+
+	const feedback = dispatchTendCommand("tend_session_feedback", { sshTarget: "devbox" });
+	assert.equal(feedback.ok, false);
+	assert.equal(feedback.code, "FEEDBACK_NATIVE_ONLY");
 });
 
 function makeStateFixture() {

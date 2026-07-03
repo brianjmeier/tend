@@ -15,6 +15,16 @@ import {
 	prepareSessionReview,
 	prepareWorkingSession,
 } from "./tend-app-api.mjs";
+import { executeIntent } from "./tend-intent.mjs";
+import { listModels } from "./tend-models.mjs";
+import { listContextPrs } from "./tend-pr-list.mjs";
+import { renameSession } from "./tend-rename.mjs";
+import { suggestSessionName } from "./tend-session-name.mjs";
+import { loadContextBoardState } from "./context-state-reader.mjs";
+import { listAuthorizedSessionFiles, previewAuthorizedSessionFile } from "./tend-session-files.mjs";
+import { transferAuthorizedSessionFileUpload } from "./tend-upload-transfer.mjs";
+import { postAuthorizedSessionFeedback } from "./tend-feedback.mjs";
+import { snapshotAuthorizedSessionReview, decideAuthorizedSessionReview } from "./tend-review.mjs";
 
 export const TEND_COMMANDS = [
 	{
@@ -80,14 +90,14 @@ export const TEND_COMMANDS = [
 	{
 		name: "tend_session_review_snapshot",
 		kind: "read-workspace",
-		description: "Read git diffs from a session workspace and package review preview data. Native Tauri only.",
-		handler: tendNativeReviewSnapshotOnly,
+		description: "Read git diffs from a session workspace and package review preview data. Local leg in @tend/core; remote is native Tauri.",
+		handler: tendReviewSnapshot,
 	},
 	{
 		name: "tend_session_review_decide",
 		kind: "write-workspace",
-		description: "Record an approve/reject decision against the exact focused-session diff hash. Native Tauri only.",
-		handler: tendNativeReviewDecisionOnly,
+		description: "Record an approve/reject decision against the exact focused-session diff hash. Local leg in @tend/core; remote is native Tauri.",
+		handler: tendReviewDecide,
 	},
 	{
 		name: "tend_session_upload_prepare",
@@ -98,20 +108,20 @@ export const TEND_COMMANDS = [
 	{
 		name: "tend_session_upload_transfer",
 		kind: "write-remote",
-		description: "Transfer a local file into a remote Pi context session workspace. Native Tauri only.",
-		handler: tendNativeUploadTransferOnly,
+		description: "Transfer a local file into a remote Pi context session workspace. Local leg in @tend/core; remote is native Tauri.",
+		handler: tendUploadTransfer,
 	},
 	{
 		name: "tend_session_files_list",
 		kind: "read-workspace",
-		description: "Browse or search bounded workspace-relative files for a Pi context session. Native Tauri only.",
-		handler: tendNativeFilesListOnly,
+		description: "Browse or search bounded workspace-relative files for a Pi context session. Local leg in @tend/core; remote is native Tauri.",
+		handler: tendSessionFilesList,
 	},
 	{
 		name: "tend_session_file_preview",
 		kind: "read-workspace",
-		description: "Read a bounded workspace-relative file preview for a Pi context session. Native Tauri only.",
-		handler: tendNativeFilePreviewOnly,
+		description: "Read a bounded workspace-relative file preview for a Pi context session. Local leg in @tend/core; remote is native Tauri.",
+		handler: tendSessionFilePreview,
 	},
 	{
 		name: "tend_session_terminal_attach",
@@ -146,8 +156,38 @@ export const TEND_COMMANDS = [
 	{
 		name: "tend_session_feedback",
 		kind: "write-remote",
-		description: "Persist anchored human review feedback to the session workspace and deliver a one-line prompt. Native Tauri only.",
-		handler: tendNativeFeedbackOnly,
+		description: "Persist anchored human review feedback to the session workspace and deliver a one-line prompt. Local leg in @tend/core; remote is native Tauri.",
+		handler: tendSessionFeedback,
+	},
+	{
+		name: "tend_models",
+		kind: "read",
+		description: "List the models the local `pi` knows about (for the New-context model picker). Local only; remote is native Tauri.",
+		handler: tendModels,
+	},
+	{
+		name: "tend_execute_intent",
+		kind: "write-state",
+		description: "Resolve an allowlisted agent-authored UI intent id to its safe presentation action. Local only; remote is native Tauri.",
+		handler: tendExecuteIntent,
+	},
+	{
+		name: "tend_list_prs",
+		kind: "read",
+		description: "List open pull requests for a context's repo via the local `gh` CLI. Local only; remote (SSH) is native Tauri.",
+		handler: tendListPrs,
+	},
+	{
+		name: "tend_session_suggest_name",
+		kind: "read",
+		description: "Ask the local ollama model for a short kebab-case session name from PR/branch/prompt context. Local only; remote is native Tauri.",
+		handler: tendSessionSuggestName,
+	},
+	{
+		name: "tend_session_rename",
+		kind: "write-state",
+		description: "Atomically rewrite a local session record's name. Local only; remote is declined natively.",
+		handler: tendSessionRename,
 	},
 ];
 
@@ -163,10 +203,27 @@ export function dispatchTendCommand(name, request = {}) {
 		return ipcError("UNKNOWN_COMMAND", `Unknown tend command: ${name}`);
 	}
 	try {
-		return ipcSuccess(command.handler(normalizeRequest(request)));
+		const result = command.handler(normalizeRequest(request));
+		// Most handlers are synchronous and return an envelope directly. A handler
+		// that performs a bounded network call (tend_session_suggest_name) returns a
+		// Promise; in that case we return a Promise resolving to the envelope so the
+		// CLI entry (and any async caller) can await it. Synchronous callers of the
+		// other commands are unaffected.
+		if (isThenable(result)) {
+			return result.then(ipcSuccess).catch(commandFailureEnvelope);
+		}
+		return ipcSuccess(result);
 	} catch (error) {
-		return ipcError(error?.code ?? "TEND_COMMAND_FAILED", error?.message ?? String(error));
+		return commandFailureEnvelope(error);
 	}
+}
+
+function commandFailureEnvelope(error) {
+	return ipcError(error?.code ?? "TEND_COMMAND_FAILED", error?.message ?? String(error));
+}
+
+function isThenable(value) {
+	return value != null && typeof value.then === "function";
 }
 
 export function ipcSuccess(data) {
@@ -270,38 +327,61 @@ function tendSessionReviewPrepare(request) {
 	return prepareSessionReview(request);
 }
 
-function tendNativeReviewSnapshotOnly() {
-	const error = new Error("Session review snapshots are native Tauri commands.");
-	error.code = "REVIEW_SNAPSHOT_NATIVE_ONLY";
-	throw error;
+// M4d/M4e: the LOCAL leg of these six session-scoped commands is handled in
+// @tend/core. Each loads the trusted board state itself (via
+// loadContextBoardState — the same state the Rust loader reads for LOCAL
+// requests), rehydrates the authorized session through the ported tend-authz,
+// then runs the ported local implementation. A request with an SSH target still
+// belongs to the native remote transport, so each handler re-throws its original
+// *_NATIVE_ONLY error before touching state.
+function loadBoardStateForAuthz(request) {
+	return loadContextBoardState(request);
 }
 
-function tendNativeReviewDecisionOnly() {
-	const error = new Error("Session review decisions are native Tauri commands.");
-	error.code = "REVIEW_DECISION_NATIVE_ONLY";
-	throw error;
+function tendSessionFilePreview(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("FILE_PREVIEW_NATIVE_ONLY", "Session file previews are native Tauri commands.");
+	}
+	return previewAuthorizedSessionFile(request, loadBoardStateForAuthz(request));
+}
+
+function tendSessionFilesList(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("FILES_LIST_NATIVE_ONLY", "Session file lists are native Tauri commands.");
+	}
+	return listAuthorizedSessionFiles(request, loadBoardStateForAuthz(request));
 }
 
 function tendSessionUploadPrepare(request) {
 	return prepareSessionFileUpload(request);
 }
 
-function tendNativeUploadTransferOnly() {
-	const error = new Error("Remote session uploads are native Tauri commands.");
-	error.code = "UPLOAD_TRANSFER_NATIVE_ONLY";
-	throw error;
+function tendUploadTransfer(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("UPLOAD_TRANSFER_NATIVE_ONLY", "Remote session uploads are native Tauri commands.");
+	}
+	return transferAuthorizedSessionFileUpload(request, loadBoardStateForAuthz(request));
 }
 
-function tendNativeFilesListOnly() {
-	const error = new Error("Session file lists are native Tauri commands.");
-	error.code = "FILES_LIST_NATIVE_ONLY";
-	throw error;
+function tendReviewSnapshot(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("REVIEW_SNAPSHOT_NATIVE_ONLY", "Session review snapshots are native Tauri commands.");
+	}
+	return snapshotAuthorizedSessionReview(request, loadBoardStateForAuthz(request));
 }
 
-function tendNativeFilePreviewOnly() {
-	const error = new Error("Session file previews are native Tauri commands.");
-	error.code = "FILE_PREVIEW_NATIVE_ONLY";
-	throw error;
+function tendReviewDecide(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("REVIEW_DECISION_NATIVE_ONLY", "Session review decisions are native Tauri commands.");
+	}
+	return decideAuthorizedSessionReview(request, loadBoardStateForAuthz(request));
+}
+
+function tendSessionFeedback(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("FEEDBACK_NATIVE_ONLY", "Session feedback posting is a native Tauri command.");
+	}
+	return postAuthorizedSessionFeedback(request, loadBoardStateForAuthz(request));
 }
 
 function tendNativeTerminalOnly() {
@@ -310,10 +390,45 @@ function tendNativeTerminalOnly() {
 	throw error;
 }
 
-function tendNativeFeedbackOnly() {
-	const error = new Error("Session feedback posting is a native Tauri command.");
-	error.code = "FEEDBACK_NATIVE_ONLY";
-	throw error;
+// M4c: five commands with no prior Node implementation, ported from their Rust
+// natives (tend_models.rs, tend_intent.rs, tend_pr.rs, tend_name.rs,
+// tend_rename.rs). Each is a LOCAL-only leg: a request with an SSH target still
+// belongs to the native transport, so the handler re-throws a *_NATIVE_ONLY
+// error before running the local implementation, matching the delegated-command
+// pattern above.
+function tendModels(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("MODELS_NATIVE_ONLY", "Model listing is a native Tauri command for remote targets.");
+	}
+	return listModels(request);
+}
+
+function tendExecuteIntent(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("INTENT_NATIVE_ONLY", "Intent execution is a native Tauri command for remote targets.");
+	}
+	return executeIntent(request);
+}
+
+function tendListPrs(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("LIST_PRS_NATIVE_ONLY", "Remote PR listing is a native Tauri command.");
+	}
+	return listContextPrs(request);
+}
+
+function tendSessionSuggestName(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("SUGGEST_NAME_NATIVE_ONLY", "Session name suggestion is a native Tauri command for remote targets.");
+	}
+	return suggestSessionName(request);
+}
+
+function tendSessionRename(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("RENAME_NATIVE_ONLY", "Remote session rename is a native Tauri command.");
+	}
+	return renameSession(request);
 }
 
 function tendJournalGet(request) {
