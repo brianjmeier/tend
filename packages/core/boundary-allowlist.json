@@ -6,6 +6,7 @@
 		"app-render-only :: app/transport-profile.js :: state-dir path or process spawn",
 		"rust-no-domain :: src-tauri/src/main.rs :: Rust domain module (M4 demotion target)",
 		"rust-no-domain :: src-tauri/src/tend_authz.rs :: Rust domain module (M4 demotion target)",
+		"rust-no-domain :: src-tauri/src/tend_core_dispatch.rs :: Rust domain module (M4 demotion target)",
 		"rust-no-domain :: src-tauri/src/tend_extension.rs :: Rust domain module (M4 demotion target)",
 		"rust-no-domain :: src-tauri/src/tend_feedback.rs :: Rust domain module (M4 demotion target)",
 		"rust-no-domain :: src-tauri/src/tend_file.rs :: Rust domain module (M4 demotion target)",

@@ -464,6 +464,11 @@ mod tests {
 
     #[test]
     fn resolve_paths_local_expands_home_and_remote_keeps_placeholder() {
+        // HOME is process-global: mutating it here without restoring poisons every
+        // later test in the same binary (e.g. the core-dispatch install path in
+        // tend_serve reads HOME to locate ~/.pi/tend/bin). Save + restore so this
+        // test stays self-contained.
+        let original_home = std::env::var("HOME").ok();
         std::env::set_var("HOME", "/home/tester");
         let (home, code) = resolve_paths(None, false);
         assert_eq!(home, "/home/tester/.pi/tend");
@@ -476,6 +481,11 @@ mod tests {
         // An absolute stateDir override is honored verbatim (local).
         let (home, _) = resolve_paths(Some("/srv/pi/tend"), false);
         assert_eq!(home, "/srv/pi/tend");
+
+        match original_home {
+            Some(value) => std::env::set_var("HOME", value),
+            None => std::env::remove_var("HOME"),
+        }
     }
 
     fn ssh_transport() -> Box<dyn Transport> {

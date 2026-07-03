@@ -16,11 +16,11 @@ import test from "node:test";
 const EXT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 // Load the shared golden-vector fixture (one directory up from agent/extensions/).
-const FIXTURE_PATH = path.join(EXT_DIR, "..", "..", "packages", "core", "src", "fnv-golden-vectors.json");
+const FIXTURE_PATH = path.join(EXT_DIR, "..", "src", "fnv-golden-vectors.json");
 const FIXTURE = JSON.parse(readFileSync(FIXTURE_PATH, "utf8"));
 
 // Bun resolves .ts imports directly — no build step needed.
-const { hashText } = await import("./tend-store.ts");
+const { hashText } = await import("../src/tend-store.ts");
 
 test("hashText (tend-store) matches FNV-32 golden vectors for all entries including non-ASCII", () => {
 	for (const { input, hex } of FIXTURE.fnv32) {

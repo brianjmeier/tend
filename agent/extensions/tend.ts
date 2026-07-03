@@ -29,7 +29,7 @@ import type {
 	WorkspaceIsolation,
 	WorkspaceRefreshPolicy,
 	WorkspaceRefreshStatus,
-} from "./tend-types";
+} from "../../packages/core/src/tend-types";
 import {
 	countInboxEvents,
 	deadLetterPath,
@@ -76,16 +76,16 @@ import {
 	writeRecipeParams,
 	writeScheduler,
 	writeStoredRecord,
-} from "./tend-store";
+} from "../../packages/core/src/tend-store";
 import {
 	boardStatusSections,
 	isFailedCheckState,
 	labelize,
 	pollItemMeta,
 	reviewedByMe,
-} from "./tend-board-format";
-import { headShaFromItem, optionalNumber, optionalString, payloadPreview, stringFromKeys } from "./tend-record-utils";
-import { monitorCursorItems, monitorCursorMeta, eventSpecsForPollItem } from "./tend-monitor-poll";
+} from "../../packages/core/src/tend-board-format";
+import { headShaFromItem, optionalNumber, optionalString, payloadPreview, stringFromKeys } from "../../packages/core/src/tend-record-utils";
+import { monitorCursorItems, monitorCursorMeta, eventSpecsForPollItem } from "../../packages/core/src/tend-monitor-poll";
 import {
 	appendAttempt,
 	circuitGate,
@@ -94,53 +94,66 @@ import {
 	markEventForRetry,
 	reclaimStuckRoutes,
 	releaseRouteLease,
-} from "./tend-inbox-events";
+} from "../../packages/core/src/tend-inbox-events";
 import {
 	nextSchedulerTickAt as nextSchedulerTickAtImpl,
 	plannedRecipeScheduler as plannedRecipeSchedulerImpl,
 	type SchedulerDeps,
 	schedulerSummary as schedulerSummaryImpl,
 	upsertRecipeScheduler as upsertRecipeSchedulerImpl,
-} from "./tend-scheduler";
-import { schedulerTimers } from "./tend-runtime-state";
-import { appendRecord, makeRecord } from "../../packages/core/src/journal-core.mjs";
+} from "../../packages/core/src/tend-scheduler";
+import { schedulerTimers } from "../../packages/core/src/tend-runtime-state";
+import {
+	attachInboxEventToSession,
+	inboxEventRef,
+	journalAppend,
+	newRunId,
+	recordMonitorOutcome,
+	writeSession,
+} from "../../packages/core/src/tend-journal-glue";
+import {
+	ensureFifo,
+	getPiInvocation,
+	gitText,
+	runCommand,
+	runJsonCommand,
+	sendDetachedRpcCommand,
+	shellQuote,
+} from "../../packages/core/src/tend-proc";
+import {
+	asBoolean,
+	assertStringArray,
+	extractJsonValue,
+	optionalBoolean,
+	optionalRecord,
+	optionalRecordArray,
+	optionalSessionStartPolicy,
+	optionalWorkspaceIsolation,
+	optionalWorkspaceRefreshPolicy,
+	parseCliJsonObject,
+	parseRecipeParamAssignment,
+	stableStringify,
+	workspaceRefreshPolicyFor,
+} from "../../packages/core/src/tend-params";
+import { evaluateMonitorWorkingHours, optionalWorkingHours } from "../../packages/core/src/tend-working-hours";
+import {
+	checkRunName,
+	checkRunState,
+	defaultCiDiscoveryMonitor,
+	normalizeAuthorMatches,
+	resolveGithubRepo,
+	runGithubPrPoll,
+	summarizeCiJobStats,
+} from "../../packages/core/src/tend-github-poll";
 // One validator, both sides: the SAME collect-all-errors descriptor validator the
 // webview renders through (app/view-schema.js) rejects a malformed review doc AT
 // PUBLISH so the authoring agent self-corrects. view-schema.js is DOM-free and
 // dependency-free, so bun bundles it into tend.bundle.mjs cleanly.
 import { validateDescriptors } from "../../app/view-schema.js";
 
-// Circuit breaker tuning.
-const CIRCUIT_FAILURE_THRESHOLD = 5;
-const CIRCUIT_COOLDOWN_MS = 15 * 60_000;
 const rpcProcesses = new Map<string, ReturnType<typeof spawn>>();
 let currentPi: ExtensionAPI | undefined;
 let preContextActiveTools: string[] | undefined;
-
-// The Journal (reimagine-tend slice 2): every runtime state change appends a
-// typed record. Dir derived from the SAME resolved TEND_HOME constant as the
-// durable store — NOT process.env at call time — so ~ expansion + env timing match.
-const JOURNAL_DIR = path.join(TEND_HOME, "journal");
-
-// Fail-soft journal append: a journal error (e.g. an unwritable dir) must NEVER
-// break the underlying operation. makeRecord throws on a bad kind/actor; the
-// catch covers that too. The journal is a delta stream, not the source of truth.
-function journalAppend(input: Parameters<typeof makeRecord>[0]): void {
-	try {
-		appendRecord(JOURNAL_DIR, makeRecord(input));
-	} catch {
-		// Losing a delta record is survivable; the atomic JSON store stays authoritative.
-	}
-}
-
-// A run correlation id, minted once at the O_EXCL route claim and threaded onto
-// the event record, the session record, and every downstream journal record.
-let runIdCounter = 0;
-function newRunId(): string {
-	runIdCounter += 1;
-	// pid keeps ids unique across concurrent pi processes (same scheme as journal-core).
-	return `run_${Date.now().toString(36)}_${process.pid.toString(36)}_${runIdCounter.toString(36)}`;
-}
 
 // Bridge the in-memory `bus:record` telemetry stream into the durable journal as
 // heartbeat-class records so runtime liveness survives the process. Called at the
@@ -201,143 +214,6 @@ function plannedRecipeScheduler(source: Partial<SchedulerRecord> & Record<string
 	return plannedRecipeSchedulerImpl(schedulerDeps, source);
 }
 
-function writeSession(record: SessionRecord) {
-	const next = { ...record, updatedAt: nowIso() };
-	writeJsonFile(sessionPath(record.id), next);
-	reconcileInboxEventFromSession(next);
-}
-
-// --- Circuit breaker over tick+dispatch outcomes.
-
-// Single funnel for tick/dispatch outcomes. On success: reset the breaker and
-// (for the tick path) restore healthy scheduler timing. On failure: increment,
-// and trip open at the threshold. This supersedes direct updateSchedulerAfterTick
-// calls, which now delegate here for the tick path.
-function recordMonitorOutcome(monitorId: string, ok: boolean, error?: string, now = Date.now()) {
-	const current = readScheduler(monitorId);
-	if (!current) return;
-	const priorCircuit = current.circuit ?? { state: "closed" as const, consecutiveFailures: 0 };
-	if (ok) {
-		writeScheduler({
-			...current,
-			status: current.status === "circuit_open" || current.status === "failed" ? "running" : current.status,
-			circuit: { state: "closed", consecutiveFailures: 0 },
-		});
-		// Only journal an actual state transition: a success that resets an open/
-		// half-open breaker, not every healthy tick.
-		if (priorCircuit.state !== "closed") {
-			journalAppend({ kind: "circuit_closed", actor: { type: "system" }, data: { monitorId } });
-		}
-		return;
-	}
-	const consecutiveFailures = priorCircuit.consecutiveFailures + 1;
-	if (consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
-		const timer = schedulerTimers.get(monitorId);
-		if (timer) {
-			globalThis.clearTimeout(timer);
-			schedulerTimers.delete(monitorId);
-		}
-		writeScheduler({
-			...current,
-			status: "circuit_open",
-			lock: undefined,
-			circuit: {
-				state: "open",
-				consecutiveFailures,
-				trippedAt: new Date(now).toISOString(),
-				openUntil: new Date(now + CIRCUIT_COOLDOWN_MS).toISOString(),
-				lastReason: error,
-			},
-		});
-		// Trip is a state transition (closed/half_open -> open); journal it once.
-		if (priorCircuit.state !== "open") {
-			journalAppend({ kind: "circuit_opened", actor: { type: "system" }, data: { monitorId, consecutiveFailures, reason: error } });
-		}
-		return;
-	}
-	writeScheduler({
-		...current,
-		circuit: { ...priorCircuit, state: priorCircuit.state === "half_open" ? "open" : priorCircuit.state, consecutiveFailures, lastReason: error },
-	});
-}
-
-function inboxStatusForSession(record: SessionRecord): { status: InboxEventStatus; message?: string } | undefined {
-	if (record.status === "closed") return { status: "completed", message: "Context session closed." };
-	if (record.status === "archived") return { status: "ignored", message: "Context session archived." };
-	if (record.status === "failed") return { status: "failed", message: record.lastError || "Context session failed." };
-	return undefined;
-}
-
-function sessionLifecycleRouteResult(event: InboxEventRecord, record: SessionRecord, status: InboxEventStatus): Record<string, unknown> {
-	return {
-		...(isRecord(event.routeResult) ? event.routeResult : {}),
-		sessionLifecycle: {
-			sessionId: record.id,
-			sessionKey: record.sessionKey,
-			sessionStatus: record.status,
-			eventStatus: status,
-			at: nowIso(),
-		},
-	};
-}
-
-function reconcileInboxEventFromSession(record: SessionRecord) {
-	const ref = record.inboxEvent;
-	if (!ref?.inboxId || !ref.eventId) return;
-	const event = readInboxEvent(ref.inboxId, ref.eventId);
-	if (!event || !isOpenInboxEventStatus(event.status)) return;
-	const nextStatus = inboxStatusForSession(record);
-	if (!nextStatus) return;
-	writeInboxEvent({
-		...event,
-		status: nextStatus.status,
-		error: nextStatus.status === "completed" ? undefined : nextStatus.message,
-		routeResult: sessionLifecycleRouteResult(event, record, nextStatus.status),
-		updatedAt: nowIso(),
-	});
-}
-
-function inboxEventRef(event: InboxEventRecord): SessionRecord["inboxEvent"] {
-	return {
-		inboxId: event.inboxId,
-		eventId: event.id,
-		monitorId: event.monitorId,
-		type: event.type,
-	};
-}
-
-function sameInboxEventRef(left: SessionRecord["inboxEvent"], right: InboxEventRecord): boolean {
-	return Boolean(left && left.inboxId === right.inboxId && left.eventId === right.id);
-}
-
-function ignoreSupersededInboxEvent(record: SessionRecord, nextEvent: InboxEventRecord) {
-	const previous = record.inboxEvent;
-	if (!previous?.inboxId || !previous.eventId || sameInboxEventRef(previous, nextEvent)) return;
-	const event = readInboxEvent(previous.inboxId, previous.eventId);
-	if (!event || !isOpenInboxEventStatus(event.status)) return;
-	writeInboxEvent({
-		...event,
-		status: "ignored",
-		error: `Superseded by inbox event ${nextEvent.inboxId}/${nextEvent.id}.`,
-		routeResult: {
-			...(isRecord(event.routeResult) ? event.routeResult : {}),
-			supersededBy: {
-				inboxId: nextEvent.inboxId,
-				eventId: nextEvent.id,
-				sessionId: record.id,
-				at: nowIso(),
-			},
-		},
-		updatedAt: nowIso(),
-	});
-}
-
-function attachInboxEventToSession(record: SessionRecord, event: InboxEventRecord | undefined): SessionRecord {
-	if (!event) return record;
-	ignoreSupersededInboxEvent(record, event);
-	return { ...record, inboxEvent: inboxEventRef(event), updatedAt: nowIso() };
-}
-
 function runPrTools(command: string, cwd: string): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const child = spawn("bash", [PR_TOOLS_SCRIPT, ...tokenize(command)], {
@@ -359,379 +235,6 @@ function runPrTools(command: string, cwd: string): Promise<string> {
 		});
 		child.on("error", reject);
 	});
-}
-
-function runCommand(command: string, args: string[], cwd?: string): Promise<{ stdout: string; stderr: string }> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(command, args, {
-			cwd,
-			shell: false,
-			stdio: ["ignore", "pipe", "pipe"],
-		});
-		let stdout = "";
-		let stderr = "";
-		child.stdout.on("data", (data: { toString(): string }) => {
-			stdout += data.toString();
-		});
-		child.stderr.on("data", (data: { toString(): string }) => {
-			stderr += data.toString();
-		});
-		child.on("close", (code: number | null) => {
-			if (code === 0) resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
-			else reject(new Error(stderr.trim() || stdout.trim() || `${command} exited with ${code}`));
-		});
-		child.on("error", reject);
-	});
-}
-
-async function gitText(args: string[], cwd: string): Promise<string> {
-	const result = await runCommand("git", args, cwd);
-	return result.stdout.trim();
-}
-
-function getPiInvocation(args: string[]): { command: string; args: string[] } {
-	// PI_TEND_PI overrides pi resolution (same env the Rust terminal path honors).
-	// Needed by any harness whose argv[1] is NOT the pi CLI — e.g. the gemma4 QC
-	// loop driver, where re-exec'ing argv[1] would relaunch the driver itself.
-	const overridePi = process.env.PI_TEND_PI?.trim();
-	if (overridePi) return { command: overridePi, args };
-	const currentScript = process.argv[1];
-	if (currentScript && existsSync(currentScript)) {
-		return { command: process.execPath, args: [currentScript, ...args] };
-	}
-
-	const execName = path.basename(process.execPath).toLowerCase();
-	const isGenericRuntime = /^(node|bun)(\.exe)?$/.test(execName);
-	if (!isGenericRuntime) return { command: process.execPath, args };
-	return { command: "pi", args };
-}
-
-function shellQuote(value: string): string {
-	return `'${String(value).replace(/'/g, "'\\''")}'`;
-}
-
-function ensureFifo(fifoPath: string) {
-	ensureDir(path.dirname(fifoPath));
-	if (existsSync(fifoPath)) {
-		const stat = statSync(fifoPath);
-		if (stat.isFIFO()) return;
-		rmSync(fifoPath, { force: true });
-	}
-	const result = spawnSync("mkfifo", [fifoPath], { stdio: ["ignore", "pipe", "pipe"] });
-	if (result.error) throw result.error;
-	if (result.status !== 0) throw new Error(result.stderr?.toString().trim() || `mkfifo exited with ${result.status}`);
-}
-
-function sendDetachedRpcCommand(record: SessionRecord, command: Record<string, unknown>, timeout = 3000): boolean {
-	const paths = record.rpc ?? rpcPaths(record.id);
-	if (!paths.fifoPath || !existsSync(paths.fifoPath)) return false;
-	const line = JSON.stringify(command);
-	const script = `printf '%s\\n' ${shellQuote(line)} > ${shellQuote(paths.fifoPath)}`;
-	const result = spawnSync("/bin/sh", ["-c", script], { timeout, stdio: ["ignore", "pipe", "pipe"] });
-	return !result.error && result.status === 0;
-}
-
-function assertStringArray(value: unknown, field: string): string[] | undefined {
-	if (value == null) return undefined;
-	if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
-		throw new Error(`${field} must be an array of strings.`);
-	}
-	return value;
-}
-
-function optionalBoolean(value: unknown, field: string): boolean | undefined {
-	if (value == null) return undefined;
-	if (typeof value !== "boolean") throw new Error(`${field} must be a boolean.`);
-	return value;
-}
-
-function optionalRecord(value: unknown, field: string): Record<string, unknown> | undefined {
-	if (value == null) return undefined;
-	if (!isRecord(value)) throw new Error(`${field} must be an object.`);
-	return value;
-}
-
-function optionalRecordArray(value: unknown, field: string): Record<string, unknown>[] | undefined {
-	if (value == null) return undefined;
-	if (!Array.isArray(value) || value.some((item) => !isRecord(item))) {
-		throw new Error(`${field} must be an array of objects.`);
-	}
-	return value as Record<string, unknown>[];
-}
-
-function parseHourMinute(value: string, field: string): { value: string; hour: number; minute: number; minutes: number } {
-	const match = value.trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
-	if (!match) throw new Error(`${field} must be HH:MM in 24-hour time.`);
-	const hour = Number(match[1]);
-	const minute = Number(match[2]);
-	return { value: `${match[1]}:${match[2]}`, hour, minute, minutes: hour * 60 + minute };
-}
-
-function assertTimeZone(value: string, field: string): string {
-	const timeZone = value.trim();
-	try {
-		new Intl.DateTimeFormat("en-US", { timeZone }).format(new Date());
-	} catch {
-		throw new Error(`${field} must be a valid IANA time zone.`);
-	}
-	return timeZone;
-}
-
-function optionalWorkingHours(value: unknown, field: string): MonitorWorkingHours | undefined {
-	const record = optionalRecord(value, field);
-	if (!record) return undefined;
-	const timeZone = optionalString(record.timeZone ?? record.timezone, `${field}.timeZone`);
-	const start = optionalString(record.start, `${field}.start`);
-	const end = optionalString(record.end, `${field}.end`);
-	if (!timeZone || !start || !end) throw new Error(`${field} requires timeZone, start, and end.`);
-	return {
-		timeZone: assertTimeZone(timeZone, `${field}.timeZone`),
-		start: parseHourMinute(start, `${field}.start`).value,
-		end: parseHourMinute(end, `${field}.end`).value,
-	};
-}
-
-function zonedParts(date: Date, timeZone: string) {
-	const parts = new Intl.DateTimeFormat("en-US", {
-		timeZone,
-		hourCycle: "h23",
-		year: "numeric",
-		month: "2-digit",
-		day: "2-digit",
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
-	}).formatToParts(date);
-	const get = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? 0);
-	return {
-		year: get("year"),
-		month: get("month"),
-		day: get("day"),
-		hour: get("hour"),
-		minute: get("minute"),
-		second: get("second"),
-	};
-}
-
-function pad2(value: number): string {
-	return String(value).padStart(2, "0");
-}
-
-function formatZonedParts(parts: ReturnType<typeof zonedParts>): string {
-	return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)} ${pad2(parts.hour)}:${pad2(parts.minute)}:${pad2(parts.second)}`;
-}
-
-function addLocalDays(year: number, month: number, day: number, days: number) {
-	const date = new Date(Date.UTC(year, month - 1, day + days));
-	return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
-}
-
-function zonedTimeToUtc(year: number, month: number, day: number, hour: number, minute: number, timeZone: string): Date {
-	let utcMs = Date.UTC(year, month - 1, day, hour, minute);
-	const desiredAsUtc = Date.UTC(year, month - 1, day, hour, minute);
-	for (let attempt = 0; attempt < 4; attempt++) {
-		const actual = zonedParts(new Date(utcMs), timeZone);
-		const actualAsUtc = Date.UTC(actual.year, actual.month - 1, actual.day, actual.hour, actual.minute);
-		const delta = actualAsUtc - desiredAsUtc;
-		if (delta === 0) break;
-		utcMs -= delta;
-	}
-	return new Date(utcMs);
-}
-
-function nextWorkingHoursStart(workingHours: MonitorWorkingHours, now: Date): Date {
-	const start = parseHourMinute(workingHours.start, "workingHours.start");
-	const end = parseHourMinute(workingHours.end, "workingHours.end");
-	const local = zonedParts(now, workingHours.timeZone);
-	const currentMinutes = local.hour * 60 + local.minute;
-	const startIsToday =
-		start.minutes < end.minutes
-			? currentMinutes < start.minutes
-			: currentMinutes >= end.minutes && currentMinutes < start.minutes;
-	const date = startIsToday ? local : addLocalDays(local.year, local.month, local.day, 1);
-	return zonedTimeToUtc(date.year, date.month, date.day, start.hour, start.minute, workingHours.timeZone);
-}
-
-function evaluateMonitorWorkingHours(monitor: MonitorRecord, now = new Date()): WorkingHoursGate {
-	const workingHours = monitor.workingHours;
-	if (!workingHours) return { allowed: true };
-	const start = parseHourMinute(workingHours.start, "workingHours.start");
-	const end = parseHourMinute(workingHours.end, "workingHours.end");
-	if (start.minutes === end.minutes) return { allowed: true };
-	const local = zonedParts(now, workingHours.timeZone);
-	const currentMinutes = local.hour * 60 + local.minute;
-	const allowed =
-		start.minutes < end.minutes
-			? currentMinutes >= start.minutes && currentMinutes < end.minutes
-			: currentMinutes >= start.minutes || currentMinutes < end.minutes;
-	if (allowed) return { allowed: true, localTime: formatZonedParts(local) };
-	const nextActiveAt = nextWorkingHoursStart(workingHours, now).toISOString();
-	return {
-		allowed: false,
-		localTime: formatZonedParts(local),
-		nextActiveAt,
-		reason: `outside working hours (${formatZonedParts(local)} ${workingHours.timeZone}; allowed ${workingHours.start}-${workingHours.end})`,
-	};
-}
-
-function parseGithubRepoFromRemote(remote: string): string | undefined {
-	const trimmed = remote.trim().replace(/\.git$/, "");
-	const ssh = trimmed.match(/^git@github\.com:([^/]+\/[^/]+)$/);
-	if (ssh) return ssh[1];
-	const https = trimmed.match(/^https:\/\/github\.com\/([^/]+\/[^/]+)$/);
-	if (https) return https[1];
-	const gh = trimmed.match(/^gh:([^/]+\/[^/]+)$/);
-	return gh?.[1];
-}
-
-async function resolveGithubRepo(cwd: string, explicit?: string): Promise<string> {
-	if (explicit?.trim()) return explicit.trim();
-	const origin = await gitText(["remote", "get-url", "origin"], cwd).catch(() => "");
-	const parsed = parseGithubRepoFromRemote(origin);
-	if (parsed) return parsed;
-	const ghRepo = await runCommand("gh", ["repo", "view", "--json", "nameWithOwner"], cwd)
-		.then((result) => {
-			const parsed = JSON.parse(result.stdout) as { nameWithOwner?: string };
-			return parsed.nameWithOwner?.trim() ?? "";
-		})
-		.catch(() => "");
-	if (ghRepo) return ghRepo;
-	throw new Error("Could not resolve GitHub repo. Set poll.repo to owner/name or run from a GitHub-backed git repository.");
-}
-
-async function runJsonCommand<T>(command: string, args: string[], cwd?: string): Promise<T> {
-	const result = await runCommand(command, args, cwd);
-	return JSON.parse(result.stdout) as T;
-}
-
-function normalizeAuthorMatches(author: string, viewer: string, login: string | undefined): boolean {
-	if (!login) return false;
-	if (author === "all") return true;
-	if (author === "me") return login === viewer;
-	if (author === "others") return login !== viewer;
-	return login === author;
-}
-
-function asBoolean(value: unknown): boolean {
-	return value === true || value === "true" || value === 1;
-}
-
-async function runGithubPrPoll(poll: Record<string, unknown>, cwd: string): Promise<{ rawText: string; parsed: unknown }> {
-	const repo = await resolveGithubRepo(cwd, optionalString(poll.repo, "poll.repo"));
-	const author = optionalString(poll.author, "poll.author") ?? "all";
-	const limit = Math.max(1, Math.min(100, Math.floor(optionalNumber(poll.limit, "poll.limit") ?? 50)));
-	const includeReviews = asBoolean(poll.includeReviews);
-	const includeChecks = asBoolean(poll.includeChecks);
-	const includeDetails = asBoolean(poll.includeDetails) || includeReviews || includeChecks;
-	const viewer = await runJsonCommand<{ login?: string }>("gh", ["api", "user"], cwd).then((user) => user.login ?? "");
-	if (!viewer) throw new Error("Could not resolve GitHub viewer login.");
-
-	const pulls = await runJsonCommand<Record<string, unknown>[]>(
-		"gh",
-		["api", `repos/${repo}/pulls?state=open&sort=updated&direction=desc&per_page=${limit}`],
-		cwd,
-	);
-	const selected = pulls.filter((pr) => normalizeAuthorMatches(author, viewer, isRecord(pr.user) ? optionalString(pr.user.login, "pr.user.login") : undefined));
-	const items: Record<string, unknown>[] = [];
-
-	for (const pr of selected) {
-		const number = typeof pr.number === "number" ? pr.number : Number(pr.number);
-		if (!number) continue;
-		const details = includeDetails
-			? await runJsonCommand<Record<string, unknown>>("gh", ["api", `repos/${repo}/pulls/${number}`], cwd).catch(() => pr)
-			: pr;
-		const head = isRecord(details.head) ? details.head : isRecord(pr.head) ? pr.head : undefined;
-		const base = isRecord(details.base) ? details.base : isRecord(pr.base) ? pr.base : undefined;
-		const user = isRecord(details.user) ? details.user : isRecord(pr.user) ? pr.user : undefined;
-		const item: Record<string, unknown> = {
-			number,
-			pr: number,
-			title: details.title ?? pr.title,
-			author: user ? user.login : undefined,
-			branch: head ? head.ref : undefined,
-			headRefName: head ? head.ref : undefined,
-			base: base ? base.ref : undefined,
-			draft: Boolean(details.draft ?? pr.draft),
-			state: details.state ?? pr.state,
-			url: details.html_url ?? pr.html_url,
-			html_url: details.html_url ?? pr.html_url,
-			headSha: head ? head.sha : undefined,
-			head_oid: head ? head.sha : undefined,
-			updatedAt: details.updated_at ?? pr.updated_at,
-			createdAt: details.created_at ?? pr.created_at,
-			additions: details.additions,
-			deletions: details.deletions,
-			changedFiles: details.changed_files,
-			mergeable: details.mergeable,
-			mergeableState: details.mergeable_state,
-			labels: Array.isArray(details.labels)
-				? (details.labels as Array<Record<string, unknown>>).map((l) => (typeof l.name === "string" ? l.name : "")).filter(Boolean)
-				: [],
-			requestedReviewers: Array.isArray(details.requested_reviewers)
-				? (details.requested_reviewers as Array<Record<string, unknown>>).map((r) => (typeof r.login === "string" ? r.login : "")).filter(Boolean)
-				: [],
-			requestedTeams: Array.isArray(details.requested_teams)
-				? (details.requested_teams as Array<Record<string, unknown>>).map((team) => {
-						if (typeof team.slug === "string") return team.slug;
-						if (typeof team.name === "string") return team.name;
-						return "";
-					}).filter(Boolean)
-				: [],
-			repo,
-			viewer,
-		};
-		if (includeReviews) {
-			const reviews = await runJsonCommand<Record<string, unknown>[]>("gh", ["api", `repos/${repo}/pulls/${number}/reviews?per_page=100`], cwd).catch(
-				() => [],
-			);
-			item.reviews = reviews.map((review) => ({
-				actor: isRecord(review.user) ? review.user.login : undefined,
-				state: review.state,
-				submittedAt: review.submitted_at,
-			}));
-			item.reviewedByMe = reviews.some((review) => {
-				const actor = isRecord(review.user) ? review.user.login : undefined;
-				const state = typeof review.state === "string" ? review.state : "";
-				return actor === viewer && ["APPROVED", "CHANGES_REQUESTED", "COMMENTED"].includes(state);
-			});
-			item.requestedChanges = reviews.some((review) => {
-				const actor = isRecord(review.user) ? review.user.login : undefined;
-				return actor !== viewer && review.state === "CHANGES_REQUESTED";
-			});
-		}
-		if (includeChecks) {
-			item.checks = await runJsonCommand<Record<string, unknown>[]>(
-				"gh",
-				["pr", "checks", String(number), "--repo", repo, "--json", "name,state,startedAt,completedAt"],
-				cwd,
-			).catch(() => []);
-		}
-		items.push(item);
-	}
-
-	const rawText = JSON.stringify(items);
-	return { rawText, parsed: items };
-}
-
-function defaultCiDiscoveryMonitor(params: MonitorRuntimeParams): MonitorRecord | undefined {
-	const id = params.monitorId || params.id;
-	if (id && id !== "all" && id !== "babysit-prs") {
-		const byId = readStoredRecord<MonitorRecord>("monitor", id);
-		if (byId) return byId;
-	}
-	return readStoredRecord<MonitorRecord>("monitor", "babysit-prs-github-prs");
-}
-
-function checkRunState(run: Record<string, unknown>): string {
-	return stringFromKeys(run, ["conclusion", "state", "status"]) ?? "unknown";
-}
-
-function checkRunName(run: Record<string, unknown>): string {
-	return stringFromKeys(run, ["name", "context", "checkName", "workflowName", "jobName"]) ?? "unnamed check";
-}
-
-function summarizeCiJobStats(stats: Map<string, Record<string, unknown>>) {
-	return Array.from(stats.values()).sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? "")));
 }
 
 async function discoverCiJobs(ctx: ExtensionContext, params: MonitorRuntimeParams) {
@@ -826,81 +329,6 @@ async function paramsWithDiscoveredCiJobs(ctx: ExtensionContext, params: Monitor
 	}
 	const ciDiscovery = await discoverCiJobs(ctx, params);
 	return { params: { ...params, jobs: ciDiscovery.jobs }, ciDiscovery };
-}
-
-function optionalSessionStartPolicy(value: unknown, field: string): SessionStartPolicy | undefined {
-	if (value == null) return undefined;
-	if (value === "manual" || value === "automatic") return value;
-	throw new Error(`${field} must be manual or automatic.`);
-}
-
-function optionalWorkspaceIsolation(value: unknown, field: string): WorkspaceIsolation | undefined {
-	if (value == null) return undefined;
-	if (value === "shallow-clone") return value;
-	throw new Error(`${field} must be shallow-clone.`);
-}
-
-function optionalWorkspaceRefreshPolicy(value: unknown, field: string): WorkspaceRefreshPolicy | undefined {
-	if (value == null) return undefined;
-	if (value === "clean-only" || value === "never") return value;
-	throw new Error(`${field} must be clean-only or never.`);
-}
-
-function workspaceRefreshPolicyFor(context: ContextRecord, params?: SessionParams): WorkspaceRefreshPolicy {
-	return optionalWorkspaceRefreshPolicy(params?.workspaceRefreshPolicy, "workspaceRefreshPolicy") ?? context.workspaceRefreshPolicy ?? "clean-only";
-}
-
-function stableStringify(value: unknown): string {
-	if (value === null || typeof value !== "object") return JSON.stringify(value);
-	if (Array.isArray(value)) return `[${value.map((item) => stableStringify(item)).join(",")}]`;
-	const record = value as Record<string, unknown>;
-	return `{${Object.keys(record)
-		.sort()
-		.map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
-		.join(",")}}`;
-}
-
-function extractJsonValue(text: string): unknown {
-	const trimmed = text.trim();
-	if (!trimmed) return undefined;
-	try {
-		return JSON.parse(trimmed);
-	} catch {
-		// Continue with loose extraction.
-	}
-	const fence = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-	if (fence) return JSON.parse(fence[1].trim());
-	const starts = [trimmed.indexOf("{"), trimmed.indexOf("[")].filter((index) => index >= 0);
-	if (!starts.length) return undefined;
-	const start = Math.min(...starts);
-	for (let end = trimmed.length; end > start; end--) {
-		try {
-			return JSON.parse(trimmed.slice(start, end).trim());
-		} catch {
-			// Try a shorter suffix.
-		}
-	}
-	return undefined;
-}
-
-function parseCliJsonObject(value: string, field: string): Record<string, unknown> {
-	const parsed = JSON.parse(value);
-	if (!isRecord(parsed)) throw new Error(`${field} must be a JSON object.`);
-	return parsed;
-}
-
-function parseRecipeParamAssignment(value: string): [string, unknown] {
-	const index = value.indexOf("=");
-	if (index <= 0) throw new Error(`Recipe param assignment must be key=value: ${value}`);
-	const key = value.slice(0, index).trim();
-	if (!key) throw new Error(`Recipe param key is required: ${value}`);
-	const raw = value.slice(index + 1).trim();
-	if (!raw) return [key, ""];
-	try {
-		return [key, JSON.parse(raw)];
-	} catch {
-		return [key, raw];
-	}
 }
 
 function resolveEventStatus(value: unknown, fallback: InboxEventStatus): InboxEventStatus {
