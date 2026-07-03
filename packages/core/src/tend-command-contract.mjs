@@ -1,6 +1,12 @@
 import path from "node:path";
 import { latestCursor, readRecords } from "./journal-core.mjs";
 import {
+	closeContextSession,
+	runMonitorRuntime,
+	scaffoldContext,
+	startWorkingContextSession,
+} from "./tend-cli-delegate.mjs";
+import {
 	enterSession,
 	leaveSession,
 	loadContextsAppState,
@@ -40,6 +46,12 @@ export const TEND_COMMANDS = [
 		kind: "write-remote",
 		description: "Stop a session from the board (kill its process, mark closed) or archive an already-terminal one.",
 		handler: tendNativeSessionCloseOnly,
+	},
+	{
+		name: "tend_scaffold",
+		kind: "write-remote",
+		description: "Create a new context as an editable code recipe by delegating to `tend scaffold`. Native Tauri only for remote targets.",
+		handler: tendScaffold,
 	},
 	{
 		name: "tend_working_session_prepare",
@@ -205,22 +217,53 @@ function tendWorkingSessionPrepare(request) {
 	return prepareWorkingSession(request);
 }
 
-function tendNativeWorkingSessionStartOnly() {
-	const error = new Error("Working Context session starts are native Tauri commands.");
-	error.code = "WORKING_SESSION_START_NATIVE_ONLY";
+// M4b: the LOCAL leg of these four `tend`-shelling commands is handled in
+// @tend/core (tend-cli-delegate.mjs), matching the Rust natives argv-for-argv.
+// A request with an SSH target still belongs to the native remote transport, so
+// each handler re-throws its original *_NATIVE_ONLY error before delegating.
+function requestIsRemote(request) {
+	const sshTarget = typeof request?.sshTarget === "string" ? request.sshTarget.trim() : "";
+	if (sshTarget) return true;
+	const transportTarget =
+		request?.transport && typeof request.transport.target === "string" ? request.transport.target.trim() : "";
+	return Boolean(transportTarget);
+}
+
+function nativeOnly(code, message) {
+	const error = new Error(message);
+	error.code = code;
 	throw error;
 }
 
-function tendNativeMonitorRuntimeOnly() {
-	const error = new Error("Monitor runtime actions are native Tauri commands.");
-	error.code = "MONITOR_RUNTIME_NATIVE_ONLY";
-	throw error;
+function tendNativeWorkingSessionStartOnly(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("WORKING_SESSION_START_NATIVE_ONLY", "Working Context session starts are native Tauri commands.");
+	}
+	return startWorkingContextSession(request);
 }
 
-function tendNativeSessionCloseOnly() {
-	const error = new Error("Board-level session close/archive is a native Tauri command (it kills processes).");
-	error.code = "SESSION_CLOSE_NATIVE_ONLY";
-	throw error;
+function tendNativeMonitorRuntimeOnly(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("MONITOR_RUNTIME_NATIVE_ONLY", "Monitor runtime actions are native Tauri commands.");
+	}
+	return runMonitorRuntime(request);
+}
+
+function tendNativeSessionCloseOnly(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly(
+			"SESSION_CLOSE_NATIVE_ONLY",
+			"Board-level session close/archive is a native Tauri command (it kills processes).",
+		);
+	}
+	return closeContextSession(request);
+}
+
+function tendScaffold(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("SCAFFOLD_NATIVE_ONLY", "Context scaffolds for remote targets are native Tauri commands.");
+	}
+	return scaffoldContext(request);
 }
 
 function tendSessionReviewPrepare(request) {

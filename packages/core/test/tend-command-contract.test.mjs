@@ -17,6 +17,7 @@ test("lists stable contexts command names without old habitat or engine vocabula
 			"tend_session_detach",
 			"tend_session_move",
 			"tend_session_close",
+			"tend_scaffold",
 			"tend_working_session_prepare",
 			"tend_working_session_start",
 			"tend_monitor_runtime",
@@ -129,13 +130,28 @@ test("serializes unknown commands and domain errors into shared error envelopes"
 	assert.equal(invalid.ok, false);
 	assert.equal(invalid.code, "INVALID_BASE_REF");
 
-	const workingStart = dispatchTendCommand("tend_working_session_start", {});
+	// M4b: the local leg of these commands delegates to the `tend` CLI (covered
+	// by tend-cli-delegate.test.mjs against a fake binary). A request carrying an
+	// SSH target still belongs to the native remote transport and must re-throw
+	// its original *_NATIVE_ONLY error rather than delegate.
+	const workingStart = dispatchTendCommand("tend_working_session_start", { sshTarget: "devbox" });
 	assert.equal(workingStart.ok, false);
 	assert.equal(workingStart.code, "WORKING_SESSION_START_NATIVE_ONLY");
 
-	const monitorRuntime = dispatchTendCommand("tend_monitor_runtime", {});
+	const monitorRuntime = dispatchTendCommand("tend_monitor_runtime", {
+		action: "status",
+		transport: { target: "devbox" },
+	});
 	assert.equal(monitorRuntime.ok, false);
 	assert.equal(monitorRuntime.code, "MONITOR_RUNTIME_NATIVE_ONLY");
+
+	const sessionClose = dispatchTendCommand("tend_session_close", { sshTarget: "devbox", sessionId: "s-1" });
+	assert.equal(sessionClose.ok, false);
+	assert.equal(sessionClose.code, "SESSION_CLOSE_NATIVE_ONLY");
+
+	const scaffold = dispatchTendCommand("tend_scaffold", { id: "x", sshTarget: "devbox" });
+	assert.equal(scaffold.ok, false);
+	assert.equal(scaffold.code, "SCAFFOLD_NATIVE_ONLY");
 
 	const reviewSnapshot = dispatchTendCommand("tend_session_review_snapshot", {});
 	assert.equal(reviewSnapshot.ok, false);

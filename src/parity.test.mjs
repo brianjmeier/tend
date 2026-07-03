@@ -96,7 +96,6 @@ const RUST_NAMES = extractRustCommandNames(MAIN_RS);
  * These are enumerated here so the gap is explicit and auditable.
  */
 const NATIVE_ONLY_COMMANDS = new Set([
-	"tend_scaffold",
 	"tend_models",
 	"tend_execute_intent",
 	"tend_list_prs",

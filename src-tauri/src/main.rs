@@ -144,7 +144,7 @@ fn persist_focus_local(request: &serde_json::Value, result: &serde_json::Value) 
 /// not stubs). Local requests route through the generic core pass-through;
 /// remote (SSH) legs stay native until the transport stack is ported —
 /// see docs/core-package-plan.md M4.
-const CORE_ROUTED_COMMANDS: [&str; 8] = [
+const CORE_ROUTED_COMMANDS: [&str; 12] = [
     "tend_board_get",
     "tend_session_enter",
     "tend_session_detach",
@@ -153,6 +153,13 @@ const CORE_ROUTED_COMMANDS: [&str; 8] = [
     "tend_session_review_prepare",
     "tend_session_upload_prepare",
     "tend_journal_get",
+    // M4b: the local leg of these four `tend`-shelling commands is handled by
+    // @tend/core; the remote (SSH) leg stays native via `request_is_remote`
+    // and the per-command `if` blocks below.
+    "tend_session_close",
+    "tend_working_session_start",
+    "tend_monitor_runtime",
+    "tend_scaffold",
 ];
 
 pub fn dispatch_tend(
