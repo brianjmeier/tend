@@ -1,6 +1,12 @@
 # TICKET-024: Agent-manager UI — Cursor-3-style sidebar + tiled canvas
 
-**Status:** backlog
+**Status:** implemented on `claude/musing-shtern-f3de79` (2026-07-03), in review —
+steps 1–3 complete: reference board (`tmp/024-reference-board/`), approved
+proposal (`docs/proposals/agent-manager.md` + prototype), all 7 slices landed
+(theme rig, sidebar, canvas tiles + in-tile sessions, drag, persistence,
+keybindings + expand, morph retirement). Known follow-ups: concurrent live
+terminals per tile (one live terminal today; unfocused session tiles project
+the journal), per-row transport badges wait on ticket 023's transport port.
 **Label:** P1
 **Area:** app
 **Depends on:** fractal v4.2 UI on main (2026-07-03); @tend/core decoupling merged (docs/core-package-plan.md) — frontends render, core decides
