@@ -3,8 +3,11 @@
    so the file stays self-contained) + a shadcn-style semantic token layer.
    Used by the book — steps 1-2 app bg · 3-5 component bg (rest/hover/active)
    · 6-8 borders (subtle/interactive/strong) · 9-10 solid fills · 11-12 text.
-   Component language: shadcn (6px radius on cards/buttons, 4px on chips,
-   10px on canvas tiles, NO pills, no washes/glows/gradients/backdrop blur).
+   Component language: shadcn + the 024-r2 "Cursor-sleek" pass — SOFT-FILL
+   components (buttons/chips carry fills, never borders; surfaces separate by
+   contrast + spacing, hairlines only where a seam must be drawn), rounded
+   inset selection rows, 6px/8px/10px radius ladder (sm 4px), NO pills, no
+   washes/glows/gradients/backdrop blur.
    Type: the native macOS system stack for UI, SF Mono for terminal/narration/
    timestamps. Color appears only where state IS (dot, 2px inset edge bar,
    count chip, one banner) — never as ambient container tint. The legacy
@@ -65,7 +68,9 @@
 	--radius: 6px;
 	--radius-sm: 4px;
 	/* Ticket 024: canvas-tile geometry + the one elevation shadow, tokenized
-	   so the light theme can soften it. */
+	   so the light theme can soften it. r2 adds --radius-md for the
+	   Cursor-sleek rounded selection/buttons/cards. */
+	--radius-md: 8px;
 	--radius-lg: 10px;
 	--tile-gap: 8px;
 	--sidebar-bg: #141416;
@@ -207,6 +212,11 @@ h2 {
 button {
 	font: inherit;
 	color: inherit;
+	/* r2: kill the UA button face everywhere — bare-glyph controls (⤢ ✕ ‹ ⧉)
+	   were leaking the outset border + gray fill; every styled control sets
+	   its own fill anyway. */
+	background: none;
+	border: none;
 }
 
 /* ---- Buttons (shadcn variants, fractal v4.1) ----
@@ -220,9 +230,10 @@ button {
 	gap: 5px;
 	height: 26px;
 	padding: 0 10px;
-	border: 1px solid var(--border-strong);
-	border-radius: var(--radius);
-	background: var(--slate-3);
+	/* r2 Cursor-sleek: soft fill, no border — surfaces separate by contrast. */
+	border: none;
+	border-radius: var(--radius-md);
+	background: var(--muted);
 	font-size: 12px;
 	font-weight: 500;
 	color: var(--foreground);
@@ -230,12 +241,10 @@ button {
 }
 .btn:hover {
 	background: var(--slate-4);
-	border-color: var(--slate-8);
 }
 .btn.primary {
 	background: var(--primary);
 	color: var(--primary-foreground);
-	border-color: transparent;
 }
 .btn.primary:hover {
 	background: var(--primary-hover);
@@ -245,7 +254,6 @@ button {
 }
 .btn.danger:hover {
 	background: var(--red-3);
-	border-color: var(--red-7);
 }
 
 /* ---- Motion (restrained) ---- */
@@ -336,7 +344,7 @@ body.session-fullscreen.session-active #statusbar {
 	gap: 8px;
 	padding: 6px 10px;
 	border: none;
-	border-radius: var(--radius);
+	border-radius: var(--radius-md);
 	background: var(--red-9);
 	color: var(--destructive-foreground);
 	font-size: 12.5px;
@@ -364,25 +372,24 @@ body.session-fullscreen.session-active #statusbar {
 	padding: 2px 0 8px;
 }
 
-.sb-island { margin-top: 10px; }
+.sb-island { margin-top: 14px; }
 
 .sb-island-h {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	width: 100%;
-	padding: 3px 10px 3px 8px;
+	padding: 3px 12px 3px 10px;
 	border: none;
 	background: none;
-	color: var(--muted-foreground);
-	font-size: 11px;
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.02em;
+	/* r2 Cursor-sleek: group labels are quiet lowercase text, not micro-labels. */
+	color: var(--faint);
+	font-size: 12px;
+	font-weight: 500;
 	cursor: pointer;
 	text-align: left;
 }
-.sb-island-h:hover { color: var(--foreground); }
+.sb-island-h:hover { color: var(--muted-foreground); }
 .sb-island-h .sb-chev {
 	flex: none;
 	width: 10px;
@@ -409,11 +416,14 @@ body.session-fullscreen.session-active #statusbar {
 	grid-template-columns: 16px minmax(0, 1fr) auto;
 	align-items: center;
 	gap: 7px;
-	width: 100%;
-	padding: 4px 10px 4px 12px;
+	/* r2 Cursor-sleek: rows float inset from the sidebar edges; the current
+	   subject is a rounded soft fill, not an edge bar. */
+	width: calc(100% - 12px);
+	margin: 0 6px;
+	padding: 4px 6px 4px 8px;
 	min-height: 30px;
 	border: none;
-	border-left: 2px solid transparent;
+	border-radius: var(--radius);
 	background: none;
 	color: var(--foreground);
 	cursor: pointer;
@@ -423,7 +433,6 @@ body.session-fullscreen.session-active #statusbar {
 .sb-row:hover { background: var(--muted); }
 .sb-row[aria-current="true"] {
 	background: var(--muted);
-	border-left-color: var(--accent);
 }
 .sb-row .gl { font-size: 12px; text-align: center; }
 .sb-row .sb-body { min-width: 0; }
@@ -458,11 +467,13 @@ body.session-fullscreen.session-active #statusbar {
 	display: flex;
 	align-items: center;
 	gap: 7px;
-	width: 100%;
-	padding: 4px 10px 4px 12px;
+	width: calc(100% - 12px);
+	margin: 0 6px;
+	padding: 4px 6px 4px 8px;
 	min-height: 26px;
 	border: none;
 	border-left: 2px solid var(--red-9);
+	border-radius: var(--radius);
 	background: none;
 	color: var(--red-11);
 	font-size: 12px;
@@ -529,8 +540,9 @@ body.session-fullscreen.session-active #statusbar {
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
-	background: var(--background);
-	border: 1px solid var(--border);
+	/* r2 Cursor-sleek: tiles are CARDS one step brighter than the canvas,
+	   separated by the gaps alone — no frame. */
+	background: var(--card);
 	border-radius: var(--radius-lg);
 	overflow: hidden;
 }
@@ -541,8 +553,8 @@ body.session-fullscreen.session-active #statusbar {
 	align-items: center;
 	gap: 8px;
 	padding: 0 10px;
-	border-bottom: 1px solid var(--border);
-	background: var(--card);
+	/* r2 Cursor-sleek: no hairline — the head inherits the tile card. */
+	background: transparent;
 	font-size: 12px;
 	color: var(--faint);
 	/* 024 slice 4: the head is the tile's swap handle. */
@@ -820,8 +832,7 @@ body.session-fullscreen.session-active #statusbar {
 	gap: 12px;
 	height: 34px;
 	padding: 0 12px;
-	border-top: 1px solid var(--border);
-	background: var(--slate-2);
+	background: var(--background);
 	font-size: 11.5px;
 	animation: fade 0.5s var(--ease) both;
 }
@@ -1163,6 +1174,13 @@ body.session-active .profile-menu {
 	display: none !important;
 }
 
+/* r2: while the primary hosts a session its slim session-head already carries
+   the full breadcrumb — blank the pane-head's duplicate (the bar itself stays:
+   grab handle, ⤢/✕, focus underline). */
+body.session-active .pane[data-pane-role="primary"] > .pane-head > .pc {
+	visibility: hidden;
+}
+
 /* A focused session fills its pane body (flex column) at ANY pane count. */
 body.session-active .session-panel {
 	display: flex;
@@ -1269,7 +1287,6 @@ body.session-active .terminal-pane[hidden] {
 	padding: 0 14px;
 	min-height: 40px;
 	height: 40px;
-	border-bottom: 1px solid var(--border);
 	background: var(--card);
 }
 
@@ -1554,7 +1571,7 @@ body.session-active .session-notice:not(:empty) {
 .isl-card {
 	border: 1px solid var(--border);
 	background: var(--card);
-	border-radius: var(--radius);
+	border-radius: var(--radius-md);
 	overflow: hidden;
 	display: flex;
 	flex-direction: column;
@@ -1785,23 +1802,22 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	border-radius: var(--radius-sm);
 	font-size: 11px;
 	font-weight: 500;
-	border: 1px solid var(--border-strong);
+	/* r2 Cursor-sleek: chips are soft fills, never boxes. */
+	border: none;
+	background: var(--muted);
 	color: var(--muted-foreground);
 	flex: none;
 }
 .chip.bad {
 	color: var(--red-11);
-	border-color: var(--red-7);
 	background: var(--red-3);
 }
 .chip.warn {
 	color: var(--amber-11);
-	border-color: var(--amber-7);
 	background: var(--amber-3);
 }
 .chip.ok {
 	color: var(--green-11);
-	border-color: var(--green-7);
 	background: var(--green-3);
 }
 .chip.dim {
