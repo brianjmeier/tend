@@ -30,7 +30,7 @@ import { nextFire, prevFire } from "./vendor/core/attention-route.js";
 import { boardHeadline, islandCard } from "./vendor/core/board-screen.js";
 import { islandScreen } from "./vendor/core/island-screen.js";
 import { crumbs, descend, formatScreenHash, jumpTo, parseScreenHash, reconcile, rise } from "./vendor/core/screen-model.js";
-import { addPane, closePane, createWorkspace, focusedPane, focusPane, layoutFor, setPaneScreen } from "./vendor/core/pane-layout.js";
+import { addPane, closePane, createWorkspace, focusedPane, focusPane, layoutFor, setPaneScreen, swapPanes } from "./vendor/core/pane-layout.js";
 import { ascentFrames, descentFrames, morphToneFor, TIMINGS } from "./vendor/core/morph-rects.js";
 import { moveContextInOrder, orderContexts } from "./vendor/core/board-layout.js";
 import { createTendClient } from "./vendor/core/client.js";
@@ -1481,7 +1481,8 @@ function renderSidebarIsland(context, attention) {
 	const chips = el("span", "sb-chips");
 	chips.replaceChildren(...islandChips(card.chips));
 	header.replaceChildren(chev, el("span", "sb-name", card.name), chips);
-	header.title = `Open ${card.name}`;
+	header.title = `Open ${card.name} — drag onto the canvas to tile it`;
+	configureNavDragSource(header, `island:${card.id}`);
 	header.addEventListener("click", (event) => {
 		if (event.metaKey || event.ctrlKey) {
 			event.preventDefault();
@@ -1553,6 +1554,7 @@ function renderSidebarRow(rowModel, context) {
 
 	button.replaceChildren(glyph, body, el("span", "age", rowModel.age));
 	button.title = subText ? `${rowModel.title} — ${subText}` : rowModel.title;
+	configureNavDragSource(button, `session:${rowModel.id}`);
 	// Current-subject marker: the primary flow's focused session gets the accent edge.
 	if (screenState.level === "session" && screenState.sessionId === rowModel.id) {
 		button.setAttribute("aria-current", "true");
@@ -1582,6 +1584,115 @@ function repaintSidebarIsland(contextId) {
 	if (!existing || typeof existing.replaceWith !== "function") return;
 	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
 	existing.replaceWith(renderSidebarIsland(context, attention));
+}
+
+// ------------------------------------------------------- canvas drag (024 slice 4)
+// Drag a sidebar row / island header onto the canvas: drop ON a tile replaces that
+// tile's subject; drop on the canvas GUTTER opens a new tile (same as ⧉/⌘click, cap
+// 4). Drag a tile by its head onto a sibling to SWAP grid positions (swapPanes —
+// order is the layout). HTML5 DnD, same machinery the board rows already use;
+// payloads coexist by dnd type: x-tend-nav (subject) / x-tend-pane (tile swap).
+const NAV_DND = "application/x-tend-nav";
+const PANE_DND = "application/x-tend-pane";
+
+function configureNavDragSource(el, nav) {
+	el.draggable = true;
+	el.addEventListener("dragstart", (event) => {
+		if (!event.dataTransfer) return;
+		event.dataTransfer.setData(NAV_DND, nav);
+		event.dataTransfer.setData("text/plain", nav);
+		event.dataTransfer.effectAllowed = "copy";
+		el.classList.add("dragging");
+	});
+	el.addEventListener("dragend", () => {
+		el.classList.remove("dragging");
+		clearCanvasDropHints();
+	});
+}
+
+function clearCanvasDropHints() {
+	if (!wsEl) return;
+	wsEl.classList.remove("drop-split");
+	for (const pane of queryAll(wsEl, ".pane.drop-target")) pane.classList.remove("drop-target");
+}
+
+function canvasDndKind(event) {
+	const types = event.dataTransfer?.types;
+	if (!types) return "";
+	if (Array.from(types).includes(PANE_DND)) return "pane";
+	if (Array.from(types).includes(NAV_DND)) return "nav";
+	return "";
+}
+
+function configureCanvasDropTargets() {
+	if (!wsEl) return;
+	wsEl.addEventListener("dragover", (event) => {
+		const kind = canvasDndKind(event);
+		if (!kind) return;
+		const pane = event.target?.closest?.(".pane");
+		if (kind === "pane" && !pane) return; // tiles only swap onto tiles
+		event.preventDefault();
+		event.dataTransfer.dropEffect = kind === "pane" ? "move" : "copy";
+		clearCanvasDropHints();
+		if (pane) pane.classList.add("drop-target");
+		else if (workspace.panes.length < 4) wsEl.classList.add("drop-split");
+	});
+	wsEl.addEventListener("dragleave", (event) => {
+		// Only clear when truly leaving the canvas (not crossing into a child).
+		if (event.target === wsEl && !wsEl.contains(event.relatedTarget)) clearCanvasDropHints();
+	});
+	wsEl.addEventListener("drop", (event) => {
+		const kind = canvasDndKind(event);
+		if (!kind) return;
+		event.preventDefault();
+		clearCanvasDropHints();
+		const pane = event.target?.closest?.(".pane");
+		if (kind === "pane") {
+			const draggedId = event.dataTransfer.getData(PANE_DND);
+			const targetId = pane?.dataset.paneId;
+			if (!draggedId || !targetId) return;
+			const next = swapPanes(workspace, draggedId, targetId);
+			if (next === workspace) return;
+			workspace = next;
+			renderWorkspaceChrome();
+			return;
+		}
+		const nav = event.dataTransfer.getData(NAV_DND);
+		if (!nav) return;
+		if (!pane) {
+			// Gutter drop: a new tile, same path as ⧉/⌘click (identity at cap 4).
+			openInSplitPane(screenStateFromNav(nav));
+			return;
+		}
+		if (pane.dataset.paneRole === "primary") {
+			// The primary hosts the live flow — navigate it like a sidebar click.
+			ensurePrimaryFocus();
+			const target = screenStateFromNav(nav);
+			if (target.level === "session") void enterSession(target.sessionId);
+			else if (target.level === "island") jumpPrimaryToIsland(target.islandId);
+			return;
+		}
+		// Secondary tile: replace its subject in place and focus it.
+		const target = screenStateFromNav(nav);
+		workspace = setPaneScreen(workspace, pane.dataset.paneId, target);
+		workspace = focusPane(workspace, pane.dataset.paneId);
+		renderWorkspaceChrome();
+		syncScreenHash();
+	});
+}
+configureCanvasDropTargets();
+
+// Tile heads are the swap handles: dragging one carries its pane id.
+function configurePaneDragSource(headEl, paneId) {
+	if (!headEl || headEl.dataset.dragWired) return;
+	headEl.dataset.dragWired = "1";
+	headEl.draggable = true;
+	headEl.addEventListener("dragstart", (event) => {
+		if (!event.dataTransfer) return;
+		event.dataTransfer.setData(PANE_DND, paneId);
+		event.dataTransfer.effectAllowed = "move";
+	});
+	headEl.addEventListener("dragend", () => clearCanvasDropHints());
 }
 
 // Cheap current-subject refresh: toggle the accent edge on the focused session's row
@@ -1822,7 +1933,8 @@ function renderBoard(state) {
 // stays the primary's state, which every primary render path reads.
 function reconcileAllPanes(state) {
 	workspace = setPaneScreen(workspace, PRIMARY_PANE_ID, screenState);
-	for (const pane of workspace.panes.slice(1)) {
+	// By id, not slice(1): swaps (024 slice 4) can move the primary off slot 0.
+	for (const pane of workspace.panes.filter((p) => p.id !== PRIMARY_PANE_ID)) {
 		const next = reconcile(pane.screenState, state);
 		if (next !== pane.screenState) workspace = setPaneScreen(workspace, pane.id, next);
 	}
@@ -1834,7 +1946,7 @@ function reconcileAllPanes(state) {
 // heartbeat path, which owns the primary pane's live screen separately. `screenState`
 // stays pinned to the primary; a focused secondary that fell back re-syncs the hash.
 function reconcileSecondaryPanes(state) {
-	for (const pane of workspace.panes.slice(1)) {
+	for (const pane of workspace.panes.filter((p) => p.id !== PRIMARY_PANE_ID)) {
 		const next = reconcile(pane.screenState, state);
 		if (next !== pane.screenState) workspace = setPaneScreen(workspace, pane.id, next);
 	}
@@ -1889,6 +2001,10 @@ function renderWorkspaceChrome() {
 	// Primary pane chrome: focus class + crumb + close (close only when n≥2).
 	if (primaryPaneEl) {
 		primaryPaneEl.classList.toggle("focused", workspace.focusedId === PRIMARY_PANE_ID);
+		// 024 slice 4: the primary carries its pane id like the secondaries so drops
+		// and swaps can address it; its head is a swap handle too.
+		primaryPaneEl.dataset.paneId = PRIMARY_PANE_ID;
+		configurePaneDragSource(primaryPaneEl.querySelector(":scope > .pane-head"), PRIMARY_PANE_ID);
 		const crumbEl = primaryPaneEl.querySelector(":scope > .pane-head > .pc");
 		if (crumbEl) renderPaneCrumb(crumbEl, focusedPaneById(PRIMARY_PANE_ID).screenState);
 		// The primary pane can never close (it hosts the singleton containers + the
@@ -1898,9 +2014,10 @@ function renderWorkspaceChrome() {
 		if (closeEl) closeEl.style.display = "none";
 	}
 
-	// Secondary panes: reconcile the DOM sections against panes[1..] (read-only
-	// projections). Reuse a section per pane id so a fan-out repaint patches in place.
-	const secondary = workspace.panes.slice(1);
+	// Secondary panes: reconcile the DOM sections against the model's non-primary
+	// panes (read-only projections; by id, not slice(1) — swaps can move the primary
+	// off slot 0). Reuse a section per pane id so a fan-out repaint patches in place.
+	const secondary = workspace.panes.filter((p) => p.id !== PRIMARY_PANE_ID);
 	const existing = new Map(
 		queryAll(wsEl, ':scope > .pane[data-pane-role="secondary"]').map((el) => [el.dataset.paneId, el]),
 	);
@@ -1912,6 +2029,7 @@ function renderWorkspaceChrome() {
 			el = buildSecondaryPane(pane.id);
 			wsEl.appendChild(el);
 		}
+		configurePaneDragSource(el.querySelector(":scope > .pane-head"), pane.id);
 		el.classList.toggle("focused", workspace.focusedId === pane.id);
 		const crumbEl = el.querySelector(":scope > .pane-head > .pc");
 		if (crumbEl) renderPaneCrumb(crumbEl, pane.screenState);
@@ -1920,6 +2038,21 @@ function renderWorkspaceChrome() {
 	}
 	// Remove sections whose pane closed.
 	for (const [id, el] of existing) if (!keep.has(id)) el.remove();
+
+	// 024 slice 4: project the model's pane ORDER onto the DOM — grid cells follow
+	// DOM order, so a swap re-slots the sections. Guarded by an order check because
+	// appendChild MOVES nodes (detach/reattach) and the primary hosts a live xterm;
+	// steady-state renders must not churn it. The per-pane ResizeObserver refits
+	// after any resulting size change.
+	const want = workspace.panes.map((p) => p.id);
+	const have = queryAll(wsEl, ":scope > .pane").map((paneEl) => paneEl.dataset.paneId);
+	if (want.join(" ") !== have.join(" ")) {
+		const byId = new Map(queryAll(wsEl, ":scope > .pane").map((paneEl) => [paneEl.dataset.paneId, paneEl]));
+		for (const id of want) {
+			const paneEl = byId.get(id);
+			if (paneEl) wsEl.appendChild(paneEl);
+		}
+	}
 }
 
 function focusedPaneById(id) {

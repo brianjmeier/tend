@@ -545,6 +545,24 @@ body.session-fullscreen.session-active #statusbar {
 	background: var(--card);
 	font-size: 12px;
 	color: var(--faint);
+	/* 024 slice 4: the head is the tile's swap handle. */
+	cursor: grab;
+}
+
+/* Drop affordances (024 slice 4): a dashed accent outline INSIDE the target —
+   the house drop language (the board rows' drag uses the same accent). */
+.pane.drop-target {
+	outline: 2px dashed var(--accent);
+	outline-offset: -2px;
+}
+#workspace.drop-split {
+	outline: 2px dashed var(--accent);
+	outline-offset: -3px;
+	border-radius: var(--radius-lg);
+}
+.sb-row.dragging,
+.sb-island-h.dragging {
+	opacity: 0.55;
 }
 /* Focused-pane blue underline — ONLY when ≥2 panes contest focus. A lone pane
    never draws it (the data-n="1" override wins by specificity + source order). */

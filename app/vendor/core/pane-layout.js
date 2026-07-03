@@ -75,6 +75,19 @@ export function setPaneScreen(ws, id, screenState) {
 	return { panes, focusedId: ws.focusedId, seq: ws.seq };
 }
 
+// 024 slice 4: swap two panes' grid positions (drag a tile onto a sibling).
+// Order IS the layout — ids, screens, and focus ride along untouched. Unknown
+// ids or a self-swap → identity.
+export function swapPanes(ws, idA, idB) {
+	if (idA === idB) return ws;
+	const ixA = ws.panes.findIndex((p) => p.id === idA);
+	const ixB = ws.panes.findIndex((p) => p.id === idB);
+	if (ixA < 0 || ixB < 0) return ws;
+	const panes = ws.panes.slice();
+	[panes[ixA], panes[ixB]] = [panes[ixB], panes[ixA]];
+	return { panes, focusedId: ws.focusedId, seq: ws.seq };
+}
+
 // The locked grid key for a pane count: 1 full / 2 vertical split / 3 main +
 // stacked / 4 two-by-two. Drives #workspace[data-n] CSS.
 export function layoutFor(n) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createWorkspace, addPane, closePane, focusPane, layoutFor } from "../packages/core/src/pane-layout.js";
+import { createWorkspace, addPane, closePane, focusPane, layoutFor, swapPanes } from "../packages/core/src/pane-layout.js";
 
 // Fractal slice 7 — the pure pane model behind the multiplexer (design rule
 // 5): 1-4 panes, each owning ONE screen-model state; never zero panes.
@@ -65,6 +65,20 @@ test("focusPane moves focus only to a real pane", () => {
 	assert.equal(ws.focusedId, target);
 	assert.equal(focusPane(ws, "nope"), ws, "unknown id: identity");
 	assert.equal(focusPane(ws, target), ws, "already focused: identity");
+});
+
+test("swapPanes exchanges grid positions; focus and screens ride along (024 slice 4)", () => {
+	let ws = createWorkspace();
+	ws = addPane(ws, ISLAND);
+	ws = addPane(ws, BOARD);
+	const [a, b, c] = ws.panes.map((p) => p.id);
+	const focused = ws.focusedId;
+	const swapped = swapPanes(ws, a, c);
+	assert.deepEqual(swapped.panes.map((p) => p.id), [c, b, a]);
+	assert.equal(swapped.focusedId, focused, "focus follows the pane id, not the slot");
+	assert.deepEqual(swapped.panes[0].screenState, BOARD, "screens ride with their pane");
+	assert.equal(swapPanes(ws, a, a), ws, "self-swap: identity");
+	assert.equal(swapPanes(ws, a, "nope"), ws, "unknown id: identity");
 });
 
 test("layoutFor maps pane count to the locked grid keys", () => {
