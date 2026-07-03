@@ -30,7 +30,7 @@ import { nextFire, prevFire } from "./vendor/core/attention-route.js";
 import { boardHeadline, islandCard } from "./vendor/core/board-screen.js";
 import { islandScreen } from "./vendor/core/island-screen.js";
 import { crumbs, descend, formatScreenHash, jumpTo, parseScreenHash, reconcile, rise } from "./vendor/core/screen-model.js";
-import { addPane, closePane, createWorkspace, focusedPane, focusPane, layoutFor, setPaneScreen, swapPanes } from "./vendor/core/pane-layout.js";
+import { addPane, closePane, createWorkspace, focusedPane, focusPane, layoutFor, restoreWorkspace, serializeWorkspace, setPaneScreen, swapPanes } from "./vendor/core/pane-layout.js";
 import { ascentFrames, descentFrames, morphToneFor, TIMINGS } from "./vendor/core/morph-rects.js";
 import { moveContextInOrder, orderContexts } from "./vendor/core/board-layout.js";
 import { createTendClient } from "./vendor/core/client.js";
@@ -224,6 +224,67 @@ function ensurePrimaryFocus() {
 	workspace = focusPane(workspace, PRIMARY_PANE_ID);
 	screenState = focusedPane(workspace).screenState;
 	renderWorkspaceChrome();
+}
+
+// ------------------------------------------------- layout persistence (024 slice 5)
+// Arrangements persist across restarts, per transport profile. Core owns the shape
+// (serializeWorkspace/restoreWorkspace — structural validation, cap, p1 rule); this
+// section owns the medium: localStorage under tend-workspace:<profile>, the same
+// per-profile convention as the board order. `workspaceStoreKey` names the profile
+// the CURRENT layout belongs to, so a profile switch saves under the old key (it
+// already has, on every mutation) and restores under the new one.
+let workspaceStoreKey = "";
+
+function workspaceStorageKey() {
+	const target = activeProfile?.target;
+	return `tend-workspace:${target ? `ssh:${target}` : "local"}`;
+}
+
+function persistWorkspace() {
+	if (!workspaceStoreKey) return; // boot renders before the first restore don't save
+	try {
+		window.localStorage?.setItem(workspaceStoreKey, JSON.stringify(serializeWorkspace(workspace)));
+	} catch {
+		// storage unavailable — layouts live for the session only
+	}
+}
+
+// Adopt the active profile's persisted layout. The primary can't cold-boot into a
+// session (terminal attachment is a live flow), so a restored p1 session subject
+// demotes to its island; secondaries restore as-is (read-only projections). A
+// non-empty location hash is an explicit deep link and wins over p1's restored
+// subject. Vanished subjects walk back up per pane on the first board reconcile.
+function adoptWorkspaceForProfile() {
+	const key = workspaceStorageKey();
+	if (key === workspaceStoreKey) return;
+	workspaceStoreKey = key;
+	let restored = null;
+	try {
+		const raw = window.localStorage?.getItem(key);
+		restored = raw ? restoreWorkspace(JSON.parse(raw)) : null;
+	} catch {
+		restored = null;
+	}
+	if (!restored) {
+		renderWorkspaceChrome();
+		return;
+	}
+	const primary = restored.panes.find((pane) => pane.id === PRIMARY_PANE_ID);
+	if (primary.screenState.level === "session") {
+		restored = setPaneScreen(restored, PRIMARY_PANE_ID, {
+			level: "island",
+			islandId: primary.screenState.islandId,
+		});
+	}
+	const hashState = parseScreenHash(window.location?.hash ?? "");
+	if (hashState.level !== "board") {
+		restored = setPaneScreen(restored, PRIMARY_PANE_ID, hashState);
+	}
+	workspace = restored;
+	screenState = focusedPaneById(PRIMARY_PANE_ID).screenState;
+	commitFocusedScreen();
+	renderWorkspaceChrome();
+	syncScreenHash();
 }
 const boardOverlay = document.querySelector("#board-overlay");
 const boardOverlayMessage = document.querySelector("#board-overlay-message");
@@ -754,6 +815,9 @@ async function bootstrapRenderer() {
 	renderWorkspaceChrome();
 	await loadServeConfig();
 	initTransportProfile();
+	// 024 slice 5: the profile is resolved — adopt its persisted tile arrangement
+	// (an explicit deep-link hash still wins for the primary pane).
+	adoptWorkspaceForProfile();
 	startTerminalEventListener();
 	// Route boot through activateProfile so a persisted remote profile probes the
 	// connection first (showing "Connecting…" + the loader) instead of silently
@@ -2053,6 +2117,9 @@ function renderWorkspaceChrome() {
 			if (paneEl) wsEl.appendChild(paneEl);
 		}
 	}
+
+	// 024 slice 5: every workspace mutation flows through here — persist it.
+	persistWorkspace();
 }
 
 function focusedPaneById(id) {
@@ -4711,6 +4778,10 @@ async function activateProfile() {
 	// old profile's journal). Tear it down before the new board loads; loadBoard
 	// restarts it against the new profile.
 	stopJournalFeed();
+	// 024 slice 5: each profile keeps its own tile arrangement — the old one is
+	// already persisted (every mutation saves), adopt the new one. No-op when the
+	// profile key is unchanged (boot re-activation, reconnects).
+	adoptWorkspaceForProfile();
 	const remote = isRemoteProfile(activeProfile);
 	// A profile switch resets the poll backoff and the transport reducer: local
 	// clears it entirely; remote enters the probing (connecting) state.

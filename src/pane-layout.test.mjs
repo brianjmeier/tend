@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createWorkspace, addPane, closePane, focusPane, layoutFor, swapPanes } from "../packages/core/src/pane-layout.js";
+import {
+	createWorkspace,
+	addPane,
+	closePane,
+	focusPane,
+	layoutFor,
+	restoreWorkspace,
+	serializeWorkspace,
+	swapPanes,
+} from "../packages/core/src/pane-layout.js";
 
 // Fractal slice 7 — the pure pane model behind the multiplexer (design rule
 // 5): 1-4 panes, each owning ONE screen-model state; never zero panes.
@@ -79,6 +88,47 @@ test("swapPanes exchanges grid positions; focus and screens ride along (024 slic
 	assert.deepEqual(swapped.panes[0].screenState, BOARD, "screens ride with their pane");
 	assert.equal(swapPanes(ws, a, a), ws, "self-swap: identity");
 	assert.equal(swapPanes(ws, a, "nope"), ws, "unknown id: identity");
+});
+
+test("serialize → restore round-trips a workspace (024 slice 5)", () => {
+	let ws = createWorkspace();
+	ws = addPane(ws, ISLAND);
+	ws = addPane(ws, { level: "session", islandId: "busy", sessionId: "s9" });
+	ws = focusPane(ws, ws.panes[1].id);
+	const restored = restoreWorkspace(JSON.parse(JSON.stringify(serializeWorkspace(ws))));
+	assert.deepEqual(restored, ws);
+});
+
+test("restoreWorkspace rejects garbage and repairs the salvageable (024 slice 5)", () => {
+	assert.equal(restoreWorkspace(null), null);
+	assert.equal(restoreWorkspace({ v: 2, panes: [] }), null);
+	// No primary p1 → unsalvageable (it hosts the renderer's singletons).
+	assert.equal(restoreWorkspace({ v: 1, seq: 3, focusedId: "p2", panes: [{ id: "p2", screenState: BOARD }] }), null);
+	// Bad panes are dropped; unknown focus falls to p1; seq never sinks below
+	// the highest live id.
+	const repaired = restoreWorkspace({
+		v: 1,
+		seq: 0,
+		focusedId: "gone",
+		panes: [
+			{ id: "p1", screenState: BOARD },
+			{ id: "p1", screenState: BOARD }, // duplicate id
+			{ id: "junk", screenState: BOARD }, // bad id
+			{ id: "p7", screenState: { level: "island" } }, // island without id
+			{ id: "p3", screenState: { level: "island", islandId: "busy" } },
+		],
+	});
+	assert.deepEqual(repaired.panes.map((p) => p.id), ["p1", "p3"]);
+	assert.equal(repaired.focusedId, "p1");
+	assert.equal(repaired.seq, 3);
+	// Over-cap input truncates to 4.
+	const five = restoreWorkspace({
+		v: 1,
+		seq: 9,
+		focusedId: "p1",
+		panes: ["p1", "p2", "p3", "p4", "p5"].map((id) => ({ id, screenState: BOARD })),
+	});
+	assert.equal(five.panes.length, 4);
 });
 
 test("layoutFor maps pane count to the locked grid keys", () => {

@@ -100,3 +100,63 @@ export function layoutFor(n) {
 export function focusedPane(ws) {
 	return ws.panes.find((p) => p.id === ws.focusedId) ?? ws.panes[0];
 }
+
+// ---------------------------------------------------------------- persistence
+// 024 slice 5: arrangements persist across restarts (Cursor parity). Core
+// decides what a valid (de)serialized workspace IS; the renderer only owns the
+// storage medium (localStorage, keyed per transport profile). Restored
+// SUBJECTS are not validated against a board here — the existing per-pane
+// reconcile on the first board snapshot already walks vanished subjects back
+// up their own breadcrumb, so restore is purely structural.
+
+export function serializeWorkspace(ws) {
+	return {
+		v: 1,
+		seq: ws.seq,
+		focusedId: ws.focusedId,
+		panes: ws.panes.map((p) => ({ id: p.id, screenState: p.screenState })),
+	};
+}
+
+// A screen state from untrusted storage: exact shape or nothing.
+function sanitizeScreen(raw) {
+	const level = raw?.level;
+	if (level === "board") return { level: "board" };
+	if (level === "island" && typeof raw.islandId === "string" && raw.islandId) {
+		return { level: "island", islandId: raw.islandId };
+	}
+	if (
+		level === "session" &&
+		typeof raw.islandId === "string" &&
+		raw.islandId &&
+		typeof raw.sessionId === "string" &&
+		raw.sessionId
+	) {
+		return { level: "session", islandId: raw.islandId, sessionId: raw.sessionId };
+	}
+	return null;
+}
+
+// Rebuild a workspace from serialized form. Structural rules: ≤ CAP panes,
+// unique p<N> ids, valid screen states, the primary ("p1") present (it hosts
+// the renderer's singleton containers), focus on a real pane, seq never below
+// the highest live id (so future adds never collide). Anything unsalvageable
+// → null; the caller falls back to createWorkspace().
+export function restoreWorkspace(raw) {
+	if (!raw || raw.v !== 1 || !Array.isArray(raw.panes)) return null;
+	const panes = [];
+	const seen = new Set();
+	for (const entry of raw.panes) {
+		if (panes.length >= CAP) break; // cap SURVIVORS, not raw entries
+		const id = typeof entry?.id === "string" && /^p\d+$/.test(entry.id) ? entry.id : null;
+		const screenState = sanitizeScreen(entry?.screenState);
+		if (!id || seen.has(id) || !screenState) continue;
+		seen.add(id);
+		panes.push(mkPane(id, screenState));
+	}
+	if (panes.length === 0 || !seen.has("p1")) return null;
+	const focusedId = typeof raw.focusedId === "string" && seen.has(raw.focusedId) ? raw.focusedId : "p1";
+	const maxId = Math.max(...panes.map((p) => Number(p.id.slice(1))));
+	const seq = Number.isInteger(raw.seq) && raw.seq >= maxId ? raw.seq : maxId;
+	return { panes, focusedId, seq };
+}
