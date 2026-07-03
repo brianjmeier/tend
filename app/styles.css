@@ -316,10 +316,15 @@ button {
 	flex-direction: column;
 	background: var(--sidebar-bg);
 	border-right: 1px solid var(--border);
+	/* The macOS overlay traffic-lights float over the webview's top-left — the
+	   sidebar owns that corner now, so give them headroom (the titlebar-drag
+	   region sits on top and keeps the strip draggable). */
+	padding-top: 26px;
 }
 
-body.session-active:not(.multi-pane) .sidebar {
-	display: none !important; /* the fixed session takeover owns the viewport */
+body.session-fullscreen.session-active .sidebar,
+body.session-fullscreen.session-active #statusbar {
+	display: none !important; /* only the explicit ⌘⇧F full-bleed hides global chrome */
 }
 
 /* The rollup: the loudest element in the app when work needs the operator —
@@ -500,16 +505,18 @@ body.session-active:not(.multi-pane) .sidebar {
 .sb-foot .sb-foot-warn { color: var(--warn); }
 
 /* ================================================================ pane multiplexer
-   (fractal slice 7, design rule 5). #workspace tiles 1–4 panes; data-n picks the
-   layout. gap:1px on the border color draws hairline seams between panes. Ported
-   from tmp/proposals/fractal.html (~lines 92-118) onto the shadcn tokens. */
+   (fractal slice 7 → 024 slice 3: the tiling CANVAS). #workspace tiles 1–4 panes;
+   data-n picks the layout. Tiles are rounded --radius-lg cards separated by
+   --tile-gap GAPS of the canvas color (gaps, not borders — the reference-board
+   rule); each clips its own content. */
 #workspace {
 	grid-row: 1;
 	grid-column: 2;
 	min-height: 0;
 	display: grid;
-	gap: 1px;
-	background: var(--border);
+	gap: var(--tile-gap);
+	padding: var(--tile-gap);
+	background: var(--background);
 }
 #workspace[data-n="1"] { grid-template: 1fr / 1fr; }
 #workspace[data-n="2"] { grid-template: 1fr / 1fr 1fr; }
@@ -523,6 +530,9 @@ body.session-active:not(.multi-pane) .sidebar {
 	display: flex;
 	flex-direction: column;
 	background: var(--background);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg);
+	overflow: hidden;
 }
 .pane-head {
 	flex: none;
@@ -1107,16 +1117,11 @@ body.session-active {
 	overflow: hidden;
 }
 
-/* The session view hides the whole board screen (headline, island grid, + New
-   context slot, status bar) so the terminal is the full-bleed hero. The rail is a
-   tombstone — the terminal always takes the whole viewport now. */
-/* The board head / island grid / New-context slot live inside the PRIMARY pane, so
-   hiding them while its session is focused is always correct. The statusbar is global
-   chrome — only hide it in the single-pane full-bleed takeover, so a multi-pane
-   workspace keeps its status bar (slice 7). */
-body.session-active:not(.multi-pane) #statusbar {
-	display: none !important;
-}
+/* 024 slice 3: the single-pane viewport TAKEOVER is retired. A focused session
+   renders INSIDE its tile at every pane count, so the sidebar + statusbar stay
+   visible while a terminal runs — the agent-manager promise. The board head /
+   island grid / New-context slot live inside the PRIMARY pane, so hiding them
+   while its session is focused is always correct. */
 body.session-active .pane[data-pane-role="primary"] #board-head,
 body.session-active .pane[data-pane-role="primary"] .isl-grid,
 body.session-active .pane[data-pane-role="primary"] #new-context,
@@ -1125,43 +1130,25 @@ body.session-active .profile-menu {
 	display: none !important;
 }
 
-body.session-active:not(.multi-pane) .board-shell {
-	padding: 0;
+/* A focused session fills its pane body (flex column) at ANY pane count. */
+body.session-active .session-panel {
+	display: flex;
+	flex-direction: column;
 	gap: 0;
+	background: var(--term-bg);
 }
 
-/* Single-pane session: the terminal takes over the WHOLE viewport (fixed, above the
-   board). Multi-pane (body.multi-pane) suppresses the takeover so the primary session
-   pane's terminal stays inside its tile — the other panes stay visible (slice 7). */
-body.session-active:not(.multi-pane) .session-panel {
+/* Fullscreen (⌘⇧F) is now the ONE explicit full-bleed mode — the fixed takeover
+   the default view gave up. It floats the session panel over everything (sidebar
+   + statusbar included) and drops the slim session header for the truest
+   full-bleed terminal. The toggle + class survive (toggleTerminalFullscreen). */
+body.session-fullscreen.session-active .session-panel {
 	position: fixed;
 	inset: 0;
 	z-index: 50;
-	/* Flex column so the terminals region can flex to fill the viewport and its
-	   xterm children can be sized precisely by the fit addon — no bottom clip. */
-	display: flex;
-	flex-direction: column;
-	gap: 0;
 	border: none;
 	border-radius: 0;
-	background: var(--term-bg);
 	padding: 0;
-	/* No entry animation — the session descent morph is the entrance. */
-}
-/* Multi-pane session: the primary session panel fills its pane body (flex column),
-   no fixed takeover, so sibling panes remain visible. */
-body.session-active.multi-pane .session-panel {
-	display: flex;
-	flex-direction: column;
-	gap: 0;
-	background: var(--term-bg);
-}
-
-/* Fullscreen toggle: the terminal is already full-bleed now that the rail is gone,
-   so this drops the slim session header (and its error banner) for the truest
-   full-bleed view. The toggle + class survive (toggleTerminalFullscreen). */
-body.session-fullscreen.session-active .session-panel {
-	inset: 0;
 }
 
 body.session-fullscreen.session-active #session-head,
@@ -1243,7 +1230,10 @@ body.session-active .terminal-pane[hidden] {
 	align-items: center;
 	gap: 10px;
 	margin: 0;
-	padding: 0 14px 0 82px;
+	/* 024 slice 3: the session renders in-tile, right of the sidebar — the macOS
+	   traffic lights no longer overlap this header, so the old 82px clearance
+	   inset is gone. */
+	padding: 0 14px;
 	min-height: 40px;
 	height: 40px;
 	border-bottom: 1px solid var(--border);
