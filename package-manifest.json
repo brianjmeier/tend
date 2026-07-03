@@ -1,0 +1,15 @@
+{
+  "packages": [
+    "npm:pi-ask-user",
+    "npm:pi-web-access",
+    "npm:pi-mcp-adapter"
+  ],
+  "workarounds": [
+    {
+      "id": "pi-web-access-typebox",
+      "package": "npm:pi-web-access",
+      "reason": "pi-web-access@0.10.7 imports typebox without declaring it.",
+      "dependency": "typebox"
+    }
+  ]
+}

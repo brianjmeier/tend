@@ -1,0 +1,87 @@
+use std::path::Path;
+use std::process::Command;
+
+/// Build the Tend Pi extension bundle before compiling the app, so the binary
+/// can `include_str!` a self-contained `.mjs` and inject it into every Pi
+/// session it launches (see `src/tend_extension.rs`). The bundle is produced by
+/// `bun` from `agent/extensions/tend.ts` with the two heavy Pi/typebox deps left
+/// external (Pi provides them at runtime), matching the proven manual command.
+fn main() {
+    build_tend_extension_bundle();
+    tauri_build::build();
+}
+
+/// Emit `cargo:rerun-if-changed` for every file under `dir` (recursively), so an
+/// in-place edit to any bundled source re-runs the build and refreshes the bundle.
+fn rerun_if_changed_recursive(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            rerun_if_changed_recursive(&path);
+        } else {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+    }
+}
+
+fn build_tend_extension_bundle() {
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .expect("CARGO_MANIFEST_DIR is set by cargo during build");
+    let out_dir = std::env::var("OUT_DIR").expect("OUT_DIR is set by cargo during build");
+
+    // `src-tauri/` -> repo root -> `agent/…`.
+    let repo_root = Path::new(&manifest_dir)
+        .parent()
+        .expect("src-tauri has a parent (the repo root)");
+    let extensions_dir = repo_root.join("agent").join("extensions");
+    let contexts_dir = repo_root.join("agent").join("contexts");
+    let entry = extensions_dir.join("tend.ts");
+    let out_bundle = Path::new(&out_dir).join("tend.bundle.mjs");
+
+    // Rebuild the bundle whenever the extension source or the context recipes
+    // change. NB: `rerun-if-changed` on a DIRECTORY only tracks entries being
+    // added/removed, not in-place edits to files inside it — so we must walk and
+    // emit one line per file, or editing tend.ts in place would ship a stale bundle.
+    rerun_if_changed_recursive(&extensions_dir);
+    rerun_if_changed_recursive(&contexts_dir);
+
+    // Run bun from the extensions dir so tend.ts's relative imports resolve.
+    let status = Command::new("bun")
+        .arg("build")
+        .arg("tend.ts")
+        .arg("--target")
+        .arg("node")
+        .arg("--external")
+        .arg("@mariozechner/pi-coding-agent")
+        .arg("--external")
+        .arg("@sinclair/typebox")
+        .arg("--outfile")
+        .arg(&out_bundle)
+        .current_dir(&extensions_dir)
+        .status();
+
+    match status {
+        Ok(status) if status.success() => {}
+        Ok(status) => panic!(
+            "bun failed to build the Tend extension bundle ({entry}): exit {status}",
+            entry = entry.display()
+        ),
+        Err(error) => panic!(
+            "could not run `bun` to build the Tend extension bundle ({entry}): {error}.\n\
+             Install bun (https://bun.sh) — it is required to build the app.",
+            entry = entry.display()
+        ),
+    }
+
+    let written = std::fs::metadata(&out_bundle)
+        .map(|meta| meta.len())
+        .unwrap_or(0);
+    assert!(
+        written > 0,
+        "bun produced an empty Tend extension bundle at {}",
+        out_bundle.display()
+    );
+}

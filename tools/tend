@@ -1,0 +1,650 @@
+#!/usr/bin/env node
+"use strict";
+
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawn, spawnSync } = require("node:child_process");
+const readline = require("node:readline");
+
+// Load the durable runtime (Node >= 22 supports require() of synchronous ESM).
+const rt = require("./tend-runtime.mjs");
+
+const {
+	boardRows,
+	boardStateLabel,
+	boardStateText,
+	defaultBranchFor,
+	defaultContextName,
+	defaultSelection,
+	ensureDefaultWorkingContext,
+	enterSession,
+	findContext,
+	findSession,
+	formatAge,
+	TEND_HOME,
+	listSessions,
+	migrateIslandsState,
+	moveSession,
+	moveSelection,
+	normalizeSelection,
+	readJournal,
+	renderBoard,
+	safeStorageName,
+	scaffoldRecipe,
+	selectedContextId,
+	sendMessage,
+	sessionDisplayName,
+	sessionState,
+	startRpcSession,
+	stateText,
+	stopSession,
+	detachSession,
+	openSession,
+} = rt;
+
+// ─── Terminal helpers ────────────────────────────────────────────────────────
+
+function terminalWidth() {
+	const columns = Number(process.stdout.columns || process.env.COLUMNS || 104);
+	if (!Number.isFinite(columns)) return 104;
+	return Math.max(columns, 80);
+}
+
+function terminalHeight() {
+	const rows = Number(process.stdout.rows || process.env.LINES || 30);
+	if (!Number.isFinite(rows)) return 30;
+	return Math.max(rows, 18);
+}
+
+// ─── CLI helpers ─────────────────────────────────────────────────────────────
+
+function tokenize(input) {
+	const tokens = [];
+	let current = "";
+	let quote = null;
+	let escaping = false;
+	let tokenReady = false;
+	for (const char of input) {
+		if (escaping) {
+			current += char;
+			escaping = false;
+			continue;
+		}
+		if (char === "\\" && quote !== "'") {
+			escaping = true;
+			continue;
+		}
+		if (quote) {
+			if (char === quote) {
+				quote = null;
+				tokenReady = true;
+			} else {
+				current += char;
+			}
+			continue;
+		}
+		if (char === '"' || char === "'") {
+			quote = char;
+			continue;
+		}
+		if (/\s/.test(char)) {
+			if (current.length > 0 || tokenReady) {
+				tokens.push(current);
+				current = "";
+				tokenReady = false;
+			}
+			continue;
+		}
+		current += char;
+		tokenReady = false;
+	}
+	if (quote) throw new Error(`Unterminated ${quote} quote.`);
+	if (escaping) current += "\\";
+	if (current.length > 0 || tokenReady) tokens.push(current);
+	return tokens;
+}
+
+function readFlag(tokens, name) {
+	const index = tokens.indexOf(name);
+	if (index === -1) return undefined;
+	const value = tokens[index + 1];
+	tokens.splice(index, value && !value.startsWith("--") ? 2 : 1);
+	return value || true;
+}
+
+function splitCsv(value) {
+	if (typeof value !== "string") return undefined;
+	const items = value.split(",").map((item) => item.trim()).filter(Boolean);
+	return items.length ? items : undefined;
+}
+
+// `--since` accepts the literal "latest" or a {"segment":N,"offset":M} cursor
+// (the JSON `tend journal --json` itself prints), so paging round-trips verbatim.
+function parseJournalSince(value) {
+	if (value === undefined || value === true) return undefined;
+	if (value === "latest") return "latest";
+	try {
+		return JSON.parse(value);
+	} catch {
+		throw new Error(`--since must be "latest" or cursor JSON like {"segment":1,"offset":0}, got: ${value}`);
+	}
+}
+
+function piCommand() {
+	return process.env.PI_TEND_PI || "pi";
+}
+
+function contextExtensionArgs() {
+	const configured = process.env.PI_TEND_EXTENSION;
+	const candidates = [
+		configured,
+		path.join(__dirname, "..", "agent", "extensions", "tend.ts"),
+	].filter(Boolean);
+	const extension = candidates.find((candidate) => fs.existsSync(candidate));
+	return extension ? ["-e", extension] : [];
+}
+
+function piSlashArgs(message) {
+	return ["--offline", "--no-session", ...contextExtensionArgs(), "-p", message];
+}
+
+function parseCommandOutput(stdout) {
+	const text = String(stdout || "").trim();
+	if (!text) return {};
+	try {
+		return JSON.parse(text);
+	} catch {
+		return { output: text };
+	}
+}
+
+function runPiSlash(message) {
+	const result = spawnSync(piCommand(), piSlashArgs(message), {
+		cwd: process.cwd(),
+		encoding: "utf8",
+		env: { ...process.env, PI_TEND_HOME: TEND_HOME, PI_OFFLINE: "1" },
+	});
+	if (result.error) throw result.error;
+	if (result.status !== 0) {
+		const message = (result.stderr || result.stdout || `pi exited with ${result.status}`).trim();
+		throw new Error(message);
+	}
+	return parseCommandOutput(result.stdout);
+}
+
+function startMonitorOperator(monitorId, flags) {
+	if (!monitorId) throw new Error("monitor id is required.");
+	const parts = ["/tend monitor start", monitorId];
+	if (flags.interval_ms) parts.push("--interval-ms", String(flags.interval_ms));
+	const message = parts.join(" ");
+	const logPath = path.join(TEND_HOME, "logs", `monitor-${safeStorageName(monitorId)}.log`);
+	fs.mkdirSync(path.dirname(logPath), { recursive: true });
+	const out = fs.openSync(logPath, "a");
+	const child = spawn(piCommand(), piSlashArgs(message), {
+		cwd: process.cwd(),
+		detached: true,
+		stdio: ["ignore", out, out],
+		env: { ...process.env, PI_TEND_HOME: TEND_HOME, PI_OFFLINE: "1" },
+	});
+	child.unref();
+	fs.closeSync(out);
+	return { monitorId, action: "start", pid: child.pid, logPath };
+}
+
+function runMonitorCommand(action, monitorId, flags) {
+	const normalized = action === "scheduler" ? "status" : action;
+	if (normalized === "start") return startMonitorOperator(monitorId, flags);
+	const parts = ["/tend monitor", normalized];
+	if (monitorId) parts.push(monitorId);
+	if (flags.deliver) parts.push("--deliver");
+	if (flags.force) parts.push("--force");
+	return runPiSlash(parts.join(" "));
+}
+
+function takeFlags(tokens) {
+	const copy = [...tokens];
+	const flags = {};
+	for (const name of ["--branch", "--default-branch", "--session-key", "--repo-url", "--cwd", "--name", "--description", "--prompt", "--fork", "--interval", "--interval-ms", "--model", "--thinking", "--tools", "--allow", "--deny", "--refresh", "--session-start", "--from", "--to", "--since", "--limit"]) {
+		const value = readFlag(copy, name);
+		if (value !== undefined) flags[name.slice(2).replace(/-/g, "_")] = value;
+	}
+	for (const name of ["--fresh", "--start", "--open", "--json", "--watch", "--sync", "--no-sync", "--force", "--deliver", "--manual", "--automatic"]) {
+		if (copy.includes(name)) {
+			flags[name.slice(2).replace(/-/g, "_")] = true;
+			copy.splice(copy.indexOf(name), 1);
+		}
+	}
+	return { args: copy, flags };
+}
+
+async function runCommand(tokens) {
+	const { args, flags } = takeFlags(tokens);
+	const command = args[0] || "tui";
+	if (command === "help" || command === "-h" || command === "--help") return usage();
+	if (command === "migrate") {
+		const result = migrateIslandsState({ from: flags.from, to: flags.to });
+		if (flags.json) return JSON.stringify(result, null, 2);
+		if (!result.migrated) {
+			return `No migration performed (${result.reason}): ${result.from} -> ${result.to}`;
+		}
+		return `Migrated ${result.from} -> ${result.to} (${result.dirs} dirs, ${result.records} records, ${result.files} files copied verbatim)`;
+	}
+	if (command === "journal") {
+		// Read-only: never touches board state, so no ensureDefaultWorkingContext.
+		const result = readJournal({
+			since: parseJournalSince(flags.since),
+			limit: flags.limit === undefined ? undefined : Number(flags.limit),
+		});
+		return JSON.stringify(result, null, 2);
+	}
+	ensureDefaultWorkingContext();
+	if (command === "board" || command === "list") {
+		return renderBoard({ json: flags.json });
+	}
+	if (command === "scaffold" || command === "new-code" || command === "create-code") {
+		const result = scaffoldRecipe({
+			id: args[1],
+			name: flags.name,
+			description: flags.description,
+			defaultBranch: flags.default_branch || flags.branch,
+			cwd: flags.cwd,
+			repoUrl: flags.repo_url,
+			model: flags.model,
+			thinking: flags.thinking,
+			allowedTools: splitCsv(flags.tools),
+			sessionStartPolicy: flags.automatic ? "automatic" : flags.manual ? "manual" : flags.session_start,
+			sync: !flags.no_sync,
+			force: !!flags.force,
+		});
+		return JSON.stringify(result, null, 2);
+	}
+	if (command === "enter" || command === "create") {
+		const result = await enterSession({
+			contextId: args[1],
+			branch: flags.branch || args[2],
+			sessionKey: flags.session_key,
+			repoUrl: flags.repo_url,
+			cwd: flags.cwd,
+			name: flags.name,
+			prompt: flags.prompt,
+			model: flags.model,
+			thinking: flags.thinking,
+			allowedTools: splitCsv(flags.tools),
+			permissions: flags.allow || flags.deny ? { allow: splitCsv(flags.allow), deny: splitCsv(flags.deny) } : undefined,
+			workspaceRefreshPolicy: flags.refresh,
+			fork: flags.fork,
+			forceNew: !!flags.fresh,
+			start: !!flags.start,
+			open: !!flags.open,
+		});
+		return JSON.stringify(result, null, 2);
+	}
+	if (command === "move") {
+		return JSON.stringify(moveSession(args[1], args[2]), null, 2);
+	}
+	if (command === "monitor" || command === "scheduler") {
+		return JSON.stringify(runMonitorCommand(args[1] || "status", args[2], flags), null, 2);
+	}
+	if (command === "start") {
+		const session = findSession(args[1]);
+		return JSON.stringify(startRpcSession(session, flags.prompt || args.slice(2).join(" ")), null, 2);
+	}
+	if (command === "detach" || command === "back") {
+		const session = findSession(args[1]);
+		return JSON.stringify(detachSession(session, flags.prompt || args.slice(2).join(" ")), null, 2);
+	}
+	if (command === "send") {
+		return JSON.stringify(sendMessage(args[1], flags.prompt || args.slice(2).join(" ")), null, 2);
+	}
+	if (command === "close") return JSON.stringify(stopSession(args[1], "closed"), null, 2);
+	if (command === "archive") return JSON.stringify(stopSession(args[1], "archived"), null, 2);
+	if (command === "open" || command === "focus") {
+		openSession(findSession(args[1]));
+		return "";
+	}
+	if (command === "tui" || command === "watch") {
+		await runTui(Number(flags.interval || 2) * 1000);
+		return "";
+	}
+	throw new Error(`Unknown command: ${command}`);
+}
+
+function usage() {
+	return [
+		`Usage: contexts [command] [options]`,
+		"",
+		"Commands:",
+		"  board [--json]                         Print the context board",
+		"  watch|tui [--interval seconds]          Open the fullscreen standalone board",
+		"  scaffold <context> [--name name]         Create editable context code and sync the board record",
+		"       [--description text] [--branch main] [--manual|--automatic]",
+		"       [--model model] [--thinking level] [--tools a,b] [--no-sync] [--force]",
+		"  enter <context> [branch] [--fresh]       Create/reuse an context session",
+		"       [--start] [--open] [--prompt msg] [--fork sessionFile]",
+		"       [--model model] [--thinking level] [--tools a,b] [--allow a,b] [--deny a,b]",
+		"       [--refresh clean-only|never]",
+		"  open|focus <session>                    Enter the Pi session from the board",
+		"  move <session> <context>                 Move a session to another context",
+		"  migrate [--from DIR] [--to DIR] [--json]  Migrate an old ~/.pi/islands tree into ~/.pi/tend",
+		"  journal [--json] [--since latest|cursorJSON] [--limit N]  Read journal records from a cursor",
+		"  monitor status                           Show monitor scheduler status",
+		"  monitor tick <monitor>                    Run one monitor poll",
+		"  monitor dispatch <monitor> [--force]      Dispatch pending inbox events",
+		"  monitor start <monitor> [--interval-ms N] Start monitor scheduler in the background",
+		"  monitor stop <monitor>                    Stop monitor scheduler state",
+		"  detach|back <session> [message]          Keep/start background RPC and clear board focus",
+		"  close <session>                         Stop RPC and mark the session closed",
+		"  archive <session>                       Stop RPC and mark the session archived",
+		"",
+		"Advanced RPC commands for monitors/tools:",
+		"  start <session> [message]               Start RPC for a session, optionally with a prompt",
+		"  send <session> <message>                Send a prompt through the session RPC pipe",
+		"",
+		"Environment:",
+		"  PI_TEND_HOME       Override ~/.pi/tend",
+		"  PI_TEND_PI         Override the pi executable used for RPC/open",
+		"  PI_AGENT_PACKAGE_DIR  Directory containing @mariozechner/pi-coding-agent",
+		"",
+		"Fullscreen keys:",
+		"  arrows/tab/j/k   Move selection",
+		"  enter            Open selected session or enter selected context",
+		"  n                Create a fresh session flight, then open it",
+		"  c                Scaffold a new context recipe",
+		"  r                Refresh",
+		"  q/esc            Quit",
+		"",
+		"Inside Pi sessions:",
+		"  /tend detach  Return to this board while keeping the context session running",
+	].join("\n");
+}
+
+// ─── Solid TUI launcher ──────────────────────────────────────────────────────
+
+function solidBoardScript() {
+	return path.join(__dirname, "tend-solid.tsx");
+}
+
+function promptLine(label, defaultValue = "") {
+	return new Promise((resolve) => {
+		const suffix = defaultValue ? ` [${defaultValue}]` : "";
+		const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+		rl.question(`${label}${suffix}: `, (answer) => {
+			rl.close();
+			resolve((answer.trim() || defaultValue).trim());
+		});
+	});
+}
+
+async function runSolidAction(action) {
+	if (!action || action.type === "quit") return false;
+	if (action.type === "open") {
+		openSession(findSession(action.sessionId));
+		return true;
+	}
+	if (action.type === "enter") {
+		const context = findContext(action.contextId || "working");
+		const branch = await promptLine("Branch", action.branch || defaultBranchFor(context));
+		await enterSession({
+			contextId: context.id,
+			branch,
+			forceNew: !!action.forceNew,
+			open: true,
+		});
+		return true;
+	}
+	if (action.type === "scaffold") {
+		const id = await promptLine("New context id", "new-context");
+		const name = await promptLine("Name", defaultContextName(safeStorageName(id)));
+		const branch = await promptLine("Default branch", "main");
+		scaffoldRecipe({ id, name, defaultBranch: branch, sync: true });
+		return true;
+	}
+	throw new Error(`Unknown board action: ${action.type || "unknown"}`);
+}
+
+async function runSolidTui(intervalMs) {
+	if (!process.stdin.isTTY || !process.stdout.isTTY) {
+		process.stdout.write(`${renderBoard()}\n`);
+		return;
+	}
+	const script = solidBoardScript();
+	if (!fs.existsSync(script)) throw new Error(`OpenTUI board script not found: ${script}`);
+	let message = "";
+	for (;;) {
+		const actionFile = path.join(os.tmpdir(), `pi-contexts-action-${process.pid}-${Date.now()}.json`);
+		fs.rmSync(actionFile, { force: true });
+		const args = [script, "--interval", String(Math.max(500, intervalMs || 2000)), "--action-file", actionFile];
+		if (message) args.push("--message", message);
+		const result = spawnSync("bun", args, {
+			cwd: __dirname,
+			stdio: "inherit",
+			env: { ...process.env, PI_TEND_CALLER_CWD: process.env.PI_TEND_CALLER_CWD || process.cwd() },
+		});
+		if (result.error) {
+			if (result.error.code === "ENOENT") {
+				throw new Error("The OpenTUI contexts board requires Bun. Install Bun or run bootstrap-machine.sh --profile pi --yes.");
+			}
+			throw result.error;
+		}
+		if (result.status !== 0) throw new Error(`OpenTUI contexts board exited with ${result.status}`);
+		let actionData = null;
+		try {
+			if (fs.existsSync(actionFile)) actionData = JSON.parse(fs.readFileSync(actionFile, "utf8"));
+		} catch {
+			// Ignore malformed action file.
+		}
+		fs.rmSync(actionFile, { force: true });
+		if (!actionData || actionData.type === "quit") return;
+		try {
+			await runSolidAction(actionData);
+			message = "";
+		} catch (error) {
+			message = `Error: ${error instanceof Error ? error.message : String(error)}`;
+			console.error(`\n${message}`);
+			await promptLine("Press Enter to return to contexts");
+		}
+	}
+}
+
+function enterFullscreen() {
+	process.stdout.write("\x1b[?1049h\x1b[?25l\x1b[2J\x1b[H");
+}
+
+function leaveFullscreen() {
+	process.stdout.write("\x1b[?25h\x1b[?1049l");
+}
+
+function setRawInput(enabled) {
+	if (process.stdin.isTTY && typeof process.stdin.setRawMode === "function") process.stdin.setRawMode(enabled);
+}
+
+async function withFullscreenSuspended(fn) {
+	setRawInput(false);
+	leaveFullscreen();
+	try {
+		return await fn();
+	} finally {
+		enterFullscreen();
+		setRawInput(true);
+	}
+}
+
+async function openSelected(selection) {
+	if (selection.type === "session") {
+		openSession(findSession(selection.id));
+		return selection;
+	}
+	const context = findContext(selection.id);
+	const result = await enterSession({ contextId: context.id, branch: defaultBranchFor(context), open: true });
+	return { type: "session", id: result.session.id, contextId: context.id };
+}
+
+async function newFlightFromSelection(selection) {
+	const fallbackContextId = selectedContextId(selection);
+	const contextId = await promptLine("Context", fallbackContextId);
+	const context = findContext(contextId);
+	const branch = await promptLine("Branch", defaultBranchFor(context));
+	const result = await enterSession({ contextId: context.id, branch, forceNew: true, open: true });
+	return { type: "session", id: result.session.id, contextId: context.id };
+}
+
+async function scaffoldContextFromBoard(selection) {
+	const id = await promptLine("New context id", "new-context");
+	const name = await promptLine("Name", defaultContextName(safeStorageName(id)));
+	const branch = await promptLine("Default branch", "main");
+	const result = scaffoldRecipe({ id, name, defaultBranch: branch, sync: true });
+	return { type: "context", id: result.id };
+}
+
+async function runLegacyTui(intervalMs) {
+	if (!process.stdin.isTTY || !process.stdout.isTTY) {
+		process.stdout.write(`${renderBoard()}\n`);
+		return;
+	}
+
+	readline.emitKeypressEvents(process.stdin);
+	process.stdin.resume();
+	enterFullscreen();
+	setRawInput(true);
+
+	let closed = false;
+	let busy = false;
+	let message = "";
+	let selection = normalizeSelection(boardRows());
+	let resolveDone = () => {};
+
+	const draw = () => {
+		if (closed) return;
+		selection = normalizeSelection(boardRows(), selection);
+		process.stdout.write("\x1b[2J\x1b[H");
+		process.stdout.write(renderBoard({
+			fullscreen: true,
+			width: terminalWidth(),
+			height: terminalHeight(),
+			selected: selection,
+			message: busy ? message || "working..." : message,
+		}));
+	};
+
+	const close = () => {
+		closed = true;
+		resolveDone();
+	};
+
+	const runAction = async (label, fn) => {
+		if (busy) return;
+		busy = true;
+		message = label;
+		draw();
+		try {
+			const nextSelection = await withFullscreenSuspended(fn);
+			if (nextSelection) selection = normalizeSelection(boardRows(), nextSelection);
+			message = "";
+		} catch (error) {
+			message = `Error: ${error instanceof Error ? error.message : String(error)}`;
+		} finally {
+			busy = false;
+			draw();
+		}
+	};
+
+	const onKeypress = (_input, key = {}) => {
+		if (busy) return;
+		if ((key.ctrl && key.name === "c") || key.name === "escape" || _input === "q") {
+			close();
+			return;
+		}
+		if (key.name === "down" || key.name === "right" || key.name === "tab" || _input === "j" || _input === "l") {
+			selection = moveSelection(boardRows(), selection, 1);
+			message = "";
+			draw();
+			return;
+		}
+		if (key.name === "up" || key.name === "left" || _input === "k" || _input === "h") {
+			selection = moveSelection(boardRows(), selection, -1);
+			message = "";
+			draw();
+			return;
+		}
+		if (key.name === "return") {
+			void runAction("opening session...", () => openSelected(selection));
+			return;
+		}
+		if (_input === "n") {
+			void runAction("new run...", () => newFlightFromSelection(selection));
+			return;
+		}
+		if (_input === "c") {
+			void runAction("creating context...", () => scaffoldContextFromBoard(selection));
+			return;
+		}
+		if (_input === "r") {
+			message = "";
+			draw();
+		}
+	};
+
+	const onResize = () => draw();
+	const timer = setInterval(draw, Math.max(500, intervalMs || 2000));
+	process.stdin.on("keypress", onKeypress);
+	process.stdout.on("resize", onResize);
+	draw();
+
+	try {
+		await new Promise((resolve) => {
+			resolveDone = resolve;
+		});
+	} finally {
+		closed = true;
+		clearInterval(timer);
+		process.stdin.off("keypress", onKeypress);
+		process.stdout.off("resize", onResize);
+		setRawInput(false);
+		process.stdin.pause();
+		leaveFullscreen();
+		process.stdout.write("\n");
+	}
+}
+
+async function runTui(intervalMs) {
+	if (process.env.PI_TEND_LEGACY_TUI === "1") return runLegacyTui(intervalMs);
+	return runSolidTui(intervalMs);
+}
+
+// ─── Module exports (for contexts-solid.tsx and other tooling) ────────────────
+
+module.exports = {
+	boardRows,
+	boardStateLabel,
+	boardStateText,
+	defaultBranchFor,
+	defaultSelection,
+	ensureDefaultWorkingContext,
+	findContext,
+	findSession,
+	formatAge,
+	listSessions,
+	migrateIslandsState,
+	moveSelection,
+	normalizeSelection,
+	renderBoard,
+	runCommand,
+	scaffoldRecipe,
+	selectedContextId,
+	sessionDisplayName,
+	sessionState,
+	stateText,
+};
+
+if (require.main === module) {
+	async function main() {
+		const args = process.argv.slice(2);
+		const output = await runCommand(args.length ? args : ["tui"]);
+		if (output) console.log(output);
+	}
+	main().catch((error) => {
+		console.error(error instanceof Error ? error.message : String(error));
+		process.exit(1);
+	});
+}

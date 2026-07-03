@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="$ROOT/src-tauri/Cargo.toml"
+
+usage() {
+  cat <<'USAGE'
+Usage: tend-app [run|dev|check|test|build]
+
+Commands:
+  run, dev   Run the local Tauri Tend app with cargo
+  check      Type-check the Tauri backend
+  test       Run the Tauri backend tests
+  build      Build a release Tauri app binary
+USAGE
+}
+
+command="${1:-run}"
+case "$command" in
+  run | dev)
+    shift || true
+    exec cargo run --manifest-path "$MANIFEST" -- "$@"
+    ;;
+  check)
+    exec cargo check --manifest-path "$MANIFEST"
+    ;;
+  test)
+    exec cargo test --manifest-path "$MANIFEST"
+    ;;
+  build)
+    exec cargo build --release --manifest-path "$MANIFEST"
+    ;;
+  -h | --help | help)
+    usage
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac

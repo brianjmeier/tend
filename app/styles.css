@@ -1,0 +1,3566 @@
+/* Tend — fractal v4.1 "de-AI" restyle.
+   Skin of record: Radix Colors dark scales (slate/red/amber/green/blue,
+   inlined so the file stays self-contained) + a shadcn-style semantic token
+   layer. Used by the book — steps 1-2 app bg · 3-5 component bg
+   (rest/hover/active) · 6-8 borders (subtle/interactive/strong) · 9-10 solid
+   fills · 11-12 text. Component language: shadcn (6px radius on cards/buttons,
+   4px on chips, NO pills, no washes/glows/gradients/backdrop blur). Type: the
+   native macOS system stack for UI, SF Mono for terminal/narration/timestamps.
+   Color appears only where state IS (dot, 2px inset edge bar, count chip, one
+   banner) — never as ambient container tint. The legacy token names
+   (--bg, --text, --accent, --ok, --warn, --bad, --surface, --surface-2,
+   --input-bg, --term-bg)
+   survive as DERIVED aliases onto the new scales so the dormant dashboard
+   panels inherit the new palette for free. Every raw color literal lives in
+   THIS block; the rest of the file is closed-world var() references. */
+
+:root {
+	color-scheme: dark;
+
+	/* Radix slate, dark */
+	--slate-1: #111113; --slate-2: #18191b; --slate-3: #212225; --slate-4: #272a2d;
+	--slate-5: #2e3135; --slate-6: #363a3f; --slate-7: #43484e; --slate-8: #5a6169;
+	--slate-9: #696e77; --slate-10: #777b84; --slate-11: #b0b4ba; --slate-12: #edeef0;
+	/* Radix red, dark */
+	--red-1: #191111; --red-2: #201314; --red-3: #3b1219; --red-4: #500f1c;
+	--red-5: #611623; --red-6: #72232d; --red-7: #8c333a; --red-8: #b54548;
+	--red-9: #e5484d; --red-10: #ec5d5e; --red-11: #ff9592; --red-12: #ffd1d9;
+	/* Radix amber, dark */
+	--amber-1: #16120c; --amber-2: #1d180f; --amber-3: #302008; --amber-4: #3f2700;
+	--amber-5: #4d3000; --amber-6: #5c3d05; --amber-7: #714f19; --amber-8: #8f6424;
+	--amber-9: #ffc53d; --amber-10: #ffd60a; --amber-11: #ffca16; --amber-12: #ffe7b3;
+	/* Radix green, dark */
+	--green-1: #0e1512; --green-2: #121b17; --green-3: #132d21; --green-4: #113b29;
+	--green-5: #174933; --green-6: #20573e; --green-7: #28684a; --green-8: #2f7c57;
+	--green-9: #30a46c; --green-10: #33b074; --green-11: #3dd68c; --green-12: #b1f1cb;
+	/* Radix blue, dark */
+	--blue-1: #0d1520; --blue-2: #111927; --blue-3: #0d2847; --blue-4: #003362;
+	--blue-5: #004074; --blue-6: #104d87; --blue-7: #205d9e; --blue-8: #2870bd;
+	--blue-9: #0090ff; --blue-10: #3b9eff; --blue-11: #70b8ff; --blue-12: #c2e6ff;
+
+	/* shadcn-style semantic layer */
+	--background: var(--slate-1);
+	--card: var(--slate-2);
+	--muted: var(--slate-3);
+	--border: var(--slate-6);
+	--border-strong: var(--slate-7);
+	--foreground: var(--slate-12);
+	--muted-foreground: var(--slate-11);
+	--faint: var(--slate-10);
+	--primary: var(--slate-12);
+	--primary-foreground: var(--slate-1);
+	--primary-hover: #fff;
+	--destructive: var(--red-9);
+	--destructive-foreground: #fff;
+	--ring: var(--blue-8);
+	--radius: 6px;
+	--radius-sm: 4px;
+
+	/* Derived aliases for the legacy vocabulary (no new literals). */
+	--bg: var(--slate-1);
+	--text: var(--slate-12);
+	--surface: var(--slate-2);
+	--surface-2: var(--slate-3);
+	--input-bg: var(--slate-2);
+	--term-bg: var(--slate-1);
+	--on-primary: var(--slate-1);
+	--accent: var(--blue-9);
+	--ok: var(--green-11);
+	--warn: var(--amber-11);
+	--bad: var(--red-11);
+
+	--mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+	--ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+	font-family: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+	-webkit-font-smoothing: antialiased;
+	font-variant-numeric: tabular-nums;
+}
+
+* {
+	box-sizing: border-box;
+}
+
+/* Accessibility: a visible keyboard-focus indicator on every focusable element.
+   Controls that define their own ring (inputs, dropdowns, rows, primary buttons)
+   override this with `outline: none` + an inset var(--ring) box-shadow. */
+:focus-visible {
+	outline: 2px solid var(--ring);
+	outline-offset: 2px;
+}
+
+[hidden] {
+	display: none !important;
+}
+
+body {
+	min-height: 100vh;
+	margin: 0;
+	color: var(--text);
+	background: var(--bg);
+}
+
+h1,
+h2,
+p {
+	margin: 0;
+}
+
+h1 {
+	font-size: 24px;
+	font-weight: 600;
+	letter-spacing: -0.02em;
+}
+
+h2 {
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+button {
+	font: inherit;
+	color: inherit;
+}
+
+/* ---- Buttons (shadcn variants, fractal v4.1) ----
+   .btn        secondary: slate-3 fill + slate-7 border, hover steps up.
+   .btn.primary  solid near-white (slate-12) on slate-1, hover pure white.
+   .btn.danger   outline-destructive: red-11 LABEL, hover red-3/red-7. Solid
+                 red-9 is reserved for the "N need you" chip, never a button. */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 26px;
+	padding: 0 10px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
+	background: var(--slate-3);
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--foreground);
+	cursor: pointer;
+}
+.btn:hover {
+	background: var(--slate-4);
+	border-color: var(--slate-8);
+}
+.btn.primary {
+	background: var(--primary);
+	color: var(--primary-foreground);
+	border-color: transparent;
+}
+.btn.primary:hover {
+	background: var(--primary-hover);
+}
+.btn.danger {
+	color: var(--red-11);
+}
+.btn.danger:hover {
+	background: var(--red-3);
+	border-color: var(--red-7);
+}
+
+/* ---- Motion (restrained) ---- */
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes fade {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes panelIn {
+	from {
+		opacity: 0;
+		transform: scale(0.992);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.001ms !important;
+		transition-duration: 0.001ms !important;
+	}
+}
+
+/* ---- Layout ---- */
+/* The board is the hero: a full-height scrollable canvas, with the only chrome a
+   thin blended status bar pinned at the bottom. */
+.board-shell {
+	height: 100vh;
+	display: grid;
+	/* Fractal slice 7: row 1 is the pane workspace (the 1–4 pane tiling grid), row 2
+	   is the blended status bar (global chrome, spanning every pane). The screen
+	   containers no longer live directly in this grid — they live inside the PRIMARY
+	   pane's body, which re-establishes the old board inner-grid. */
+	grid-template-rows: minmax(0, 1fr) auto;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+/* ================================================================ pane multiplexer
+   (fractal slice 7, design rule 5). #workspace tiles 1–4 panes; data-n picks the
+   layout. gap:1px on the border color draws hairline seams between panes. Ported
+   from tmp/proposals/fractal.html (~lines 92-118) onto the shadcn tokens. */
+#workspace {
+	grid-row: 1;
+	grid-column: 1;
+	min-height: 0;
+	display: grid;
+	gap: 1px;
+	background: var(--border);
+}
+#workspace[data-n="1"] { grid-template: 1fr / 1fr; }
+#workspace[data-n="2"] { grid-template: 1fr / 1fr 1fr; }
+#workspace[data-n="3"] { grid-template: 1fr 1fr / 1fr 1fr; }
+#workspace[data-n="3"] .pane:first-child { grid-row: 1 / 3; }
+#workspace[data-n="4"] { grid-template: 1fr 1fr / 1fr 1fr; }
+
+.pane {
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	background: var(--background);
+}
+.pane-head {
+	flex: none;
+	height: 30px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 10px;
+	border-bottom: 1px solid var(--border);
+	background: var(--card);
+	font-size: 12px;
+	color: var(--faint);
+}
+/* Focused-pane blue underline — ONLY when ≥2 panes contest focus. A lone pane
+   never draws it (the data-n="1" override wins by specificity + source order). */
+.pane.focused .pane-head { box-shadow: inset 0 -2px 0 var(--ring); color: var(--muted-foreground); }
+#workspace[data-n="1"] .pane.focused .pane-head { box-shadow: none; }
+/* The pane head is chrome for a multi-pane workspace; a single pane hides it so
+   the primary screen fills the viewport exactly as before slice 7. */
+#workspace[data-n="1"] .pane-head { display: none; }
+
+.pc {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	overflow: hidden;
+}
+.pc .seg {
+	cursor: pointer;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 210px;
+}
+.pc .seg:hover { color: var(--foreground); }
+.pc .seg.here { color: var(--foreground); font-weight: 500; cursor: default; }
+.pc .sep { opacity: 0.5; flex: none; }
+.ph-close {
+	margin-left: auto;
+	width: 20px;
+	height: 20px;
+	border-radius: var(--radius-sm);
+	color: var(--faint);
+	flex: none;
+}
+.ph-close:hover { background: var(--slate-4); color: var(--foreground); }
+/* The pane body is the scroll region for a pane; the primary pane's body re-hosts
+   the app's board inner-grid so board-head / island grid / island screen keep their
+   old stacked placement inside it. */
+.pane-body {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	position: relative;
+}
+.pane[data-pane-role="primary"] > .pane-body {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1fr);
+	overflow: visible;
+}
+
+/* The ⧉ split affordance: hover-revealed on island cards + session rows (opacity
+   0→1). ⌘click on the row/card, or a click on this button, opens that target in a
+   new pane. */
+.split {
+	flex: none;
+	width: 22px;
+	height: 22px;
+	border-radius: var(--radius-sm);
+	color: var(--faint);
+	font-size: 12px;
+	background: none;
+	border: none;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 0.12s ease;
+}
+.split:hover { background: var(--slate-4); color: var(--foreground); }
+.ic-head:hover .split,
+.row:hover .split,
+.sl-row:hover .split,
+.scr-session-head:hover .split { opacity: 1; }
+
+/* Read-only secondary-pane projections (panes 2-4): a compact board / island / session
+   clone built from the same models on every feed fan-out. Non-interactive — the primary
+   pane owns navigation, morphs, and the live terminal. */
+.pane-proj { padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+.pane-proj .proj-quiet { color: var(--faint); font-size: 12px; padding: 4px 2px; }
+.pane-proj .proj-sess-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 10px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--card);
+}
+.pane-proj .proj-sess-tail {
+	font: 11px var(--mono);
+	color: var(--muted-foreground);
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+/* Invisible drag strip standing in for the hidden native title bar (the window
+   uses titleBarStyle "Overlay"), so the window can be moved from the top. Full
+   width but below the FAB (z 45) and all overlays/modals, and above the board;
+   the native macOS traffic-lights render on top of the webview, so they stay
+   clickable. The board grid's 60px top padding keeps cards clear of this strip. */
+.titlebar-drag {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 28px;
+	z-index: 35;
+}
+
+/* ---- Canvas state overlay (loader / error / empty) ----
+   Occupies the board row (row 1), stacked over the board grid but below the FAB
+   (z 45) and modals. While loading/connecting it shows a slow, breathing version
+   of the page's neutral glow — alive without a spinner; on error/empty it holds a
+   faint static glow behind a clear message. */
+.board-overlay {
+	/* Cover the board screen (headline + grid rows), above the grid but below the
+	   status bar and modals. Spans the primary pane body's two rows (slice 7). */
+	grid-row: 1 / -1;
+	grid-column: 1;
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 40px;
+	overflow: hidden;
+	z-index: 5;
+	/* Let the (empty) canvas and the FAB above stay interactive; the message and any
+	   retry button re-enable pointer events on themselves. */
+	pointer-events: none;
+}
+
+/* The animated brand glow: the same soft neutral radials as `body`, but larger, softer and
+   drifting, so "loading" reads as a living gradient rather than a widget. */
+.board-overlay-glow {
+	position: absolute;
+	/* Start below the 28px title-bar drag strip. filter/animation promote this to
+	   its own GPU layer, and WKWebView (the macOS Tauri runtime) paints such layers
+	   over a position:fixed sibling regardless of z-index — so a glow that reached
+	   y=0 would silently eat the window-drag region. Keeping it clear of the strip
+	   avoids that without fighting the compositor. */
+	inset: 30px -30% -30%;
+	background: var(--surface);
+	opacity: 0;
+	transition: opacity 0.6s var(--ease);
+}
+.board-overlay.is-loading .board-overlay-glow {
+	opacity: 1;
+	/* Anchor scaling to the top edge so the breathing animation grows downward and
+	   never pushes the glow's layer back up over the drag strip (see inset above). */
+	transform-origin: 50% 0%;
+	animation: board-glow-drift 6s var(--ease) infinite;
+}
+.board-overlay.is-error .board-overlay-glow,
+.board-overlay.is-empty .board-overlay-glow {
+	opacity: 0.45;
+}
+
+.board-overlay-message {
+	position: relative;
+	z-index: 1;
+	max-width: 30rem;
+	text-align: center;
+	color: var(--muted-foreground);
+	font-size: 13px;
+	line-height: 1.55;
+	white-space: pre-line;
+}
+.board-overlay.is-error .board-overlay-message {
+	color: var(--text);
+}
+/* The error code/reason, emphasized so the failure is scannable at a glance. */
+.board-overlay-message code {
+	display: inline-block;
+	margin-top: 4px;
+	padding: 2px 7px;
+	border-radius: var(--radius-sm);
+	background: var(--red-3);
+	color: var(--bad);
+	font-size: 12px;
+}
+
+.board-overlay-retry {
+	pointer-events: auto;
+	margin-top: 14px;
+	border: 1px solid var(--border-strong);
+	background: var(--surface-2);
+	color: var(--text);
+	padding: 6px 16px;
+	border-radius: var(--radius-sm);
+	font-size: 12.5px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: all 0.18s var(--ease);
+}
+.board-overlay-retry:hover {
+	border-color: transparent;
+	background: var(--primary);
+	color: var(--on-primary);
+}
+
+@keyframes board-glow-drift {
+	0% {
+		transform: translate3d(-3%, 0, 0) scale(1.02);
+	}
+	50% {
+		transform: translate3d(3%, 2%, 0) scale(1.08);
+	}
+	100% {
+		transform: translate3d(-3%, 0, 0) scale(1.02);
+	}
+}
+
+/* Honor reduced-motion: keep the glow, drop the drift. */
+@media (prefers-reduced-motion: reduce) {
+	.board-overlay.is-loading .board-overlay-glow {
+		animation: none;
+	}
+}
+
+.eyebrow,
+.section-label {
+	margin: 0 0 5px;
+	color: var(--faint);
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+/* ---- Status bar (the app's only chrome) ---- */
+.statusbar {
+	/* Global chrome: outside #workspace, in the board-shell's second row so it spans
+	   every pane (slice 7). */
+	grid-row: 2;
+	grid-column: 1;
+	position: relative;
+	z-index: 40;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	height: 34px;
+	padding: 0 12px;
+	border-top: 1px solid var(--border);
+	background: var(--slate-2);
+	font-size: 11.5px;
+	animation: fade 0.5s var(--ease) both;
+}
+
+.statusbar-left,
+.statusbar-right {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+/* Subtle wordmark — present, but not shouting "you are in Tend". */
+.statusbar-brand {
+	color: var(--faint);
+	font-weight: 600;
+	letter-spacing: 0.01em;
+}
+
+/* The connection profile picker, minimal in the bar (no pill border). */
+.statusbar .profile-trigger {
+	border: none;
+	background: transparent;
+	padding: 3px 7px;
+	border-radius: var(--radius-sm);
+	color: var(--muted-foreground);
+	font-size: 11.5px;
+	width: auto;
+}
+
+.statusbar .profile-trigger:hover {
+	background: var(--surface-2);
+	color: var(--text);
+	border-color: transparent;
+}
+
+/* Connection state as quiet text, tinted only when it matters. */
+.statusbar-state {
+	color: var(--faint);
+}
+
+.statusbar-state[data-state="live"],
+.statusbar-state[data-state="attached"],
+.statusbar-state[data-state="focused"] {
+	color: var(--ok);
+}
+
+.statusbar-state[data-state="offline"],
+.statusbar-state[data-state="blocked"],
+.statusbar-state[data-state="error"] {
+	color: var(--bad);
+}
+
+/* Reconnecting: a recoverable remote drop. Warn-toned and gently breathing so it
+   reads as "working on it" rather than a hard failure (which is --bad above). */
+.statusbar-state[data-state="reconnecting"] {
+	color: var(--warn);
+	animation: reconnecting-pulse 1.6s var(--ease) infinite;
+}
+
+@keyframes reconnecting-pulse {
+	0%,
+	100% {
+		opacity: 0.55;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.statusbar-state[data-state="reconnecting"] {
+		animation: none;
+	}
+}
+
+/* Board summary line (sessions / live monitors), right-aligned and quiet so it
+   informs without competing with the connection state on the left. */
+.statusbar-summary {
+	color: var(--faint);
+	font-variant-numeric: tabular-nums;
+}
+
+/* The Wire tail, docked in the status bar (fractal slice 3): one line, mono,
+   truncating — the newest journal line, quiet. */
+.statusbar-wire {
+	max-width: 40vw;
+	color: var(--faint);
+	font-family: var(--mono);
+	font-size: 11px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.statusbar-iconbtn {
+	border: none;
+	background: transparent;
+	color: var(--muted-foreground);
+	width: 26px;
+	height: 26px;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	font-size: 16px;
+	line-height: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.statusbar-iconbtn:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
+
+/* Status-bar dropdowns sit at the bottom, so their menus open UPWARD. The
+   compound selector outranks `.dropdown-menu`'s `top` regardless of source order. */
+.dropdown-menu.statusbar-menu {
+	top: auto;
+	bottom: calc(100% + 8px);
+}
+
+/* The connection menu is at the bottom-LEFT, so it must anchor left and extend
+   right — otherwise it runs off the left edge of the window. */
+.statusbar-connection .dropdown-menu {
+	left: 0;
+	right: auto;
+}
+
+/* ---- Pills ---- */
+.status-pill,
+.session-count {
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: var(--muted-foreground);
+	padding: 5px 11px;
+	font-size: 11.5px;
+	line-height: 1;
+	border-radius: var(--radius-sm);
+	transition: all 0.18s var(--ease);
+}
+
+.status-pill[data-state="live"],
+.status-pill[data-state="focused"],
+.status-pill[data-state="attached"],
+.status-pill[data-state="drop-ready"],
+.status-pill[data-state="uploading"],
+.status-pill[data-state="starting"],
+.status-pill[data-state="started"],
+.status-pill[data-state="reused"],
+.status-pill[data-state="running"],
+.status-pill[data-state="stopped"],
+.status-pill[data-state="approved"],
+.status-pill[data-state="rejected"],
+.status-pill[data-state="named"],
+.status-pill[data-state="ready"] {
+	border-color: var(--green-7);
+	background: var(--green-3);
+	color: var(--ok);
+}
+
+.status-pill[data-state="loading"],
+.status-pill[data-state="opening"],
+.status-pill[data-state="cloning"],
+.status-pill[data-state="detaching"],
+.status-pill[data-state="approving"],
+.status-pill[data-state="rejecting"],
+.status-pill[data-state="naming"],
+.status-pill[data-state="review-ready"] {
+	border-color: var(--blue-7);
+	background: var(--blue-3);
+	color: var(--accent);
+}
+
+.status-pill[data-state="binary"],
+.status-pill[data-state="truncated"],
+.status-pill[data-state="stale"],
+.status-pill[data-state="exited"] {
+	border-color: var(--amber-7);
+	background: var(--amber-3);
+	color: var(--warn);
+}
+
+.status-pill[data-state="clean"],
+.status-pill[data-state="no-review"],
+.status-pill[data-state="preview-idle"],
+.status-pill[data-state="changes-idle"],
+.status-pill[data-state="uploads-idle"],
+.status-pill[data-state="files-idle"],
+.status-pill[data-state="idle"],
+.status-pill[data-state="detached"] {
+	color: var(--muted-foreground);
+}
+
+.status-pill[data-state="blocked"],
+.status-pill[data-state="offline"],
+.status-pill[data-state="error"],
+.status-pill[data-state="unavailable"],
+.status-pill[data-state="closed"],
+.status-pill[data-state="review-blocked"],
+.status-pill[data-state="upload-blocked"],
+.status-pill[data-state="changes-blocked"] {
+	border-color: var(--red-7);
+	background: var(--red-3);
+	color: var(--bad);
+}
+
+/* ---- Buttons ---- */
+button {
+	transition: all 0.18s var(--ease);
+}
+
+#refresh-board {
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: var(--text);
+	padding: 7px 13px;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+}
+
+#refresh-board {
+	background: var(--primary);
+	border-color: transparent;
+	color: var(--on-primary);
+	font-weight: 600;
+}
+
+#refresh-board:hover:not(:disabled) {
+	background: var(--primary-hover);
+	color: var(--on-primary);
+}
+
+input[type="text"],
+input[type="search"],
+input[type="number"] {
+	min-width: 0;
+	border: 1px solid var(--border);
+	background: var(--input-bg);
+	color: var(--text);
+	padding: 8px 11px;
+	font: inherit;
+	border-radius: var(--radius-sm);
+	transition: border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+
+input[type="text"]:focus,
+input[type="search"]:focus,
+input[type="number"]:focus {
+	border-color: var(--accent);
+	outline: none;
+	box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+.fresh-toggle {
+	min-height: 35px;
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: var(--muted-foreground);
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	padding: 0 11px;
+	font-size: 12px;
+	border-radius: var(--radius-sm);
+}
+
+.fresh-toggle input {
+	accent-color: var(--accent);
+}
+
+/* ======================================================================
+   SESSION VIEW — full-bleed terminal hero
+   ====================================================================== */
+.session-panel {
+	/* In-flow (not the fixed full-bleed takeover): spans the primary pane body rows. */
+	grid-row: 1 / -1;
+	grid-column: 1;
+	display: grid;
+	gap: 10px;
+}
+
+.session-panel-heading {
+	display: none; /* legacy heading removed; controls live in the floating HUD */
+}
+
+.terminal-output {
+	height: clamp(360px, 60vh, 820px);
+	margin: 0;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--term-bg);
+	overflow: hidden;
+	padding: 14px 16px;
+}
+
+.terminal-output .xterm {
+	height: 100%;
+	padding: 0;
+}
+
+/* Board (non-session) layout: a single agent terminal. The terminals region is
+   inert here; the split flex behavior only matters in the session-active view. */
+.session-terminals {
+	display: contents;
+}
+
+/* When a session is focused, the board is replaced by a full-screen terminal. */
+body.session-active {
+	overflow: hidden;
+}
+
+/* The session view hides the whole board screen (headline, island grid, + New
+   context slot, status bar) so the terminal is the full-bleed hero. The rail is a
+   tombstone — the terminal always takes the whole viewport now. */
+/* The board head / island grid / New-context slot live inside the PRIMARY pane, so
+   hiding them while its session is focused is always correct. The statusbar is global
+   chrome — only hide it in the single-pane full-bleed takeover, so a multi-pane
+   workspace keeps its status bar (slice 7). */
+body.session-active:not(.multi-pane) #statusbar {
+	display: none !important;
+}
+body.session-active .pane[data-pane-role="primary"] #board-head,
+body.session-active .pane[data-pane-role="primary"] .isl-grid,
+body.session-active .pane[data-pane-role="primary"] #new-context,
+body.session-active .remote-modal,
+body.session-active .profile-menu {
+	display: none !important;
+}
+
+body.session-active:not(.multi-pane) .board-shell {
+	padding: 0;
+	gap: 0;
+}
+
+/* Single-pane session: the terminal takes over the WHOLE viewport (fixed, above the
+   board). Multi-pane (body.multi-pane) suppresses the takeover so the primary session
+   pane's terminal stays inside its tile — the other panes stay visible (slice 7). */
+body.session-active:not(.multi-pane) .session-panel {
+	position: fixed;
+	inset: 0;
+	z-index: 50;
+	/* Flex column so the terminals region can flex to fill the viewport and its
+	   xterm children can be sized precisely by the fit addon — no bottom clip. */
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+	border: none;
+	border-radius: 0;
+	background: var(--term-bg);
+	padding: 0;
+	/* No entry animation — the session descent morph is the entrance. */
+}
+/* Multi-pane session: the primary session panel fills its pane body (flex column),
+   no fixed takeover, so sibling panes remain visible. */
+body.session-active.multi-pane .session-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+	background: var(--term-bg);
+}
+
+/* Fullscreen toggle: the terminal is already full-bleed now that the rail is gone,
+   so this drops the slim session header (and its error banner) for the truest
+   full-bleed view. The toggle + class survive (toggleTerminalFullscreen). */
+body.session-fullscreen.session-active .session-panel {
+	inset: 0;
+}
+
+body.session-fullscreen.session-active #session-head,
+body.session-fullscreen.session-active #session-error {
+	display: none !important;
+}
+
+/* The terminals region fills the remaining height as a flex ROW (agent, or
+   agent | shell). min-height:0 + overflow:hidden is what lets the flex children
+   shrink to the real available height so the fit addon's last row lands inside
+   the bottom padding instead of being clipped. */
+body.session-active .session-terminals {
+	display: flex;
+	flex-direction: row;
+	flex: 1 1 auto;
+	min-height: 0;
+	min-width: 0;
+	overflow: hidden;
+	gap: 0;
+}
+
+body.session-active .terminal-pane {
+	/* Each pane is an equal flex child that clips its xterm. The ResizeObserver
+	   in main.js re-fits on any size change (split toggle, window resize). No
+	   padding here: the fit addon measures the pane (the xterm's parent) height
+	   and subtracts the XTERM element's own padding — so the padding that clears
+	   the traffic lights / HUD must live on .xterm, not the pane, or the last row
+	   is clipped. */
+	flex: 1 1 0;
+	min-width: 0;
+	min-height: 0;
+	position: relative;
+	height: auto;
+	border: none;
+	border-radius: 0;
+	background: var(--term-bg);
+	overflow: hidden;
+	padding: 0;
+}
+
+/* Thin, balanced padding on the terminal itself. The slim session header now sits
+   above the terminal and clears the macOS traffic lights, so the top gutter is just
+   breathing room; the fit addon subtracts it so the last row is never clipped. In
+   fullscreen the header is gone, so restore the larger top gutter to clear the
+   traffic lights directly. */
+body.session-active .terminal-pane .xterm {
+	padding: 12px 14px 14px;
+	box-sizing: border-box;
+}
+
+body.session-fullscreen.session-active .terminal-pane .xterm {
+	padding: 38px 14px 14px;
+}
+
+/* A thin hairline divider between the agent and shell panes when split. */
+body.session-active .terminal-pane + .terminal-pane:not([hidden]) {
+	border-left: 1px solid var(--border);
+}
+
+body.session-active .terminal-pane[hidden] {
+	display: none;
+}
+
+/* ---- The Session screen chrome (fractal slice 5) ----
+   The self-hiding floating HUD is a tombstone. Its controls live in a slim,
+   always-visible header ABOVE the terminal: back ‹, breadcrumb, state chip,
+   title, meta, then the action buttons. Slim (~40px), hairline bottom border,
+   card background. The left inset clears the macOS overlay title bar (traffic
+   lights) so nothing sits under them. */
+.scr-session {
+	min-height: 0;
+}
+
+/* Scoped by id so the slim session-head wins over the generic (island) .scr-head
+   rule further down the file, which sets a tall flex-column header. */
+#session-head.scr-session-head {
+	flex: none;
+	flex-direction: row;
+	align-items: center;
+	gap: 10px;
+	margin: 0;
+	padding: 0 14px 0 82px;
+	min-height: 40px;
+	height: 40px;
+	border-bottom: 1px solid var(--border);
+	background: var(--card);
+}
+
+.scr-session-head .back {
+	width: 24px;
+	height: 24px;
+	font-size: 14px;
+}
+
+/* The breadcrumb: Board ▸ Island ▸ Session. Ancestor segments are buttons that
+   jump the screen to that level; the current segment (.here) is inert. */
+.crumb {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	/* The breadcrumb is the primary navigation affordance — keep it at its content
+	   width so it never collapses to zero when the header is crowded; the title and
+	   meta (below) are the shrinkable elements instead. */
+	flex: none;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 12px;
+	color: var(--muted-foreground);
+}
+
+.crumb .seg {
+	max-width: 200px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	border: none;
+	background: transparent;
+	color: var(--muted-foreground);
+	font: inherit;
+	padding: 0;
+	cursor: pointer;
+}
+
+.crumb .seg:hover {
+	color: var(--foreground);
+}
+
+.crumb .seg.here {
+	color: var(--foreground);
+	font-weight: 500;
+	cursor: default;
+}
+
+.crumb .sep {
+	flex: none;
+	opacity: 0.5;
+}
+
+/* The state badge is #terminal-state, restyled from a status-pill into a slim
+   4px-radius chip that reads the same state tones as the rest of the app. */
+.scr-session-head #terminal-state.chip {
+	flex: none;
+	font-size: 11px;
+	font-weight: 500;
+	padding: 1px 7px;
+	border-radius: var(--radius-sm);
+	border: 1px solid var(--border);
+	background: var(--muted);
+	color: var(--muted-foreground);
+}
+
+.scr-session-head .sh-title {
+	font-size: 13px;
+	font-weight: 600;
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.scr-session-head .sh-meta {
+	margin-left: 0;
+	font-family: var(--mono);
+	font-size: 11px;
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.scr-session-head .sh-actions {
+	margin-left: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	flex: none;
+}
+
+.scr-session-head .btn {
+	height: 26px;
+	padding: 0 10px;
+	font-size: 12px;
+}
+
+/* Error banner: failed sessions only. Red-2 wash, red-6 hairline, red-11 mono
+   text, and a 2px destructive left edge (the one loud container mark). */
+.err-banner {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 7px 16px;
+	font: 12px var(--mono);
+	color: var(--red-11);
+	background: var(--red-2);
+	border-bottom: 1px solid var(--red-6);
+	border-left: 2px solid var(--destructive);
+}
+
+.err-banner[hidden] {
+	display: none;
+}
+
+/* Session-header action buttons are .btn variants now (the floating HUD is gone).
+   The Review/Docs/Shell/Full toggles carry aria-pressed; an active one reads as a
+   soft blue fill. Exit keeps its kbd hint; Stop is .btn.danger. */
+.scr-session-head .btn[aria-pressed="true"] {
+	background: var(--blue-3);
+	border-color: transparent;
+	color: var(--foreground);
+}
+
+#exit-session .kbd {
+	border: 1px solid var(--border-strong);
+	border-radius: 6px;
+	padding: 1px 6px;
+	font-size: 10px;
+	font-family: var(--mono);
+	color: var(--muted-foreground);
+	background: var(--muted);
+}
+
+.session-notice {
+	margin: 0;
+	max-height: 0;
+	overflow: auto;
+	color: var(--muted-foreground);
+	font-family: var(--mono);
+	font-size: 11px;
+	line-height: 1.45;
+	white-space: pre-wrap;
+}
+
+.session-notice:not(:empty) {
+	max-height: 84px;
+	margin-top: 2px;
+}
+
+body.session-active .session-notice:not(:empty) {
+	position: absolute;
+	left: 18px;
+	right: 18px;
+	bottom: 16px;
+	z-index: 55;
+	max-height: 120px;
+	padding: 10px 14px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--slate-2);
+}
+
+/* ======================================================================
+   CONTEXT BOARD
+   ====================================================================== */
+
+/* ---- The Board headline strip (fractal slice 3) ----
+   The fleet folded into one line: the solid red-9 need-you chip (the loudest
+   element on the board), the cause breakdown, and the monitor vitals on the right.
+   State color lives on the chip; the strip itself is flat with a hairline base. */
+.board-head {
+	grid-row: 1;
+	grid-column: 1;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+	margin: 0 22px;
+	padding: 60px 2px 12px;
+	border-bottom: 1px solid var(--border);
+	animation: fade 0.5s var(--ease) both;
+}
+
+.bh-count {
+	display: inline-flex;
+	align-items: center;
+	height: 26px;
+	padding: 0 11px;
+	border: none;
+	border-radius: var(--radius);
+	background: var(--destructive);
+	color: var(--destructive-foreground);
+	font-size: 13px;
+	font-weight: 600;
+	font-family: inherit;
+	/* The need-you chip is now a button (click = jump to the next fire). */
+	cursor: pointer;
+}
+
+.bh-count:hover {
+	filter: brightness(1.08);
+}
+
+/* All clear: the chip drops its solid red fill for quiet green text — no chrome, and
+   nothing to fire at, so it reads as a plain label. */
+.board-head.clear .bh-count {
+	background: none;
+	padding: 0;
+	color: var(--green-11);
+	cursor: default;
+}
+
+/* The explicit "Next fire" action + its kbd hint, riding the headline strip. */
+.bh-fire {
+	height: 24px;
+	padding: 0 8px 0 10px;
+	font-size: 11.5px;
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.bh-fire .kbd {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 15px;
+	height: 15px;
+	padding: 0 3px;
+	border: 1px solid var(--border);
+	border-radius: 3px;
+	background: var(--muted);
+	color: var(--muted-foreground);
+	font-family: var(--mono);
+	font-size: 10px;
+	line-height: 1;
+}
+
+.bh-sub {
+	font-size: 12px;
+	color: var(--muted-foreground);
+}
+
+.bh-right {
+	margin-left: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.bh-resume {
+	height: 24px;
+	padding: 0 10px;
+	font-size: 11.5px;
+}
+
+/* ---- The island grid ---- */
+.isl-grid {
+	grid-row: 2;
+	grid-column: 1;
+	overflow-y: auto;
+	padding: 14px 22px 22px;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+	gap: 12px;
+	align-content: start;
+	/* Cards take their natural height. Without this, every card in a row stretches
+	   to the tallest sibling and distributes the spare height into its children. */
+	align-items: start;
+}
+
+/* ---- The island card ---- */
+/* Cards are FLAT: hairline border on slate-2, no elevation (the one shadow is
+   reserved for topmost flying layers — menus, modals, drag ghosts). */
+.isl-card {
+	border: 1px solid var(--border);
+	background: var(--card);
+	border-radius: var(--radius);
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	/* Cap a busy card to the viewport so its rows scroll internally instead of
+	   growing the whole row past the fold. */
+	max-height: calc(100dvh - 150px);
+	transition: border-color 0.16s var(--ease), background-color 0.16s var(--ease);
+}
+
+.isl-card:hover {
+	border-color: var(--border-strong);
+}
+
+/* Drag a session row onto another island: accent drop highlight (the one
+   interaction-only accent use). */
+body.session-drag-active .isl-card[data-drop-target="session"] {
+	border-color: var(--blue-7);
+}
+
+.isl-card.is-drop-target {
+	border-color: var(--accent);
+	background: var(--muted);
+}
+
+/* The "+ New context" slot: a dashed island card, empty until hovered. */
+.isl-card.newctx {
+	border-style: dashed;
+	border-color: var(--border-strong);
+	background: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 64px;
+	color: var(--faint);
+	cursor: pointer;
+	font-weight: 500;
+	font-size: 12.5px;
+}
+
+.isl-card.newctx:hover {
+	border-color: var(--slate-8);
+	color: var(--muted-foreground);
+}
+
+/* ic-head: the card title strip — kind eyebrow, name, state chips, session count.
+   The whole head is the island-nav / context-reorder drag handle. */
+.ic-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 8px 8px 12px;
+	cursor: pointer;
+	border-bottom: 1px solid var(--border);
+}
+
+.ic-head:hover {
+	background: var(--muted);
+}
+
+.ic-kind {
+	color: var(--faint);
+	font-size: 10.5px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	flex: none;
+}
+
+.ic-name {
+	font-size: 13px;
+	font-weight: 600;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ic-chips {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+}
+
+.ic-n {
+	margin-left: auto;
+	font-family: var(--mono);
+	font-size: 11px;
+	color: var(--faint);
+	flex: none;
+}
+
+/* ic-rows: cause-fold rows + per-session state rows. Scrolls internally so a busy
+   island stays one tidy card. */
+.ic-rows {
+	display: flex;
+	flex-direction: column;
+	padding: 4px 0;
+	/* Take the card's flexible middle and scroll internally so a busy island's rows
+	   never push the machinery footer out from under it. */
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+/* A row: glyph + title + sub + age (+ hover kill ✕). 27px min-height, dense. */
+.row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 12px;
+	min-height: 27px;
+	cursor: pointer;
+}
+
+.row:hover {
+	background: var(--muted);
+}
+
+.row .r-title {
+	font-weight: 500;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.row .r-sub {
+	color: var(--faint);
+	font-size: 11.5px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A live narration sub renders mono + green (the freshest "what it's doing" line). */
+.row .r-sub.mono {
+	font-family: var(--mono);
+	font-size: 10.5px;
+	color: var(--green-11);
+}
+
+.row .age {
+	margin-left: auto;
+}
+
+.row.done-row {
+	opacity: 0.55;
+}
+
+/* Cause-fold row: the anomaly, marked by a 2px inset destructive edge bar. The
+   fold count is the headline — it never truncates; the reason may. */
+.row.cause {
+	box-shadow: inset 2px 0 0 var(--destructive);
+}
+
+.row.cause .r-title {
+	color: var(--red-11);
+	flex: none;
+}
+
+.row.cause .btn {
+	height: 20px;
+	padding: 0 8px;
+	font-size: 11px;
+	border-radius: var(--radius-sm);
+	flex: none;
+}
+
+/* Optimistic close-in-flight: dim the row until the board reload reconciles. */
+.row.is-closing {
+	opacity: 0.4;
+	pointer-events: none;
+}
+
+.row.is-dragging {
+	opacity: 0.45;
+}
+
+/* Optimistic pending row while a clone runs: a leading spinner + muted text. */
+.row.is-pending {
+	cursor: default;
+	pointer-events: none;
+	opacity: 0.7;
+}
+
+/* The glyph column: state color where state IS. */
+.gl {
+	flex: none;
+	width: 15px;
+	text-align: center;
+	font-weight: 600;
+}
+.gl.bad {
+	color: var(--red-11);
+}
+.gl.warn {
+	color: var(--amber-11);
+}
+.gl.ok {
+	color: var(--green-11);
+}
+.gl.idle {
+	color: var(--slate-9);
+}
+.gl.done {
+	color: var(--slate-8);
+}
+
+.age {
+	font-family: var(--mono);
+	font-size: 11px;
+	color: var(--faint);
+	flex: none;
+}
+
+/* State chips on the ic-head, bordered 4px badges (color-3 bg / color-7 border /
+   color-11 text). No pills — 4px radius. */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 18px;
+	padding: 0 6px;
+	border-radius: var(--radius-sm);
+	font-size: 11px;
+	font-weight: 500;
+	border: 1px solid var(--border-strong);
+	color: var(--muted-foreground);
+	flex: none;
+}
+.chip.bad {
+	color: var(--red-11);
+	border-color: var(--red-7);
+	background: var(--red-3);
+}
+.chip.warn {
+	color: var(--amber-11);
+	border-color: var(--amber-7);
+	background: var(--amber-3);
+}
+.chip.ok {
+	color: var(--green-11);
+	border-color: var(--green-7);
+	background: var(--green-3);
+}
+.chip.dim {
+	color: var(--faint);
+}
+
+/* Board-level kill ✕: a normal row child, hidden until the row is hovered or the
+   button is focused, floating over the row's right edge on a solid chip. */
+.session-kill {
+	position: absolute;
+	top: 50%;
+	right: 6px;
+	transform: translateY(-50%);
+	width: 20px;
+	height: 20px;
+	display: grid;
+	place-items: center;
+	padding: 0;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-sm);
+	background: var(--card);
+	color: var(--muted-foreground);
+	font-size: 11px;
+	line-height: 1;
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.row:hover .session-kill,
+.session-kill:focus-visible {
+	opacity: 1;
+}
+
+.session-kill:hover {
+	color: var(--bad);
+	border-color: var(--bad);
+}
+
+/* The machinery footer: monitors + the new-session affordance. */
+.ic-foot {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 8px 12px 10px;
+	border-top: 1px solid var(--border);
+}
+
+.mach {
+	font-size: 11px;
+	color: var(--muted-foreground);
+	display: inline-flex;
+	gap: 6px;
+	align-items: center;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.session-spinner {
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	border: 2px solid var(--blue-7);
+	border-top-color: var(--accent);
+	animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.session-spinner {
+		animation: none;
+		border-top-color: var(--blue-7);
+	}
+}
+
+/* Live-turn indicator: a small pulsing dot preceding the title while a session's
+   turn is actually running (data-activity="turn"). Subdued — the muted-blue accent
+   at low opacity, breathing gently — so it signals "alive" without shouting. */
+.session-activity-dot {
+	display: inline-block;
+	width: 7px;
+	height: 7px;
+	margin-right: 7px;
+	border-radius: 50%;
+	background: var(--accent);
+	vertical-align: middle;
+	animation: session-pulse 1.8s var(--ease) infinite;
+}
+
+@keyframes session-pulse {
+	0%,
+	100% {
+		opacity: 0.35;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.session-activity-dot {
+		animation: none;
+		opacity: 0.9;
+	}
+}
+
+/* ======================================================================
+   The Island screen (fractal slice 4)
+   One context expanded to a full screen. A sibling of the board containers,
+   occupying the board grid's row 1-2 span when shown (renderScreen toggles
+   [hidden]). The cause slab is deliberately the ONE bordered object — red lives
+   in its edge bar + headline, never in a container fill. State groups are flat
+   hairline-ruled sections, not nested boxes.
+   ====================================================================== */
+#island-screen.scr-island {
+	grid-row: 1 / -1;
+	grid-column: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 0 0 22px;
+	/* No entry animation: the MORPH is the entrance (design rule 2). A CSS
+	   entry animation here restarts on every feed repaint and fights the
+	   m-hold/reveal choreography (fade held the screen at opacity 0). */
+}
+
+.scr-head {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 0 22px;
+	padding: 60px 2px 12px;
+	border-bottom: 1px solid var(--border);
+}
+
+.sh-main {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.back {
+	flex: none;
+	width: 26px;
+	height: 26px;
+	border-radius: var(--radius);
+	border: 1px solid var(--border-strong);
+	background: var(--muted);
+	color: var(--muted-foreground);
+	font-size: 15px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.back:hover {
+	background: var(--slate-4);
+	border-color: var(--slate-8);
+	color: var(--foreground);
+}
+
+.sh-title {
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sh-meta {
+	margin-left: auto;
+	font-size: 12px;
+	color: var(--faint);
+	flex: none;
+}
+
+.isl-body {
+	display: grid;
+	grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+	gap: 18px;
+	padding: 14px 22px 0;
+	align-items: start;
+}
+
+.col-att,
+.col-side {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-width: 0;
+}
+
+/* The cause fold: the one bordered object on the screen. Red lives in the 2px edge
+   bar + the headline, not the container fill (which stays flat slate-2). */
+.slab {
+	border: 1px solid var(--border);
+	border-left: 2px solid var(--destructive);
+	border-radius: var(--radius);
+	background: var(--card);
+	overflow: hidden;
+	padding-bottom: 4px;
+}
+
+.slab-head {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 8px 12px;
+	flex-wrap: wrap;
+	border-bottom: 1px solid var(--border);
+}
+
+.slab-head b {
+	color: var(--red-11);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.slab-head .actions {
+	margin-left: auto;
+	display: inline-flex;
+	gap: 7px;
+}
+
+.slab-head .btn {
+	height: 22px;
+	padding: 0 9px;
+	font-size: 11px;
+}
+
+.slab-reason {
+	padding: 7px 12px 6px;
+	font-family: var(--mono);
+	font-size: 11px;
+	color: var(--muted-foreground);
+	border-bottom: 1px solid var(--border);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.sl-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 5px 12px;
+	min-height: 28px;
+	cursor: pointer;
+}
+
+.sl-row:hover {
+	background: var(--muted);
+}
+
+.sl-row .rt {
+	font-weight: 500;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sl-row .acts {
+	margin-left: auto;
+	display: inline-flex;
+	gap: 6px;
+	opacity: 0;
+	transition: opacity 0.12s var(--ease);
+}
+
+.sl-row:hover .acts,
+.sl-row:focus-within .acts {
+	opacity: 1;
+}
+
+.sl-row .acts button {
+	height: 20px;
+	padding: 0 8px;
+	font-size: 11px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius-sm);
+	color: var(--muted-foreground);
+	background: var(--muted);
+	cursor: pointer;
+}
+
+.sl-row .acts button:hover {
+	background: var(--slate-4);
+	color: var(--foreground);
+}
+
+.sl-row .age {
+	flex: none;
+}
+
+/* State groups: flat sections — a micro-label + hairline rule, no nested box. */
+.grp {
+	display: flex;
+	flex-direction: column;
+}
+
+.grp-label {
+	padding: 0 2px 6px;
+	margin-bottom: 4px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: var(--faint);
+	border-bottom: 1px solid var(--border);
+}
+
+.grp-label .cnt {
+	color: var(--amber-11);
+}
+
+.grp .row {
+	padding: 5px 8px;
+	border-radius: var(--radius-sm);
+}
+
+/* The machinery column: a hairline-headed section of mon-cards. */
+.side-sec {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.side-sec h4 {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: var(--faint);
+	padding: 0 2px 6px;
+	border-bottom: 1px solid var(--border);
+}
+
+/* A mon-card: name + status + meta note + the live action buttons. Not a bordered
+   sub-card — flat, hairline-separated within the section. */
+.mon-card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 8px 2px;
+	border: none;
+	background: none;
+	border-radius: 0;
+}
+
+.mon-card + .mon-card {
+	border-top: 1px solid var(--border);
+}
+
+.mon-name {
+	font-weight: 500;
+	font-size: 12.5px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.mon-name .mn-label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mon-name .st {
+	margin-left: auto;
+	flex: none;
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--amber-11);
+}
+
+.mon-card.ok .mon-name .st {
+	color: var(--green-11);
+}
+
+.mon-meta {
+	font-size: 11px;
+	color: var(--muted-foreground);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mon-card .monitor-actions {
+	justify-content: flex-start;
+	margin-top: 2px;
+}
+
+.side-quiet {
+	font-size: 12px;
+	color: var(--faint);
+	padding: 4px 2px;
+}
+
+/* The session view hides the Island screen too (full-bleed terminal takeover). */
+body.session-active #island-screen {
+	display: none !important;
+}
+
+/* Single-column on a narrow viewport — the side column stacks under attention. */
+@media (max-width: 760px) {
+	.isl-body {
+		grid-template-columns: 1fr;
+	}
+}
+
+/* ---- Per-context "+ New session" ---- */
+.context-new-session {
+	display: grid;
+	gap: 8px;
+}
+
+.new-session-cta {
+	width: 100%;
+	border: 1px dashed var(--border-strong);
+	background: transparent;
+	color: var(--muted-foreground);
+	padding: 8px 12px;
+	font-size: 12.5px;
+	text-align: left;
+	cursor: pointer;
+	border-radius: var(--radius-sm);
+}
+
+.new-session-cta:hover:not(:disabled) {
+	border-style: solid;
+	border-color: var(--accent);
+	color: var(--text);
+	background: var(--blue-3);
+}
+
+.new-session-cta:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.new-session-form {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto auto;
+	align-items: center;
+	gap: 8px;
+	padding: 10px;
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	border-radius: var(--radius-sm);
+	animation: rise 0.22s var(--ease) both;
+}
+
+/* The branch field, PR picker, and prompt each span the full first column when
+   present; the toggle/buttons sit on the trailing auto tracks. Session names are
+   assigned automatically now, so there is no name input on this form. */
+.new-session-branch,
+.new-session-pr-picker,
+.new-session-prompt {
+	grid-column: 1 / -1;
+	min-width: 0;
+}
+
+/* The PR picker's trigger is the full-width custom dropdown control; its caret
+   sits flush right like a native <select> chevron. */
+.new-session-pr-picker {
+	display: block;
+}
+
+.new-session-pr-trigger {
+	border-radius: var(--radius-sm);
+}
+
+.new-session-start {
+	border: 1px solid transparent;
+	background: var(--primary);
+	color: var(--on-primary);
+	padding: 7px 14px;
+	font-weight: 600;
+	cursor: pointer;
+	border-radius: var(--radius-sm);
+}
+
+.new-session-start:hover:not(:disabled) {
+	background: var(--primary-hover);
+}
+
+.new-session-start:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+	box-shadow: none;
+}
+
+.new-session-state {
+	justify-self: end;
+}
+
+.board-sections {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	gap: 8px;
+}
+
+.monitor-list {
+	display: grid;
+	gap: 8px;
+}
+
+.monitor-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 8px;
+	align-items: center;
+	border: 1px solid var(--border);
+	background: var(--input-bg);
+	border-radius: var(--radius-sm);
+	padding: 10px;
+}
+
+.monitor-details {
+	min-width: 0;
+	display: grid;
+	gap: 4px;
+}
+
+.monitor-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.monitor-meta {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--muted-foreground);
+	font-size: 11.5px;
+}
+
+/* Scheduler-health warning fragment (failures / open circuit / dead-letters), in
+   the semantic warn tone so trouble reads at a glance against the grayscale UI. */
+.monitor-warning {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--warn);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.monitor-status {
+	justify-self: end;
+}
+
+.monitor-actions {
+	grid-column: 1 / -1;
+	display: flex;
+	justify-content: flex-end;
+	gap: 6px;
+}
+
+.monitor-action {
+	width: 32px;
+	height: 32px;
+	border: 1px solid var(--border);
+	background: transparent;
+	color: var(--muted-foreground);
+	border-radius: var(--radius-sm);
+	padding: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.monitor-action:hover:not(:disabled),
+.monitor-action:focus-visible {
+	border-color: var(--accent);
+	background: var(--blue-3);
+	color: var(--text);
+	outline: none;
+}
+
+.board-section {
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	padding: 10px 12px;
+	border-radius: var(--radius-sm);
+}
+
+.section-value {
+	color: var(--text);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+/* Inbox event lines: the newest few events in a section, shown instead of a bare
+   "N waiting" count so the queue is legible. A failed/dead-lettered event is tinted
+   in the warn tone; the section label carries a small "stuck" badge alongside. */
+.section-event-row {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--muted-foreground);
+	font-size: 11.5px;
+	line-height: 1.5;
+}
+
+.section-event-row[data-stuck="true"] {
+	color: var(--warn);
+}
+
+.section-event-more {
+	color: var(--faint);
+	font-size: 11px;
+	margin-top: 2px;
+}
+
+.section-stuck {
+	margin-left: 6px;
+	padding: 1px 6px;
+	border-radius: var(--radius-sm);
+	border: 1px solid var(--amber-7);
+	background: var(--amber-3);
+	color: var(--warn);
+	font-size: 9.5px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	vertical-align: middle;
+}
+
+/* ---- UI Context vocabulary (ticket 018): the consistent class set agents author
+   free-form HTML against. Free structure + inline layout styles (sanitized) +
+   these classes for the look, so every UI Element stays on-theme. ---- */
+.ui-card {
+	border: 1px solid var(--border);
+	background: var(--input-bg);
+	border-radius: var(--radius-sm);
+	padding: 10px 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.ui-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.ui-col {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.ui-grow {
+	flex: 1;
+	min-width: 0;
+}
+
+.ui-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--text);
+}
+
+.ui-text {
+	font-size: 12.5px;
+	color: var(--text);
+}
+
+.ui-muted {
+	color: var(--muted-foreground);
+	font-size: 12px;
+}
+
+.ui-faint {
+	color: var(--faint);
+	font-size: 11.5px;
+}
+
+.ui-truncate {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ui-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 10.5px;
+	padding: 2px 9px;
+	border-radius: var(--radius-sm);
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: var(--muted-foreground);
+	white-space: nowrap;
+}
+
+.ui-pill.accent,
+.ui-pill[data-tone="accent"] {
+	color: var(--accent);
+	border-color: var(--accent);
+	background: var(--blue-3);
+}
+
+.ui-pill[data-tone="ok"] {
+	color: var(--ok);
+	border-color: var(--green-7);
+}
+
+.ui-pill[data-tone="warn"] {
+	color: var(--warn);
+	border-color: var(--amber-7);
+}
+
+.ui-pill[data-tone="bad"] {
+	color: var(--bad);
+	border-color: var(--red-7);
+}
+
+/* data-intent buttons (the only interactive affordance; routed through the
+   intent allowlist by the renderer). */
+.ui-card button,
+button.ui-action {
+	align-self: flex-start;
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: var(--text);
+	padding: 4px 11px;
+	border-radius: var(--radius-sm);
+	font-size: 11.5px;
+	cursor: pointer;
+}
+
+.ui-card button:hover,
+button.ui-action:hover {
+	border-color: var(--accent);
+	color: var(--text);
+}
+
+.ui-divider {
+	height: 1px;
+	background: var(--border);
+	margin: 2px 0;
+}
+
+/* ---- UI Context card: a canvas other contexts draw UI Elements into ---- */
+.ui-context .context-kind {
+	color: var(--accent);
+}
+
+.ui-context-surface {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.ui-element {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.ui-element-source {
+	font-size: 10px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--faint);
+}
+
+.ui-context-empty {
+	padding: 14px 0;
+	text-align: center;
+}
+
+/* ---- Agent-authored surfaces (ticket 018): inert blocks from view-schema ---- */
+.vs-card {
+	border: 1px solid var(--border);
+	background: var(--input-bg);
+	border-radius: var(--radius-sm);
+	padding: 10px 12px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: 8px;
+}
+
+.vs-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--text);
+}
+
+.vs-field {
+	display: flex;
+	justify-content: space-between;
+	gap: 10px;
+	font-size: 12px;
+}
+
+.vs-field-label {
+	color: var(--muted-foreground);
+}
+
+.vs-field-value {
+	color: var(--text);
+}
+
+.vs-badge {
+	align-self: flex-start;
+	font-size: 10.5px;
+	padding: 2px 8px;
+	border-radius: var(--radius-sm);
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: var(--muted-foreground);
+}
+
+.vs-badge[data-tone="accent"] {
+	color: var(--accent);
+	border-color: var(--accent);
+	background: var(--blue-3);
+}
+
+.vs-badge[data-tone="ok"] {
+	color: var(--ok);
+}
+
+.vs-badge[data-tone="bad"] {
+	color: var(--bad);
+}
+
+.vs-badge[data-tone="warn"] {
+	color: var(--warn);
+}
+
+.vs-divider {
+	height: 1px;
+	background: var(--border);
+	margin: 2px 0;
+}
+
+.vs-action {
+	align-self: flex-start;
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: var(--text);
+	padding: 4px 11px;
+	border-radius: var(--radius-sm);
+	font-size: 11.5px;
+	cursor: pointer;
+}
+
+.vs-action:hover {
+	border-color: var(--accent);
+	color: var(--text);
+}
+
+.vs-invalid {
+	font-size: 11.5px;
+	color: var(--faint);
+	font-style: italic;
+	padding: 6px 0;
+}
+
+/* ---- Connection profile control (the "Local ▾" trigger + its dropdown menu) ---- */
+.remote-control {
+	position: relative;
+	display: inline-flex;
+}
+
+/* ---- Shared custom dropdown (one glass dropdown for the whole app) ----
+   Used by BOTH the connection-profile picker and the per-context PR picker, so
+   there is a single dropdown look + behavior (no native <select>). The
+   .profile-* / .new-session-pr-* classes are kept as thin wrappers for
+   positioning + per-control width. */
+.dropdown,
+.profile-dropdown {
+	position: relative;
+	display: inline-flex;
+}
+
+.dropdown-trigger {
+	display: inline-flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: var(--text);
+	padding: 6px 12px;
+	font-size: 12.5px;
+	text-align: left;
+	cursor: pointer;
+	border-radius: var(--radius-sm);
+}
+
+.dropdown-trigger:hover:not(:disabled) {
+	border-color: var(--accent);
+}
+
+.dropdown-trigger:focus-visible {
+	border-color: var(--accent);
+	outline: none;
+	box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+.dropdown-trigger:disabled {
+	cursor: not-allowed;
+	opacity: 0.5;
+}
+
+.dropdown-trigger .caret {
+	color: var(--muted-foreground);
+	font-size: 10px;
+}
+
+.dropdown-trigger [data-dropdown-label] {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.dropdown-menu {
+	position: absolute;
+	top: calc(100% + 8px);
+	right: 0;
+	left: auto;
+	z-index: 80;
+	min-width: 200px;
+	max-height: 280px;
+	margin: 0;
+	padding: 6px;
+	overflow-y: auto;
+	list-style: none;
+	border: 1px solid var(--border);
+	background: var(--slate-3);
+	border-radius: var(--radius-sm);
+	box-shadow: 0 8px 24px rgba(0,0,0,.4);
+	animation: popIn 0.16s var(--ease);
+}
+
+.dropdown-item {
+	padding: 8px 10px;
+	font-size: 12.5px;
+	color: var(--text);
+	cursor: pointer;
+	border-radius: 8px;
+}
+
+.dropdown-item:hover,
+.dropdown-item:focus-visible {
+	background: var(--blue-3);
+	outline: none;
+}
+
+.dropdown-item[aria-selected="true"] {
+	color: var(--accent);
+	font-weight: 600;
+}
+
+.dropdown-action {
+	margin-top: 4px;
+	border-top: 1px solid var(--border);
+	border-radius: 0 0 8px 8px;
+	color: var(--muted-foreground);
+}
+
+.dropdown-action:hover,
+.dropdown-action:focus-visible {
+	color: var(--accent);
+}
+
+/* The PR picker's menu anchors to the left under the full-width trigger. */
+.new-session-pr-menu {
+	left: 0;
+	right: 0;
+	min-width: 0;
+}
+
+/* The profile menu keeps .profile-menu so the ratchet + layout rules still
+   apply; visuals come from .dropdown-menu above. */
+.profile-menu {
+	min-width: 200px;
+}
+
+/* ======================================================================
+   ADD-REMOTE MODAL (Codex-style)
+   The default step lists the hosts discovered in ~/.ssh/config as selectable
+   rows; "Add manually" is a deliberate second step. Picking a config alias
+   inherits that host's port/user/identity for free — which is why the list is
+   the default and the manual target is the fallback.
+   ====================================================================== */
+.remote-modal {
+	position: fixed;
+	inset: 0;
+	z-index: 120;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+}
+
+.remote-modal-backdrop {
+	position: absolute;
+	inset: 0;
+	background: rgba(0, 0, 0, 0.55);
+	animation: fade 0.18s var(--ease);
+}
+
+.remote-modal-card {
+	position: relative;
+	width: min(460px, 100%);
+	max-height: min(82vh, 660px);
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--border-strong);
+	background: var(--slate-3);
+	border-radius: var(--radius);
+	box-shadow: 0 8px 24px rgba(0,0,0,.4);
+	animation: panelIn 0.2s var(--ease);
+	/* No overflow:hidden — the New-context model picker's menu must be able to
+	   render beyond the card edge. Inner content has padding so the rounded
+	   corners stay clean, and scroll areas (host list) own their own overflow. */
+}
+
+.remote-modal-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 18px 20px 12px;
+}
+
+.remote-modal-head h2 {
+	font-size: 17px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+.remote-close {
+	border: none;
+	background: transparent;
+	color: var(--muted-foreground);
+	font-size: 20px;
+	line-height: 1;
+	width: 30px;
+	height: 30px;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.remote-close:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
+
+.remote-view {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 auto;
+	min-height: 0;
+}
+
+/* ---- List step ---- */
+.remote-host-list {
+	list-style: none;
+	margin: 0;
+	padding: 2px 16px 6px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	/* Scroll the host rows independently so the footer (Add / Add manually) stays
+	   pinned and visible even with a long ~/.ssh/config. */
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.remote-host-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 14px;
+	border: 1px solid var(--border);
+	background: var(--input-bg);
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}
+
+.remote-host-row:hover {
+	border-color: var(--border-strong);
+	background: var(--surface-2);
+}
+
+.remote-host-row[aria-selected="true"] {
+	border-color: var(--accent);
+	background: var(--blue-3);
+}
+
+.remote-host-row:focus-visible {
+	outline: none;
+	border-color: var(--accent);
+	box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+.remote-host-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--muted-foreground);
+}
+
+.remote-host-row[aria-selected="true"] .remote-host-icon {
+	color: var(--accent);
+}
+
+.remote-host-meta {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+	min-width: 0;
+}
+
+.remote-host-name {
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--text);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.remote-host-sub {
+	font-size: 11.5px;
+	color: var(--faint);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.remote-host-radio {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	border: 1.5px solid var(--border-strong);
+	transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
+}
+
+.remote-host-row[aria-selected="true"] .remote-host-radio {
+	border-color: var(--accent);
+	background: var(--accent);
+}
+
+/* Empty / loading hint inside the list. */
+.remote-host-empty {
+	padding: 26px 14px;
+	text-align: center;
+	color: var(--muted-foreground);
+	font-size: 12.5px;
+}
+
+/* ---- Manual step ---- */
+.remote-field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 6px 20px;
+}
+
+.remote-field:first-child {
+	padding-top: 2px;
+}
+
+.remote-label {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--muted-foreground);
+}
+
+.remote-optional {
+	color: var(--faint);
+	font-weight: 400;
+}
+
+.remote-field input {
+	width: 100%;
+}
+
+/* ---- Footer (shared by both steps) ---- */
+.remote-modal-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin-top: 6px;
+	padding: 14px 20px 18px;
+	border-top: 1px solid var(--border);
+}
+
+.remote-foot-left {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.remote-icon-btn {
+	border: none;
+	background: transparent;
+	color: var(--muted-foreground);
+	width: 30px;
+	height: 30px;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	font-size: 15px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.remote-icon-btn:hover {
+	background: var(--surface-2);
+	color: var(--text);
+}
+
+.remote-icon-btn.is-spinning {
+	animation: spin 0.8s linear infinite;
+}
+
+.remote-link {
+	border: none;
+	background: transparent;
+	color: var(--muted-foreground);
+	font-size: 12.5px;
+	padding: 6px 8px;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+}
+
+.remote-link:hover {
+	color: var(--text);
+}
+
+.remote-primary {
+	border: 1px solid transparent;
+	background: var(--primary);
+	color: var(--on-primary);
+	padding: 8px 18px;
+	font-weight: 600;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+}
+
+.remote-primary:hover:not(:disabled) {
+	background: var(--primary-hover);
+}
+
+.remote-primary:disabled {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+/* Multi-line intent field in the New-context modal (matches the text inputs). */
+.remote-textarea {
+	width: 100%;
+	min-height: 0;
+	resize: vertical;
+	border: 1px solid var(--border);
+	background: var(--input-bg);
+	color: var(--text);
+	padding: 8px 11px;
+	font: inherit;
+	line-height: 1.45;
+	border-radius: var(--radius-sm);
+	transition: border-color 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+
+.remote-textarea:focus {
+	border-color: var(--accent);
+	outline: none;
+	box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+/* Inline status text on the left of a modal footer (e.g. "Scaffolding…"). */
+.remote-foot-status {
+	font-size: 12px;
+	color: var(--muted-foreground);
+}
+
+/* Board-level "+ New context" trigger: a glass secondary button next to Refresh. */
+#new-context {
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	color: var(--text);
+	padding: 7px 13px;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+}
+
+#new-context:hover:not(:disabled) {
+	border-color: var(--accent);
+	color: var(--text);
+}
+
+/* New-context model picker: a full-width glass dropdown styled like the inputs.
+   It's the last field, so its menu opens UPWARD; the modal card no longer clips
+   overflow (see .remote-modal-card) so pi's full model list renders in full. */
+.context-model-picker {
+	display: block;
+	width: 100%;
+}
+
+.context-model-picker .dropdown-trigger {
+	border-radius: var(--radius-sm);
+}
+
+.context-model-menu {
+	left: 0;
+	right: 0;
+	min-width: 0;
+	top: auto;
+	bottom: calc(100% + 8px);
+	max-height: 240px;
+}
+
+@keyframes popIn {
+	from {
+		opacity: 0;
+		transform: translateY(-6px) scale(0.98);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+/* ======================================================================
+   DORMANT DASHBOARD PANELS
+   Stripped from the session view (ticket 017) but kept on-theme and
+   re-addable; agent-driven via the terminal for now.
+   ====================================================================== */
+.upload-tray,
+.workspace-files-panel,
+.file-preview-panel,
+.diff-panel,
+.browser-panel {
+	border: 1px solid var(--border);
+	background: var(--surface-2);
+	padding: 12px;
+	display: grid;
+	gap: 8px;
+	border-radius: var(--radius-sm);
+}
+
+.diff-panel {
+	box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.upload-tray-heading,
+.upload-actions,
+.upload-row,
+.workspace-files-heading,
+.workspace-files-actions,
+.file-preview-heading,
+.file-preview-actions,
+.diff-heading,
+.diff-actions,
+.diff-source-heading,
+.diff-file-row,
+.browser-heading,
+.browser-status-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.upload-actions,
+.workspace-files-actions,
+.file-preview-actions,
+.diff-actions,
+.browser-status-row {
+	justify-content: end;
+	flex-wrap: wrap;
+}
+
+.upload-list,
+.workspace-files-list,
+.diff-preview,
+.diff-file-list {
+	display: grid;
+	gap: 6px;
+	max-height: 200px;
+	overflow: auto;
+}
+
+.upload-row,
+.workspace-file-row,
+.diff-file-row {
+	min-height: 30px;
+	border: 1px solid var(--border);
+	background: var(--input-bg);
+	color: var(--text);
+	padding: 7px 9px;
+	font-size: 12px;
+	text-align: left;
+	cursor: pointer;
+	border-radius: 8px;
+}
+
+.workspace-file-row {
+	display: grid;
+	grid-template-columns: 48px minmax(0, 1fr) minmax(80px, auto);
+	align-items: center;
+	gap: 8px;
+}
+
+.diff-file-row {
+	display: grid;
+	grid-template-columns: 78px minmax(0, 1fr) auto;
+	align-items: center;
+}
+
+.upload-row:hover,
+.workspace-file-row:hover,
+.diff-file-row:hover {
+	border-color: var(--accent);
+}
+
+.upload-path,
+.upload-meta,
+.workspace-file-kind,
+.workspace-file-meta,
+.workspace-file-path,
+.diff-file-path,
+.diff-file-count,
+.diff-hash {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--mono);
+}
+
+.upload-meta,
+.workspace-file-kind,
+.workspace-file-meta,
+.diff-file-count,
+.diff-hash,
+.file-preview-meta,
+.workspace-files-empty,
+.diff-source-heading span,
+.diff-empty,
+.diff-error {
+	color: var(--muted-foreground);
+	font-size: 12px;
+}
+
+.workspace-files-form {
+	display: grid;
+	gap: 8px;
+	grid-template-columns: minmax(120px, 1fr) auto;
+}
+
+.file-preview-content {
+	max-height: 240px;
+	margin: 0;
+	border: 1px solid var(--border);
+	background: var(--term-bg);
+	color: var(--text);
+	overflow: auto;
+	padding: 10px;
+	font-family: var(--mono);
+	font-size: 12px;
+	line-height: 1.45;
+	white-space: pre-wrap;
+	border-radius: 8px;
+}
+
+.diff-file-status {
+	color: var(--muted-foreground);
+	text-transform: uppercase;
+	font-size: 10px;
+	font-weight: 600;
+}
+
+/* ===========================================================================
+   Bidirectional surfaces — Review panel + Docs panel (reimagine slices 9-11).
+   Each SWAPS the terminals region in the focused-session view (the terminal
+   stays attached underneath). Unified, monospace, no syntax highlighting —
+   +/- tones from the existing state tokens, matching the terminal aesthetic.
+   =========================================================================== */
+body.session-active .review-panel,
+body.session-active .docs-panel {
+	flex: 1 1 auto;
+	min-height: 0;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: auto;
+	background: var(--term-bg);
+	color: var(--text);
+	padding: 38px 16px 16px;
+	font-size: 12.5px;
+}
+
+.review-panel[hidden],
+.docs-panel[hidden] {
+	display: none !important;
+}
+
+.review-header,
+.docs-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding-bottom: 10px;
+	position: sticky;
+	top: 0;
+	background: var(--term-bg);
+	z-index: 2;
+}
+
+.review-title {
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.review-controls {
+	display: inline-flex;
+	gap: 8px;
+}
+
+.review-refresh,
+.docs-refresh,
+.review-approve,
+.review-reject,
+.review-tab,
+.review-send,
+.docs-question-send,
+.review-composer-cancel,
+.review-composer-submit,
+.review-draft-edit,
+.review-draft-delete,
+.docs-block-comment {
+	border: 1px solid var(--border-strong);
+	background: transparent;
+	color: var(--muted-foreground);
+	padding: 4px 10px;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	font-size: 11.5px;
+}
+
+.review-refresh:hover,
+.docs-refresh:hover,
+.review-tab:hover,
+.review-composer-submit:hover,
+.review-send:not(:disabled):hover,
+.docs-question-send:not(:disabled):hover,
+.review-approve:hover,
+.docs-block-comment:hover {
+	color: var(--text);
+	border-color: var(--border);
+}
+
+.review-approve {
+	color: var(--ok);
+	border-color: var(--green-7);
+}
+
+.review-reject {
+	color: var(--bad);
+	border-color: var(--red-7);
+}
+
+.review-tab[aria-pressed="true"] {
+	background: var(--blue-3);
+	color: var(--text);
+	border-color: transparent;
+}
+
+.review-tabs {
+	display: flex;
+	gap: 6px;
+	padding: 6px 0;
+}
+
+.review-body {
+	display: grid;
+	grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+	gap: 12px;
+	align-items: start;
+}
+
+.review-file-rail {
+	display: grid;
+	gap: 4px;
+	position: sticky;
+	top: 44px;
+}
+
+.review-file-link {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-rows: auto auto;
+	gap: 2px 6px;
+	border: 1px solid var(--border);
+	background: var(--input-bg);
+	color: var(--text);
+	padding: 6px 8px;
+	border-radius: 8px;
+	cursor: pointer;
+	text-align: left;
+	font-size: 11.5px;
+}
+
+.review-file-link:hover {
+	border-color: var(--accent);
+}
+
+.review-file-path {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--mono);
+}
+
+.review-file-badge {
+	font-size: 9.5px;
+	text-transform: uppercase;
+	font-weight: 600;
+	color: var(--muted-foreground);
+	justify-self: end;
+}
+
+.review-file-badge[data-status="added"] {
+	color: var(--ok);
+}
+
+.review-file-badge[data-status="removed"] {
+	color: var(--bad);
+}
+
+.review-file-counts {
+	color: var(--muted-foreground);
+	font-size: 11px;
+	grid-column: 1 / -1;
+}
+
+.review-diff-pane {
+	display: grid;
+	gap: 14px;
+	min-width: 0;
+}
+
+.review-file {
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	overflow: hidden;
+}
+
+.review-file-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 6px 10px;
+	background: var(--input-bg);
+	position: sticky;
+	top: 44px;
+	z-index: 1;
+	font-family: var(--mono);
+	font-size: 11.5px;
+}
+
+.review-line {
+	display: grid;
+	grid-template-columns: 48px 48px minmax(0, 1fr);
+	font-family: var(--mono);
+	font-size: 12px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.review-line[data-kind="add"] {
+	background: var(--green-3);
+}
+
+.review-line[data-kind="remove"] {
+	background: var(--red-3);
+}
+
+.review-line[data-kind="hunk"] {
+	background: var(--blue-3);
+	color: var(--accent);
+}
+
+.review-gutter {
+	color: var(--faint);
+	text-align: right;
+	padding: 0 8px;
+	user-select: none;
+}
+
+.review-gutter.is-commentable {
+	cursor: pointer;
+}
+
+.review-gutter.is-commentable:hover {
+	background: var(--blue-3);
+	color: var(--accent);
+}
+
+.review-line-content {
+	min-width: 0;
+	padding-right: 10px;
+}
+
+.review-composer {
+	border: 1px solid var(--border-strong);
+	border-radius: 8px;
+	background: var(--input-bg);
+	padding: 8px;
+	margin: 4px 0 4px 96px;
+	display: grid;
+	gap: 6px;
+}
+
+.review-composer-label {
+	font-size: 10.5px;
+	text-transform: uppercase;
+	color: var(--muted-foreground);
+	font-weight: 600;
+}
+
+.review-composer-input,
+.docs-question-textarea {
+	border: 1px solid var(--border);
+	background: var(--term-bg);
+	color: var(--text);
+	border-radius: 6px;
+	padding: 6px 8px;
+	font-family: var(--mono);
+	font-size: 12px;
+	resize: vertical;
+}
+
+.review-composer-actions {
+	display: flex;
+	justify-content: end;
+	gap: 8px;
+}
+
+.review-line-drafts {
+	display: grid;
+	gap: 4px;
+	margin: 4px 0 4px 96px;
+}
+
+.review-draft-chip {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	border: 1px solid var(--border);
+	border-left: 2px solid var(--accent);
+	background: var(--input-bg);
+	border-radius: 6px;
+	padding: 6px 8px;
+}
+
+.review-draft-chip.is-sent {
+	border-left-color: var(--ok);
+	opacity: 0.7;
+}
+
+.review-draft-text {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.review-draft-tag {
+	font-size: 10px;
+	text-transform: uppercase;
+	color: var(--ok);
+	font-weight: 600;
+}
+
+.review-footer,
+.docs-card .review-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 10px 0 4px;
+	position: sticky;
+	bottom: 0;
+	background: var(--term-bg);
+	margin-top: 6px;
+}
+
+.review-footer-count {
+	color: var(--muted-foreground);
+}
+
+.review-send:disabled,
+.docs-question-send:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.review-message {
+	color: var(--muted-foreground);
+	padding: 8px 0;
+	white-space: pre-wrap;
+}
+
+.review-message[data-variant="error"] {
+	color: var(--bad);
+}
+
+.review-message[data-variant="success"] {
+	color: var(--ok);
+}
+
+.review-message[data-variant="stale"],
+.review-message[data-variant="truncated"] {
+	color: var(--warn);
+}
+
+/* ---- Docs panel ---- */
+.docs-card {
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	padding: 12px;
+	margin-bottom: 14px;
+	display: grid;
+	gap: 8px;
+}
+
+.docs-card-title {
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.docs-commentable {
+	position: relative;
+}
+
+.docs-block-comment {
+	opacity: 0;
+	margin-top: 6px;
+	transition: opacity 0.18s var(--ease);
+}
+
+.docs-commentable:hover .docs-block-comment,
+.docs-commentable:focus-within .docs-block-comment {
+	opacity: 1;
+}
+
+.docs-question-form {
+	border: 1px solid var(--border-strong);
+	border-radius: 8px;
+	padding: 10px;
+	display: grid;
+	gap: 10px;
+}
+
+.docs-question-form.is-answered {
+	opacity: 0.65;
+}
+
+.docs-question-title {
+	font-weight: 600;
+}
+
+.docs-question {
+	display: grid;
+	gap: 6px;
+}
+
+.docs-question-label {
+	color: var(--text);
+}
+
+.docs-option {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	cursor: pointer;
+}
+
+.docs-option-detail {
+	color: var(--muted-foreground);
+	font-size: 11px;
+}
+
+.docs-question-error {
+	color: var(--bad);
+	min-height: 0;
+}
+
+.docs-question-send {
+	justify-self: end;
+}
+
+.diff-file-row[data-status="added"] .diff-file-status {
+	color: var(--ok);
+}
+
+.diff-file-row[data-status="deleted"] .diff-file-status {
+	color: var(--bad);
+}
+
+.diff-file-row[data-status="renamed"] .diff-file-status,
+.diff-file-row[data-status="binary"] .diff-file-status {
+	color: var(--warn);
+}
+
+.diff-empty,
+.diff-error {
+	border: 1px dashed var(--border);
+	background: var(--input-bg);
+	padding: 10px;
+	border-radius: 8px;
+}
+
+.diff-error {
+	color: var(--bad);
+}
+
+.browser-url {
+	color: var(--accent);
+	font-size: 12px;
+	text-decoration: none;
+}
+
+.browser-url:hover {
+	color: var(--text);
+}
+
+/* ---- Responsive ---- */
+@media (max-width: 720px) {
+	.board-shell {
+		padding: 14px;
+	}
+
+	.topline {
+		align-items: stretch;
+		flex-direction: column;
+	}
+
+	.new-session-form,
+	.workspace-files-form,
+	.workspace-file-row {
+		grid-template-columns: 1fr;
+	}
+}
+
+/* ================================================================ morph choreography
+   Fractal slice 6 (design rule 2: "the morph IS the element"). The scaled camera is
+   gone; screens are connected by a shared-element flyer that grows the clicked box
+   into the WHOLE destination pane (descent) or shrinks the screen back into its
+   origin row (ascent). Ported from the interactive prototype and QC'd visually. */
+#morphs {
+	position: fixed;
+	inset: 0;
+	z-index: 250;
+	pointer-events: none;
+}
+
+/* The flyer: a solid card (never a wash) that rides above everything. It IS a
+   topmost flying layer, so the ONE elevation shadow is allowed here (kept at the
+   exact 0 8px 24px rgba(0,0,0,.4) the token audit permits). Geometry animates over
+   FLIGHT_MS; opacity fades separately (.15s) once it has landed. */
+.morph {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	overflow: hidden;
+	padding: 0 12px;
+	border: 1px solid var(--border-strong);
+	border-radius: var(--radius);
+	background: var(--card);
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+	color: var(--foreground);
+	font-size: 13px;
+	font-weight: 500;
+	white-space: nowrap;
+	transition:
+		left 0.34s var(--ease),
+		top 0.34s var(--ease),
+		width 0.34s var(--ease),
+		height 0.34s var(--ease),
+		opacity 0.15s ease;
+}
+/* Tone lives in the edge, not an ambient fill — the border reads the subject state. */
+.morph.bad {
+	border-color: var(--red-7);
+}
+.morph.warn {
+	border-color: var(--amber-7);
+}
+.morph.ok {
+	border-color: var(--green-7);
+}
+/* Descent variant: the box grows into the whole pane, its label riding top-left
+   where the destination screen title will land (title-sized, not row-sized). */
+.morph.grow {
+	align-items: flex-start;
+	padding: 12px 16px;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+/* Shared-element hold: the destination screen (descent) or origin row (ascent) is
+   held invisible while the morph flies, then popped in exactly when it lands — so
+   there is never a header-first pop-in racing under the flight. */
+.m-hold {
+	opacity: 0 !important;
+}
+.hero-in {
+	animation: hero-in 0.16s ease;
+}
+@keyframes hero-in {
+	from {
+		opacity: 0;
+	}
+}
+/* Ascent land: a brief slate-5 wash flashes the row the screen shrank back into, so
+   the eye catches where it landed. */
+.landedflash {
+	animation: landflash 0.6s ease;
+}
+@keyframes landflash {
+	from {
+		background-color: var(--slate-5);
+	}
+}
+
+/* Reduced motion: runMorph/holdForMorph already skip the flyer entirely and swap
+   screens instantly, but kill the flight + screen-entry animations here too so no
+   suppressed transition can strand a held element invisible. */
+@media (prefers-reduced-motion: reduce) {
+	.morph,
+	.m-hold,
+	.hero-in,
+	.landedflash {
+		animation: none !important;
+		transition: none !important;
+	}
+	.m-hold {
+		opacity: 1 !important;
+	}
+}

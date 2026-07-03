@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "scripts": {
+    "board": "bun tend-solid.tsx"
+  },
+  "dependencies": {
+    "@opentui/solid": "^0.2.15",
+    "solid-js": "1.9.12"
+  }
+}

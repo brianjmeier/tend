@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Tend — Heatmap proposal (state is the layout)</title>
+<style>
+	/* ================= Heatmap proposal — static mockup =================
+	   Slate-dark base carried over from styles.css; NEW: a mid-saturation
+	   state palette that only ever means state. All data below is the real
+	   dev-brian scene (14-session babysit incident, both monitors stopped). */
+	:root {
+		color-scheme: dark;
+		--bg: #101114;
+		--panel: #15161a;
+		--panel-2: #191a1f;
+		--hair: rgba(255, 255, 255, 0.08);
+		--hair-2: rgba(255, 255, 255, 0.16);
+		--text: #ededec;
+		--muted: #a2a3aa;
+		--faint: #7c7d86;
+		--accent: #6f92d6;
+		--accent-soft: rgba(111, 146, 214, 0.16);
+
+		/* State palette — 400-weight hues, AA as text on --bg */
+		--fail: #f87171;
+		--fail-wash: rgba(248, 113, 113, 0.07);
+		--stall: #fbbf24;
+		--stall-wash: rgba(251, 191, 36, 0.06);
+		--run: #4ade80;
+		--run-wash: rgba(74, 222, 128, 0.05);
+		--queue: #60a5fa;
+		--queue-wash: rgba(96, 165, 250, 0.05);
+		--done: #8b8b93;
+
+		--mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+		font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+		-webkit-font-smoothing: antialiased;
+	}
+	* { box-sizing: border-box; }
+	html, body { margin: 0; padding: 0; background: #0c0d10; }
+	body { display: grid; place-items: center; min-height: 100vh; color: var(--text); }
+
+	.app {
+		width: 1440px;
+		height: 900px;
+		display: grid;
+		grid-template-rows: 48px minmax(0, 1fr) 26px 34px;
+		background:
+			radial-gradient(1100px 620px at 50% -14%, rgba(255, 255, 255, 0.025), transparent 60%),
+			var(--bg);
+		border: 1px solid var(--hair);
+		border-radius: 12px;
+		overflow: hidden;
+		box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+	}
+
+	/* ============ Pulse strip: brand · fleet heat bar · context filters · automation ============ */
+	.pulse {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		padding: 0 16px;
+		border-bottom: 1px solid var(--hair);
+		background: rgba(255, 255, 255, 0.02);
+	}
+	.brand { font-size: 12px; font-weight: 750; letter-spacing: 0.14em; color: var(--faint); }
+	.heat { display: flex; gap: 3px; align-items: center; padding: 6px 8px; border: 1px solid var(--hair); border-radius: 7px; background: rgba(0,0,0,0.25); }
+	.heat i { width: 9px; height: 15px; border-radius: 2.5px; }
+	.heat i.f { background: var(--fail); }
+	.heat i.s { background: var(--stall); }
+	.heat i.r { background: var(--run); animation: breathe 1.9s ease-in-out infinite; }
+	.heat i.d { background: rgba(139, 139, 147, 0.45); }
+	.heat i.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+	.filters { display: flex; gap: 6px; }
+	.chip {
+		display: inline-flex; align-items: center; gap: 6px;
+		padding: 4px 11px; border: 1px solid var(--hair); border-radius: 999px;
+		font-size: 11.5px; color: var(--muted); background: transparent; cursor: pointer;
+	}
+	.chip b { font-weight: 650; color: var(--text); }
+	.chip .n { font-variant-numeric: tabular-nums; color: var(--faint); }
+	.chip.on { border-color: var(--hair-2); background: rgba(255,255,255,0.05); }
+	.chip .dotw { width: 6px; height: 6px; border-radius: 50%; background: var(--fail); }
+
+	.pulse .grow { flex: 1; }
+
+	.automation {
+		display: inline-flex; align-items: center; gap: 9px;
+		padding: 4px 6px 4px 11px; border: 1px solid rgba(251, 191, 36, 0.35);
+		border-radius: 999px; background: rgba(251, 191, 36, 0.08);
+		font-size: 11.5px; color: var(--stall);
+	}
+	.automation button {
+		font: inherit; font-weight: 650; color: #141310; background: var(--stall);
+		border: none; border-radius: 999px; padding: 3px 10px; cursor: pointer;
+	}
+	.newbtn {
+		font: inherit; font-size: 12px; font-weight: 650;
+		color: var(--text); background: transparent; border: 1px solid var(--hair-2);
+		border-radius: 999px; padding: 5px 13px; cursor: pointer;
+	}
+	.newbtn:hover { background: var(--text); color: #141416; border-color: transparent; }
+
+	/* ============ Main: bands + inspector ============ */
+	.main { display: grid; grid-template-columns: minmax(0, 1fr) 384px; min-height: 0; }
+	.bands { overflow-y: auto; padding: 10px 0 18px; }
+
+	.band-h {
+		display: flex; align-items: center; gap: 10px;
+		padding: 12px 16px 6px;
+		font-size: 10.5px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase;
+	}
+	.band-h .count { font-variant-numeric: tabular-nums; font-size: 11px; padding: 0 7px; border-radius: 999px; border: 1px solid currentColor; opacity: 0.9; }
+	.band-h .rule { flex: 1; height: 1px; background: linear-gradient(to right, currentColor, transparent 70%); opacity: 0.25; }
+	.band-h .hint { font-weight: 500; letter-spacing: 0; text-transform: none; font-size: 11.5px; color: var(--faint); }
+	.band-h.needs { color: var(--fail); }
+	.band-h.running { color: var(--run); }
+	.band-h.queued { color: var(--queue); }
+	.band-h.done { color: var(--done); }
+
+	/* Cluster: N identical failures fold into one headline */
+	.cluster {
+		display: flex; align-items: center; gap: 10px;
+		margin: 2px 16px 2px; padding: 6px 10px;
+		border: 1px solid rgba(248, 113, 113, 0.22); border-radius: 8px;
+		background: rgba(248, 113, 113, 0.05);
+		font-size: 12px;
+	}
+	.cluster .tri { color: var(--fail); font-size: 9px; }
+	.cluster b { color: var(--fail); font-weight: 650; }
+	.cluster .meta { color: var(--faint); font-size: 11.5px; }
+	.cluster .grow { flex: 1; }
+	.cluster button {
+		font: inherit; font-size: 11px; font-weight: 650; cursor: pointer;
+		color: var(--fail); background: transparent;
+		border: 1px solid rgba(248, 113, 113, 0.4); border-radius: 999px; padding: 2px 10px;
+	}
+	.cluster button:hover { background: var(--fail); color: #191010; }
+
+	/* ---- Row anatomy: edge bar · glyph · title · context chip · reason · age · actions ---- */
+	.row {
+		position: relative;
+		display: grid;
+		grid-template-columns: 24px minmax(230px, max-content) auto minmax(0, 1fr) 40px;
+		align-items: center; gap: 10px;
+		height: 30px; margin: 0 16px; padding: 0 10px 0 9px;
+		border-left: 3px solid transparent; border-radius: 4px;
+		font-size: 13px; cursor: pointer;
+	}
+	.row:hover { background: rgba(255, 255, 255, 0.04); }
+	.row.in-cluster { margin-left: 30px; }
+	.row.fail { border-left-color: var(--fail); background: var(--fail-wash); }
+	.row.stall { border-left-color: var(--stall); background: var(--stall-wash); }
+	.row.run { border-left-color: var(--run); background: var(--run-wash); }
+	.row.queue { border-left-color: var(--queue); background: var(--queue-wash); }
+	.row.done-row { border-left-color: transparent; color: var(--muted); }
+	.row + .row { margin-top: 2px; }
+	.row.sel { outline: 1.5px solid var(--accent); outline-offset: -1px; box-shadow: 0 0 0 3px var(--accent-soft); background: rgba(111, 146, 214, 0.08); }
+
+	.g { font-size: 11px; text-align: center; }
+	.row.fail .g { color: var(--fail); }
+	.row.stall .g { color: var(--stall); }
+	.row.queue .g { color: var(--queue); }
+	.row.done-row .g { color: var(--done); }
+	.g.live { color: var(--run); animation: breathe 1.9s ease-in-out infinite; font-size: 9px; }
+	@keyframes breathe { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+	.t { font-weight: 560; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.row.done-row .t { font-weight: 450; }
+	.ctx {
+		font-size: 9.5px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase;
+		color: var(--faint); border: 1px solid var(--hair); border-radius: 4px;
+		padding: 1.5px 6px; white-space: nowrap;
+	}
+	.why { color: var(--faint); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.why .cause { color: var(--stall); font-weight: 600; }
+	.row.run .why { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+	.row.run .why::before { content: "» "; color: var(--run); }
+	.age { color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; text-align: right; }
+
+	/* Hover actions float over the reason column's right edge */
+	.acts {
+		position: absolute; right: 46px; top: 3px; display: flex; gap: 4px;
+		opacity: 0; transition: opacity 0.14s ease;
+	}
+	.row:hover .acts, .row.sel .acts { opacity: 1; }
+	.acts button {
+		font: inherit; font-size: 10.5px; padding: 2px 8px; cursor: pointer;
+		color: var(--muted); background: #1d1e23; border: 1px solid var(--hair-2); border-radius: 6px;
+	}
+	.acts button:hover { color: var(--text); border-color: var(--accent); }
+
+	.done-foot { margin: 4px 16px 0 42px; font-size: 11.5px; color: var(--faint); }
+
+	/* ============ Inspector: detail on demand, never summary ============ */
+	.inspector {
+		border-left: 1px solid var(--hair);
+		background: var(--panel);
+		overflow-y: auto;
+		padding: 16px 18px 18px;
+		display: flex; flex-direction: column; gap: 14px;
+	}
+	.insp-top { display: flex; flex-direction: column; gap: 8px; }
+	.insp-kicker { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+	.insp-kicker .lbl { font-size: 10px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+	.insp-kicker .esc { font-size: 10px; color: var(--faint); border: 1px solid var(--hair); border-radius: 5px; padding: 1px 6px; font-family: var(--mono); }
+	.insp-title { font-size: 16px; font-weight: 680; letter-spacing: -0.01em; line-height: 1.3; }
+	.pill-fail {
+		align-self: flex-start; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+		color: var(--fail); border: 1px solid rgba(248, 113, 113, 0.4); background: rgba(248, 113, 113, 0.09);
+		border-radius: 999px; padding: 3px 10px;
+	}
+	.err {
+		font-family: var(--mono); font-size: 11.5px; line-height: 1.55; color: var(--fail);
+		background: rgba(248, 113, 113, 0.07); border: 1px solid rgba(248, 113, 113, 0.2);
+		border-radius: 8px; padding: 10px 12px;
+	}
+	.facts { display: grid; grid-template-columns: 92px 1fr; gap: 5px 12px; font-size: 12px; }
+	.facts dt { color: var(--faint); margin: 0; }
+	.facts dd { color: var(--text); margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.facts dd code { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+	.sect { font-size: 10px; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); margin: 2px 0 0; }
+
+	/* Run chain: the correlation-id projection, finally on a surface */
+	.chain { display: flex; flex-direction: column; gap: 0; font-size: 11.5px; }
+	.hop { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: baseline; padding: 3px 0; }
+	.hop .nd { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); justify-self: center; align-self: center; position: relative; }
+	.hop:not(:last-child) .nd::after { content: ""; position: absolute; left: 3px; top: 8px; width: 1px; height: 14px; background: var(--hair-2); }
+	.hop.bad .nd { background: var(--fail); }
+	.hop .what { color: var(--muted); }
+	.hop .what b { color: var(--text); font-weight: 600; }
+	.hop.bad .what, .hop.bad .what b { color: var(--fail); }
+	.hop .when { color: var(--faint); font-variant-numeric: tabular-nums; font-size: 11px; }
+
+	.corr {
+		font-size: 11.5px; line-height: 1.55; color: var(--muted);
+		border: 1px solid var(--hair); border-left: 3px solid var(--stall); border-radius: 6px;
+		background: rgba(251, 191, 36, 0.05); padding: 9px 11px;
+	}
+	.corr b { color: var(--stall); }
+
+	.tail {
+		font-family: var(--mono); font-size: 10.5px; line-height: 1.65; color: var(--muted);
+		background: #101014; border: 1px solid var(--hair); border-radius: 8px; padding: 9px 11px;
+		white-space: pre; overflow: hidden;
+	}
+	.tail .dim { color: #5b5c64; }
+
+	.insp-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 6px; }
+	.insp-actions .primary {
+		flex: 1; font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer;
+		background: var(--text); color: #141416; border: none; border-radius: 999px; padding: 8px 14px;
+	}
+	.insp-actions .primary:hover { background: #fff; }
+	.insp-actions .ghost {
+		font: inherit; font-size: 12.5px; cursor: pointer;
+		background: transparent; color: var(--muted); border: 1px solid var(--hair-2); border-radius: 999px; padding: 8px 14px;
+	}
+	.insp-actions .ghost:hover { color: var(--text); border-color: var(--accent); }
+
+	/* ============ The Wire: journal tail as a bottom ticker ============ */
+	.wire {
+		display: flex; align-items: center; gap: 14px; min-width: 0;
+		padding: 0 16px; border-top: 1px solid var(--hair);
+		background: rgba(0, 0, 0, 0.25);
+		font-family: var(--mono); font-size: 10.5px; color: var(--faint);
+		white-space: nowrap; overflow: hidden;
+	}
+	.wire .wl { font-family: Inter, sans-serif; font-size: 9.5px; font-weight: 750; letter-spacing: 0.1em; color: #5b5c64; }
+	.wire .ev { color: var(--muted); }
+	.wire .ev i { font-style: normal; color: var(--faint); }
+	.wire .ev.fresh { color: var(--run); }
+	.wire .hb { color: #5b5c64; }
+
+	/* ============ Status bar ============ */
+	.statusbar {
+		display: flex; align-items: center; justify-content: space-between;
+		padding: 0 16px; border-top: 1px solid var(--hair);
+		background: rgba(255, 255, 255, 0.02);
+		font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums;
+	}
+	.statusbar .side { display: flex; align-items: center; gap: 14px; }
+	.statusbar .live { color: var(--run); }
+	.statusbar .needs { color: var(--fail); font-weight: 650; }
+	@media (prefers-reduced-motion: reduce) { .g.live, .heat i.r { animation: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+
+	<!-- ======== PULSE STRIP: the 2-second fleet read ======== -->
+	<header class="pulse">
+		<span class="brand">TEND</span>
+		<div class="heat" title="16 sessions — one cell each, colored by state">
+			<i class="f sel"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i>
+			<i class="s"></i><i class="s"></i><i class="s"></i><i class="s"></i>
+			<i class="r"></i><i class="r"></i>
+			<i class="d"></i>
+		</div>
+		<nav class="filters">
+			<button class="chip on"><b>All</b> <span class="n">16</span></button>
+			<button class="chip"><span class="dotw"></span>Babysit PRs <span class="n">14</span></button>
+			<button class="chip">Working Island <span class="n">1</span></button>
+			<button class="chip">The Reviewers <span class="n">1</span></button>
+		</nav>
+		<div class="grow"></div>
+		<span class="automation">⚠ Automation paused — 0/2 monitors <button>Start all</button></span>
+		<button class="newbtn">+ New</button>
+	</header>
+
+	<!-- ======== BANDS + INSPECTOR ======== -->
+	<main class="main">
+		<section class="bands">
+
+			<!-- ─── NEEDS YOU ─── -->
+			<div class="band-h needs">Needs you <span class="count">13</span> <span class="rule"></span></div>
+
+			<!-- Cluster: 8 identical failures = one headline -->
+			<div class="cluster">
+				<span class="tri">▼</span>
+				<b>Agent process lost × 8</b>
+				<span class="meta">Babysit PRs · same error within 40 min · oldest 14h</span>
+				<span class="grow"></span>
+				<button>Retry all 8</button>
+			</div>
+			<div class="row fail in-cluster sel">
+				<span class="g">✕</span><span class="t">Resolve PR #2692 conflicts</span><span class="ctx">Babysit PRs</span>
+				<span class="why">Recorded Pi RPC process is no longer running.</span><span class="age">13h</span>
+				<span class="acts"><button>Retry</button><button>Open</button><button>✕</button></span>
+			</div>
+			<div class="row fail in-cluster">
+				<span class="g">✕</span><span class="t">Address requested changes on PR #2680</span><span class="ctx">Babysit PRs</span>
+				<span class="why">Recorded Pi RPC process is no longer running.</span><span class="age">13h</span>
+				<span class="acts"><button>Retry</button><button>Open</button><button>✕</button></span>
+			</div>
+			<div class="row fail in-cluster">
+				<span class="g">✕</span><span class="t">Resolve PR #2701 conflicts</span><span class="ctx">Babysit PRs</span>
+				<span class="why">Recorded Pi RPC process is no longer running.</span><span class="age">13h</span>
+				<span class="acts"><button>Retry</button><button>Open</button><button>✕</button></span>
+			</div>
+			<div class="row fail in-cluster">
+				<span class="g">✕</span><span class="t">Address requested changes on PR #2694</span><span class="ctx">Babysit PRs</span>
+				<span class="why">Recorded Pi RPC process is no longer running.</span><span class="age">14h</span>
+				<span class="acts"><button>Retry</button><button>Open</button><button>✕</button></span>
+			</div>
+			<div class="row fail in-cluster">
+				<span class="g">✕</span><span class="t">Rebase PR #2712 onto main</span><span class="ctx">Babysit PRs</span>
+				<span class="why">Recorded Pi RPC process is no longer running.</span><span class="age">14h</span>
+				<span class="acts"><button>Retry</button><button>Open</button><button>✕</button></span>
+			</div>
+			<div class="row fail in-cluster">
+				<span class="g">✕</span><span class="t">Resolve PR #2707 conflicts</span><span class="ctx">Babysit PRs</span>
+				<span class="why">Recorded Pi RPC process is no longer running.</span><span class="age">13h</span>
+				<span class="acts"><button>Retry</button><button>Open</button><button>✕</button></span>
+			</div>
+			<div class="row fail in-cluster">
+				<span class="g">✕</span><span class="t">Address requested changes on PR #2716</span><span class="ctx">Babysit PRs</span>
+				<span class="why">Recorded Pi RPC process is no longer running.</span><span class="age">14h</span>
+				<span class="acts"><button>Retry</button><button>Open</button><button>✕</button></span>
+			</div>
+			<div class="row fail in-cluster">
+				<span class="g">✕</span><span class="t">Fix failing CI on PR #2689</span><span class="ctx">Babysit PRs</span>
+				<span class="why">Recorded Pi RPC process is no longer running.</span><span class="age">13h</span>
+				<span class="acts"><button>Retry</button><button>Open</button><button>✕</button></span>
+			</div>
+
+			<!-- Singleton failure: different cause, its own row -->
+			<div class="row fail" style="margin-top:6px;">
+				<span class="g">✕</span><span class="t">Resolve PR #2721 conflicts</span><span class="ctx">Babysit PRs</span>
+				<span class="why"><span class="cause" style="color:var(--fail)">workspace</span> · Workspace refresh failed: Diverging branches, rebase required</span><span class="age">13h</span>
+				<span class="acts"><button>Retry</button><button>Open</button><button>✕</button></span>
+			</div>
+
+			<!-- Stalled: alive but blocked on the human -->
+			<div class="row stall" style="margin-top:6px;">
+				<span class="g">◐</span><span class="t">Squash and merge PR #2684</span><span class="ctx">Babysit PRs</span>
+				<span class="why"><span class="cause">stalled</span> · waiting for your go-ahead · no activity 13h</span><span class="age">13h</span>
+				<span class="acts"><button>Open</button><button>✕</button></span>
+			</div>
+			<div class="row stall">
+				<span class="g">◐</span><span class="t">Reply to review thread on PR #2698</span><span class="ctx">Babysit PRs</span>
+				<span class="why"><span class="cause">stalled</span> · no activity 13h</span><span class="age">13h</span>
+				<span class="acts"><button>Open</button><button>✕</button></span>
+			</div>
+			<div class="row stall">
+				<span class="g">◐</span><span class="t">Babysit PR #2703 until green</span><span class="ctx">Babysit PRs</span>
+				<span class="why"><span class="cause">stalled</span> · no activity 14h</span><span class="age">14h</span>
+				<span class="acts"><button>Open</button><button>✕</button></span>
+			</div>
+			<div class="row stall">
+				<span class="g">◐</span><span class="t">Update changelog for PR #2676</span><span class="ctx">Babysit PRs</span>
+				<span class="why"><span class="cause">stalled</span> · no activity 13h</span><span class="age">13h</span>
+				<span class="acts"><button>Open</button><button>✕</button></span>
+			</div>
+
+			<!-- ─── RUNNING ─── -->
+			<div class="band-h running">Running <span class="count">2</span> <span class="rule"></span></div>
+			<div class="row run">
+				<span class="g live">●</span><span class="t">Working Island: main</span><span class="ctx">Working Island</span>
+				<span class="why">editing tend_terminal.rs · turn 6</span><span class="age">2m</span>
+				<span class="acts"><button>Open</button><button>✕</button></span>
+			</div>
+			<div class="row run">
+				<span class="g live">●</span><span class="t">Review PR #2573</span><span class="ctx">The Reviewers</span>
+				<span class="why">reading diff · src/routes.rs · turn 3</span><span class="age">8m</span>
+				<span class="acts"><button>Open</button><button>✕</button></span>
+			</div>
+
+			<!-- ─── QUEUED (empty, self-explaining) ─── -->
+			<div class="band-h queued">Queued <span class="count">0</span>
+				<span class="hint">review queue empty · The Reviewers — automation paused, nothing incoming</span>
+				<span class="rule"></span>
+			</div>
+
+			<!-- ─── DONE (collapsed by default) ─── -->
+			<div class="band-h done">Done <span class="count">3</span> <span class="hint">today</span> <span class="rule"></span></div>
+			<div class="row done-row">
+				<span class="g">✓</span><span class="t">Squash-merged PR #2669</span><span class="ctx">Babysit PRs</span>
+				<span class="why">closed clean</span><span class="age">15h</span>
+			</div>
+			<div class="done-foot">＋ 2 events completed earlier today — expand ▾</div>
+
+		</section>
+
+		<!-- ======== INSPECTOR: detail on demand — never a summary ======== -->
+		<aside class="inspector">
+			<div class="insp-top">
+				<div class="insp-kicker"><span class="lbl">Inspector</span><span class="esc">esc</span></div>
+				<h2 class="insp-title">Resolve PR #2692 conflicts</h2>
+				<span class="pill-fail">✕ Failed · agent process lost</span>
+			</div>
+
+			<div class="err">Recorded Pi RPC process is no longer running.</div>
+
+			<dl class="facts">
+				<dt>Context</dt><dd>Babysit PRs Island</dd>
+				<dt>Session</dt><dd><code>busy-pr-2692</code></dd>
+				<dt>Branch</dt><dd><code>codex/pr-2692-conflict-resolution</code></dd>
+				<dt>Started</dt><dd>14h ago · by monitor <code>github-prs</code></dd>
+				<dt>Last activity</dt><dd>13h ago (turn 6)</dd>
+			</dl>
+
+			<p class="sect">Run chain</p>
+			<div class="chain">
+				<div class="hop"><span class="nd"></span><span class="what"><b>monitor tick</b> · github-prs found PR #2692 conflicted</span><span class="when">22:41</span></div>
+				<div class="hop"><span class="nd"></span><span class="what"><b>event claimed</b> · route babysit-conflicts</span><span class="when">22:41</span></div>
+				<div class="hop"><span class="nd"></span><span class="what"><b>session started</b> · workspace cloned</span><span class="when">22:42</span></div>
+				<div class="hop"><span class="nd"></span><span class="what"><b>6 turns</b> · rebased, resolving src/routes.rs</span><span class="when">23:07</span></div>
+				<div class="hop bad"><span class="nd"></span><span class="what"><b>process lost</b> · Pi RPC gone</span><span class="when">23:19</span></div>
+			</div>
+
+			<div class="corr"><b>Cluster:</b> 7 more sessions failed with this exact error between 23:02 and 23:41 — one incident, likely a host sleep or Pi daemon restart, not 8 separate bugs.</div>
+
+			<p class="sect">Terminal tail</p>
+			<div class="tail"><span class="dim">❯</span> git rebase origin/main
+<span class="dim">Auto-merging src/routes.rs</span>
+CONFLICT (content): merge conflict in src/routes.rs
+<span class="dim">— resolving hunk 2 of 3 …</span>
+<span class="dim">[connection to Pi RPC lost]</span></div>
+
+			<div class="insp-actions">
+				<button class="primary">Retry session</button>
+				<button class="ghost">Open terminal</button>
+				<button class="ghost">Dismiss</button>
+			</div>
+		</aside>
+	</main>
+
+	<!-- ======== THE WIRE: journal tail ticker ======== -->
+	<footer class="wire">
+		<span class="wl">WIRE</span>
+		<span class="ev fresh">12:04:11 <i>narration</i> working/main — editing tend_terminal.rs · turn 6</span>
+		<span class="ev">12:03:58 <i>narration</i> reviewers/pr-2573 — reading diff · src/routes.rs</span>
+		<span class="ev">12:01:22 <i>event_completed</i> reviewers — review posted #2561</span>
+		<span class="hb">· 41 heartbeats collapsed</span>
+		<span class="ev">23:19:07 <i>session_failed</i> babysit ×8 — Pi RPC process lost</span>
+	</footer>
+
+	<!-- ======== STATUS BAR ======== -->
+	<div class="statusbar">
+		<div class="side"><span>Tend</span><span>Local · <span class="live">live</span></span></div>
+		<div class="side">
+			<span>16 sessions</span>
+			<span class="needs">13 need you</span>
+			<span>2 running</span>
+			<span>journal ↻ 2s ago</span>
+		</div>
+	</div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+// Fractal slice 1 — token foundation. The design of record is
+// docs/proposals/fractal.md (v4.1 "de-AI" section); the reference token block
+// is tmp/proposals/fractal.html. These tests parse app/styles.css as data and
+// enforce a closed world: Radix dark scales + the shadcn semantic layer live
+// in the :root token block, and NO color literal exists anywhere else. That
+// single structural rule is what kills washes/glows/tints mechanically.
+
+const css = readFileSync("app/styles.css", "utf8");
+const js = readFileSync("app/main.js", "utf8");
+const html = readFileSync("app/index.html", "utf8");
+
+function stripComments(text) {
+	return text.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
+// The token block is the FIRST :root rule. Custom-property-only, so no nested
+// braces — a flat scan to the closing brace is exact.
+function splitTokenBlock(text) {
+	const start = text.indexOf(":root");
+	assert.notEqual(start, -1, "styles.css must open with a :root token block");
+	const open = text.indexOf("{", start);
+	const close = text.indexOf("}", open);
+	return {
+		block: text.slice(open + 1, close),
+		rest: text.slice(0, start) + text.slice(close + 1),
+	};
+}
+
+const bare = stripComments(css);
+const { block, rest } = splitTokenBlock(bare);
+
+// Official Radix dark scale values (copied from the prototype token block,
+// which inlined radix-ui/colors dark.css). Steps by the book: 1-2 app bg /
+// 3-5 component / 6-8 border / 9-10 solid / 11-12 text.
+const RADIX = {
+	slate: ["#111113", "#18191b", "#212225", "#272a2d", "#2e3135", "#363a3f", "#43484e", "#5a6169", "#696e77", "#777b84", "#b0b4ba", "#edeef0"],
+	red: ["#191111", "#201314", "#3b1219", "#500f1c", "#611623", "#72232d", "#8c333a", "#b54548", "#e5484d", "#ec5d5e", "#ff9592", "#ffd1d9"],
+	amber: ["#16120c", "#1d180f", "#302008", "#3f2700", "#4d3000", "#5c3d05", "#714f19", "#8f6424", "#ffc53d", "#ffd60a", "#ffca16", "#ffe7b3"],
+	green: ["#0e1512", "#121b17", "#132d21", "#113b29", "#174933", "#20573e", "#28684a", "#2f7c57", "#30a46c", "#33b074", "#3dd68c", "#b1f1cb"],
+	blue: ["#0d1520", "#111927", "#0d2847", "#003362", "#004074", "#104d87", "#205d9e", "#2870bd", "#0090ff", "#3b9eff", "#70b8ff", "#c2e6ff"],
+};
+
+test("comment delimiters are balanced (a stray */ silently eats the token block)", () => {
+	// Regression guard: a comment containing "*/" mid-text (e.g. "--surface*/")
+	// closes it early, turns the rest into a garbage rule, and the browser
+	// drops :root ENTIRELY — every token resolves empty and the app renders
+	// unstyled black-on-black. Text-level regexes can't see it; this can.
+	const opens = (css.match(/\/\*/g) ?? []).length;
+	const closes = (css.match(/\*\//g) ?? []).length;
+	assert.equal(opens, closes, "unbalanced /* */ in styles.css");
+});
+
+test("token block carries the five Radix dark scales with official values", () => {
+	for (const [scale, steps] of Object.entries(RADIX)) {
+		steps.forEach((hex, i) => {
+			const wanted = new RegExp(`--${scale}-${i + 1}:\\s*${hex}\\s*;`, "i");
+			assert.match(block, wanted, `--${scale}-${i + 1} must be the official Radix value ${hex}`);
+		});
+	}
+});
+
+test("shadcn semantic layer maps onto the scales by the book", () => {
+	const SEMANTIC = {
+		"--background": "var(--slate-1)",
+		"--card": "var(--slate-2)",
+		"--muted": "var(--slate-3)",
+		"--border": "var(--slate-6)",
+		"--border-strong": "var(--slate-7)",
+		"--foreground": "var(--slate-12)",
+		"--muted-foreground": "var(--slate-11)",
+		"--faint": "var(--slate-10)",
+		"--primary": "var(--slate-12)",
+		"--primary-foreground": "var(--slate-1)",
+		"--destructive": "var(--red-9)",
+		"--ring": "var(--blue-8)",
+		"--radius": "6px",
+		"--radius-sm": "4px",
+	};
+	for (const [name, value] of Object.entries(SEMANTIC)) {
+		const wanted = new RegExp(`${name}:\\s*${value.replace(/[()]/g, "\\$&")}\\s*;`);
+		assert.match(block, wanted, `${name} must be ${value}`);
+	}
+	// Whites used on solid fills are tokens too, so no raw hex leaks outside.
+	assert.match(block, /--destructive-foreground:\s*#fff(?:fff)?\s*;/i);
+	assert.match(block, /--primary-hover:\s*#fff(?:fff)?\s*;/i);
+});
+
+test("native macOS type + tabular numerals are set at :root", () => {
+	assert.match(block, /font-family:\s*-apple-system/, "UI stack leads with -apple-system");
+	assert.match(block, /--mono:[^;]*SF Mono/, "--mono token carries the SF Mono stack");
+	assert.match(block, /font-variant-numeric:\s*tabular-nums/);
+	assert.doesNotMatch(bare, /\bInter\b/, "Inter is gone — native stack only");
+});
+
+test("no color literal exists outside the token block", () => {
+	// Hex: negative lookahead keeps id selectors (#exit-session) out of scope.
+	const hexes = rest.match(/#[0-9a-fA-F]{3,8}(?![\w-])/g) ?? [];
+	assert.deepEqual(hexes, [], "raw hex outside the token block");
+	// rgba is allowed ONLY as neutral black (the elevation shadow + modal scrim).
+	const tints = (rest.match(/rgba?\([^)]*\)/g) ?? []).filter(
+		(c) => !/^rgba?\(\s*0\s*,\s*0\s*,\s*0\s*[,)]/.test(c),
+	);
+	assert.deepEqual(tints, [], "non-black rgba() wash outside the token block");
+	assert.doesNotMatch(rest, /\bhsla?\(/);
+});
+
+test("pills, glass, gradients, glows, and legacy wash tokens are tombstoned", () => {
+	assert.doesNotMatch(bare, /999px|--pill/);
+	assert.doesNotMatch(bare, /backdrop-filter/);
+	assert.doesNotMatch(bare, /(radial|linear|conic)-gradient\(/);
+	assert.doesNotMatch(bare, /--glass|--hair\b|--hair-2|--accent-rgb|--accent-soft|--state-(ok|warn|bad|blue)-bg/);
+	// Shadows: inset edge bars (var colors) or the ONE black elevation shadow
+	// (0 8px 24px rgba(0,0,0,.4)) reserved for topmost flying layers.
+	const shadows = bare.match(/box-shadow:[^;{}]*/g) ?? [];
+	for (const decl of shadows) {
+		const value = decl.slice("box-shadow:".length).replace(/\s+/g, " ").trim();
+		const allowed =
+			value === "none" ||
+			value.startsWith("inset ") ||
+			value === "0 8px 24px rgba(0, 0, 0, 0.4)" ||
+			value === "0 8px 24px rgba(0,0,0,.4)";
+		assert.ok(allowed, `box-shadow must be none, inset, or the one elevation: "${value}"`);
+	}
+});
+
+test("mono type flows through the --mono token, not ad-hoc stacks", () => {
+	assert.doesNotMatch(rest, /SFMono|Menlo|ui-monospace/, "use var(--mono) outside the token block");
+});
+
+test("button variants exist per the v4.1 mapping and are in use", () => {
+	assert.match(bare, /\.btn\s*\{/);
+	assert.match(bare, /\.btn\.primary\b/);
+	assert.match(bare, /\.btn\.danger\b/);
+	// destructive = outline style (red-11 label), NOT solid red-9 — solid red
+	// is reserved for the "N need you" chip so it stays the loudest red.
+	assert.match(bare, /\.btn\.danger[^}]*var\(--red-11\)/s);
+	assert.doesNotMatch(bare, /\.btn\.danger[^}]*var\(--red-9\)/s);
+	const consumers = `${html}\n${js}`;
+	assert.match(consumers, /class="btn primary"|classList\.add\("btn", "primary"\)|className = "btn primary"/);
+});
+
+test("xterm chrome derives from the tokens instead of hardcoded hex", () => {
+	// The theme's chrome (background/foreground/cursor/selection) reads CSS
+	// custom properties at construction; the 16-color ANSI palette may stay a
+	// fixed table (it colors terminal CONTENT, not app chrome).
+	assert.match(js, /getComputedStyle\(document\.documentElement\)/);
+	assert.match(js, /getPropertyValue\(\s*["']--/);
+	assert.doesNotMatch(js, /"#121213"|"#6f92d6"|"#dededd"/);
+	assert.doesNotMatch(js, /111,\s*146,\s*214/, "old accent selection wash is gone");
+	// The terminal font goes through the same mono stack as the app.
+	assert.doesNotMatch(js, /fontFamily:\s*'ui-monospace/);
+});

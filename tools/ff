@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+API_URL="https://api.fireflies.ai/graphql"
+DEFAULT_LIMIT=10
+SECRET_FILE="/Users/brianmeier/dev/ai-sharing/brian-setup/claude-code/secrets/fireflies-token"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  ff recent [limit]
+  ff get <id>
+  ff search <keyword> [limit]
+  ff actions <id>
+EOF
+}
+
+require_deps() {
+  command -v curl >/dev/null || { echo "ff: curl is required" >&2; exit 1; }
+  command -v jq >/dev/null || { echo "ff: jq is required" >&2; exit 1; }
+}
+
+get_token() {
+  if [[ -n "${FIREFLIES_TOKEN:-}" ]]; then
+    printf '%s' "$FIREFLIES_TOKEN"
+    return
+  fi
+  if [[ -f "$SECRET_FILE" ]]; then
+    tr -d '\n' < "$SECRET_FILE"
+    return
+  fi
+  echo "ff: missing FIREFLIES_TOKEN and secret file not found at $SECRET_FILE" >&2
+  exit 1
+}
+
+graphql() {
+  local query="$1"
+  local variables_json="$2"
+  local token
+  token="$(get_token)"
+
+  local payload
+  payload="$(jq -cn --arg query "$query" --argjson variables "$variables_json" '{query: $query, variables: $variables}')"
+
+  local response
+  response="$(curl -sS "$API_URL" \
+    -H "Authorization: Bearer $token" \
+    -H "Content-Type: application/json" \
+    --data "$payload")"
+
+  if [[ "$(jq -r '(.errors // []) | length' <<<"$response")" != "0" ]]; then
+    jq '{errors}' <<<"$response" >&2
+    exit 1
+  fi
+
+  jq '.data' <<<"$response"
+}
+
+recent() {
+  local limit="${1:-$DEFAULT_LIMIT}"
+  graphql 'query Recent($limit: Int!, $skip: Int!) { transcripts(limit: $limit, skip: $skip) { id title date duration transcript_url participants summary { short_summary action_items } } }' \
+    "$(jq -cn --argjson limit "$limit" '{limit: $limit, skip: 0}')" \
+  | jq '{transcripts: [.transcripts[] | {id, title, date, duration, transcript_url, participants, short_summary: .summary.short_summary, action_items: .summary.action_items}]}'
+}
+
+get_transcript() {
+  local id="$1"
+  graphql 'query Transcript($id: String!) { transcript(id: $id) { id title date duration transcript_url participants summary { short_summary action_items outline keywords } sentences { speaker_name text start_time end_time } } }' \
+    "$(jq -cn --arg id "$id" '{id: $id}')" \
+  | jq '{
+      id: .transcript.id,
+      title: .transcript.title,
+      date: .transcript.date,
+      duration: .transcript.duration,
+      transcript_url: .transcript.transcript_url,
+      participants: .transcript.participants,
+      summary: {
+        short_summary: .transcript.summary.short_summary,
+        outline: .transcript.summary.outline,
+        keywords: .transcript.summary.keywords,
+        action_items: .transcript.summary.action_items
+      },
+      transcript: ((.transcript.sentences // []) | map(((.speaker_name // "Unknown") + ": " + (.text // ""))) | join("\n")),
+      sentences: (.transcript.sentences // [])
+    }'
+}
+
+search_transcripts() {
+  local keyword="$1"
+  local limit="${2:-$DEFAULT_LIMIT}"
+  graphql 'query Search($keyword: String!, $limit: Int!) { transcripts(keyword: $keyword, limit: $limit) { id title date duration transcript_url participants summary { short_summary action_items } } }' \
+    "$(jq -cn --arg keyword "$keyword" --argjson limit "$limit" '{keyword: $keyword, limit: $limit}')" \
+  | jq '{transcripts: [.transcripts[] | {id, title, date, duration, transcript_url, participants, short_summary: .summary.short_summary, action_items: .summary.action_items}]}'
+}
+
+actions_only() {
+  local id="$1"
+  graphql 'query Actions($id: String!) { transcript(id: $id) { id title summary { short_summary action_items } } }' \
+    "$(jq -cn --arg id "$id" '{id: $id}')" \
+  | jq '{id: .transcript.id, title: .transcript.title, short_summary: .transcript.summary.short_summary, action_items: .transcript.summary.action_items}'
+}
+
+main() {
+  require_deps
+  local cmd="${1:-}"
+  case "$cmd" in
+    recent)
+      shift
+      recent "$@"
+      ;;
+    get)
+      shift
+      [[ $# -ge 1 ]] || { usage; exit 1; }
+      get_transcript "$1"
+      ;;
+    search)
+      shift
+      [[ $# -ge 1 ]] || { usage; exit 1; }
+      search_transcripts "$@"
+      ;;
+    actions)
+      shift
+      [[ $# -ge 1 ]] || { usage; exit 1; }
+      actions_only "$1"
+      ;;
+    *)
+      usage
+      exit 1
+      ;;
+  esac
+}
+
+main "$@"

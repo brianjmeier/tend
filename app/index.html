@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Tend</title>
+		<link rel="stylesheet" href="./vendor/xterm.css" />
+		<link rel="stylesheet" href="./styles.css" />
+	</head>
+	<body>
+		<!-- The macOS overlay titlebar hides the native title bar and floats the
+		     traffic-lights over the content, leaving no draggable strip. This
+		     invisible region restores window dragging from the top of the window.
+		     It sits below the FAB/overlays and clear of the native traffic-lights. -->
+		<div class="titlebar-drag" data-tauri-drag-region></div>
+
+		<main class="board-shell">
+			<!-- Fractal slice 7: the pane multiplexer (design rule 5). The workspace is a
+			     1–4 pane tiling grid; data-n drives the layout (full / vertical / main+
+			     stacked / 2×2). The PRIMARY pane keeps the app's singleton screen
+			     containers (session panel + board head/grid + island screen + xterm mounts)
+			     — all existing navigation, morphs, and the terminal live here, on the
+			     FOCUSED-primary flow. Additional panes (2-4) are appended by main.js as
+			     lightweight READ-ONLY projections built from the same board models, so all
+			     panes share the ONE feed subscription. Each pane owns a .pane-head crumb
+			     bar (breadcrumb + ✕ close when n≥2); the focused pane gets a blue underline
+			     only when n≥2. -->
+			<div id="workspace" data-n="1">
+			<section class="pane" data-pane-role="primary">
+			<header class="pane-head" aria-hidden="true">
+				<span class="pc" aria-label="Pane breadcrumb"></span>
+				<button type="button" class="ph-close" title="Close pane" aria-label="Close pane">✕</button>
+			</header>
+			<div class="pane-body">
+			<section id="session-panel" class="session-panel scr-session" aria-label="Focused Pi session" hidden>
+				<!-- The Session screen chrome (fractal slice 5): a slim, always-visible
+				     header ABOVE the terminal (the self-hiding floating HUD is a
+				     tombstone). main.js paints it from the screen-model in
+				     renderSessionScreen(): back ‹ rises to the island, the breadcrumb
+				     comes from crumbs(), the state badge reuses #terminal-state as a
+				     chip, then the title + meta (workspace/branch · age) and the action
+				     buttons. Fullscreen (.session-fullscreen) hides this header too. -->
+				<header id="session-head" class="scr-head scr-session-head">
+					<button id="session-back" type="button" class="back" title="Back to the island (Esc)" aria-label="Back to the island">‹</button>
+					<span id="session-crumb" class="crumb" aria-label="Breadcrumb"></span>
+					<span id="terminal-state" class="chip" data-state="detached">Detached</span>
+					<span id="session-title" class="sh-title"></span>
+					<span id="session-meta" class="sh-meta"></span>
+					<span class="sh-actions">
+						<button id="session-split" type="button" class="split" title="Open this session in a split pane" aria-label="Open this session in a split pane">⧉</button>
+						<button id="toggle-review" type="button" class="btn" aria-pressed="false" title="Review this session's diff and comment on lines">◨ Review</button>
+						<button id="toggle-docs" type="button" class="btn" aria-pressed="false" title="Read this session's review docs and answer questions">▤ Docs</button>
+						<button id="toggle-shell" type="button" class="btn" aria-pressed="false" title="Open a shell in this session's directory">⌘ Shell</button>
+						<button id="toggle-fullscreen" type="button" class="btn" aria-pressed="false" title="Toggle full-bleed terminal (⌘⇧F) — hides the header">⤢ Full</button>
+						<button id="exit-session" type="button" class="btn exit-button">Exit <span class="kbd">esc</span></button>
+						<button id="close-session" type="button" class="btn danger">Stop</button>
+					</span>
+				</header>
+				<!-- Error banner (failed sessions): main.js unhides it and fills it with
+				     the sanitized lastError. Hidden by default. -->
+				<div id="session-error" class="err-banner" hidden></div>
+				<!-- The terminals region is a flex row: the agent terminal alone, or
+				     agent | shell when the shell terminal is toggled on. Each pane clips
+				     its xterm so the fit addon can size it to the visible area with no
+				     bottom-row clipping. -->
+				<div class="session-terminals">
+					<div id="terminal-output" class="terminal-output terminal-pane"></div>
+					<div id="shell-terminal-output" class="terminal-output terminal-pane" hidden></div>
+				</div>
+				<!-- Bidirectional surfaces (reimagine slices 9-11). Each SWAPS the
+				     terminals region (which stays attached underneath, display:none) per
+				     locked Spec B; the terminal re-fits on return. Rendered inertly from
+				     agent-authored content: review diffs + review docs. -->
+				<div id="review-panel" class="review-panel" hidden aria-label="Code review"></div>
+				<div id="docs-panel" class="docs-panel" hidden aria-label="Review docs"></div>
+				<p id="session-notice" class="session-notice" aria-live="polite"></p>
+			</section>
+
+			<!-- The Board screen (fractal slice 3): a headline strip folding the whole
+			     fleet into one need-you line + fleet vitals, then a dense grid of island
+			     cards. main.js fills #board-head from boardHeadline() and .isl-grid from
+			     islandCard() models on every floor repaint + feed batch. Automation state
+			     (paused + Resume all) lives in the headline now; the rail is a tombstone. -->
+			<div id="board-head" class="board-head" aria-label="Fleet headline"></div>
+			<section class="isl-grid" aria-label="Context board"></section>
+
+			<!-- The "+ New context" slot: a dashed island card that opens the new-context
+			     modal. It lives outside the grid so a board render never wipes it; main.js
+			     docks it as the grid's last child after painting the cards. -->
+			<button id="new-context" type="button" class="isl-card newctx">+ New context</button>
+
+			<!-- The Island screen (fractal slice 4): one context expanded to a full screen.
+			     A sibling of the board containers — renderScreen() shows this and hides the
+			     board head + grid when the screen-model is at island level (and vice-versa).
+			     main.js fills it from the pure islandScreen() model: a scr-head (back /
+			     title / meta / actions), the cause slab(s) with Retry all / Dismiss all +
+			     per-member actions, hairline state groups, and mon-cards WITH actions. -->
+			<section id="island-screen" class="scr-island" aria-label="Island" hidden></section>
+
+			<!-- Canvas state overlay: a subtle, gradient-based loader while contexts/agents
+			     load or a profile connects, and a clear error/empty state otherwise. Lives
+			     in the board row so it covers the canvas — not the status bar or the FAB. -->
+			<div id="board-overlay" class="board-overlay" role="status" aria-live="polite" hidden>
+				<div class="board-overlay-glow" aria-hidden="true"></div>
+				<p id="board-overlay-message" class="board-overlay-message"></p>
+			</div>
+			</div><!-- /.pane-body -->
+			</section><!-- /.pane (primary) -->
+			</div><!-- /#workspace -->
+
+			<!-- Blended status bar (the only chrome): a subtle wordmark, the connection
+			     menu, and a "+ New context" action — so the board stays the hero.
+			     The Refresh button is gone (the board hot-reloads); a manual refresh
+			     lives in the ⋯ menu. -->
+			<footer id="statusbar" class="statusbar">
+				<div class="statusbar-left">
+					<span class="statusbar-brand">Tend</span>
+					<div id="profile-dropdown" class="profile-dropdown remote-control statusbar-connection">
+						<button id="profile-trigger" type="button" class="profile-trigger dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+							<span id="profile-current" data-dropdown-label>Local</span><span class="caret" aria-hidden="true">▾</span>
+						</button>
+						<ul id="profile-menu" class="profile-menu dropdown-menu statusbar-menu" role="listbox" hidden></ul>
+					</div>
+					<span id="connection-state" class="statusbar-state">Starting</span>
+				</div>
+				<!-- Board summary (sessions / live monitors), right-aligned so it never
+				     crowds the connection dropdown on the left. Populated from
+				     data.summary; empty until the first board load. -->
+				<div class="statusbar-right">
+					<!-- The Wire tail: the newest journal line, docked here one-line, mono,
+					     truncating. It replaces the rail's Wire panel — quiet states still
+					     say why (wireEmptyMessage). -->
+					<span id="board-wire" class="statusbar-wire"></span>
+					<span id="board-summary" class="statusbar-summary"></span>
+				</div>
+			</footer>
+		</main>
+
+		<!-- Add-remote modal (Codex-style): the default step is a list of the hosts
+		     discovered in ~/.ssh/config; "Add manually" is a second step. -->
+		<div id="remote-modal" class="remote-modal" role="dialog" aria-modal="true" aria-labelledby="remote-modal-title" hidden>
+			<div class="remote-modal-backdrop" data-remote-dismiss></div>
+			<div class="remote-modal-card">
+				<header class="remote-modal-head">
+					<h2 id="remote-modal-title">Add SSH connection</h2>
+					<button id="remote-close" type="button" class="remote-close" aria-label="Close">×</button>
+				</header>
+
+				<section id="remote-list-view" class="remote-view">
+					<ul id="remote-host-list" class="remote-host-list" role="listbox" aria-label="SSH hosts from ~/.ssh/config"></ul>
+					<footer class="remote-modal-foot">
+						<div class="remote-foot-left">
+							<button id="remote-rescan" type="button" class="remote-icon-btn" aria-label="Rescan ~/.ssh/config" title="Rescan ~/.ssh/config">⟳</button>
+							<button id="remote-add-manual" type="button" class="remote-link">Add manually</button>
+						</div>
+						<button id="remote-add-selected" type="button" class="btn primary remote-primary" disabled>Add</button>
+					</footer>
+				</section>
+
+				<form id="remote-manual-view" class="remote-view" hidden>
+					<label class="remote-field">
+						<span class="remote-label">Display name</span>
+						<input id="remote-manual-name" type="text" autocomplete="off" placeholder="Optional" aria-label="Display name" />
+					</label>
+					<label class="remote-field">
+						<span class="remote-label">SSH host</span>
+						<input id="remote-manual-target" type="text" autocomplete="off" spellcheck="false" required placeholder="host or user@host" aria-label="SSH host" />
+					</label>
+					<label class="remote-field">
+						<span class="remote-label">Remote state dir <span class="remote-optional">(optional)</span></span>
+						<input id="remote-manual-state" type="text" autocomplete="off" spellcheck="false" placeholder="~/.pi/tend" aria-label="Remote state dir" />
+					</label>
+					<label class="remote-field remote-field-check">
+						<input id="remote-manual-zellij" type="checkbox" checked aria-label="Use zellij instead of tmux" />
+						<span class="remote-label">Use zellij for sessions <span class="remote-optional">(default; uncheck for tmux)</span></span>
+					</label>
+					<footer class="remote-modal-foot">
+						<button id="remote-manual-back" type="button" class="remote-link">Cancel</button>
+						<button type="submit" class="remote-primary">Save</button>
+					</footer>
+				</form>
+			</div>
+		</div>
+
+		<!-- New-context modal: name + intent only. On submit it scaffolds the recipe
+		     and opens a primed session whose agent interviews the user, then authors
+		     the recipe — the user never has to think to "go customize it". -->
+		<div id="context-modal" class="remote-modal" role="dialog" aria-modal="true" aria-labelledby="context-modal-title" hidden>
+			<div class="remote-modal-backdrop" data-context-dismiss></div>
+			<div class="remote-modal-card">
+				<header class="remote-modal-head">
+					<h2 id="context-modal-title">New context</h2>
+					<button id="context-close" type="button" class="remote-close" aria-label="Close">×</button>
+				</header>
+				<form id="context-form" class="remote-view">
+					<label class="remote-field">
+						<span class="remote-label">Name</span>
+						<input id="context-name" type="text" required autocomplete="off" placeholder="e.g. Nightly Deploy" aria-label="Context name" />
+						<span id="context-id-hint" class="remote-optional"></span>
+					</label>
+					<label class="remote-field">
+						<span class="remote-label">What should this context do?</span>
+						<textarea id="context-intent" class="remote-textarea" rows="4" required placeholder="Describe what you expect from this context. It will ask you follow-up questions to make the spec clear, then build itself." aria-label="What this context should do"></textarea>
+					</label>
+					<div class="remote-field">
+						<span class="remote-label">Model</span>
+						<div id="context-model-picker" class="dropdown context-model-picker">
+							<button id="context-model-trigger" type="button" class="dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Context model">
+								<span id="context-model-label" data-dropdown-label>GPT-5.5</span><span class="caret" aria-hidden="true">▾</span>
+							</button>
+							<ul id="context-model-menu" class="dropdown-menu context-model-menu" role="listbox" hidden></ul>
+						</div>
+					</div>
+					<footer class="remote-modal-foot">
+						<span id="context-state" class="remote-foot-status" aria-live="polite"></span>
+						<button id="context-create" type="submit" class="btn primary remote-primary">Create &amp; open</button>
+					</footer>
+				</form>
+			</div>
+		</div>
+
+		<template id="context-template">
+			<article class="isl-card">
+				<!-- ic-head: name + state chips + session count. The whole head is the
+				     island-nav target (slice 4); the drag handle for context reorder is
+				     the head itself (configureContextReorder). -->
+				<div class="ic-head">
+					<span class="ic-kind"></span>
+					<span class="ic-name"></span>
+					<span class="ic-chips"></span>
+					<span class="ic-n"></span>
+				</div>
+				<!-- ic-rows: cause-fold rows + per-session state rows render here. -->
+				<div class="ic-rows"></div>
+				<!-- Machinery + new-session live in the card footer. -->
+				<div class="ic-foot">
+					<div class="monitor-list" hidden></div>
+					<div class="context-new-session" hidden>
+						<button type="button" class="new-session-cta">+ <span class="new-session-label">New session</span></button>
+						<form class="new-session-form" hidden>
+							<input class="new-session-branch" type="text" autocomplete="off" spellcheck="false" aria-label="Branch" />
+							<div class="new-session-pr-picker dropdown" hidden>
+								<button type="button" class="new-session-pr-trigger dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Pull request">
+									<span class="new-session-pr-label" data-dropdown-label>Select a PR…</span><span class="caret" aria-hidden="true">▾</span>
+								</button>
+								<ul class="new-session-pr-menu dropdown-menu" role="listbox" hidden></ul>
+							</div>
+							<input class="new-session-prompt" type="text" autocomplete="off" spellcheck="false" placeholder="Prompt" aria-label="Prompt" />
+							<label class="fresh-toggle new-session-fresh-wrap">
+								<input class="new-session-fresh" type="checkbox" /><span>Fresh</span>
+							</label>
+							<span class="new-session-state status-pill" data-state="ready">Ready</span>
+							<button type="submit" class="new-session-start">Start</button>
+						</form>
+					</div>
+					<div class="board-sections"></div>
+				</div>
+			</article>
+		</template>
+
+		<!-- Fractal slice 6: the shared-element morph layer. Topmost flying layer —
+		     runMorph() appends a solid card flyer here and transitions its rect from
+		     the clicked box to the destination screen (descent) or back to the origin
+		     row (ascent). pointer-events:none so it never intercepts clicks. -->
+		<div id="morphs" aria-hidden="true"></div>
+
+		<script src="./vendor/xterm.js"></script>
+		<script src="./vendor/addon-fit.js"></script>
+		<script type="module" src="./main.js"></script>
+	</body>
+</html>

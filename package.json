@@ -1,0 +1,27 @@
+{
+  "name": "tend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "bash scripts/setup-machine.sh",
+    "setup:preflight": "bash scripts/setup-machine.sh --preflight",
+    "setup:dry-run": "bash scripts/setup-machine.sh --dry-run",
+    "check": "node --check app/main.js && npm test && bun test agent/extensions/ && cargo test --manifest-path src-tauri/Cargo.toml && cargo check --manifest-path src-tauri/Cargo.toml",
+    "app:dev": "bash scripts/tend-app run",
+    "app:check": "bash scripts/tend-app check",
+    "app:test": "bash scripts/tend-app test",
+    "app:build": "bash scripts/tend-app build",
+    "app:qc": "node scripts/qc-server.mjs",
+    "qc:gemma": "node scripts/qc-gemma-loop.mjs",
+    "test": "node --test src/*.test.mjs",
+    "test:extensions": "bun test agent/extensions/",
+    "test:app-api": "node --test src/tend-app-api.test.mjs",
+    "test:commands": "node --test src/tend-command-contract.test.mjs",
+    "test:lifecycle": "node --test src/session-lifecycle.test.mjs",
+    "test:tauri-scaffold": "node --test src/tend-tauri-scaffold.test.mjs",
+    "test:state": "node --test src/context-state-reader.test.mjs",
+    "test:review": "node --test src/review-diff-preview.test.mjs",
+    "test:upload": "node --test src/workspace-upload.test.mjs",
+    "test:workspace": "node --test src/workspace-resolver.test.mjs"
+  }
+}

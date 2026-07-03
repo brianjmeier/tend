@@ -1,0 +1,18 @@
+{
+  "fnv64": [
+    { "input": "", "hex": "cbf29ce484222325" },
+    { "input": "hello", "hex": "a430d84680aabd0b" },
+    { "input": "tend", "hex": "fa42f0ef19ca9ad0" },
+    { "input": "abc\ndef\nghi\n", "hex": "d8c7fe3471e2fa18" },
+    { "input": "The quick brown fox jumps over the lazy dog", "hex": "f3f9b7f5e7e47110" }
+  ],
+  "fnv32": [
+    { "input": "", "hex": "811c9dc5" },
+    { "input": "hello", "hex": "4f9f2cab" },
+    { "input": "tend", "hex": "ba136790" },
+    { "input": "git@github.com:example/repo.git", "hex": "c41cff18" },
+    { "input": "main", "hex": "ea90e208" },
+    { "input": "café", "hex": "a82b5049" },
+    { "input": "🚀", "hex": "7fa78ada" }
+  ]
+}
