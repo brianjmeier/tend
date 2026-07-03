@@ -4327,7 +4327,7 @@ async function activateProfile() {
 }
 
 // Explicit "Set up remote": provision the tend CLI onto the active remote devbox
-// (and migrate any old ~/.pi/islands state) via the tend_provision_remote native
+// (and migrate any legacy pre-rename islands state) via the tend_provision_remote native
 // command. It runs over the SAME transport the board uses — invokeTend stamps the
 // active profile's ssh target onto the request, so provisioning reuses the
 // profile's auth (no parallel ssh). Provisioning is never automatic; it only runs

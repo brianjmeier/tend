@@ -1,7 +1,6 @@
 {
 	"generated": "boundary-scan.mjs --baseline",
 	"entries": [
-		"app-render-only :: app/main.js :: state-dir path or process spawn",
 		"rust-no-domain :: src-tauri/src/main.rs :: Rust domain module (M4 demotion target)",
 		"rust-no-domain :: src-tauri/src/tend_authz.rs :: Rust domain module (M4 demotion target)",
 		"rust-no-domain :: src-tauri/src/tend_core_dispatch.rs :: Rust domain module (M4 demotion target)",

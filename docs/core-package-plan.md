@@ -1,11 +1,45 @@
 # Plan: @tend/core — one logic package, many frontends
 
-**Status:** locked 2026-07-02 (direction approved; implementation waits until the
-reimagine branch `claude/hopeful-franklin-8cb4c7` lands and main is stable;
-first action after rebase onto stable main = **B0 baseline boundary audit**)
+**Status:** EXECUTED 2026-07-03 through B0, M0, M1, M2, M3, M4a–f, M5 on
+branch `claude/quirky-feynman-ea3c83`. Remaining last mile: transport port +
+Rust module retirement (ticket 023), enforced by the 24 `rust-no-domain`
+entries left in `packages/core/boundary-allowlist.json`.
 **Decisions locked:** TypeScript core is canonical · `@tend/core` lives in this
-repo as a workspace package · repo directory renames `tend/` → `tend/` ·
+repo as a workspace package · repo directory renamed `islands/` → `tend/` ·
 shell target is **Tier B** (Tauri kept, Rust demoted to appliance)
+
+## Execution results (2026-07-03)
+
+- **B0**: `scripts/boundary-scan.mjs` + 59-entry baseline; found remote
+  provisioning live-broken on main (the runtime imported files provisioning
+  never pushed) — M2 became the structural fix.
+- **M0**: `islands/` → `tend/` (492 files); root scripts, CI, launch
+  configs, docs repointed.
+- **M1**: `packages/core` created — 13 pure modules + tests + golden
+  vectors; the 8 extension satellites joined; ONE FNV (`fnv-core.mjs`);
+  the boundary ratchet runs inside `npm test`.
+- **M2**: the provisioned CLI is now a bun bundle of core (`build.rs` →
+  `include_str!` unchanged); a bare-dir smoke test locks self-containment.
+- **M3**: `tend.ts` 4,350 → 3,778 lines; working-hours, params, proc,
+  github-poll, and journal-glue logic moved to core (verbatim ports).
+- **M4a–f**: generic pass-through (`tend_core_dispatch.rs`, bun-bundled
+  core dispatcher spawned via node): **24 commands implemented in core and
+  routed for local requests**, with byte-for-byte equivalence cargo tests
+  (board_get, terminal attach plan) and every Rust security-defense test
+  ported alongside the file/upload/feedback/review legs. Terminal rule is
+  live: core computes the authorized attach request; Rust only spawns the
+  PTY. NATIVE_ONLY is down to 4 (ssh_hosts, ssh_connect, provision_remote,
+  journal_subscribe).
+- **M5**: 22 modules evacuated from `app/` — canonical in core, byte-locked
+  mirrors under `app/vendor/core/` (vendor-sync ratchet) for the no-build
+  webview; `tend-client` became `@tend/core/client`. `app/` keeps 5 DOM
+  files. Allowlist 59 → **24**, all `rust-no-domain`.
+- **Verification boundary (deliberate)**: remote (SSH) legs stay native.
+  Porting the hardened transport/recovery stack without a live devbox to
+  smoke against would risk the daily driver; ticket 023 owns that last
+  mile with an explicit live-remote gate.
+- **tend-solid.tsx**: consumes core through the bundled CLI runtime — a
+  legitimate second-frontend pattern; left as-is.
 
 ## Objective
 
