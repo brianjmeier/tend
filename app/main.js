@@ -2462,14 +2462,8 @@ function renderSessionScreen() {
 	}
 }
 
-// The live board record for a session id (its owning context found off the current
-// board snapshot), or undefined — used to label the descent flyer with the session's
-// title. Read-only; the terminal's attachedSessionId stays the source of truth.
-function currentSessionRecord(sessionId) {
-	const context = contextById(ownerIslandId(currentBoardState, sessionId));
-	const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
-	return sessions.find((entry) => String(entry?.id ?? "") === String(sessionId));
-}
+// (currentSessionRecord retired with the morph flyers in 024 slice 7 — its only
+// job was labeling the descent flight.)
 
 // The session title as the board record names it, with the legacy `.title` fallback.
 function sessionTitleOf(session) {
@@ -3385,15 +3379,25 @@ function finishSessionDrag(row) {
 	draggedSession = undefined;
 }
 
-// The per-profile storage key for the operator-arranged context order.
+// The per-profile storage key for the operator-arranged context order. Canonical
+// profiles carry `.target` (transport-profile.js resolveProfile); `sshTarget` is
+// only the request-mirror field applyTransport writes, so reading it here used to
+// park EVERY remote's order under the "local" key. Same derivation as
+// workspaceStorageKey (024 slice 5) — keep the two in sync.
 function boardOrderKey() {
-	const target = activeProfile?.sshTarget;
+	const target = activeProfile?.target;
 	return `tend-board-order:${target ? `ssh:${target}` : "local"}`;
 }
 
 function readBoardOrder() {
 	try {
-		const raw = window.localStorage?.getItem(boardOrderKey());
+		const raw =
+			window.localStorage?.getItem(boardOrderKey()) ??
+			// Migration: before the boardOrderKey fix, remote profiles wrote their
+			// order under the shared "local" key. Read it as a fallback (never
+			// deleted — local may legitimately own it) so a remote's arrangement
+			// survives the fix; the next reorder persists under the right key.
+			(isRemoteProfile(activeProfile) ? window.localStorage?.getItem("tend-board-order:local") : null);
 		const parsed = raw ? JSON.parse(raw) : undefined;
 		return Array.isArray(parsed) ? parsed : undefined;
 	} catch {

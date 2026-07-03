@@ -53,6 +53,10 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	const css = readFileSync("app/styles.css", "utf8");
 
 	assert.match(html, /<main class="board-shell"/);
+	// Canonical profiles carry `.target`; `sshTarget` exists only on outgoing
+	// requests (applyTransport). Reading it off activeProfile is the bug that
+	// parked every remote's board order under the "local" key — keep it dead.
+	assert.doesNotMatch(js, /activeProfile\?\.sshTarget/);
 	// 024 slice 7: the morph choreography is a tombstone — navigation is instant
 	// cuts (sidebar / drag / digits); no flyer layer, holds, or landing flash.
 	assert.doesNotMatch(html, /id="morphs"/);
