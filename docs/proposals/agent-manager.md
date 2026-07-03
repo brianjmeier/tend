@@ -1,6 +1,12 @@
 # Agent Manager — Cursor-3-style sidebar + tiled canvas (ticket 024)
 
 **Status:** proposal, 2026-07-03 — awaiting Brian's approval before any app code.
+
+> **r1 (per Brian):** tiles host *full islands*, not a mini-board summary
+> widget — the tiled layout serves both agent conversations and whole islands,
+> which is exactly why it builds on the multiplexer. A tile's subject is a
+> `screen-model` state (`{level, islandId, sessionId}`); the island tile IS
+> the island screen re-hosted, collapsing to one column when narrow.
 **Prototype:** `tend/docs/proposals/agent-manager.html` — inert mock, live theme
 switcher (Slate / Porcelain / Graphite), sidebar + 3-tile canvas + drag mock.
 **Reference board:** `tend/tmp/024-reference-board/` — 13 curated screenshots of
@@ -86,7 +92,8 @@ Verified against `app/main.js` (5,460 lines) and the core modules 2026-07-03.
 - **The board as a full screen.** The headline strip ("N need you" + cause
   breakdown + Resume all) moves into the sidebar: rollup button at top,
   automation state in the footer. The dense island cards become the island
-  mini-board *tile*. Nothing the board showed disappears; it stops being a
+  island *tile* (the full island screen as a pane subject). Nothing the
+  board showed disappears; it stops being a
   destination.
 - **Screen-hash as the *only* boot state.** Layout persistence (below)
   supersedes it for arrangement; the hash remains a deep-link into the
@@ -128,13 +135,17 @@ Verified against `app/main.js` (5,460 lines) and the core modules 2026-07-03.
 - **Model:** the existing workspace (`pane-layout.js`), cap 4, deterministic
   grids via `layoutFor(n)`. Gutters are `--tile-gap` gaps of canvas color —
   gaps, not borders (reference-board rule).
-- **Tile types** (one subject per tile):
+- **Tile types** (one subject per tile — a subject is a `screen-model`
+  state, so tiles host anything the hierarchy has; no bespoke tile widgets):
   1. **Session pane** — slim header (state dot · title · island crumb ·
      ⤢ ⧉ ✕) + the existing terminal body + HUD. The deepest-density rule
      from the fractal carries over unchanged.
-  2. **Island mini-board** — machinery chips + cause folds + session rows;
-     it is `renderContext` re-hosted. Rows inside it behave like sidebar
-     rows (click = open session tile).
+  2. **Island** — the *full island screen* re-hosted as a pane subject:
+     attention column (cause-fold slab, waiting/working groups) + side
+     column (machinery, recently done, activity tail), collapsing to one
+     column in narrow tiles — the fractal's narrow-pane layout, reused.
+     Rows inside it behave like sidebar rows (click = open session tile,
+     honoring the tile's own navigation like today's panes).
   3. **Review / DSL surface** — the ticket-021/022 surfaces (diff cards,
      doc blocks, question forms) as a tile body; approve/comment actions
      ride the existing feedback spine.
@@ -185,7 +196,7 @@ cycle; persisted next to the profile store.
 
 1. Token/theming rig (`data-theme` + porcelain + graphite value sets, ⌘T).
 2. Sidebar read-only (board-reduce + classifyAttention projections; no drag).
-3. Canvas tiles hosting the existing multiplexer (session/mini-board/review
+3. Canvas tiles hosting the existing multiplexer (session/island/review
    tile types; sidebar click opens tiles; morph nav retired behind it).
 4. Drag from sidebar + between tiles.
 5. Layout persistence (core serialize/restore + renderer store).
@@ -215,7 +226,7 @@ MIRRORS in `packages/core/test/vendor-sync.test.mjs`).
    reorder on heartbeat, only on classifier state change.
 3. **Density regression vs the board screen.** The board showed ~40 facts;
    a 268px sidebar shows fewer per row. Countermeasures: count chips on
-   island headers, cause folds, and the island mini-board tile one drag
+   island headers, cause folds, and the full island tile one drag
    away. If daily use misses the board, it can return as a "board tile"
    type — the tile model absorbs it, which is the point of the free canvas.
 4. **Drag discoverability + a11y.** Drag is the marquee gesture but never
