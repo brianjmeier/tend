@@ -46,7 +46,7 @@ import { formatModelLabel } from "./model-label.js";
 import { installModalFocusTrap } from "./modal-focus-trap.js";
 import { buildView, validateDescriptors } from "./view-schema.js";
 import { mountMarkup } from "./view-markup.js";
-import { parseUnifiedDiff } from "./diff-doc.js";
+import { parseUnifiedDiff } from "./vendor/core/diff-doc.js";
 import { buildAskSubmission } from "./ask-form.js";
 
 // The Board screen (fractal slice 3): a headline strip (#board-head) folding the

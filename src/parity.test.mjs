@@ -8,7 +8,7 @@
  *
  * 2. FNV golden vectors: both the 64-bit FNV-1a (review-diff-preview.mjs hashDiff)
  *    and the 32-bit FNV-1a (workspace-resolver.mjs hashText) must produce outputs
- *    that match the shared JSON fixture src/fnv-golden-vectors.json.
+ *    that match the shared JSON fixture packages/core/src/fnv-golden-vectors.json.
  */
 
 import assert from "node:assert/strict";
@@ -45,7 +45,7 @@ function fnv32(str) {
 // ---------------------------------------------------------------------------
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURE = JSON.parse(readFileSync(path.join(DIR, "fnv-golden-vectors.json"), "utf8"));
+const FIXTURE = JSON.parse(readFileSync(path.join(DIR, "..", "packages", "core", "src", "fnv-golden-vectors.json"), "utf8"));
 
 // ---------------------------------------------------------------------------
 // Load the Rust tend_command_names literal from main.rs so the assertion
@@ -109,7 +109,7 @@ const NATIVE_ONLY_COMMANDS = new Set([
 	"tend_journal_subscribe",
 ]);
 
-import { TEND_COMMANDS } from "./tend-command-contract.mjs";
+import { TEND_COMMANDS } from "../packages/core/src/tend-command-contract.mjs";
 
 test("Node TEND_COMMANDS covers every Rust command name (native-only commands are documented)", () => {
 	const nodeNames = new Set(TEND_COMMANDS.map((c) => c.name));

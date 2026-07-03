@@ -84,7 +84,7 @@ export function safeStorageName(value: string): string {
 
 // One FNV for the whole JS side (fnv-core.mjs): imported AND re-exported (a
 // bare re-export creates no local binding for the dedupe-claim path below).
-import { fnv32Hex as hashText } from "./fnv-core.mjs";
+import { fnv32Hex as hashText } from "../../packages/core/src/fnv-core.mjs";
 export { hashText };
 
 export function ensureDir(dir: string) {

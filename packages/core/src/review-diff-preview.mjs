@@ -1,8 +1,8 @@
 // The unified-diff parser lives in app/diff-doc.js (one core for the review
 // view, the DSL v2 diff block, and this node-side packaging) — re-exported
 // here so existing consumers keep their import path. Identity is test-locked.
-import { fnv64Hex as hashDiff } from "../agent/extensions/fnv-core.mjs";
-import { displayPath, parseUnifiedDiff } from "../app/diff-doc.js";
+import { fnv64Hex as hashDiff } from "./fnv-core.mjs";
+import { displayPath, parseUnifiedDiff } from "./diff-doc.js";
 
 export { parseUnifiedDiff };
 

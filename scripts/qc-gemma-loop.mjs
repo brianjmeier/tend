@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readRecords } from "../agent/extensions/journal-core.mjs";
+import { readRecords } from "../packages/core/src/journal-core.mjs";
 
 export const QC_MODEL = "ollama/gemma4:latest";
 export const QC_PROMPT = "You are a QC probe. Reply with exactly: QC OK — then stop. Do not read files, do not use tools.";

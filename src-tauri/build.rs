@@ -47,6 +47,8 @@ fn build_tend_extension_bundle() {
     // emit one line per file, or editing tend.ts in place would ship a stale bundle.
     rerun_if_changed_recursive(&extensions_dir);
     rerun_if_changed_recursive(&contexts_dir);
+    // tend.ts now imports domain modules from the @tend/core package.
+    rerun_if_changed_recursive(&repo_root.join("packages").join("core").join("src"));
 
     // Run bun from the extensions dir so tend.ts's relative imports resolve.
     let status = Command::new("bun")

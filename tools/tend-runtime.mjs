@@ -8,10 +8,10 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { appendRecord, latestCursor, makeRecord, readRecords } from "../agent/extensions/journal-core.mjs";
+import { appendRecord, latestCursor, makeRecord, readRecords } from "../packages/core/src/journal-core.mjs";
 // One FNV for the whole JS side (fnv-core.mjs): hashText re-exports it so the
 // manual session keys stay byte-identical with the extension and Rust copies.
-import { fnv32Hex as hashText } from "../agent/extensions/fnv-core.mjs";
+import { fnv32Hex as hashText } from "../packages/core/src/fnv-core.mjs";
 
 const COMMAND_NAME = "tend";
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();

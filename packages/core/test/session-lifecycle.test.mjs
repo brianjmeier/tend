@@ -7,7 +7,7 @@ import {
 	closeSession,
 	detachSession,
 	replaceSession,
-} from "./session-lifecycle.mjs";
+} from "../src/session-lifecycle.mjs";
 
 const NOW = "2026-06-16T12:00:00.000Z";
 

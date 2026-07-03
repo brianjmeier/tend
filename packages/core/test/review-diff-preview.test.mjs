@@ -6,7 +6,7 @@ import {
 	parseUnifiedDiff,
 	planReviewDiffCommands,
 	selectUnifiedDiffFile,
-} from "./review-diff-preview.mjs";
+} from "../src/review-diff-preview.mjs";
 
 const GENERATED_AT = "2026-06-16T00:00:00.000Z";
 

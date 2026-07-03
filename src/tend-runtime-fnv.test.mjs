@@ -18,7 +18,7 @@ import test from "node:test";
 import { hashText } from "../tools/tend-runtime.mjs";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
-const FIXTURE = JSON.parse(readFileSync(path.join(DIR, "fnv-golden-vectors.json"), "utf8"));
+const FIXTURE = JSON.parse(readFileSync(path.join(DIR, "..", "packages", "core", "src", "fnv-golden-vectors.json"), "utf8"));
 
 test("CLI runtime hashText matches the shared FNV-32 golden vectors (incl. non-ASCII)", () => {
 	for (const { input, hex } of FIXTURE.fnv32) {

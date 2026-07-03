@@ -5,8 +5,8 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { displayPath, parseUnifiedDiff } from "../app/diff-doc.js";
-import { parseUnifiedDiff as reExported } from "./review-diff-preview.mjs";
+import { displayPath, parseUnifiedDiff } from "../src/diff-doc.js";
+import { parseUnifiedDiff as reExported } from "../src/review-diff-preview.mjs";
 
 const PATCH = [
 	"diff --git a/src/app.js b/src/app.js",

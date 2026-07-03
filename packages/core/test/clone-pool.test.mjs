@@ -10,7 +10,7 @@ import {
 	clonePoolRecordPath,
 	normalizePoolEntry,
 	planSessionWorkspaceClaim,
-} from "./clone-pool.mjs";
+} from "../src/clone-pool.mjs";
 
 const STATE_DIR = "/tmp/pi-context-state";
 const NOW = "2026-06-23T00:00:00.000Z";

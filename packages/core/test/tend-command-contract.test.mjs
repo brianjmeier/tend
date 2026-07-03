@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { dispatchTendCommand, ipcError, ipcSuccess, listTendCommands } from "./tend-command-contract.mjs";
+import { dispatchTendCommand, ipcError, ipcSuccess, listTendCommands } from "../src/tend-command-contract.mjs";
 
 const NOW = "2026-06-16T00:00:00.000Z";
 

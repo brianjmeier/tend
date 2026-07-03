@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readRecords } from "./journal-core.mjs";
+import { readRecords } from "../../packages/core/src/journal-core.mjs";
 
 const EXTENSION_DIR = path.dirname(fileURLToPath(import.meta.url));
 

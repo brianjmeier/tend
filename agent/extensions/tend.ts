@@ -103,7 +103,7 @@ import {
 	upsertRecipeScheduler as upsertRecipeSchedulerImpl,
 } from "./tend-scheduler";
 import { schedulerTimers } from "./tend-runtime-state";
-import { appendRecord, makeRecord } from "./journal-core.mjs";
+import { appendRecord, makeRecord } from "../../packages/core/src/journal-core.mjs";
 // One validator, both sides: the SAME collect-all-errors descriptor validator the
 // webview renders through (app/view-schema.js) rejects a malformed review doc AT
 // PUBLISH so the authoring agent self-corrects. view-schema.js is DOM-free and

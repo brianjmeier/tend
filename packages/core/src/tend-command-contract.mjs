@@ -1,5 +1,5 @@
 import path from "node:path";
-import { latestCursor, readRecords } from "../agent/extensions/journal-core.mjs";
+import { latestCursor, readRecords } from "./journal-core.mjs";
 import {
 	enterSession,
 	leaveSession,

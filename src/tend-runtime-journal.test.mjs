@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readRecords } from "../agent/extensions/journal-core.mjs";
+import { readRecords } from "../packages/core/src/journal-core.mjs";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const RUNTIME_FILE = path.join(DIR, "..", "tools", "tend-runtime.mjs");

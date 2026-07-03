@@ -285,7 +285,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// review decisions stay hash-bound with a double-confirmed destructive reject.
 	assert.match(html, /id="toggle-review"/);
 	assert.match(html, /id="toggle-docs"/);
-	assert.match(js, /from "\.\/diff-doc\.js"/);
+	assert.match(js, /from "\.\/vendor\/core\/diff-doc\.js"/);
 	assert.match(js, /from "\.\/ask-form\.js"/);
 	assert.match(js, /buildAskSubmission\(/);
 	assert.match(js, /function renderReviewPanel\(/);
@@ -486,7 +486,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 
 test("command CLI remains a parity harness for the tend IPC envelope", () => {
 	const stateDir = makeStateFixture();
-	const result = spawnSync(process.execPath, ["src/tend-command-cli.mjs", "tend_board_get"], {
+	const result = spawnSync(process.execPath, ["packages/core/src/tend-command-cli.mjs", "tend_board_get"], {
 		input: JSON.stringify({ stateDir }),
 		encoding: "utf8",
 	});
@@ -495,7 +495,7 @@ test("command CLI remains a parity harness for the tend IPC envelope", () => {
 	assert.equal(response.ok, true);
 	assert.equal(response.data.summary.sessions, 1);
 
-	const unknown = spawnSync(process.execPath, ["src/tend-command-cli.mjs", "terrarium_habitat_run"], {
+	const unknown = spawnSync(process.execPath, ["packages/core/src/tend-command-cli.mjs", "terrarium_habitat_run"], {
 		input: "{}",
 		encoding: "utf8",
 	});

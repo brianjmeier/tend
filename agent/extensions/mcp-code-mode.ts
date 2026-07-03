@@ -23,6 +23,7 @@ import {
 } from "@mariozechner/pi-coding-agent";
 import { Type } from "@sinclair/typebox";
 import {
+import { fnv32Hex } from "../../packages/core/src/fnv-core.mjs";
 	RUNS_DIR,
 	SAVED_DIR,
 	createRunRecord,
@@ -617,14 +618,7 @@ function stableStringify(value: unknown): string {
 		.join(",")}}`;
 }
 
-function hashText(value: string): string {
-	let hash = 2166136261;
-	for (let i = 0; i < value.length; i++) {
-		hash ^= value.charCodeAt(i);
-		hash = Math.imul(hash, 16777619);
-	}
-	return (hash >>> 0).toString(16);
-}
+const hashText = fnv32Hex;
 
 function hashToolCall(name: string, args: unknown): string {
 	return hashText(`${name}:${stableStringify(args)}`);

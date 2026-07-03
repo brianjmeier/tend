@@ -11,8 +11,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { appendRecord, makeRecord } from "../agent/extensions/journal-core.mjs";
-import { dispatchTendCommand } from "./tend-command-contract.mjs";
+import { appendRecord, makeRecord } from "../packages/core/src/journal-core.mjs";
+import { dispatchTendCommand } from "../packages/core/src/tend-command-contract.mjs";
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const RUNTIME_FILE = path.join(DIR, "..", "tools", "tend-runtime.mjs");

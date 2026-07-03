@@ -11,7 +11,7 @@ import {
 	prepareSessionFileUpload,
 	prepareSessionReview,
 	prepareWorkingSession,
-} from "./tend-app-api.mjs";
+} from "../src/tend-app-api.mjs";
 
 const NOW = "2026-06-16T00:00:00.000Z";
 

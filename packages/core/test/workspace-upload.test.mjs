@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { WorkspaceUploadError, copyFileToWorkspace, planWorkspaceUpload } from "./workspace-upload.mjs";
+import { WorkspaceUploadError, copyFileToWorkspace, planWorkspaceUpload } from "../src/workspace-upload.mjs";
 
 const NOW = "2026-06-16T12:00:00.000Z";
 

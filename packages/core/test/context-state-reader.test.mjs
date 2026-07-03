@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { ContextStateError, loadContextBoardState, resolveContextStateDir } from "./context-state-reader.mjs";
+import { ContextStateError, loadContextBoardState, resolveContextStateDir } from "../src/context-state-reader.mjs";
 
 test("reads contexts, sessions, focus, and context board sections", () => {
 	const stateDir = fixtureStateDir();

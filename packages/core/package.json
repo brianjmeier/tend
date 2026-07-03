@@ -1,0 +1,14 @@
+{
+	"name": "@tend/core",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Everything Tend can do — domain logic with no knowledge of any frontend. Frontends render; core decides.",
+	"exports": {
+		".": "./src/tend-command-contract.mjs",
+		"./*": "./src/*"
+	},
+	"scripts": {
+		"test": "node --test test/*.test.mjs"
+	}
+}

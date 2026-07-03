@@ -8,7 +8,7 @@ import {
 	planWorkspaceRefresh,
 	refreshBlocksAutomaticStart,
 	resolveSessionWorkspace,
-} from "./workspace-resolver.mjs";
+} from "../src/workspace-resolver.mjs";
 
 const NOW = "2026-06-16T12:00:00.000Z";
 const STATE_DIR = "/tmp/pi-context-state";

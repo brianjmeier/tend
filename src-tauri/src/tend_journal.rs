@@ -434,7 +434,7 @@ mod tests {
         dir
     }
 
-    /// The shared golden vectors (src/journal-golden-vectors.json) seed the
+    /// The shared golden vectors (packages/core/test/journal-golden-vectors.json) seed the
     /// segments, making Rust the third consumer of the fixture: each vector's
     /// `line` is the exact serialized record journal-core appends.
     fn golden_lines() -> Vec<String> {
@@ -442,7 +442,9 @@ mod tests {
         let fixture_path = Path::new(manifest_dir)
             .parent()
             .expect("src-tauri has a parent")
-            .join("src")
+            .join("packages")
+            .join("core")
+            .join("test")
             .join("journal-golden-vectors.json");
         let fixture_text = fs::read_to_string(&fixture_path)
             .unwrap_or_else(|e| panic!("Could not read {}: {}", fixture_path.display(), e));

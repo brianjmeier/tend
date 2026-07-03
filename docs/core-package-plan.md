@@ -171,10 +171,10 @@ Promote the existing pure logic; no rewrites, ports only.
   violation or any stale allowlist entry. The allowlist only shrinks; each
   later milestone deletes its entries. Same spirit as the existing ratchet
   tests — progress is enforced, not tracked.
-- **Context assets**: `agent/contexts/*.mjs` (define/working/reviewers/
-  babysit-prs) define agent behavior and are embedded by `tend_extension.rs`;
-  they become core-owned assets (`packages/core/assets/contexts/`) with the
-  embedding path updated — content and provisioning mechanics unchanged.
+- **Context assets**: DEVIATION (M1, 2026-07-03) — `agent/contexts/*.mjs`
+  stay where they are. They are pi-workspace install sources (data, not
+  logic); no boundary rule touches them, and moving them buys no decoupling.
+  Embedding via `include_str!` unchanged.
 - Workspace-internal package only: consumed via workspace protocol, never
   published to npm; versioning rides the repo.
 

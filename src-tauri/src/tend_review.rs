@@ -1607,12 +1607,14 @@ index 4444444..0000000
 
     #[test]
     fn fnv64_hash_diff_matches_golden_vectors() {
-        // Read the shared fixture from src/fnv-golden-vectors.json (one level up
+        // Read the shared fixture from packages/core/src/fnv-golden-vectors.json (one level up
         // from src-tauri/).
         let manifest_dir = env!("CARGO_MANIFEST_DIR");
         let fixture_path = std::path::Path::new(manifest_dir)
             .parent()
             .expect("src-tauri has a parent")
+            .join("packages")
+            .join("core")
             .join("src")
             .join("fnv-golden-vectors.json");
         let fixture_text = fs::read_to_string(&fixture_path)

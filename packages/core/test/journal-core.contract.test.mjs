@@ -21,10 +21,10 @@ import {
 	makeRecord,
 	readRecords,
 	validateRecord,
-} from "./journal-core.mjs";
+} from "../src/journal-core.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const VECTORS = JSON.parse(readFileSync(path.join(HERE, "..", "..", "src", "journal-golden-vectors.json"), "utf8")).vectors;
+const VECTORS = JSON.parse(readFileSync(path.join(HERE, "journal-golden-vectors.json"), "utf8")).vectors;
 
 function tempJournalDir() {
 	const dir = mkdtempSync(path.join(tmpdir(), "tend-journal-"));
@@ -219,7 +219,7 @@ test("torn final line is left in flight; corrupt interior lines are skipped, not
 
 test("two concurrent processes append without interleaving or losing lines", async () => {
 	const dir = tempJournalDir();
-	const moduleUrl = new URL("./journal-core.mjs", import.meta.url).href;
+	const moduleUrl = new URL("../src/journal-core.mjs", import.meta.url).href;
 	const child = (tag) =>
 		new Promise((resolve, reject) => {
 			const script = `

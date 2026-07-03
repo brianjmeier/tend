@@ -13,7 +13,7 @@
     "app:build": "bash scripts/tend-app build",
     "app:qc": "node scripts/qc-server.mjs",
     "qc:gemma": "node scripts/qc-gemma-loop.mjs",
-    "test": "node --test src/*.test.mjs",
+    "test": "node --test src/*.test.mjs packages/core/test/*.test.mjs",
     "test:extensions": "bun test agent/extensions/",
     "test:app-api": "node --test src/tend-app-api.test.mjs",
     "test:commands": "node --test src/tend-command-contract.test.mjs",

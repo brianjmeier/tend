@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import * as path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { appendRecord, makeRecord, readRecords, validateRecord } from "../agent/extensions/journal-core.mjs";
+import { appendRecord, makeRecord, readRecords, validateRecord } from "../src/journal-core.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const VECTORS = JSON.parse(readFileSync(path.join(HERE, "journal-golden-vectors.json"), "utf8")).vectors;

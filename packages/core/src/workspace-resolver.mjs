@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
 import path from "node:path";
+import { fnv32Hex } from "./fnv-core.mjs";
 
 const DEFAULT_STATE_DIR = path.join(homedir(), ".pi", "tend");
 const DEFAULT_REFRESH_POLICY = "clean-only";
@@ -181,14 +182,7 @@ function safeStorageName(value) {
 	return cleaned.slice(0, 80) || "record";
 }
 
-function hashText(value) {
-	let hash = 2166136261;
-	for (const byte of new TextEncoder().encode(value)) {
-		hash ^= byte;
-		hash = Math.imul(hash, 16777619);
-	}
-	return (hash >>> 0).toString(16);
-}
+const hashText = fnv32Hex;
 
 function hasParentTraversal(raw) {
 	return String(raw)
