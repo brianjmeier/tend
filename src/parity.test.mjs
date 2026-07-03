@@ -168,6 +168,8 @@ const COMMAND_SURFACE = {
 	tend_session_suggest_name: "app",
 	tend_session_rename: "app",
 	tend_session_review_prepare: "tombstone: node planning mirror only — the UI rides snapshot/decide",
+	tend_session_terminal_plan:
+		"tombstone: called by the native terminal-attach arm, not the renderer — core decides the authorized attach request, Rust only spawns the PTY (core-package-plan M4 terminal rule)",
 	tend_session_review_snapshot: "app",
 	tend_session_review_decide: "app",
 	tend_session_upload_prepare: "tombstone: uploads left the session view (ticket 017, agent-driven via terminal); command kept for the drop path revival",

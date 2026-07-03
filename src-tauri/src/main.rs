@@ -96,6 +96,7 @@ fn tend_command_names() -> IpcResult {
         { "name": "tend_session_upload_transfer", "kind": "write-remote" },
         { "name": "tend_session_files_list", "kind": "read-workspace" },
         { "name": "tend_session_file_preview", "kind": "read-workspace" },
+        { "name": "tend_session_terminal_plan", "kind": "session" },
         { "name": "tend_session_terminal_attach", "kind": "session" },
         { "name": "tend_session_terminal_write", "kind": "session" },
         { "name": "tend_session_terminal_resize", "kind": "session" },
@@ -432,6 +433,43 @@ pub fn dispatch_tend(
         };
     }
     if request.command == "tend_session_terminal_attach" {
+        // Terminal rule (core-package-plan M4): core decides, Rust executes.
+        // For local requests the authorized attach request is computed by
+        // @tend/core (tend_session_terminal_plan); this arm only spawns the
+        // PTY it is handed. Remote attaches keep the native authz path until
+        // the transport stack ports.
+        if !tend_core_dispatch::request_is_remote(&request.request) {
+            let plan = match tend_core_dispatch::dispatch_via_core(
+                "tend_session_terminal_plan",
+                &request.request,
+            ) {
+                Ok(envelope) if envelope.get("ok") == Some(&Value::Bool(true)) => {
+                    envelope.get("data").cloned().unwrap_or(Value::Null)
+                }
+                Ok(envelope) => {
+                    return ipc_error(
+                        envelope
+                            .get("code")
+                            .and_then(Value::as_str)
+                            .unwrap_or("TEND_COMMAND_FAILED"),
+                        envelope
+                            .get("message")
+                            .and_then(Value::as_str)
+                            .unwrap_or("terminal attach plan failed"),
+                    )
+                }
+                Err(error) => return ipc_error(&error.code, &error.message),
+            };
+            let mut manager = terminal_state
+                .0
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            let mut spawner = tend_terminal::PortablePtySpawner;
+            return match tend_terminal::attach_terminal(&mut manager, &mut spawner, &plan) {
+                Ok(value) => ipc_success(value),
+                Err(error) => ipc_error(&error.code, &error.message),
+            };
+        }
         let state = match tend_state::load_tend_app_state(&request.request) {
             Ok(value) => value,
             Err(error) => return ipc_error(&error.code, &error.message),

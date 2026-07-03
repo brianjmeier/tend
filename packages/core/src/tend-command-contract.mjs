@@ -25,6 +25,7 @@ import { listAuthorizedSessionFiles, previewAuthorizedSessionFile } from "./tend
 import { transferAuthorizedSessionFileUpload } from "./tend-upload-transfer.mjs";
 import { postAuthorizedSessionFeedback } from "./tend-feedback.mjs";
 import { snapshotAuthorizedSessionReview, decideAuthorizedSessionReview } from "./tend-review.mjs";
+import { focusedSessionRequest } from "./tend-authz.mjs";
 
 export const TEND_COMMANDS = [
 	{
@@ -122,6 +123,12 @@ export const TEND_COMMANDS = [
 		kind: "read-workspace",
 		description: "Read a bounded workspace-relative file preview for a Pi context session. Local leg in @tend/core; remote is native Tauri.",
 		handler: tendSessionFilePreview,
+	},
+	{
+		name: "tend_session_terminal_plan",
+		kind: "session",
+		description: "Compute the authorized, rehydrated attach request for a session terminal — core decides, the native PTY layer only spawns what this returns.",
+		handler: tendSessionTerminalPlan,
 	},
 	{
 		name: "tend_session_terminal_attach",
@@ -336,6 +343,13 @@ function tendSessionReviewPrepare(request) {
 // *_NATIVE_ONLY error before touching state.
 function loadBoardStateForAuthz(request) {
 	return loadContextBoardState(request);
+}
+
+function tendSessionTerminalPlan(request) {
+	if (requestIsRemote(request)) {
+		nativeOnly("TERMINAL_PLAN_NATIVE_ONLY", "Remote terminal attach plans are native Tauri commands.");
+	}
+	return focusedSessionRequest(request, loadBoardStateForAuthz(request), [], ["terminalTransport"]);
 }
 
 function tendSessionFilePreview(request) {

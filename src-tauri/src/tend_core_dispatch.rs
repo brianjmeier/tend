@@ -222,7 +222,7 @@ mod tests {
         std::fs::create_dir_all(state_dir.join("contexts").join("alpha")).expect("state dir");
         std::fs::write(
             state_dir.join("contexts").join("alpha").join("context.json"),
-            r#"{"id":"alpha","name":"Alpha","createdAt":"2026-07-01T00:00:00.000Z"}"#,
+            r#"{"kind":"context","id":"alpha","name":"Alpha","createdAt":"2026-07-01T00:00:00.000Z"}"#,
         )
         .expect("context file");
         let request = json!({ "stateDir": state_dir.to_string_lossy() });
@@ -235,6 +235,56 @@ mod tests {
             envelope.get("data").expect("data"),
             &native,
             "core and native board_get diverged"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn terminal_plan_matches_the_native_authz_byte_for_byte() {
+        // The terminal-rule equivalence lock: for the same state, the core
+        // plan command returns exactly what the native authz rehydration
+        // produced before the swap.
+        let dir = temp_dir("terminal-plan");
+        let state_dir = dir.join("state");
+        std::fs::create_dir_all(state_dir.join("contexts")).expect("contexts dir");
+        std::fs::create_dir_all(state_dir.join("sessions")).expect("sessions dir");
+        std::fs::write(
+            state_dir.join("contexts").join("alpha.json"),
+            r#"{"kind":"context","id":"alpha","name":"Alpha","createdAt":"2026-07-01T00:00:00.000Z"}"#,
+        )
+        .expect("context file");
+        std::fs::write(
+            state_dir.join("sessions").join("sess-1.json"),
+            r#"{"kind":"session","id":"sess-1","contextId":"alpha","name":"quirky-otter","status":"running","createdAt":"2026-07-01T00:00:00.000Z","updatedAt":"2026-07-01T00:00:00.000Z"}"#,
+        )
+        .expect("session file");
+        let request = json!({
+            "stateDir": state_dir.to_string_lossy(),
+            "sessionId": "sess-1",
+            "workspacePath": "/forged/elsewhere",
+            "cols": 120,
+            "rows": 40
+        });
+
+        let state = crate::tend_state::load_tend_app_state(&request).expect("state");
+        let native = crate::tend_authz::focused_session_request(
+            &request,
+            &state,
+            &[],
+            &["terminalTransport"],
+        )
+        .unwrap_or_else(|error| panic!("native authz failed: {} {}", error.code, error.message));
+        let envelope = dispatch_via_core_at(&dir, "tend_session_terminal_plan", &request)
+            .expect("core plan");
+        assert_eq!(
+            envelope.get("ok"),
+            Some(&Value::Bool(true)),
+            "unexpected envelope: {envelope}"
+        );
+        assert_eq!(
+            envelope.get("data").expect("data"),
+            &native,
+            "core terminal plan diverged from native authz"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
