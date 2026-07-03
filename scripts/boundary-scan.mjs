@@ -102,12 +102,15 @@ for (const f of [...walk(path.join(ROOT, "src"), [".mjs"]), ...walk(path.join(RO
 	if (/0x811c9dc5|2166136261/.test(read(f))) add("fnv-single", f, "re-implements FNV instead of importing fnv-core");
 }
 
-// R7 runtime-self-contained: the provisioned CLI files must not import
-// outside tools/ — provisioning pushes exactly these files to remotes.
-for (const f of ["tools/tend", "tools/tend-runtime.mjs"]) {
+// R7 runtime-self-contained: the raw CJS launcher (tools/tend) ships to
+// remotes verbatim, so it may only require its sibling bundle. The runtime
+// SOURCE may import @tend/core freely — build.rs bun-bundles it and
+// provisioning embeds the self-contained artifact; behavior is locked by
+// src/tend-provision-bundle.test.mjs (bundle + run from a bare dir).
+for (const f of ["tools/tend"]) {
 	if (!existsSync(path.join(ROOT, f))) continue;
 	for (const spec of importsOf(read(f))) {
-		if (spec.startsWith(".") && spec.includes("..")) add("runtime-self-contained", f, `imports ${spec} (unresolvable on a provisioned remote)`);
+		if (spec.startsWith(".") && spec !== "./tend-runtime.mjs") add("runtime-self-contained", f, `imports ${spec} (launcher ships raw; only ./tend-runtime.mjs allowed)`);
 	}
 }
 

@@ -4,8 +4,6 @@
 		"app-render-only :: app/main.js :: state-dir path or process spawn",
 		"app-render-only :: app/provision-remote.js :: state-dir path or process spawn",
 		"app-render-only :: app/transport-profile.js :: state-dir path or process spawn",
-		"runtime-self-contained :: tools/tend-runtime.mjs :: imports ../packages/core/src/fnv-core.mjs (unresolvable on a provisioned remote)",
-		"runtime-self-contained :: tools/tend-runtime.mjs :: imports ../packages/core/src/journal-core.mjs (unresolvable on a provisioned remote)",
 		"rust-no-domain :: src-tauri/src/main.rs :: Rust domain module (M4 demotion target)",
 		"rust-no-domain :: src-tauri/src/tend_authz.rs :: Rust domain module (M4 demotion target)",
 		"rust-no-domain :: src-tauri/src/tend_extension.rs :: Rust domain module (M4 demotion target)",

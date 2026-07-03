@@ -8,6 +8,7 @@ use std::process::Command;
 /// external (Pi provides them at runtime), matching the proven manual command.
 fn main() {
     build_tend_extension_bundle();
+    build_tend_cli_bundle();
     tauri_build::build();
 }
 
@@ -86,4 +87,43 @@ fn build_tend_extension_bundle() {
         "bun produced an empty Tend extension bundle at {}",
         out_bundle.display()
     );
+}
+
+/// Bundle the tend CLI runtime into a single self-contained ESM file, so
+/// `tend_provision` can push exactly two text files (`tend` + this bundle) to
+/// a remote and every `@tend/core` import is inlined. Same pattern as the
+/// extension bundle: source stays importable in-repo, the shipped artifact is
+/// generated here and embedded with `include_str!` from OUT_DIR.
+fn build_tend_cli_bundle() {
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .expect("CARGO_MANIFEST_DIR is set by cargo during build");
+    let out_dir = std::env::var("OUT_DIR").expect("OUT_DIR is set by cargo during build");
+    let repo_root = Path::new(&manifest_dir)
+        .parent()
+        .expect("src-tauri has a parent (the repo root)");
+    let tools_dir = repo_root.join("tools");
+    let out_bundle = Path::new(&out_dir).join("tend-runtime.bundle.mjs");
+
+    println!("cargo:rerun-if-changed={}", tools_dir.join("tend").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        tools_dir.join("tend-runtime.mjs").display()
+    );
+    // Core modules are already watched recursively by the extension bundle step.
+
+    let status = Command::new("bun")
+        .arg("build")
+        .arg("tend-runtime.mjs")
+        .arg("--target")
+        .arg("node")
+        .arg("--outfile")
+        .arg(&out_bundle)
+        .current_dir(&tools_dir)
+        .status();
+
+    match status {
+        Ok(status) if status.success() => {}
+        Ok(status) => panic!("bun failed to bundle the tend CLI runtime: exit {status}"),
+        Err(error) => panic!("could not run bun to bundle the tend CLI runtime: {error}"),
+    }
 }

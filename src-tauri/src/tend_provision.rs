@@ -37,7 +37,7 @@ const MIN_NODE_MAJOR: u32 = 22;
 /// provisioned without a clone. Paths are relative to this source file
 /// (`src-tauri/src/`), so `../../` reaches the repo root.
 const TEND_CLI: &str = include_str!("../../tools/tend");
-const TEND_RUNTIME: &str = include_str!("../../tools/tend-runtime.mjs");
+const TEND_RUNTIME: &str = include_str!(concat!(env!("OUT_DIR"), "/tend-runtime.bundle.mjs"));
 const CONTEXT_DEFINE: &str = include_str!("../../agent/contexts/define.mjs");
 const CONTEXT_WORKING: &str = include_str!("../../agent/contexts/working.mjs");
 const CONTEXT_REVIEWERS: &str = include_str!("../../agent/contexts/reviewers.mjs");
