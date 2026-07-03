@@ -17,21 +17,35 @@ function stripComments(text) {
 	return text.replace(/\/\*[\s\S]*?\*\//g, "");
 }
 
-// The token block is the FIRST :root rule. Custom-property-only, so no nested
-// braces — a flat scan to the closing brace is exact.
-function splitTokenBlock(text) {
-	const start = text.indexOf(":root");
-	assert.notEqual(start, -1, "styles.css must open with a :root token block");
-	const open = text.indexOf("{", start);
-	const close = text.indexOf("}", open);
-	return {
-		block: text.slice(open + 1, close),
-		rest: text.slice(0, start) + text.slice(close + 1),
-	};
+// The token blocks are the leading :root rule (shared tokens + the default
+// slate values) and the [data-theme="…"] overrides (ticket 024 theme rig).
+// Custom-property-only, so no nested braces — flat scans to each closing
+// brace are exact. Everything OUTSIDE these blocks stays a closed world.
+function splitTokenBlocks(text) {
+	const blocks = [];
+	let rest = "";
+	let cursor = 0;
+	const opener = /:root(?:\[data-theme="[a-z]+"\])?\s*\{/g;
+	let match;
+	while ((match = opener.exec(text))) {
+		const open = text.indexOf("{", match.index);
+		const close = text.indexOf("}", open);
+		rest += text.slice(cursor, match.index);
+		blocks.push({ selector: match[0], body: text.slice(open + 1, close) });
+		cursor = close + 1;
+		opener.lastIndex = cursor;
+	}
+	rest += text.slice(cursor);
+	assert.ok(blocks.length >= 1, "styles.css must open with a :root token block");
+	return { blocks, rest };
 }
 
 const bare = stripComments(css);
-const { block, rest } = splitTokenBlock(bare);
+const { blocks, rest } = splitTokenBlocks(bare);
+const block = blocks[0].body; // the default (slate) block — the design of record
+const themed = Object.fromEntries(
+	blocks.slice(1).map((b) => [(b.selector.match(/data-theme="([a-z]+)"/) ?? [])[1], b.body]),
+);
 
 // Official Radix dark scale values (copied from the prototype token block,
 // which inlined radix-ui/colors dark.css). Steps by the book: 1-2 app bg /
@@ -113,18 +127,41 @@ test("pills, glass, gradients, glows, and legacy wash tokens are tombstoned", ()
 	assert.doesNotMatch(bare, /backdrop-filter/);
 	assert.doesNotMatch(bare, /(radial|linear|conic)-gradient\(/);
 	assert.doesNotMatch(bare, /--glass|--hair\b|--hair-2|--accent-rgb|--accent-soft|--state-(ok|warn|bad|blue)-bg/);
-	// Shadows: inset edge bars (var colors) or the ONE black elevation shadow
-	// (0 8px 24px rgba(0,0,0,.4)) reserved for topmost flying layers.
-	const shadows = bare.match(/box-shadow:[^;{}]*/g) ?? [];
+	// Shadows: inset edge bars (var colors) or the ONE elevation shadow, now
+	// the --shadow-pop token (per-theme depth) reserved for topmost flying
+	// layers. The token itself must stay the canonical 0 8px 24px black.
+	assert.match(block, /--shadow-pop:\s*0 8px 24px rgba\(0, 0, 0, 0\.4\)\s*;/);
+	const shadows = rest.match(/box-shadow:[^;{}]*/g) ?? [];
 	for (const decl of shadows) {
 		const value = decl.slice("box-shadow:".length).replace(/\s+/g, " ").trim();
 		const allowed =
 			value === "none" ||
 			value.startsWith("inset ") ||
-			value === "0 8px 24px rgba(0, 0, 0, 0.4)" ||
-			value === "0 8px 24px rgba(0,0,0,.4)";
-		assert.ok(allowed, `box-shadow must be none, inset, or the one elevation: "${value}"`);
+			value === "var(--shadow-pop)";
+		assert.ok(allowed, `box-shadow must be none, inset, or var(--shadow-pop): "${value}"`);
 	}
+});
+
+test("theme rig (024): porcelain + graphite override the same names; terminals stay dark", () => {
+	assert.ok(themed.porcelain, "porcelain theme block exists");
+	assert.ok(themed.graphite, "graphite theme block exists");
+	// Porcelain is Cursor 3's light schema: light color-scheme, the sampled
+	// warm canvas, and the Radix LIGHT slate text step.
+	assert.match(themed.porcelain, /color-scheme:\s*light\s*;/);
+	assert.match(themed.porcelain, /--background:\s*#f3f1f1\s*;/i);
+	assert.match(themed.porcelain, /--slate-12:\s*#1c2024\s*;/i);
+	// Graphite is the neutral dark editor chrome — #181818 ground, no blue cast.
+	assert.match(themed.graphite, /--slate-1:\s*#181818\s*;/i);
+	// The terminal well stays dark in EVERY theme (mono on light is a
+	// different product): --term-bg is either the dark slate alias or a
+	// near-black literal.
+	for (const [name, body] of [["slate", block], ["porcelain", themed.porcelain], ["graphite", themed.graphite]]) {
+		assert.match(body, /--term-bg:\s*(var\(--slate-1\)|#1[0-9a-f]{5})\s*;/i, `${name} keeps a dark terminal well`);
+	}
+	// The rig itself: boot script applies the persisted choice before first
+	// paint; main.js persists under the tend.theme key.
+	assert.match(html, /theme-boot\.js/);
+	assert.match(js, /"tend\.theme"/);
 });
 
 test("mono type flows through the --mono token, not ad-hoc stacks", () => {

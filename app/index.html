@@ -4,6 +4,8 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>Tend</title>
+		<!-- Ticket 024: apply the persisted theme before first paint (no flash). -->
+		<script src="./theme-boot.js"></script>
 		<link rel="stylesheet" href="./vendor/xterm.css" />
 		<link rel="stylesheet" href="./styles.css" />
 	</head>
@@ -132,6 +134,8 @@
 					     say why (wireEmptyMessage). -->
 					<span id="board-wire" class="statusbar-wire"></span>
 					<span id="board-summary" class="statusbar-summary"></span>
+					<!-- Ticket 024: theme cycler (slate → porcelain → graphite), ⌘T. -->
+					<button id="theme-toggle" type="button" class="statusbar-theme" title="Cycle theme (⌘T)" aria-label="Cycle theme">Slate</button>
 				</div>
 			</footer>
 		</main>

@@ -1,18 +1,27 @@
-/* Tend — fractal v4.1 "de-AI" restyle.
-   Skin of record: Radix Colors dark scales (slate/red/amber/green/blue,
-   inlined so the file stays self-contained) + a shadcn-style semantic token
-   layer. Used by the book — steps 1-2 app bg · 3-5 component bg
-   (rest/hover/active) · 6-8 borders (subtle/interactive/strong) · 9-10 solid
-   fills · 11-12 text. Component language: shadcn (6px radius on cards/buttons,
-   4px on chips, NO pills, no washes/glows/gradients/backdrop blur). Type: the
-   native macOS system stack for UI, SF Mono for terminal/narration/timestamps.
-   Color appears only where state IS (dot, 2px inset edge bar, count chip, one
-   banner) — never as ambient container tint. The legacy token names
-   (--bg, --text, --accent, --ok, --warn, --bad, --surface, --surface-2,
-   --input-bg, --term-bg)
-   survive as DERIVED aliases onto the new scales so the dormant dashboard
-   panels inherit the new palette for free. Every raw color literal lives in
-   THIS block; the rest of the file is closed-world var() references. */
+/* Tend — fractal v4.1 "de-AI" restyle + ticket-024 theme rig.
+   Skin of record: Radix Colors scales (slate/red/amber/green/blue, inlined
+   so the file stays self-contained) + a shadcn-style semantic token layer.
+   Used by the book — steps 1-2 app bg · 3-5 component bg (rest/hover/active)
+   · 6-8 borders (subtle/interactive/strong) · 9-10 solid fills · 11-12 text.
+   Component language: shadcn (6px radius on cards/buttons, 4px on chips,
+   10px on canvas tiles, NO pills, no washes/glows/gradients/backdrop blur).
+   Type: the native macOS system stack for UI, SF Mono for terminal/narration/
+   timestamps. Color appears only where state IS (dot, 2px inset edge bar,
+   count chip, one banner) — never as ambient container tint. The legacy
+   token names (--bg, --text, --accent, --ok, --warn, --bad, --surface,
+   --surface-2, --input-bg, --term-bg) survive as DERIVED aliases onto the
+   new scales so the dormant dashboard panels inherit the new palette for
+   free.
+
+   THEMES (ticket 024): `:root` carries the shared tokens + the default
+   SLATE (Radix dark) values; `[data-theme="porcelain"]` (Cursor 3's light
+   schema, sampled from the ticket-024 reference board) and
+   `[data-theme="graphite"]` (Cursor's neutral dark editor chrome) override
+   the scales and the handful of theme literals. Switching = swapping value
+   sets behind the SAME semantic names. Terminals keep an always-dark well
+   via the --term-* tokens (mono on light is a different product). Every raw
+   color literal lives in these theme blocks; the rest of the file is
+   closed-world var() references. */
 
 :root {
 	color-scheme: dark;
@@ -55,6 +64,13 @@
 	--ring: var(--blue-8);
 	--radius: 6px;
 	--radius-sm: 4px;
+	/* Ticket 024: canvas-tile geometry + the one elevation shadow, tokenized
+	   so the light theme can soften it. */
+	--radius-lg: 10px;
+	--tile-gap: 8px;
+	--sidebar-bg: #141416;
+	--shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.4);
+	--backdrop: rgba(0, 0, 0, 0.55);
 
 	/* Derived aliases for the legacy vocabulary (no new literals). */
 	--bg: var(--slate-1);
@@ -62,18 +78,89 @@
 	--surface: var(--slate-2);
 	--surface-2: var(--slate-3);
 	--input-bg: var(--slate-2);
-	--term-bg: var(--slate-1);
 	--on-primary: var(--slate-1);
 	--accent: var(--blue-9);
 	--ok: var(--green-11);
 	--warn: var(--amber-11);
 	--bad: var(--red-11);
 
+	/* The terminal well stays DARK in every theme; xterm chrome reads these
+	   four tokens (see terminalChromeTheme() in main.js). */
+	--term-bg: var(--slate-1);
+	--term-fg: var(--slate-12);
+	--term-cursor: var(--blue-9);
+	--term-selection: var(--slate-6);
+
 	--mono: ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, monospace;
 	--ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 	font-family: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
 	-webkit-font-smoothing: antialiased;
 	font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Theme: porcelain — Cursor 3's light schema (reference board:
+   canvas #f3f1f1, panes #fcfcfc, hairlines #dadada, sidebar one step darker
+   than the canvas). Radix LIGHT scales; step semantics unchanged, so every
+   rule keyed to scale steps flips correctly for free. ---------- */
+:root[data-theme="porcelain"] {
+	color-scheme: light;
+
+	/* Radix slate, light */
+	--slate-1: #fcfcfd; --slate-2: #f9f9fb; --slate-3: #f0f0f3; --slate-4: #e8e8ec;
+	--slate-5: #e0e1e6; --slate-6: #d9d9e0; --slate-7: #cdced6; --slate-8: #b9bbc6;
+	--slate-9: #8b8d98; --slate-10: #80838d; --slate-11: #60646c; --slate-12: #1c2024;
+	/* Radix red, light */
+	--red-1: #fffcfc; --red-2: #fff7f7; --red-3: #feebec; --red-4: #ffdbdc;
+	--red-5: #ffcdce; --red-6: #fdbdbe; --red-7: #f4a9aa; --red-8: #eb8e90;
+	--red-9: #e5484d; --red-10: #dc3e42; --red-11: #ce2c31; --red-12: #641723;
+	/* Radix amber, light */
+	--amber-1: #fefdfb; --amber-2: #fefbe9; --amber-3: #fff7c2; --amber-4: #ffee9c;
+	--amber-5: #fbe577; --amber-6: #f3d673; --amber-7: #e9c162; --amber-8: #e2a336;
+	--amber-9: #ffc53d; --amber-10: #ffba18; --amber-11: #ab6400; --amber-12: #4f3422;
+	/* Radix green, light */
+	--green-1: #fbfefc; --green-2: #f4fbf6; --green-3: #e6f6eb; --green-4: #d6f1df;
+	--green-5: #c4e8d1; --green-6: #adddc0; --green-7: #8eceaa; --green-8: #5bb98b;
+	--green-9: #30a46c; --green-10: #2b9a66; --green-11: #218358; --green-12: #193b2d;
+	/* Radix blue, light */
+	--blue-1: #fbfdff; --blue-2: #f4faff; --blue-3: #e6f4fe; --blue-4: #d5efff;
+	--blue-5: #c2e5ff; --blue-6: #acd8fc; --blue-7: #8ec8f6; --blue-8: #5eb1ef;
+	--blue-9: #0090ff; --blue-10: #0588f0; --blue-11: #0d74ce; --blue-12: #113264;
+
+	/* Warm Cursor anchors where the plain scale would be too cool/bright. */
+	--background: #f3f1f1;
+	--card: #fcfcfc;
+	--border: #dadada;
+	--primary-hover: #000;
+	--sidebar-bg: #e9e7e7;
+	--shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.14);
+	--backdrop: rgba(0, 0, 0, 0.32);
+	--bg: #f3f1f1;
+	--surface: #fcfcfc;
+	--input-bg: #fcfcfc;
+
+	/* Terminal well stays dark (Cursor does the same in its light chrome). */
+	--term-bg: #16181b;
+	--term-fg: #edeef0;
+	--term-cursor: #0090ff;
+	--term-selection: #363a3f;
+}
+
+/* ---------- Theme: graphite — Cursor's neutral dark editor chrome
+   (reference board: #181818 ground, #212121 panels, no blue cast). The
+   neutral ramp replaces slate; the state scales keep the dark Radix values
+   inherited from :root. ---------- */
+:root[data-theme="graphite"] {
+	--slate-1: #181818; --slate-2: #1f1f1f; --slate-3: #262626; --slate-4: #2b2b2b;
+	--slate-5: #313131; --slate-6: #2e2e2e; --slate-7: #3a3a3a; --slate-8: #525252;
+	--slate-9: #626262; --slate-10: #737373; --slate-11: #b0b0b0; --slate-12: #ededed;
+
+	--sidebar-bg: #151515;
+	--shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+	--term-bg: #141414;
+	--term-fg: #ededed;
+	--term-cursor: #0090ff;
+	--term-selection: #3a3a3a;
 }
 
 * {
@@ -577,6 +664,22 @@ button {
 .statusbar-summary {
 	color: var(--faint);
 	font-variant-numeric: tabular-nums;
+}
+
+/* Ticket 024: the theme cycler — same quiet language as the profile trigger. */
+.statusbar-theme {
+	border: none;
+	background: transparent;
+	padding: 3px 7px;
+	border-radius: var(--radius-sm);
+	color: var(--faint);
+	font-size: 11.5px;
+	cursor: pointer;
+}
+
+.statusbar-theme:hover {
+	background: var(--surface-2);
+	color: var(--text);
 }
 
 /* The Wire tail, docked in the status bar (fractal slice 3): one line, mono,
@@ -2439,7 +2542,7 @@ button.ui-action:hover {
 	border: 1px solid var(--border);
 	background: var(--slate-3);
 	border-radius: var(--radius-sm);
-	box-shadow: 0 8px 24px rgba(0,0,0,.4);
+	box-shadow: var(--shadow-pop);
 	animation: popIn 0.16s var(--ease);
 }
 
@@ -2507,7 +2610,7 @@ button.ui-action:hover {
 .remote-modal-backdrop {
 	position: absolute;
 	inset: 0;
-	background: rgba(0, 0, 0, 0.55);
+	background: var(--backdrop);
 	animation: fade 0.18s var(--ease);
 }
 
@@ -2520,7 +2623,7 @@ button.ui-action:hover {
 	border: 1px solid var(--border-strong);
 	background: var(--slate-3);
 	border-radius: var(--radius);
-	box-shadow: 0 8px 24px rgba(0,0,0,.4);
+	box-shadow: var(--shadow-pop);
 	animation: panelIn 0.2s var(--ease);
 	/* No overflow:hidden — the New-context model picker's menu must be able to
 	   render beyond the card edge. Inner content has padding so the rounded
@@ -3482,7 +3585,7 @@ body.session-active .docs-panel {
 
 /* The flyer: a solid card (never a wash) that rides above everything. It IS a
    topmost flying layer, so the ONE elevation shadow is allowed here (kept at the
-   exact 0 8px 24px rgba(0,0,0,.4) the token audit permits). Geometry animates over
+   exact var(--shadow-pop) elevation the token audit permits). Geometry animates over
    FLIGHT_MS; opacity fades separately (.15s) once it has landed. */
 .morph {
 	position: absolute;
@@ -3493,7 +3596,7 @@ body.session-active .docs-panel {
 	border: 1px solid var(--border-strong);
 	border-radius: var(--radius);
 	background: var(--card);
-	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+	box-shadow: var(--shadow-pop);
 	color: var(--foreground);
 	font-size: 13px;
 	font-weight: 500;

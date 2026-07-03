@@ -504,6 +504,64 @@ document.addEventListener("keydown", (event) => {
 	event.preventDefault();
 	closeWorkspacePane(workspace.focusedId);
 });
+
+// Ticket 024 slice 1: the theme rig. Three token value sets live in styles.css
+// (`:root` slate default + [data-theme="porcelain"|"graphite"]); switching swaps
+// the values behind the same semantic names. theme-boot.js applies the persisted
+// choice before first paint (no flash); this section owns cycling (⌘T + the
+// statusbar button), persistence, and re-deriving xterm chrome for every open
+// terminal — xterm snapshots colors at construction, it doesn't track CSS.
+const THEME_KEY = "tend.theme";
+const THEMES = ["slate", "porcelain", "graphite"];
+const themeToggleButton = document.querySelector("#theme-toggle");
+
+function currentTheme() {
+	// Optional-chained: the bootstrap tests boot main.js against a mock
+	// document that has no documentElement.
+	const value = document.documentElement?.dataset?.theme;
+	return THEMES.includes(value) ? value : "slate";
+}
+
+function themeLabel(name) {
+	return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+function terminalChromeTheme() {
+	const rootStyle = getComputedStyle(document.documentElement);
+	const token = (name, fallback) => (rootStyle.getPropertyValue(name).trim() || fallback);
+	const termBg = token("--term-bg", "#111113");
+	return {
+		background: termBg,
+		foreground: token("--term-fg", "#edeef0"),
+		cursor: token("--term-cursor", "#0090ff"),
+		cursorAccent: termBg,
+		selectionBackground: token("--term-selection", "#363a3f"),
+	};
+}
+
+function applyTheme(name) {
+	const theme = THEMES.includes(name) ? name : "slate";
+	if (document.documentElement) document.documentElement.dataset.theme = theme;
+	window.localStorage?.setItem(THEME_KEY, theme);
+	if (themeToggleButton) themeToggleButton.textContent = themeLabel(theme);
+	const chrome = terminalChromeTheme();
+	for (const entry of terminals.values()) {
+		if (entry?.term) entry.term.options.theme = { ...entry.term.options.theme, ...chrome };
+	}
+}
+
+themeToggleButton?.addEventListener("click", () => {
+	applyTheme(THEMES[(THEMES.indexOf(currentTheme()) + 1) % THEMES.length]);
+});
+if (themeToggleButton) themeToggleButton.textContent = themeLabel(currentTheme());
+// ⌘T cycles themes. Safe to claim inside the Tauri webview (no tabs), same
+// rationale as the ⌘W pane-close shortcut above.
+document.addEventListener("keydown", (event) => {
+	if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+	if (event.key !== "t" && event.key !== "T") return;
+	event.preventDefault();
+	themeToggleButton?.click();
+});
 // Esc exits the full-screen session — but only when the terminal is not focused,
 // so Pi still owns Esc while you are typing in it.
 document.addEventListener("keydown", (event) => {
@@ -4531,13 +4589,14 @@ function ensurePane(paneId) {
 		return undefined;
 	}
 	// The terminal CHROME (background/foreground/cursor/selection) is derived from
-	// the app's CSS tokens at construction, so xterm stays welded to the Radix
-	// slate theme with zero hardcoded chrome hex. The 16-color ANSI palette below
-	// is terminal CONTENT (not app chrome) and stays a fixed table, tuned toward
-	// the Radix hues. (Truecolor output from Pi — via COLORTERM — bypasses this.)
+	// the app's --term-* CSS tokens at construction (terminalChromeTheme), so xterm
+	// stays welded to the active theme's always-dark terminal well with zero
+	// hardcoded chrome hex — and re-derives when the theme switches (applyTheme).
+	// The 16-color ANSI palette below is terminal CONTENT (not app chrome) and
+	// stays a fixed table, tuned toward the Radix hues. (Truecolor output from Pi —
+	// via COLORTERM — bypasses this.)
 	const rootStyle = getComputedStyle(document.documentElement);
 	const token = (value, fallback) => (value.trim() || fallback);
-	const termBg = token(rootStyle.getPropertyValue("--slate-1"), "#111113");
 	const term = new TerminalCtor({
 		convertEol: false,
 		cursorBlink: true,
@@ -4545,11 +4604,7 @@ function ensurePane(paneId) {
 		fontSize: 13,
 		scrollback: 5000,
 		theme: {
-			background: termBg,
-			foreground: token(rootStyle.getPropertyValue("--slate-12"), "#edeef0"),
-			cursor: token(rootStyle.getPropertyValue("--blue-9"), "#0090ff"),
-			cursorAccent: termBg,
-			selectionBackground: token(rootStyle.getPropertyValue("--slate-6"), "#363a3f"),
+			...terminalChromeTheme(),
 			black: "#1c1c1e",
 			red: "#e88a8a",
 			green: "#7fcf97",
