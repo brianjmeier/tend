@@ -9,8 +9,8 @@
    inset selection rows, 6px/8px/10px radius ladder (sm 4px), NO pills, no
    washes/glows/gradients/backdrop blur.
    Type: the native macOS system stack for UI, SF Mono for terminal/narration/
-   timestamps. Color appears only where state IS (dot, 2px inset edge bar,
-   count chip, one banner) — never as ambient container tint. The legacy
+   timestamps. Color appears only where state IS (dot, glyph, count chip,
+   one banner) — never as ambient container tint, never as edge bars (r3). The legacy
    token names (--bg, --text, --accent, --ok, --warn, --bad, --surface,
    --surface-2, --input-bg, --term-bg) survive as DERIVED aliases onto the
    new scales so the dormant dashboard panels inherit the new palette for
@@ -472,7 +472,6 @@ body.session-fullscreen.session-active #statusbar {
 	padding: 4px 6px 4px 8px;
 	min-height: 26px;
 	border: none;
-	border-left: 2px solid var(--red-9);
 	border-radius: var(--radius);
 	background: none;
 	color: var(--red-11);
@@ -1400,7 +1399,6 @@ body.session-active .terminal-pane[hidden] {
 	color: var(--red-11);
 	background: var(--red-2);
 	border-bottom: 1px solid var(--red-6);
-	border-left: 2px solid var(--destructive);
 }
 
 .err-banner[hidden] {
@@ -1725,11 +1723,9 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	opacity: 0.55;
 }
 
-/* Cause-fold row: the anomaly, marked by a 2px inset destructive edge bar. The
-   fold count is the headline — it never truncates; the reason may. */
-.row.cause {
-	box-shadow: inset 2px 0 0 var(--destructive);
-}
+/* Cause-fold row: the ✕ glyph + red headline carry the anomaly (the r3 pass
+   dropped the 2px edge bar). The fold count is the headline — it never
+   truncates; the reason may. */
 
 .row.cause .r-title {
 	color: var(--red-11);
@@ -2018,12 +2014,11 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	min-width: 0;
 }
 
-/* The cause fold: the one bordered object on the screen. Red lives in the 2px edge
-   bar + the headline, not the container fill (which stays flat slate-2). */
+/* The cause fold: the one bordered object on the screen. Red lives in the
+   headline + glyphs only (the r3 pass dropped the 2px edge bar). */
 .slab {
 	border: 1px solid var(--border);
-	border-left: 2px solid var(--destructive);
-	border-radius: var(--radius);
+	border-radius: var(--radius-md);
 	background: var(--card);
 	overflow: hidden;
 	padding-bottom: 4px;
