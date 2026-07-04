@@ -147,8 +147,10 @@
 					     say why (wireEmptyMessage). -->
 					<span id="board-wire" class="statusbar-wire"></span>
 					<span id="board-summary" class="statusbar-summary"></span>
-					<!-- Ticket 024: theme cycler (slate → porcelain → graphite), ⌘T. -->
-					<button id="theme-toggle" type="button" class="statusbar-theme" title="Cycle theme (⌘T)" aria-label="Cycle theme">Slate</button>
+					<!-- Ticket 024: theme cycler (slate → porcelain → graphite), ⌘T.
+					     aria-live: ⌘T never moves focus here, so the label change is the
+					     only signal — announce the new theme name politely. -->
+					<button id="theme-toggle" type="button" class="statusbar-theme" title="Cycle theme (⌘T)" aria-label="Cycle theme" aria-live="polite">Slate</button>
 				</div>
 			</footer>
 		</main>

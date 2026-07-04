@@ -1422,7 +1422,11 @@ function renderSidebar(attention) {
 				el("span", "", `${head.total} need you`),
 				el("span", "sb-why", head.causeText),
 			);
-			sidebarNeedYouEl.title = "Go to the next session that needs you (n)";
+			// The .sb-why detail truncates with ellipsis — keep the full cause text
+			// reachable via the tooltip alongside the action hint.
+			sidebarNeedYouEl.title = head.causeText
+				? `${head.total} need you — ${head.causeText}. Go to the next session that needs you (n)`
+				: "Go to the next session that needs you (n)";
 		}
 		if (sidebarFootEl) {
 			const parts = [`${head.sessionCount} session${head.sessionCount === 1 ? "" : "s"}`];
