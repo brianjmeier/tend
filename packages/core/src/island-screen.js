@@ -52,6 +52,13 @@ export function islandScreen({ context, attention, now = Date.now() } = {}) {
 			.filter((item) => String(item?.contextId ?? "") === id)
 			.map((item) => String(item?.sessionId ?? item?.id ?? "")),
 	);
+	// Finished-but-unseen sessions (the classifier's unseen done items): they group
+	// under "done" until the session is focused again.
+	const doneUnseenIds = new Set(
+		(Array.isArray(attention?.done) ? attention.done : [])
+			.filter((item) => item?.unseen && item?.sessionId && String(item?.contextId ?? "") === id)
+			.map((item) => String(item.sessionId)),
+	);
 
 	// Session lookup so a fold member can carry the human title in the session's own
 	// order (the classifier's waiting list order is grouping order, not board order).
@@ -92,7 +99,7 @@ export function islandScreen({ context, attention, now = Date.now() } = {}) {
 	const buckets = new Map(GROUP_ORDER.map((key) => [key, []]));
 	for (const session of sessions) {
 		if (foldedIds.has(String(session?.id ?? ""))) continue;
-		const row = sessionRow(session, { askSessions, workingIds, now });
+		const row = sessionRow(session, { askSessions, workingIds, doneUnseenIds, now });
 		const bucket = buckets.get(row.state) ?? buckets.get("idle");
 		bucket.push(row);
 	}
@@ -122,17 +129,18 @@ export function islandScreen({ context, attention, now = Date.now() } = {}) {
 
 // One state row. State precedence mirrors the board: failed → done (closed/archived)
 // → waiting (an unanswered ask points here) → working (mid-turn per the classifier)
-// → idle. A "failed" session that survived the fold (a failure with no cause) lands
-// in… no group here — the fold owns all failures, so failed only appears defensively.
-// We map it to "idle" so it still surfaces rather than vanish. Age reuses the coarse
-// scale off the freshest stamp.
-function sessionRow(session, { askSessions, workingIds, now = Date.now() }) {
+// → done (finished-but-unseen per the classifier) → idle. A "failed" session that
+// survived the fold (a failure with no cause) lands in… no group here — the fold
+// owns all failures, so failed only appears defensively. We map it to "idle" so it
+// still surfaces rather than vanish. Age reuses the coarse scale off the freshest stamp.
+function sessionRow(session, { askSessions, workingIds, doneUnseenIds, now = Date.now() }) {
 	const id = String(session?.id ?? "");
 	const status = session?.status;
 	let state;
 	if (status === "closed" || status === "archived") state = "done";
 	else if (askSessions.has(id)) state = "waiting";
 	else if (workingIds.has(id)) state = "working";
+	else if (doneUnseenIds?.has(id)) state = "done";
 	else state = "idle";
 	return {
 		id,

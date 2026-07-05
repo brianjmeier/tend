@@ -165,12 +165,27 @@ function plural(count, singular, pluralLabel = `${singular}s`) {
 function sessionState(session) {
 	const status = String(session.status || "waiting").toLowerCase();
 	if (status === "focused") return "focused";
+	// Activity trumps raw status for live sessions: a provider failure that
+	// outlived Pi's auto-retry reads "blocked", and a finished loop the operator
+	// has not looked at since reads "done" (clears when the session is focused).
+	if (session.activity === "blocked" && status !== "closed" && status !== "archived" && status !== "failed") return "blocked";
+	if (finishedUnseen(session) && (status === "running" || status === "waiting")) return "done";
 	if (status === "running") return "running";
 	if (status === "failed" || status === "blocked") return "blocked";
 	if (status === "closed" || status === "archived" || status === "done") return "done";
 	if (status === "paused") return "paused";
 	if (status === "idle") return "idle";
 	return "waiting";
+}
+
+// Finished-but-unseen: idle activity newer than the last focus (herdr's "done
+// until viewed"). Mirrors the predicate in packages/core/src/rail-groups.js.
+function finishedUnseen(session) {
+	if (session.activity !== "idle") return false;
+	const activityAt = Date.parse(String(session.lastActivityAt ?? ""));
+	if (!Number.isFinite(activityAt)) return false;
+	const focusedAt = Date.parse(String(session.lastFocusedAt ?? ""));
+	return !Number.isFinite(focusedAt) || focusedAt < activityAt;
 }
 
 function stateText(session) {

@@ -5,10 +5,14 @@
 //
 // OPERATOR TASTE LIVES HERE. The v1 rules below are a reasonable default —
 // re-tune the predicates without touching the rail rendering:
-//   waiting  — failed sessions · dead-lettered events · asks with no answer
+//   waiting  — failed sessions · blocked sessions (activity="blocked", e.g. a
+//              provider failure Pi could not retry through) · dead-lettered
+//              events · asks with no answer
 //   working  — sessions mid-turn with activity fresher than STALE_TURN_MS
 //   incoming — event_created / event_routed records newer than INCOMING_MS
-//   done     — closed/archived sessions + event_completed, newest first, capped
+//   done     — closed/archived sessions + event_completed + finished-but-unseen
+//              sessions (idle with activity newer than the last focus), newest
+//              first, capped
 
 const STALE_TURN_MS = 15 * 60_000;
 const INCOMING_MS = 30 * 60_000;
@@ -22,6 +26,18 @@ export function classifyAttention({ board, records, now = Date.now(), doneCap = 
 	const working = [];
 	const incoming = [];
 	const done = [];
+
+	// Sessions with an unanswered ask are already "waiting on you" — they must not
+	// double-count as finished-but-unseen below. Resolved before the session loop.
+	const answeredAskIds = new Set(
+		feed.filter((record) => record.kind === "ask_answered").map((record) => String(record.data?.askId ?? "")),
+	);
+	const openAskSessionIds = new Set(
+		feed
+			.filter((record) => record.kind === "ask_posted" && !answeredAskIds.has(String(record.data?.askId ?? record.id)))
+			.map((record) => String(record.sessionId ?? ""))
+			.filter(Boolean),
+	);
 
 	for (const context of contexts) {
 		for (const session of Array.isArray(context?.sessions) ? context.sessions : []) {
@@ -40,22 +56,26 @@ export function classifyAttention({ board, records, now = Date.now(), doneCap = 
 				waiting.push({ ...item, reason, cause: failureCause(reason), age: humanAge(item.at, now) });
 			} else if (session.status === "closed" || session.status === "archived") {
 				done.push(item);
+			} else if (session.activity === "blocked") {
+				const reason = sanitizeReason(session.activityMessage ?? "agent blocked");
+				waiting.push({ ...item, reason, cause: "agent-blocked", age: humanAge(item.at, now) });
 			} else if (session.activity === "turn" && freshEnough(session.lastActivityAt, now, STALE_TURN_MS)) {
 				working.push(item);
+			} else if (finishedUnseen(session) && !openAskSessionIds.has(item.id)) {
+				// The herdr "done" idea: finished work stays visible until Brian has
+				// actually looked at it. Focusing the session (lastFocusedAt) clears it.
+				done.push({ ...item, unseen: true });
 			}
 		}
 	}
 
-	// Asks resolve against their own answer records; everything else in the feed
-	// classifies record-by-record.
-	const answeredAsks = new Set(
-		feed.filter((record) => record.kind === "ask_answered").map((record) => String(record.data?.askId ?? "")),
-	);
+	// Asks resolve against their own answer records (answeredAskIds above);
+	// everything else in the feed classifies record-by-record.
 	for (const record of feed) {
 		const contextId = String(record.contextId ?? "");
 		if (record.kind === "ask_posted") {
 			const askId = String(record.data?.askId ?? record.id);
-			if (answeredAsks.has(askId)) continue;
+			if (answeredAskIds.has(askId)) continue;
 			waiting.push({ id: askId, contextId, sessionId: record.sessionId, label: String(record.data?.title ?? "Agent question"), at: record.ts, reason: sanitizeReason(record.data?.title ?? "Agent question"), cause: "ask", age: humanAge(record.ts, now) });
 			continue;
 		}
@@ -79,6 +99,16 @@ export function classifyAttention({ board, records, now = Date.now(), doneCap = 
 function freshEnough(iso, now, windowMs) {
 	const at = Date.parse(String(iso ?? ""));
 	return Number.isFinite(at) && now - at <= windowMs;
+}
+
+// Finished-but-unseen: the agent settled to idle after the session was last
+// focused. status "focused" is excluded — Brian is looking at it right now.
+function finishedUnseen(session) {
+	if (session.activity !== "idle" || session.status === "focused") return false;
+	const activityAt = Date.parse(String(session.lastActivityAt ?? ""));
+	if (!Number.isFinite(activityAt)) return false;
+	const focusedAt = Date.parse(String(session.lastFocusedAt ?? ""));
+	return !Number.isFinite(focusedAt) || focusedAt < activityAt;
 }
 
 // --- slice 15: triage hygiene ------------------------------------------------
@@ -133,6 +163,7 @@ const CAUSE_LABELS = {
 	workspace: "Workspace trouble",
 	"dead-letter": "Dead-lettered events",
 	ask: "Questions for you",
+	"agent-blocked": "Agents blocked",
 	other: "Needs a look",
 };
 

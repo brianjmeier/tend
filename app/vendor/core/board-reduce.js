@@ -64,7 +64,7 @@ export function applyJournalRecords(state, records) {
 		}
 		switch (record.kind) {
 			case "session_activity":
-				if (!patchSession(record.sessionId, { activity: record.data?.activity, lastActivityAt: record.ts })) needsReload = true;
+				if (!patchSession(record.sessionId, { activity: record.data?.activity, activityMessage: record.data?.message, lastActivityAt: record.ts })) needsReload = true;
 				break;
 			case "narration":
 				if (!patchSession(record.sessionId, { narrationLine: record.data?.line, lastActivityAt: record.ts })) needsReload = true;

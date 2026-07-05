@@ -24,7 +24,8 @@ function board() {
 				name: "Working",
 				sessions: [
 					{ id: "s-turn", name: "alpha", status: "running", activity: "turn", lastActivityAt: minsAgo(1) },
-					{ id: "s-idle", name: "beta", status: "waiting", activity: "idle", lastActivityAt: minsAgo(30) },
+					// Focused AFTER its last activity: seen, so it is neither working nor done.
+					{ id: "s-idle", name: "beta", status: "waiting", activity: "idle", lastActivityAt: minsAgo(30), lastFocusedAt: minsAgo(20) },
 					{ id: "s-fail", name: "gamma", status: "failed", lastError: "pi exited 1", updatedAt: minsAgo(5) },
 					{ id: "s-done", name: "delta", status: "closed", closedAt: minsAgo(10) },
 				],
@@ -63,6 +64,67 @@ test("working = mid-turn sessions; stale idle sessions are not working", () => {
 		groups.working.map((item) => item.id),
 		["s-turn"],
 	);
+});
+
+// --- herdr learnings: blocked activity + finished-but-unseen -----------------
+
+test("blocked activity waits on you with its message; provider garbage is sanitized", () => {
+	const fixture = board();
+	fixture.contexts[0].sessions.push(
+		{ id: "s-block", name: "epsilon", status: "running", activity: "blocked", activityMessage: "503 service \x1b[31munavailable\x1b[0m", lastActivityAt: minsAgo(3) },
+		{ id: "s-block-bare", name: "zeta", status: "waiting", activity: "blocked", lastActivityAt: minsAgo(4) },
+	);
+	const groups = classifyAttention({ board: fixture, records: [], now: NOW });
+
+	const blocked = groups.waiting.find((item) => item.id === "s-block");
+	assert.ok(blocked, "blocked session waits on you");
+	assert.equal(blocked.cause, "agent-blocked");
+	assert.equal(blocked.reason, "503 service unavailable", "reason is the sanitized activity message");
+	const bare = groups.waiting.find((item) => item.id === "s-block-bare");
+	assert.equal(bare.reason, "agent blocked", "missing message falls back to a generic reason");
+	assert.ok(!groups.working.some((item) => item.id === "s-block"), "blocked is not working");
+});
+
+test("finished-but-unseen sessions are done until focused; focusing clears them", () => {
+	const fixture = board();
+	fixture.contexts[0].sessions.push(
+		// Finished after its last focus: ready for review.
+		{ id: "s-ready", name: "eta", status: "running", activity: "idle", lastActivityAt: minsAgo(5), lastFocusedAt: minsAgo(60) },
+		// Never focused at all but did finish a loop: also ready.
+		{ id: "s-ready-2", name: "theta", status: "waiting", activity: "idle", lastActivityAt: minsAgo(7) },
+		// Focused right now: Brian is looking at it, never "unseen".
+		{ id: "s-live", name: "iota", status: "focused", activity: "idle", lastActivityAt: minsAgo(1), lastFocusedAt: minsAgo(2) },
+		// No recorded activity: nothing finished, not done.
+		{ id: "s-fresh", name: "kappa", status: "waiting" },
+	);
+	const groups = classifyAttention({ board: fixture, records: [], now: NOW, doneCap: 10 });
+
+	const doneIds = groups.done.map((item) => item.id);
+	assert.ok(doneIds.includes("s-ready"), "finished-after-focus session is done/unseen");
+	assert.ok(doneIds.includes("s-ready-2"), "finished never-focused session is done/unseen");
+	assert.ok(!doneIds.includes("s-live"), "currently focused session is not unseen");
+	assert.ok(!doneIds.includes("s-fresh"), "no activity means nothing to review");
+	assert.ok(!doneIds.includes("s-idle"), "seen session (focused after activity) stays out");
+	assert.ok(groups.done.find((item) => item.id === "s-ready").unseen, "unseen flag rides the item for the UI");
+});
+
+test("a session waiting on an unanswered ask never double-counts as done-unseen", () => {
+	const fixture = board();
+	fixture.contexts[0].sessions.push({ id: "s-asked", name: "lambda", status: "running", activity: "idle", lastActivityAt: minsAgo(5) });
+	const asked = record("ask_posted", "event", { sessionId: "s-asked", contextId: "working", data: { askId: "ask-9" } });
+
+	const open = classifyAttention({ board: fixture, records: [asked], now: NOW, doneCap: 10 });
+	assert.ok(open.waiting.some((item) => item.id === "ask-9"), "the ask waits on you");
+	assert.ok(!open.done.some((item) => item.id === "s-asked"), "the asking session is not also done");
+
+	// Once answered, the finished session surfaces as done-unseen normally.
+	const answered = classifyAttention({
+		board: fixture,
+		records: [asked, record("ask_answered", "event", { sessionId: "s-asked", contextId: "working", data: { askId: "ask-9" } })],
+		now: NOW,
+		doneCap: 10,
+	});
+	assert.ok(answered.done.some((item) => item.id === "s-asked" && item.unseen), "answered ask releases the session to done-unseen");
 });
 
 test("incoming = recent created/routed events; done = closed sessions and completed events, capped", () => {

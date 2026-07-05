@@ -76,6 +76,13 @@ export function islandCard({ context, attention, now = Date.now() } = {}) {
 			.filter((item) => String(item?.contextId ?? "") === id)
 			.map((item) => String(item?.sessionId ?? item?.id ?? "")),
 	);
+	// Finished-but-unseen sessions (the classifier's unseen done items): they read
+	// "done" on the card until the session is focused again.
+	const doneUnseenIds = new Set(
+		(Array.isArray(attention?.done) ? attention.done : [])
+			.filter((item) => item?.unseen && item?.sessionId && String(item?.contextId ?? "") === id)
+			.map((item) => String(item.sessionId)),
+	);
 
 	// Cause rows: the failures folded biggest-first. The reason + cause come off the
 	// classifier's items (already sanitized); the age is the OLDEST member's.
@@ -94,7 +101,7 @@ export function islandCard({ context, attention, now = Date.now() } = {}) {
 	// with the cause rows they sit beside.
 	const rows = sessions
 		.filter((session) => !foldedIds.has(String(session?.id ?? "")))
-		.map((session) => sessionRow(session, { askSessions, workingIds, now }));
+		.map((session) => sessionRow(session, { askSessions, workingIds, doneUnseenIds, now }));
 
 	// Chips count STATES (not folds): failed sessions, ask-waiting sessions, working
 	// sessions, and whether any monitor is paused.
@@ -122,8 +129,9 @@ export function islandCard({ context, attention, now = Date.now() } = {}) {
 // One state row. State precedence: failed (defensive — real failures fold into
 // cause rows, but a failure with no cause survives here) → done (closed/archived)
 // → waiting (an unanswered ask points at this session) → working (mid-turn per the
-// classifier) → idle. The age reuses the coarse rail scale off the freshest stamp.
-function sessionRow(session, { askSessions, workingIds, now = Date.now() }) {
+// classifier) → done (finished-but-unseen per the classifier) → idle. The age
+// reuses the coarse rail scale off the freshest stamp.
+function sessionRow(session, { askSessions, workingIds, doneUnseenIds, now = Date.now() }) {
 	const id = String(session?.id ?? "");
 	const status = session?.status;
 	let state;
@@ -131,6 +139,7 @@ function sessionRow(session, { askSessions, workingIds, now = Date.now() }) {
 	else if (status === "closed" || status === "archived") state = "done";
 	else if (askSessions.has(id)) state = "waiting";
 	else if (workingIds.has(id)) state = "working";
+	else if (doneUnseenIds?.has(id)) state = "done";
 	else state = "idle";
 	return {
 		id,
