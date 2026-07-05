@@ -137,6 +137,11 @@ import {
 } from "../../packages/core/src/tend-params";
 import { evaluateMonitorWorkingHours, optionalWorkingHours } from "../../packages/core/src/tend-working-hours";
 import {
+	createActivityMachine,
+	DEFAULT_IDLE_DEBOUNCE_MS,
+	DEFAULT_RETRY_GRACE_MS,
+} from "../../packages/core/src/session-activity-machine.mjs";
+import {
 	checkRunName,
 	checkRunState,
 	defaultCiDiscoveryMonitor,
@@ -1014,6 +1019,14 @@ function isHealthyWorkspace(workspacePath: string): boolean {
 	return existsSync(path.join(workspacePath, ".git"));
 }
 
+// Duration env override (milliseconds). Invalid or negative values fall back.
+function durationEnv(name: string, fallback: number): number {
+	const raw = process.env[name];
+	if (!raw) return fallback;
+	const parsed = Number.parseInt(raw, 10);
+	return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 function isPidAlive(pid: number | undefined): boolean {
 	if (!pid) return false;
 	try {
@@ -1032,6 +1045,7 @@ function normalizeLiveStatus(record: SessionRecord): SessionRecord {
 			pid: undefined,
 			// A crashed session must not show a stuck "thinking" heartbeat.
 			activity: "idle",
+			activityMessage: undefined,
 			lastError: record.status === "focused" ? record.lastError : record.lastError ?? "Recorded Pi RPC process is no longer running.",
 			updatedAt: nowIso(),
 		};
@@ -1040,9 +1054,10 @@ function normalizeLiveStatus(record: SessionRecord): SessionRecord {
 }
 
 // Pure heartbeat patch: maps a lifecycle phase to the session activity fields.
-// turn_start -> "turn" (mid-turn/thinking); turn_end/agent_end -> "idle".
-export function sessionActivityPatch(record: SessionRecord, phase: "turn" | "idle", at: string): SessionRecord {
-	return { ...record, activity: phase, lastActivityAt: at, updatedAt: at };
+// agent_start -> "turn" (loop running); debounced agent_end -> "idle"; a
+// provider failure that outlives Pi's auto-retry -> "blocked" with a message.
+export function sessionActivityPatch(record: SessionRecord, phase: "turn" | "idle" | "blocked", at: string, message?: string): SessionRecord {
+	return { ...record, activity: phase, activityMessage: message, lastActivityAt: at, updatedAt: at };
 }
 
 function summarizeSession(record: SessionRecord) {
@@ -3432,6 +3447,11 @@ export default function contexts(pi: ExtensionAPI) {
 	currentPi = pi;
 
 	pi.on("session_start", async (_event: unknown, ctx: ExtensionContext) => {
+		// A reload/switch can replace this extension runtime mid-run without another
+		// agent_start; re-derive activity from the live agent state (herdr's
+		// root-session reset pattern) so the board never sticks on a stale phase.
+		activityCtx = ctx;
+		activityMachine.reset(typeof ctx.isIdle === "function" ? ctx.isIdle() === false : false);
 		await ensureDefaultWorkingContext(ctx);
 		// Sync all code-defined contexts (reviewers, babysit-prs, etc.) on every session start.
 		try { await syncContextCode(ctx, { id: "all", cwd: ctx.cwd }); } catch (err) { console.error("[contexts] sync_code failed:", err); }
@@ -3443,31 +3463,54 @@ export default function contexts(pi: ExtensionAPI) {
 	pi.on("session_shutdown", () => {
 		for (const timer of schedulerTimers.values()) globalThis.clearTimeout(timer);
 		schedulerTimers.clear();
+		// Stop pending debounce/grace timers so a torn-down runtime cannot write
+		// a late heartbeat over the replacement runtime's reports.
+		activityMachine.dispose();
 	});
 
-	// Session activity heartbeat: mark the current session "turn" while a turn is in
-	// flight and "idle" between turns. Wrapped in try/catch so a heartbeat write can
+	// Session activity heartbeat, hardened: loop-level events (agent_start/agent_end)
+	// instead of per-turn flapping, idle debounce, and a retry-grace hold that keeps
+	// the session "turn" through Pi's provider auto-retry — escalating to "blocked"
+	// only when the retry never lands. Wrapped in try/catch so a heartbeat write can
 	// never break a session turn.
-	const recordSessionActivity = (ctx: ExtensionContext, phase: "turn" | "idle") => {
+	let activityCtx: ExtensionContext | undefined;
+	const recordSessionActivity = (phase: "turn" | "idle" | "blocked", message?: string) => {
 		try {
-			const current = sessionFromContext(ctx);
+			if (!activityCtx) return;
+			const current = sessionFromContext(activityCtx);
 			if (!current) return;
-			writeSession(sessionActivityPatch(current, phase, nowIso()));
+			writeSession(sessionActivityPatch(current, phase, nowIso(), message));
 			journalAppend({
 				kind: "session_activity",
 				actor: { type: "agent", id: current.id },
 				sessionId: current.id,
 				contextId: current.contextId,
 				runId: current.runId,
-				data: { activity: phase },
+				data: message === undefined ? { activity: phase } : { activity: phase, message },
 			});
 		} catch (err) {
 			console.error("[contexts] session activity heartbeat failed:", err);
 		}
 	};
-	pi.on("turn_start", (_event: unknown, ctx: ExtensionContext) => recordSessionActivity(ctx, "turn"));
-	pi.on("turn_end", (_event: unknown, ctx: ExtensionContext) => recordSessionActivity(ctx, "idle"));
-	pi.on("agent_end", (_event: unknown, ctx: ExtensionContext) => recordSessionActivity(ctx, "idle"));
+	const activityMachine = createActivityMachine({
+		idleDebounceMs: durationEnv("TEND_IDLE_DEBOUNCE_MS", DEFAULT_IDLE_DEBOUNCE_MS),
+		retryGraceMs: durationEnv("TEND_RETRY_GRACE_MS", DEFAULT_RETRY_GRACE_MS),
+		publish: recordSessionActivity,
+	});
+	pi.on("agent_start", (_event: unknown, ctx: ExtensionContext) => {
+		activityCtx = ctx;
+		activityMachine.agentStart();
+	});
+	pi.on("agent_end", (event: unknown, ctx: ExtensionContext) => {
+		activityCtx = ctx;
+		activityMachine.agentEnd((event as { messages?: unknown[] } | undefined)?.messages);
+	});
+	// turn_start only pulses freshness; turn_end no longer flips idle — that
+	// caused a turn/idle flap between every turn of a single agent loop.
+	pi.on("turn_start", (_event: unknown, ctx: ExtensionContext) => {
+		activityCtx = ctx;
+		activityMachine.pulse();
+	});
 
 	pi.registerCommand("tend", {
 		description: "Show Pi context, source, monitor, inbox, and event registry status",

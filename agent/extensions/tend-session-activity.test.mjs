@@ -98,6 +98,32 @@ test.after(() => {
 	rmSync(fixture.root, { recursive: true, force: true });
 });
 
+// Deterministic timings for the bundled activity machine: no idle debounce, a
+// short real retry grace so escalation is observable with a small sleep.
+process.env.TEND_IDLE_DEBOUNCE_MS = "0";
+process.env.TEND_RETRY_GRACE_MS = "40";
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function baseSession(home, piSessionFile) {
+	return {
+		id: "sess-1",
+		contextId: "context-a",
+		sessionKey: "k",
+		name: "active",
+		branch: "main",
+		repoUrl: "",
+		workspacePath: path.join(home, "ws"),
+		workspaceReused: false,
+		workspaceIsolation: "shallow-clone",
+		piSessionFile,
+		status: "running",
+		startPolicy: "manual",
+		createdAt: new Date().toISOString(),
+		updatedAt: new Date().toISOString(),
+	};
+}
+
 test("sessionActivityPatch maps a phase to activity + lastActivityAt without mutating the input", async () => {
 	const home = mkdtempSync(path.join(tmpdir(), "pi-contexts-home-"));
 	try {
@@ -110,57 +136,82 @@ test("sessionActivityPatch maps a phase to activity + lastActivityAt without mut
 		assert.equal(turned.updatedAt, "2026-07-01T00:00:00.000Z");
 		assert.equal(base.activity, undefined, "input is not mutated");
 
-		const idled = mod.sessionActivityPatch(turned, "idle", "2026-07-01T00:05:00.000Z");
+		const blockedPatch = mod.sessionActivityPatch(turned, "blocked", "2026-07-01T00:05:00.000Z", "provider overloaded");
+		assert.equal(blockedPatch.activity, "blocked");
+		assert.equal(blockedPatch.activityMessage, "provider overloaded");
+
+		const idled = mod.sessionActivityPatch(blockedPatch, "idle", "2026-07-01T00:06:00.000Z");
 		assert.equal(idled.activity, "idle");
-		assert.equal(idled.lastActivityAt, "2026-07-01T00:05:00.000Z");
+		assert.equal(idled.activityMessage, undefined, "message clears when the phase carries none");
+		assert.equal(idled.lastActivityAt, "2026-07-01T00:06:00.000Z");
 	} finally {
 		rmSync(home, { recursive: true, force: true });
 	}
 });
 
-test("turn/agent lifecycle handlers write the activity heartbeat on the current session", async () => {
+test("agent lifecycle handlers write a loop-level heartbeat: no turn_end idle flap", async () => {
 	const home = mkdtempSync(path.join(tmpdir(), "pi-contexts-home-"));
 	try {
 		const { handlers } = await loadExtension(home, fixture);
 		const piSessionFile = path.join(home, "sessions", "pi-abc.json");
-		writeSessionFile(home, {
-			id: "sess-1",
-			contextId: "context-a",
-			sessionKey: "k",
-			name: "active",
-			branch: "main",
-			repoUrl: "",
-			workspacePath: path.join(home, "ws"),
-			workspaceReused: false,
-			workspaceIsolation: "shallow-clone",
-			piSessionFile,
-			status: "running",
-			startPolicy: "manual",
-			createdAt: new Date().toISOString(),
-			updatedAt: new Date().toISOString(),
-		});
+		writeSessionFile(home, baseSession(home, piSessionFile));
 		// sessionFromContext resolves the current session by matching piSessionFile.
 		const ctx = { cwd: EXTENSION_DIR, hasUI: false, sessionManager: { getSessionFile: () => piSessionFile }, ui: { setEditorText() {} } };
 
-		const turnStart = handlers.get("turn_start");
-		const turnEnd = handlers.get("turn_end");
+		const agentStart = handlers.get("agent_start");
 		const agentEnd = handlers.get("agent_end");
-		assert.ok(turnStart && turnEnd && agentEnd, "turn_start/turn_end/agent_end handlers registered");
+		const turnStart = handlers.get("turn_start");
+		assert.ok(agentStart && agentEnd && turnStart, "agent_start/agent_end/turn_start handlers registered");
+		assert.equal(handlers.get("turn_end"), undefined, "turn_end no longer registered — it caused the mid-loop idle flap");
 
-		await turnStart({}, ctx);
+		await agentStart({}, ctx);
 		let after = readSessionFile(home, "sess-1");
-		assert.equal(after.activity, "turn", "turn_start marks the session as thinking");
-		assert.ok(after.lastActivityAt, "lastActivityAt stamped on turn_start");
+		assert.equal(after.activity, "turn", "agent_start marks the session working");
+		assert.ok(after.lastActivityAt, "lastActivityAt stamped");
 
-		await turnEnd({}, ctx);
-		after = readSessionFile(home, "sess-1");
-		assert.equal(after.activity, "idle", "turn_end marks the session idle");
-
-		// A fresh turn, then agent_end also settles to idle.
+		// turn_start pulses freshness without changing phase.
+		const beforePulse = after.lastActivityAt;
+		await sleep(2);
 		await turnStart({}, ctx);
+		after = readSessionFile(home, "sess-1");
+		assert.equal(after.activity, "turn");
+		assert.notEqual(after.lastActivityAt, beforePulse, "pulse refreshes lastActivityAt");
+
+		await agentEnd({ messages: [] }, ctx);
+		after = readSessionFile(home, "sess-1");
+		assert.equal(after.activity, "idle", "agent_end settles to idle (debounce 0 in test)");
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+	}
+});
+
+test("retryable provider failure holds turn through the grace window, then blocks with the message", async () => {
+	const home = mkdtempSync(path.join(tmpdir(), "pi-contexts-home-"));
+	try {
+		const { handlers } = await loadExtension(home, fixture);
+		const piSessionFile = path.join(home, "sessions", "pi-retry.json");
+		writeSessionFile(home, baseSession(home, piSessionFile));
+		const ctx = { cwd: EXTENSION_DIR, hasUI: false, sessionManager: { getSessionFile: () => piSessionFile }, ui: { setEditorText() {} } };
+
+		await handlers.get("agent_start")({}, ctx);
+		await handlers.get("agent_end")({ messages: [{ role: "assistant", stopReason: "error", errorMessage: "503 service unavailable" }] }, ctx);
+		let after = readSessionFile(home, "sess-1");
+		assert.equal(after.activity, "turn", "session stays working during Pi's auto-retry window");
+
+		// Duplicate late agent_end must not cancel the hold.
+		await handlers.get("agent_end")({ messages: [] }, ctx);
 		assert.equal(readSessionFile(home, "sess-1").activity, "turn");
-		await agentEnd({}, ctx);
-		assert.equal(readSessionFile(home, "sess-1").activity, "idle", "agent_end marks the session idle");
+
+		await sleep(80); // > TEND_RETRY_GRACE_MS
+		after = readSessionFile(home, "sess-1");
+		assert.equal(after.activity, "blocked", "unrecovered provider failure escalates to blocked");
+		assert.equal(after.activityMessage, "503 service unavailable");
+
+		// A fresh loop clears the blocker.
+		await handlers.get("agent_start")({}, ctx);
+		after = readSessionFile(home, "sess-1");
+		assert.equal(after.activity, "turn");
+		assert.equal(after.activityMessage, undefined);
 	} finally {
 		rmSync(home, { recursive: true, force: true });
 	}

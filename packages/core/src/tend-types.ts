@@ -257,10 +257,13 @@ export interface SessionRecord {
 		monitorId?: string;
 		type: string;
 	};
-	// Session activity heartbeat: "turn" while the agent is mid-turn (thinking),
-	// "idle" between turns. lastActivityAt records when it last changed. Mirrors the
-	// lastFocusedAt ISO-timestamp convention.
-	activity?: "turn" | "idle";
+	// Session activity heartbeat: "turn" while the agent loop is running, "idle"
+	// between loops, "blocked" when the session needs outside help (e.g. a
+	// provider failure Pi could not retry through). activityMessage carries the
+	// human-readable blocker reason. lastActivityAt records when activity last
+	// changed. Mirrors the lastFocusedAt ISO-timestamp convention.
+	activity?: "turn" | "idle" | "blocked";
+	activityMessage?: string;
 	lastActivityAt?: string;
 	createdAt: string;
 	updatedAt: string;
