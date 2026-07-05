@@ -48,6 +48,8 @@ export const RECORD_KINDS = Object.freeze({
 	session_moved: "event",
 	session_closed: "event",
 	session_archived: "event",
+	session_resumed: "event", // a dead background session relaunched via pi --session
+
 	draw: "event", // agent-authored UI reached the screen
 	ask_posted: "event",
 	ask_answered: "event",

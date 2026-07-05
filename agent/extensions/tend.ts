@@ -1478,6 +1478,41 @@ function startDetachedSession(record: SessionRecord, prompt?: string): SessionRe
 	return next;
 }
 
+// Native session resume (the herdr survival tier Tend was missing): sessions
+// that were running when the previous manager died still hold a piSessionFile,
+// so their conversations can continue instead of restarting cold. Called from
+// the manager's session_start; RPC citizens never run this (hasUI guard at the
+// call site). TEND_RESUME_ON_START=0 disables it.
+export function resumeInterruptedSessions(): { resumed: string[]; failed: Array<{ id: string; error: string }> } {
+	const resumed: string[] = [];
+	const failed: Array<{ id: string; error: string }> = [];
+	if (process.env.TEND_RESUME_ON_START === "0") return { resumed, failed };
+
+	for (const record of listSessions(1000)) {
+		if (!record.piSessionFile) continue;
+		if (record.status !== "running" && record.status !== "focused") continue;
+		if (isPidAlive(record.pid)) continue;
+		if (rpcProcesses.has(record.id)) continue;
+		try {
+			const next = startDetachedSession(record);
+			resumed.push(record.id);
+			journalAppend({
+				kind: "session_resumed",
+				actor: { type: "system" },
+				sessionId: record.id,
+				contextId: record.contextId,
+				runId: record.runId,
+				data: { reason: "manager-start", pid: next.pid, previousStatus: record.status },
+			});
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			failed.push({ id: record.id, error: message });
+			console.error(`[contexts] resume failed for session ${record.id}:`, message);
+		}
+	}
+	return { resumed, failed };
+}
+
 function stopSessionProcess(session: SessionRecord) {
 	const child = rpcProcesses.get(session.id);
 	if (child && !child.killed) child.kill();
@@ -3458,6 +3493,9 @@ export default function contexts(pi: ExtensionAPI) {
 		updateFocusedSessionFromContext(ctx, pi);
 		refreshBoardWidget(ctx);
 		recoverSchedulersOnStart(pi, ctx);
+		// Only the interactive manager session resumes the fleet — an RPC citizen
+		// running this same extension must never trigger a resume storm.
+		if (ctx.hasUI === true) resumeInterruptedSessions();
 	});
 
 	pi.on("session_shutdown", () => {
