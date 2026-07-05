@@ -264,8 +264,11 @@ test("retries reuse the original runId and dead-lettering journals it too", asyn
 	}
 });
 
-test("turn lifecycle handlers append session_activity heartbeats", async () => {
+test("agent lifecycle handlers append session_activity heartbeats", async () => {
 	const home = makeHome();
+	// Publish idle synchronously — the machine's debounce is exercised in
+	// tend-session-activity.test.mjs; here we only assert the journal emits.
+	process.env.TEND_IDLE_DEBOUNCE_MS = "0";
 	try {
 		const { handlers } = await loadExtension(home, fixture);
 		const piSessionFile = path.join(home, "sessions", "pi-abc.json");
@@ -297,11 +300,11 @@ test("turn lifecycle handlers append session_activity heartbeats", async () => {
 		);
 		const ctx = { cwd: EXTENSION_DIR, hasUI: false, sessionManager: { getSessionFile: () => piSessionFile }, ui: { setEditorText() {} } };
 
-		await handlers.get("turn_start")({}, ctx);
-		await handlers.get("turn_end")({}, ctx);
+		await handlers.get("agent_start")({}, ctx);
+		await handlers.get("agent_end")({ messages: [] }, ctx);
 
 		const beats = ofKind(journalRecords(home), "session_activity");
-		assert.equal(beats.length, 2, "turn_start and turn_end each journal a heartbeat");
+		assert.equal(beats.length, 2, "agent_start and agent_end each journal a heartbeat");
 		assert.deepEqual(
 			beats.map((record) => record.data.activity),
 			["turn", "idle"],
@@ -311,6 +314,7 @@ test("turn lifecycle handlers append session_activity heartbeats", async () => {
 			assert.equal(beat.sessionId, "sess-1");
 		}
 	} finally {
+		delete process.env.TEND_IDLE_DEBOUNCE_MS;
 		rmSync(home, { recursive: true, force: true });
 	}
 });

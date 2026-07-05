@@ -1382,6 +1382,8 @@ function startSession(record: SessionRecord, prompt?: string): SessionRecord {
 		cwd: record.workspacePath,
 		shell: false,
 		stdio: ["pipe", "pipe", "pipe"],
+		// Lets the session's agent self-identify and coordinate via `tend wait`.
+		env: { ...process.env, TEND_SESSION_ID: record.id },
 	});
 	rpcProcesses.set(record.id, child);
 	let stderr = "";
@@ -1456,6 +1458,8 @@ function startDetachedSession(record: SessionRecord, prompt?: string): SessionRe
 		cwd: live.workspacePath,
 		detached: true,
 		stdio: "ignore",
+		// Lets the session's agent self-identify and coordinate via `tend wait`.
+		env: { ...process.env, TEND_SESSION_ID: live.id },
 	});
 	child.unref();
 	const next: SessionRecord = {

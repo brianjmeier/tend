@@ -1258,6 +1258,9 @@ function startRpcSession(record, prompt) {
 		cwd: live.workspacePath,
 		detached: true,
 		stdio: "ignore",
+		// The session's own agent (and its tools) can self-identify and use
+		// `tend wait`/`tend send` against siblings.
+		env: { ...process.env, TEND_SESSION_ID: live.id },
 	});
 	child.unref();
 	const next = {
@@ -1663,6 +1666,86 @@ function renderBoard(options = {}) {
 	].join("\n");
 }
 
+// ─── tend wait — the coordination primitive (herdr learning #4) ─────────────
+// Block until a session reaches one of the given attention states and/or its
+// RPC log matches a regex. Pure enough to test: readRecord/readLog/sleep/now
+// are injectable. Timeout throws WAIT_TIMEOUT so the CLI exits nonzero.
+
+const WAIT_LOG_TAIL_BYTES = 64 * 1024;
+
+// Last maxBytes of a file as UTF-8; "" when the file is missing.
+function tailFileText(file, maxBytes = WAIT_LOG_TAIL_BYTES) {
+	if (!file || !fs.existsSync(file)) return "";
+	const size = fs.statSync(file).size;
+	const start = Math.max(0, size - maxBytes);
+	const buffer = Buffer.alloc(size - start);
+	const fd = fs.openSync(file, "r");
+	try {
+		fs.readSync(fd, buffer, 0, buffer.length, start);
+	} finally {
+		fs.closeSync(fd);
+	}
+	return buffer.toString("utf8");
+}
+
+// Strip ANSI/OSC control sequences so regexes match human text, not escape bytes.
+function stripControlSequences(text) {
+	return String(text ?? "")
+		.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?/g, "")
+		.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
+}
+
+function firstMatchingLine(text, regex) {
+	for (const line of stripControlSequences(text).split("\n")) {
+		if (regex.test(line)) return line.trim();
+	}
+	return undefined;
+}
+
+async function waitForSession(target, { states = [], match, timeoutMs = 60_000, intervalMs = 500, deps = {} } = {}) {
+	const wantedStates = (Array.isArray(states) ? states : [states])
+		.map((state) => String(state ?? "").trim().toLowerCase())
+		.filter(Boolean);
+	const known = new Set(["focused", "running", "blocked", "done", "paused", "idle", "waiting"]);
+	for (const state of wantedStates) {
+		if (!known.has(state)) throw new Error(`Unknown wait state: ${state}. Known: ${[...known].join(", ")}`);
+	}
+	const regex = match ? new RegExp(match) : undefined;
+	if (!wantedStates.length && !regex) throw new Error("wait requires --state and/or --match.");
+
+	const readRecord = deps.readRecord ?? (() => normalizeLiveStatus(findSession(target)));
+	const readLog = deps.readLog ?? ((session) => tailFileText(session?.rpc?.logPath));
+	const sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+	const clock = deps.now ?? Date.now;
+	const deadline = clock() + Math.max(0, Number(timeoutMs) || 0);
+	const pollMs = Math.max(50, Number(intervalMs) || 500);
+
+	for (;;) {
+		const session = readRecord();
+		const state = sessionState(session);
+		if (wantedStates.includes(state)) {
+			return { matched: "state", state, sessionId: session.id, activity: session.activity, activityMessage: session.activityMessage };
+		}
+		if (regex) {
+			const line = firstMatchingLine(readLog(session), regex);
+			if (line !== undefined) {
+				return { matched: "output", line, state, sessionId: session.id };
+			}
+		}
+		if (clock() >= deadline) {
+			const error = new Error(
+				`Timed out after ${timeoutMs}ms waiting for session ${target}` +
+					(wantedStates.length ? ` state ${wantedStates.join("|")}` : "") +
+					(regex ? ` output /${match}/` : "") +
+					` (last state: ${state})`,
+			);
+			error.code = "WAIT_TIMEOUT";
+			throw error;
+		}
+		await sleep(pollMs);
+	}
+}
+
 export {
 	boardRows,
 	boardStateLabel,
@@ -1696,4 +1779,5 @@ export {
 	stopSession,
 	detachSession,
 	openSession,
+	waitForSession,
 };

@@ -41,6 +41,7 @@ const {
 	stopSession,
 	detachSession,
 	openSession,
+	waitForSession,
 } = rt;
 
 // ─── Terminal helpers ────────────────────────────────────────────────────────
@@ -205,7 +206,7 @@ function runMonitorCommand(action, monitorId, flags) {
 function takeFlags(tokens) {
 	const copy = [...tokens];
 	const flags = {};
-	for (const name of ["--branch", "--default-branch", "--session-key", "--repo-url", "--cwd", "--name", "--description", "--prompt", "--fork", "--interval", "--interval-ms", "--model", "--thinking", "--tools", "--allow", "--deny", "--refresh", "--session-start", "--from", "--to", "--since", "--limit"]) {
+	for (const name of ["--branch", "--default-branch", "--session-key", "--repo-url", "--cwd", "--name", "--description", "--prompt", "--fork", "--interval", "--interval-ms", "--model", "--thinking", "--tools", "--allow", "--deny", "--refresh", "--session-start", "--from", "--to", "--since", "--limit", "--state", "--match", "--timeout"]) {
 		const value = readFlag(copy, name);
 		if (value !== undefined) flags[name.slice(2).replace(/-/g, "_")] = value;
 	}
@@ -297,6 +298,17 @@ async function runCommand(tokens) {
 	if (command === "send") {
 		return JSON.stringify(sendMessage(args[1], flags.prompt || args.slice(2).join(" ")), null, 2);
 	}
+	if (command === "wait") {
+		// Coordination primitive: block until a session reaches a state and/or its
+		// RPC log matches. Timeout throws -> main() exits 1, like herdr's waits.
+		const result = await waitForSession(args[1], {
+			states: splitCsv(flags.state),
+			match: flags.match,
+			timeoutMs: flags.timeout === undefined ? 60_000 : Number(flags.timeout),
+			intervalMs: flags.interval === undefined ? 500 : Number(flags.interval),
+		});
+		return JSON.stringify(result, null, 2);
+	}
 	if (command === "close") return JSON.stringify(stopSession(args[1], "closed"), null, 2);
 	if (command === "archive") return JSON.stringify(stopSession(args[1], "archived"), null, 2);
 	if (command === "open" || command === "focus") {
@@ -333,6 +345,9 @@ function usage() {
 		"  monitor dispatch <monitor> [--force]      Dispatch pending inbox events",
 		"  monitor start <monitor> [--interval-ms N] Start monitor scheduler in the background",
 		"  monitor stop <monitor>                    Stop monitor scheduler state",
+		"  wait <session> [--state a,b] [--match re]  Block until the session reaches a state",
+		"       [--timeout ms] [--interval ms]         (focused|running|blocked|done|paused|idle|waiting)",
+		"                                              and/or its RPC log matches; exit 1 on timeout",
 		"  detach|back <session> [message]          Keep/start background RPC and clear board focus",
 		"  close <session>                         Stop RPC and mark the session closed",
 		"  archive <session>                       Stop RPC and mark the session archived",
