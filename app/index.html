@@ -123,10 +123,11 @@
 			</section><!-- /.pane (primary) -->
 			</div><!-- /#workspace -->
 
-			<!-- Blended status bar (the only chrome): a subtle wordmark, the connection
-			     menu, and a "+ New context" action — so the board stays the hero.
-			     The Refresh button is gone (the board hot-reloads); a manual refresh
-			     lives in the ⋯ menu. -->
+			<!-- Blended status bar (canvas chrome, column 2 only — the sidebar's sb-foot
+			     is the bottom-left bar): a subtle wordmark, the connection menu, the
+			     wire tail + summary, and the theme cycler — so the board stays the hero.
+			     The "+ New context" action lives on the canvas (grid card / empty-state
+			     CTA), not here. -->
 			<footer id="statusbar" class="statusbar">
 				<div class="statusbar-left">
 					<span class="statusbar-brand">Tend</span>
@@ -147,10 +148,16 @@
 					     say why (wireEmptyMessage). -->
 					<span id="board-wire" class="statusbar-wire"></span>
 					<span id="board-summary" class="statusbar-summary"></span>
-					<!-- Ticket 024: theme cycler (slate → porcelain → graphite), ⌘T.
-					     aria-live: ⌘T never moves focus here, so the label change is the
-					     only signal — announce the new theme name politely. -->
-					<button id="theme-toggle" type="button" class="statusbar-theme" title="Cycle theme (⌘T)" aria-label="Cycle theme" aria-live="polite">Slate</button>
+					<!-- Ticket 024: theme picker (slate / porcelain / graphite) — the shared
+					     custom dropdown, same quiet language as the connection menu. ⌘T
+					     still cycles; aria-live announces the label change politely since
+					     ⌘T never moves focus here. -->
+					<div id="theme-dropdown" class="dropdown">
+						<button id="theme-trigger" type="button" class="dropdown-trigger" title="Theme (⌘T cycles)" aria-haspopup="listbox" aria-expanded="false" aria-label="Theme" aria-live="polite">
+							<span data-dropdown-label>Slate</span><span class="caret" aria-hidden="true">▾</span>
+						</button>
+						<ul id="theme-menu" class="dropdown-menu statusbar-menu" role="listbox" hidden></ul>
+					</div>
 				</div>
 			</footer>
 		</main>

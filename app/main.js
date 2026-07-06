@@ -384,7 +384,7 @@ const { invokeTend } = createTendClient({
 	getStateDir: () => currentStateDir(),
 });
 
-const EMPTY_BOARD_MESSAGE = "No contexts yet.\nCreate one with the “+ New context” button.";
+const EMPTY_BOARD_MESSAGE = "No contexts yet.";
 
 // There is NO manual refresh: every mutation hot-reloads automatically. User-driven
 // changes already call loadBoard; on top of that the board re-fetches when the
@@ -474,7 +474,15 @@ document.addEventListener("keydown", (event) => {
 // terminal — xterm snapshots colors at construction, it doesn't track CSS.
 const THEME_KEY = "tend.theme";
 const THEMES = ["slate", "porcelain", "graphite"];
-const themeToggleButton = document.querySelector("#theme-toggle");
+// The theme picker is the shared custom dropdown (same helper as the profile/PR/
+// model pickers). Guarded: the bootstrap tests boot main.js against a mock
+// document, so the elements may be absent.
+const themeTrigger = document.querySelector("#theme-trigger");
+const themeMenu = document.querySelector("#theme-menu");
+const themeDropdown =
+	themeTrigger && themeMenu
+		? createCustomDropdown({ trigger: themeTrigger, menu: themeMenu, onSelect: (value) => applyTheme(value) })
+		: null;
 
 function currentTheme() {
 	// Optional-chained: the bootstrap tests boot main.js against a mock
@@ -504,24 +512,25 @@ function applyTheme(name) {
 	const theme = THEMES.includes(name) ? name : "slate";
 	if (document.documentElement) document.documentElement.dataset.theme = theme;
 	window.localStorage?.setItem(THEME_KEY, theme);
-	if (themeToggleButton) themeToggleButton.textContent = themeLabel(theme);
+	themeDropdown?.setSelected(theme);
 	const chrome = terminalChromeTheme();
 	for (const entry of terminals.values()) {
 		if (entry?.term) entry.term.options.theme = { ...entry.term.options.theme, ...chrome };
 	}
 }
 
-themeToggleButton?.addEventListener("click", () => {
-	applyTheme(THEMES[(THEMES.indexOf(currentTheme()) + 1) % THEMES.length]);
-});
-if (themeToggleButton) themeToggleButton.textContent = themeLabel(currentTheme());
-// ⌘T cycles themes. Safe to claim inside the Tauri webview (no tabs), same
-// rationale as the ⌘W pane-close shortcut above.
+themeDropdown?.setOptions(
+	THEMES.map((name) => ({ value: name, label: themeLabel(name) })),
+	currentTheme(),
+);
+// ⌘T still cycles themes (the dropdown is the pointer surface). Safe to claim
+// inside the Tauri webview (no tabs), same rationale as the ⌘W pane-close
+// shortcut above.
 document.addEventListener("keydown", (event) => {
 	if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
 	if (event.key !== "t" && event.key !== "T") return;
 	event.preventDefault();
-	themeToggleButton?.click();
+	applyTheme(THEMES[(THEMES.indexOf(currentTheme()) + 1) % THEMES.length]);
 });
 
 // 024 slice 6: ⌘↵ expands the focused tile to the whole canvas and back — view
@@ -856,7 +865,7 @@ function applyBoardData(data) {
 	// load only reconciles the canvas overlay, and only when nothing is attached.
 	if (attachedSessionId) return;
 	if (contexts.length === 0) {
-		showBoardOverlay("empty", EMPTY_BOARD_MESSAGE);
+		showBoardEmpty();
 	} else {
 		hideBoardOverlay();
 	}
@@ -1131,6 +1140,20 @@ function showBoardError(headline, code, detail, onRetry) {
 		fragments.push(document.createElement("br"), retry);
 	}
 	boardOverlayMessage.replaceChildren(...fragments);
+}
+
+// Empty variant of the overlay: the gentle message plus a REAL "+ New context"
+// button. showBoardOverlay clears the grid — including the docked #new-context
+// card — so the overlay must carry the action itself, never just point at it.
+function showBoardEmpty() {
+	if (!boardOverlay) return;
+	showBoardOverlay("empty", EMPTY_BOARD_MESSAGE);
+	const cta = document.createElement("button");
+	cta.type = "button";
+	cta.className = "board-overlay-cta";
+	cta.textContent = "+ New context";
+	cta.addEventListener("click", () => openContextModal());
+	boardOverlayMessage.append(document.createElement("br"), cta);
 }
 
 function hideBoardOverlay() {

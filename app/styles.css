@@ -367,9 +367,11 @@ button {
 .board-shell {
 	height: 100vh;
 	display: grid;
-	/* Fractal slice 7 + ticket 024 slice 2: column 1 is the persistent sidebar,
-	   column 2 row 1 is the pane workspace (the 1–4 pane tiling grid), row 2 is
-	   the blended status bar (global chrome, spanning both columns). The screen
+	/* Fractal slice 7 + ticket 024 slice 2: column 1 is the persistent sidebar
+	   (spanning BOTH rows — its sb-foot is the bottom-left bar), column 2 row 1
+	   is the pane workspace (the 1–4 pane tiling grid), column 2 row 2 is the
+	   blended status bar. The sidebar and the status bar share one 34px bottom
+	   strip, split by the sidebar's seam — they never stack. The screen
 	   containers live inside the PRIMARY pane's body. */
 	grid-template-rows: minmax(0, 1fr) auto;
 	grid-template-columns: 248px minmax(0, 1fr);
@@ -381,7 +383,7 @@ button {
    (--sidebar-bg), hairline seam, no boxes inside — groups separate by
    whitespace + label per the reference board. */
 .sidebar {
-	grid-row: 1;
+	grid-row: 1 / -1;
 	grid-column: 1;
 	min-height: 0;
 	display: flex;
@@ -574,7 +576,10 @@ body.session-fullscreen.session-active #statusbar {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 7px 12px;
+	/* Height-matched to the status bar (34px) so the two form ONE bottom strip
+	   with a continuous border-top, split only by the sidebar's seam. */
+	height: 34px;
+	padding: 0 12px;
 	border-top: 1px solid var(--border);
 	color: var(--faint);
 	font-size: var(--text-xs);
@@ -845,7 +850,8 @@ body.session-fullscreen.session-active #statusbar {
 	font-size: var(--text-sm);
 }
 
-.board-overlay-retry {
+.board-overlay-retry,
+.board-overlay-cta {
 	pointer-events: auto;
 	margin-top: 14px;
 	border: 1px solid var(--border-strong);
@@ -858,7 +864,8 @@ body.session-fullscreen.session-active #statusbar {
 	cursor: pointer;
 	transition: all var(--dur-base) var(--ease);
 }
-.board-overlay-retry:hover {
+.board-overlay-retry:hover,
+.board-overlay-cta:hover {
 	border-color: transparent;
 	background: var(--primary);
 	color: var(--on-primary);
@@ -895,10 +902,12 @@ body.session-fullscreen.session-active #statusbar {
 
 /* ---- Status bar (the app's only chrome) ---- */
 .statusbar {
-	/* Global chrome: outside #workspace, in the board-shell's second row so it spans
-	   every pane (slice 7) AND the sidebar column (024 slice 2). */
+	/* Canvas chrome: outside #workspace, in the board-shell's second row, spanning
+	   every pane (slice 7) but NOT the sidebar column — the sidebar owns the full
+	   left column and its sb-foot is the bottom-left bar. Matching heights +
+	   border-top make the two read as one continuous strip. */
 	grid-row: 2;
-	grid-column: 1 / -1;
+	grid-column: 2;
 	position: relative;
 	z-index: var(--z-statusbar);
 	display: flex;
@@ -907,6 +916,7 @@ body.session-fullscreen.session-active #statusbar {
 	gap: var(--space-3);
 	height: 34px;
 	padding: 0 12px;
+	border-top: 1px solid var(--border);
 	background: var(--background);
 	font-size: var(--text-sm);
 	animation: fade 0.5s var(--ease) both;
@@ -918,6 +928,9 @@ body.session-fullscreen.session-active #statusbar {
 	align-items: center;
 	gap: var(--space-2);
 	min-width: 0;
+	/* When the bar runs out of room the groups shrink below their content —
+	   clip instead of painting over the neighboring group. */
+	overflow: hidden;
 }
 
 /* Subtle wordmark — present, but not shouting "you are in Tend". */
@@ -927,8 +940,9 @@ body.session-fullscreen.session-active #statusbar {
 	letter-spacing: 0.01em;
 }
 
-/* The connection profile picker, minimal in the bar (no pill border). */
-.statusbar .profile-trigger {
+/* Status-bar dropdown triggers (connection profile, theme picker), minimal in
+   the bar (no pill border) — one quiet language for all bar controls. */
+.statusbar .dropdown-trigger {
 	border: none;
 	background: transparent;
 	padding: 3px 7px;
@@ -938,7 +952,7 @@ body.session-fullscreen.session-active #statusbar {
 	width: auto;
 }
 
-.statusbar .profile-trigger:hover {
+.statusbar .dropdown-trigger:hover {
 	background: var(--surface-2);
 	color: var(--text);
 	border-color: transparent;
@@ -989,22 +1003,6 @@ body.session-fullscreen.session-active #statusbar {
 .statusbar-summary {
 	color: var(--faint);
 	font-variant-numeric: tabular-nums;
-}
-
-/* Ticket 024: the theme cycler — same quiet language as the profile trigger. */
-.statusbar-theme {
-	border: none;
-	background: transparent;
-	padding: 3px 7px;
-	border-radius: var(--radius-sm);
-	color: var(--faint);
-	font-size: var(--text-sm);
-	cursor: pointer;
-}
-
-.statusbar-theme:hover {
-	background: var(--surface-2);
-	color: var(--text);
 }
 
 /* The Wire tail, docked in the status bar (fractal slice 3): one line, mono,
