@@ -516,7 +516,11 @@ test("stuck routed event with no session is reclaimed; one with a live session i
 	const home = makeHome();
 	const { tools, fixture } = await loadInboxEventsTool(home);
 	try {
-		await setupMonitor(tools);
+		// This test pins RECLAIM, not routing: a missing route target makes the
+		// post-reclaim re-dispatch of evt-stuck fail instantly instead of
+		// materializing a real workspace (a network git clone of THIS repo, whose
+		// duration blows the per-test timeout and poisons every later file).
+		await setupMonitor(tools, { routeContextId: "missing-target" });
 		// Stuck: routed, no lease, no session reference, aged past the stuck-route timeout.
 		writeEvent(home, "inbox", baseInboxEvent({ id: "evt-stuck", status: "routed", attempts: 1, dedupeKey: "stuck:1", routedAt: new Date(Date.now() - 30 * 60_000).toISOString() }));
 		// Control: routed with a backing live session reference (must NOT be reclaimed).
