@@ -5,6 +5,7 @@ use tauri::{Emitter, Manager};
 
 mod tend_authz;
 mod tend_core_dispatch;
+mod tend_env;
 mod tend_extension;
 mod tend_feedback;
 mod tend_file;
@@ -548,6 +549,9 @@ fn ipc_error(code: &str, message: &str) -> IpcResult {
 }
 
 fn main() {
+    // Finder launches inherit launchd's bare PATH — adopt the login shell's
+    // PATH first so node/pi/gh spawns resolve like they do from a terminal.
+    tend_env::adopt_login_shell_path();
     let mut args = std::env::args().skip(1);
     if matches!(args.next().as_deref(), Some("serve")) {
         let addr = args.next();
