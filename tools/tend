@@ -200,13 +200,19 @@ function runMonitorCommand(action, monitorId, flags) {
 	if (monitorId) parts.push(monitorId);
 	if (flags.deliver) parts.push("--deliver");
 	if (flags.force) parts.push("--force");
+	// Opt-in PR watching: full replacement list (csv); "none"/empty watches none
+	// (the sentinel survives tokenizers that drop empty tokens).
+	if (flags.watched_prs !== undefined) {
+		const csv = String(flags.watched_prs).trim();
+		parts.push("--watched-prs", csv === "" ? "none" : csv);
+	}
 	return runPiSlash(parts.join(" "));
 }
 
 function takeFlags(tokens) {
 	const copy = [...tokens];
 	const flags = {};
-	for (const name of ["--branch", "--default-branch", "--session-key", "--repo-url", "--cwd", "--name", "--description", "--prompt", "--fork", "--interval", "--interval-ms", "--model", "--thinking", "--tools", "--allow", "--deny", "--refresh", "--session-start", "--from", "--to", "--since", "--limit", "--state", "--match", "--timeout"]) {
+	for (const name of ["--branch", "--default-branch", "--session-key", "--repo-url", "--cwd", "--name", "--description", "--prompt", "--fork", "--interval", "--interval-ms", "--model", "--thinking", "--tools", "--allow", "--deny", "--refresh", "--session-start", "--from", "--to", "--since", "--limit", "--state", "--match", "--timeout", "--watched-prs"]) {
 		const value = readFlag(copy, name);
 		if (value !== undefined) flags[name.slice(2).replace(/-/g, "_")] = value;
 	}

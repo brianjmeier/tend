@@ -1425,6 +1425,10 @@ function monitorSummary(monitor, inboxesById = new Map()) {
 		events: inboxEventCounts(inboxId),
 		scheduler: schedulerSummaryForMonitor(monitor),
 		updatedAt: monitor.updatedAt,
+		// Opt-in PR watching (same shape as context-state-reader.mjs): the poll
+		// tool + the watch list; an ARRAY means opt-in mode, absent = watch-all.
+		pollTool: typeof monitor.poll?.tool === "string" ? monitor.poll.tool : undefined,
+		watchedPrs: Array.isArray(monitor.poll?.watchedPrs) ? monitor.poll.watchedPrs : undefined,
 	};
 }
 

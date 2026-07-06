@@ -2373,6 +2373,66 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	margin-top: 2px;
 }
 
+/* ---- Watch-PRs modal (opt-in babysitting) ----
+   Checkbox rows in the shared remote-modal shell: only checked PRs produce
+   events and sessions. Stale watched numbers render with a muted sub note. */
+.watch-note {
+	margin: 0 0 10px;
+	font-size: var(--text-sm);
+	color: var(--muted-foreground);
+}
+
+.watch-pr-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-height: 320px;
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: var(--border-strong) transparent;
+}
+
+.watch-row {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 6px 8px;
+	border-radius: var(--radius);
+	cursor: pointer;
+}
+
+.watch-row:hover {
+	background: var(--muted);
+}
+
+.watch-row input[type="checkbox"] {
+	align-self: center;
+	accent-color: var(--foreground);
+}
+
+.watch-title {
+	color: var(--foreground);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.watch-sub {
+	font-family: var(--mono);
+	font-size: var(--text-xs);
+	color: var(--faint);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.watch-quiet {
+	margin: 0;
+	padding: 6px 2px;
+	font-size: var(--text-sm);
+	color: var(--faint);
+}
+
 .side-quiet {
 	font-size: var(--text-sm);
 	color: var(--faint);

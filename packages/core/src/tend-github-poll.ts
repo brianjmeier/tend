@@ -45,6 +45,43 @@ export function normalizeAuthorMatches(author: string, viewer: string, login: st
 	return login === author;
 }
 
+// ---- Opt-in PR watching ----
+// A monitor's `poll.watchedPrs` is the opt-in list: when it is an ARRAY, only
+// the listed PR numbers produce events ([] watches none — babysitting is a
+// choice, not a default). An absent/non-array value is the legacy watch-all
+// behavior, so hand-made monitors keep working untouched.
+
+// The PR number of a poll item, tolerant of the shapes the pollers emit
+// (number / pr / id, numeric strings included).
+export function pollItemPrNumber(item: Record<string, unknown>): number | undefined {
+	for (const key of ["number", "pr", "id"]) {
+		const raw = item[key];
+		const parsed = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN;
+		if (Number.isInteger(parsed) && parsed > 0) return parsed;
+	}
+	return undefined;
+}
+
+// Normalize a watch list: ints ≥ 1, deduped, ascending. Returns undefined for
+// anything that isn't an array (i.e. "no list configured" — watch all).
+export function normalizeWatchedPrs(raw: unknown): number[] | undefined {
+	if (!Array.isArray(raw)) return undefined;
+	const numbers = raw
+		.map((value) => (typeof value === "number" ? value : typeof value === "string" ? Number(value.trim()) : Number.NaN))
+		.filter((value) => Number.isInteger(value) && value > 0);
+	return [...new Set(numbers)].sort((a, b) => a - b);
+}
+
+// Should this poll item produce events? True when no watch list is configured
+// (legacy watch-all) or the item's PR number is on the list. An item without a
+// recognizable PR number is only watched in watch-all mode.
+export function pollItemWatched(poll: Record<string, unknown> | undefined, item: Record<string, unknown>): boolean {
+	const watched = normalizeWatchedPrs(poll?.watchedPrs);
+	if (!watched) return true;
+	const pr = pollItemPrNumber(item);
+	return pr !== undefined && watched.includes(pr);
+}
+
 export async function runGithubPrPoll(poll: Record<string, unknown>, cwd: string): Promise<{ rawText: string; parsed: unknown }> {
 	const repo = await resolveGithubRepo(cwd, optionalString(poll.repo, "poll.repo"));
 	const author = optionalString(poll.author, "poll.author") ?? "all";

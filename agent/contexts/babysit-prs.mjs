@@ -49,10 +49,17 @@ export default ({ cwd, params }) => {
 	const watchedJobs = Array.isArray(params?.jobs)
 		? params.jobs.filter((job) => typeof job === "string" && job.trim()).map((job) => job.trim())
 		: DEFAULT_WATCHED_JOBS;
+	// Babysitting is OPT-IN per PR: only numbers on this list produce events and
+	// sessions, and the default is none. Choose PRs from the monitor card's
+	// "Watch PRs…" picker or `/tend monitor watch babysit-prs-github-prs
+	// --watched-prs 123,456` — both write this durable recipe param.
+	const watchedPrs = Array.isArray(params?.watchedPrs)
+		? params.watchedPrs.map((pr) => Number(pr)).filter((pr) => Number.isInteger(pr) && pr > 0)
+		: [];
 	return defineContext({
 		id: "babysit-prs",
 		name: "PR Babysitters",
-		description: "Authored PR maintenance sessions for CI failures, conflicts, and requested changes.",
+		description: "Authored PR maintenance sessions for CI failures, conflicts, and requested changes — on the PRs you chose to watch.",
 		paramSchema: {
 			jobs: {
 				type: "string[]",
@@ -60,6 +67,12 @@ export default ({ cwd, params }) => {
 				default: DEFAULT_WATCHED_JOBS,
 				example: ["call-ci / lint", "call-ci / typecheck"],
 				discoverWith: "/tend discover-ci babysit-prs",
+			},
+			watchedPrs: {
+				type: "number[]",
+				description: "PR numbers to babysit (opt-in). Only listed PRs produce events and sessions; the default [] watches none.",
+				default: [],
+				example: [2500, 2531],
 			},
 		},
 		recipe: {
@@ -129,6 +142,7 @@ export default ({ cwd, params }) => {
 						includeDetails: true,
 						intent: "babysit-prs",
 						watchedJobs,
+						watchedPrs,
 					},
 					routes: [
 						{

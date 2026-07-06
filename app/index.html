@@ -245,6 +245,28 @@
 			</div>
 		</div>
 
+		<!-- Watch-PRs modal (opt-in babysitting): choose exactly which open PRs a
+		     github-prs monitor babysits. main.js fills the checkbox list from
+		     tend_list_prs; Save REPLACES the monitor's watch list via
+		     tend_monitor_runtime action=watch (empty selection watches none). -->
+		<div id="watch-modal" class="remote-modal" role="dialog" aria-modal="true" aria-labelledby="watch-modal-title" hidden>
+			<div class="remote-modal-backdrop" data-watch-dismiss></div>
+			<div class="remote-modal-card">
+				<header class="remote-modal-head">
+					<h2 id="watch-modal-title">Watch PRs</h2>
+					<button id="watch-close" type="button" class="remote-close" aria-label="Close">×</button>
+				</header>
+				<div class="remote-view">
+					<p class="watch-note">Babysitting is opt-in — only checked PRs produce events and sessions.</p>
+					<div id="watch-pr-list" class="watch-pr-list" aria-label="Pull requests"></div>
+					<footer class="remote-modal-foot">
+						<span id="watch-state" class="remote-foot-status" aria-live="polite"></span>
+						<button id="watch-save" type="button" class="btn primary remote-primary">Save</button>
+					</footer>
+				</div>
+			</div>
+		</div>
+
 		<template id="context-template">
 			<article class="isl-card">
 				<!-- ic-head: name + state chips + session count. The whole head is the

@@ -146,6 +146,8 @@ import {
 	checkRunState,
 	defaultCiDiscoveryMonitor,
 	normalizeAuthorMatches,
+	normalizeWatchedPrs,
+	pollItemWatched,
 	resolveGithubRepo,
 	runGithubPrPoll,
 	summarizeCiJobStats,
@@ -956,6 +958,42 @@ function clearRecipeParams(params: MonitorRuntimeParams) {
 	return { id, file: recipeParamsPath(id), params: next, cleared: keys };
 }
 
+// Opt-in PR babysitting: replace a monitor's watched-PR list. When the
+// monitor's context is recipe-managed AND the recipe owns a `watchedPrs`
+// param, the list is written as a durable RECIPE param and the recipe re-syncs
+// immediately (so a later sync_code never clobbers the choice); a hand-made
+// monitor gets its record's poll.watchedPrs patched directly. The list is a
+// full replacement — [] watches none, which is the babysit default.
+async function watchMonitorPrs(ctx: ExtensionContext, params: MonitorRuntimeParams) {
+	const monitorId = optionalString(params.monitorId, "monitorId")?.trim() || optionalString(params.id, "id")?.trim();
+	if (!monitorId) throw new Error("watch requires monitorId.");
+	const monitor = readStoredRecord<MonitorRecord>("monitor", monitorId);
+	if (!monitor) throw new Error(`monitor not found: ${monitorId}`);
+	const watchedPrs = normalizeWatchedPrs(params.watchedPrs);
+	if (!watchedPrs) throw new Error("watch requires watchedPrs: an array of PR numbers ([] watches none).");
+	const recipeId = monitor.contextId;
+	const recipeFile = recipeId ? contextCodeFiles(recipeId)[0] : undefined;
+	if (recipeFile) {
+		let ownsKnob = false;
+		try {
+			const schema = recipeParamSchema(await loadRecipe(recipeFile, ctx, params));
+			ownsKnob = isRecord(schema) && isRecord(schema.watchedPrs);
+		} catch {
+			// Unloadable recipe: fall through to the record patch — the choice must
+			// still land even when the recipe module is momentarily broken.
+		}
+		if (ownsKnob) {
+			setRecipeParams({ id: recipeId, key: "watchedPrs", value: watchedPrs });
+			await syncContextCode(ctx, { action: "sync_code", id: recipeId });
+			const updated = readStoredRecord<MonitorRecord>("monitor", monitorId) ?? monitor;
+			return { monitorId, watchedPrs: normalizeWatchedPrs(updated.poll?.watchedPrs) ?? watchedPrs, via: "recipe" };
+		}
+	}
+	const poll = isRecord(monitor.poll) ? monitor.poll : {};
+	writeStoredRecord({ ...monitor, poll: { ...poll, watchedPrs }, updatedAt: nowIso() });
+	return { monitorId, watchedPrs, via: "record" };
+}
+
 function normalizeInboxEvent(params: InboxEventsParams): InboxEventRecord {
 	const inboxId = optionalString(params.inboxId ?? params.event?.inboxId, "inboxId")?.trim();
 	if (!inboxId) throw new Error("inboxId is required.");
@@ -1712,6 +1750,11 @@ function eventsFromPollItems(monitor: MonitorRecord, items: Record<string, unkno
 	const nextMeta: Record<string, Record<string, unknown>> = {};
 	const events: InboxEventRecord[] = [];
 	for (const [index, item] of items.entries()) {
+		// Opt-in watching: an unwatched item is skipped ENTIRELY — no events and
+		// no cursor fingerprint, so opting a PR in later evaluates it fresh (its
+		// current CI/conflict state emits immediately instead of waiting for the
+		// next change).
+		if (!pollItemWatched(monitor.poll, item)) continue;
 		const identity = itemIdentity(item, index);
 		const fingerprint = itemFingerprint(item);
 		nextItems[identity] = fingerprint;
@@ -2433,6 +2476,10 @@ async function executeMonitorRuntime(pi: ExtensionAPI, ctx: ExtensionContext, pa
 		if (action === "stop") {
 			const result = stopScheduler(params);
 			return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], details: { scheduler: result } };
+		}
+		if (action === "watch") {
+			const result = await watchMonitorPrs(ctx, params);
+			return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }], details: result };
 		}
 		if (action === "list_code") {
 			const result = await listContextCode(ctx, params);
@@ -3233,6 +3280,9 @@ async function showNavigator(pi: ExtensionAPI, args: string, ctx: ExtensionComma
 		"monitor-start",
 		"monitor_stop",
 		"monitor-stop",
+		"monitor_watch",
+		"monitor-watch",
+		"watch",
 		"scheduler_status",
 		"scheduler-status",
 		"scheduler_start",
@@ -3283,6 +3333,8 @@ async function showNavigator(pi: ExtensionAPI, args: string, ctx: ExtensionComma
 							? "start"
 							: normalizedAction === "monitor_stop" || normalizedAction === "scheduler_stop"
 								? "stop"
+								: normalizedAction === "monitor_watch"
+									? "watch"
 								: normalizedAction === "sync"
 				? "sync_code"
 				: normalizedAction === "scaffold" || normalizedAction === "new_code" || normalizedAction === "create_code"
@@ -3315,11 +3367,21 @@ async function showNavigator(pi: ExtensionAPI, args: string, ctx: ExtensionComma
 		let thinking: string | undefined;
 		let allowedTools: string[] | undefined;
 		let intervalMs: number | undefined;
+		let watchedPrs: number[] | undefined;
 		for (let index = 1; index < tokens.length; index++) {
 			const token = tokens[index];
 			if (token === "--job" || token === "--jobs") {
 				explicitJobs.push(...(tokens[index + 1] ?? "").split(","));
 				index++;
+			} else if (token === "--watched-prs") {
+				// Value is a csv of PR numbers, or the sentinel "none" (an empty csv
+				// token would be dropped by tokenizers) — both mean "watch nothing".
+				const rawList = tokens[index + 1];
+				if (rawList !== undefined && !rawList.startsWith("--")) index++;
+				watchedPrs = (rawList === undefined || rawList === "none" ? "" : rawList)
+					.split(",")
+					.map((value) => Number(value.trim()))
+					.filter((value) => Number.isInteger(value) && value > 0);
 			} else if (token === "--json") {
 				Object.assign(recipeParams, parseCliJsonObject(tokens[index + 1] ?? "{}", "--json"));
 				index++;
@@ -3431,6 +3493,7 @@ async function showNavigator(pi: ExtensionAPI, args: string, ctx: ExtensionComma
 			model,
 			thinking,
 			allowedTools,
+			watchedPrs,
 		});
 		const text = result.content[0]?.text ?? "";
 		if (ctx.hasUI) ctx.ui.setEditorText(text);
@@ -3473,6 +3536,7 @@ async function showNavigator(pi: ExtensionAPI, args: string, ctx: ExtensionComma
 		"/tend monitor dispatch <monitorId> [--deliver]",
 		"/tend monitor start <monitorId> [--interval-ms N]",
 		"/tend monitor stop <monitorId>",
+		"/tend monitor watch <monitorId> --watched-prs 123,456   (full replacement; empty list watches none)",
 		"/tend tick <monitorId>",
 		"/tend dispatch <monitorId> [--deliver]",
 		"/tend start <monitorId>",
@@ -3735,6 +3799,7 @@ export default function contexts(pi: ExtensionAPI) {
 					Type.Literal("dispatch"),
 					Type.Literal("start"),
 					Type.Literal("stop"),
+					Type.Literal("watch"),
 					Type.Literal("list_code"),
 					Type.Literal("plan_code"),
 					Type.Literal("sync_code"),
@@ -3777,6 +3842,11 @@ export default function contexts(pi: ExtensionAPI) {
 			model: Type.Optional(Type.String({ description: "For scaffold_code: default model." })),
 			thinking: Type.Optional(Type.String({ description: "For scaffold_code: default thinking level." })),
 			allowedTools: Type.Optional(Type.Array(Type.String(), { description: "For scaffold_code: context allowed tool names." })),
+			watchedPrs: Type.Optional(
+				Type.Array(Type.Number(), {
+					description: "For watch: the FULL replacement list of PR numbers this monitor babysits ([] watches none). Only listed PRs produce events and sessions.",
+				}),
+			),
 		}),
 		async execute(_toolCallId: string, params: MonitorRuntimeParams, _signal: AbortSignal | undefined, _onUpdate: unknown, ctx: ExtensionContext) {
 			return executeMonitorRuntime(pi, ctx, params);

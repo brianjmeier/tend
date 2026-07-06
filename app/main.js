@@ -873,7 +873,7 @@ document.addEventListener("keydown", (event) => {
 document.addEventListener("keydown", (event) => {
 	if (event.key !== "Escape") return;
 	if (document.body.classList.contains("session-active")) return;
-	if (!remoteModal.hidden || !contextModal.hidden) return;
+	if (!remoteModal.hidden || !contextModal.hidden || (watchModal && !watchModal.hidden)) return;
 	if (screenState.level !== "island") return;
 	event.preventDefault();
 	riseFromIsland();
@@ -908,7 +908,7 @@ function handleAttentionKeys(event) {
 	// Bare keys only — never steal a shortcut chord (⌘W, ⌘⇧F, etc.).
 	if (event.metaKey || event.ctrlKey || event.altKey) return;
 	// A modal open owns the keyboard.
-	if (!remoteModal.hidden || !contextModal.hidden) return;
+	if (!remoteModal.hidden || !contextModal.hidden || (watchModal && !watchModal.hidden)) return;
 	if (isTypingContext(event)) return;
 
 	const key = event.key;
@@ -1018,6 +1018,105 @@ contextNameInput.addEventListener("input", () => {
 	contextIdHint.textContent = id ? `context id: ${id}` : "";
 });
 contextForm.addEventListener("submit", (event) => submitNewContext(event));
+
+// ---------------------------------------------- watch-PRs modal (opt-in babysitting)
+// Babysitting is a CHOICE: a github-prs monitor only acts on the PRs picked
+// here (its poll.watchedPrs list; [] watches none). The list of open PRs comes
+// from the same tend_list_prs the new-session picker uses; Save REPLACES the
+// monitor's watch list via tend_monitor_runtime action=watch — which lands as
+// a durable recipe param for recipe-managed monitors, so a re-sync never
+// clobbers the choice.
+const watchModal = document.querySelector("#watch-modal");
+const watchPrList = document.querySelector("#watch-pr-list");
+const watchStateEl = document.querySelector("#watch-state");
+let watchModalSubject; // { monitorId } while open
+
+function watchFocusables() {
+	return [...watchModal.querySelectorAll("button:not([disabled]), input:not([disabled])")].filter(
+		(el) => el.offsetParent !== null,
+	);
+}
+
+async function openWatchModal(monitor, context) {
+	if (!watchModal) return;
+	watchModalSubject = { monitorId: monitor.id };
+	if (watchStateEl) watchStateEl.textContent = "";
+	watchPrList?.replaceChildren?.(el("p", "watch-quiet", "Loading open PRs…"));
+	watchModal.hidden = false;
+	const watched = new Set((Array.isArray(monitor.watchedPrs) ? monitor.watchedPrs : []).map(Number));
+	const request = { contextId: context?.id ?? monitor.contextId, cwd: context?.cwd || DEFAULT_REPO_DIR };
+	const response = await invokeTend("tend_list_prs", request);
+	// Closed (or reopened for another monitor) while the list was in flight.
+	if (watchModal.hidden || watchModalSubject?.monitorId !== monitor.id) return;
+	if (!response.ok && watchStateEl) {
+		watchStateEl.textContent = `Couldn’t list open PRs (${response.code}) — showing the saved watch list.`;
+	}
+	const prs = response.ok && Array.isArray(response.data?.prs) ? response.data.prs : [];
+	const rows = [];
+	const seen = new Set();
+	for (const pr of prs) {
+		const number = Number(pr.number);
+		if (!Number.isInteger(number) || number <= 0) continue;
+		seen.add(number);
+		rows.push(watchPrRow(number, `#${number} ${pr.title ?? ""}`.trim(), pr.headRefName ?? "", watched.has(number)));
+	}
+	// Watched numbers that aren't open anymore stay visible (and checked) so the
+	// operator can see and drop them — never silently forgotten.
+	for (const number of [...watched].sort((a, b) => a - b)) {
+		if (seen.has(number)) continue;
+		rows.push(watchPrRow(number, `#${number}`, "not in open PRs — kept until unchecked", true));
+	}
+	if (!rows.length) rows.push(el("p", "watch-quiet", "No open PRs."));
+	watchPrList?.replaceChildren?.(...rows);
+}
+
+function watchPrRow(number, title, sub, checked) {
+	const row = document.createElement("label");
+	row.className = "watch-row";
+	const box = document.createElement("input");
+	box.type = "checkbox";
+	box.checked = checked;
+	box.dataset.pr = String(number);
+	row.append(box, el("span", "watch-title", title), el("span", "watch-sub", sub));
+	return row;
+}
+
+function closeWatchModal() {
+	if (!watchModal) return;
+	watchModal.hidden = true;
+	watchModalSubject = undefined;
+}
+
+async function saveWatchModal() {
+	if (!watchModal || !watchModalSubject) return;
+	const watchedPrs = queryAll(watchPrList, 'input[type="checkbox"]')
+		.filter((box) => box.checked)
+		.map((box) => Number(box.dataset.pr))
+		.filter((pr) => Number.isInteger(pr) && pr > 0);
+	if (watchStateEl) watchStateEl.textContent = "Saving…";
+	const response = await invokeTend("tend_monitor_runtime", {
+		action: "watch",
+		monitorId: watchModalSubject.monitorId,
+		watchedPrs,
+	});
+	if (!response.ok) {
+		if (watchStateEl) watchStateEl.textContent = `Couldn’t save: ${response.code}: ${response.message}`;
+		return;
+	}
+	closeWatchModal();
+	await loadBoard();
+}
+
+document.querySelector("#watch-close")?.addEventListener("click", () => closeWatchModal());
+document.querySelector("#watch-save")?.addEventListener("click", () => void saveWatchModal());
+document.addEventListener("keydown", (event) => {
+	if (event.key === "Escape" && watchModal && !watchModal.hidden) closeWatchModal();
+});
+watchModal?.addEventListener("click", (event) => {
+	if (event.target.closest("[data-watch-dismiss]")) closeWatchModal();
+});
+if (watchModal) installModalFocusTrap(watchModal, watchFocusables);
+
 // The model picker reuses the shared glass dropdown, like the profile/PR pickers.
 // It starts with only the "Default" option; openContextModal lazily loads pi's
 // full model list into it.
@@ -3227,7 +3326,7 @@ function renderMachinerySection(context) {
 		section.appendChild(quiet);
 		return section;
 	}
-	for (const monitor of monitors) section.appendChild(renderMonitorCard(monitor));
+	for (const monitor of monitors) section.appendChild(renderMonitorCard(monitor, context));
 	return section;
 }
 
@@ -3235,7 +3334,7 @@ function renderMachinerySection(context) {
 // run-now action buttons the board used to carry. monitorActionButton dispatches through
 // operateMonitor / runMonitorOnce exactly as before, so the pinned classes (monitor-row,
 // monitor-action) still render wherever the actionable monitor lives.
-function renderMonitorCard(monitor) {
+function renderMonitorCard(monitor, context) {
 	const scheduler = monitorScheduler(monitor);
 	const running = scheduler.status === "running";
 
@@ -3261,7 +3360,14 @@ function renderMonitorCard(monitor) {
 	const meta = document.createElement("div");
 	meta.className = "mon-meta";
 	const health = monitorHealthText(monitor);
-	meta.textContent = health ? `${monitorMetaText(monitor)} · ${health}` : monitorMetaText(monitor);
+	const parts = [monitorMetaText(monitor)];
+	if (health) parts.push(health);
+	// Opt-in watching: say out loud how many PRs are chosen — "watching 0 PRs"
+	// is the honest resting state of an opt-in monitor, not an error.
+	if (Array.isArray(monitor.watchedPrs)) {
+		parts.push(`watching ${monitor.watchedPrs.length} PR${monitor.watchedPrs.length === 1 ? "" : "s"}`);
+	}
+	meta.textContent = parts.join(" · ");
 	if (health && scheduler.lastError) meta.title = String(scheduler.lastError);
 	card.appendChild(meta);
 
@@ -3276,6 +3382,20 @@ function renderMonitorCard(monitor) {
 		}),
 		monitorActionButton({ action: "run", icon: "↻", label: "Run monitor now", monitorId: monitor.id }),
 	);
+	// A github-prs poller (or any monitor already in opt-in mode) gets the
+	// Watch PRs picker: choose exactly which PRs this monitor babysits.
+	if (monitor.pollTool === "github-prs" || Array.isArray(monitor.watchedPrs)) {
+		const watch = document.createElement("button");
+		watch.type = "button";
+		watch.className = "btn monitor-action monitor-watch";
+		watch.textContent = "◉ Watch PRs";
+		watch.title = "Choose which PRs this monitor babysits (opt-in)";
+		watch.addEventListener("click", (event) => {
+			event.stopPropagation();
+			void openWatchModal(monitor, context);
+		});
+		actions.appendChild(watch);
+	}
 	card.appendChild(actions);
 	return card;
 }

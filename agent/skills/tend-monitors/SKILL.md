@@ -92,10 +92,15 @@ sessions instead of spawning hidden subagents.
 - `working` is created by default. It has no monitors or routes; it is for manual
   runs and manual agents.
 - `babysit-prs` reacts to authored PR events: configured CI job failures,
-  conflicts, and requested changes. Sync with `/tend sync babysit-prs`.
-  Use `/tend discover-ci babysit-prs` to inspect live GitHub check-run job
-  names, then `/tend plan babysit-prs --discover-ci` and
-  `/tend sync babysit-prs --discover-ci` when the recipe should adopt the
+  conflicts, and requested changes. Babysitting is OPT-IN per PR: only PR
+  numbers on the `watchedPrs` recipe param produce events and sessions, and
+  the default is none. Choose PRs from the board's monitor card ("Watch PRs…")
+  or `/tend monitor watch babysit-prs-github-prs --watched-prs 123,456`
+  (full replacement; `--watched-prs none` clears). Both write the durable
+  recipe param, so re-syncs keep the choice. Sync with
+  `/tend sync babysit-prs`. Use `/tend discover-ci babysit-prs` to inspect
+  live GitHub check-run job names, then `/tend plan babysit-prs --discover-ci`
+  and `/tend sync babysit-prs --discover-ci` when the recipe should adopt the
   discovered watched jobs. Sync persists those jobs as recipe params so later
   automatic `sync all` runs keep using them.
 - `reviewers` reacts to non-draft PRs from others only when Brian is requested

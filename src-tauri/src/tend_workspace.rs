@@ -366,11 +366,11 @@ fn monitor_runtime_command(request: &Value) -> Result<CommandSpec, WorkspaceErro
         .filter(|value| !value.is_empty())
         .unwrap_or("status");
     let action = match action {
-        "status" | "start" | "stop" | "tick" | "dispatch" => action.to_string(),
+        "status" | "start" | "stop" | "tick" | "dispatch" | "watch" => action.to_string(),
         _ => {
             return Err(WorkspaceError::new(
                 "INVALID_MONITOR_ACTION",
-                "monitor action must be status, start, stop, tick, or dispatch",
+                "monitor action must be status, start, stop, tick, dispatch, or watch",
             ))
         }
     };
@@ -405,6 +405,32 @@ fn monitor_runtime_command(request: &Value) -> Result<CommandSpec, WorkspaceErro
             .unwrap_or(false)
     {
         context_args.push("--deliver".to_string());
+    }
+    if action == "watch" {
+        // Opt-in PR watching: the FULL replacement list of PR numbers. "none" is
+        // the empty-list sentinel (an empty csv token would be dropped by the
+        // slash tokenizer downstream). Mirrors monitorRuntimeArgv in
+        // packages/core/src/tend-cli-delegate.mjs.
+        let watched: Vec<String> = request
+            .get("watchedPrs")
+            .and_then(Value::as_array)
+            .ok_or_else(|| {
+                WorkspaceError::new(
+                    "INVALID_REQUEST",
+                    "watch requires watchedPrs (an array of PR numbers; [] watches none)",
+                )
+            })?
+            .iter()
+            .filter_map(Value::as_u64)
+            .filter(|pr| *pr > 0)
+            .map(|pr| pr.to_string())
+            .collect();
+        context_args.push("--watched-prs".to_string());
+        context_args.push(if watched.is_empty() {
+            "none".to_string()
+        } else {
+            watched.join(",")
+        });
     }
     if request
         .get("force")
@@ -1197,6 +1223,47 @@ mod tests {
         let missing_monitor =
             monitor_runtime_command(&json!({ "action": "tick" })).expect_err("monitor id required");
         assert_eq!(missing_monitor.code, "INVALID_REQUEST");
+
+        // Opt-in PR watching: full replacement list; [] rides the none sentinel;
+        // a missing list is invalid. Mirrors tend-cli-delegate.mjs.
+        let watch = monitor_runtime_command(&json!({
+            "action": "watch",
+            "monitorId": "babysit-prs-github-prs",
+            "watchedPrs": [2531, 2500]
+        }))
+        .expect("watch command builds");
+        assert_eq!(
+            watch.args,
+            vec![
+                "monitor",
+                "watch",
+                "babysit-prs-github-prs",
+                "--watched-prs",
+                "2531,2500"
+            ]
+        );
+        let watch_none = monitor_runtime_command(&json!({
+            "action": "watch",
+            "monitorId": "babysit-prs-github-prs",
+            "watchedPrs": []
+        }))
+        .expect("empty watch command builds");
+        assert_eq!(
+            watch_none.args,
+            vec![
+                "monitor",
+                "watch",
+                "babysit-prs-github-prs",
+                "--watched-prs",
+                "none"
+            ]
+        );
+        let watch_missing = monitor_runtime_command(&json!({
+            "action": "watch",
+            "monitorId": "babysit-prs-github-prs"
+        }))
+        .expect_err("watch requires watchedPrs");
+        assert_eq!(watch_missing.code, "INVALID_REQUEST");
     }
 
     #[test]

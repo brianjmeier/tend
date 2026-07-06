@@ -27,6 +27,7 @@ export type MonitorRuntimeAction =
 	| "dispatch"
 	| "start"
 	| "stop"
+	| "watch"
 	| "list_code"
 	| "plan_code"
 	| "sync_code"
@@ -112,6 +113,9 @@ export interface MonitorRuntimeParams {
 	thinking?: string;
 	allowedTools?: string[];
 	sync?: boolean;
+	// Opt-in PR watching (action "watch"): the full replacement list of PR
+	// numbers the monitor babysits; [] watches none.
+	watchedPrs?: number[];
 }
 
 export interface BaseRecord {

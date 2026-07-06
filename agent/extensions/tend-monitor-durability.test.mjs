@@ -972,3 +972,106 @@ test("working-hours gate after restart re-arms at nextActiveAt without ticking",
 		rmSync(fixture.root, { recursive: true, force: true });
 	}
 });
+
+test("opt-in watching: only watched PRs produce events; opting in later replays current state", async () => {
+	const home = makeHome();
+	const { tools, fixture } = await loadInboxEventsTool(home);
+	try {
+		// routeContextId injection: this pins the WATCH GATE, never workspaces.
+		await setupMonitor(tools, { routeContextId: "missing-target" });
+		const items = [
+			{ number: 101, title: "PR 101", state: "open" },
+			{ number: 202, title: "PR 202", state: "open" },
+		];
+		const upsertWatch = (watchedPrs) =>
+			tools.get("tend").execute("test-call", {
+				action: "upsert",
+				kind: "monitor",
+				record: {
+					id: "monitor-a", kind: "monitor", contextId: "context-a", sourceType: "github", inboxId: "inbox",
+					poll: { sampleItems: items, watchedPrs },
+					routes: [{ event: "self_event", action: "context_session", targetContextId: "missing-target", start: false }],
+				},
+			});
+		const eventNumbers = () => {
+			const dir = path.join(home, ".pi", "tend", "events", "inbox");
+			if (!existsSync(dir)) return [];
+			return readdirSync(dir)
+				.filter((name) => name.endsWith(".json"))
+				.map((name) => JSON.parse(readFileSync(path.join(dir, name), "utf8")))
+				.map((event) => event.payload?.number)
+				.sort();
+		};
+
+		// Opt-in list [202]: PR 101 must produce NOTHING — no event, no cursor.
+		await upsertWatch([202]);
+		await tickMonitor(tools, "monitor-a");
+		assert.deepEqual(eventNumbers(), [202], "only the watched PR produced an event");
+
+		// Opting 101 in later evaluates it FRESH (no fingerprint was recorded while
+		// unwatched), while unchanged 202 stays quiet.
+		await upsertWatch([101, 202]);
+		await tickMonitor(tools, "monitor-a");
+		assert.deepEqual(eventNumbers(), [101, 202], "opted-in PR replays its current state; watched-unchanged stays quiet");
+
+		// An empty list is the babysit default: watch NOTHING (fresh home).
+		noTempFiles(home, "events", "scheduler", "dead-letter");
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+		rmSync(fixture.root, { recursive: true, force: true });
+	}
+});
+
+test("opt-in watching: an empty watch list produces no events at all", async () => {
+	const home = makeHome();
+	const { tools, fixture } = await loadInboxEventsTool(home);
+	try {
+		await setupMonitor(tools, { routeContextId: "missing-target" });
+		await tools.get("tend").execute("test-call", {
+			action: "upsert",
+			kind: "monitor",
+			record: {
+				id: "monitor-a", kind: "monitor", contextId: "context-a", sourceType: "github", inboxId: "inbox",
+				poll: { sampleItems: [{ number: 101, title: "PR 101", state: "open" }], watchedPrs: [] },
+				routes: [{ event: "self_event", action: "context_session", targetContextId: "missing-target", start: false }],
+			},
+		});
+		await tickMonitor(tools, "monitor-a");
+		const dir = path.join(home, ".pi", "tend", "events", "inbox");
+		const events = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".json")) : [];
+		assert.deepEqual(events, [], "opt-in default ([]) watches nothing");
+		noTempFiles(home, "events", "scheduler", "dead-letter");
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+		rmSync(fixture.root, { recursive: true, force: true });
+	}
+});
+
+test("monitor_runtime watch replaces the record's watch list when no recipe owns the knob", async () => {
+	const home = makeHome();
+	const { tools, fixture } = await loadInboxEventsTool(home);
+	try {
+		await setupMonitor(tools, { routeContextId: "missing-target" });
+		const watch = await tools.get("monitor_runtime").execute(
+			"test-call",
+			{ action: "watch", monitorId: "monitor-a", watchedPrs: [140, 131, 131] },
+			undefined,
+			undefined,
+			{ cwd: EXTENSION_DIR },
+		);
+		assert.equal(watch.isError, undefined, watch.content?.[0]?.text);
+		assert.deepEqual(watch.details.watchedPrs, [131, 140], "deduped + sorted replacement list");
+		assert.equal(watch.details.via, "record", "no recipe in this HOME — the record is patched directly");
+		const record = readMonitorRecord(home, "monitor-a");
+		assert.deepEqual(record.poll.watchedPrs, [131, 140]);
+
+		// Missing list and unknown monitor both fail loudly.
+		const missing = await tools.get("monitor_runtime").execute("test-call", { action: "watch", monitorId: "monitor-a" }, undefined, undefined, { cwd: EXTENSION_DIR });
+		assert.equal(missing.isError, true);
+		const unknown = await tools.get("monitor_runtime").execute("test-call", { action: "watch", monitorId: "nope", watchedPrs: [1] }, undefined, undefined, { cwd: EXTENSION_DIR });
+		assert.equal(unknown.isError, true);
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+		rmSync(fixture.root, { recursive: true, force: true });
+	}
+});

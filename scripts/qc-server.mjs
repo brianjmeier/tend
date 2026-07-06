@@ -43,12 +43,17 @@ const MOCK_BRIDGE = `<script>
   const nowIso = () => new Date().toISOString();
   const session = { id: SID, contextId: "working", sessionKey: "manual:main", status: "running", title: "Manual main", branch: "main", workspacePath: "/work/manual-main", activity: "turn", lastActivityAt: nowIso() };
   let monitorStatus = "stopped";
+  // Opt-in PR watching (ticket: babysit opt-in): the mock monitor is a
+  // github-prs poller in opt-in mode so the Watch PRs picker is demonstrable.
+  let watchedPrs = [128];
   const monitor = () => ({
     id: "reviewers-github-prs",
     name: "Reviewers GitHub PRs",
     contextId: "working",
     inboxId: "working-inbox",
     enabled: true,
+    pollTool: "github-prs",
+    watchedPrs: [...watchedPrs],
     events: { open: 1, pending: 1, deadLetters: 0 },
     scheduler: { monitorId: "reviewers-github-prs", status: monitorStatus, intervalMs: 300000, lastTickAt: "2026-06-30T12:00:00.000Z", nextTickAt: "2026-06-30T12:05:00.000Z", consecutiveFailures: 0, deadLetters: 0, circuit: { state: "closed", consecutiveFailures: 0 } }
   });
@@ -183,7 +188,21 @@ const MOCK_BRIDGE = `<script>
       const from = session.contextId; session.contextId = req.contextId;
       return { ok: true, data: { session, fromContextId: from, toContextId: req.contextId, contexts: boardContexts() } };
     },
-    tend_monitor_runtime: (req) => { if (req.action === "start") monitorStatus = "running"; if (req.action === "stop") monitorStatus = "stopped"; return { ok: true, data: { monitorId: "reviewers-github-prs", action: req.action, scheduler: monitor().scheduler } }; },
+    tend_monitor_runtime: (req) => {
+      if (req.action === "start") monitorStatus = "running";
+      if (req.action === "stop") monitorStatus = "stopped";
+      if (req.action === "watch") {
+        watchedPrs = Array.isArray(req.watchedPrs) ? req.watchedPrs.filter((pr) => Number.isInteger(pr) && pr > 0) : watchedPrs;
+        return { ok: true, data: { monitorId: req.monitorId, action: "watch", watchedPrs: [...watchedPrs], via: "recipe" } };
+      }
+      return { ok: true, data: { monitorId: "reviewers-github-prs", action: req.action, scheduler: monitor().scheduler } };
+    },
+    tend_list_prs: () => ({ ok: true, data: { prs: [
+      { number: 128, title: "Add retry backoff", headRefName: "brian/retry-backoff" },
+      { number: 131, title: "Flaky CI on windows", headRefName: "brian/flaky-ci" },
+      { number: 140, title: "Docs pass", headRefName: "codex/docs-pass" },
+      { number: 142, title: "Rename module", headRefName: "codex/rename-module" },
+    ] } }),
     // Journal feed (reimagine slices 4-6): a tiny fixture tail so the feed
     // starts cleanly and the Wire has content. One narration heartbeat + one
     // event-class record; no push events (the poll/snapshot path suffices for QC).

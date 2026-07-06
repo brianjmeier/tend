@@ -228,6 +228,21 @@ test("monitor status carries an optional monitor id when given", () => {
 	assert.deepEqual(status.args, ["monitor", "status", "review-monitor"]);
 });
 
+test("monitor watch carries the replacement watch list; [] rides the none sentinel", () => {
+	const some = monitorRuntimeArgv({ action: "watch", monitorId: "babysit-prs-github-prs", watchedPrs: [2531, 2500] }, {});
+	assert.deepEqual(some.args, ["monitor", "watch", "babysit-prs-github-prs", "--watched-prs", "2531,2500"]);
+	const none = monitorRuntimeArgv({ action: "watch", monitorId: "babysit-prs-github-prs", watchedPrs: [] }, {});
+	assert.deepEqual(none.args, ["monitor", "watch", "babysit-prs-github-prs", "--watched-prs", "none"]);
+	assert.throws(() => monitorRuntimeArgv({ action: "watch", monitorId: "m" }, {}), (error) => {
+		assert.equal(error.code, "INVALID_REQUEST");
+		return true;
+	});
+	assert.throws(() => monitorRuntimeArgv({ action: "watch", watchedPrs: [1] }, {}), (error) => {
+		assert.equal(error.code, "INVALID_REQUEST");
+		return true;
+	});
+});
+
 test("monitor rejects unknown action and missing id for non-status actions", () => {
 	assert.throws(() => monitorRuntimeArgv({ action: "delete" }, {}), (error) => {
 		assert.equal(error.code, "INVALID_MONITOR_ACTION");

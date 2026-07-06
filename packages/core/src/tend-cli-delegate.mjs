@@ -181,8 +181,8 @@ export function scaffoldArgv(request = {}, env = process.env) {
 
 export function monitorRuntimeArgv(request = {}, env = process.env) {
 	const requested = typeof request.action === "string" && request.action.trim() ? request.action.trim() : "status";
-	if (!["status", "start", "stop", "tick", "dispatch"].includes(requested)) {
-		throw new DelegateError("INVALID_MONITOR_ACTION", "monitor action must be status, start, stop, tick, or dispatch");
+	if (!["status", "start", "stop", "tick", "dispatch", "watch"].includes(requested)) {
+		throw new DelegateError("INVALID_MONITOR_ACTION", "monitor action must be status, start, stop, tick, dispatch, or watch");
 	}
 	const action = requested;
 	const args = ["monitor", action];
@@ -205,6 +205,18 @@ export function monitorRuntimeArgv(request = {}, env = process.env) {
 	}
 	if (action === "dispatch" && request.deliver === true) {
 		args.push("--deliver");
+	}
+	if (action === "watch") {
+		// Opt-in PR watching: the FULL replacement list of PR numbers. "none" is
+		// the empty-list sentinel (an empty csv token would be dropped by the
+		// slash tokenizer downstream).
+		const watchedPrs = Array.isArray(request.watchedPrs)
+			? request.watchedPrs.filter((pr) => Number.isInteger(pr) && pr > 0)
+			: undefined;
+		if (!watchedPrs) {
+			throw new DelegateError("INVALID_REQUEST", "watch requires watchedPrs (an array of PR numbers; [] watches none)");
+		}
+		args.push("--watched-prs", watchedPrs.length ? watchedPrs.join(",") : "none");
 	}
 	if (request.force === true) {
 		args.push("--force");

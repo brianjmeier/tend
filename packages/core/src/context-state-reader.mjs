@@ -101,6 +101,11 @@ function monitorSummariesForContext({ stateDir, monitors, inboxesById, scheduler
 				events: inboxEventCounts(stateDir, inboxId),
 				scheduler: schedulerSummaryForMonitor(stateDir, monitor, scheduler),
 				updatedAt: monitor.updatedAt,
+				// Opt-in PR watching: the poll tool + the watch list (an ARRAY means
+				// opt-in mode, [] watches none; absent = legacy watch-all). The board
+				// renders the Watch PRs picker off these.
+				pollTool: typeof monitor.poll?.tool === "string" ? monitor.poll.tool : undefined,
+				watchedPrs: Array.isArray(monitor.poll?.watchedPrs) ? monitor.poll.watchedPrs : undefined,
 			};
 		});
 }
