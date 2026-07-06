@@ -4313,6 +4313,7 @@ function initTransportProfile() {
 	profileDropdown = createCustomDropdown({
 		trigger: profileTrigger,
 		menu: profileMenu,
+		staticLabel: "Profile",
 		onSelect: (value) => selectProfileByTarget(value),
 	});
 	// The trailing actions are contextual, so renderProfileSelector sets them on

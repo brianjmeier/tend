@@ -20,7 +20,10 @@
 const ITEM_CLASS = "dropdown-item";
 const ACTION_CLASS = "dropdown-item dropdown-action";
 
-export function createCustomDropdown({ trigger, menu, label, onSelect, placeholder = "Select…" }) {
+// `staticLabel` pins the trigger to a fixed category word (e.g. "Profile")
+// instead of echoing the selected option — the menu's aria-selected item is
+// then the one place the current choice shows.
+export function createCustomDropdown({ trigger, menu, label, onSelect, placeholder = "Select…", staticLabel }) {
 	if (!trigger || !menu) throw new Error("createCustomDropdown requires a trigger and a menu");
 	menu.setAttribute("role", "listbox");
 	menu.hidden = true;
@@ -86,7 +89,7 @@ export function createCustomDropdown({ trigger, menu, label, onSelect, placehold
 	}
 
 	function renderLabel() {
-		labelEl.textContent = labelForValue(selectedValue);
+		labelEl.textContent = staticLabel ?? labelForValue(selectedValue);
 	}
 
 	function buildItem(option) {

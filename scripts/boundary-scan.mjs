@@ -89,7 +89,12 @@ for (const f of walk(path.join(ROOT, "agent/extensions"), [".ts", ".mjs"], ["nod
 // and the transports that carry (not decide) commands. Exemptions are earned:
 // a file goes on this list only once it contains no state reads and no
 // authorization/routing decisions.
-const RUST_EXEMPT_FILES = new Set([]);
+const RUST_EXEMPT_FILES = new Set([
+	// Process-env bootstrap (login-shell PATH adoption before any spawn). No
+	// state reads, no decisions — and it cannot demote to core: it is what
+	// makes `node` resolvable for the core dispatcher in a Finder launch.
+	"tend_env.rs",
+]);
 for (const f of walk(path.join(ROOT, "src-tauri/src"), [".rs"])) {
 	if (RUST_EXEMPT_FILES.has(path.basename(f))) continue;
 	add("rust-no-domain", f, "Rust domain module (M4 demotion target)");
