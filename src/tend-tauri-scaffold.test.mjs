@@ -62,7 +62,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(html, /id="morphs"/);
 	assert.doesNotMatch(js, /runMorph|holdForMorph|morph-rects|m-hold|hero-in|landedflash/);
 	assert.doesNotMatch(css, /\.morph\b|m-hold|hero-in|landedflash/);
-	// 024 slice 2: the agent-manager sidebar is the persistent summary.
+	// 024 slice 2: the agent-manager sidebar is the persistent projection.
 	assert.match(html, /id="sidebar"/);
 	assert.match(html, /id="sb-contexts"/);
 	// The board is the hero: no top bar — the only chrome is a blended status bar.
@@ -83,12 +83,15 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// The top "New Flight" card is gone — session creation is per-context now.
 	assert.doesNotMatch(html, /id="manual-flight"/);
 	assert.doesNotMatch(html, /id="working-session-form"/);
-	// Per-context "+ New session" CTA + form live on the cloned context template.
-	assert.match(html, /id="context-template"/);
+	// Per-context "+ New session" CTA + form live on the context TILE's persistent footer
+	// (#pane-context-template's .context-new-session — ticket 025). The old clone-based
+	// #context-template sidebar handle retired: the sidebar handle is built in JS now
+	// (renderSidebarContext), so that template + its .monitor-list are tombstones.
+	assert.doesNotMatch(html, /id="context-template"/);
+	assert.doesNotMatch(html, /class="monitor-list"/);
 	assert.match(html, /class="new-session-cta"/);
 	assert.match(html, /class="new-session-form"/);
 	assert.match(html, /class="new-session-branch"/);
-	assert.match(html, /class="monitor-list"/);
 	// The PR picker is the shared custom dropdown now, not a native <select>.
 	assert.doesNotMatch(html, /class="new-session-pr-select"/);
 	assert.doesNotMatch(html, /<select/);
@@ -124,9 +127,9 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// The old inline add-remote popover + its host-picker dropdown are gone.
 	assert.doesNotMatch(html, /id="profile-form"/);
 	assert.doesNotMatch(html, /id="profile-host-trigger"/);
-	// New-context flow: a board CTA opens a modal asking only name + intent; the
-	// intent is required so the agent always has something to start the spec from.
-	assert.match(html, /id="new-context"/);
+	// New-context flow: a canvas/composer CTA opens a modal asking only name +
+	// intent; the intent is required so the agent always has something to start
+	// the spec from.
 	assert.match(html, /id="context-modal"[^>]*role="dialog"/);
 	assert.match(html, /id="context-name"/);
 	assert.match(html, /id="context-intent"[^>]*\brequired\b/);
@@ -134,14 +137,43 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// The model picker is a dropdown whose options come from pi (dynamic, not hardcoded).
 	assert.match(html, /id="context-model-trigger"/);
 	assert.match(html, /id="context-model-menu"/);
-	assert.match(html, /id="session-panel"/);
-	// Terminal-first in-session view: terminal + exit controls present
-	assert.match(html, /id="terminal-output"/);
-	assert.match(html, /id="terminal-state"/);
-	assert.match(html, /id="exit-session"/);
-	assert.match(html, /id="close-session"/);
-	assert.match(html, /id="session-notice"/);
-	// Dashboard panels must NOT appear in the session view
+
+	// ------------------------------------------------------------------ elements (ticket 025)
+	// Elements model (docs/proposals/elements.md): the canvas IS the pane multiplexer.
+	// #workspace is an EMPTY 1-4 pane tiling grid; main.js builds every pane uniformly
+	// and renders each pane's OWN subject fully-live. The old "primary pane + spatial
+	// canvas" wiring inverted to uniform per-pane live tiles.
+	assert.match(html, /id="workspace"/);
+	// The four per-pane templates main.js clones into each pane's body.
+	assert.match(html, /id="pane-shell-template"/);
+	assert.match(html, /id="composer-template"/);
+	assert.match(html, /id="pane-session-template"/);
+	assert.match(html, /id="pane-context-template"/);
+	// The composer (empty tile): the New-context CTA + a muted hint.
+	assert.match(html, /class="composer-new btn primary"/);
+	assert.match(html, /class="composer-hint"/);
+	// Each session pane owns its OWN live agent terminal mount (per-pane xterm).
+	assert.match(html, /class="terminal-output terminal-pane agent-mount"/);
+	// The pane shell head carries the crumb + pin/expand/close affordances.
+	assert.match(html, /class="pane-head"/);
+	assert.match(html, /class="ph-pin"/);
+	assert.match(html, /class="ph-expand"/);
+	assert.match(html, /class="ph-close"/);
+	// The retired session-view singletons are now per-pane CLASSES on the cloned
+	// session template, never top-level ids. The old ids must not reappear.
+	assert.doesNotMatch(html, /id="session-panel"/);
+	assert.doesNotMatch(html, /id="terminal-output"/);
+	assert.doesNotMatch(html, /id="shell-terminal-output"/);
+	assert.doesNotMatch(html, /id="context-screen"/);
+	assert.doesNotMatch(html, /id="new-context"/);
+	assert.doesNotMatch(html, /id="board-head"/);
+	assert.doesNotMatch(html, /data-pane-role="(primary|secondary)"/);
+	// The session controls survive as template classes (not ids).
+	assert.match(html, /class="terminal-state/);
+	assert.match(html, /class="exit-session/);
+	assert.match(html, /class="close-session/);
+	assert.match(html, /class="session-notice/);
+	// Dashboard panels must NOT be top-level ids in the shell.
 	assert.doesNotMatch(html, /id="upload-tray"/);
 	assert.doesNotMatch(html, /id="workspace-files-panel"/);
 	assert.doesNotMatch(html, /id="file-preview-panel"/);
@@ -149,6 +181,52 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(html, /vendor\/xterm\.js/);
 	assert.doesNotMatch(html, /id="terminal-input"/);
 	assert.match(html, /app\/main\.js|\.\/main\.js/);
+
+	// element-homes.js (ticket 025): where each element LIVES (sidebar vs canvas).
+	// Homes change only on explicit drags; clicking opens a transient view. The
+	// sidebar membership is DERIVED (deriveSidebar), never a stored roster.
+	assert.match(js, /from "\.\/vendor\/core\/element-homes\.js"/);
+	assert.match(js, /createHomes/);
+	assert.match(js, /deriveSidebar\(/);
+	assert.match(js, /openTransient\(/);
+	assert.match(js, /moveHomeToCanvas\(/);
+	assert.match(js, /parkPane\(/);
+	assert.match(js, /promotePane\(/);
+	assert.match(js, /normalizeHomes\(/);
+	// Homes persist beside the workspace, per profile.
+	assert.match(js, /tend-homes:/);
+	// The uniform pane renderers: chrome + per-pane subject render + per-pane
+	// session mount + per-pane terminal teardown (one shared detach path).
+	assert.match(js, /function renderWorkspaceChrome\(/);
+	assert.match(js, /function renderPane\(/);
+	assert.match(js, /function mountSessionPane\(/);
+	assert.match(js, /function teardownPaneTerminals\(/);
+	// The context element renders per pane from the pure contextScreen() model.
+	assert.match(js, /function renderContextScreen\(target, contextId, paneId\)/);
+	// Concurrent live terminals: the backend terminalId folds in the pane id, so
+	// two tiles of two sessions (or the agent + its side shell) never collide.
+	assert.match(js, /pane:\$\{paneId\}/);
+
+	// The spatial place-card surface retires (ticket 025 supersedes ticket 001's
+	// board-level parts): the cv-viewport/cv-world pan/zoom surface is gone from the
+	// shell markup and the renderer. (The canvas-layout core module + a couple of
+	// stale CSS selectors linger — see the report; those are app cleanup gaps, not
+	// pins this ratchet can assert absent yet.)
+	assert.doesNotMatch(html, /cv-viewport|cv-world/);
+	assert.doesNotMatch(js, /cv-viewport|cv-world/);
+	assert.doesNotMatch(js, /function ensureBoardTile\(/);
+	assert.doesNotMatch(js, /function configureCanvasSurface\(/);
+	assert.doesNotMatch(js, /function fitCanvas\(/);
+	assert.doesNotMatch(js, /function adoptCanvasForProfile\(/);
+	assert.doesNotMatch(js, /function setCanvasState\(/);
+	assert.doesNotMatch(js, /function movePlaceToClientPoint\(/);
+	assert.doesNotMatch(js, /function positionPlace\(/);
+	assert.doesNotMatch(js, /function runPendingSessionFlip\(/);
+	// The old primary/secondary projection helpers are gone (every pane renders
+	// its own subject fully-live now — no read-only projections).
+	assert.doesNotMatch(js, /function projectBoard\(|function projectPane\(|function projectContext\(|function projectSession\(/);
+	assert.doesNotMatch(js, /function buildSecondaryPane\(|function commitFocusedScreen\(|function ensurePrimaryFocus\(|function renderBoardHead\(/);
+	// Board-level session commands + the live board plumbing survive.
 	assert.match(js, /tend_board_get/);
 	assert.match(js, /tend_session_enter/);
 	assert.match(js, /tend_session_detach/);
@@ -158,7 +236,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /function monitorActionButton\(/);
 	assert.match(js, /function runMonitorOnce\(/);
 	// Board hardening: monitor scheduler-health (failures / circuit / dead-letters)
-	// is composed into a warning fragment and folded into the board signature.
+	// is composed into a warning fragment.
 	assert.match(js, /function monitorHealth\(/);
 	assert.match(js, /function monitorHealthText\(/);
 	assert.match(css, /\.monitor-warning/);
@@ -169,11 +247,11 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(js, /function minuteBucket\(/);
 	assert.match(js, /row\.dataset\.activity/);
 	assert.match(css, /\[data-activity="turn"\]|\.session-activity-dot/);
-	// Inbox sections render the newest few event lines (status + preview + time) with
-	// a stuck badge for failed/dead-lettered events, instead of a bare count.
-	assert.match(js, /function sectionItems\(/);
-	assert.match(js, /function sectionEventLineText\(/);
-	assert.match(css, /\.section-event-row/);
+	// Inbox section event-line rendering retired with the board section renderers
+	// (ticket 025): sectionItems / sectionEventLineText and their event-field accessors
+	// were orphaned once renderSections went, so they are tombstones now.
+	assert.doesNotMatch(js, /function sectionItems\(/);
+	assert.doesNotMatch(js, /function sectionEventLineText\(/);
 	// The status bar carries a board summary line, composed from data.summary.
 	assert.match(html, /id="board-summary"/);
 	assert.match(js, /function renderBoardSummary\(/);
@@ -192,11 +270,8 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /from "\.\/vendor\/core\/feed-channel\.js"/);
 	assert.match(js, /from "\.\/vendor\/core\/board-reduce\.js"/);
 	assert.match(js, /applyJournalRecords\(/);
-	// Fractal slice 3: the Board screen replaces grid+rail. The rail and its
-	// rendering are TOMBSTONES; the classifier LIVES and now feeds a headline
-	// strip (need-you count + cause breakdown + automation state) and dense
-	// context cards (cause rollup rows + state rows + machinery footer) built
-	// from the pure board-screen models.
+	// The rail retired (fractal slice 3); the classifier LIVES and feeds the sidebar
+	// handles + attention router.
 	assert.doesNotMatch(html, /board-rail|rail-waiting-badge/);
 	assert.doesNotMatch(js, /renderRail|renderWaitingGroup|renderAutomationNotice/);
 	assert.doesNotMatch(css, /\.board-rail|\.rail-group|\.automation-notice/);
@@ -205,40 +280,27 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /from "\.\/vendor\/core\/board-screen\.js"/);
 	assert.match(js, /boardHeadline\(/);
 	assert.match(js, /contextCard\(/);
-	assert.match(js, /function renderBoardHead\(/);
-	assert.match(html, /id="board-head"/);
-	assert.match(html, /class="cv-viewport"/);
-	assert.match(html, /class="ctx-card"/);
-	assert.match(html, /class="ctx-head"/);
-	assert.match(html, /class="ctx-rows"/);
-	assert.match(css, /\.board-head/);
-	assert.match(css, /\.bh-count/);
+	// The context card vocabulary survives on the sidebar handle + context element.
 	assert.match(css, /\.ctx-card/);
 	assert.match(css, /\.ctx-head/);
 	assert.match(css, /\.row\.cause/);
 	assert.match(css, /\.chip\.bad/);
-	// Automation facts live in the headline now; paused automation gets a
-	// one-click Resume all there.
+	// Automation facts live in the sidebar footer rollup now (ticket 025 retired the
+	// board headline); paused automation gets a one-click Resume all button there, wired
+	// to resumeAllMonitors.
 	assert.match(js, /function resumeAllMonitors\(/);
-	// Fractal slice 4: the Context screen. Navigation runs through the pure
-	// screen-model (descend on ctx-head, rise on back/Esc — instant swaps until
-	// the slice-6 morphs). The context owns the cause slab (Retry all / Dismiss
-	// all + per-member actions) and the mon-cards WITH actions; the board card
-	// foot compacts to one-line .mach entries.
+	assert.match(js, /resume\.addEventListener\("click", \(\) => resumeAllMonitors\(\)\)/);
+	assert.match(css, /\.sb-foot-resume/);
+	// The Context element renders per pane through the pure screen-model +
+	// context-screen models.
 	assert.match(js, /from "\.\/vendor\/core\/screen-model\.js"/);
 	assert.match(js, /from "\.\/vendor\/core\/context-screen\.js"/);
 	assert.match(js, /contextScreen\(/);
-	assert.match(js, /descend\(/);
-	assert.match(js, /function renderScreen\(/);
-	assert.match(js, /function renderContextScreen\(/);
-	assert.match(html, /id="context-screen"/);
-	// Fractal slice 5: the Session screen. The floating self-hiding HUD is a
-	// TOMBSTONE — its controls live in a slim always-visible scr-head above
-	// the terminal (back ‹ rises to the context, breadcrumb from crumbs(),
-	// state badge, title, meta, error banner on failed). The location hash
-	// mirrors the screen state so a reload deep-links back.
+	// Fractal slice 5: the Session element. The floating self-hiding HUD is a
+	// TOMBSTONE — its controls live in a slim always-visible scr-head above the
+	// terminal (back rises to the context, breadcrumb from crumbs(), state badge,
+	// title, meta, error banner on failed). The hash mirrors the focused subject.
 	assert.doesNotMatch(`${html}\n${css}`, /session-hud/);
-	assert.match(html, /id="session-head"/);
 	assert.match(js, /function renderSessionScreen\(/);
 	assert.match(js, /crumbs\(/);
 	assert.match(js, /formatScreenHash\(/);
@@ -246,31 +308,23 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(css, /\.scr-session/);
 	assert.match(css, /\.crumb/);
 	assert.match(css, /\.err-banner/);
-	// (Fractal slice 6's morph choreography retired in 024 slice 7 — the
-	// tombstone assertions live in the app-shell test above; navigation is
-	// instant cuts. morph-rects.js remains in core as the tested record.)
+	// (Morph choreography retired in 024 slice 7 — navigation is instant cuts.)
 	assert.match(css, /prefers-reduced-motion/);
-	// Fractal slice 7: the pane multiplexer (design rule 5). 1-4 panes, each
-	// owning one screen-model state; ⌘click/⧉ opens the target in a split;
-	// focused-pane underline only when n≥2; ONE feed subscription fans out.
+	// The pane multiplexer (design rule 5): 1-4 panes, each owning one screen-model
+	// state; ⧉ opens the target in a split; focused-pane accent only when n>=2.
 	assert.match(js, /from "\.\/vendor\/core\/pane-layout\.js"/);
-	assert.match(js, /addPane\(/);
-	assert.match(js, /closePane\(/);
 	assert.match(js, /focusPane\(/);
-	assert.match(html, /id="workspace"/);
 	assert.match(css, /#workspace\[data-n="2"\]/);
 	assert.match(css, /#workspace\[data-n="4"\]/);
 	assert.match(css, /\.pane-head/);
 	assert.match(css, /\.pane\.focused/);
 	assert.match(css, /\.split\b/);
-	// Fractal slice 8: attention routing. `n`/`p` cycle the waiting folds
-	// (skip-visible-in-any-pane), 1-9 jump to contexts, the need-you chip and
-	// the board-head Next fire button ride the same router; keys are inert
-	// while typing. The primary pane's no-op ✕ is hidden (slice-7 wart).
+	// Fractal slice 8: attention routing. `n`/`p` cycle the waiting subjects
+	// (skip-visible-in-any-pane); the need-you chip and the router share nextFire;
+	// keys are inert while typing.
 	assert.match(js, /from "\.\/vendor\/core\/attention-route\.js"/);
 	assert.match(js, /nextFire\(/);
 	assert.match(js, /function handleAttentionKeys\(|function attentionKeydown\(/);
-	assert.match(js, /data-act="next-fire"|id="next-fire"/);
 	assert.match(css, /\.scr-head/);
 	assert.match(css, /\.slab\b/);
 	assert.match(css, /\.slab-reason/);
@@ -281,12 +335,13 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /function toggleTerminalFullscreen\(/);
 	assert.match(css, /\.session-fullscreen/);
 	// Reimagine slices 9-11: the bidirectional surfaces. Review + Docs panels
-	// toggle beside the shell in the focused-session HUD (terminal stays the
-	// hero; the panel SWAPS the terminal pane, per locked Spec B); question-forms
-	// render interactively and submit through the ask-form fold to the spine;
-	// review decisions stay hash-bound with a double-confirmed destructive reject.
-	assert.match(html, /id="toggle-review"/);
-	assert.match(html, /id="toggle-docs"/);
+	// toggle beside the shell in the focused-session tile (terminal stays the hero;
+	// the panel SWAPS the terminal region, per locked Spec B); question-forms render
+	// interactively and submit through the ask-form fold to the spine; review
+	// decisions stay hash-bound with a double-confirmed destructive reject. The
+	// toggles are per-pane template CLASSES now (not top-level ids).
+	assert.match(html, /class="toggle-review/);
+	assert.match(html, /class="toggle-docs/);
 	assert.match(js, /from "\.\/vendor\/core\/diff-doc\.js"/);
 	assert.match(js, /from "\.\/vendor\/core\/ask-form\.js"/);
 	assert.match(js, /buildAskSubmission\(/);
@@ -302,22 +357,12 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /STALE_REVIEW_DIFF/);
 	assert.match(css, /\.review-panel/);
 	assert.match(css, /\.docs-panel/);
-	// Ticket 001: the spatial canvas replaced the slice-13 order store. Contexts
-	// are PLACES with persisted coordinates (canvas-layout core, per-profile
-	// tend-canvas store); the ctx-head drags the place (pointer drag, not HTML5),
-	// and the sidebar + card DOM order derive from the reading order.
-	assert.match(js, /from "\.\/vendor\/core\/canvas-layout\.js"/);
-	assert.match(js, /readingOrder\(/);
-	assert.match(js, /function configurePlaceDrag\(/);
-	assert.match(js, /tend-canvas:/);
-	assert.match(js, /function ensureBoardTile\(/);
-	assert.match(css, /\.cv-world/);
+	// The context-reorder drag is a tombstone (session moves are the live drag).
 	assert.doesNotMatch(js, /application\/x-tend-context/, "the context-reorder drag is a tombstone");
-	// Triage hygiene survives the rail: thirteen clones of one failure read as
-	// ONE cause row with a count, reasons are sanitized, titles keep their PR
-	// numbers.
-	assert.match(js, /groupWaitingByCause\(/);
-	assert.match(js, /smartTruncate\(/);
+	// Sidebar-row narration truncates via CSS (.sb-sub text-overflow), not the
+	// retired smartTruncate helper — its only caller lived in the removed board
+	// renderers, so a `smartTruncate(` call site is a tombstone now.
+	assert.doesNotMatch(js, /smartTruncate\(/, "narration truncation is CSS, not the retired helper");
 	// Monitors tell the truth: a stopped monitor is never success-green.
 	assert.doesNotMatch(js, /stopped[^:]*:\s*"ok"|"stopped"\s*\?\s*"ok"/);
 	// The Wire never renders as silent dead space — quiet states say why.
@@ -395,6 +440,13 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /newSessionStartRequest/);
 	assert.match(js, /function configureNewSession\(node, context\)/);
 	assert.match(js, /context.newSession/);
+	// The context tile wires BOTH the new-session CTA and the session drop target on its
+	// persistent .ctx-tile (ticket 025): the CTA footer survives the per-poll repaint, and
+	// a session dragged from another context can land on the tile.
+	assert.match(js, /configureNewSession\(tile, context\)/);
+	assert.match(js, /configureSessionDropTarget\(tile, context\)/);
+	// The CTA markup lives in the context pane template as a persistent sibling footer.
+	assert.match(html, /class="context-new-session"/);
 	assert.match(js, /TEND_WORKING_REPO_URL/);
 	assert.match(js, /request\.repoUrl = repoUrl/);
 	// Repo resolution: context record > console/e2e global > the personal
@@ -403,11 +455,12 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /context\?\.repoUrl/);
 	assert.match(js, /DEFAULT_WORKING_REPO = "git@github\.com:brianjmeier\/michiadas\.git"/);
 	assert.doesNotMatch(js, /theo|worklane|monorepo/i);
-	// The window owns attachment locally; the session view follows it, not the
-	// backend/devbox focus.
-	assert.match(js, /let attachedSessionId/);
+	// The retired session-attachment singletons (attachedSessionId / activeSession /
+	// AGENT_PANE / SHELL_PANE) are per-pane state now; the singleton declarations
+	// must not reappear.
+	assert.doesNotMatch(js, /let attachedSessionId|let activeSession/);
+	assert.doesNotMatch(js, /const AGENT_PANE|const SHELL_PANE/);
 	assert.doesNotMatch(js, /manualFlight/);
-	assert.match(js, /classList\.add\("session-active"\)/);
 	// The attach request is built by the shared bridge helper (which stamps
 	// sessionId: session.id); the renderer imports and calls it per pane.
 	assert.match(js, /buildTerminalAttachRequest,/);
@@ -422,7 +475,9 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /tend_session_terminal_write/);
 	assert.match(js, /tend_session_terminal_resize/);
 	assert.match(js, /tend_session_terminal_close/);
-	assert.match(js, /tend:session-terminal-output/);
+	// The terminal-output event name lives in the transport-invoke module; the
+	// renderer wires the listener through the imported TERMINAL_OUTPUT_EVENT const.
+	assert.match(js, /TERMINAL_OUTPUT_EVENT/);
 	// Transport is set only via the in-app profile selector now; the legacy
 	// console-snippet globals must not reappear in the renderer.
 	assert.doesNotMatch(js, /TEND_BOARD_TRANSPORT|TEND_TERMINAL_TRANSPORT/);
@@ -441,7 +496,10 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// old context-card/session-line names are tombstones.
 	assert.match(css, /\.row\.is-pending/);
 	assert.match(css, /\.row\.is-dragging/);
-	assert.match(css, /\.ctx-card\.is-drop-target/);
+	// Ticket 025: the session-move drop target moved off the retired board card onto the
+	// two live context surfaces — the sidebar handle and the context tile.
+	assert.match(css, /\.sb-context\.is-drop-target/);
+	assert.match(css, /\.ctx-tile\.is-drop-target/);
 	assert.doesNotMatch(`${html}\n${js}\n${css}`, /context-card|session-line|session-row/);
 	assert.match(css, /\.monitor-row/);
 	assert.match(css, /\.monitor-action/);
@@ -453,11 +511,13 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(css, /\.remote-modal/);
 	assert.match(css, /\.remote-host-row/);
 	assert.doesNotMatch(css, /\.profile-host-picker/);
-	// New-context CTA + the intent textarea + the model picker menu.
-	assert.match(css, /#new-context/);
+	// The New-context CTA lives on the composer (empty-tile) now — the old docked
+	// #new-context board card retired with the spatial board. The intent textarea +
+	// model picker menu still style the modal.
+	assert.match(css, /\.composer\b/);
 	assert.match(css, /\.remote-textarea/);
 	assert.match(css, /\.context-model-menu/);
-	// Shared custom-dropdown visuals + the new name field.
+	// Shared custom-dropdown visuals.
 	assert.match(css, /\.dropdown-trigger/);
 	assert.match(css, /\.dropdown-menu/);
 	assert.match(css, /\.dropdown-item/);

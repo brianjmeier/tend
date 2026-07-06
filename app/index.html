@@ -29,99 +29,121 @@
 				<div id="sb-contexts" class="sb-contexts"></div>
 				<footer id="sb-foot" class="sb-foot" aria-label="Fleet vitals"></footer>
 			</nav>
-			<!-- Fractal slice 7: the pane multiplexer (design rule 5). The workspace is a
-			     1–4 pane tiling grid; data-n drives the layout (full / vertical / main+
-			     stacked / 2×2). The PRIMARY pane keeps the app's singleton screen
-			     containers (session panel + board head/grid + context screen + xterm mounts)
-			     — all existing navigation and the terminal live here, on the
-			     FOCUSED-primary flow. Additional panes (2-4) are appended by main.js as
-			     lightweight READ-ONLY projections built from the same board models, so all
-			     panes share the ONE feed subscription. Each pane owns a .pane-head crumb
-			     bar (breadcrumb + ✕ close when n≥2); the focused pane gets a blue underline
-			     only when n≥2. -->
-			<div id="workspace" data-n="1">
-			<section class="pane" data-pane-role="primary">
-			<header class="pane-head" aria-hidden="true">
-				<span class="pc" aria-label="Pane breadcrumb"></span>
-				<button type="button" class="ph-expand" title="Expand tile (⌘↵)" aria-label="Expand tile">⤢</button>
-				<button type="button" class="ph-close" title="Close pane" aria-label="Close pane">✕</button>
-			</header>
-			<div class="pane-body">
-			<section id="session-panel" class="session-panel scr-session" aria-label="Focused Pi session" hidden>
-				<!-- The Session screen chrome (fractal slice 5): a slim, always-visible
-				     header ABOVE the terminal (the self-hiding floating HUD is a
-				     tombstone). main.js paints it from the screen-model in
-				     renderSessionScreen(): back ‹ rises to the context, the breadcrumb
-				     comes from crumbs(), the state badge reuses #terminal-state as a
-				     chip, then the title + meta (workspace/branch · age) and the action
-				     buttons. Fullscreen (.session-fullscreen) hides this header too. -->
-				<header id="session-head" class="scr-head scr-session-head">
-					<button id="session-back" type="button" class="back" title="Back to the context (Esc)" aria-label="Back to the context">‹</button>
-					<span id="session-crumb" class="crumb" aria-label="Breadcrumb"></span>
-					<span id="terminal-state" class="chip" data-state="detached">Detached</span>
-					<span id="session-title" class="sh-title"></span>
-					<span id="session-meta" class="sh-meta"></span>
-					<span class="sh-actions">
-						<button id="session-split" type="button" class="split" title="Open this session in a split pane" aria-label="Open this session in a split pane">⧉</button>
-						<button id="toggle-review" type="button" class="btn" aria-pressed="false" title="Review this session's diff and comment on lines">◨ Review</button>
-						<button id="toggle-docs" type="button" class="btn" aria-pressed="false" title="Read this session's review docs and answer questions">▤ Docs</button>
-						<button id="toggle-shell" type="button" class="btn" aria-pressed="false" title="Open a shell in this session's directory">⌘ Shell</button>
-						<button id="toggle-fullscreen" type="button" class="btn" aria-pressed="false" title="Toggle full-bleed terminal (⌘⇧F) — hides the header">⤢ Full</button>
-						<button id="exit-session" type="button" class="btn exit-button">Exit <span class="kbd">esc</span></button>
-						<button id="close-session" type="button" class="btn danger">Stop</button>
-					</span>
-				</header>
-				<!-- Error banner (failed sessions): main.js unhides it and fills it with
-				     the sanitized lastError. Hidden by default. -->
-				<div id="session-error" class="err-banner" hidden></div>
-				<!-- The terminals region is a flex row: the agent terminal alone, or
-				     agent | shell when the shell terminal is toggled on. Each pane clips
-				     its xterm so the fit addon can size it to the visible area with no
-				     bottom-row clipping. -->
-				<div class="session-terminals">
-					<div id="terminal-output" class="terminal-output terminal-pane"></div>
-					<div id="shell-terminal-output" class="terminal-output terminal-pane" hidden></div>
+			<!-- Elements model (ticket 025, docs/proposals/elements.md): the canvas IS the
+			     pane multiplexer. #workspace is an empty 1–4 pane tiling grid; data-n drives
+			     the layout (full / vertical / main+stacked / 2×2). main.js builds EVERY pane
+			     uniformly and renders each pane's OWN subject fully-live into its own
+			     .pane-body — no primary privilege, no read-only projections. Empty panes
+			     render the composer (from #composer-template); context panes render the full
+			     context overview (from #pane-context-template); session panes render their
+			     OWN live terminal (from #pane-session-template). The pane shell (head + body)
+			     is minted from #pane-shell-template. Homes (sidebar vs canvas) change only on
+			     explicit drags; clicking opens a transient view. -->
+			<div id="workspace" data-n="1"></div>
+
+			<!-- The pane shell: a .pane with a head (crumb + expand + pin + close) and an
+			     empty body each subject renderer fills. Cloned per pane by main.js. -->
+			<template id="pane-shell-template">
+				<section class="pane">
+					<header class="pane-head">
+						<span class="pc" aria-label="Pane breadcrumb"></span>
+						<button type="button" class="ph-pin" title="Pin this tile (keep it on the canvas)" aria-label="Pin tile" hidden>⌖</button>
+						<button type="button" class="ph-expand" title="Expand tile (⌘↵)" aria-label="Expand tile">⤢</button>
+						<button type="button" class="ph-close" title="Close pane" aria-label="Close pane">✕</button>
+					</header>
+					<div class="pane-body"></div>
+				</section>
+			</template>
+
+			<!-- The composer (empty tile): the New-context CTA + a muted hint. A valid pane
+			     subject, never counted as an element, and the preferred slot for a transient
+			     open. Cloned into an empty pane's body. -->
+			<template id="composer-template">
+				<div class="composer" aria-label="Composer">
+					<button type="button" class="composer-new btn primary">+ New context</button>
+					<p class="composer-hint">Click a context in the sidebar to open it here.</p>
 				</div>
-				<!-- Bidirectional surfaces (reimagine slices 9-11). Each SWAPS the
-				     terminals region (which stays attached underneath, display:none) per
-				     locked Spec B; the terminal re-fits on return. Rendered inertly from
-				     agent-authored content: review diffs + review docs. -->
-				<div id="review-panel" class="review-panel" hidden aria-label="Code review"></div>
-				<div id="docs-panel" class="docs-panel" hidden aria-label="Review docs"></div>
-				<p id="session-notice" class="session-notice" aria-live="polite"></p>
-			</section>
+			</template>
 
-			<!-- The Board screen (fractal slice 3 → ticket 001): a headline strip folding
-			     the whole fleet into one need-you line + fleet vitals, then the SPATIAL
-			     SURFACE — .cv-viewport (legacy name) is the clipping viewport, .cv-world
-			     carries the pan/zoom transform, and main.js absolutely positions each
-			     contextCard() place at its persisted canvas-layout coordinates on every
-			     floor repaint + feed batch. -->
-			<div id="board-head" class="board-head" aria-label="Fleet headline"></div>
-			<section class="cv-viewport" aria-label="Context board"><div class="cv-world"></div></section>
+			<!-- The Session element: a slim always-visible header above THIS pane's own live
+			     terminal (per-pane xterm mounts). main.js paints the header from the
+			     screen-model in renderSessionScreen(): back ‹ rises to the context, the
+			     breadcrumb comes from crumbs(), the state badge is the pane's terminal chip,
+			     then the title + meta and the action buttons. Fullscreen hides this header. -->
+			<template id="pane-session-template">
+				<section class="session-panel scr-session" aria-label="Pi session">
+					<header class="scr-head scr-session-head">
+						<button type="button" class="session-back back" title="Back to the context (Esc)" aria-label="Back to the context">‹</button>
+						<span class="session-crumb crumb" aria-label="Breadcrumb"></span>
+						<span class="terminal-state chip" data-state="detached">Detached</span>
+						<span class="session-title sh-title"></span>
+						<span class="session-meta sh-meta"></span>
+						<span class="sh-actions">
+							<button type="button" class="toggle-review btn" aria-pressed="false" title="Review this session's diff and comment on lines">◨ Review</button>
+							<button type="button" class="toggle-docs btn" aria-pressed="false" title="Read this session's review docs and answer questions">▤ Docs</button>
+							<button type="button" class="toggle-shell btn" aria-pressed="false" title="Open a shell in this session's directory">⌘ Shell</button>
+							<button type="button" class="toggle-fullscreen btn" aria-pressed="false" title="Toggle full-bleed terminal (⌘⇧F) — hides the header">⤢ Full</button>
+							<button type="button" class="exit-session btn exit-button">Exit <span class="kbd">esc</span></button>
+							<button type="button" class="close-session btn danger">Stop</button>
+						</span>
+					</header>
+					<div class="session-error err-banner" hidden></div>
+					<!-- The terminals region: the agent terminal alone, or agent | shell when
+					     the per-tile shell is toggled on. Each mount clips its xterm so the fit
+					     addon sizes it with no bottom-row clipping. main.js mounts a fresh
+					     xterm into these per pane. -->
+					<div class="session-terminals">
+						<div class="terminal-output terminal-pane agent-mount"></div>
+						<div class="terminal-output terminal-pane shell-mount" hidden></div>
+					</div>
+					<!-- Bidirectional surfaces (reimagine slices 9-11): each SWAPS the terminals
+					     region (which stays attached underneath) per locked Spec B. -->
+					<div class="review-panel" hidden aria-label="Code review"></div>
+					<div class="docs-panel" hidden aria-label="Review docs"></div>
+					<p class="session-notice" aria-live="polite"></p>
+				</section>
+			</template>
 
-			<!-- The "+ New context" action: a fixed overlay button on the viewport
-			     (bottom-right) — outside the world so panning never loses it. -->
-			<button id="new-context" type="button" class="ctx-card newctx">+ New context</button>
+			<!-- The Context element: one context expanded to a full interactive overview,
+			     rendered per pane by renderContextScreen(target, contextId) from the pure
+			     contextScreen() model: a scr-head (back / title / meta / actions), the cause
+			     slab(s) with Retry all / Dismiss all + per-member actions, hairline state
+			     groups, and mon-cards WITH actions. The .context-new-session footer is a
+			     PERSISTENT sibling wired once in buildPaneBody (configureNewSession), so its
+			     form state survives the per-poll .scr-context repaint. Cloned into a context
+			     pane's body. -->
+			<template id="pane-context-template">
+				<div class="ctx-tile" aria-label="Context">
+					<section class="scr-context"></section>
+					<!-- Per-context "New session" CTA — shown/hidden per context.newSession. -->
+					<div class="context-new-session" hidden>
+						<button type="button" class="new-session-cta">+ <span class="new-session-label">New session</span></button>
+						<form class="new-session-form" hidden>
+							<input class="new-session-branch" type="text" autocomplete="off" spellcheck="false" aria-label="Branch" />
+							<div class="new-session-pr-picker dropdown" hidden>
+								<button type="button" class="new-session-pr-trigger dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Pull request">
+									<span class="new-session-pr-label" data-dropdown-label>Select a PR…</span><span class="caret" aria-hidden="true">▾</span>
+								</button>
+								<ul class="new-session-pr-menu dropdown-menu" role="listbox" hidden></ul>
+							</div>
+							<input class="new-session-prompt" type="text" autocomplete="off" spellcheck="false" placeholder="Prompt" aria-label="Prompt" />
+							<label class="fresh-toggle new-session-fresh-wrap">
+								<input class="new-session-fresh" type="checkbox" /><span>Fresh</span>
+							</label>
+							<span class="new-session-state status-pill" data-state="ready">Ready</span>
+							<button type="submit" class="new-session-start">Start</button>
+						</form>
+					</div>
+				</div>
+			</template>
 
-			<!-- The Context screen (fractal slice 4): one context expanded to a full screen.
-			     A sibling of the board containers — renderScreen() shows this and hides the
-			     board head + grid when the screen-model is at context level (and vice-versa).
-			     main.js fills it from the pure contextScreen() model: a scr-head (back /
-			     title / meta / actions), the cause slab(s) with Retry all / Dismiss all +
-			     per-member actions, hairline state groups, and mon-cards WITH actions. -->
-			<section id="context-screen" class="scr-context" aria-label="Context" hidden></section>
-
-			<!-- Canvas state overlay: a subtle, gradient-based loader while contexts/agents
-			     load or a profile connects, and a clear error/empty state otherwise. Lives
-			     in the board row so it covers the canvas — not the status bar or the FAB. -->
+			<!-- Board state overlay: a subtle loader while contexts load or a profile
+			     connects, and a clear error/empty state otherwise. A sibling of #workspace so
+			     it covers the whole canvas region. -->
 			<div id="board-overlay" class="board-overlay" role="status" aria-live="polite" hidden>
 				<div class="board-overlay-glow" aria-hidden="true"></div>
 				<p id="board-overlay-message" class="board-overlay-message"></p>
 			</div>
-			</div><!-- /.pane-body -->
-			</section><!-- /.pane (primary) -->
-			</div><!-- /#workspace -->
 
 			<!-- Blended status bar (canvas chrome, column 2 only — the sidebar's sb-foot
 			     is the bottom-left bar): a subtle wordmark, the connection menu, the
@@ -266,45 +288,6 @@
 				</div>
 			</div>
 		</div>
-
-		<template id="context-template">
-			<article class="ctx-card">
-				<!-- ctx-head: name + state chips + session count. The whole head is the
-				     context-nav target (slice 4); the drag handle for context reorder is
-				     the head itself (configureContextReorder). -->
-				<div class="ctx-head">
-					<span class="ctx-kind"></span>
-					<span class="ctx-name"></span>
-					<span class="ctx-chips"></span>
-					<span class="ctx-n"></span>
-				</div>
-				<!-- ctx-rows: cause-fold rows + per-session state rows render here. -->
-				<div class="ctx-rows"></div>
-				<!-- Machinery + new-session live in the card footer. -->
-				<div class="ctx-foot">
-					<div class="monitor-list" hidden></div>
-					<div class="context-new-session" hidden>
-						<button type="button" class="new-session-cta">+ <span class="new-session-label">New session</span></button>
-						<form class="new-session-form" hidden>
-							<input class="new-session-branch" type="text" autocomplete="off" spellcheck="false" aria-label="Branch" />
-							<div class="new-session-pr-picker dropdown" hidden>
-								<button type="button" class="new-session-pr-trigger dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Pull request">
-									<span class="new-session-pr-label" data-dropdown-label>Select a PR…</span><span class="caret" aria-hidden="true">▾</span>
-								</button>
-								<ul class="new-session-pr-menu dropdown-menu" role="listbox" hidden></ul>
-							</div>
-							<input class="new-session-prompt" type="text" autocomplete="off" spellcheck="false" placeholder="Prompt" aria-label="Prompt" />
-							<label class="fresh-toggle new-session-fresh-wrap">
-								<input class="new-session-fresh" type="checkbox" /><span>Fresh</span>
-							</label>
-							<span class="new-session-state status-pill" data-state="ready">Ready</span>
-							<button type="submit" class="new-session-start">Start</button>
-						</form>
-					</div>
-					<div class="board-sections"></div>
-				</div>
-			</article>
-		</template>
 
 		<script src="./vendor/xterm.js"></script>
 		<script src="./vendor/addon-fit.js"></script>

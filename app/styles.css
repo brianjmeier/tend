@@ -511,6 +511,26 @@ body.session-fullscreen.session-active #statusbar {
 	outline: none;
 	box-shadow: inset 0 0 0 2px var(--ring);
 }
+/* Ticket 025 — element homes. A handle whose element is OPEN on the canvas renders as a
+   STUB: its body is suppressed (renderer) and an open-dot marks the header. A pinned
+   session handle is a compact single row. An ↗ marks a mention whose session has its own
+   tile. Dragging a tile onto the sidebar parks it (drop-park hint). Flat, hairline. */
+.sb-context.is-open > .sb-context-h,
+.sb-pinned.is-open > .sb-row { color: var(--muted-foreground); }
+.sb-open-dot {
+	flex: none;
+	margin-left: auto;
+	color: var(--faint);
+	font-size: var(--text-sm);
+}
+.sb-elsewhere {
+	flex: none;
+	color: var(--faint);
+	font-size: var(--text-sm);
+}
+.sb-pinned { margin-top: 6px; }
+.sb-pinned .sb-pinned-row { width: 100%; }
+.sidebar.drop-park { box-shadow: inset 0 0 0 2px var(--ring); }
 .sb-row .gl { font-size: var(--text-sm); text-align: center; }
 .sb-row .sb-body { min-width: 0; }
 .sb-row .sb-title {
@@ -593,6 +613,22 @@ body.session-fullscreen.session-active #statusbar {
 	text-overflow: ellipsis;
 }
 .sb-foot .sb-foot-warn { color: var(--warn); }
+/* The one-click Resume-all lives in the automation strip, shown only when paused. */
+.sb-foot-resume {
+	flex: none;
+	margin-left: auto;
+	border: 1px solid var(--border-strong);
+	background: transparent;
+	color: var(--foreground);
+	font-size: var(--text-xs);
+	padding: 2px 8px;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+}
+.sb-foot-resume:hover {
+	border-color: var(--accent);
+	color: var(--accent);
+}
 
 /* ================================================================ pane multiplexer
    (fractal slice 7 → 024 slice 3: the tiling CANVAS). #workspace tiles 1–4 panes;
@@ -714,16 +750,51 @@ body.session-fullscreen.session-active #statusbar {
 	overflow-y: auto;
 	position: relative;
 }
-.pane[data-pane-role="primary"] > .pane-body {
+/* A pane whose body is a live session lays its header + terminal out as a grid so the
+   xterm fills the tile with no bottom-row clipping. Every pane is uniform now (ticket
+   025) — a session tile carries a .session-panel, so target that. */
+.pane-body:has(> .session-panel) {
 	display: grid;
-	grid-template-rows: auto minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
 	grid-template-columns: minmax(0, 1fr);
-	overflow: visible;
+	overflow: hidden;
 }
+/* The composer (empty tile): a centered New-context CTA + a muted hint. Flat surfaces,
+   hairlines, gaps — no washes. */
+.composer {
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-3);
+	padding: var(--space-6);
+	text-align: center;
+}
+.composer-hint {
+	color: var(--faint);
+	font-size: var(--text-sm);
+	max-width: 32ch;
+}
+/* A transient tile reads as a preview: an italic crumb + a dashed hairline top edge.
+   Its pin affordance (⌖) promotes it to a home. */
+.pane.transient > .pane-head { border-bottom: 1px dashed var(--border-strong); }
+.pane.transient > .pane-head .pc .seg.here { font-style: italic; }
+.ph-pin {
+	flex: none;
+	width: 22px;
+	height: 22px;
+	border-radius: var(--radius-sm);
+	color: var(--faint);
+	font-size: var(--text-sm);
+	background: none;
+	border: none;
+	cursor: pointer;
+}
+.ph-pin:hover { background: var(--slate-4); color: var(--foreground); }
 
 /* The ⧉ split affordance: hover-revealed on context cards + session rows (opacity
-   0→1). ⌘click on the row/card, or a click on this button, opens that target in a
-   new pane. */
+   0→1). A click opens that target in its own canvas tile. */
 .split {
 	flex: none;
 	width: 22px;
@@ -743,51 +814,6 @@ body.session-fullscreen.session-active #statusbar {
 .sl-row:hover .split,
 .scr-session-head:hover .split { opacity: 1; }
 
-/* Read-only secondary-pane projections (panes 2-4): a compact board / context / session
-   clone built from the same models on every feed fan-out. Non-interactive — the primary
-   pane owns navigation and the live terminal. */
-.pane-proj { padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 10px; }
-.pane-proj .proj-quiet { color: var(--faint); font-size: var(--text-sm); padding: 4px 2px; }
-/* A board tile's read-only surface (ticket 001 slice 5): same cards, same
-   places, auto-fitted to the tile; inert (pointer-events off) — the tile's
-   own head/click chrome stays interactive. */
-.pane-proj:has(> .proj-canvas) { height: 100%; padding: 0; }
-.pane-proj .proj-canvas {
-	position: relative;
-	flex: 1;
-	min-height: 200px;
-	overflow: hidden;
-	pointer-events: none;
-}
-.proj-canvas > .cv-world {
-	position: absolute;
-	left: 0;
-	top: 0;
-	width: 0;
-	height: 0;
-	overflow: visible;
-	transform-origin: 0 0;
-}
-.proj-canvas .ctx-card {
-	position: absolute;
-	width: 360px;
-	max-height: 70vh;
-}
-.pane-proj .proj-sess-head {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: 8px 10px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius);
-	background: var(--card);
-}
-.pane-proj .proj-sess-tail {
-	font: 11px var(--mono);
-	color: var(--muted-foreground);
-	white-space: pre-wrap;
-	word-break: break-word;
-}
 
 /* Invisible drag strip standing in for the hidden native title bar (the window
    uses titleBarStyle "Overlay"), so the window can be moved from the top. Full
@@ -1261,43 +1287,22 @@ input[type="number"]:focus {
 }
 
 /* When a session is focused, the board is replaced by a full-screen terminal. */
-body.session-active {
-	overflow: hidden;
-}
+/* Modals + menus never coexist with a live terminal in the same tile — they float
+   above the whole canvas, so hide them only while a modal is open (handled elsewhere).
+   Ticket 025: every session renders INSIDE its own tile at every pane count, so the
+   sidebar + statusbar always stay visible — the agent-manager promise. */
 
-/* 024 slice 3: the single-pane viewport TAKEOVER is retired. A focused session
-   renders INSIDE its tile at every pane count, so the sidebar + statusbar stay
-   visible while a terminal runs — the agent-manager promise. The board head /
-   context grid / New-context slot live inside the PRIMARY pane, so hiding them
-   while its session is focused is always correct. */
-body.session-active .pane[data-pane-role="primary"] #board-head,
-body.session-active .pane[data-pane-role="primary"] .cv-viewport,
-body.session-active .pane[data-pane-role="primary"] #new-context,
-body.session-active .remote-modal,
-body.session-active .profile-menu {
-	display: none !important;
-}
-
-/* r2: while the primary hosts a session its slim session-head already carries
-   the full breadcrumb — blank the pane-head's duplicate (the bar itself stays:
-   grab handle, ⤢/✕, focus underline). */
-body.session-active .pane[data-pane-role="primary"] > .pane-head > .pc {
-	visibility: hidden;
-}
-
-/* A focused session fills its pane body (flex column) at ANY pane count. */
-body.session-active .session-panel {
+/* A session tile fills its pane body (flex column). */
+.session-panel {
 	display: flex;
 	flex-direction: column;
 	gap: 0;
 	background: var(--term-bg);
 }
 
-/* Fullscreen (⌘⇧F) is now the ONE explicit full-bleed mode — the fixed takeover
-   the default view gave up. It floats the session panel over everything (sidebar
-   + statusbar included) and drops the slim session header for the truest
-   full-bleed terminal. The toggle + class survive (toggleTerminalFullscreen). */
-body.session-fullscreen.session-active .session-panel {
+/* Fullscreen (⌘⇧F) is a per-tile mode: the tile floats over everything (sidebar +
+   statusbar included) and drops its slim header for the truest full-bleed terminal. */
+.session-panel.session-fullscreen {
 	position: fixed;
 	inset: 0;
 	z-index: var(--z-session-fullscreen);
@@ -1306,16 +1311,15 @@ body.session-fullscreen.session-active .session-panel {
 	padding: 0;
 }
 
-body.session-fullscreen.session-active #session-head,
-body.session-fullscreen.session-active #session-error {
+.session-panel.session-fullscreen .scr-session-head,
+.session-panel.session-fullscreen .session-error {
 	display: none !important;
 }
 
 /* The terminals region fills the remaining height as a flex ROW (agent, or
-   agent | shell). min-height:0 + overflow:hidden is what lets the flex children
-   shrink to the real available height so the fit addon's last row lands inside
-   the bottom padding instead of being clipped. */
-body.session-active .session-terminals {
+   agent | shell). min-height:0 + overflow:hidden lets the flex children shrink to the
+   real available height so the fit addon's last row lands inside the padding. */
+.session-panel .session-terminals {
 	display: flex;
 	flex-direction: row;
 	flex: 1 1 auto;
@@ -1325,13 +1329,9 @@ body.session-active .session-terminals {
 	gap: 0;
 }
 
-body.session-active .terminal-pane {
-	/* Each pane is an equal flex child that clips its xterm. The ResizeObserver
-	   in main.js re-fits on any size change (split toggle, window resize). No
-	   padding here: the fit addon measures the pane (the xterm's parent) height
-	   and subtracts the XTERM element's own padding — so the padding that clears
-	   the traffic lights / HUD must live on .xterm, not the pane, or the last row
-	   is clipped. */
+.session-panel .terminal-pane {
+	/* Each pane is an equal flex child that clips its xterm. The ResizeObserver in
+	   main.js re-fits on any size change (split toggle, window resize). */
 	flex: 1 1 0;
 	min-width: 0;
 	min-height: 0;
@@ -1344,26 +1344,21 @@ body.session-active .terminal-pane {
 	padding: 0;
 }
 
-/* Thin, balanced padding on the terminal itself. The slim session header now sits
-   above the terminal and clears the macOS traffic lights, so the top gutter is just
-   breathing room; the fit addon subtracts it so the last row is never clipped. In
-   fullscreen the header is gone, so restore the larger top gutter to clear the
-   traffic lights directly. */
-body.session-active .terminal-pane .xterm {
+.session-panel .terminal-pane .xterm {
 	padding: 12px 14px 14px;
 	box-sizing: border-box;
 }
 
-body.session-fullscreen.session-active .terminal-pane .xterm {
+.session-panel.session-fullscreen .terminal-pane .xterm {
 	padding: 38px 14px 14px;
 }
 
 /* A thin hairline divider between the agent and shell panes when split. */
-body.session-active .terminal-pane + .terminal-pane:not([hidden]) {
+.session-panel .terminal-pane + .terminal-pane:not([hidden]) {
 	border-left: 1px solid var(--border);
 }
 
-body.session-active .terminal-pane[hidden] {
+.session-panel .terminal-pane[hidden] {
 	display: none;
 }
 
@@ -1379,7 +1374,7 @@ body.session-active .terminal-pane[hidden] {
 
 /* Scoped by id so the slim session-head wins over the generic (context) .scr-head
    rule further down the file, which sets a tall flex-column header. */
-#session-head.scr-session-head {
+.scr-session-head {
 	flex: none;
 	flex-direction: row;
 	align-items: center;
@@ -1545,7 +1540,7 @@ body.session-active .terminal-pane[hidden] {
 	margin-top: 2px;
 }
 
-body.session-active .session-notice:not(:empty) {
+.session-panel .session-notice:not(:empty) {
 	position: absolute;
 	left: 18px;
 	right: 18px;
@@ -1654,58 +1649,6 @@ body.session-active .session-notice:not(:empty) {
 	font-size: var(--text-sm);
 }
 
-/* ---- The spatial surface (ticket 001) ----
-   .cv-viewport (legacy name, kept for the visibility wiring) is the clipping
-   VIEWPORT: it pans by pointer-drag/wheel and zooms by ⌘wheel. .cv-world
-   carries the translate+scale; cards are absolutely positioned at their
-   persisted canvas-layout coordinates. The surface stays FLAT — no dot grid
-   or ambient texture (the design ratchet tombstones gradients; motion of the
-   places themselves is the pan feedback, plus the grab cursor). */
-.cv-viewport {
-	grid-row: 2;
-	grid-column: 1;
-	position: relative;
-	overflow: hidden;
-	cursor: grab;
-}
-
-.cv-viewport.is-panning {
-	cursor: grabbing;
-}
-
-.cv-viewport > .cv-world {
-	position: absolute;
-	left: 0;
-	top: 0;
-	width: 0;
-	height: 0;
-	overflow: visible;
-	transform-origin: 0 0;
-	will-change: transform;
-}
-
-/* A place: today's context card at a fixed column width, parked at its
-   coordinates. Cards keep their internal scroll past the height cap. */
-.cv-viewport > .cv-world > .ctx-card {
-	position: absolute;
-	width: 360px;
-	max-height: 70vh;
-}
-
-/* The head is the place-move handle (pointer drag, 4px claim threshold —
-   a plain click still descends). A lifted place rides above its siblings. */
-.cv-viewport > .cv-world > .ctx-card > .ctx-head {
-	cursor: grab;
-}
-
-.cv-viewport > .cv-world > .ctx-card.is-place-drag {
-	z-index: 10;
-	border-color: var(--border-strong);
-}
-
-.cv-viewport > .cv-world > .ctx-card.is-place-drag > .ctx-head {
-	cursor: grabbing;
-}
 
 /* ---- The context card ---- */
 /* Cards are FLAT: hairline border on slate-2, no elevation (the one shadow is
@@ -1728,48 +1671,21 @@ body.session-active .session-notice:not(:empty) {
 }
 
 /* Drag a session row onto another context: accent drop highlight (the one
-   interaction-only accent use). */
-body.session-drag-active .ctx-card[data-drop-target="session"] {
-	border-color: var(--blue-7);
+   interaction-only accent use). A session drag lifts the eligible drop targets — the
+   sidebar context handles and the context tiles — with a hairline accent edge. */
+body.session-drag-active .sb-context[data-drop-target="session"],
+body.session-drag-active .ctx-tile[data-drop-target="session"] {
+	outline: 1px solid var(--blue-7);
+	outline-offset: -1px;
 }
 
-.ctx-card.is-drop-target {
-	border-color: var(--accent);
+.sb-context.is-drop-target,
+.ctx-tile.is-drop-target {
+	outline: 1px solid var(--accent);
+	outline-offset: -1px;
 	background: var(--muted);
 }
 
-/* The "+ New context" action (ticket 001): a fixed overlay button on the
-   viewport's bottom-right — outside the world so panning never loses it. */
-.ctx-card.newctx {
-	position: absolute;
-	right: 18px;
-	bottom: 18px;
-	z-index: var(--z-canvas-overlay);
-	border: 0;
-	border-radius: var(--radius-md);
-	background: var(--primary);
-	color: var(--primary-foreground);
-	padding: 8px 14px;
-	max-height: none;
-	cursor: pointer;
-	font-weight: 600;
-	font-size: var(--text-base);
-	box-shadow: var(--shadow-pop);
-}
-
-.ctx-card.newctx:hover {
-	background: var(--primary-hover);
-}
-
-.ctx-card.newctx[hidden] {
-	display: none;
-}
-
-/* The canvas overlay carries its own CTA while it covers the surface — hide the
-   FAB behind it so the two "+ New context" affordances never stack. */
-.pane-body:has(> .board-overlay:not([hidden])) > .newctx {
-	display: none;
-}
 
 /* ctx-head: the card title strip — kind eyebrow, name, state chips, session count.
    The whole head is the context-nav / context-reorder drag handle. */
@@ -2092,14 +2008,28 @@ body.session-drag-active .ctx-card[data-drop-target="session"] {
    in its edge bar + headline, never in a container fill. State groups are flat
    hairline-ruled sections, not nested boxes.
    ====================================================================== */
-#context-screen.scr-context {
-	grid-row: 1 / -1;
-	grid-column: 1;
+/* The context tile: the scrollable overview above a persistent new-session footer. */
+.ctx-tile {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	height: 100%;
+}
+
+.scr-context {
+	flex: 1 1 auto;
 	min-height: 0;
 	overflow-y: auto;
 	padding: 0 0 22px;
 	/* No entry animation: navigation is an instant cut (024 slice 7), and a CSS
 	   entry animation here would restart on every feed repaint. */
+}
+
+/* The new-session footer sits below the scrolling overview, gutter-aligned with it. */
+.ctx-tile > .context-new-session {
+	flex: 0 0 auto;
+	padding: var(--space-2) 22px;
+	border-top: 1px solid var(--border);
 }
 
 .scr-head {
@@ -2437,11 +2367,6 @@ body.session-drag-active .ctx-card[data-drop-target="session"] {
 	font-size: var(--text-sm);
 	color: var(--faint);
 	padding: 4px 2px;
-}
-
-/* The session view hides the Context screen too (full-bleed terminal takeover). */
-body.session-active #context-screen {
-	display: none !important;
 }
 
 /* Single-column on a narrow viewport — the side column stacks under attention. */
@@ -3348,20 +3273,8 @@ button.ui-action:hover {
 	color: var(--muted-foreground);
 }
 
-/* Board-level "+ New context" trigger: a glass secondary button next to Refresh. */
-#new-context {
-	border: 1px solid var(--border);
-	background: var(--surface-2);
-	color: var(--text);
-	padding: 7px 13px;
-	border-radius: var(--radius-sm);
-	cursor: pointer;
-}
-
-#new-context:hover:not(:disabled) {
-	border-color: var(--accent);
-	color: var(--text);
-}
+/* The composer's "+ New context" CTA uses the shared .btn.primary recipe (see .btn),
+   so it needs no bespoke rule. */
 
 /* New-context model picker: a full-width glass dropdown styled like the inputs.
    It's the last field, so its menu opens UPWARD; the modal card no longer clips
@@ -3551,8 +3464,8 @@ button.ui-action:hover {
    stays attached underneath). Unified, monospace, no syntax highlighting —
    +/- tones from the existing state tokens, matching the terminal aesthetic.
    =========================================================================== */
-body.session-active .review-panel,
-body.session-active .docs-panel {
+.session-panel .review-panel,
+.session-panel .docs-panel {
 	flex: 1 1 auto;
 	min-height: 0;
 	min-width: 0;
@@ -4010,9 +3923,8 @@ body.session-active .docs-panel {
 .sb-contexts,
 .pane-body,
 .session-notice,
-.cv-viewport,
 .ctx-rows,
-#context-screen.scr-context,
+.scr-context,
 .dropdown-menu,
 .remote-host-list,
 .upload-list,
@@ -4020,8 +3932,8 @@ body.session-active .docs-panel {
 .diff-preview,
 .diff-file-list,
 .file-preview-content,
-body.session-active .review-panel,
-body.session-active .docs-panel {
+.session-panel .review-panel,
+.session-panel .docs-panel {
 	scrollbar-width: thin;
 	scrollbar-color: var(--border-strong) transparent;
 }

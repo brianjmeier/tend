@@ -25,13 +25,13 @@ import {
 import { createFeedChannel } from "./vendor/core/feed-channel.js";
 import { createFeedSource } from "./vendor/core/feed-source.js";
 import { applyJournalRecords } from "./vendor/core/board-reduce.js";
-import { classifyAttention, groupWaitingByCause, smartTruncate } from "./vendor/core/rail-groups.js";
+import { classifyAttention } from "./vendor/core/rail-groups.js";
 import { nextFire, prevFire } from "./vendor/core/attention-route.js";
 import { boardHeadline, contextCard } from "./vendor/core/board-screen.js";
 import { contextScreen } from "./vendor/core/context-screen.js";
-import { crumbs, descend, formatScreenHash, jumpTo, parseScreenHash, reconcile, rise } from "./vendor/core/screen-model.js";
-import { addPane, closePane, createWorkspace, findPaneBySubject, focusedPane, focusPane, layoutFor, restoreWorkspace, serializeWorkspace, setPaneScreen, swapPanes } from "./vendor/core/pane-layout.js";
-import { createCanvas, fitView, moveContext, packMeasured, panTo, placeContexts, pruneContexts, readingOrder, restoreCanvas, serializeCanvas, zoomTo, PLACE_SIZE } from "./vendor/core/canvas-layout.js";
+import { crumbs, formatScreenHash, parseScreenHash, reconcile } from "./vendor/core/screen-model.js";
+import { createWorkspace, findPaneBySubject, focusedPane, focusPane, layoutFor, restoreWorkspace, serializeWorkspace, setPaneScreen, swapPanes } from "./vendor/core/pane-layout.js";
+import { createHomes, deriveSidebar, elementKey, moveHomeToCanvas, normalizeHomes, openTransient, parkPane, promotePane, restoreHomes, serializeHomes } from "./vendor/core/element-homes.js";
 import { createTendClient } from "./vendor/core/client.js";
 import {
 	formatProvisionFailure,
@@ -48,136 +48,87 @@ import { mountMarkup } from "./view-markup.js";
 import { parseUnifiedDiff } from "./vendor/core/diff-doc.js";
 import { buildAskSubmission } from "./vendor/core/ask-form.js";
 
-// The Board screen (fractal slice 3 → ticket 001): a headline strip (#board-head)
-// folding the fleet into one need-you line + vitals, and the SPATIAL SURFACE of
-// context cards — `.cv-viewport` (legacy name, kept for the visibility wiring) is the
-// clipping VIEWPORT, `.cv-world` inside it carries the pan/zoom transform, and
-// each card is absolutely positioned at its canvas-layout place. Both are painted
-// from the pure models on every floor repaint + feed batch.
-const boardHead = document.querySelector("#board-head");
-const board = document.querySelector(".cv-viewport");
-const boardWorld = board?.querySelector?.(".cv-world") ?? null;
-// The Context screen (fractal slice 4): a sibling of the board containers, shown by
-// renderScreen() when the pure screen-model is at context level. The board head + grid
-// hide behind it (and vice-versa). The Session view stays the existing full-bleed
-// terminal panel, orthogonal to this level (owned by session-active).
-const contextScreenEl = document.querySelector("#context-screen");
-
-// The navigation level for THIS window: { level: "board" } | { level: "context",
-// contextId } | { level: "session", ... }. Descend on an ctx-head click, rise on the
-// back button / Esc; instant swaps (024 slice 7: the morph flights are retired). The
-// journal feed reconciles it against each fresh board so a dismissed session falls to
-// its context and a razed context falls to the board. Seeded from the deep-link hash on
-// boot (parseScreenHash → board on anything malformed) so a reload lands back on the
-// open context/session; the first board load reconciles + renders it.
-let screenState = parseScreenHash(window.location?.hash);
-// True until the first live board has been reconciled against the deep-link seed. The
-// first applyBoardData consumes it: it re-enters a session deep-link (via the normal
-// enterSession path) or renders the context/board the hash pointed at.
-let deepLinkPending = true;
-
-// ---------------------------------------------------------------- pane multiplexer
-// Fractal slice 7 (design rule 5). The workspace is 1–4 panes; the PRIMARY pane
-// (panes[0], id "p1") keeps the app's singleton screen containers and owns all live
-// navigation and the terminal — its screenState IS the `screenState` var
-// above. Additional panes (2-4) are read-only projections rendered from the same
-// board models on every feed fan-out. Focus moves the blue underline (n≥2 only) and
-// tracks the hash; any interactive gesture refocuses the primary first, so the live
-// flow always runs on p1.
+// ---------------------------------------------------------------- the canvas (ticket 025)
+// Elements model (docs/proposals/elements.md): the canvas IS the pane multiplexer.
+// #workspace holds 1–4 uniform panes; EVERY pane renders its OWN subject fully-live
+// into its own .pane-body — no primary privilege, no read-only projections. There is
+// no global `screenState`: the focused pane's subject is the source of truth for the
+// hash + the session-screen sub-renders, read via focusedPane(workspace).screenState.
 //
-// Invariant: screenState === focusedPane(workspace).screenState. Every existing site
-// that assigns `screenState = X` is followed by commitFocusedScreen(), which mirrors
-// the new state back into the focused pane so the workspace and the var never diverge.
-const PRIMARY_PANE_ID = "p1";
+// Subjects reuse screen-model states: {level:"empty"} (composer) | {level:"context",
+// contextId} | {level:"session", contextId, sessionId}. {level:"board"} retired.
 let workspace = createWorkspace();
-// Expand-to-focus view state (024 slice 6) — declared here because bootstrap's
-// first renderWorkspaceChrome runs at module eval, before the slice-6 section.
+// Homes (element-homes.js): where each element LIVES (sidebar vs canvas). Changes ONLY
+// on explicit drags; clicking opens a transient view (one reusable slot). Membership is
+// DERIVED — deriveSidebar reads this + the board + the workspace.
+let homes = createHomes();
+// Expand-to-focus view state — one pane fills the canvas (an arrangement change, not a
+// mode). Declared here because the first renderWorkspaceChrome runs at module eval.
 let expandedPaneId = null;
 let expandedPaneCount = 0;
-// Seed the primary pane with the hash-parsed boot state so a deep-link reload lands
-// on the right screen in pane 1.
-workspace = setPaneScreen(workspace, PRIMARY_PANE_ID, screenState);
 const wsEl = document.querySelector("#workspace");
-const primaryPaneEl = wsEl?.querySelector?.('.pane[data-pane-role="primary"]') ?? null;
+// Templates each pane instantiates into its own body (see index.html).
+const paneShellTemplate = document.querySelector("#pane-shell-template");
+const composerTemplate = document.querySelector("#composer-template");
+const paneSessionTemplate = document.querySelector("#pane-session-template");
+const paneContextTemplate = document.querySelector("#pane-context-template");
 
-function isPrimaryFocused() {
-	return workspace.focusedId === PRIMARY_PANE_ID;
+// Seed the focused pane from the deep-link hash so a reload lands on the right subject.
+// parseScreenHash → {level:"empty"} on anything malformed / board-ish.
+{
+	const seed = parseScreenHash(window.location?.hash);
+	if (elementKey(seed)) workspace = setPaneScreen(workspace, workspace.focusedId, seed);
+}
+// True until the first live board has reconciled the hash-seeded subject. The first
+// applyBoardData consumes it: a session deep-link re-enters (attaches the terminal).
+let deepLinkPending = true;
+
+function focusedSubject() {
+	return focusedPane(workspace).screenState;
 }
 
-// Mirror the (just-reassigned) `screenState` var back into the PRIMARY pane. The global
-// `screenState` is, by invariant, always the primary pane's state (every primary render
-// path reads it), so a live navigation commits into p1 — never a read-only secondary.
-// Called after every `screenState = …` in the live flow.
-function commitFocusedScreen() {
-	workspace = setPaneScreen(workspace, PRIMARY_PANE_ID, screenState);
-	ensureBoardTile();
-}
-
-// Ticket 001 slice 5: the board never vanishes from the canvas. Whenever the
-// primary pane leaves board level and no other pane shows the board, open a
-// read-only Board tile beside it; when the primary RETURNS to the board, the
-// companion tile is a live duplicate and closes again. Cap pressure (4 tiles)
-// skips the add silently; focus never moves (the operator keeps whatever they
-// were headed to).
-function ensureBoardTile() {
-	const companion = findPaneBySubject(workspace, { level: "board" }, [PRIMARY_PANE_ID]);
-	if (focusedPaneById(PRIMARY_PANE_ID).screenState?.level === "board") {
-		if (!companion) return;
-		workspace = closePane(workspace, companion.id);
-		renderWorkspaceChrome();
-		return;
-	}
-	if (companion) return;
-	const focusedId = workspace.focusedId;
-	const next = addPane(workspace, { level: "board" });
-	if (next === workspace) return; // cap 4
-	workspace = focusPane(next, focusedId);
-	renderWorkspaceChrome();
-}
-
-// Ensure the primary pane is focused before a live navigation gesture. Returns true
-// when focus actually moved (so the caller can re-sync the screenState mirror from the
-// primary pane's state first). Secondary panes are read-only, so a gesture that starts
-// on one still drives the primary flow.
-function ensurePrimaryFocus() {
-	if (isPrimaryFocused()) return;
-	workspace = focusPane(workspace, PRIMARY_PANE_ID);
-	screenState = focusedPane(workspace).screenState;
-	renderWorkspaceChrome();
-}
-
-// ------------------------------------------------- layout persistence (024 slice 5)
-// Arrangements persist across restarts, per transport profile. Core owns the shape
-// (serializeWorkspace/restoreWorkspace — structural validation, cap, p1 rule); this
-// section owns the medium: localStorage under tend-workspace:<profile>, the same
-// per-profile convention as the board order. `workspaceStoreKey` names the profile
-// the CURRENT layout belongs to, so a profile switch saves under the old key (it
-// already has, on every mutation) and restores under the new one.
+// ------------------------------------------------- layout persistence (024 slice 5 → 025)
+// Arrangements + homes persist across restarts, per transport profile. Core owns the
+// shapes (serialize/restore — structural validation); this section owns the medium:
+// localStorage under tend-workspace:<profile> and tend-homes:<profile>, the same
+// per-profile convention as the board order. `workspaceStoreKey` names the profile the
+// CURRENT layout belongs to, so a profile switch saves under the old key and restores
+// under the new one.
 let workspaceStoreKey = "";
+let homesStoreKey = "";
 
 function workspaceStorageKey() {
 	const target = activeProfile?.target;
 	return `tend-workspace:${target ? `ssh:${target}` : "local"}`;
 }
 
+function homesStorageKey() {
+	const target = activeProfile?.target;
+	return `tend-homes:${target ? `ssh:${target}` : "local"}`;
+}
+
 function persistWorkspace() {
 	if (!workspaceStoreKey) return; // boot renders before the first restore don't save
 	try {
 		window.localStorage?.setItem(workspaceStoreKey, JSON.stringify(serializeWorkspace(workspace)));
+		if (homesStoreKey) {
+			window.localStorage?.setItem(homesStoreKey, JSON.stringify(serializeHomes(homes)));
+		}
 	} catch {
 		// storage unavailable — layouts live for the session only
 	}
 }
 
-// Adopt the active profile's persisted layout. The primary can't cold-boot into a
-// session (terminal attachment is a live flow), so a restored p1 session subject
-// demotes to its context; secondaries restore as-is (read-only projections). A
-// non-empty location hash is an explicit deep link and wins over p1's restored
-// subject. Vanished subjects walk back up per pane on the first board reconcile.
+// Adopt the active profile's persisted layout + homes. A restored SESSION pane CAN
+// cold-boot into a live terminal (attach on mount) — that is desired now. A non-empty
+// location hash is an explicit deep link and wins for the initial focus. Vanished
+// subjects walk back up per pane on the first board reconcile. The retired spatial
+// storage keys are IGNORED (not read, migrated, or deleted).
 function adoptWorkspaceForProfile() {
 	const key = workspaceStorageKey();
 	if (key === workspaceStoreKey) return;
 	workspaceStoreKey = key;
+	homesStoreKey = homesStorageKey();
 	let restored = null;
 	try {
 		const raw = window.localStorage?.getItem(key);
@@ -185,287 +136,26 @@ function adoptWorkspaceForProfile() {
 	} catch {
 		restored = null;
 	}
-	if (!restored) {
-		renderWorkspaceChrome();
-		return;
+	try {
+		const rawHomes = window.localStorage?.getItem(homesStoreKey);
+		homes = (rawHomes ? restoreHomes(JSON.parse(rawHomes)) : null) ?? createHomes();
+	} catch {
+		homes = createHomes();
 	}
-	const primary = restored.panes.find((pane) => pane.id === PRIMARY_PANE_ID);
-	if (primary.screenState.level === "session") {
-		restored = setPaneScreen(restored, PRIMARY_PANE_ID, {
-			level: "context",
-			contextId: primary.screenState.contextId,
-		});
+	if (restored) {
+		const hashState = parseScreenHash(window.location?.hash ?? "");
+		if (elementKey(hashState)) {
+			// Open the deep-link subject as the focused pane (reuse an empty slot / split).
+			const opened = openTransient(homes, restored, hashState);
+			homes = opened.homes;
+			restored = opened.ws;
+		}
+		workspace = restored;
 	}
-	const hashState = parseScreenHash(window.location?.hash ?? "");
-	if (hashState.level !== "board") {
-		restored = setPaneScreen(restored, PRIMARY_PANE_ID, hashState);
-	}
-	workspace = restored;
-	screenState = focusedPaneById(PRIMARY_PANE_ID).screenState;
-	commitFocusedScreen();
 	renderWorkspaceChrome();
 	syncScreenHash();
 }
-// ------------------------------------------------- spatial canvas (ticket 001)
-// Contexts are PLACES with persisted coordinates on a pannable, mildly zoomable
-// world. Core owns the model (canvas-layout.js: packing, clamps, fit, reading
-// order, sanitized restore); this section owns the medium (localStorage per
-// transport profile, the workspace-persistence convention) and the input math.
-// Positions are view comfort — never in the runtime store, never on the wire.
-let canvasState = createCanvas();
-let canvasStoreKey = "";
-// A profile with no saved canvas gets one fit-to-content on its first populated
-// render, so the first impression is every place framed, not a corner.
-let canvasNeedsFit = false;
-let canvasPersistTimer;
-
-function canvasStorageKey() {
-	const target = activeProfile?.target;
-	return `tend-canvas:${target ? `ssh:${target}` : "local"}`;
-}
-
-function persistCanvas() {
-	if (!canvasStoreKey) return; // boot renders before the first adopt don't save
-	try {
-		window.localStorage?.setItem(canvasStoreKey, JSON.stringify(serializeCanvas(canvasState)));
-	} catch {
-		// storage unavailable — the arrangement lives for the session only
-	}
-}
-
-// Debounced persist for high-frequency input (wheel pan/zoom): the view settles,
-// then writes once. unref-guarded like every renderer timer (headless import).
-function schedulePersistCanvas() {
-	if (canvasPersistTimer) clearTimeout(canvasPersistTimer);
-	canvasPersistTimer = setTimeout(() => {
-		canvasPersistTimer = undefined;
-		persistCanvas();
-	}, 400);
-	canvasPersistTimer?.unref?.();
-}
-
-// Adopt the active profile's persisted canvas (positions + view). Keyed like
-// adoptWorkspaceForProfile so a profile switch restores the right arrangement.
-function adoptCanvasForProfile() {
-	const key = canvasStorageKey();
-	if (key === canvasStoreKey) return;
-	canvasStoreKey = key;
-	let restored = null;
-	try {
-		const raw = window.localStorage?.getItem(key);
-		restored = raw ? restoreCanvas(JSON.parse(raw)) : null;
-	} catch {
-		restored = null;
-	}
-	canvasState = restored ?? createCanvas();
-	canvasNeedsFit = !restored;
-	applyCanvasView();
-}
-
-// Paint the view transform onto the world. The viewport itself stays flat (the
-// design ratchet tombstones ambient texture) — moving places ARE the feedback.
-function applyCanvasView() {
-	const { x, y, z } = canvasState.view;
-	if (boardWorld?.style) boardWorld.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
-}
-
-function setCanvasState(next, { persist = true } = {}) {
-	if (next === canvasState) return;
-	canvasState = next;
-	applyCanvasView();
-	if (persist) persistCanvas();
-}
-
-// Stamp a card at its place in the world. Agent contexts already carry
-// data-context-id (configureSessionDropTarget); UI Contexts get theirs here so
-// heartbeat repaints and position lookups address every card the same way.
-function positionPlace(node, contextId) {
-	if (!node) return;
-	if (node.dataset && !node.dataset.contextId) node.dataset.contextId = contextId;
-	const place = canvasState.positions[contextId];
-	if (!place || !node.style) return;
-	node.style.left = `${place.x}px`;
-	node.style.top = `${place.y}px`;
-}
-
-// Move a place by dragging its ctx-head (ticket 001 slice 3). A POINTER drag,
-// not HTML5 DnD — the place follows the cursor smoothly at the current zoom.
-// The head stays a click target: the drag claims the gesture only past a 4px
-// threshold, and a completed drag swallows the click that follows it
-// (consumePlaceDragClick in the head's click handler). Session-row drags keep
-// HTML5 DnD; the two never collide (rows aren't inside the head).
-const PLACE_DRAG_THRESHOLD = 4;
-let placeDragEndedAt = 0;
-
-function consumePlaceDragClick() {
-	if (!placeDragEndedAt) return false;
-	const recent = Date.now() - placeDragEndedAt < 500;
-	placeDragEndedAt = 0;
-	return recent;
-}
-
-function configurePlaceDrag(node) {
-	const head = node?.querySelector?.(".ctx-head");
-	if (!head?.addEventListener || head.dataset?.placeDragWired) return;
-	if (head.dataset) head.dataset.placeDragWired = "1";
-	head.addEventListener("pointerdown", (event) => {
-		if (event.button !== 0) return;
-		// The head's buttons (⧉ split) keep their own gestures.
-		if (event.target?.closest?.("button")) return;
-		const contextId = node.dataset?.contextId;
-		const place = contextId ? canvasState.positions[contextId] : undefined;
-		if (!place) return;
-		const startX = event.clientX;
-		const startY = event.clientY;
-		const originX = place.x;
-		const originY = place.y;
-		let claimed = false;
-		const onMove = (ev) => {
-			const dx = ev.clientX - startX;
-			const dy = ev.clientY - startY;
-			if (!claimed) {
-				if (Math.hypot(dx, dy) < PLACE_DRAG_THRESHOLD) return;
-				claimed = true;
-				head.setPointerCapture?.(event.pointerId);
-				node.classList?.add("is-place-drag");
-			}
-			const z = canvasState.view.z || 1;
-			setCanvasState(moveContext(canvasState, contextId, originX + dx / z, originY + dy / z), { persist: false });
-			positionPlace(node, contextId);
-		};
-		const onUp = () => {
-			head.removeEventListener("pointermove", onMove);
-			head.removeEventListener("pointerup", onUp);
-			head.removeEventListener("pointercancel", onUp);
-			if (!claimed) return;
-			node.classList?.remove("is-place-drag");
-			placeDragEndedAt = Date.now();
-			persistCanvas();
-			// The arrangement IS the order — the sidebar re-lists in reading order.
-			renderSidebar();
-		};
-		head.addEventListener("pointermove", onMove);
-		head.addEventListener("pointerup", onUp);
-		head.addEventListener("pointercancel", onUp);
-	});
-}
-
-// Park a context's place under a client-space point (a sidebar context dropped
-// onto the surface). Returns false when the point isn't over the visible
-// viewport (or rects aren't measurable), so the caller can fall back to the
-// focused-flow navigation.
-function movePlaceToClientPoint(contextId, event) {
-	if (board?.hidden) return false;
-	const rect = board?.getBoundingClientRect?.();
-	if (!Number.isFinite(rect?.left) || !Number.isFinite(rect?.top)) return false;
-	const inX = event.clientX >= rect.left && event.clientX <= rect.left + rect.width;
-	const inY = event.clientY >= rect.top && event.clientY <= rect.top + rect.height;
-	if (!inX || !inY) return false;
-	const { x, y, z } = canvasState.view;
-	const worldX = (event.clientX - rect.left - x) / (z || 1) - PLACE_SIZE.w / 2;
-	const worldY = (event.clientY - rect.top - y) / (z || 1) - 16;
-	const next = moveContext(canvasState, contextId, worldX, worldY);
-	if (next === canvasState) return true; // over the surface, nothing to move
-	setCanvasState(next);
-	const safeId = String(contextId).replace(/["\\]/g, "\\$&");
-	positionPlace(board.querySelector?.(`[data-context-id="${safeId}"]`), String(contextId));
-	// The arrangement IS the order — the sidebar re-lists in reading order.
-	renderSidebar();
-	return true;
-}
-
-// Ticket 001 slice 4: a moved session row animates from where it was dropped
-// to where it landed (FLIP — measure old vs new screen rects, play the
-// inverted delta). Set by the card drop handler, consumed after the post-move
-// repaint. Skipped under reduced motion; the delta divides by the view zoom
-// because the row's own transform is scaled by the world.
-let pendingSessionFlip;
-
-function runPendingSessionFlip() {
-	const flip = pendingSessionFlip;
-	pendingSessionFlip = undefined;
-	if (!flip) return;
-	if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
-	const safeId = String(flip.sessionId).replace(/["\\]/g, "\\$&");
-	const row = board?.querySelector?.(`.row[data-session-id="${safeId}"]`);
-	if (typeof row?.animate !== "function") return;
-	const rect = row.getBoundingClientRect?.();
-	if (!Number.isFinite(rect?.left) || !Number.isFinite(rect?.top)) return;
-	const z = canvasState.view.z || 1;
-	const dx = (flip.fromRect.left - rect.left) / z;
-	const dy = (flip.fromRect.top - rect.top) / z;
-	if (dx === 0 && dy === 0) return;
-	row.animate(
-		[{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-		{ duration: 280, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
-	);
-}
-
-// Frame every place (dbl-click the surface / `f`). Guarded for the headless
-// bootstrap stub, whose rects aren't numbers (no coercion — proxies throw).
-function fitCanvas() {
-	const rect = board?.getBoundingClientRect?.();
-	const width = rect?.width;
-	const height = rect?.height;
-	if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return;
-	setCanvasState(fitView(canvasState, currentBoardState?.contexts ?? [], { width, height }));
-}
-
-// The surface's input: pointer-drag on empty surface pans; plain wheel pans
-// (over a card it scrolls the card natively); ⌘/Ctrl-wheel zooms about the
-// cursor; double-click on empty surface fits. Card-level gestures (row clicks,
-// session drags, header drags) never reach these paths — they start on
-// .ctx-card and are filtered out.
-function configureCanvasSurface() {
-	if (!board?.addEventListener || !boardWorld) return;
-	board.addEventListener("pointerdown", (event) => {
-		if (event.button !== 0) return;
-		if (event.target?.closest?.(".ctx-card, .newctx")) return;
-		board.setPointerCapture?.(event.pointerId);
-		board.classList.add("is-panning");
-		const startX = event.clientX;
-		const startY = event.clientY;
-		const { x: originX, y: originY } = canvasState.view;
-		const onMove = (ev) => {
-			setCanvasState(panTo(canvasState, originX + (ev.clientX - startX), originY + (ev.clientY - startY)), { persist: false });
-		};
-		const onUp = () => {
-			board.classList.remove("is-panning");
-			board.removeEventListener("pointermove", onMove);
-			board.removeEventListener("pointerup", onUp);
-			board.removeEventListener("pointercancel", onUp);
-			persistCanvas();
-		};
-		board.addEventListener("pointermove", onMove);
-		board.addEventListener("pointerup", onUp);
-		board.addEventListener("pointercancel", onUp);
-	});
-	board.addEventListener(
-		"wheel",
-		(event) => {
-			if (event.metaKey || event.ctrlKey) {
-				event.preventDefault();
-				const rect = board.getBoundingClientRect?.();
-				const anchorX = Number.isFinite(rect?.left) ? event.clientX - rect.left : 0;
-				const anchorY = Number.isFinite(rect?.top) ? event.clientY - rect.top : 0;
-				setCanvasState(zoomTo(canvasState, canvasState.view.z * (1 - event.deltaY * 0.01), anchorX, anchorY), { persist: false });
-				schedulePersistCanvas();
-				return;
-			}
-			// Over a card, the wheel scrolls the card's own rows — native behavior.
-			if (event.target?.closest?.(".ctx-card")) return;
-			event.preventDefault();
-			setCanvasState(panTo(canvasState, canvasState.view.x - event.deltaX, canvasState.view.y - event.deltaY), { persist: false });
-			schedulePersistCanvas();
-		},
-		{ passive: false },
-	);
-	board.addEventListener("dblclick", (event) => {
-		if (event.target?.closest?.(".ctx-card, .newctx")) return;
-		fitCanvas();
-	});
-}
-configureCanvasSurface();
+// ------------------------------------------------- (spatial canvas retired — ticket 025)
 
 const boardOverlay = document.querySelector("#board-overlay");
 const boardOverlayMessage = document.querySelector("#board-overlay-message");
@@ -474,35 +164,9 @@ const boardSummary = document.querySelector("#board-summary");
 // The Wire tail: docked in the statusbar (one line, mono, truncating) now that the
 // rail is gone. Fed from the same journal tail as the floor.
 const boardWire = document.querySelector("#board-wire");
-const closeSessionButton = document.querySelector("#close-session");
-const exitSessionButton = document.querySelector("#exit-session");
-const sessionPanel = document.querySelector("#session-panel");
-// The Session screen chrome (fractal slice 5): a slim always-visible header above
-// the terminal. renderSessionScreen() paints the breadcrumb (from crumbs()), the
-// title, the meta line (workspace/branch · age), and unhides the error banner on a
-// failed session. The state badge reuses #terminal-state (restyled as a chip).
-const sessionBackButton = document.querySelector("#session-back");
-const sessionCrumb = document.querySelector("#session-crumb");
-const sessionTitle = document.querySelector("#session-title");
-const sessionMeta = document.querySelector("#session-meta");
-const sessionError = document.querySelector("#session-error");
-const terminalState = document.querySelector("#terminal-state");
-const terminalOutput = document.querySelector("#terminal-output");
-const shellTerminalOutput = document.querySelector("#shell-terminal-output");
-const toggleShellButton = document.querySelector("#toggle-shell");
-// Bidirectional surfaces (reimagine slices 9-11). The Review + Docs panels SWAP
-// the terminals region inside the focused-session view (the terminal stays
-// attached underneath; xterm re-fits on return — the exact shell-toggle
-// discipline). Only ONE of terminal / review / docs is visible at a time.
-const sessionTerminals = document.querySelector(".session-terminals");
-const reviewPanel = document.querySelector("#review-panel");
-const docsPanel = document.querySelector("#docs-panel");
-const toggleReviewButton = document.querySelector("#toggle-review");
-const toggleDocsButton = document.querySelector("#toggle-docs");
-// The pane currently occupying the session region: "terminal" | "review" | "docs".
-let sessionSurface = "terminal";
-const sessionNotice = document.querySelector("#session-notice");
-const contextTemplate = document.querySelector("#context-template");
+// Session chrome is per-PANE now (ticket 025): every session tile owns its own header,
+// terminal mounts, and surface panels (cloned from #pane-session-template). The pane's
+// element handles live in its terminal registry entry, not in module-level singletons.
 const profileTrigger = document.querySelector("#profile-trigger");
 const profileMenu = document.querySelector("#profile-menu");
 // The connection-profile picker is the shared custom dropdown; the PR picker
@@ -523,9 +187,9 @@ const remoteManualName = document.querySelector("#remote-manual-name");
 const remoteManualTarget = document.querySelector("#remote-manual-target");
 const remoteManualState = document.querySelector("#remote-manual-state");
 const remoteManualZellij = document.querySelector("#remote-manual-zellij");
-// New-context modal: name + intent. Submit scaffolds the recipe, then opens a
-// primed session whose agent interviews the user and authors the context.
-const newContextButton = document.querySelector("#new-context");
+// New-context modal: name + intent. Submit scaffolds the recipe, then opens a primed
+// session whose agent interviews the user and authors the context. Opened from the
+// composer tile's CTA (per-pane), not a global button.
 // Sidebar containers (024 slice 2) — queried here (not in the sidebar section) because
 // bootstrapRenderer() runs at module eval and its renderWorkspaceChrome →
 // updateSidebarCurrent path reads them before the section's statements execute.
@@ -573,43 +237,41 @@ const recentJournalRecords = [];
 // True once a journal read (tend_journal_get, via feedInvoke) has rejected — the Wire
 // empty state uses it to explain a remote runtime that predates the journal.
 let feedJournalFailing = false;
-// The session this window is attached to, or undefined for the canvas. Attachment
-// is a LOCAL, per-window, transient concern: the user attaches by clicking into a
-// session and detaches with Exit. It is NOT driven by the backend/devbox focus, so
-// the model is identical for local and remote (ssh) profiles — only WHERE the mux
-// runs and what attaching means differ. The window always boots attached to nothing.
-let attachedSessionId;
-// A session can host more than one PTY (keyed by (session_id, terminal_id) in
-// the backend). The renderer mirrors that with a small registry keyed by a
-// LOGICAL pane id: "pi" is the durable agent terminal, "shell" is the optional
-// side login shell opened via the HUD toggle. Each entry owns its own xterm,
-// fit addon, ResizeObserver, and the attach record (whose real terminalId may
-// differ from the pane id — e.g. the QC mock returns "term-1" for the agent).
-const AGENT_PANE = "pi";
-const SHELL_PANE = "shell";
-const PANES = {
-	[AGENT_PANE]: { element: terminalOutput, role: "pi", terminalId: undefined },
-	[SHELL_PANE]: { element: shellTerminalOutput, role: "shell", terminalId: "shell" },
-};
-// paneId -> { term, fitAddon, resizeObserver, terminal } for attached panes.
-const terminals = new Map();
-// The session object this window is attached to (id, workspacePath, profile
-// context, …). Retained so the shell-toggle can attach a second terminal against
-// the SAME session + active profile — a remote session's shell then runs on the
-// remote in the workspace, exactly like the agent.
-let activeSession;
-let shellOpen = false;
-// Serialize shell open/close so a rapid re-toggle during the async attach can't
-// leak a backend PTY (a close mid-attach finds no registered terminal yet).
-let shellBusy = false;
-// The agent terminal's attach record — the historical `currentTerminal`. Kept as
-// a thin accessor so the many single-terminal call sites (close/detach guards,
-// state) stay readable while output routing goes through the registry.
-function agentTerminal() {
-	return terminals.get(AGENT_PANE)?.terminal;
+// Concurrent live terminals (ticket 025): every session TILE is live. The canvas is a
+// real multiplexer of terminals — up to 4 agent PTYs side by side. The backend already
+// multiplexes by (session_id, terminal_id); the renderer mirrors that with a registry
+// keyed by a TERMINAL KEY that folds the workspace pane id in, so two tiles of two
+// different sessions (or the agent + its side shell) never collide.
+//
+//   agentKey(paneId)  = "agent:<paneId>"   → backend terminalId "pane:<paneId>"
+//   shellKey(paneId)  = "shell:<paneId>"   → backend terminalId "pane:<paneId>:shell"
+//
+// Each entry owns its own xterm, fit addon, ResizeObserver, DOM mount, and the attach
+// record (whose real terminalId is what output routing matches on). Cap 4 bounds the
+// agent PTY count.
+const AGENT_ROLE = "pi";
+const SHELL_ROLE = "shell";
+function agentKey(paneId) {
+	return `agent:${paneId}`;
 }
-function agentXterm() {
-	return terminals.get(AGENT_PANE)?.term;
+function shellKey(paneId) {
+	return `shell:${paneId}`;
+}
+function agentTerminalId(paneId) {
+	return `pane:${paneId}`;
+}
+function shellTerminalId(paneId) {
+	return `pane:${paneId}:shell`;
+}
+// terminalKey -> { term, fitAddon, resizeObserver, terminal (attach record), mount,
+// paneId, role } for every live PTY across every tile.
+const terminals = new Map();
+// paneId -> per-pane session state: { session, shellOpen, shellBusy, surface, mount:
+// the .session-panel node }. Retained so a tile's shell-toggle / surface swaps address
+// only that tile, and a remote session's shell runs on the remote in the workspace.
+const paneSessions = new Map();
+function paneSession(paneId) {
+	return paneSessions.get(paneId);
 }
 // Session ids whose placeholder creature name we have already tried to upgrade.
 // The upgrade pass runs at most once per session id (per renderer lifetime) so a
@@ -650,8 +312,8 @@ let transportState = initialTransportState();
 // so a newer profile switch can cancel a stale scheduled re-probe.
 let reprobeTimer;
 let draggedSession;
-// (draggedContextId is a tombstone — the context-reorder drag retired with the
-// spatial surface; places move by pointer drag, configurePlaceDrag.)
+// (draggedContextId is a tombstone — the context-reorder drag retired; sidebar order is
+// homes.order and a context homes on the canvas via a sidebar→canvas drag.)
 // Monotonic token for board loads. Every load/connect captures the current value;
 // when it resolves, a mismatch means a newer load (usually a profile switch) has
 // superseded it, so the stale result is discarded instead of painted over the new
@@ -714,31 +376,15 @@ async function runBoardPoll() {
 		scheduleBoardPoll();
 	}
 }
-closeSessionButton.addEventListener("click", () => closeFocusedSession());
-exitSessionButton.addEventListener("click", () => detachFocusedSession());
-// Slice 7: ⧉ in the session header opens the CURRENT session in a read-only split pane
-// (the live terminal stays in the primary; the new pane shows the header + narration).
-document.querySelector("#session-split")?.addEventListener("click", (event) => {
-	event.stopPropagation();
-	if (screenState.level === "session") openInSplitPane({ ...screenState }, { mirrorPrimary: true });
-});
-// Back ‹ in the session header rises to the context (same path as Exit): drop the
-// terminal attachment and land on the context screen. Esc keeps its own handler below
-// (it must exit terminal focus / fullscreen first).
-sessionBackButton?.addEventListener("click", () => detachFocusedSession());
-toggleShellButton?.addEventListener("click", () => void toggleShellTerminal());
-toggleReviewButton?.addEventListener("click", () => void toggleSessionSurface("review"));
-toggleDocsButton?.addEventListener("click", () => void toggleSessionSurface("docs"));
-// True full-bleed fullscreen: a HUD button + ⌘⇧F / Ctrl⇧F. Only acts while a
-// session is focused; the shortcut works even when the terminal owns keyboard
-// focus (unlike Esc-detach), so one key always reclaims the whole viewport.
-document.querySelector("#toggle-fullscreen")?.addEventListener("click", () => toggleTerminalFullscreen());
+// Session tile controls (back / exit / stop / shell / review / docs / fullscreen) are
+// wired PER TILE in mountSessionPane now (ticket 025) — no global session buttons.
+// ⌘⇧F / Ctrl⇧F still toggles fullscreen on the FOCUSED session tile.
 document.addEventListener("keydown", (event) => {
 	if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) return;
 	if (event.key !== "F" && event.key !== "f") return;
-	if (!document.body.classList.contains("session-active")) return;
+	if (focusedSubject().level !== "session") return;
 	event.preventDefault();
-	toggleTerminalFullscreen();
+	toggleTerminalFullscreen(workspace.focusedId);
 });
 // Slice 7: ⌘W closes the FOCUSED pane when the workspace has ≥2 panes. Uses metaKey +
 // preventDefault so it doesn't fight the browser's close-tab default INSIDE Tauri (the
@@ -746,9 +392,8 @@ document.addEventListener("keydown", (event) => {
 document.addEventListener("keydown", (event) => {
 	if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
 	if (event.key !== "w" && event.key !== "W") return;
-	if (workspace.panes.length <= 1) return;
 	event.preventDefault();
-	closeWorkspacePane(workspace.focusedId);
+	parkWorkspacePane(workspace.focusedId);
 });
 
 // Ticket 024 slice 1: the theme rig. Three token value sets live in styles.css
@@ -857,26 +502,33 @@ sidebarContextsEl?.addEventListener("keydown", (event) => {
 		}
 	}
 });
-// Esc exits the full-screen session — but only when the terminal is not focused,
-// so Pi still owns Esc while you are typing in it.
+// Esc collapses an EXPANDED tile back to the arrangement first; otherwise it rises the
+// focused tile one level (session→context, context→composer). Inert while the terminal
+// owns focus (Pi keeps its Esc) or a modal is open.
 document.addEventListener("keydown", (event) => {
 	if (event.key !== "Escape") return;
-	if (!document.body.classList.contains("session-active")) return;
-	const terminal = document.querySelector("#terminal-output");
-	if (terminal && terminal.contains(document.activeElement)) return;
-	event.preventDefault();
-	detachFocusedSession();
-});
-// Esc at the Context level rises to the Board (fractal slice 4). The session-exit
-// handler above runs first and returns early unless a session is focused, so it keeps
-// precedence — this only fires on the context canvas. A modal open takes its own Esc.
-document.addEventListener("keydown", (event) => {
-	if (event.key !== "Escape") return;
-	if (document.body.classList.contains("session-active")) return;
 	if (!remoteModal.hidden || !contextModal.hidden || (watchModal && !watchModal.hidden)) return;
-	if (screenState.level !== "context") return;
-	event.preventDefault();
-	riseFromContext();
+	// The focused session tile's terminal owns Esc while it holds keyboard focus.
+	const focusedId = workspace.focusedId;
+	const focused = focusedSubject();
+	if (focused.level === "session") {
+		const mount = paneSession(focusedId)?.mount?.querySelector?.(".agent-mount");
+		if (mount && mount.contains?.(document.activeElement)) return;
+	}
+	if (expandedPaneId) {
+		event.preventDefault();
+		toggleExpandFocusedPane();
+		return;
+	}
+	if (focused.level === "session") {
+		event.preventDefault();
+		jumpPaneBack(focusedId);
+		return;
+	}
+	if (focused.level === "context") {
+		event.preventDefault();
+		jumpPaneTo(focusedId, { level: "empty" });
+	}
 });
 // Fractal slice 8: attention routing keys. `n` fires the FOCUSED (primary) flow at the
 // next waiting subject the router picks (skip-visible-in-any-pane + current); `p` walks
@@ -897,10 +549,8 @@ function isTypingContext(event) {
 	const tag = target?.tagName ? String(target.tagName).toLowerCase() : "";
 	if (tag === "input" || tag === "textarea" || tag === "select") return true;
 	if (target?.isContentEditable) return true;
-	if (document.body.classList.contains("session-active")) {
-		const terminal = document.querySelector("#terminal-output");
-		if (terminal && terminal.contains(document.activeElement)) return true;
-	}
+	// A live terminal (any tile) holding keyboard focus keeps its keys.
+	if (target?.closest?.(".terminal-output")) return true;
 	return false;
 }
 
@@ -930,25 +580,6 @@ function handleAttentionKeys(event) {
 		if (!pane) return;
 		event.preventDefault();
 		focusWorkspacePane(pane.id);
-		return;
-	}
-	// Ticket 001: surface keys, live only while the primary shows the board.
-	// `f` frames every place; arrows pan (the sidebar's roving ↑/↓ starts on
-	// its own focused elements, which isTypingContext/closest guards leave —
-	// these only fire when the keystroke lands outside the sidebar).
-	if (screenState.level !== "board" || board?.hidden) return;
-	if (event.target?.closest?.("#sidebar")) return;
-	if (key === "f" || key === "F") {
-		event.preventDefault();
-		fitCanvas();
-		return;
-	}
-	const CANVAS_PAN_STEP = 80;
-	const pan = { ArrowLeft: [CANVAS_PAN_STEP, 0], ArrowRight: [-CANVAS_PAN_STEP, 0], ArrowUp: [0, CANVAS_PAN_STEP], ArrowDown: [0, -CANVAS_PAN_STEP] }[key];
-	if (pan) {
-		event.preventDefault();
-		setCanvasState(panTo(canvasState, canvasState.view.x + pan[0], canvasState.view.y + pan[1]), { persist: false });
-		schedulePersistCanvas();
 	}
 }
 
@@ -963,28 +594,10 @@ function currentAttention() {
 // current subject, then wraps. Jump the PRIMARY flow to the target's session via the
 // normal enterSession path. null → nothing to fire at.
 function fireAttention(direction) {
-	const query = { attention: currentAttention(), panes: workspace.panes, current: screenState };
+	const query = { attention: currentAttention(), panes: workspace.panes, current: focusedSubject() };
 	const fire = direction === "prev" ? prevFire(query) : nextFire(query);
 	if (!fire || !fire.sessionId) return;
-	ensurePrimaryFocus();
 	void enterSession(fire.sessionId);
-}
-
-// (024 slice 6: the digit context-jump retired — digits focus tiles now. Contexts are
-// one sidebar click or drag away; jumpPrimaryToContext below survives for drops.)
-
-// Jump the primary flow to a context (used by canvas drops landing on the primary; formerly the
-// board level). Detaches a live session first, then lands on the context screen.
-function jumpPrimaryToContext(contextId) {
-	if (document.body.classList.contains("session-active")) {
-		void detachFocusedSession();
-	}
-	screenState = jumpTo(screenState, { level: "context", contextId });
-	commitFocusedScreen();
-	renderContextScreen(contextId);
-	renderScreen();
-	syncScreenHash();
-	renderWorkspaceChrome();
 }
 // Add-remote modal: Escape, the × button, and a backdrop click all close it;
 // the dropdown keeps its own outside-click/Escape close.
@@ -1002,9 +615,8 @@ remoteRescan.addEventListener("click", () => loadRemoteHosts({ force: true }));
 remoteAddSelected.addEventListener("click", () => commitSelectedHost());
 remoteManualView.addEventListener("submit", (event) => submitManualRemote(event));
 
-// New-context modal wiring: open from the board CTA; Escape / × / backdrop close;
-// the name field previews the derived storage-safe id; submit runs the flow.
-newContextButton.addEventListener("click", () => openContextModal());
+// New-context modal wiring: opened from the composer tile's CTA (per-pane); Escape / × /
+// backdrop close; the name field previews the derived storage-safe id; submit runs the flow.
 contextCloseButton.addEventListener("click", () => closeContextModal());
 document.addEventListener("keydown", (event) => {
 	if (event.key === "Escape" && !contextModal.hidden) closeContextModal();
@@ -1253,41 +865,37 @@ async function loadBoard(token = ++boardLoadToken) {
 function applyBoardData(data) {
 	renderBoard(data);
 	renderBoardSummary(data.summary);
-	renderBoardHead();
 	renderWire();
-	// Deep-link boot (fractal slice 5): the first live board reconciles the hash-seeded
-	// screenState. renderBoard already ran reconcile (a gone context/session fell to the
-	// nearest surviving ancestor), so consume the seed once here.
+	// Deep-link boot: the first live board reconciles the hash-seeded focused subject.
+	// renderBoard already ran reconcile per pane, so consume the seed once here.
 	if (deepLinkPending) {
 		deepLinkPending = false;
 		consumeDeepLink();
 	}
 	const contexts = Array.isArray(data.contexts) ? data.contexts : [];
-	// A board load NEVER auto-attaches a session — the backend/devbox `focusedSession`
-	// is ignored here. Attaching is explicit (enterSession); the window owns it. So the
-	// load only reconciles the canvas overlay, and only when nothing is attached.
-	if (attachedSessionId) return;
-	if (contexts.length === 0) {
+	// The board-empty overlay only shows when the canvas is otherwise idle (a lone empty
+	// composer pane and nothing homed).
+	const anyContent = workspace.panes.some((p) => elementKey(p.screenState));
+	if (anyContent) {
+		hideBoardOverlay();
+	} else if (contexts.length === 0) {
 		showBoardEmpty();
 	} else {
 		hideBoardOverlay();
 	}
 }
 
-// Land the boot deep-link on the screen the hash pointed at, now that a live board
-// has reconciled screenState (a gone context/session already fell to an ancestor). A
-// session re-enters through the normal enterSession path (revive + attach terminal);
-// a context renders its screen; a board (or a fallback to it) needs nothing. The hash
-// is re-synced so a stale-target fallback rewrites the URL honestly.
+// Land the boot deep-link: a focused SESSION subject cold-attaches its terminal (the tile
+// already mounts it on render, so a re-render nudge is enough). Context/empty need
+// nothing beyond the render that already ran. The hash is re-synced honestly.
 function consumeDeepLink() {
-	if (screenState.level === "session") {
-		void enterSession(screenState.sessionId);
+	const focused = focusedSubject();
+	if (focused.level === "session") {
+		// The session tile is already mounted by renderWorkspaceChrome; just keep the hash.
+		syncScreenHash();
 		return;
 	}
-	if (screenState.level === "context") {
-		renderContextScreen(screenState.contextId);
-		renderScreen();
-	}
+	// A context/empty subject is already painted by renderWorkspaceChrome.
 	syncScreenHash();
 }
 
@@ -1313,107 +921,6 @@ function renderBoardSummary(summary) {
 		parts.push(`${live}/${monitors} monitors live`);
 	}
 	boardSummary.textContent = parts.join(" · ");
-}
-
-// --- The Board headline strip -------------------------------------------------
-// Fractal slice 3: the fleet folded into one line. boardHeadline() (pure) folds the
-// classifier's waiting list into a need-you count + cause breakdown, and reads the
-// fleet vitals (sessions, monitors, automation). This paints #board-head from that
-// model on every floor repaint + feed batch. When automation is paused it offers a
-// one-click Resume all (start every stopped monitor). textContent only.
-function renderBoardHead() {
-	if (!boardHead) return;
-	const groups = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
-	const head = boardHeadline({ attention: groups, board: currentBoardState });
-
-	const children = [];
-
-	if (head.clear) {
-		boardHead.classList.add("clear");
-		const chip = document.createElement("span");
-		chip.className = "bh-count";
-		chip.textContent = "✓ all clear";
-		children.push(chip);
-		const sub = document.createElement("span");
-		sub.className = "bh-sub";
-		sub.textContent =
-			head.sessionCount > 0
-				? `${head.sessionCount} session${head.sessionCount === 1 ? "" : "s"} being handled`
-				: "no sessions running";
-		children.push(sub);
-	} else {
-		boardHead.classList.remove("clear");
-		// The solid red-9 need-you chip — the loudest element on the board. Its hover
-		// title spells out the cause fold (biggest first) for a full read without
-		// scanning the cards.
-		const chip = document.createElement("button");
-		chip.type = "button";
-		chip.className = "bh-count";
-		chip.textContent = `${head.total} need you`;
-		const folds = groupWaitingByCause(Array.isArray(groups.waiting) ? groups.waiting : []);
-		chip.title = `${folds.map((fold) => `${fold.count} ${fold.label}`).join(" · ")} — press n to jump to the next`;
-		// Clicking the loudest chip on the board fires the same router as `n`.
-		chip.addEventListener("click", () => fireAttention("next"));
-		children.push(chip);
-		if (head.causeText) {
-			const sub = document.createElement("span");
-			sub.className = "bh-sub";
-			sub.textContent = head.causeText;
-			children.push(sub);
-		}
-		// The explicit "Next fire" action (data-act="next-fire", kbd n) — same router
-		// as the chip and the key. Sits after the cause breakdown in the headline strip.
-		const fire = document.createElement("button");
-		fire.type = "button";
-		fire.className = "btn bh-fire";
-		fire.dataset.act = "next-fire";
-		fire.title = "Jump to the next fire (n)";
-		const fireLabel = document.createElement("span");
-		fireLabel.textContent = "Next fire";
-		const kbd = document.createElement("kbd");
-		kbd.className = "kbd";
-		kbd.textContent = "n";
-		fire.append(fireLabel, kbd);
-		fire.addEventListener("click", () => fireAttention("next"));
-		children.push(fire);
-	}
-
-	// The right cluster: monitor state dot + count, and Resume all when paused.
-	const right = document.createElement("span");
-	right.className = "bh-right";
-	right.replaceChildren(...monitorsBitNodes(head));
-	children.push(right);
-
-	boardHead.replaceChildren(...children);
-}
-
-// The monitor vitals nodes for the headline: a state dot (green when every monitor
-// is up, amber when any is stopped) + "M/N monitors", plus a Resume all button when
-// automation is paused. Returned as an array (no fragment — the headless bootstrap
-// stub has no createDocumentFragment).
-function monitorsBitNodes(head) {
-	const nodes = [];
-	const mach = document.createElement("span");
-	mach.className = "mach";
-	const dot = document.createElement("span");
-	dot.className = head.automationPaused ? "dot warn" : "dot ok";
-	mach.appendChild(dot);
-	const label = document.createElement("span");
-	label.textContent = head.automationPaused
-		? `automation paused · ${head.monitorsUp}/${head.monitorsAll} monitors`
-		: `${head.monitorsUp}/${head.monitorsAll} monitors`;
-	mach.appendChild(label);
-	nodes.push(mach);
-
-	if (head.automationPaused) {
-		const resume = document.createElement("button");
-		resume.type = "button";
-		resume.className = "btn bh-resume";
-		resume.textContent = "Resume all";
-		resume.addEventListener("click", () => resumeAllMonitors());
-		nodes.push(resume);
-	}
-	return nodes;
 }
 
 // Resume all: start every stopped monitor on the board via the existing monitor
@@ -1495,26 +1002,25 @@ function appendJournalTail(records) {
 // True full-bleed toggle: collapses the rail to zero and gives the terminal the
 // whole viewport (today's exact experience). Only meaningful while a session is
 // focused. Re-fits the agent terminal so xterm tracks the new layout.
-function toggleTerminalFullscreen() {
-	if (!document.body.classList.contains("session-active")) return;
-	const full = document.body.classList.toggle("session-fullscreen");
-	const toggle = document.querySelector("#toggle-fullscreen");
-	if (toggle) toggle.setAttribute("aria-pressed", full ? "true" : "false");
-	// The rail appears/disappears from the row — re-fit so the last terminal row
-	// lands inside the padding instead of clipping.
-	fitPane(AGENT_PANE);
-	if (shellOpen) fitPane(SHELL_PANE);
+// Expand a session tile to fill the canvas (the shared expand path) AND toggle its
+// full-bleed header-hidden mode. Acts on the given (focused) session tile.
+function toggleTerminalFullscreen(paneId) {
+	const state = paneSession(paneId);
+	if (!state) return;
+	const node = state.mount;
+	const full = node?.classList?.toggle?.("session-fullscreen");
+	node?.querySelector?.(".toggle-fullscreen")?.setAttribute("aria-pressed", full ? "true" : "false");
+	// Also expand the tile to the whole canvas if it isn't already.
+	if (full && expandedPaneId !== paneId) toggleExpandFocusedPane();
+	else if (!full && expandedPaneId === paneId) toggleExpandFocusedPane();
+	fitPane(agentKey(paneId));
+	if (state.shellOpen) fitPane(shellKey(paneId));
 }
 
-// Paint the canvas state overlay. `variant` is loading | error | empty; the loading
-// variant runs the breathing gradient, the others hold a faint static glow behind
-// the message. Clearing the WORLD first (the .cv-world node itself must survive —
-// it carries the view transform) guarantees a stale profile's contexts never
-// linger behind the overlay.
+// Paint the board state overlay. `variant` is loading | error | empty. It's a sibling of
+// #workspace (covers the whole canvas region) — the panes stay put underneath.
 function showBoardOverlay(variant, message) {
 	if (!boardOverlay) return;
-	(boardWorld ?? board).replaceChildren();
-	board.hidden = false;
 	boardOverlay.classList.remove("is-loading", "is-error", "is-empty");
 	boardOverlay.classList.add(`is-${variant}`);
 	boardOverlayMessage.replaceChildren(document.createTextNode(message ?? ""));
@@ -1732,17 +1238,7 @@ function onFeedRecords(records) {
 	appendJournalTail(records);
 	const result = applyJournalRecords(currentBoardState, records);
 	currentBoardState = result.state;
-	renderBoardHead();
 	renderWire();
-	// Fan-out (slice 7): the ONE feed subscription refreshes every SECONDARY pane on
-	// every batch — reconcile each against the fresh state and repaint its read-only
-	// projection. The primary pane's live screen is handled by the branches below (its
-	// card/context/session paths); the secondaries never repaint through those, so drive
-	// them here unconditionally. Cheap: it's a no-op when there are no secondary panes.
-	if (workspace.panes.length > 1) {
-		reconcileSecondaryPanes(currentBoardState);
-		renderWorkspaceChrome();
-	}
 	if (result.needsReload) {
 		// Coalesce a burst of event-class records into a single quiet board_get.
 		if (feedReloadTimer) clearTimeout(feedReloadTimer);
@@ -1752,56 +1248,14 @@ function onFeedRecords(records) {
 		}, 300);
 		return;
 	}
-	// A heartbeat-only batch: patch just the touched context cards, and only when the
-	// board is actually on screen. While a session is focused the state is already
-	// updated above; the detach path repaints from currentBoardState.
+	// A heartbeat-only batch: patch the sidebar's touched context groups, then reconcile
+	// every pane against the fresh state and refresh its live body in place (ticket 025 —
+	// the panes ARE the board, so there is no separate card grid to patch).
 	if (result.changedContextIds.length === 0) return;
-	// The sidebar is visible in every mode the board isn't (context screen, multi-pane
-	// session) — patch its touched context groups BEFORE the board's visibility
-	// early-returns below (024 slice 2).
 	for (const contextId of result.changedContextIds) repaintSidebarContext(contextId);
-	if (document.body.classList.contains("session-active")) return;
-	// When the Context screen is open, the board cards are hidden — reconcile the focus
-	// (a razed context falls to the board) and repaint the open context from the fresh
-	// state instead of the invisible cards behind it.
-	if (screenState.level === "context") {
-		const next = reconcile(screenState, currentBoardState);
-		if (next !== screenState) {
-			screenState = next;
-			renderScreen();
-		}
-		if (screenState.level === "context" && result.changedContextIds.includes(screenState.contextId)) {
-			renderContextScreen(screenState.contextId);
-		}
-		return;
-	}
-	if (boardOverlay && !boardOverlay.hidden) return;
-	for (const contextId of result.changedContextIds) {
-		repaintContextCard(contextId);
-	}
-}
-
-// Replace a single context card in place from currentBoardState — never a full
-// board.replaceChildren for a heartbeat. The card root carries data-context-id
-// (stamped in configureSessionDropTarget), so we find it by that and swap in a fresh
-// renderContext for the matching context.
-function repaintContextCard(contextId) {
-	const contexts = Array.isArray(currentBoardState?.contexts) ? currentBoardState.contexts : [];
-	const context = contexts.find((entry) => entry?.id === contextId);
-	if (!context) return;
-	// Escape the id for the attribute selector without depending on CSS.escape
-	// (absent in the headless bootstrap test); a context id is a slug but guard the
-	// quote/backslash cases anyway.
-	const safeId = String(contextId).replace(/["\\]/g, "\\$&");
-	const existing = board.querySelector(`[data-context-id="${safeId}"]`);
-	if (!existing || typeof existing.replaceWith !== "function") return;
-	// Re-classify so the patched card's chips + cause rows + row states track the live
-	// state, exactly as a full renderBoard would. The replacement re-takes the
-	// outgoing card's place on the surface (positionPlace).
-	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
-	const next = renderContext(context, attention);
-	positionPlace(next, String(contextId));
-	existing.replaceWith(next);
+	homes = normalizeHomes(homes, currentBoardState.contexts, workspace);
+	reconcileAllPanes(currentBoardState);
+	renderWorkspaceChrome();
 }
 
 // ------------------------------------------------------------ sidebar (024 slice 2)
@@ -1839,10 +1293,7 @@ const SIDEBAR_STATE_WEIGHT = { failed: 0, waiting: 1, working: 2, idle: 3, done:
 function renderSidebar(attention) {
 	if (!sidebarContextsEl) return;
 	const state = currentBoardState;
-	// Ticket 001 slice 6: ONE arrangement — the sidebar lists contexts in the
-	// canvas's reading order (row-major over places), so moving a place on the
-	// surface reorders the sidebar. Unpositioned contexts trail in payload order.
-	const contexts = readingOrder(canvasState, Array.isArray(state?.contexts) ? state.contexts : []);
+	const contexts = Array.isArray(state?.contexts) ? state.contexts : [];
 	const groups =
 		attention ?? classifyAttention({ board: state, records: recentJournalRecords, now: Date.now() });
 
@@ -1855,8 +1306,6 @@ function renderSidebar(attention) {
 				el("span", "", `${head.total} need you`),
 				el("span", "sb-why", head.causeText),
 			);
-			// The .sb-why detail truncates with ellipsis — keep the full cause text
-			// reachable via the tooltip alongside the action hint.
 			sidebarNeedYouEl.title = head.causeText
 				? `${head.total} need you — ${head.causeText}. Go to the next session that needs you (n)`
 				: "Go to the next session that needs you (n)";
@@ -1864,30 +1313,53 @@ function renderSidebar(attention) {
 		if (sidebarFootEl) {
 			const parts = [`${head.sessionCount} session${head.sessionCount === 1 ? "" : "s"}`];
 			if (head.monitorsAll > 0) parts.push(`${head.monitorsUp}/${head.monitorsAll} monitors`);
-			sidebarFootEl.replaceChildren(
-				el("span", "", parts.join(" · ")),
-				...(head.automationPaused ? [el("span", "sb-foot-warn", "· automation paused")] : []),
-			);
+			const footKids = [el("span", "", parts.join(" · "))];
+			// The automation strip: when a monitor is paused/stopped, the footer offers a
+			// one-click "Resume all" (ticket 025 moved this affordance off the retired board
+			// headline into the sidebar rollup). Starts every stopped monitor + reloads once.
+			if (head.automationPaused) {
+				footKids.push(el("span", "sb-foot-warn", "· automation paused"));
+				const resume = el("button", "sb-foot-resume", "Resume all");
+				resume.type = "button";
+				resume.title = "Start every stopped monitor on the board";
+				resume.addEventListener("click", () => resumeAllMonitors());
+				footKids.push(resume);
+			}
+			sidebarFootEl.replaceChildren(...footKids);
 		}
 	}
 
-	if (contexts.length === 0) {
+	// Rows are DERIVED (ticket 025): every context WITHOUT a non-transient canvas tile,
+	// plus every pinned session without one. A row open as the transient pane renders as
+	// a STUB. Ordered by homes.order. Canvas-homed elements have no handle (no duplication).
+	const rows = deriveSidebar(homes, contexts, workspace);
+	if (rows.length === 0) {
 		sidebarContextsEl.replaceChildren(el("p", "sb-empty", "No contexts yet — + New context to start."));
 		return;
 	}
-	sidebarContextsEl.replaceChildren(...contexts.map((context) => renderSidebarContext(context, groups)));
+	const byId = new Map(contexts.map((c) => [String(c?.id ?? ""), c]));
+	const nodes = rows.map((row) => {
+		if (row.kind === "context") {
+			return renderSidebarContext(byId.get(row.contextId), groups, row.open);
+		}
+		return renderSidebarPinnedSession(row, byId.get(row.contextId), groups);
+	});
+	sidebarContextsEl.replaceChildren(...nodes);
 }
 
-function renderSidebarContext(context, attention) {
+function renderSidebarContext(context, attention, open) {
+	if (!context) return el("p", "sb-empty", "");
 	const card = contextCard({ context, attention });
 	const section = document.createElement("section");
 	section.className = "sb-context";
 	section.dataset.contextId = card.id;
-	const collapsed = sidebarCollapsed.has(card.id);
+	if (open) section.classList.add("is-open");
+	// A session dragged from another context can be dropped onto this handle to move it.
+	configureSessionDropTarget(section, context);
+	const collapsed = !open && sidebarCollapsed.has(card.id);
 
-	// Header: chevron (collapse toggle) + name (descend to the context; ⌘click splits)
-	// + the same count chips as the board card. One button, two hit targets — the
-	// chevron stops propagation so collapsing never navigates.
+	// Header: chevron (collapse toggle) + name (open the context transiently; drag homes
+	// it) + count chips. A row open on the canvas shows an open-dot and focuses the tile.
 	const header = document.createElement("button");
 	header.type = "button";
 	header.className = "sb-context-h";
@@ -1896,6 +1368,7 @@ function renderSidebarContext(context, attention) {
 	chev.title = collapsed ? "Expand" : "Collapse";
 	chev.addEventListener("click", (event) => {
 		event.stopPropagation();
+		if (open) return; // a stub has no body to expand
 		if (sidebarCollapsed.has(card.id)) sidebarCollapsed.delete(card.id);
 		else sidebarCollapsed.add(card.id);
 		persistSidebarCollapsed();
@@ -1903,20 +1376,18 @@ function renderSidebarContext(context, attention) {
 	});
 	const chips = el("span", "sb-chips");
 	chips.replaceChildren(...contextChips(card.chips));
-	header.replaceChildren(chev, el("span", "sb-name", card.name), chips);
-	header.title = `Open ${card.name} — drag onto the board to move its place, or onto a tile to open it there`;
+	const name = el("span", "sb-name", card.name);
+	const kids = [chev, name, chips];
+	if (open) kids.push(el("span", "sb-open-dot", "●"));
+	header.replaceChildren(...kids);
+	header.title = `Open ${card.name} — drag onto the canvas to keep it there`;
 	configureNavDragSource(header, `context:${card.id}`);
-	header.addEventListener("click", (event) => {
-		if (event.metaKey || event.ctrlKey) {
-			event.preventDefault();
-			openInSplitPane(screenStateFromNav(`context:${card.id}`));
-			return;
-		}
-		ensurePrimaryFocus();
-		descendToContext(card.id);
+	header.addEventListener("click", () => {
+		if (open) return focusPaneShowing({ level: "context", contextId: card.id });
+		openTransientSubject({ level: "context", contextId: card.id });
 	});
 	section.appendChild(header);
-	if (collapsed) return section;
+	if (collapsed || open) return section; // stub body suppressed
 
 	// Cause folds lead (the anomaly stays loud), then state rows attention-first.
 	for (const fold of card.causeRows) section.appendChild(renderSidebarFold(fold, context));
@@ -1929,6 +1400,51 @@ function renderSidebarContext(context, attention) {
 	return section;
 }
 
+// A pinned-session handle (compact): glyph + name + narration + context crumb. A pinned
+// session's home is the sidebar; click opens it transiently, drag homes it on the canvas.
+function renderSidebarPinnedSession(row, context, attention) {
+	const section = document.createElement("section");
+	section.className = "sb-context sb-pinned";
+	section.dataset.sessionId = row.sessionId;
+	if (row.open) section.classList.add("is-open");
+	const session = (Array.isArray(context?.sessions) ? context.sessions : []).find(
+		(entry) => String(entry?.id ?? "") === row.sessionId,
+	);
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = "sb-row sb-pinned-row";
+	button.dataset.sessionId = row.sessionId;
+	button.dataset.nav = `session:${row.sessionId}`;
+	const status = String(session?.status ?? "idle").toLowerCase();
+	const tone = status === "failed" ? "bad" : status === "running" ? "ok" : "idle";
+	const glyph = el("span", `gl ${tone}`, ROW_GLYPH[status] ?? "○");
+	const narration =
+		typeof session?.narrationLine === "string" && session.narrationLine.trim()
+			? session.narrationLine.trim()
+			: (context?.name ? `in ${context.name}` : (session?.status ?? ""));
+	const body = el("span", "sb-body");
+	body.replaceChildren(
+		el("span", "sb-title", sessionTitleOf(session) || row.sessionId),
+		el("span", "sb-sub", narration),
+	);
+	const tail = row.open ? el("span", "sb-open-dot", "●") : el("span", "age", session ? "" : "");
+	button.replaceChildren(glyph, body, tail);
+	button.title = `${sessionTitleOf(session) || row.sessionId}${context?.name ? ` — ${context.name}` : ""}`;
+	configureNavDragSource(button, `session:${row.sessionId}`);
+	button.addEventListener("click", () => {
+		if (row.open) return focusPaneShowing({ level: "session", contextId: row.contextId, sessionId: row.sessionId });
+		void enterSession(row.sessionId);
+	});
+	section.appendChild(button);
+	return section;
+}
+
+// Focus the pane already showing a subject (a stub click).
+function focusPaneShowing(subject) {
+	const pane = findPaneBySubject(workspace, subject);
+	if (pane) focusWorkspacePane(pane.id);
+}
+
 function renderSidebarFold(fold, context) {
 	const button = document.createElement("button");
 	button.type = "button";
@@ -1939,22 +1455,14 @@ function renderSidebarFold(fold, context) {
 		el("span", "", `✕ ${fold.label} ×${fold.count}`),
 		el("span", "sb-fold-act", "Retry all"),
 	);
-	// The row navigates to the context (where the slab lives); the Retry all label is
-	// part of the row's promise, so the whole row retries when clicked with Alt? No —
-	// keep ONE behavior: click opens the context slab; the retry action stays on the
-	// board/context surfaces. (Drag + row actions land in later slices.)
-	button.addEventListener("click", (event) => {
-		if (event.metaKey || event.ctrlKey) {
-			event.preventDefault();
-			openInSplitPane(screenStateFromNav(`context:${context.id}`));
-			return;
-		}
-		ensurePrimaryFocus();
-		descendToContext(context.id);
+	button.addEventListener("click", () => {
+		openTransientSubject({ level: "context", contextId: context.id });
 	});
 	return button;
 }
 
+// A session MENTION row inside a context handle. Click opens it transiently; a session
+// that has its OWN canvas tile shows an ↗ marker (its content already renders there).
 function renderSidebarRow(rowModel, context) {
 	const session = (Array.isArray(context.sessions) ? context.sessions : []).find(
 		(entry) => String(entry?.id ?? "") === rowModel.id,
@@ -1967,28 +1475,28 @@ function renderSidebarRow(rowModel, context) {
 
 	const glyph = el("span", `gl ${ROW_GLYPH_TONE[rowModel.state] ?? "idle"}`, ROW_GLYPH[rowModel.state] ?? "○");
 
-	// Sub-line: live narration wins (the journal feed patches it), branch/status
-	// falls back — same precedence as the board row.
 	const narration =
 		typeof session?.narrationLine === "string" && session.narrationLine.trim() ? session.narrationLine.trim() : "";
 	const subText = narration || (session?.branch ? session.branch : (session?.status ?? ""));
 	const body = el("span", "sb-body");
 	body.replaceChildren(el("span", "sb-title", rowModel.title), el("span", "sb-sub", subText));
 
-	button.replaceChildren(glyph, body, el("span", "age", rowModel.age));
+	// A session with its own canvas tile: mark the mention with ↗ (renders there, not here).
+	const subject = { level: "session", contextId: context.id, sessionId: rowModel.id };
+	const homedTile = findPaneBySubject(workspace, subject);
+	const hasTile = homedTile && homedTile.id !== homes.transientPaneId;
+	const tail = hasTile ? el("span", "sb-elsewhere", "↗") : el("span", "age", rowModel.age);
+
+	button.replaceChildren(glyph, body, tail);
 	button.title = subText ? `${rowModel.title} — ${subText}` : rowModel.title;
 	configureNavDragSource(button, `session:${rowModel.id}`);
-	// Current-subject marker: the primary flow's focused session gets the accent edge.
-	if (screenState.level === "session" && screenState.sessionId === rowModel.id) {
+	// Current-subject marker: a session shown in the focused pane gets the accent edge.
+	const focused = focusedSubject();
+	if (focused.level === "session" && focused.sessionId === rowModel.id) {
 		button.setAttribute("aria-current", "true");
 	}
-	button.addEventListener("click", (event) => {
-		if (event.metaKey || event.ctrlKey) {
-			event.preventDefault();
-			openInSplitPane(screenStateFromNav(`session:${rowModel.id}`));
-			return;
-		}
-		ensurePrimaryFocus();
+	button.addEventListener("click", () => {
+		if (hasTile) return focusWorkspacePane(homedTile.id);
 		void enterSession(rowModel.id);
 	});
 	return button;
@@ -2009,12 +1517,12 @@ function repaintSidebarContext(contextId) {
 	existing.replaceWith(renderSidebarContext(context, attention));
 }
 
-// ------------------------------------------------------- canvas drag (024 slice 4)
-// Drag a sidebar row / context header onto the canvas: drop ON a tile replaces that
-// tile's subject; drop on the canvas GUTTER opens a new tile (same as ⧉/⌘click, cap
-// 4). Drag a tile by its head onto a sibling to SWAP grid positions (swapPanes —
-// order is the layout). HTML5 DnD, same machinery the board rows already use;
-// payloads coexist by dnd type: x-tend-nav (subject) / x-tend-pane (tile swap).
+// ------------------------------------------------------- element drags (ticket 025)
+// Homes change ONLY on explicit drags. Drag a sidebar handle onto the CANVAS →
+// moveHomeToCanvas (a non-transient tile; the handle leaves the sidebar). Drag a canvas
+// tile (by its head) onto the SIDEBAR → park (the view closes, the handle returns). Drag
+// a tile onto another tile → swapPanes (order is the layout). HTML5 DnD; payloads coexist
+// by dnd type: x-tend-nav (subject) / x-tend-pane (tile).
 const NAV_DND = "application/x-tend-nav";
 const PANE_DND = "application/x-tend-pane";
 
@@ -2034,9 +1542,12 @@ function configureNavDragSource(el, nav) {
 }
 
 function clearCanvasDropHints() {
-	if (!wsEl) return;
-	wsEl.classList.remove("drop-split");
-	for (const pane of queryAll(wsEl, ".pane.drop-target")) pane.classList.remove("drop-target");
+	if (wsEl) {
+		wsEl.classList.remove("drop-split");
+		for (const pane of queryAll(wsEl, ".pane.drop-target")) pane.classList.remove("drop-target");
+	}
+	const sb = document.querySelector("#sidebar");
+	sb?.classList?.remove?.("drop-park");
 }
 
 function canvasDndKind(event) {
@@ -2053,15 +1564,16 @@ function configureCanvasDropTargets() {
 		const kind = canvasDndKind(event);
 		if (!kind) return;
 		const pane = event.target?.closest?.(".pane");
-		if (kind === "pane" && !pane) return; // tiles only swap onto tiles
 		event.preventDefault();
 		event.dataTransfer.dropEffect = kind === "pane" ? "move" : "copy";
 		clearCanvasDropHints();
-		if (pane) pane.classList.add("drop-target");
-		else if (workspace.panes.length < 4) wsEl.classList.add("drop-split");
+		if (kind === "pane" && pane) pane.classList.add("drop-target");
+		else if (kind === "nav") {
+			if (pane) pane.classList.add("drop-target");
+			else if (workspace.panes.length < 4) wsEl.classList.add("drop-split");
+		}
 	});
 	wsEl.addEventListener("dragleave", (event) => {
-		// Only clear when truly leaving the canvas (not crossing into a child).
 		if (event.target === wsEl && !wsEl.contains(event.relatedTarget)) clearCanvasDropHints();
 	});
 	wsEl.addEventListener("drop", (event) => {
@@ -2071,51 +1583,42 @@ function configureCanvasDropTargets() {
 		clearCanvasDropHints();
 		const pane = event.target?.closest?.(".pane");
 		if (kind === "pane") {
+			// Tile onto tile: swap grid positions.
 			const draggedId = event.dataTransfer.getData(PANE_DND);
 			const targetId = pane?.dataset.paneId;
-			if (!draggedId || !targetId) return;
+			if (!draggedId || !targetId || draggedId === targetId) return;
 			const next = swapPanes(workspace, draggedId, targetId);
 			if (next === workspace) return;
 			workspace = next;
+			// A drag promotes a transient tile (real interaction).
+			if (homes.transientPaneId === draggedId) homes = promotePane(homes, workspace, draggedId);
 			renderWorkspaceChrome();
+			renderSidebar();
 			return;
 		}
+		// A sidebar handle dropped on the canvas HOMES the element (non-transient). Drop
+		// onto a specific tile replaces that tile's subject as a home.
 		const nav = event.dataTransfer.getData(NAV_DND);
-		if (!nav) return;
-		if (!pane) {
-			// Gutter drop: a new tile, same path as ⧉/⌘click (identity at cap 4).
-			openInSplitPane(screenStateFromNav(nav));
-			return;
-		}
-		if (pane.dataset.paneRole === "primary") {
-			ensurePrimaryFocus();
-			const target = screenStateFromNav(nav);
-			// Ticket 001: dropping an ISLAND onto the visible surface MOVES its place
-			// to the drop point — the sidebar and the canvas manipulate the same
-			// arrangement. Any other case keeps the focused-flow navigation.
-			if (target.level === "context" && screenState.level === "board" && movePlaceToClientPoint(target.contextId, event)) {
-				return;
-			}
-			// The primary hosts the live flow — navigate it like a sidebar click.
-			if (target.level === "session") void enterSession(target.sessionId);
-			else if (target.level === "context") jumpPrimaryToContext(target.contextId);
-			return;
-		}
-		// Secondary tile: replace its subject in place and focus it. One tile per
-		// subject — if the dropped subject is already on the canvas (this tile or
-		// another, primary included), focus where it lives instead of duplicating.
 		const target = screenStateFromNav(nav);
-		const existing = findPaneBySubject(workspace, target);
-		const targetPaneId = existing ? existing.id : pane.dataset.paneId;
-		if (!existing) workspace = setPaneScreen(workspace, targetPaneId, target);
-		workspace = focusPane(workspace, targetPaneId);
-		renderWorkspaceChrome();
-		syncScreenHash();
+		if (!elementKey(target)) return;
+		if (pane && !findPaneBySubject(workspace, target)) {
+			// Home it into THIS tile (replace its subject), non-transient.
+			teardownPaneTerminals(pane.dataset.paneId);
+			workspace = setPaneScreen(workspace, pane.dataset.paneId, target);
+			homes = promotePane({ ...homes, transientPaneId: pane.dataset.paneId }, workspace, pane.dataset.paneId);
+			workspace = focusPane(workspace, pane.dataset.paneId);
+			renderWorkspaceChrome();
+			renderSidebar();
+			syncScreenHash();
+			return;
+		}
+		moveSubjectHome(target);
 	});
 }
 configureCanvasDropTargets();
 
-// Tile heads are the swap handles: dragging one carries its pane id.
+// Tile heads carry their pane id: drag onto another tile swaps; drag onto the sidebar
+// parks. The sidebar container is the park drop target (wired here, once).
 function configurePaneDragSource(headEl, paneId) {
 	if (!headEl || headEl.dataset.dragWired) return;
 	headEl.dataset.dragWired = "1";
@@ -2128,12 +1631,35 @@ function configurePaneDragSource(headEl, paneId) {
 	headEl.addEventListener("dragend", () => clearCanvasDropHints());
 }
 
+// The sidebar is a park drop target: drag a canvas tile onto it → parkPane.
+(function wireSidebarParkTarget() {
+	const sb = document.querySelector("#sidebar");
+	if (!sb?.addEventListener) return;
+	sb.addEventListener("dragover", (event) => {
+		if (canvasDndKind(event) !== "pane") return;
+		event.preventDefault();
+		event.dataTransfer.dropEffect = "move";
+		sb.classList.add("drop-park");
+	});
+	sb.addEventListener("dragleave", (event) => {
+		if (event.target === sb && !sb.contains(event.relatedTarget)) sb.classList.remove("drop-park");
+	});
+	sb.addEventListener("drop", (event) => {
+		if (canvasDndKind(event) !== "pane") return;
+		event.preventDefault();
+		sb.classList.remove("drop-park");
+		const paneId = event.dataTransfer.getData(PANE_DND);
+		if (paneId) parkWorkspacePane(paneId);
+	});
+})();
+
 // Cheap current-subject refresh: toggle the accent edge on the focused session's row
 // without rebuilding the list. Called from renderWorkspaceChrome so every navigation
-// (enter/detach/jump/split-focus) keeps the sidebar marker honest.
+// keeps the sidebar marker honest.
 function updateSidebarCurrent() {
 	if (!sidebarContextsEl) return;
-	const currentId = screenState.level === "session" ? String(screenState.sessionId ?? "") : "";
+	const focused = focusedSubject();
+	const currentId = focused.level === "session" ? String(focused.sessionId ?? "") : "";
 	for (const row of queryAll(sidebarContextsEl, ".sb-row")) {
 		if (row.dataset.sessionId === currentId) row.setAttribute("aria-current", "true");
 		else row.removeAttribute("aria-current");
@@ -2198,12 +1724,6 @@ async function quietReload() {
 		const response = await invokeTend("tend_board_get", boardRequest());
 		if (token !== boardLoadToken) return;
 		if (!response?.ok) return; // the safety net + transport reducer own failures
-		if (document.body.classList.contains("session-active")) {
-			currentBoardState = response.data;
-			renderBoardHead();
-			renderWire();
-			return;
-		}
 		applyBoardData(response.data);
 	} catch {
 		// Swallow: a transient failure is caught by the safety-net poll.
@@ -2267,12 +1787,16 @@ function clearReprobe() {
 // Remote sessions are owned by the devbox CLI, so the local rename is skipped.
 async function upgradeSessionNames(state) {
 	if (isRemoteProfile(activeProfile)) return;
-	const focusedId = attachedSessionId;
+	// Skip any session currently open in a tile (never disrupt active work).
+	const openSessionIds = new Set(
+		workspace.panes.map((p) => p.screenState?.sessionId).filter(Boolean),
+	);
+	const focusedId = focusedSubject().sessionId;
 	const contexts = Array.isArray(state?.contexts) ? state.contexts : [];
 	const candidates = contexts
 		.flatMap((context) => (Array.isArray(context.sessions) ? context.sessions : []))
 		.filter((session) => {
-			if (!session?.id || session.id === focusedId) return false;
+			if (!session?.id || session.id === focusedId || openSessionIds.has(session.id)) return false;
 			if (upgradedSessionNames.has(session.id)) return false;
 			if (!isCreatureName(session.name)) return false;
 			return Boolean(sessionNameContext(session));
@@ -2325,115 +1849,44 @@ async function upgradeOneSessionName(session) {
 	}
 }
 
+// Render a fresh board snapshot into the uniform pane canvas (ticket 025). Stores the
+// state, normalizes homes + reconciles every pane against the fresh board (a vanished
+// subject falls back per pane), then repaints the workspace chrome + the sidebar. There
+// is no primary privilege and no spatial surface — the panes ARE the board.
 function renderBoard(state) {
 	currentBoardState = state;
-	// Ticket 001 slice 6: the canvas's reading order (row-major over places) is
-	// the ONE arrangement — it drives the cards' DOM order (tab order; visual
-	// position comes from the coordinates) and the sidebar's list order. The
-	// payload order stays untouched; brand-new contexts order by payload until
-	// placeContexts packs them below.
-	const contexts = readingOrder(canvasState, Array.isArray(state.contexts) ? state.contexts : []);
-	// One classifier pass drives the whole board: the headline strip AND each context
-	// card's cause-fold rows + row states (failed/waiting/working/…). Pass it down so
-	// every card reads the same attention snapshot.
 	const attention = classifyAttention({ board: state, records: recentJournalRecords, now: Date.now() });
-	const cards = contexts.map((context) => renderContext(context, attention));
-	// Ticket 001: contexts are PLACES — prune positions for razed contexts, pack
-	// any new ones into free space, and absolutely position each card in the
-	// world. The "+ New context" action is a fixed overlay on the viewport now
-	// (styles.css .newctx), so nothing is docked into the flow anymore.
-	setCanvasState(placeContexts(pruneContexts(canvasState, contexts), contexts));
-	contexts.forEach((context, index) => positionPlace(cards[index], String(context?.id ?? "")));
-	(boardWorld ?? board).replaceChildren(...cards);
-	// A profile with no saved canvas: re-pack once with MEASURED card heights
-	// (nominal packing overlaps tall cards), frame everything, then it's theirs.
-	if (canvasNeedsFit && contexts.length > 0) {
-		canvasNeedsFit = false;
-		const measured = contexts.map((context, index) => ({
-			id: String(context?.id ?? ""),
-			h: cards[index]?.offsetHeight,
-		}));
-		const packed = packMeasured(canvasState, measured);
-		if (packed !== canvasState) {
-			setCanvasState(packed);
-			contexts.forEach((context, index) => positionPlace(cards[index], String(context?.id ?? "")));
-		}
-		fitCanvas();
-	}
-	// Follow the operator's focus across this fresh board: a dismissed session's context
-	// survives, a razed context falls to the board. reconcile returns the SAME object when
-	// the focus is intact, so a settled board never churns the screen. Then repaint the
-	// open Context screen (if any) from the fresh state, and toggle which screen shows.
-	screenState = reconcile(screenState, state);
-	if (screenState.level === "context") renderContextScreen(screenState.contextId);
-	renderScreen();
-	// Fan-out (slice 7): the ONE feed subscription drives every pane. Reconcile each
-	// pane's screenState against the fresh board (a pane whose subject vanished falls
-	// back per reconcile), mirror the focused pane back into the var, and repaint the
-	// pane chrome + read-only secondary projections from the same models.
+	// Prune homes for dead entities + clear a dangling transient marker.
+	homes = normalizeHomes(homes, state.contexts, workspace);
+	// Reconcile each pane's subject against the fresh board, independently.
 	reconcileAllPanes(state);
 	renderWorkspaceChrome();
-	// The sidebar re-projects the same snapshot + the same classifier pass (024 slice 2).
 	renderSidebar(attention);
-	// Whether the window is in the session view (board hidden, full-bleed terminal,
-	// `session-active`) is owned by show/hideTerminalPanel — i.e. by local attachment
-	// — not by the board payload's focusedSession.
 }
 
-// Fan-out reconcile: run the pure screen-model reconcile over EVERY pane against the
-// fresh board so a dismissed/moved subject falls back per pane, independently. The
-// PRIMARY pane is pinned to the live `screenState` (renderBoard already reconciled it);
-// the secondaries reconcile independently. `screenState` is never reassigned here — it
-// stays the primary's state, which every primary render path reads.
+// Reconcile EVERY pane's subject against a fresh board so a dismissed/moved subject
+// falls back per pane (screen-model reconcile; empty subjects are left alone). A focused
+// pane whose subject changed re-syncs the hash.
 function reconcileAllPanes(state) {
-	workspace = setPaneScreen(workspace, PRIMARY_PANE_ID, screenState);
-	// By id, not slice(1): swaps (024 slice 4) can move the primary off slot 0.
-	for (const pane of workspace.panes.filter((p) => p.id !== PRIMARY_PANE_ID)) {
+	let changed = false;
+	for (const pane of workspace.panes) {
 		const next = reconcile(pane.screenState, state);
-		if (next !== pane.screenState) workspace = setPaneScreen(workspace, pane.id, next);
+		if (next !== pane.screenState) {
+			workspace = setPaneScreen(workspace, pane.id, next);
+			changed = true;
+		}
 	}
-	// A secondary fell back → its hash may have changed; re-sync when it's focused.
-	if (!isPrimaryFocused()) syncScreenHash();
+	if (changed) syncScreenHash();
 }
 
-// Reconcile ONLY the secondary panes (panes[1..]) against a fresh board — used on the
-// heartbeat path, which owns the primary pane's live screen separately. `screenState`
-// stays pinned to the primary; a focused secondary that fell back re-syncs the hash.
-function reconcileSecondaryPanes(state) {
-	for (const pane of workspace.panes.filter((p) => p.id !== PRIMARY_PANE_ID)) {
-		const next = reconcile(pane.screenState, state);
-		if (next !== pane.screenState) workspace = setPaneScreen(workspace, pane.id, next);
-	}
-	if (!isPrimaryFocused()) syncScreenHash();
-}
-
-// Show the Board screen (head + grid + New-context) or the Context screen per the
-// screen-model level; instant swaps. The Session LEVEL is not
-// toggled here — the existing session-active terminal panel owns that flow and hides
-// every board container via CSS regardless of this level. board.hidden is still driven
-// by show/hideTerminalPanel for the terminal takeover, so only touch it for the context
-// swap (never un-hide it while a session is focused).
-function renderScreen() {
-	const onContext = screenState.level === "context";
-	if (contextScreenEl) contextScreenEl.hidden = !onContext;
-	if (boardHead) boardHead.hidden = onContext;
-	if (newContextButton) newContextButton.hidden = onContext;
-	// Only the context swap owns .cv-viewport visibility here; the session takeover's
-	// board.hidden = true (showTerminalPanel) must not be clobbered.
-	if (onContext) board.hidden = true;
-	else if (!document.body.classList.contains("session-active")) board.hidden = false;
-}
 
 // ---------------------------------------------------------------- pane rendering
-// Paint the whole #workspace chrome from the pane model: the data-n layout key, the
-// focused-pane underline (n≥2), the primary pane's crumb bar + close button, and the
-// read-only secondary panes. Called on every workspace mutation (add/close/focus) and
-// on every feed fan-out. The primary pane's SCREEN body is owned by the existing
-// render paths (renderScreen/renderBoard/renderContextScreen/renderSessionScreen) — this
-// only owns the pane chrome and the secondary projections.
-// querySelectorAll that degrades to [] when the result isn't a real, iterable NodeList
-// (the headless bootstrap stub returns a non-iterable proxy). Keeps the pane renderer
-// safe under both the real DOM and the test stub.
+// Paint the whole #workspace from the pane model: the data-n layout key, the focused
+// underline (n≥2), and — for EVERY pane — its own head (crumb + pin + expand + close)
+// and its own fully-live body (composer / context overview / live session terminal).
+// Called on every workspace mutation (add/close/focus/swap) and on every feed batch.
+// DOM nodes are keyed by pane id and reused so live xterms are never churned; only a
+// real order change re-appends.
 function queryAll(root, selector) {
 	const found = root?.querySelectorAll?.(selector);
 	if (!found || typeof found[Symbol.iterator] !== "function") return [];
@@ -2442,144 +1895,163 @@ function queryAll(root, selector) {
 
 function renderWorkspaceChrome() {
 	if (!wsEl) return;
-	// Keep the sidebar's current-subject edge in sync with the focused flow — this
-	// runs on every navigation and workspace mutation (024 slice 2).
 	updateSidebarCurrent();
 	const n = workspace.panes.length;
 	wsEl.dataset.n = String(n);
 	wsEl.dataset.layout = layoutFor(n);
-	// A body flag so the session-active takeover (position:fixed) is suppressed while
-	// multiple panes are tiled — the primary session pane then stays inside its tile.
-	document.body.classList.toggle("multi-pane", n > 1);
 
-	// Primary pane chrome: focus class + crumb + close (close only when n≥2).
-	if (primaryPaneEl) {
-		primaryPaneEl.classList.toggle("focused", workspace.focusedId === PRIMARY_PANE_ID);
-		// 024 slice 4: the primary carries its pane id like the secondaries so drops
-		// and swaps can address it; its head is a swap handle too.
-		primaryPaneEl.dataset.paneId = PRIMARY_PANE_ID;
-		configurePaneDragSource(primaryPaneEl.querySelector(":scope > .pane-head"), PRIMARY_PANE_ID);
-		// 024 slice 6: the primary's static ⤢ expands it (wire once).
-		const expandEl = primaryPaneEl.querySelector(":scope > .pane-head > .ph-expand");
-		if (expandEl && !expandEl.dataset.wired) {
-			expandEl.dataset.wired = "1";
-			expandEl.addEventListener("click", (event) => {
-				event.stopPropagation();
-				focusWorkspacePane(PRIMARY_PANE_ID);
-				toggleExpandFocusedPane();
-			});
-		}
-		const crumbEl = primaryPaneEl.querySelector(":scope > .pane-head > .pc");
-		if (crumbEl) renderPaneCrumb(crumbEl, focusedPaneById(PRIMARY_PANE_ID).screenState);
-		// The primary pane can never close (it hosts the singleton containers + the
-		// terminal), so its ✕ was always a no-op — hide it unconditionally (slice-8: kill
-		// the slice-7 cosmetic wart). Secondary panes keep their real close button.
-		const closeEl = primaryPaneEl.querySelector(":scope > .pane-head > .ph-close");
-		if (closeEl) closeEl.style.display = "none";
-	}
-
-	// Secondary panes: reconcile the DOM sections against the model's non-primary
-	// panes (read-only projections; by id, not slice(1) — swaps can move the primary
-	// off slot 0). Reuse a section per pane id so a fan-out repaint patches in place.
-	const secondary = workspace.panes.filter((p) => p.id !== PRIMARY_PANE_ID);
-	const existing = new Map(
-		queryAll(wsEl, ':scope > .pane[data-pane-role="secondary"]').map((el) => [el.dataset.paneId, el]),
-	);
+	// Reconcile a .pane DOM node per pane id, reusing existing nodes so live terminals
+	// survive a repaint. Build a shell (from the template) for any new pane.
+	const existing = new Map(queryAll(wsEl, ":scope > .pane").map((el) => [el.dataset.paneId, el]));
 	const keep = new Set();
-	for (const pane of secondary) {
+	for (const pane of workspace.panes) {
 		keep.add(pane.id);
 		let el = existing.get(pane.id);
 		if (!el) {
-			el = buildSecondaryPane(pane.id);
+			el = buildPane(pane.id);
 			wsEl.appendChild(el);
 		}
-		configurePaneDragSource(el.querySelector(":scope > .pane-head"), pane.id);
-		el.classList.toggle("focused", workspace.focusedId === pane.id);
-		const crumbEl = el.querySelector(":scope > .pane-head > .pc");
-		if (crumbEl) renderPaneCrumb(crumbEl, pane.screenState);
-		const body = el.querySelector(":scope > .pane-body");
-		if (body) body.replaceChildren(projectPane(pane.screenState));
+		renderPane(el, pane);
 	}
-	// Remove sections whose pane closed.
-	for (const [id, el] of existing) if (!keep.has(id)) el.remove();
+	// Tear down panes that closed — dispose their terminals first (single teardown path).
+	for (const [id, el] of existing) {
+		if (keep.has(id)) continue;
+		teardownPaneTerminals(id);
+		el.remove();
+	}
 
-	// 024 slice 4: project the model's pane ORDER onto the DOM — grid cells follow
-	// DOM order, so a swap re-slots the sections. Guarded by an order check because
-	// appendChild MOVES nodes (detach/reattach) and the primary hosts a live xterm;
-	// steady-state renders must not churn it. The per-pane ResizeObserver refits
-	// after any resulting size change.
+	// DOM order === pane order (grid cells follow DOM order). appendChild MOVES nodes
+	// (detach/reattach churns a live xterm), so only re-append when the order actually
+	// changed — the same guard the multiplexer used for the primary's live terminal.
 	const want = workspace.panes.map((p) => p.id);
-	const have = queryAll(wsEl, ":scope > .pane").map((paneEl) => paneEl.dataset.paneId);
-	// "|" delimiter: pane ids are p<digits>, so joins are unambiguous (a raw
-	// NUL here used to make every grep treat this file as binary).
+	const have = queryAll(wsEl, ":scope > .pane").map((el) => el.dataset.paneId);
 	if (want.join("|") !== have.join("|")) {
-		const byId = new Map(queryAll(wsEl, ":scope > .pane").map((paneEl) => [paneEl.dataset.paneId, paneEl]));
+		const byId = new Map(queryAll(wsEl, ":scope > .pane").map((el) => [el.dataset.paneId, el]));
 		for (const id of want) {
-			const paneEl = byId.get(id);
-			if (paneEl) wsEl.appendChild(paneEl);
+			const el = byId.get(id);
+			if (el) wsEl.appendChild(el);
 		}
 	}
 
-	// 024 slice 6: expand-to-focus is view state applied over whatever the model
-	// just rendered (self-clears when the expanded pane vanished or n changed).
 	applyExpandState();
-
-	// 024 slice 5: every workspace mutation flows through here — persist it.
 	persistWorkspace();
 }
 
-function focusedPaneById(id) {
-	return workspace.panes.find((p) => p.id === id) ?? focusedPane(workspace);
-}
-
-// A secondary pane shell: a .pane with a head (crumb + close) and an empty body the
-// projection fills. Focus on pointerdown; ✕ closes.
-function buildSecondaryPane(id) {
-	const section = document.createElement("section");
-	section.className = "pane";
-	section.dataset.paneRole = "secondary";
+// Mint a bare pane shell (head + empty body) from the template, wired for focus, drag,
+// pin, expand, and close. The body is filled per-subject by renderPane.
+function buildPane(id) {
+	const frag = paneShellTemplate?.content?.firstElementChild?.cloneNode(true);
+	const section = frag ?? document.createElement("section");
+	if (!frag) section.className = "pane";
 	section.dataset.paneId = id;
-	const head = document.createElement("header");
-	head.className = "pane-head";
-	const crumb = document.createElement("span");
-	crumb.className = "pc";
-	crumb.setAttribute("aria-label", "Pane breadcrumb");
-	const expand = document.createElement("button");
-	expand.type = "button";
-	expand.className = "ph-expand";
-	expand.title = "Expand tile (⌘↵)";
-	expand.setAttribute("aria-label", "Expand tile");
-	expand.textContent = "⤢";
-	expand.addEventListener("click", (event) => {
+	section.addEventListener("pointerdown", () => focusWorkspacePane(id));
+	const head = section.querySelector?.(":scope > .pane-head");
+	configurePaneDragSource(head, id);
+	const pin = head?.querySelector?.(".ph-pin");
+	pin?.addEventListener("click", (event) => {
+		event.stopPropagation();
+		focusWorkspacePane(id);
+		homes = promotePane(homes, workspace, id);
+		renderWorkspaceChrome();
+		renderSidebar();
+	});
+	const expand = head?.querySelector?.(".ph-expand");
+	expand?.addEventListener("click", (event) => {
 		event.stopPropagation();
 		focusWorkspacePane(id);
 		toggleExpandFocusedPane();
 	});
-	const close = document.createElement("button");
-	close.type = "button";
-	close.className = "ph-close";
-	close.title = "Close pane";
-	close.setAttribute("aria-label", "Close pane");
-	close.textContent = "✕";
-	close.addEventListener("click", (event) => {
+	const close = head?.querySelector?.(".ph-close");
+	close?.addEventListener("click", (event) => {
 		event.stopPropagation();
-		closeWorkspacePane(id);
+		parkWorkspacePane(id);
 	});
-	head.append(crumb, expand, close);
-	const body = document.createElement("div");
-	body.className = "pane-body";
-	section.append(head, body);
-	section.addEventListener("pointerdown", () => focusWorkspacePane(id));
 	return section;
 }
 
-// The per-pane breadcrumb (design rule 5). crumbs(state, board) yields the Board /
-// Context / Session segments; the last is the current level (inert), earlier ones are
-// clickable — but only in the PRIMARY pane (secondary panes are read-only, so their
-// segments are inert too). textContent only.
+// Paint one pane: focus class, transient marker, crumb, and its subject body. Bodies are
+// keyed by a subject signature so a live terminal is only rebuilt on a real subject swap.
+function renderPane(el, pane) {
+	el.classList.toggle("focused", workspace.focusedId === pane.id);
+	const isTransient = homes.transientPaneId === pane.id && Boolean(elementKey(pane.screenState));
+	el.classList.toggle("transient", isTransient);
+	const head = el.querySelector(":scope > .pane-head");
+	const pin = head?.querySelector?.(".ph-pin");
+	if (pin) pin.hidden = !isTransient;
+	const crumbEl = head?.querySelector?.(".pc");
+	if (crumbEl) renderPaneCrumb(crumbEl, pane.screenState);
+
+	const body = el.querySelector(":scope > .pane-body");
+	if (!body) return;
+	const sig = subjectSignature(pane.screenState);
+	if (el.dataset.subjectSig === sig) {
+		// Same subject — patch the live body in place (session header, context repaint).
+		refreshPaneBody(el, pane);
+		return;
+	}
+	// Subject changed: tear down the old terminal (if any) and rebuild the body.
+	teardownPaneTerminals(pane.id);
+	el.dataset.subjectSig = sig;
+	buildPaneBody(el, body, pane);
+}
+
+// A stable signature for a pane's subject so a body is only rebuilt on a real change.
+function subjectSignature(state) {
+	if (state?.level === "session" && state.sessionId) return `session:${state.sessionId}`;
+	if (state?.level === "context" && state.contextId) return `context:${state.contextId}`;
+	return "empty";
+}
+
+// Build a pane's body for its subject level: empty → composer, context → the full
+// interactive context overview, session → this pane's OWN live terminal.
+function buildPaneBody(el, body, pane) {
+	const state = pane.screenState;
+	if (state?.level === "session" && state.sessionId) {
+		const node = paneSessionTemplate.content.firstElementChild.cloneNode(true);
+		body.replaceChildren(node);
+		mountSessionPane(pane.id, node, state);
+		return;
+	}
+	if (state?.level === "context" && state.contextId) {
+		const tile = paneContextTemplate.content.firstElementChild.cloneNode(true);
+		body.replaceChildren(tile);
+		const screen = tile.querySelector(".scr-context");
+		renderContextScreen(screen, state.contextId, pane.id);
+		const context = contextById(state.contextId);
+		// The new-session CTA footer is persistent (survives the per-poll .scr-context
+		// repaint), so wire it ONCE here on the .ctx-tile, not inside renderContextScreen.
+		configureNewSession(tile, context);
+		// A session dragged from another context can be dropped onto this tile to move it.
+		configureSessionDropTarget(tile, context);
+		return;
+	}
+	// Empty (composer).
+	const node = composerTemplate.content.firstElementChild.cloneNode(true);
+	body.replaceChildren(node);
+	node.querySelector(".composer-new")?.addEventListener("click", () => openContextModal());
+}
+
+// Patch a pane's live body from a fresh board without rebuilding it (same subject). A
+// session pane repaints its slim header; a context pane repaints its overview.
+function refreshPaneBody(el, pane) {
+	const state = pane.screenState;
+	const body = el.querySelector(":scope > .pane-body");
+	if (state?.level === "session" && state.sessionId) {
+		const node = body?.querySelector?.(".session-panel");
+		if (node) renderSessionScreen(pane.id, node, state);
+		return;
+	}
+	if (state?.level === "context" && state.contextId) {
+		const node = body?.querySelector?.(".scr-context");
+		if (node) renderContextScreen(node, state.contextId, pane.id);
+	}
+}
+
+// The per-pane breadcrumb. crumbs(state, board) yields the Board / Context / Session
+// segments; earlier segments jump THIS pane; the last is inert. textContent only.
 function renderPaneCrumb(el, state) {
 	const segments = crumbs(state, currentBoardState);
-	const isPrimary = el.closest?.('.pane[data-pane-role="primary"]') != null;
+	const paneId = el.closest?.(".pane")?.dataset?.paneId;
 	const nodes = [];
 	segments.forEach((segment, index) => {
 		if (index > 0) {
@@ -2594,11 +2066,10 @@ function renderPaneCrumb(el, state) {
 		if (here) seg.classList.add("here");
 		seg.textContent = segment.label;
 		seg.title = segment.label;
-		// Only the primary pane's earlier segments navigate (jump the live flow).
-		if (isPrimary && !here) {
+		if (!here && paneId) {
 			seg.addEventListener("click", (event) => {
 				event.stopPropagation();
-				jumpPrimaryTo(segment);
+				jumpPaneTo(paneId, segment);
 			});
 		}
 		nodes.push(seg);
@@ -2606,157 +2077,24 @@ function renderPaneCrumb(el, state) {
 	el.replaceChildren(...nodes);
 }
 
-// Jump the PRIMARY pane to a crumb segment (Board or Context). Refocuses the primary,
-// then re-uses the existing navigation paths so the hash behaves normally.
-function jumpPrimaryTo(segment) {
-	ensurePrimaryFocus();
-	if (document.body.classList.contains("session-active")) {
-		// Leaving a focused session: detach first (returns to context/board), then land.
-		void detachFocusedSession();
-	}
-	if (segment.level === "board") {
-		screenState = jumpTo(screenState, { level: "board" });
-		commitFocusedScreen();
-		renderScreen();
-		syncScreenHash();
-		renderWorkspaceChrome();
-	} else if (segment.level === "context" && segment.id) {
-		screenState = jumpTo(screenState, { level: "context", contextId: segment.id });
-		commitFocusedScreen();
-		renderContextScreen(segment.id);
-		renderScreen();
-		syncScreenHash();
-		renderWorkspaceChrome();
-	}
+// Jump a pane to a crumb segment (Board→empty or Context). Navigating a session pane
+// back to its context detaches that pane's terminal (handled by the subject-swap
+// teardown in renderPane).
+function jumpPaneTo(paneId, segment) {
+	focusWorkspacePane(paneId);
+	let target;
+	if (segment.level === "board") target = { level: "empty" };
+	else if (segment.level === "context" && segment.id) target = { level: "context", contextId: segment.id };
+	if (!target) return;
+	workspace = setPaneScreen(workspace, paneId, target);
+	if (homes.transientPaneId === paneId) homes = promotePane(homes, workspace, paneId);
+	renderWorkspaceChrome();
+	renderSidebar();
+	syncScreenHash();
 }
 
-// A read-only projection of a pane's screen state, built from the live board models —
-// a compact board / context / session clone. Non-interactive; the primary pane owns the
-// live flow. Rebuilt on every fan-out so it tracks the feed.
-function projectPane(state) {
-	const wrap = document.createElement("div");
-	wrap.className = "pane-proj";
-	if (state.level === "session") return projectSession(wrap, state);
-	if (state.level === "context") return projectContext(wrap, state);
-	return projectBoard(wrap);
-}
-
-// A board tile projects the SAME spatial surface, read-only: the same cards at
-// the same places, auto-fitted to the tile (own transform — the primary's view
-// is the operator's, a projection always frames everything). pointer-events
-// are off (CSS .proj-canvas), so the wired card handlers are inert; rebuilt on
-// every fan-out like the other projections.
-function projectBoard(wrap) {
-	const contexts = Array.isArray(currentBoardState?.contexts) ? currentBoardState.contexts : [];
-	if (!contexts.length) {
-		const quiet = document.createElement("div");
-		quiet.className = "proj-quiet";
-		quiet.textContent = "No contexts yet.";
-		wrap.appendChild(quiet);
-		return wrap;
-	}
-	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
-	const canvas = document.createElement("div");
-	canvas.className = "proj-canvas";
-	const world = document.createElement("div");
-	world.className = "cv-world";
-	for (const context of contexts) {
-		const card = renderContext(context, attention);
-		positionPlace(card, String(context?.id ?? ""));
-		world.appendChild(card);
-	}
-	canvas.appendChild(world);
-	wrap.appendChild(canvas);
-	fitProjectedCanvas(canvas, world, contexts);
-	return wrap;
-}
-
-// Fit a projected surface to its tile. The projection is built detached
-// (projectPane returns it, renderWorkspaceChrome inserts it), so the first
-// measure can be zero — retry once on the next frame after insertion.
-function fitProjectedCanvas(canvas, world, contexts) {
-	const apply = () => {
-		const rect = canvas.getBoundingClientRect?.();
-		const width = rect?.width;
-		const height = rect?.height;
-		if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
-		const fitted = fitView(canvasState, contexts, { width, height }, 0.1);
-		const { x, y, z } = fitted.view;
-		if (world?.style) world.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
-		return true;
-	};
-	if (apply()) return;
-	const raf = typeof window.requestAnimationFrame === "function" ? window.requestAnimationFrame : (fn) => setTimeout(fn, 16);
-	raf(() => apply());
-}
-
-function projectContext(wrap, state) {
-	const context = contextById(state.contextId);
-	if (!context) {
-		const quiet = document.createElement("div");
-		quiet.className = "proj-quiet";
-		quiet.textContent = "This context is gone.";
-		wrap.appendChild(quiet);
-		return wrap;
-	}
-	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
-	const model = contextScreen({ context, attention });
-	const head = document.createElement("div");
-	head.className = "proj-sess-head";
-	const title = document.createElement("span");
-	title.className = "sh-title";
-	title.textContent = model.name;
-	const meta = document.createElement("span");
-	meta.className = "sh-meta";
-	meta.textContent = `${model.sessionCount} session${model.sessionCount === 1 ? "" : "s"}`;
-	head.append(title, meta);
-	wrap.appendChild(head);
-	const sessions = Array.isArray(context.sessions) ? context.sessions : [];
-	for (const session of sessions) {
-		const row = document.createElement("div");
-		row.className = "proj-sess-head";
-		const rt = document.createElement("span");
-		rt.className = "r-title";
-		rt.textContent = sessionTitleOf(session) || String(session?.id ?? "");
-		const st = document.createElement("span");
-		st.className = "age";
-		st.textContent = String(session?.status ?? "");
-		row.append(rt, st);
-		wrap.appendChild(row);
-	}
-	return wrap;
-}
-
-// A session pane beyond the primary shows the session HEADER + a narration TAIL, not a
-// live xterm (the pragmatic path — one xterm per session lives in the primary). It
-// reads the live session record so the fan-out keeps the tail fresh.
-function projectSession(wrap, state) {
-	const context = contextById(state.contextId);
-	const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
-	const session = sessions.find((entry) => String(entry?.id ?? "") === String(state.sessionId));
-	const head = document.createElement("div");
-	head.className = "proj-sess-head";
-	const title = document.createElement("span");
-	title.className = "sh-title";
-	title.textContent = sessionTitleOf(session) || String(state.sessionId);
-	const chip = document.createElement("span");
-	chip.className = "chip";
-	chip.textContent = String(session?.status ?? "detached");
-	head.append(title, chip);
-	wrap.appendChild(head);
-	const tail = document.createElement("div");
-	tail.className = "proj-sess-tail";
-	const narration =
-		typeof session?.narrationLine === "string" && session.narrationLine.trim() ? session.narrationLine.trim() : "";
-	tail.textContent = narration || (session ? "Attached in the primary pane." : "This session is gone.");
-	wrap.appendChild(tail);
-	return wrap;
-}
-
-// Focus a pane by id (design rule 5 pane click). Moves the underline + tracks the
-// focused pane in the hash. No terminal/navigation side effects — read-only panes just
-// take focus. The global `screenState` var stays pinned to the PRIMARY pane (every
-// primary render path reads it), so focusing a secondary must NOT reassign it.
+// Focus a pane by id (pane click). Moves the underline + tracks the focused pane in the
+// hash. Read-only take-focus — no navigation side effects.
 function focusWorkspacePane(id) {
 	const next = focusPane(workspace, id);
 	if (next === workspace) return;
@@ -2765,12 +2103,32 @@ function focusWorkspacePane(id) {
 	syncScreenHash();
 }
 
-// 024 slice 6: expand-to-focus. Pure VIEW state over the untouched pane model —
-// the arrangement (and its persistence) never changes; CSS hides the siblings and
-// the expanded tile takes the canvas. Any pane-count change (add/close) clears it,
-// so a new tile is never born invisible. The per-pane ResizeObserver refits the
-// terminal on both edges of the toggle. (The state lets live up by the workspace
-// state — bootstrap renders before this section's statements run.)
+// Open a subject as a TRANSIENT view + focus it (click a sidebar handle / mention /
+// attention fire / deep link). Homes are untouched except the transient marker; the
+// slot is reused (preview-tab model). A session subject cold-mounts its terminal.
+function openTransientSubject(subject) {
+	if (!subject || !elementKey(subject)) return;
+	const opened = openTransient(homes, workspace, subject);
+	homes = opened.homes;
+	workspace = opened.ws;
+	renderWorkspaceChrome();
+	renderSidebar();
+	syncScreenHash();
+}
+
+// The sidebar→canvas drag: home a subject on the canvas as a NON-transient tile.
+function moveSubjectHome(subject) {
+	if (!subject || !elementKey(subject)) return;
+	const moved = moveHomeToCanvas(homes, workspace, subject);
+	homes = moved.homes;
+	workspace = moved.ws;
+	renderWorkspaceChrome();
+	renderSidebar();
+	syncScreenHash();
+}
+
+// Expand-to-focus: one pane fills the canvas (an arrangement change, not a mode). Pure
+// VIEW state; any pane-count change clears it so a new tile is never born invisible.
 function toggleExpandFocusedPane() {
 	if (workspace.panes.length < 2) return;
 	expandedPaneId = expandedPaneId === workspace.focusedId ? null : workspace.focusedId;
@@ -2791,126 +2149,62 @@ function applyExpandState() {
 	}
 }
 
-// Close a pane by id (✕ / ⌘W). closePane refocuses a neighbor and never reaches zero.
-// Closing the pane that holds the currently-attached session detaches the terminal.
-function closeWorkspacePane(id) {
-	if (workspace.panes.length <= 1) return;
+// ✕ / drag-to-sidebar / ⌘W: park a pane per the elements model. A transient view just
+// closes; a homed element goes home to the sidebar (session → pinned; context → derived).
+// The last pane swaps to the empty/composer subject (never zero panes). Disposes the
+// pane's terminal first (the subject is leaving).
+function parkWorkspacePane(id) {
 	const pane = workspace.panes.find((p) => p.id === id);
-	const holdsAttached =
-		pane && pane.screenState.level === "session" && pane.screenState.sessionId === attachedSessionId;
-	// The primary pane can't be closed (it hosts the singleton containers); a ✕ on it is
-	// a no-op guard. Secondary panes are the closable ones.
-	if (id === PRIMARY_PANE_ID) return;
-	const next = closePane(workspace, id);
-	if (next === workspace) return;
-	workspace = next;
-	// If the closed pane held the attached session (only possible if it was the primary —
-	// guarded above — but keep the rule explicit), detach the terminal.
-	if (holdsAttached && document.body.classList.contains("session-active")) {
-		void detachFocusedSession();
-	}
-	// `screenState` stays pinned to the primary pane — closing a secondary never
-	// changes what the primary renders. If focus fell back to the primary, screenState
-	// already equals its state.
+	if (!pane) return;
+	teardownPaneTerminals(id);
+	const parked = parkPane(homes, workspace, id);
+	homes = parked.homes;
+	workspace = parked.ws;
 	renderWorkspaceChrome();
+	renderSidebar();
 	syncScreenHash();
 }
 
-// Open a screen target in a NEW focused pane (⧉ / ⌘click). Capped at 4. The target
-// carries its screen state; the new pane renders read-only. The primary pane and the
-// live flow are untouched — this is purely additive.
-// One tile per subject: a subject already on the canvas (any pane, primary included)
-// is FOCUSED, not duplicated — sidebar rows, cards, and tiles are projections of the
-// same model. `mirrorPrimary` exempts the primary from the match for the session
-// screen's own ⧉, whose whole point is a second tile of the live session.
-function openInSplitPane(target, { mirrorPrimary = false } = {}) {
-	if (!target) return;
-	const existing = findPaneBySubject(workspace, target, mirrorPrimary ? [PRIMARY_PANE_ID] : []);
-	if (existing) {
-		const next = focusPane(workspace, existing.id);
-		if (next === workspace) return;
-		workspace = next;
-		renderWorkspaceChrome();
-		syncScreenHash();
-		return;
-	}
-	const next = addPane(workspace, target);
-	if (next === workspace) return; // cap 4
-	workspace = next;
-	// The new pane is read-only and focused; `screenState` stays pinned to the primary
-	// pane so the live flow (and the primary's rendered screen) is untouched.
-	renderWorkspaceChrome();
-	syncScreenHash();
-}
-
-// Parse a data-nav id ("board" | "context:<id>" | "session:<id>") into a screen-model
-// state, resolving a session's owning context off the live board so the pane crumb is
-// complete.
+// Parse a data-nav id ("context:<id>" | "session:<id>") into a subject, resolving a
+// session's owning context off the live board so the crumb is complete. "board"/garbage
+// → the empty subject (carries no element).
 function screenStateFromNav(nav) {
-	if (!nav || nav === "board") return { level: "board" };
+	if (!nav || nav === "board") return { level: "empty" };
 	const [kind, rest] = String(nav).split(/:(.+)/);
 	if (kind === "context" && rest) return { level: "context", contextId: rest };
 	if (kind === "session" && rest) {
 		const contextId = ownerContextId(currentBoardState, rest);
-		return contextId ? { level: "session", contextId, sessionId: rest } : { level: "board" };
+		return contextId ? { level: "session", contextId, sessionId: rest } : { level: "empty" };
 	}
-	return { level: "board" };
+	return { level: "empty" };
 }
 
-// A ⧉ split button for a card/row nav target. Hover-revealed (CSS). Click (or the
-// row/card's ⌘click) opens that target in a new pane.
+// ⧉ / ⌘click: home a subject on the canvas as its OWN tile (a deliberate second view).
+// Already visible → focus it; else moveHomeToCanvas.
+function openInSplitPane(target) {
+	if (!target || !elementKey(target)) return;
+	const existing = findPaneBySubject(workspace, target);
+	if (existing) {
+		focusWorkspacePane(existing.id);
+		return;
+	}
+	moveSubjectHome(target);
+}
+
+// A ⧉ split button for a card/row nav target (hover-revealed). Click homes it on the canvas.
 function splitButton(nav) {
 	const btn = document.createElement("button");
 	btn.type = "button";
 	btn.className = "split";
 	btn.dataset.split = nav;
-	btn.title = "Open in a split pane (⌘click)";
-	btn.setAttribute("aria-label", "Open in a split pane");
+	btn.title = "Open in its own canvas tile";
+	btn.setAttribute("aria-label", "Open in its own canvas tile");
 	btn.textContent = "⧉";
 	btn.addEventListener("click", (event) => {
 		event.stopPropagation();
 		openInSplitPane(screenStateFromNav(nav));
 	});
 	return btn;
-}
-
-// Descend into a context from an ctx-head click. The clicked card grows into the WHOLE
-// context screen (design rule 2): measure the source card, paint the context screen but
-// hold it invisible, fly the flyer from the card rect to the screen rect, and reveal on
-// land. A no-op (identity) if the id is missing or we're not at the board — descend
-// guards that. `srcEl` is the clicked .ctx-card; without it (or under reduced motion)
-// the swap is instant.
-function descendToContext(contextId) {
-	// The descent always runs on the primary pane (it owns the context screen).
-	// Refocus it first so a click that started while a secondary pane was focused
-	// still drives the live flow. 024 slice 7: an instant cut — the morph flights
-	// retired with the agent-manager IA (sidebar/drag/digits are the navigation).
-	ensurePrimaryFocus();
-	const next = descend(screenState, { contextId });
-	if (next === screenState) return;
-	screenState = next;
-	commitFocusedScreen();
-	renderContextScreen(contextId);
-	renderScreen();
-	renderWorkspaceChrome();
-	syncScreenHash();
-	if (contextScreenEl?.scrollTo) contextScreenEl.scrollTo(0, 0);
-}
-
-// Rise one level toward the board (back button / Esc at context level). The context
-// screen shrinks back into the card it grew out of (design rule 2, ascent): measure the
-// leaving screen, swap back to the board, scroll the origin card into view FIRST (so the
-// flyer targets where the card actually is), hold it, fly the shrink, and on land reveal
-// it + slate-5 flash. A no-op (identity) if we're already at the board — rise guards it.
-function riseFromContext() {
-	ensurePrimaryFocus();
-	const next = rise(screenState);
-	if (next === screenState) return;
-	screenState = next;
-	commitFocusedScreen();
-	renderScreen();
-	renderWorkspaceChrome();
-	syncScreenHash();
 }
 
 // Mirror the FOCUSED pane's screen-model into the location hash so a reload deep-links
@@ -2930,39 +2224,34 @@ function syncScreenHash() {
 	loc.hash = next;
 }
 
-// Paint the slim Session screen header (fractal slice 5) from the live screen-model +
-// board snapshot. attachedSessionId is the terminal's source of truth; this reads
-// screenState (which followed it in enterSession) for the breadcrumb, and the owning
-// context/session records for the title, meta (workspace/branch · age), and the
-// error banner shown when the session is failed. The state badge is #terminal-state,
-// owned by setTerminalState — untouched here.
-function renderSessionScreen() {
-	if (screenState.level !== "session") return;
-	const context = contextById(screenState.contextId);
+// Paint a session TILE's slim header (title, meta, breadcrumb, error banner) from the
+// live board snapshot. Scoped to the tile's own .session-panel node — no singletons.
+function renderSessionScreen(paneId, node, state) {
+	if (state?.level !== "session") return;
+	const context = contextById(state.contextId);
 	const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
-	const session = sessions.find((entry) => String(entry?.id ?? "") === String(screenState.sessionId));
+	const session = sessions.find((entry) => String(entry?.id ?? "") === String(state.sessionId));
 
-	// Breadcrumb: Board / Context / Session. Board + Context segments are clickable
-	// (jump the pane to that level); the current session segment is inert.
-	renderSessionCrumb(crumbs(screenState, currentBoardState));
+	renderSessionCrumb(paneId, node.querySelector(".session-crumb"), crumbs(state, currentBoardState));
 
-	if (sessionTitle) {
-		sessionTitle.textContent = sessionTitleOf(session) || screenState.sessionId;
-		sessionTitle.title = sessionTitle.textContent;
+	const titleEl = node.querySelector(".session-title");
+	if (titleEl) {
+		titleEl.textContent = sessionTitleOf(session) || state.sessionId;
+		titleEl.title = titleEl.textContent;
 	}
-	if (sessionMeta) sessionMeta.textContent = sessionMetaText(session, context);
+	const metaEl = node.querySelector(".session-meta");
+	if (metaEl) metaEl.textContent = sessionMetaText(session, context);
 
-	// Error banner: only failed sessions get it, with the backend's lastError sanitized
-	// to a single mono line. Every other state hides it.
-	if (sessionError) {
+	const errorEl = node.querySelector(".session-error");
+	if (errorEl) {
 		const failed = String(session?.status ?? "").toLowerCase() === "failed";
 		const message = failed ? sanitizeErrorLine(session?.lastError ?? session?.error) : "";
 		if (message) {
-			sessionError.textContent = `✕ ${message}`;
-			sessionError.hidden = false;
+			errorEl.textContent = `✕ ${message}`;
+			errorEl.hidden = false;
 		} else {
-			sessionError.textContent = "";
-			sessionError.hidden = true;
+			errorEl.textContent = "";
+			errorEl.hidden = true;
 		}
 	}
 }
@@ -3020,76 +2309,31 @@ function sanitizeErrorLine(value) {
 // Paint the breadcrumb from the crumbs() trail. Board + context segments jump the
 // screen to that level; the current (last) segment is inert text. Segments are joined
 // by a faint ▸ separator (textContent-only — no markup from record names).
-function renderSessionCrumb(trail) {
-	if (!sessionCrumb) return;
-	sessionCrumb.replaceChildren();
+function renderSessionCrumb(paneId, crumbEl, trail) {
+	if (!crumbEl) return;
+	crumbEl.replaceChildren();
 	trail.forEach((crumb, index) => {
 		if (index > 0) {
 			const sep = document.createElement("span");
 			sep.className = "sep";
 			sep.textContent = "▸";
-			sessionCrumb.appendChild(sep);
+			crumbEl.appendChild(sep);
 		}
 		const isLast = index === trail.length - 1;
 		if (isLast) {
 			const here = document.createElement("span");
 			here.className = "seg here";
 			here.textContent = crumb.label;
-			sessionCrumb.appendChild(here);
+			crumbEl.appendChild(here);
 			return;
 		}
 		const seg = document.createElement("button");
 		seg.type = "button";
 		seg.className = "seg";
 		seg.textContent = crumb.label;
-		seg.addEventListener("click", () => jumpToCrumb(crumb));
-		sessionCrumb.appendChild(seg);
+		seg.addEventListener("click", () => jumpPaneTo(paneId, { level: crumb.level, id: crumb.id }));
+		crumbEl.appendChild(seg);
 	});
-}
-
-// A breadcrumb-segment click jumps the screen to that level. Board + context are the
-// only clickable ancestors of a session; both leave the terminal by detaching first
-// (so the takeover releases) then landing on the target screen.
-function jumpToCrumb(crumb) {
-	if (crumb.level === "board") {
-		screenState = jumpTo(screenState, { level: "board" });
-	} else if (crumb.level === "context") {
-		screenState = jumpTo(screenState, { level: "context", contextId: crumb.id });
-	} else {
-		return;
-	}
-	commitFocusedScreen();
-	// Leaving the session: drop the terminal attachment, then show the target screen.
-	if (document.body.classList.contains("session-active")) {
-		void detachToScreen();
-		return;
-	}
-	if (screenState.level === "context") renderContextScreen(screenState.contextId);
-	renderScreen();
-	renderWorkspaceChrome();
-	syncScreenHash();
-}
-
-// Detach the terminal but keep the already-set screenState target (a breadcrumb jump
-// past the session's own context). detachFocusedSession rises exactly one level; here
-// we've already teleported, so tear the panel down and render the current target.
-async function detachToScreen() {
-	const sessionId = attachedSessionId;
-	const target = screenState;
-	hideTerminalPanel();
-	// hideTerminalPanel can't know about a multi-level jump; restore the target it
-	// clobbered nothing on (screenState is module state, untouched) and paint it.
-	screenState = target;
-	commitFocusedScreen();
-	if (screenState.level === "context") renderContextScreen(screenState.contextId);
-	renderScreen();
-	renderWorkspaceChrome();
-	syncScreenHash();
-	if (!sessionId) return;
-	setConnection("Detaching");
-	const detached = await invokeTend("tend_session_detach", { state: currentBoardState, sessionId });
-	setConnection(detached.ok ? "Live" : "Blocked");
-	void loadBoard();
 }
 
 // Look up the live context record by id off currentBoardState — the source both the
@@ -3105,14 +2349,18 @@ function contextById(contextId) {
 // path. Rebuilds #context-screen wholesale (dense, cheap) — a scr-head, the cause
 // slab(s), the hairline state groups, and the machinery cards with live actions. If the
 // context has vanished (razed), reconcile has already fallen us to the board; guard it.
-function renderContextScreen(contextId) {
-	if (!contextScreenEl) return;
+// Paint a context overview into a tile's own .scr-context node (ticket 025). Rebuilds it
+// wholesale (dense, cheap): a scr-head, the cause slab(s), the hairline state groups, and
+// the machinery cards with live actions. Row/mention interactions open sessions
+// transiently. If the context has vanished, reconcile already fell the pane back; guard it.
+function renderContextScreen(target, contextId, paneId) {
+	if (!target) return;
 	const context = contextById(contextId);
 	if (!context) return;
 	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
 	const model = contextScreen({ context, attention });
 
-	const children = [renderScreenHead(model)];
+	const children = [renderScreenHead(model, paneId)];
 	const body = document.createElement("div");
 	body.className = "ctx-body";
 
@@ -3134,12 +2382,12 @@ function renderContextScreen(contextId) {
 	body.appendChild(side);
 
 	children.push(body);
-	contextScreenEl.replaceChildren(...children);
+	target.replaceChildren(...children);
 }
 
-// The screen header: a back ‹ button (rise), the context name, "N sessions" meta, and
-// the state chips. Mirrors the ctx-head chips so the descent reads continuous.
-function renderScreenHead(model) {
+// The screen header: a back ‹ button (rise the tile to the board/composer), the context
+// name, "N sessions" meta, and the state chips.
+function renderScreenHead(model, paneId) {
 	const head = document.createElement("div");
 	head.className = "scr-head";
 
@@ -3150,9 +2398,9 @@ function renderScreenHead(model) {
 	back.type = "button";
 	back.className = "back";
 	back.textContent = "‹";
-	back.title = "Back to the board (Esc)";
-	back.setAttribute("aria-label", "Back to the board");
-	back.addEventListener("click", () => riseFromContext());
+	back.title = "Back to the composer (Esc)";
+	back.setAttribute("aria-label", "Back to the composer");
+	back.addEventListener("click", () => jumpPaneTo(paneId, { level: "empty" }));
 	main.appendChild(back);
 
 	const title = document.createElement("span");
@@ -3428,60 +2676,6 @@ async function dismissCauseGroup(slab, context) {
 	}
 }
 
-function renderContext(context, attention) {
-	// Two kinds of context share the board: agent contexts hold Pi sessions; UI Contexts
-	// hold UI Elements that agent contexts draw into via monitors (ticket 018). The
-	// storage `kind` is always "context" (board_get's record filter); `contextKind`
-	// distinguishes agent vs ui at the product level.
-	if (context.contextKind === "ui") return renderUiContext(context);
-	const node = contextTemplate.content.firstElementChild.cloneNode(true);
-	// The pure context model: cause-fold rows (failures collapsed by cause), state rows
-	// (the remaining sessions classified failed/waiting/working/done/idle), state chips,
-	// and the machinery mirror. Everything the card paints comes off this model.
-	const card = contextCard({ context, attention });
-	configureSessionDropTarget(node, context);
-	configurePlaceDrag(node);
-	// Eyebrow shows the context's automation mode (manual vs automatic), not the
-	// id — the id is just the slugified name and duplicated the title below it.
-	node.querySelector(".ctx-kind").textContent = context.sessionStartPolicy ?? "";
-	node.querySelector(".ctx-name").textContent = card.name;
-	node.querySelector(".ctx-chips").replaceChildren(...contextChips(card.chips));
-	// ctx-head descends into the Context screen (instant cut). A pointer DRAG on the
-	// head moves the place on the surface (configurePlaceDrag) — a plain click
-	// (under the 4px claim threshold) navigates.
-	const icHead = node.querySelector(".ctx-head");
-	icHead.dataset.nav = `context:${card.id}`;
-	// ⌘/Ctrl-click opens the context in a NEW pane instead of descending.
-	icHead.addEventListener("click", (event) => {
-		// A completed place drag ends in a click on the same head — swallow it.
-		if (consumePlaceDragClick()) return;
-		if (event.metaKey || event.ctrlKey) {
-			event.preventDefault();
-			openInSplitPane(screenStateFromNav(`context:${card.id}`));
-			return;
-		}
-		descendToContext(card.id);
-	});
-	// The ⧉ hover affordance (design rule 5): explicit open-in-split.
-	icHead.appendChild(splitButton(`context:${card.id}`));
-	node.querySelector(".ctx-n").textContent = `${card.sessionCount} session${card.sessionCount === 1 ? "" : "s"}`;
-	renderMonitorList(node, context);
-	// ctx-rows: cause-fold rows first (the anomaly, led by a red edge bar), then the
-	// per-session state rows. Both are keyed to live session ids so the feed can patch
-	// narration in place.
-	const causeRows = card.causeRows.map((row) => renderCauseRow(row, context));
-	const stateRows = card.rows.map((row) => renderSession(row, context));
-	node.querySelector(".ctx-rows").replaceChildren(...causeRows, ...stateRows);
-	configureNewSession(node, context);
-	const boardSections = node.querySelector(".board-sections");
-	boardSections.replaceChildren(...renderSections(context.boardSections));
-	// A context may also author a top-level SURFACE — an agent-authored custom card
-	// bound to the context's own live record (name, session count, etc.), rendered
-	// inert through the same view-schema path as section surfaces (ticket 018).
-	const contextSurface = renderSurface(context.surface?.blocks ?? context.board?.surface?.blocks, context);
-	if (contextSurface) boardSections.appendChild(contextSurface);
-	return node;
-}
 
 // The ctx-head state chips, from the context model's chip counts. Count chips carry
 // state color where state IS (bad/warn/ok tones); a paused monitor gets a warn chip.
@@ -3501,46 +2695,6 @@ function contextChips(chips) {
 	return nodes;
 }
 
-// One cause-fold row: a red-edged row leading the context's ctx-rows. Glyph ✕, the
-// fold label + count, the quoted (truncated) reason, the oldest member's age, and a
-// Retry all that re-enters every folded session (the board's recovery gesture).
-const CAUSE_REASON_MAX = 48;
-function renderCauseRow(model, context) {
-	const row = document.createElement("div");
-	row.className = "row cause";
-	row.dataset.nav = `context:${context.id}`;
-
-	const glyph = document.createElement("span");
-	glyph.className = "gl bad";
-	glyph.textContent = "✕";
-
-	const title = document.createElement("span");
-	title.className = "r-title";
-	title.textContent = `${model.label} ×${model.count}`;
-
-	const reason = document.createElement("span");
-	reason.className = "r-sub";
-	reason.textContent = model.reason ? `“${smartTruncate(model.reason, CAUSE_REASON_MAX)}”` : "";
-	reason.title = model.reason || "";
-
-	const age = document.createElement("span");
-	age.className = "age";
-	age.textContent = model.age;
-
-	const retry = document.createElement("button");
-	retry.type = "button";
-	retry.className = "btn";
-	retry.textContent = "Retry all";
-	retry.title = `Retry ${model.count} failed session${model.count === 1 ? "" : "s"}`;
-	retry.addEventListener("click", (event) => {
-		event.stopPropagation();
-		void retryCauseGroup(model.sessionIds);
-	});
-
-	row.replaceChildren(glyph, title, reason, age, retry);
-	return row;
-}
-
 // Retry a cause fold. JUDGMENT CALL (transitional, slice 3): there is no dedicated
 // session-retry/restart backend command, and the rail's group action was Dismiss, not
 // retry — so "the existing per-session retry command loop" the brief names does not
@@ -3553,42 +2707,6 @@ function renderCauseRow(model, context) {
 async function retryCauseGroup(sessionIds) {
 	const first = (Array.isArray(sessionIds) ? sessionIds : []).find(Boolean);
 	if (first) await enterSession(first);
-}
-
-// The BOARD card foot (fractal slice 4): monitors compact to one-line .mach entries —
-// a state dot + name + running/note, NO action buttons. The actionable rendering
-// (start/stop/run-now) moved to the Context screen's mon-cards. This fixes slice-3 taste
-// flag 1 (the old bordered monitor sub-cards on the board).
-function renderMonitorList(node, context) {
-	const list = node.querySelector(".monitor-list");
-	const monitors = Array.isArray(context.monitors) ? context.monitors : [];
-	if (!monitors.length) {
-		list.hidden = true;
-		list.replaceChildren();
-		return;
-	}
-	list.hidden = false;
-	list.replaceChildren(...monitors.map(renderMonitorMach));
-}
-
-// One compact board-foot monitor line: dot (ok when running, warn otherwise) + name +
-// a terse status ("running", or the health warning / note when stopped). One-line,
-// truncating — the full detail + controls live on the Context screen.
-function renderMonitorMach(monitor) {
-	const scheduler = monitorScheduler(monitor);
-	const running = scheduler.status === "running";
-	const line = document.createElement("span");
-	line.className = "mach";
-
-	const dot = document.createElement("span");
-	dot.className = running ? "dot ok" : "dot warn";
-	line.appendChild(dot);
-
-	const text = running ? "running" : monitorHealthText(monitor) || String(monitor?.note ?? scheduler.status ?? "stopped");
-	const label = `${monitorTitle(monitor)} · ${text}`;
-	line.appendChild(document.createTextNode(label));
-	line.title = label;
-	return line;
 }
 
 function monitorActionButton({ action, icon, label, monitorId }) {
@@ -3721,48 +2839,6 @@ function sessionActivity(session, now = Date.now()) {
 // list of UI Elements, each authored as free HTML by a (possibly different) source
 // context and rendered inert via mountMarkup. The same card chrome is reused so UI and
 // agent contexts sit side by side on the board.
-function renderUiContext(context) {
-	const node = contextTemplate.content.firstElementChild.cloneNode(true);
-	node.classList.add("ui-context");
-	// UI Context cards are places too — movable on the surface by their head.
-	// (Their data-context-id is stamped by positionPlace at paint time.)
-	configurePlaceDrag(node);
-	const elements = Array.isArray(context.uiElements) ? context.uiElements : [];
-	node.querySelector(".ctx-kind").textContent = "UI Context";
-	node.querySelector(".ctx-name").textContent = context.name ?? context.id;
-	node.querySelector(".ctx-n").textContent =
-		`${elements.length} element${elements.length === 1 ? "" : "s"}`;
-	// UI Contexts have no sessions and no "+ New session" affordance.
-	node.querySelector(".ctx-rows").remove();
-	node.querySelector(".context-new-session").remove();
-
-	const surface = node.querySelector(".board-sections");
-	surface.classList.add("ui-context-surface");
-	if (!elements.length) {
-		const empty = document.createElement("p");
-		empty.className = "ui-muted ui-context-empty";
-		empty.textContent = "No elements yet — connect an agent context here to draw.";
-		surface.replaceChildren(empty);
-		return node;
-	}
-	surface.replaceChildren(...elements.map(renderUiElement));
-	return node;
-}
-
-// One UI Element: a small "from <source>" provenance label plus the inert, bound HTML.
-function renderUiElement(element) {
-	const card = document.createElement("div");
-	card.className = "ui-element";
-	if (element?.sourceContext) {
-		const source = document.createElement("p");
-		source.className = "ui-element-source";
-		source.textContent = `from ${element.sourceContext}`;
-		card.appendChild(source);
-	}
-	const mounted = mountMarkup(element?.html, element?.data ?? {}, { onIntent: executeIntent });
-	if (mounted) card.appendChild(mounted);
-	return card;
-}
 
 // A state row's glyph + tone by state (fractal glyph set): ✕ failed / ◆ waiting /
 // ● working / ○ idle / ✓ done. The .gl tone classes carry the state color.
@@ -3911,44 +2987,8 @@ function finishSessionDrag(row) {
 	draggedSession = undefined;
 }
 
-// (Ticket 001: the tend-board-order store + the slice-13 context-REORDER drag
-// retired — on the spatial surface, positions ARE the arrangement; the sidebar
-// and card DOM order derive from readingOrder(canvasState). The ctx-head is now
-// the place-move handle: configurePlaceDrag, a pointer drag, not HTML5 DnD.)
-
-function configureSessionDropTarget(node, context) {
-	if (!context?.id) return;
-	node.dataset.contextId = context.id;
-	node.dataset.dropTarget = "session";
-	node.addEventListener("dragenter", (event) => {
-		if (!canDropSessionOnContext(currentDraggedSession(event), context.id)) return;
-		event.preventDefault();
-		node.classList.add("is-drop-target");
-	});
-	node.addEventListener("dragover", (event) => {
-		if (!canDropSessionOnContext(currentDraggedSession(event), context.id)) return;
-		event.preventDefault();
-		if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-		node.classList.add("is-drop-target");
-	});
-	node.addEventListener("dragleave", (event) => {
-		if (!node.contains(event.relatedTarget)) node.classList.remove("is-drop-target");
-	});
-	node.addEventListener("drop", (event) => {
-		const session = currentDraggedSession(event);
-		if (!canDropSessionOnContext(session, context.id)) return;
-		event.preventDefault();
-		clearSessionDropState();
-		// Ticket 001 slice 4: remember where the row LEFT from, so the repaint
-		// after the runtime move can FLIP it into its new place — the move is a
-		// visible gesture, not a teleport.
-		const fromRect = document.querySelector?.(".is-dragging")?.getBoundingClientRect?.();
-		if (Number.isFinite(fromRect?.left) && Number.isFinite(fromRect?.top)) {
-			pendingSessionFlip = { sessionId: session.sessionId, fromRect: { left: fromRect.left, top: fromRect.top } };
-		}
-		void moveSession(session.sessionId, context.id);
-	});
-}
+// (Ticket 025: context reorder + the spatial place-move drag retired — sidebar order is
+// homes.order; a context opens transiently on click and homes on a sidebar→canvas drag.)
 
 function currentDraggedSession(event) {
 	if (draggedSession?.sessionId) return draggedSession;
@@ -3975,9 +3015,41 @@ function canDropSessionOnContext(session, contextId) {
 
 function clearSessionDropState() {
 	document.body.classList.remove("session-drag-active");
-	for (const node of document.querySelectorAll(".ctx-card.is-drop-target")) {
+	for (const node of document.querySelectorAll(".is-drop-target")) {
 		node.classList.remove("is-drop-target");
 	}
+}
+
+// A session drop target: dropping a dragged session mention onto ANOTHER context moves
+// it there (tend_session_move via moveSession). Wired on both context representations —
+// the context TILE (.ctx-tile in a pane) and the sidebar context HANDLE (.sb-context) —
+// so a session can be moved from either surface (ticket 025 case map: "move session
+// between contexts — unchanged"). A drop onto the session's own context is a no-op.
+function configureSessionDropTarget(node, context) {
+	if (!node || !context?.id) return;
+	node.dataset.contextId = context.id;
+	node.dataset.dropTarget = "session";
+	node.addEventListener("dragenter", (event) => {
+		if (!canDropSessionOnContext(currentDraggedSession(event), context.id)) return;
+		event.preventDefault();
+		node.classList.add("is-drop-target");
+	});
+	node.addEventListener("dragover", (event) => {
+		if (!canDropSessionOnContext(currentDraggedSession(event), context.id)) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+		node.classList.add("is-drop-target");
+	});
+	node.addEventListener("dragleave", (event) => {
+		if (!node.contains(event.relatedTarget)) node.classList.remove("is-drop-target");
+	});
+	node.addEventListener("drop", (event) => {
+		const session = currentDraggedSession(event);
+		if (!canDropSessionOnContext(session, context.id)) return;
+		event.preventDefault();
+		clearSessionDropState();
+		void moveSession(session.sessionId, context.id);
+	});
 }
 
 // --- Per-context "+ New session" CTA -----------------------------------------
@@ -3992,9 +3064,14 @@ function clearSessionDropState() {
 // by the card node) instead of looked up by id.
 const prDropdowns = new WeakMap();
 
+// Wire the per-context "New session" CTA on a context tile's persistent footer
+// (`.context-new-session`, a sibling of `.scr-context` — see #pane-context-template).
+// `node` is the `.ctx-tile`; all hooks are class-scoped within it. Driven by
+// context.newSession (recipe → board passthrough); a context with none shows no CTA.
 function configureNewSession(node, context) {
-	const ns = context.newSession;
 	const wrap = node.querySelector(".context-new-session");
+	if (!wrap) return;
+	const ns = context?.newSession;
 	if (!ns || (ns.input !== "branch" && ns.input !== "pr")) {
 		wrap.hidden = true;
 		return;
@@ -4019,9 +3096,9 @@ function configureNewSession(node, context) {
 	picker.hidden = false;
 	node.querySelector(".new-session-prompt").hidden = ns.promptField === false;
 	node.querySelector(".new-session-fresh-wrap").hidden = ns.freshToggle === false;
-	// Same custom glass dropdown as the connection profile. Session names are
-	// assigned automatically at creation, so picking a PR no longer toggles any
-	// naming control — the PR's title just becomes the auto-name context.
+	// Same custom glass dropdown as the connection profile. Session names are assigned
+	// automatically at creation, so picking a PR toggles no naming control — the PR's
+	// title just becomes the auto-name context.
 	const dropdown = createCustomDropdown({
 		trigger: picker.querySelector(".new-session-pr-trigger"),
 		menu: picker.querySelector(".new-session-pr-menu"),
@@ -4237,7 +3314,12 @@ function appendPendingRow(node, context) {
 	meta.className = "r-sub";
 	meta.textContent = "cloning…";
 	row.replaceChildren(spinner, title, meta);
-	node.querySelector(".ctx-rows").append(row);
+	// The context TILE has no flat `.ctx-rows` list to graft an optimistic row into (the
+	// overview groups sessions by attention state instead). When absent, skip the
+	// optimistic row — enterSession + the next loadBoard reconcile the real one.
+	const rows = node.querySelector(".ctx-rows");
+	if (!rows) return undefined;
+	rows.append(row);
 	return row;
 }
 
@@ -4353,121 +3435,6 @@ function renderSurface(blocks, data, allowedCategories = ["display", "action"]) 
 	return fragment;
 }
 
-// The event/row items of a section, in newest-first order. A section carries EITHER
-// full local event records (`section.events`) or the remote board adapter's compact
-// rows (`section.rows`); both are handled the same way downstream via the field
-// accessors below. Local events already arrive newest-first (sorted desc in
-// tend_state.rs); remote rows are taken in the order the devbox produced them.
-function sectionItems(section) {
-	if (Array.isArray(section?.events)) return section.events;
-	if (Array.isArray(section?.rows)) return section.rows;
-	return [];
-}
-
-// Statuses that mean an event is wedged and needs a human — a section holding any
-// of these gets a "stuck" badge so it can't hide behind a count.
-const STUCK_EVENT_STATUSES = new Set(["failed", "dead_lettered", "dead-lettered", "errored", "error"]);
-
-// A one-line, textContent-safe preview of an event/row: its status, a short payload
-// hint (title / type / preview from either shape), and when it last moved.
-function sectionEventLineText(item) {
-	const status = eventStatus(item);
-	const hint = eventPreview(item);
-	const when = compactTime(eventUpdatedAt(item));
-	const parts = [];
-	if (status) parts.push(status);
-	if (hint) parts.push(hint);
-	if (when && when !== "never") parts.push(when);
-	return parts.join(" · ") || "event";
-}
-
-function eventStatus(item) {
-	const status = item?.status ?? item?.state;
-	return typeof status === "string" && status.trim() ? status.trim() : "";
-}
-
-function eventUpdatedAt(item) {
-	return item?.updatedAt ?? item?.fields?.updatedAt ?? "";
-}
-
-// A short human hint for an event line, tolerant of both shapes: a remote row's
-// title, else a payload title/name/summary, else the event type. Kept to one line.
-function eventPreview(item) {
-	const candidate =
-		item?.title ??
-		item?.fields?.title ??
-		item?.payload?.title ??
-		item?.payload?.name ??
-		item?.payload?.summary ??
-		item?.type ??
-		item?.payload?.type ??
-		"";
-	const text = typeof candidate === "string" ? candidate.trim() : "";
-	if (!text) return "";
-	return text.length > 60 ? `${text.slice(0, 59)}…` : text;
-}
-
-function renderSections(sections) {
-	if (!Array.isArray(sections) || sections.length === 0) return [];
-	return sections.map((section) => {
-		const items = sectionItems(section);
-		const wrapper = document.createElement("div");
-		wrapper.className = "board-section";
-		const label = document.createElement("p");
-		label.className = "section-label";
-		label.textContent = section.config?.label ?? section.title ?? section.config?.id ?? section.id ?? "Queue";
-		wrapper.appendChild(label);
-
-		// If the section authored a `blocks` surface, draw an inert card per event,
-		// bound to that event's live data. Otherwise show the newest few event lines
-		// (status + preview + time) instead of a bare count, so the inbox is legible
-		// without opening the session.
-		const blocks = section.config?.blocks;
-		if (Array.isArray(blocks) && blocks.length) {
-			if (items.length === 0) {
-				const empty = document.createElement("p");
-				empty.className = "section-value";
-				empty.textContent = section.config?.empty ?? "Nothing waiting";
-				wrapper.appendChild(empty);
-			} else {
-				for (const item of items) {
-					const surface = renderSurface(blocks, item);
-					if (surface) wrapper.appendChild(surface);
-				}
-			}
-		} else if (items.length === 0) {
-			const empty = document.createElement("p");
-			empty.className = "section-value";
-			empty.textContent = section.config?.empty ?? "Nothing waiting";
-			wrapper.appendChild(empty);
-		} else {
-			// A stuck badge whenever ANY event in the section is failed/dead-lettered,
-			// so a wedged queue can't hide behind "3 waiting".
-			if (items.some((item) => STUCK_EVENT_STATUSES.has(eventStatus(item)))) {
-				const stuck = document.createElement("span");
-				stuck.className = "section-stuck";
-				stuck.textContent = "stuck";
-				stuck.title = "One or more events failed or were dead-lettered.";
-				label.appendChild(stuck);
-			}
-			for (const item of items.slice(0, 3)) {
-				const line = document.createElement("p");
-				line.className = "section-event-row";
-				if (STUCK_EVENT_STATUSES.has(eventStatus(item))) line.dataset.stuck = "true";
-				line.textContent = sectionEventLineText(item);
-				wrapper.appendChild(line);
-			}
-			if (items.length > 3) {
-				const more = document.createElement("p");
-				more.className = "section-event-more";
-				more.textContent = `+${items.length - 3} more`;
-				wrapper.appendChild(more);
-			}
-		}
-		return wrapper;
-	});
-}
-
 async function operateMonitor(monitorId, action) {
 	if (!monitorId || !action) return;
 	const labels = { start: "Starting", stop: "Stopping", run: "Running" };
@@ -4501,7 +3468,6 @@ async function moveSession(sessionId, contextId) {
 	setConnection("Moving");
 	const state = await invokeTend("tend_board_get", boardRequest());
 	if (!state.ok) {
-		pendingSessionFlip = undefined;
 		setConnection("Blocked");
 		showBoardError("Couldn’t refresh the board before moving the session.", state.code, state.message, () => void loadBoard());
 		return;
@@ -4512,53 +3478,24 @@ async function moveSession(sessionId, contextId) {
 		contextId,
 	});
 	if (!response.ok) {
-		pendingSessionFlip = undefined;
 		setConnection("Blocked");
 		showBoardError(`Couldn’t move session ${sessionId}.`, response.code, response.message, () => void loadBoard());
 		return;
 	}
 	setConnection("Live");
 	await loadBoard();
-	// The fresh board is painted — play the drop-to-landing FLIP.
-	runPendingSessionFlip();
 }
 
+// Open a session as a transient view + focus it (a sidebar mention / attention fire /
+// deep link). The tile cold-mounts its own live terminal on render. Kept async so the
+// deep-link boot path can await a settled attach.
 async function enterSession(sessionId) {
-	// The terminal always attaches in the primary pane, so refocus it before the
-	// descent (a click that began while a secondary pane was focused still lands
-	// here). 024 slice 7: an instant cut — the descent flight retired.
-	ensurePrimaryFocus();
-	setConnection("Opening");
-	const state = await invokeTend("tend_board_get", boardRequest());
-	if (!state.ok) {
-		setConnection("Offline");
-		return;
-	}
-	const enterRequest = { state: state.data, sessionId, alivePids: [] };
-	const entered = await invokeTend("tend_session_enter", enterRequest);
-	setConnection(entered.ok ? "Focused" : "Blocked");
-	if (entered.ok) {
-		const board = boardStateFromSessionResult(state.data, entered.data);
-		// The window owns attachment; screenState FOLLOWS it. Descend the screen-model
-		// to this session's level (works from a board row, a context row, or a slab row)
-		// by locating its owning context in the fresh board, so the header breadcrumb and
-		// the deep-link hash reflect where the terminal actually is.
-		const contextId = ownerContextId(board, sessionId);
-		if (contextId) {
-			screenState = jumpTo(screenState, { level: "session", contextId, sessionId });
-			commitFocusedScreen();
-		}
-		renderBoard(board);
-		await attachFocusedTerminal(entered.data.session);
-		renderSessionScreen();
-		renderWorkspaceChrome();
-		syncScreenHash();
-	}
+	const contextId = ownerContextId(currentBoardState, sessionId);
+	if (!contextId) return;
+	openTransientSubject({ level: "session", contextId, sessionId });
 }
 
-// Find the id of the context (context) that currently owns a session, off a board
-// snapshot. The session screen-model needs its contextId to descend; deep-link boot
-// and enter both resolve it from the live board rather than trusting the caller.
+// Find the id of the context that currently owns a session, off a board snapshot.
 function ownerContextId(board, sessionId) {
 	const contexts = Array.isArray(board?.contexts) ? board.contexts : [];
 	for (const context of contexts) {
@@ -4570,161 +3507,197 @@ function ownerContextId(board, sessionId) {
 	return null;
 }
 
-async function detachFocusedSession() {
-	const sessionId = attachedSessionId;
-	// Detach is local first: drop this window's attachment and return to the canvas
-	// immediately, regardless of the backend. The session keeps running in its mux;
-	// the detach call is best-effort bookkeeping (marks it running, records lastPrompt).
-	hideTerminalPanel();
-	// Rise the screen-model out of the session back to its context and show that screen
-	// (the terminal takeover hid every board container; renderScreen swaps them back).
-	// attachedSessionId is already cleared by hideTerminalPanel, so the hash follows.
-	if (screenState.level === "session") {
-		screenState = rise(screenState);
-		commitFocusedScreen();
-		if (screenState.level === "context") renderContextScreen(screenState.contextId);
-		renderScreen();
-		renderWorkspaceChrome();
-		syncScreenHash();
+// Mount a session TILE: wire its header buttons and cold-attach its own live agent
+// terminal into the tile's agent mount. Called by renderPane on a session subject.
+function mountSessionPane(paneId, node, state) {
+	paneSessions.set(paneId, { session: undefined, shellOpen: false, shellBusy: false, surface: "terminal", mount: node });
+	// Header buttons scoped to THIS tile.
+	node.querySelector(".session-back")?.addEventListener("click", () => jumpPaneBack(paneId));
+	node.querySelector(".exit-session")?.addEventListener("click", () => jumpPaneBack(paneId));
+	node.querySelector(".close-session")?.addEventListener("click", () => void closeSessionInPane(paneId));
+	node.querySelector(".toggle-shell")?.addEventListener("click", () => void toggleShellTerminal(paneId));
+	node.querySelector(".toggle-review")?.addEventListener("click", () => void toggleSessionSurface(paneId, "review"));
+	node.querySelector(".toggle-docs")?.addEventListener("click", () => void toggleSessionSurface(paneId, "docs"));
+	node.querySelector(".toggle-fullscreen")?.addEventListener("click", () => toggleTerminalFullscreen(paneId));
+	renderSessionScreen(paneId, node, state);
+	void attachPaneTerminal(paneId, state.sessionId);
+}
+
+// Rise a session tile back to its context (back / exit). Detaches this tile's terminal
+// (the subject-swap teardown in renderPane) and best-effort detaches the backend.
+function jumpPaneBack(paneId) {
+	const pane = workspace.panes.find((p) => p.id === paneId);
+	const sessionId = pane?.screenState?.sessionId;
+	const contextId = pane?.screenState?.contextId;
+	void detachPaneSession(paneId, sessionId);
+	const target = contextId ? { level: "context", contextId } : { level: "empty" };
+	workspace = setPaneScreen(workspace, paneId, target);
+	renderWorkspaceChrome();
+	renderSidebar();
+	syncScreenHash();
+}
+
+// Dispose EVERY terminal a tile owns (agent + side shell), close its streams, and drop
+// its per-pane session state. The SINGLE teardown path — called on ✕/park/subject-swap/
+// pane-close/restore/profile-switch.
+function teardownPaneTerminals(paneId) {
+	for (const key of [shellKey(paneId), agentKey(paneId)]) {
+		closeTerminalEventStream(key);
+		disposeTerminal(key);
 	}
+	paneSessions.delete(paneId);
+}
+
+// Cold-attach a tile's agent terminal. Idempotent per tile: a re-render with the same
+// subject skips (renderPane only mounts on a real subject change).
+async function attachPaneTerminal(paneId, sessionId) {
+	const state = paneSessions.get(paneId);
+	if (!state) return;
+	// Resolve the live session record so the attach carries workspace/profile context.
+	const contextId = ownerContextId(currentBoardState, sessionId) ?? workspace.panes.find((p) => p.id === paneId)?.screenState?.contextId;
+	const context = contextId ? contextById(contextId) : undefined;
+	const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
+	const session = sessions.find((entry) => String(entry?.id ?? "") === String(sessionId)) ?? { id: sessionId };
+	state.session = session;
+	setTerminalState(paneId, "Attaching");
+	const key = agentKey(paneId);
+	const opts = { paneId, role: AGENT_ROLE, mount: agentMount(paneId) };
+	const attached = await invokeTend(
+		"tend_session_terminal_attach",
+		buildTerminalAttachRequest(session, { ...terminalDimensions(key), role: AGENT_ROLE, terminalId: agentTerminalId(paneId) }),
+	);
+	if (!attached.ok) {
+		setTerminalState(paneId, "Blocked");
+		noteSession(paneId, `${attached.code}: ${attached.message}\n`);
+		return;
+	}
+	// The tile may have been re-subjected (closed, or swapped to another session) while we
+	// awaited — bail unless this pane still holds THIS session, or the backend PTY leaks.
+	if (paneSessions.get(paneId)?.session?.id !== sessionId) {
+		if (attached.data?.sessionId) {
+			void invokeTend("tend_session_terminal_close", buildTerminalCloseRequest(attached.data));
+		}
+		return;
+	}
+	const entry = registerTerminal(key, opts, attached.data);
+	ensureTerminalEventStream(attached.data, key);
+	if (entry?.term) {
+		entry.term.reset();
+		if (attached.data.history) entry.term.write(attached.data.history);
+		fitPane(key);
+		if (workspace.focusedId === paneId) entry.term.focus();
+	}
+	setTerminalState(paneId, attached.data.status ?? "Attached");
+	setConnection("Attached");
+}
+
+// Best-effort backend detach for a tile's session (marks it running, records lastPrompt).
+// Local teardown already happened via the subject swap; this is bookkeeping.
+async function detachPaneSession(paneId, sessionId) {
 	if (!sessionId) return;
-	setConnection("Detaching");
-	const detachRequest = { state: currentBoardState, sessionId };
-	const detached = await invokeTend("tend_session_detach", detachRequest);
-	setConnection(detached.ok ? "Live" : "Blocked");
+	const detached = await invokeTend("tend_session_detach", { state: currentBoardState, sessionId });
 	if (detached.ok) {
-		// A session may have added or changed contexts (e.g. an authoring session that
-		// scaffolded + synced one), so reflect that instantly, then hot-reload.
 		renderBoard(boardStateFromSessionResult(currentBoardState, detached.data));
 	}
 	void loadBoard();
 }
 
-// Close stops the Pi process for the focused session (detach leaves it running);
-// it is the only user action that kills the PTY. After the kill we detach to
-// clear focus and return to the board.
-async function closeFocusedSession() {
-	const agent = agentTerminal();
+// Stop the Pi process for a tile's session (the only user action that kills the PTY),
+// then rise the tile back to its context.
+async function closeSessionInPane(paneId) {
+	const agent = terminals.get(agentKey(paneId))?.terminal;
 	if (!agent?.sessionId) {
-		await detachFocusedSession();
+		jumpPaneBack(paneId);
 		return;
 	}
-	// Close the side shell first (best-effort) so its PTY never outlives the
-	// session, then stop the agent.
-	await closeShellTerminal();
-	const request = buildTerminalCloseRequest(agent);
-	setTerminalState("Closing");
-	const closed = await invokeTend("tend_session_terminal_close", request);
+	await closeShellTerminal(paneId);
+	setTerminalState(paneId, "Closing");
+	const closed = await invokeTend("tend_session_terminal_close", buildTerminalCloseRequest(agent));
 	if (!closed.ok) {
-		setTerminalState("Blocked");
-		noteSession(`${closed.code}: ${closed.message}\n`);
+		setTerminalState(paneId, "Blocked");
+		noteSession(paneId, `${closed.code}: ${closed.message}\n`);
 		return;
 	}
-	await detachFocusedSession();
+	jumpPaneBack(paneId);
 }
 
-async function attachFocusedTerminal(session) {
-	if (!session?.id) return;
-	attachedSessionId = session.id;
-	activeSession = session;
-	setTerminalState("Attaching");
-	showTerminalPanel();
-	const attached = await invokeTend(
-		"tend_session_terminal_attach",
-		buildTerminalAttachRequest(session, { ...terminalDimensions(), role: "pi" }),
-	);
-	if (!attached.ok) {
-		setTerminalState("Blocked");
-		noteSession(`${attached.code}: ${attached.message}\n`);
-		setConnection("Blocked");
-		return;
-	}
-	const pane = registerTerminal(AGENT_PANE, attached.data);
-	ensureTerminalEventStream(attached.data);
-	if (pane?.term) {
-		pane.term.reset();
-		if (attached.data.history) pane.term.write(attached.data.history);
-		fitPane(AGENT_PANE);
-		pane.term.focus();
-	}
-	setTerminalState(attached.data.status ?? "Attached");
-	setConnection("Attached");
-}
-
-// --- Side shell terminal (HUD toggle) ---------------------------------------
-// Opens/closes a SECOND terminal in the focused session: a login shell in the
-// session workspace, attached with role:"shell" + terminalId:"shell" against the
-// same session object + active profile. On a remote session the shell therefore
-// runs on the remote host in the workspace, mirroring the agent.
-async function toggleShellTerminal() {
-	// Ignore a click while an open/close is mid-flight — otherwise a close that
-	// races an in-flight attach leaves an orphaned backend shell PTY.
-	if (shellBusy) return;
-	shellBusy = true;
+// --- Side shell terminal (per-tile HUD toggle) ------------------------------
+// Opens/closes a SECOND terminal in a tile's session: a login shell in the session
+// workspace, with a distinct backend terminalId so it never collides with the agent or
+// with another tile's shell. On a remote session the shell runs on the remote host.
+async function toggleShellTerminal(paneId) {
+	const state = paneSessions.get(paneId);
+	if (!state || state.shellBusy) return;
+	state.shellBusy = true;
 	try {
-		if (shellOpen) {
-			await closeShellTerminal();
-			return;
-		}
-		await openShellTerminal();
+		if (state.shellOpen) await closeShellTerminal(paneId);
+		else await openShellTerminal(paneId);
 	} finally {
-		shellBusy = false;
+		state.shellBusy = false;
 	}
 }
 
-async function openShellTerminal() {
-	if (shellOpen || !activeSession?.id) return;
-	shellOpen = true;
-	setShellToggle(true);
-	if (shellTerminalOutput) shellTerminalOutput.hidden = false;
-	// Re-fit the agent now that it shares the row, so both panes size correctly.
-	fitPane(AGENT_PANE);
+async function openShellTerminal(paneId) {
+	const state = paneSessions.get(paneId);
+	if (!state || state.shellOpen || !state.session?.id) return;
+	state.shellOpen = true;
+	setShellToggle(paneId, true);
+	const shellMountEl = shellMount(paneId);
+	if (shellMountEl) shellMountEl.hidden = false;
+	fitPane(agentKey(paneId));
+	const key = shellKey(paneId);
 	const attached = await invokeTend(
 		"tend_session_terminal_attach",
-		buildTerminalAttachRequest(activeSession, {
-			...terminalDimensions(SHELL_PANE),
-			role: "shell",
-			terminalId: "shell",
-		}),
+		buildTerminalAttachRequest(state.session, { ...terminalDimensions(key), role: SHELL_ROLE, terminalId: shellTerminalId(paneId) }),
 	);
 	if (!attached.ok) {
-		shellOpen = false;
-		setShellToggle(false);
-		if (shellTerminalOutput) shellTerminalOutput.hidden = true;
-		fitPane(AGENT_PANE);
-		noteSession(`${attached.code}: ${attached.message}\n`);
+		state.shellOpen = false;
+		setShellToggle(paneId, false);
+		if (shellMountEl) shellMountEl.hidden = true;
+		fitPane(agentKey(paneId));
+		noteSession(paneId, `${attached.code}: ${attached.message}\n`);
 		return;
 	}
-	const pane = registerTerminal(SHELL_PANE, attached.data);
-	ensureTerminalEventStream(attached.data, SHELL_PANE);
-	if (pane?.term) {
-		pane.term.reset();
-		if (attached.data.history) pane.term.write(attached.data.history);
+	if (!paneSessions.has(paneId)) return;
+	const entry = registerTerminal(key, { paneId, role: SHELL_ROLE, mount: shellMountEl }, attached.data);
+	ensureTerminalEventStream(attached.data, key);
+	if (entry?.term) {
+		entry.term.reset();
+		if (attached.data.history) entry.term.write(attached.data.history);
 		requestAnimationFrame(() => {
-			fitPane(SHELL_PANE);
-			pane.term.focus();
+			fitPane(key);
+			entry.term.focus();
 		});
 	}
 }
 
-async function closeShellTerminal() {
-	if (!shellOpen && !terminals.has(SHELL_PANE)) return;
-	shellOpen = false;
-	setShellToggle(false);
-	const record = terminals.get(SHELL_PANE)?.terminal;
-	closeTerminalEventStream(SHELL_PANE);
-	disposeTerminal(SHELL_PANE);
-	if (shellTerminalOutput) shellTerminalOutput.hidden = true;
-	// Return the agent to full width, then re-fit it into the reclaimed space.
-	requestAnimationFrame(() => fitPane(AGENT_PANE));
+async function closeShellTerminal(paneId) {
+	const state = paneSessions.get(paneId);
+	const key = shellKey(paneId);
+	if (!state?.shellOpen && !terminals.has(key)) return;
+	if (state) state.shellOpen = false;
+	setShellToggle(paneId, false);
+	const record = terminals.get(key)?.terminal;
+	closeTerminalEventStream(key);
+	disposeTerminal(key);
+	const shellMountEl = shellMount(paneId);
+	if (shellMountEl) shellMountEl.hidden = true;
+	requestAnimationFrame(() => fitPane(agentKey(paneId)));
 	if (record?.sessionId) {
 		await invokeTend("tend_session_terminal_close", buildTerminalCloseRequest(record));
 	}
 }
 
-function setShellToggle(on) {
-	if (!toggleShellButton) return;
-	toggleShellButton.setAttribute("aria-pressed", on ? "true" : "false");
+function setShellToggle(paneId, on) {
+	paneSession(paneId)?.mount?.querySelector?.(".toggle-shell")?.setAttribute("aria-pressed", on ? "true" : "false");
+}
+
+// The DOM mounts for a tile's agent + shell xterms (inside the tile's session panel).
+function agentMount(paneId) {
+	return paneSession(paneId)?.mount?.querySelector?.(".agent-mount") ?? null;
+}
+function shellMount(paneId) {
+	return paneSession(paneId)?.mount?.querySelector?.(".shell-mount") ?? null;
 }
 
 // --- Transport profile (local-first; SSH is a selectable, persisted profile) ---
@@ -5144,12 +4117,10 @@ async function activateProfile() {
 	// old profile's journal). Tear it down before the new board loads; loadBoard
 	// restarts it against the new profile.
 	stopJournalFeed();
-	// 024 slice 5: each profile keeps its own tile arrangement — the old one is
-	// already persisted (every mutation saves), adopt the new one. No-op when the
-	// profile key is unchanged (boot re-activation, reconnects). The spatial
-	// canvas (positions + view) follows the same per-profile rule.
+	// 024 slice 5 → 025: each profile keeps its own tile arrangement + homes — the old
+	// one is already persisted (every mutation saves), adopt the new one. No-op when the
+	// profile key is unchanged (boot re-activation, reconnects).
 	adoptWorkspaceForProfile();
-	adoptCanvasForProfile();
 	const remote = isRemoteProfile(activeProfile);
 	// A profile switch resets the poll backoff and the transport reducer: local
 	// clears it entirely; remote enters the probing (connecting) state.
@@ -5246,16 +4217,16 @@ function boardRequest() {
 	return request;
 }
 
-async function writeTerminalData(paneId, data) {
-	const record = terminals.get(paneId)?.terminal;
+async function writeTerminalData(key, data) {
+	const record = terminals.get(key)?.terminal;
 	if (!record?.sessionId) {
 		return { ok: false, code: "TERMINAL_DETACHED", message: "No attached Pi session" };
 	}
 	return invokeTend("tend_session_terminal_write", buildTerminalWriteRequest(record, data));
 }
 
-async function resizeTerminalSession(paneId, dimensions) {
-	const record = terminals.get(paneId)?.terminal;
+async function resizeTerminalSession(key, dimensions) {
+	const record = terminals.get(key)?.terminal;
 	if (!record?.sessionId) return;
 	await invokeTend(
 		"tend_session_terminal_resize",
@@ -5275,124 +4246,83 @@ async function startTerminalEventListener() {
 			handleTerminalEvent(event.payload);
 		});
 	} catch {
-		setTerminalState("Events unavailable");
+		/* one global listener; a per-tile status is set on attach */
 	}
 }
 
-// Open (or re-open) the SSE stream for the attached terminal under the serve
-// transport. The frame is `event: tend:session-terminal-output` with a data
-// line whose JSON is the SAME payload shape the Tauri listener receives, so it
-// flows straight into handleTerminalEvent. EventSource auto-reconnects; on a
-// reconnect gap, re-attach replays full history (TerminalManager keeps it).
-function ensureTerminalEventStream(terminal, paneId = AGENT_PANE) {
+// Open (or re-open) the SSE stream for one terminal under the serve transport. Keyed by
+// the terminal KEY (agent:<paneId> / shell:<paneId>) so every live tile owns its own
+// stream. EventSource auto-reconnects; on a reconnect gap, re-attach replays history.
+function ensureTerminalEventStream(terminal, key) {
 	const serve = window.__TEND_SERVE__;
-	if (!serve || !terminal?.sessionId) return;
-	closeTerminalEventStream(paneId);
+	if (!serve || !terminal?.sessionId || !key) return;
+	closeTerminalEventStream(key);
 	const source = new EventSource(serveEventStreamUrl(serve, terminal));
 	source.addEventListener(TERMINAL_OUTPUT_EVENT, (event) => {
 		handleTerminalEvent(parseServeEventData(event.data));
 	});
-	if (paneId === AGENT_PANE) source.onerror = () => setTerminalState("Events reconnecting");
-	eventSources.set(paneId, source);
+	const entry = terminals.get(key);
+	if (entry?.role === AGENT_ROLE) {
+		source.onerror = () => setTerminalState(entry.paneId, "Events reconnecting");
+	}
+	eventSources.set(key, source);
 }
 
-function closeTerminalEventStream(paneId) {
-	if (paneId === undefined) {
+function closeTerminalEventStream(key) {
+	if (key === undefined) {
 		for (const [id] of eventSources) closeTerminalEventStream(id);
 		return;
 	}
-	const source = eventSources.get(paneId);
+	const source = eventSources.get(key);
 	if (source) {
 		source.close();
-		eventSources.delete(paneId);
+		eventSources.delete(key);
 	}
 }
 
 function handleTerminalEvent(payload) {
-	// Route by the payload's terminalId to the owning pane so the agent ("pi")
-	// and side shell ("shell") streams never bleed into each other.
-	const { terminalId: paneId, action } = routeTerminalEvent(payload, terminals);
+	// Route by the payload's terminalId to the owning terminal so every tile's agent +
+	// side shell streams stay isolated.
+	const { terminalId: key, action } = routeTerminalEvent(payload, terminals);
+	const entry = terminals.get(key);
+	if (!entry) return;
 	if (action.kind === "output") {
-		terminals.get(paneId)?.term?.write(action.data);
+		entry.term?.write(action.data);
 		return;
 	}
 	if (action.kind === "status") {
-		// Only the agent terminal drives the session status pill; a shell exit
-		// closes its pane silently.
-		if (paneId === SHELL_PANE) {
-			void closeShellTerminal();
+		// A shell exit closes its side pane silently; an agent exit updates the tile pill.
+		if (entry.role === SHELL_ROLE) {
+			void closeShellTerminal(entry.paneId);
 			return;
 		}
-		setTerminalState(action.status);
+		setTerminalState(entry.paneId, action.status);
 		return;
 	}
 	if (action.kind === "error") {
-		if (paneId !== SHELL_PANE) setTerminalState("error");
-		noteSession(`${action.message}\n`);
+		if (entry.role !== SHELL_ROLE) setTerminalState(entry.paneId, "error");
+		noteSession(entry.paneId, `${action.message}\n`);
 	}
 }
 
-function showTerminalPanel() {
-	// Entering the session view: the terminal takes over the viewport. These were
-	// previously derived from the board's focusedSession in renderBoard; they now
-	// follow local attachment so the devbox's focus can't flip the window.
-	sessionPanel.hidden = false;
-	board.hidden = true;
-	closeSessionButton.disabled = false;
-	document.body.classList.add("session-active");
-	hideBoardOverlay();
-	ensurePane(AGENT_PANE);
-	fitPane(AGENT_PANE);
-	agentXterm()?.focus();
-}
-
-function hideTerminalPanel() {
-	// Leaving the session view → back to the canvas, attached to nothing. Tear the
-	// shell pane down first so a stale side terminal can never bleed into the next
-	// session, then dispose the agent and reset all per-session terminal state.
-	attachedSessionId = undefined;
-	activeSession = undefined;
-	// Reset the session surface back to the terminal so the next session opens on
-	// the terminal, not a stale review/docs panel.
-	resetSessionSurface();
-	closeTerminalEventStream();
-	shellOpen = false;
-	setShellToggle(false);
-	disposeTerminal(SHELL_PANE);
-	if (shellTerminalOutput) shellTerminalOutput.hidden = true;
-	disposeTerminal(AGENT_PANE);
-	sessionPanel.hidden = true;
-	board.hidden = false;
-	closeSessionButton.disabled = true;
-	document.body.classList.remove("session-active");
-	// Leaving the session view drops fullscreen so the next session opens with the
-	// rail visible (fullscreen is a per-session, transient preference).
-	document.body.classList.remove("session-fullscreen");
-	document.querySelector("#toggle-fullscreen")?.setAttribute("aria-pressed", "false");
-	setTerminalState("Detached");
-}
-
-// Build (once per session view) the xterm for a pane and wire its input/resize
-// to that pane's terminalId. Returns the registry entry, creating a bare one
-// (no attach record yet) so attach can fill in `.terminal`.
-function ensurePane(paneId) {
-	const existing = terminals.get(paneId);
+// Build the xterm for one terminal KEY, mounting it into `mountEl` and wiring its
+// input/resize to the backend terminalId. Returns the registry entry (creating a bare
+// one so attach can fill in `.terminal`). paneId + role ride on the entry so output
+// routing and status updates address the right tile.
+function ensurePane(key, { paneId, role, mount }) {
+	const existing = terminals.get(key);
 	if (existing?.term) return existing;
-	const def = PANES[paneId];
-	if (!def?.element) return existing;
+	if (!mount) return existing;
 	const TerminalCtor = window.Terminal;
 	if (typeof TerminalCtor !== "function") {
-		setTerminalState("Blocked");
-		noteSession("terminal unavailable: xterm assets failed to load\n");
+		setTerminalState(paneId, "Blocked");
+		noteSession(paneId, "terminal unavailable: xterm assets failed to load\n");
 		return undefined;
 	}
-	// The terminal CHROME (background/foreground/cursor/selection) is derived from
-	// the app's --term-* CSS tokens at construction (terminalChromeTheme), so xterm
-	// stays welded to the active theme's always-dark terminal well with zero
-	// hardcoded chrome hex — and re-derives when the theme switches (applyTheme).
-	// The 16-color ANSI palette below is terminal CONTENT (not app chrome) and
-	// stays a fixed table, tuned toward the Radix hues. (Truecolor output from Pi —
-	// via COLORTERM — bypasses this.)
+	// The terminal CHROME (background/foreground/cursor/selection) is derived from the
+	// app's --term-* CSS tokens at construction (terminalChromeTheme), so xterm stays
+	// welded to the active theme's always-dark terminal well with zero hardcoded chrome
+	// hex. The 16-color ANSI palette below is terminal CONTENT (not app chrome).
 	const rootStyle = getComputedStyle(document.documentElement);
 	const token = (value, fallback) => (value.trim() || fallback);
 	const term = new TerminalCtor({
@@ -5427,42 +4357,44 @@ function ensurePane(paneId) {
 		fitAddon = new FitCtor();
 		term.loadAddon(fitAddon);
 	}
-	term.open(def.element);
+	term.open(mount);
 	term.onData((data) => {
-		writeTerminalData(paneId, data).then((sent) => {
-			if (sent && !sent.ok && paneId === AGENT_PANE) {
-				setTerminalState("Blocked");
-				noteSession(`${sent.code}: ${sent.message}\n`);
+		writeTerminalData(key, data).then((sent) => {
+			if (sent && !sent.ok && role === AGENT_ROLE) {
+				setTerminalState(paneId, "Blocked");
+				noteSession(paneId, `${sent.code}: ${sent.message}\n`);
 			}
 		});
+		// Typing into a transient tile's terminal promotes it (real interaction).
+		if (role === AGENT_ROLE && homes.transientPaneId === paneId) {
+			homes = promotePane(homes, workspace, paneId);
+			renderWorkspaceChrome();
+			renderSidebar();
+		}
 	});
-	term.onResize((size) => resizeTerminalSession(paneId, size));
-	const entry = { ...(existing ?? {}), term, fitAddon, terminal: existing?.terminal };
-	terminals.set(paneId, entry);
-	// Per-pane ResizeObserver: fit whenever THIS pane's box changes (split toggle,
-	// window resize). This — not just the window resize — is what lands the last
-	// row inside the bottom padding instead of clipping it.
+	term.onResize((size) => resizeTerminalSession(key, size));
+	const entry = { ...(existing ?? {}), term, fitAddon, terminal: existing?.terminal, paneId, role, mount };
+	terminals.set(key, entry);
 	if (typeof ResizeObserver === "function") {
-		entry.resizeObserver = new ResizeObserver(() => fitPane(paneId));
-		entry.resizeObserver.observe(def.element);
+		entry.resizeObserver = new ResizeObserver(() => fitPane(key));
+		entry.resizeObserver.observe(mount);
 	}
 	return entry;
 }
 
-// Record the attach response for a pane, creating its xterm on demand. Panes are
-// keyed by logical id ("pi"/"shell"); the record's real terminalId (which may be
-// the mock's "term-1") is what output routing matches on.
-function registerTerminal(paneId, attachData) {
-	const entry = ensurePane(paneId) ?? terminals.get(paneId);
+// Record the attach response for a terminal KEY, creating its xterm on demand. The
+// record's real terminalId (which may be the mock's "term-1") is what routing matches on.
+function registerTerminal(key, opts, attachData) {
+	const entry = ensurePane(key, opts) ?? terminals.get(key);
 	if (entry) {
 		entry.terminal = attachData;
-		terminals.set(paneId, entry);
+		terminals.set(key, entry);
 	}
 	return entry;
 }
 
-function disposeTerminal(paneId) {
-	const entry = terminals.get(paneId);
+function disposeTerminal(key) {
+	const entry = terminals.get(key);
 	if (!entry) return;
 	entry.resizeObserver?.disconnect();
 	try {
@@ -5470,11 +4402,11 @@ function disposeTerminal(paneId) {
 	} catch {
 		/* already gone */
 	}
-	terminals.delete(paneId);
+	terminals.delete(key);
 }
 
-function fitPane(paneId) {
-	const fitAddon = terminals.get(paneId)?.fitAddon;
+function fitPane(key) {
+	const fitAddon = terminals.get(key)?.fitAddon;
 	if (!fitAddon) return;
 	try {
 		fitAddon.fit();
@@ -5483,16 +4415,17 @@ function fitPane(paneId) {
 	}
 }
 
-function terminalDimensions(paneId = AGENT_PANE) {
-	const term = terminals.get(paneId)?.term;
+function terminalDimensions(key) {
+	const term = key ? terminals.get(key)?.term : undefined;
 	if (term && term.cols && term.rows) return { cols: term.cols, rows: term.rows };
 	return {};
 }
 
-function noteSession(text) {
-	if (!sessionNotice) return;
-	sessionNotice.textContent = `${sessionNotice.textContent}${text}`.slice(-4000);
-	sessionNotice.scrollTop = sessionNotice.scrollHeight;
+function noteSession(paneId, text) {
+	const notice = paneSession(paneId)?.mount?.querySelector?.(".session-notice");
+	if (!notice) return;
+	notice.textContent = `${notice.textContent}${text}`.slice(-4000);
+	notice.scrollTop = notice.scrollHeight;
 }
 
 // ===========================================================================
@@ -5508,38 +4441,38 @@ function noteSession(text) {
 // Toggling a panel SWAPS the terminals region for it (terminal stays attached
 // underneath — display:none — so re-showing is instant and its PTY never dies).
 // On return to the terminal we re-fit xterm, the exact shell-toggle discipline.
-async function toggleSessionSurface(surface) {
-	if (!document.body.classList.contains("session-active")) return;
+async function toggleSessionSurface(paneId, surface) {
+	const state = paneSession(paneId);
+	if (!state) return;
 	// Clicking the active panel's toggle a second time returns to the terminal.
-	if (sessionSurface === surface) {
-		setSessionSurface("terminal");
+	if (state.surface === surface) {
+		setSessionSurface(paneId, "terminal");
 		return;
 	}
-	setSessionSurface(surface);
-	if (surface === "review") await renderReviewPanel();
-	else if (surface === "docs") await renderDocsPanel();
+	setSessionSurface(paneId, surface);
+	if (surface === "review") await renderReviewPanel(paneId);
+	else if (surface === "docs") await renderDocsPanel(paneId);
 }
 
-function setSessionSurface(surface) {
-	sessionSurface = surface;
+function setSessionSurface(paneId, surface) {
+	const state = paneSession(paneId);
+	if (!state) return;
+	state.surface = surface;
+	const node = state.mount;
 	const showTerminal = surface === "terminal";
-	if (sessionTerminals) sessionTerminals.hidden = !showTerminal;
-	if (reviewPanel) reviewPanel.hidden = surface !== "review";
-	if (docsPanel) docsPanel.hidden = surface !== "docs";
-	toggleReviewButton?.setAttribute("aria-pressed", surface === "review" ? "true" : "false");
-	toggleDocsButton?.setAttribute("aria-pressed", surface === "docs" ? "true" : "false");
+	const terminalsEl = node?.querySelector?.(".session-terminals");
+	const reviewEl = node?.querySelector?.(".review-panel");
+	const docsEl = node?.querySelector?.(".docs-panel");
+	if (terminalsEl) terminalsEl.hidden = !showTerminal;
+	if (reviewEl) reviewEl.hidden = surface !== "review";
+	if (docsEl) docsEl.hidden = surface !== "docs";
+	node?.querySelector?.(".toggle-review")?.setAttribute("aria-pressed", surface === "review" ? "true" : "false");
+	node?.querySelector?.(".toggle-docs")?.setAttribute("aria-pressed", surface === "docs" ? "true" : "false");
 	if (showTerminal) {
-		// The terminal reclaims the region — re-fit so xterm tracks the layout.
-		fitPane(AGENT_PANE);
-		if (shellOpen) fitPane(SHELL_PANE);
-		agentXterm()?.focus();
+		fitPane(agentKey(paneId));
+		if (state.shellOpen) fitPane(shellKey(paneId));
+		terminals.get(agentKey(paneId))?.term?.focus();
 	}
-}
-
-function resetSessionSurface() {
-	setSessionSurface("terminal");
-	if (reviewPanel) reviewPanel.replaceChildren();
-	if (docsPanel) docsPanel.replaceChildren();
 }
 
 // --- Draft ledger (shared by the Review + Docs surfaces) --------------------
@@ -5596,64 +4529,71 @@ function nextDraftId(prefix) {
 }
 
 // --- Review panel (Spec B) --------------------------------------------------
-// Per-panel live state: the last snapshot's sources + the diffHash the current
-// drafts were made against, so a Refresh that moves the diff can flag stale
-// drafts instead of silently rebasing them.
-let reviewState = null;
+// Per-TILE live state lives on paneSession(paneId).reviewState: the last snapshot's
+// sources + the diffHash the current drafts were made against, so a Refresh that moves
+// the diff can flag stale drafts instead of silently rebasing them. The panel node is
+// the tile's own .review-panel.
+function reviewPanelNode(paneId) {
+	return paneSession(paneId)?.mount?.querySelector?.(".review-panel") ?? null;
+}
 
-async function renderReviewPanel() {
-	const session = activeSession;
-	const sessionId = attachedSessionId;
-	if (!reviewPanel || !sessionId || !session) return;
-	reviewPanel.replaceChildren(reviewMessage("Loading review…", "loading"));
-	const baseRef = reviewState?.baseRef;
+async function renderReviewPanel(paneId) {
+	const state = paneSession(paneId);
+	const panel = reviewPanelNode(paneId);
+	const session = state?.session;
+	const sessionId = session?.id;
+	if (!panel || !sessionId || !session) return;
+	panel.replaceChildren(reviewMessage("Loading review…", "loading"));
+	const baseRef = state.reviewState?.baseRef;
 	const request = { sessionId };
 	if (baseRef) request.baseRef = baseRef;
 	const response = await invokeTend("tend_session_review_snapshot", request);
 	if (!response.ok) {
-		reviewPanel.replaceChildren(
+		panel.replaceChildren(
 			reviewMessage(`${response.code ?? "ERROR"}: ${response.message ?? "review snapshot failed"}`, "error"),
 		);
 		return;
 	}
 	const sources = Array.isArray(response.data?.preview?.sources) ? response.data.preview.sources : [];
-	reviewState = {
+	state.reviewState = {
 		sessionId,
 		baseRef,
 		sources,
-		// The tab currently shown; keep the prior choice if it still exists.
-		activeSourceId: sources.some((s) => s.id === reviewState?.activeSourceId)
-			? reviewState.activeSourceId
+		activeSourceId: sources.some((s) => s.id === state.reviewState?.activeSourceId)
+			? state.reviewState.activeSourceId
 			: sources[0]?.id,
 	};
-	paintReviewPanel();
+	paintReviewPanel(paneId);
 }
 
-function paintReviewPanel() {
-	if (!reviewPanel || !reviewState) return;
+function paintReviewPanel(paneId) {
+	const state = paneSession(paneId);
+	const panel = reviewPanelNode(paneId);
+	if (!panel || !state?.reviewState) return;
+	const reviewState = state.reviewState;
 	const { sessionId, sources } = reviewState;
-	reviewPanel.replaceChildren();
+	panel.replaceChildren();
 
 	// Header: title + Refresh + Approve/Reject.
 	const header = el("div", "review-header");
 	header.appendChild(el("span", "review-title", "Review"));
 	const controls = el("div", "review-controls");
 	const refresh = button("Refresh", "review-refresh");
-	refresh.addEventListener("click", () => void renderReviewPanel());
+	refresh.addEventListener("click", () => void renderReviewPanel(paneId));
 	controls.appendChild(refresh);
 	const activeSource = sources.find((s) => s.id === reviewState.activeSourceId) ?? sources[0];
 	if (activeSource) {
 		const approve = button("Approve", "review-approve");
-		approve.addEventListener("click", () => void decideReview("approve", activeSource));
+		approve.addEventListener("click", () => void decideReview("approve", activeSource, paneId));
 		const reject = button("Reject", "review-reject");
-		reject.addEventListener("click", () => void decideReview("reject", activeSource));
+		reject.addEventListener("click", () => void decideReview("reject", activeSource, paneId));
 		controls.append(approve, reject);
 	}
 	header.appendChild(controls);
-	reviewPanel.appendChild(header);
+	panel.appendChild(header);
 
 	if (sources.length === 0 || sources.every((s) => (s.files ?? []).length === 0)) {
-		reviewPanel.appendChild(reviewMessage("Clean tree — nothing to review.", "empty"));
+		panel.appendChild(reviewMessage("Clean tree — nothing to review.", "empty"));
 		return;
 	}
 
@@ -5665,32 +4605,29 @@ function paintReviewPanel() {
 			tab.setAttribute("aria-pressed", source.id === reviewState.activeSourceId ? "true" : "false");
 			tab.addEventListener("click", () => {
 				reviewState.activeSourceId = source.id;
-				paintReviewPanel();
+				paintReviewPanel(paneId);
 			});
 			tabs.appendChild(tab);
 		}
-		reviewPanel.appendChild(tabs);
+		panel.appendChild(tabs);
 	}
 
 	if (!activeSource) return;
 	const scope = activeSource.diffHash;
 	const drafts = loadDrafts(sessionId, scope);
-	// Stale-draft notice: drafts exist under a DIFFERENT diffHash than the current
-	// source. Never silently rebase — surface it, keep the old drafts addressable.
 	const staleScopes = Object.keys(readDraftStore(sessionId)).filter(
 		(key) => key !== scope && !key.startsWith("doc:") && loadDrafts(sessionId, key).length > 0,
 	);
 	if (staleScopes.length > 0) {
-		reviewPanel.appendChild(
+		panel.appendChild(
 			reviewMessage("Diff changed since some drafts were written — those drafts are held against the older diff.", "stale"),
 		);
 	}
 	if (activeSource.truncated) {
-		reviewPanel.appendChild(reviewMessage("Diff truncated — showing the first portion only.", "truncated"));
+		panel.appendChild(reviewMessage("Diff truncated — showing the first portion only.", "truncated"));
 	}
 
 	const body = el("div", "review-body");
-	// Left file rail: path + status + counts, click-to-scroll.
 	const rail = el("div", "review-file-rail");
 	const parsed = parseUnifiedDiff(activeSource.diff ?? "");
 	const fileNodes = new Map();
@@ -5706,7 +4643,6 @@ function paintReviewPanel() {
 	}
 	body.appendChild(rail);
 
-	// Diff pane: sticky per-file header + line rows with old/new gutters.
 	const diffPane = el("div", "review-diff-pane");
 	for (const file of parsed.files) {
 		const fileEl = el("div", "review-file");
@@ -5716,15 +4652,14 @@ function paintReviewPanel() {
 		fileHeader.appendChild(el("span", "review-file-counts", `+${file.additions} −${file.deletions}`));
 		fileEl.appendChild(fileHeader);
 		for (const line of file.lines) {
-			fileEl.appendChild(reviewLineRow(file, line, { sessionId, scope, drafts, source: activeSource }));
+			fileEl.appendChild(reviewLineRow(file, line, { paneId, panel, sessionId, scope, drafts, source: activeSource }));
 		}
 		diffPane.appendChild(fileEl);
 	}
 	body.appendChild(diffPane);
-	reviewPanel.appendChild(body);
+	panel.appendChild(body);
 
-	// Footer: N local comments · Send to agent.
-	reviewPanel.appendChild(reviewFooter(sessionId, scope));
+	panel.appendChild(reviewFooter(sessionId, scope, paneId));
 }
 
 // One diff line + its draft chips, as a fragment (the row, then a chips holder
@@ -5815,7 +4750,7 @@ function openLineComposer(row, file, line, ctx, existing) {
 		}
 		saveDrafts(ctx.sessionId, ctx.scope, drafts);
 		composer.remove();
-		paintReviewPanel();
+		paintReviewPanel(ctx.paneId);
 	});
 	actions.append(cancel, submit);
 	composer.append(label, textarea, actions);
@@ -5824,29 +4759,30 @@ function openLineComposer(row, file, line, ctx, existing) {
 }
 
 function editDraft(draft, ctx) {
-	const row = reviewPanel.querySelector(`[data-draft-for="${draft.anchor.lineStart}:${draft.anchor.file}"]`)?.previousElementSibling;
+	const row = ctx.panel?.querySelector(`[data-draft-for="${draft.anchor.lineStart}:${draft.anchor.file}"]`)?.previousElementSibling;
 	if (row) openLineComposer(row, { path: draft.anchor.file }, { newLineNumber: draft.anchor.lineStart, content: draft.anchor.quote }, ctx, draft);
 }
 
 function deleteDraft(draft, ctx) {
 	const drafts = loadDrafts(ctx.sessionId, ctx.scope).filter((d) => d.id !== draft.id);
 	saveDrafts(ctx.sessionId, ctx.scope, drafts);
-	paintReviewPanel();
+	paintReviewPanel(ctx.paneId);
 }
 
-function reviewFooter(sessionId, scope) {
+function reviewFooter(sessionId, scope, paneId) {
 	const footer = el("div", "review-footer");
 	const drafts = loadDrafts(sessionId, scope);
 	const pending = drafts.filter((d) => !d.sent);
 	footer.appendChild(el("span", "review-footer-count", `${pending.length} local comment${pending.length === 1 ? "" : "s"}`));
 	const send = button("Send to agent", "review-send");
 	send.disabled = pending.length === 0;
-	send.addEventListener("click", () => void sendReviewFeedback(sessionId, scope));
+	send.addEventListener("click", () => void sendReviewFeedback(sessionId, scope, paneId));
 	footer.appendChild(send);
 	return footer;
 }
 
-async function sendReviewFeedback(sessionId, scope) {
+async function sendReviewFeedback(sessionId, scope, paneId) {
+	const panel = reviewPanelNode(paneId);
 	const drafts = loadDrafts(sessionId, scope);
 	const pending = drafts.filter((d) => !d.sent);
 	if (pending.length === 0) return;
@@ -5857,26 +4793,28 @@ async function sendReviewFeedback(sessionId, scope) {
 		diffHash: scope,
 		items: pending.map((d) => ({ id: d.id, kind: "comment", anchor: d.anchor, text: d.text })),
 	};
-	if (reviewState?.baseRef) feedback.baseRef = reviewState.baseRef;
+	const baseRef = paneSession(paneId)?.reviewState?.baseRef;
+	if (baseRef) feedback.baseRef = baseRef;
 	const response = await invokeTend("tend_session_feedback", { sessionId, feedback });
 	if (!response.ok) {
-		reviewPanel.appendChild(reviewMessage(`${response.code ?? "ERROR"}: ${response.message ?? "send failed"}`, "error"));
+		panel?.appendChild(reviewMessage(`${response.code ?? "ERROR"}: ${response.message ?? "send failed"}`, "error"));
 		return;
 	}
 	// On success: sent drafts convert to sent chips and clear from storage.
 	clearDrafts(sessionId, scope);
-	paintReviewPanel();
+	paintReviewPanel(paneId);
 	const notice = reviewMessage(
 		response.data?.delivered
 			? `Sent ${pending.length} comment${pending.length === 1 ? "" : "s"} to the agent.`
 			: "Saved — the agent will see it on next start.",
 		"success",
 	);
-	reviewPanel.appendChild(notice);
+	reviewPanelNode(paneId)?.appendChild(notice);
 }
 
-async function decideReview(decision, source) {
-	const sessionId = attachedSessionId;
+async function decideReview(decision, source, paneId) {
+	const sessionId = paneSession(paneId)?.session?.id;
+	const panel = reviewPanelNode(paneId);
 	if (!sessionId || !source) return;
 	// Reject restores the worktree — DOUBLE-CONFIRM before a destructive action.
 	if (decision === "reject") {
@@ -5884,7 +4822,8 @@ async function decideReview(decision, source) {
 		if (!window.confirm("Really reject? The working-tree changes will be discarded.")) return;
 	}
 	const request = { sessionId, decision, sourceId: source.id, expectedDiffHash: source.diffHash };
-	if (reviewState?.baseRef) request.baseRef = reviewState.baseRef;
+	const baseRef = paneSession(paneId)?.reviewState?.baseRef;
+	if (baseRef) request.baseRef = baseRef;
 	const response = await invokeTend("tend_session_review_decide", request);
 	if (!response.ok) {
 		// A moved diff surfaces plainly and NEVER auto-retries.
@@ -5892,11 +4831,11 @@ async function decideReview(decision, source) {
 			response.code === "STALE_REVIEW_DIFF"
 				? "diff moved — refresh and re-review"
 				: `${response.code ?? "ERROR"}: ${response.message ?? "decision failed"}`;
-		reviewPanel.appendChild(reviewMessage(message, "error"));
+		panel?.appendChild(reviewMessage(message, "error"));
 		return;
 	}
-	reviewPanel.appendChild(reviewMessage(`Review ${decision}d.`, "success"));
-	await renderReviewPanel();
+	panel?.appendChild(reviewMessage(`Review ${decision}d.`, "success"));
+	await renderReviewPanel(paneId);
 }
 
 function fileStatus(file) {
@@ -5923,10 +4862,15 @@ function reviewMessage(text, variant) {
 // EXISTING renderSurface path (display + input categories) — extended so
 // htmlMarkup nodes mount through the view-markup sanitizer and diffPatch nodes
 // render as the same diff line-rows as the review panel.
-async function renderDocsPanel() {
-	const sessionId = attachedSessionId;
-	if (!docsPanel || !sessionId) return;
-	docsPanel.replaceChildren(reviewMessage("Loading docs…", "loading"));
+function docsPanelNode(paneId) {
+	return paneSession(paneId)?.mount?.querySelector?.(".docs-panel") ?? null;
+}
+
+async function renderDocsPanel(paneId) {
+	const sessionId = paneSession(paneId)?.session?.id;
+	const panel = docsPanelNode(paneId);
+	if (!panel || !sessionId) return;
+	panel.replaceChildren(reviewMessage("Loading docs…", "loading"));
 	const listing = await invokeTend("tend_session_files_list", {
 		sessionId,
 		path: ".pi/docs",
@@ -5935,26 +4879,26 @@ async function renderDocsPanel() {
 	if (!listing.ok) {
 		// A missing .pi/docs directory is an empty state, not an error.
 		if (listing.code === "FILE_NOT_FOUND") {
-			docsPanel.replaceChildren(reviewMessage("No review docs yet.", "empty"));
+			panel.replaceChildren(reviewMessage("No review docs yet.", "empty"));
 			return;
 		}
-		docsPanel.replaceChildren(reviewMessage(`${listing.code ?? "ERROR"}: ${listing.message ?? "list failed"}`, "error"));
+		panel.replaceChildren(reviewMessage(`${listing.code ?? "ERROR"}: ${listing.message ?? "list failed"}`, "error"));
 		return;
 	}
 	const files = (listing.data?.entries ?? []).filter(
 		(entry) => entry.kind === "file" && /\.json$/i.test(entry.relativePath ?? ""),
 	);
 	if (files.length === 0) {
-		docsPanel.replaceChildren(reviewMessage("No review docs yet.", "empty"));
+		panel.replaceChildren(reviewMessage("No review docs yet.", "empty"));
 		return;
 	}
-	docsPanel.replaceChildren();
+	panel.replaceChildren();
 	const header = el("div", "docs-header");
 	header.appendChild(el("span", "review-title", "Docs"));
 	const refresh = button("Refresh", "docs-refresh");
-	refresh.addEventListener("click", () => void renderDocsPanel());
+	refresh.addEventListener("click", () => void renderDocsPanel(paneId));
 	header.appendChild(refresh);
-	docsPanel.appendChild(header);
+	panel.appendChild(header);
 
 	for (const file of files) {
 		const preview = await invokeTend("tend_session_file_preview", {
@@ -5962,11 +4906,11 @@ async function renderDocsPanel() {
 			path: file.relativePath,
 			maxBytes: 1024 * 1024,
 		});
-		docsPanel.appendChild(renderDocCard(sessionId, file, preview));
+		panel.appendChild(renderDocCard(sessionId, file, preview, paneId));
 	}
 }
 
-function renderDocCard(sessionId, file, preview) {
+function renderDocCard(sessionId, file, preview, paneId) {
 	const card = el("div", "docs-card");
 	if (!preview.ok) {
 		card.appendChild(reviewMessage(`${preview.code ?? "ERROR"}: ${preview.message ?? "preview failed"}`, "error"));
@@ -5984,11 +4928,11 @@ function renderDocCard(sessionId, file, preview) {
 	const title = el("div", "docs-card-title", String(doc?.title ?? docId));
 	card.appendChild(title);
 	const blocks = Array.isArray(doc?.blocks) ? doc.blocks : [];
-	const surface = renderDocSurface(blocks, { sessionId, docId });
+	const surface = renderDocSurface(blocks, { sessionId, docId, paneId });
 	if (surface) card.appendChild(surface);
 	else card.appendChild(reviewMessage("Empty document.", "empty"));
 	// A shared draft footer for this doc's block comments + question answers.
-	card.appendChild(docFooter(sessionId, docId));
+	card.appendChild(docFooter(sessionId, docId, paneId));
 	return card;
 }
 
@@ -6077,7 +5021,7 @@ function renderDocBlockDrafts(node, blockId, ctx) {
 			const del = button("Delete", "review-draft-delete");
 			del.addEventListener("click", () => {
 				saveDrafts(ctx.sessionId, scope, loadDrafts(ctx.sessionId, scope).filter((d) => d.id !== draft.id));
-				renderDocsPanel();
+				renderDocsPanel(ctx.paneId);
 			});
 			chip.appendChild(del);
 		}
@@ -6105,7 +5049,7 @@ function openDocComposer(node, blockId, ctx) {
 		drafts.push({ id: nextDraftId("fb"), kind: "comment", anchor: { docId: ctx.docId, blockId }, text });
 		saveDrafts(ctx.sessionId, scope, drafts);
 		composer.remove();
-		renderDocsPanel();
+		renderDocsPanel(ctx.paneId);
 	});
 	actions.append(cancel, submit);
 	composer.append(textarea, actions);
@@ -6113,19 +5057,19 @@ function openDocComposer(node, blockId, ctx) {
 	textarea.focus();
 }
 
-function docFooter(sessionId, docId) {
+function docFooter(sessionId, docId, paneId) {
 	const scope = `doc:${docId}`;
 	const footer = el("div", "review-footer");
 	const pending = loadDrafts(sessionId, scope).filter((d) => !d.sent);
 	footer.appendChild(el("span", "review-footer-count", `${pending.length} local comment${pending.length === 1 ? "" : "s"}`));
 	const send = button("Send to agent", "review-send");
 	send.disabled = pending.length === 0;
-	send.addEventListener("click", () => void sendDocFeedback(sessionId, docId));
+	send.addEventListener("click", () => void sendDocFeedback(sessionId, docId, paneId));
 	footer.appendChild(send);
 	return footer;
 }
 
-async function sendDocFeedback(sessionId, docId) {
+async function sendDocFeedback(sessionId, docId, paneId) {
 	const scope = `doc:${docId}`;
 	const pending = loadDrafts(sessionId, scope).filter((d) => !d.sent);
 	if (pending.length === 0) return;
@@ -6136,11 +5080,11 @@ async function sendDocFeedback(sessionId, docId) {
 	};
 	const response = await invokeTend("tend_session_feedback", { sessionId, feedback });
 	if (!response.ok) {
-		docsPanel.appendChild(reviewMessage(`${response.code ?? "ERROR"}: ${response.message ?? "send failed"}`, "error"));
+		docsPanelNode(paneId)?.appendChild(reviewMessage(`${response.code ?? "ERROR"}: ${response.message ?? "send failed"}`, "error"));
 		return;
 	}
 	clearDrafts(sessionId, scope);
-	await renderDocsPanel();
+	await renderDocsPanel(paneId);
 }
 
 // --- Question forms (Spec D) ------------------------------------------------
@@ -6233,9 +5177,12 @@ function button(text, className) {
 	return node;
 }
 
-function setTerminalState(label) {
-	terminalState.textContent = label;
-	terminalState.dataset.state = String(label).toLowerCase();
+// Set a session TILE's state chip (Attaching / Attached / Blocked / error / …).
+function setTerminalState(paneId, label) {
+	const chip = paneSession(paneId)?.mount?.querySelector?.(".terminal-state");
+	if (!chip) return;
+	chip.textContent = label;
+	chip.dataset.state = String(label).toLowerCase();
 }
 
 function boardStateFromSessionResult(previousState, result) {

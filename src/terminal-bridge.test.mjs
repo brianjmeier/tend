@@ -141,8 +141,11 @@ test("the renderer reuses Pi's terminal and drops the custom chat input", () => 
 	assert.match(html, /vendor\/xterm\.css/);
 	assert.match(html, /vendor\/xterm\.js/);
 	assert.match(html, /vendor\/addon-fit\.js/);
-	assert.match(html, /id="terminal-output"/);
-	assert.match(html, /id="session-notice"/);
+	// Ticket 025: terminal mounts are per-PANE (class .agent-mount in the session
+	// template), not a singleton #terminal-output. The custom chat input stays gone.
+	assert.match(html, /class="terminal-output terminal-pane agent-mount"/);
+	assert.match(html, /class="session-notice"/);
+	assert.doesNotMatch(html, /id="terminal-output"/);
 	assert.doesNotMatch(html, /id="terminal-form"/);
 	assert.doesNotMatch(html, /id="terminal-input"/);
 
@@ -155,16 +158,20 @@ test("the renderer reuses Pi's terminal and drops the custom chat input", () => 
 	assert.doesNotMatch(main, /appendTerminalOutput/);
 });
 
-test("the session HUD exposes the side shell terminal (pane + toggle + shell role)", () => {
+test("the session tile exposes a per-tile side shell terminal (concurrent, mount + toggle + shell role)", () => {
 	const html = repoFile("app/index.html");
-	assert.match(html, /id="shell-terminal-output"/);
-	assert.match(html, /id="toggle-shell"/);
+	// Per-tile shell mount + toggle live inside the session template (class-based).
+	assert.match(html, /class="terminal-output terminal-pane shell-mount"/);
+	assert.match(html, /class="toggle-shell btn"/);
 	assert.match(html, /class="session-terminals"/);
+	assert.doesNotMatch(html, /id="shell-terminal-output"/);
 
 	const main = repoFile("app/main.js");
-	// The shell terminal attaches with role:"shell" + terminalId:"shell" and is
-	// closed/reset via the registry, and output is routed by terminalId.
-	assert.match(main, /role: "shell"/);
-	assert.match(main, /terminalId: "shell"/);
+	// Concurrent terminals: each tile's agent + shell attach with a distinct backend
+	// terminalId derived from the pane id, and output is routed by terminalId.
+	assert.match(main, /role: SHELL_ROLE/);
+	assert.match(main, /terminalId: shellTerminalId\(paneId\)/);
+	assert.match(main, /function shellTerminalId\(paneId\)/);
+	assert.match(main, /`pane:\$\{paneId\}`/);
 	assert.match(main, /routeTerminalEvent/);
 });

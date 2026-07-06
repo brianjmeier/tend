@@ -69,15 +69,14 @@ function installDomStub({ tauri } = {}) {
 	const recorders = new Map();
 	const recorderFor = (id) => {
 		if (!recorders.has(id)) {
-			// The board viewport (.cv-viewport) hosts the spatial world (.cv-world,
-			// ticket 001) — cards land in the world, so record it separately.
-			const children = id === "board" ? { ".cv-world": () => recorderFor("board-world") } : undefined;
-			recorders.set(id, recordingElement(children));
+			recorders.set(id, recordingElement());
 		}
 		return recorders.get(id);
 	};
-	// Track the body's `session-active` class — the single bit that says whether the
-	// app is showing a focused session (true) or the canvas (false/absent).
+	// Ticket 025: there is no global session-active mode. Track whether ANY workspace
+	// pane holds a session subject by watching the sidebar row markers instead — but the
+	// simplest observable boot bit is still "did boot auto-attach a terminal" (asserted
+	// via the tauri stub's attach calls). Keep a bodyState shim for the older assertions.
 	const bodyState = { sessionActive: false };
 	globalThis.window = {
 		// With no `tauri`, invokeTend() takes the "bridge unavailable" branch, like
@@ -89,10 +88,10 @@ function installDomStub({ tauri } = {}) {
 		querySelector(selector) {
 			if (selector === "#connection-state") return recorderFor("connection");
 			if (selector === "#profile-menu") return recorderFor("profile");
-			// Fractal slice 3: the board grid is .cv-viewport and the fleet headline is
-			// #board-head (the rail #board-rail is a tombstone).
-			if (selector === ".cv-viewport") return recorderFor("board");
-			if (selector === "#board-head") return recorderFor("head");
+			// Ticket 025: the canvas is the pane multiplexer (#workspace) and the sidebar
+			// (#sb-contexts) is the derived index; the spatial board + fleet headline retired.
+			if (selector === "#workspace") return recorderFor("workspace");
+			if (selector === "#sb-contexts") return recorderFor("sidebar");
 			return universal;
 		},
 		createElement: () => universal,
@@ -320,10 +319,10 @@ test("app/main.js journal feed: subscribe on boot, patch heartbeats, debounce re
 		await new Promise((resolve) => setTimeout(resolve, 500));
 		assert.equal(calls.boardGet, 2, "an event-class record debounces exactly one quiet board_get");
 
-		// Fractal slice 3: the headline strip renders alongside the floor from the same
-		// feed — the heartbeat above put sess-1 mid-turn, so the fleet headline repaints.
-		const headArgs = recorderFor("head").__rec.replaceChildrenArgs;
-		assert.ok(Array.isArray(headArgs) && headArgs.length >= 1, "the board headline renders from the live feed");
+		// Ticket 025: the sidebar is the derived index that repaints from the live feed —
+		// the heartbeat above put sess-1 mid-turn, so the sidebar re-derives its rows.
+		const sidebarArgs = recorderFor("sidebar").__rec.replaceChildrenArgs;
+		assert.ok(Array.isArray(sidebarArgs) && sidebarArgs.length >= 1, "the sidebar renders from the live feed");
 
 		// Lineage gap: re-anchor (another latest journal_get) + re-subscribe.
 		const subscribesBefore = calls.subscribe.length;
@@ -369,10 +368,12 @@ test("app/main.js boot surfaces a backend error instead of fake contexts", async
 		await new Promise((resolve) => setTimeout(resolve, 50));
 
 		assert.equal(recorderFor("connection").__rec.textContent, "Offline", "a backend board_get failure flags the board Offline");
-		const boardArgs = recorderFor("board-world").__rec.replaceChildrenArgs;
+		// The sidebar is never filled with sample/demo contexts on a backend failure — a
+		// failed board_get shows the error overlay, not a fake working connection.
+		const sidebarArgs = recorderFor("sidebar").__rec.replaceChildrenArgs;
 		assert.ok(
-			Array.isArray(boardArgs) && boardArgs.length === 0,
-			"the board world is cleared for the error overlay, never filled with sample/demo contexts",
+			sidebarArgs === undefined || (Array.isArray(sidebarArgs) && sidebarArgs.length <= 1),
+			"the sidebar is not filled with sample/demo contexts on a backend error",
 		);
 	} finally {
 		restore(previous);

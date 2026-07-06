@@ -1,24 +1,27 @@
 // app/screen-model.js
-// Fractal slice 2 — the pure navigation reducer behind the three screens
-// (Board → Context → Session). DOM-free by design: every pane of the slice-7
-// multiplexer owns one of these states; the journal feed reconciles them
-// against each board snapshot.
+// The pure navigation reducer behind the screens. DOM-free by design: every
+// pane of the multiplexer owns one of these states; the journal feed reconciles
+// them against each board snapshot.
+//
+// Ticket 025: {level:"board"} retires. The ROOT / fallback subject is now
+// {level:"empty"} (the composer tile) — reconcile and hash-parse land there
+// instead of the board when a subject vanishes or a link is garbage.
 //
 // Identity discipline: illegal or no-op transitions return the SAME state
 // object that came in, so panes can cheap-check `next === prev` and skip a
-// re-render. State is ALWAYS one of the three canonical shapes below and never
+// re-render. State is ALWAYS one of the canonical shapes below and never
 // carries stray fields — every transition normalizes.
-//   { level: "board" }
+//   { level: "empty" }
 //   { level: "context",  contextId }
 //   { level: "session", contextId, sessionId }
 
 // --- transitions -------------------------------------------------------------
 
-// Descend one level: board + contextId → context, context + sessionId → session.
+// Descend one level: empty + contextId → context, context + sessionId → session.
 // Anything else (missing id, over-descending a session) is a no-op by identity.
 export function descend(state, target) {
 	if (!state || !target) return state;
-	if (state.level === "board") {
+	if (state.level === "empty") {
 		const contextId = target.contextId;
 		if (!contextId) return state;
 		return { level: "context", contextId };
@@ -31,11 +34,11 @@ export function descend(state, target) {
 	return state;
 }
 
-// Rise one level toward the board. Identity at the board (nowhere to go).
+// Rise one level toward the root. Identity at the root empty (nowhere to go).
 export function rise(state) {
 	if (!state) return state;
 	if (state.level === "session") return { level: "context", contextId: state.contextId };
-	if (state.level === "context") return { level: "board" };
+	if (state.level === "context") return { level: "empty" };
 	return state;
 }
 
@@ -54,11 +57,11 @@ export function jumpTo(state, target) {
 // a razed context falls to the board. An intact focus returns by identity so
 // panes don't churn.
 export function reconcile(state, board) {
-	if (!state || state.level === "board") return state;
+	if (!state || state.level === "empty") return state;
 	const contexts = contextsOf(board);
 
 	if (state.level === "context") {
-		return findContext(contexts, state.contextId) ? state : { level: "board" };
+		return findContext(contexts, state.contextId) ? state : { level: "empty" };
 	}
 
 	// level === "session": locate the session by id across all contexts.
@@ -68,11 +71,11 @@ export function reconcile(state, board) {
 		if (owner.id === state.contextId) return state;
 		return { level: "session", contextId: owner.id, sessionId: state.sessionId };
 	}
-	// Session gone: fall to its context if it survives, else the board.
+	// Session gone: fall to its context if it survives, else the empty root.
 	if (findContext(contexts, state.contextId)) {
 		return { level: "context", contextId: state.contextId };
 	}
-	return { level: "board" };
+	return { level: "empty" };
 }
 
 // --- breadcrumbs -------------------------------------------------------------
@@ -80,8 +83,8 @@ export function reconcile(state, board) {
 // Resolve display labels from the snapshot, with the id as its own fallback
 // when the state is stale between feed patches (unknown context/session).
 export function crumbs(state, board) {
-	const trail = [{ level: "board", id: null, label: "Board" }];
-	if (!state || state.level === "board") return trail;
+	const trail = [{ level: "empty", id: null, label: "Canvas" }];
+	if (!state || state.level === "empty") return trail;
 
 	const contexts = contextsOf(board);
 	const context = findContext(contexts, state.contextId);
@@ -106,42 +109,42 @@ export function crumbs(state, board) {
 // "" for board, #context:<id>, #session:<contextId>/<sessionId>. Ids are
 // percent-encoded so spaces and slashes round-trip.
 export function formatScreenHash(state) {
-	if (!state || state.level === "board") return "";
-	if (state.level === "context") return `#context:${enc(state.contextId)}`;
-	if (state.level === "session") {
+	if (state?.level === "context") return `#context:${enc(state.contextId)}`;
+	if (state?.level === "session") {
 		return `#session:${enc(state.contextId)}/${enc(state.sessionId)}`;
 	}
+	// Empty (composer), retired board, and anything malformed write no hash.
 	return "";
 }
 
 // Parse a hash into a valid state, tolerating a missing leading '#'. Anything
-// malformed (empty ids, unknown prefix, garbage, null) yields the board — the
-// operator is never stranded.
+// malformed (empty ids, unknown prefix, board-ish, garbage, null) yields the
+// empty/composer root — the operator is never stranded.
 export function parseScreenHash(hash) {
-	const board = { level: "board" };
-	if (typeof hash !== "string") return board;
+	const empty = { level: "empty" };
+	if (typeof hash !== "string") return empty;
 	const body = hash.startsWith("#") ? hash.slice(1) : hash;
-	if (!body) return board;
+	if (!body) return empty;
 
 	const colon = body.indexOf(":");
-	if (colon === -1) return board;
+	if (colon === -1) return empty;
 	const kind = body.slice(0, colon);
 	const rest = body.slice(colon + 1);
 
 	// "island" is the pre-rename hash vocabulary — old deep links keep working.
 	if (kind === "context" || kind === "island") {
 		const contextId = dec(rest);
-		return contextId ? { level: "context", contextId } : board;
+		return contextId ? { level: "context", contextId } : empty;
 	}
 	if (kind === "session") {
 		const slash = rest.indexOf("/");
-		if (slash === -1) return board;
+		if (slash === -1) return empty;
 		const contextId = dec(rest.slice(0, slash));
 		const sessionId = dec(rest.slice(slash + 1));
-		if (!contextId || !sessionId) return board;
+		if (!contextId || !sessionId) return empty;
 		return { level: "session", contextId, sessionId };
 	}
-	return board;
+	return empty;
 }
 
 // --- helpers -----------------------------------------------------------------
@@ -151,7 +154,8 @@ export function parseScreenHash(hash) {
 // path lean on to guarantee the three-shape invariant.
 function normalize(target) {
 	if (!target || typeof target !== "object") return null;
-	if (target.level === "board") return { level: "board" };
+	// {level:"board"} retired → coerce to the empty/composer root for compat.
+	if (target.level === "empty" || target.level === "board") return { level: "empty" };
 	if (target.level === "context") {
 		return target.contextId ? { level: "context", contextId: target.contextId } : null;
 	}

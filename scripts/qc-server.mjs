@@ -116,7 +116,7 @@ const MOCK_BRIDGE = `<script>
   const rowsIn = (contextId) => busySessions().filter((s) => s.contextId === contextId);
   const boardContexts = () => [
     { id: "busy", name: "Busy Automation", sessions: rowsIn("busy"), monitors: [unhealthyMonitor()], boardSections: [] },
-    { id: "working", name: "Working Context", sessions: [...(session.contextId === "working" ? [session] : []), ...rowsIn("working")], monitors: [monitor(), unhealthyMonitor()], boardSections: [] },
+    { id: "working", name: "Working Context", sessions: [...(session.contextId === "working" ? [session] : []), ...rowsIn("working")], monitors: [monitor(), unhealthyMonitor()], boardSections: [], newSession: { input: "branch", defaultBranch: "main", promptField: true, freshToggle: true } },
     { id: "reviewers", name: "Reviewers Context", sessions: [...(session.contextId === "reviewers" ? [session] : []), ...rowsIn("reviewers")], monitors: [],
       boardSections: [
         { config: { id: "needs-review", label: "Needs Review" }, events: [

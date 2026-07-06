@@ -25,7 +25,7 @@ function mkPane(id, screenState) {
 }
 
 export function createWorkspace() {
-	const first = mkPane("p1", { level: "board" });
+	const first = mkPane("p1", { level: "empty" });
 	return { panes: [first], focusedId: first.id, seq: 1 };
 }
 
@@ -108,9 +108,10 @@ export function focusedPane(ws) {
 // match anything.
 export function paneSubject(screenState) {
 	const level = screenState?.level;
-	if (level === "board") return "board";
 	if (level === "context" && screenState.contextId) return `context:${screenState.contextId}`;
 	if (level === "session" && screenState.sessionId) return `session:${screenState.sessionId}`;
+	// {level:"empty"} (the composer tile) and {level:"board"} (retired) carry no
+	// subject — they never match a findPaneBySubject query and are not elements.
 	return null;
 }
 
@@ -156,7 +157,9 @@ function sanitizeScreen(raw) {
 			: typeof raw?.islandId === "string" && raw.islandId
 				? raw.islandId
 				: undefined;
-	if (level === "board") return { level: "board" };
+	// {level:"board"} retired (ticket 025): persisted board panes restore as the
+	// empty/composer tile, same spirit as the island→context shim.
+	if (level === "empty" || level === "board") return { level: "empty" };
 	if (level === "context" && contextId) {
 		return { level: "context", contextId };
 	}

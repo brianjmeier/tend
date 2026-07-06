@@ -10,11 +10,12 @@ import {
 	formatScreenHash,
 } from "../packages/core/src/screen-model.js";
 
-// Fractal slice 2 — the pure navigation reducer behind the three screens
-// (Board → Context → Session). DOM-free by design: every pane of the slice-7
-// multiplexer owns one of these states, and the journal feed reconciles them
-// against each board snapshot. Illegal or no-op transitions return the SAME
-// state object (identity), so callers can cheap-check `next === prev`.
+// The pure navigation reducer behind the screens. DOM-free by design: every
+// pane of the multiplexer owns one of these states, and the journal feed
+// reconciles them against each board snapshot. Illegal or no-op transitions
+// return the SAME state object (identity), so callers can cheap-check
+// `next === prev`. Ticket 025: {level:"board"} retired — the root / fallback
+// subject is {level:"empty"} (the composer tile).
 
 const board = () => ({
 	contexts: [
@@ -34,10 +35,10 @@ const board = () => ({
 	],
 });
 
-const BOARD_STATE = { level: "board" };
+const EMPTY_STATE = { level: "empty" };
 
 test("descend walks one level at a time and rejects illegal targets by identity", () => {
-	const context = descend(BOARD_STATE, { contextId: "babysitters" });
+	const context = descend(EMPTY_STATE, { contextId: "babysitters" });
 	assert.deepEqual(context, { level: "context", contextId: "babysitters" });
 
 	const session = descend(context, { sessionId: "s-2500" });
@@ -48,23 +49,23 @@ test("descend walks one level at a time and rejects illegal targets by identity"
 	});
 
 	// Missing ids, over-descending, or malformed targets: same object back.
-	assert.equal(descend(BOARD_STATE, {}), BOARD_STATE);
-	assert.equal(descend(BOARD_STATE, { sessionId: "s-2500" }), BOARD_STATE);
+	assert.equal(descend(EMPTY_STATE, {}), EMPTY_STATE);
+	assert.equal(descend(EMPTY_STATE, { sessionId: "s-2500" }), EMPTY_STATE);
 	assert.equal(descend(context, {}), context);
 	assert.equal(descend(session, { sessionId: "s-2501" }), session);
 	assert.equal(descend(session, undefined), session);
 });
 
-test("rise walks back up and is identity at the board", () => {
+test("rise walks back up and is identity at the empty root", () => {
 	const session = { level: "session", contextId: "babysitters", sessionId: "s-2500" };
 	const context = rise(session);
 	assert.deepEqual(context, { level: "context", contextId: "babysitters" });
-	assert.deepEqual(rise(context), { level: "board" });
-	assert.equal(rise(BOARD_STATE), BOARD_STATE);
+	assert.deepEqual(rise(context), { level: "empty" });
+	assert.equal(rise(EMPTY_STATE), EMPTY_STATE);
 });
 
 test("jumpTo teleports to any valid state and rejects malformed ones by identity", () => {
-	const start = BOARD_STATE;
+	const start = EMPTY_STATE;
 	assert.deepEqual(jumpTo(start, { level: "session", contextId: "reviewers", sessionId: "s-9000" }), {
 		level: "session",
 		contextId: "reviewers",
@@ -74,9 +75,14 @@ test("jumpTo teleports to any valid state and rejects malformed ones by identity
 		level: "context",
 		contextId: "reviewers",
 	});
+	// The retired board level coerces to the empty root (compat).
 	assert.deepEqual(
 		jumpTo({ level: "context", contextId: "reviewers" }, { level: "board" }),
-		{ level: "board" },
+		{ level: "empty" },
+	);
+	assert.deepEqual(
+		jumpTo({ level: "context", contextId: "reviewers" }, { level: "empty" }),
+		{ level: "empty" },
 	);
 	// Malformed: unknown level, session without its context, context without id.
 	assert.equal(jumpTo(start, { level: "orbit", contextId: "x" }), start);
@@ -93,7 +99,7 @@ test("reconcile follows a moved session and falls back to the nearest ancestor",
 
 	// Intact board: identity (no re-render churn).
 	assert.equal(reconcile(session, board()), session);
-	assert.equal(reconcile(BOARD_STATE, board()), BOARD_STATE);
+	assert.equal(reconcile(EMPTY_STATE, board()), EMPTY_STATE);
 
 	// Session moved to another context: the state FOLLOWS it.
 	const moved = board();
@@ -110,32 +116,33 @@ test("reconcile follows a moved session and falls back to the nearest ancestor",
 	dismissed.contexts[0].sessions = dismissed.contexts[0].sessions.filter((s) => s.id !== "s-2500");
 	assert.deepEqual(reconcile(session, dismissed), { level: "context", contextId: "babysitters" });
 
-	// Session AND context gone: fall to the board.
+	// Session AND context gone: fall to the empty root.
 	const razed = board();
 	razed.contexts = razed.contexts.filter((c) => c.id !== "babysitters");
-	assert.deepEqual(reconcile(session, razed), { level: "board" });
+	assert.deepEqual(reconcile(session, razed), { level: "empty" });
 
-	// Context view of a removed context: fall to the board; intact: identity.
+	// Context view of a removed context: fall to the empty root; intact: identity.
 	const contextState = { level: "context", contextId: "babysitters" };
 	assert.equal(reconcile(contextState, board()), contextState);
-	assert.deepEqual(reconcile(contextState, razed), { level: "board" });
+	assert.deepEqual(reconcile(contextState, razed), { level: "empty" });
 
 	// A degenerate snapshot (no contexts) never strands the operator.
-	assert.deepEqual(reconcile(session, {}), { level: "board" });
+	assert.deepEqual(reconcile(session, {}), { level: "empty" });
 });
 
 test("crumbs resolve labels from the snapshot with id fallbacks", () => {
-	assert.deepEqual(crumbs(BOARD_STATE, board()), [{ level: "board", id: null, label: "Board" }]);
+	// The root crumb keeps its "Canvas" label but rides the empty level now.
+	assert.deepEqual(crumbs(EMPTY_STATE, board()), [{ level: "empty", id: null, label: "Canvas" }]);
 
 	assert.deepEqual(crumbs({ level: "context", contextId: "babysitters" }, board()), [
-		{ level: "board", id: null, label: "Board" },
+		{ level: "empty", id: null, label: "Canvas" },
 		{ level: "context", id: "babysitters", label: "PR Babysitters" },
 	]);
 
 	assert.deepEqual(
 		crumbs({ level: "session", contextId: "babysitters", sessionId: "s-2500" }, board()),
 		[
-			{ level: "board", id: null, label: "Board" },
+			{ level: "empty", id: null, label: "Canvas" },
 			{ level: "context", id: "babysitters", label: "PR Babysitters" },
 			{ level: "session", id: "s-2500", label: "Resolve PR #2500 conflicts" },
 		],
@@ -143,14 +150,16 @@ test("crumbs resolve labels from the snapshot with id fallbacks", () => {
 
 	// Unknown ids (stale state between feed patches): the id IS the label.
 	assert.deepEqual(crumbs({ level: "session", contextId: "ghost", sessionId: "s-x" }, board()), [
-		{ level: "board", id: null, label: "Board" },
+		{ level: "empty", id: null, label: "Canvas" },
 		{ level: "context", id: "ghost", label: "ghost" },
 		{ level: "session", id: "s-x", label: "s-x" },
 	]);
 });
 
 test("screen hash round-trips and never parses into a stranded state", () => {
-	assert.equal(formatScreenHash(BOARD_STATE), "");
+	// The empty/composer root writes no hash (like the retired board did).
+	assert.equal(formatScreenHash(EMPTY_STATE), "");
+	assert.equal(formatScreenHash({ level: "board" }), "");
 	assert.equal(formatScreenHash({ level: "context", contextId: "babysitters" }), "#context:babysitters");
 	assert.equal(
 		formatScreenHash({ level: "session", contextId: "babysitters", sessionId: "s-2500" }),
@@ -158,7 +167,7 @@ test("screen hash round-trips and never parses into a stranded state", () => {
 	);
 
 	for (const state of [
-		BOARD_STATE,
+		EMPTY_STATE,
 		{ level: "context", contextId: "babysitters" },
 		{ level: "session", contextId: "babysitters", sessionId: "s-2500" },
 		// Ids with URL-hostile characters survive the round trip.
@@ -173,9 +182,10 @@ test("screen hash round-trips and never parses into a stranded state", () => {
 		contextId: "babysitters",
 	});
 
-	// Garbage, empty ids, unknown prefixes: the board, never a broken state.
-	for (const hash of ["", "#", "#context:", "#session:only-context", "#warp:x", "#session:/s-1", null]) {
-		assert.deepEqual(parseScreenHash(hash), { level: "board" });
+	// Garbage, empty ids, unknown prefixes, board-ish: the empty root, never a
+	// broken state.
+	for (const hash of ["", "#", "#context:", "#session:only-context", "#warp:x", "#session:/s-1", "#board", null]) {
+		assert.deepEqual(parseScreenHash(hash), { level: "empty" });
 	}
 
 	// Pre-rename deep links ("#island:<id>") keep working — parsed into the
@@ -184,5 +194,5 @@ test("screen hash round-trips and never parses into a stranded state", () => {
 		level: "context",
 		contextId: "babysitters",
 	});
-	assert.deepEqual(parseScreenHash("#island:"), { level: "board" });
+	assert.deepEqual(parseScreenHash("#island:"), { level: "empty" });
 });

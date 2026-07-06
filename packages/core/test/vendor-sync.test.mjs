@@ -31,7 +31,7 @@ const MIRRORS = [
 	["packages/core/src/context-screen.js", "app/vendor/core/context-screen.js"],
 	["packages/core/src/screen-model.js", "app/vendor/core/screen-model.js"],
 	["packages/core/src/pane-layout.js", "app/vendor/core/pane-layout.js"],
-	["packages/core/src/canvas-layout.js", "app/vendor/core/canvas-layout.js"],
+	["packages/core/src/element-homes.js", "app/vendor/core/element-homes.js"],
 	["packages/core/src/morph-rects.js", "app/vendor/core/morph-rects.js"],
 	["packages/core/src/board-layout.js", "app/vendor/core/board-layout.js"],
 	["packages/core/src/ask-form.js", "app/vendor/core/ask-form.js"],
