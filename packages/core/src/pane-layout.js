@@ -1,7 +1,7 @@
 // Fractal slice 7 — the pure pane model behind the multiplexer (design rule 5).
 //
 // A workspace is 1–4 panes, each owning ONE screen-model state ({level,
-// islandId?, sessionId?}). Exactly one pane is focused. The ops are immutable
+// contextId?, sessionId?}). Exactly one pane is focused. The ops are immutable
 // (return a new workspace or identity when nothing changes) and DOM-free — the
 // renderer in main.js projects this model onto #workspace. main.js keeps the old
 // single `screenState` as the FOCUSED pane's screenState so every existing
@@ -103,13 +103,13 @@ export function focusedPane(ws) {
 
 // A screen state's SUBJECT identity: the thing the pane is showing, regardless
 // of which pane (or how) it's shown. A session is identified by sessionId alone —
-// its islandId is breadcrumb context that changes when the session moves islands,
+// its contextId is breadcrumb context that changes when the session moves contexts,
 // not identity. Unknown/malformed states get no subject (null), so they never
 // match anything.
 export function paneSubject(screenState) {
 	const level = screenState?.level;
 	if (level === "board") return "board";
-	if (level === "island" && screenState.islandId) return `island:${screenState.islandId}`;
+	if (level === "context" && screenState.contextId) return `context:${screenState.contextId}`;
 	if (level === "session" && screenState.sessionId) return `session:${screenState.sessionId}`;
 	return null;
 }
@@ -144,21 +144,24 @@ export function serializeWorkspace(ws) {
 	};
 }
 
-// A screen state from untrusted storage: exact shape or nothing.
+// A screen state from untrusted storage: exact shape or nothing. Workspaces
+// persisted before the island→context rename carried {level: "island",
+// islandId} — accept them and restore the canonical shape (write-back happens
+// on the next persist).
 function sanitizeScreen(raw) {
-	const level = raw?.level;
+	const level = raw?.level === "island" ? "context" : raw?.level;
+	const contextId =
+		typeof raw?.contextId === "string" && raw.contextId
+			? raw.contextId
+			: typeof raw?.islandId === "string" && raw.islandId
+				? raw.islandId
+				: undefined;
 	if (level === "board") return { level: "board" };
-	if (level === "island" && typeof raw.islandId === "string" && raw.islandId) {
-		return { level: "island", islandId: raw.islandId };
+	if (level === "context" && contextId) {
+		return { level: "context", contextId };
 	}
-	if (
-		level === "session" &&
-		typeof raw.islandId === "string" &&
-		raw.islandId &&
-		typeof raw.sessionId === "string" &&
-		raw.sessionId
-	) {
-		return { level: "session", islandId: raw.islandId, sessionId: raw.sessionId };
+	if (level === "session" && contextId && typeof raw.sessionId === "string" && raw.sessionId) {
+		return { level: "session", contextId, sessionId: raw.sessionId };
 	}
 	return null;
 }

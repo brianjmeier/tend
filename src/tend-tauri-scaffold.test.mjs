@@ -64,7 +64,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(css, /\.morph\b|m-hold|hero-in|landedflash/);
 	// 024 slice 2: the agent-manager sidebar is the persistent summary.
 	assert.match(html, /id="sidebar"/);
-	assert.match(html, /id="sb-islands"/);
+	assert.match(html, /id="sb-contexts"/);
 	// The board is the hero: no top bar — the only chrome is a blended status bar.
 	// The Refresh button is gone (the board hot-reloads; manual refresh is in the menu).
 	assert.match(html, /id="statusbar"/);
@@ -195,7 +195,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// Fractal slice 3: the Board screen replaces grid+rail. The rail and its
 	// rendering are TOMBSTONES; the classifier LIVES and now feeds a headline
 	// strip (need-you count + cause breakdown + automation state) and dense
-	// island cards (cause rollup rows + state rows + machinery footer) built
+	// context cards (cause rollup rows + state rows + machinery footer) built
 	// from the pure board-screen models.
 	assert.doesNotMatch(html, /board-rail|rail-waiting-badge/);
 	assert.doesNotMatch(js, /renderRail|renderWaitingGroup|renderAutomationNotice/);
@@ -204,37 +204,37 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /classifyAttention\(/);
 	assert.match(js, /from "\.\/vendor\/core\/board-screen\.js"/);
 	assert.match(js, /boardHeadline\(/);
-	assert.match(js, /islandCard\(/);
+	assert.match(js, /contextCard\(/);
 	assert.match(js, /function renderBoardHead\(/);
 	assert.match(html, /id="board-head"/);
-	assert.match(html, /class="isl-grid"/);
-	assert.match(html, /class="isl-card"/);
-	assert.match(html, /class="ic-head"/);
-	assert.match(html, /class="ic-rows"/);
+	assert.match(html, /class="cv-viewport"/);
+	assert.match(html, /class="ctx-card"/);
+	assert.match(html, /class="ctx-head"/);
+	assert.match(html, /class="ctx-rows"/);
 	assert.match(css, /\.board-head/);
 	assert.match(css, /\.bh-count/);
-	assert.match(css, /\.isl-card/);
-	assert.match(css, /\.ic-head/);
+	assert.match(css, /\.ctx-card/);
+	assert.match(css, /\.ctx-head/);
 	assert.match(css, /\.row\.cause/);
 	assert.match(css, /\.chip\.bad/);
 	// Automation facts live in the headline now; paused automation gets a
 	// one-click Resume all there.
 	assert.match(js, /function resumeAllMonitors\(/);
-	// Fractal slice 4: the Island screen. Navigation runs through the pure
-	// screen-model (descend on ic-head, rise on back/Esc — instant swaps until
-	// the slice-6 morphs). The island owns the cause slab (Retry all / Dismiss
+	// Fractal slice 4: the Context screen. Navigation runs through the pure
+	// screen-model (descend on ctx-head, rise on back/Esc — instant swaps until
+	// the slice-6 morphs). The context owns the cause slab (Retry all / Dismiss
 	// all + per-member actions) and the mon-cards WITH actions; the board card
 	// foot compacts to one-line .mach entries.
 	assert.match(js, /from "\.\/vendor\/core\/screen-model\.js"/);
-	assert.match(js, /from "\.\/vendor\/core\/island-screen\.js"/);
-	assert.match(js, /islandScreen\(/);
+	assert.match(js, /from "\.\/vendor\/core\/context-screen\.js"/);
+	assert.match(js, /contextScreen\(/);
 	assert.match(js, /descend\(/);
 	assert.match(js, /function renderScreen\(/);
-	assert.match(js, /function renderIslandScreen\(/);
-	assert.match(html, /id="island-screen"/);
+	assert.match(js, /function renderContextScreen\(/);
+	assert.match(html, /id="context-screen"/);
 	// Fractal slice 5: the Session screen. The floating self-hiding HUD is a
 	// TOMBSTONE — its controls live in a slim always-visible scr-head above
-	// the terminal (back ‹ rises to the island, breadcrumb from crumbs(),
+	// the terminal (back ‹ rises to the context, breadcrumb from crumbs(),
 	// state badge, title, meta, error banner on failed). The location hash
 	// mirrors the screen state so a reload deep-links back.
 	assert.doesNotMatch(`${html}\n${css}`, /session-hud/);
@@ -264,7 +264,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(css, /\.pane\.focused/);
 	assert.match(css, /\.split\b/);
 	// Fractal slice 8: attention routing. `n`/`p` cycle the waiting folds
-	// (skip-visible-in-any-pane), 1-9 jump to islands, the need-you chip and
+	// (skip-visible-in-any-pane), 1-9 jump to contexts, the need-you chip and
 	// the board-head Next fire button ride the same router; keys are inert
 	// while typing. The primary pane's no-op ✕ is hidden (slice-7 wart).
 	assert.match(js, /from "\.\/vendor\/core\/attention-route\.js"/);
@@ -304,7 +304,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(css, /\.docs-panel/);
 	// Ticket 001: the spatial canvas replaced the slice-13 order store. Contexts
 	// are PLACES with persisted coordinates (canvas-layout core, per-profile
-	// tend-canvas store); the ic-head drags the place (pointer drag, not HTML5),
+	// tend-canvas store); the ctx-head drags the place (pointer drag, not HTML5),
 	// and the sidebar + card DOM order derive from the reading order.
 	assert.match(js, /from "\.\/vendor\/core\/canvas-layout\.js"/);
 	assert.match(js, /readingOrder\(/);
@@ -397,7 +397,7 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /context.newSession/);
 	assert.match(js, /TEND_WORKING_REPO_URL/);
 	assert.match(js, /request\.repoUrl = repoUrl/);
-	// Repo resolution: island record > console/e2e global > the personal
+	// Repo resolution: context record > console/e2e global > the personal
 	// michiadas repo. Tend must NEVER default to a work repo (Brian 2026-07-02).
 	assert.match(js, /function resolveContextRepoUrl\(/);
 	assert.match(js, /context\?\.repoUrl/);
@@ -437,11 +437,11 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(css, /\.manual-flight/);
 	assert.match(css, /\.new-session-cta/);
 	assert.match(css, /\.new-session-form/);
-	// Fractal vocabulary: sessions are .row entries on .isl-card islands. The
+	// Fractal vocabulary: sessions are .row entries on .ctx-card contexts. The
 	// old context-card/session-line names are tombstones.
 	assert.match(css, /\.row\.is-pending/);
 	assert.match(css, /\.row\.is-dragging/);
-	assert.match(css, /\.isl-card\.is-drop-target/);
+	assert.match(css, /\.ctx-card\.is-drop-target/);
 	assert.doesNotMatch(`${html}\n${js}\n${css}`, /context-card|session-line|session-row/);
 	assert.match(css, /\.monitor-row/);
 	assert.match(css, /\.monitor-action/);

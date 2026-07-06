@@ -108,7 +108,7 @@ export function defineParam({ type, description, default: defaultValue, example,
 	return param;
 }
 
-/** A inbox is an event inbox on an context. */
+/** A inbox is an event inbox on a context. */
 export function defineInbox({ id, name, description, maxEvents = 500 } = {}) {
 	requireString(id, "defineInbox.id");
 	const inbox = { id, maxEvents };

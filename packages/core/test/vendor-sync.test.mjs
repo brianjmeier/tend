@@ -28,7 +28,7 @@ const MIRRORS = [
 	["packages/core/src/rail-groups.js", "app/vendor/core/rail-groups.js"],
 	["packages/core/src/attention-route.js", "app/vendor/core/attention-route.js"],
 	["packages/core/src/board-screen.js", "app/vendor/core/board-screen.js"],
-	["packages/core/src/island-screen.js", "app/vendor/core/island-screen.js"],
+	["packages/core/src/context-screen.js", "app/vendor/core/context-screen.js"],
 	["packages/core/src/screen-model.js", "app/vendor/core/screen-model.js"],
 	["packages/core/src/pane-layout.js", "app/vendor/core/pane-layout.js"],
 	["packages/core/src/canvas-layout.js", "app/vendor/core/canvas-layout.js"],

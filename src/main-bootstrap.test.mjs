@@ -69,7 +69,7 @@ function installDomStub({ tauri } = {}) {
 	const recorders = new Map();
 	const recorderFor = (id) => {
 		if (!recorders.has(id)) {
-			// The board viewport (.isl-grid) hosts the spatial world (.cv-world,
+			// The board viewport (.cv-viewport) hosts the spatial world (.cv-world,
 			// ticket 001) — cards land in the world, so record it separately.
 			const children = id === "board" ? { ".cv-world": () => recorderFor("board-world") } : undefined;
 			recorders.set(id, recordingElement(children));
@@ -89,9 +89,9 @@ function installDomStub({ tauri } = {}) {
 		querySelector(selector) {
 			if (selector === "#connection-state") return recorderFor("connection");
 			if (selector === "#profile-menu") return recorderFor("profile");
-			// Fractal slice 3: the board grid is .isl-grid and the fleet headline is
+			// Fractal slice 3: the board grid is .cv-viewport and the fleet headline is
 			// #board-head (the rail #board-rail is a tombstone).
-			if (selector === ".isl-grid") return recorderFor("board");
+			if (selector === ".cv-viewport") return recorderFor("board");
 			if (selector === "#board-head") return recorderFor("head");
 			return universal;
 		},

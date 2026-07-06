@@ -18,21 +18,21 @@
 
 		<main class="board-shell">
 			<!-- Ticket 024 slice 2: the agent-manager sidebar. A persistent projection of
-			     the SAME state the board renders — islands (board-layout order) holding
-			     classifier-fed session rows (islandCard models: cause folds, state rows,
+			     the SAME state the board renders — contexts (board-layout order) holding
+			     classifier-fed session rows (contextCard models: cause folds, state rows,
 			     count chips) with live narration sub-lines patched by the journal feed.
 			     Read-only this slice: clicks navigate the focused flow (rows enter the
-			     session, headers descend to the island, ⌘click opens a split); drag
+			     session, headers descend to the context, ⌘click opens a split); drag
 			     arrives with the canvas slices. main.js owns every child. -->
-			<nav id="sidebar" class="sidebar" aria-label="Sessions by island">
+			<nav id="sidebar" class="sidebar" aria-label="Sessions by context">
 				<button id="sb-needyou" type="button" class="sb-needyou" hidden></button>
-				<div id="sb-islands" class="sb-islands"></div>
+				<div id="sb-contexts" class="sb-contexts"></div>
 				<footer id="sb-foot" class="sb-foot" aria-label="Fleet vitals"></footer>
 			</nav>
 			<!-- Fractal slice 7: the pane multiplexer (design rule 5). The workspace is a
 			     1–4 pane tiling grid; data-n drives the layout (full / vertical / main+
 			     stacked / 2×2). The PRIMARY pane keeps the app's singleton screen
-			     containers (session panel + board head/grid + island screen + xterm mounts)
+			     containers (session panel + board head/grid + context screen + xterm mounts)
 			     — all existing navigation and the terminal live here, on the
 			     FOCUSED-primary flow. Additional panes (2-4) are appended by main.js as
 			     lightweight READ-ONLY projections built from the same board models, so all
@@ -51,12 +51,12 @@
 				<!-- The Session screen chrome (fractal slice 5): a slim, always-visible
 				     header ABOVE the terminal (the self-hiding floating HUD is a
 				     tombstone). main.js paints it from the screen-model in
-				     renderSessionScreen(): back ‹ rises to the island, the breadcrumb
+				     renderSessionScreen(): back ‹ rises to the context, the breadcrumb
 				     comes from crumbs(), the state badge reuses #terminal-state as a
 				     chip, then the title + meta (workspace/branch · age) and the action
 				     buttons. Fullscreen (.session-fullscreen) hides this header too. -->
 				<header id="session-head" class="scr-head scr-session-head">
-					<button id="session-back" type="button" class="back" title="Back to the island (Esc)" aria-label="Back to the island">‹</button>
+					<button id="session-back" type="button" class="back" title="Back to the context (Esc)" aria-label="Back to the context">‹</button>
 					<span id="session-crumb" class="crumb" aria-label="Breadcrumb"></span>
 					<span id="terminal-state" class="chip" data-state="detached">Detached</span>
 					<span id="session-title" class="sh-title"></span>
@@ -93,24 +93,24 @@
 
 			<!-- The Board screen (fractal slice 3 → ticket 001): a headline strip folding
 			     the whole fleet into one need-you line + fleet vitals, then the SPATIAL
-			     SURFACE — .isl-grid (legacy name) is the clipping viewport, .cv-world
+			     SURFACE — .cv-viewport (legacy name) is the clipping viewport, .cv-world
 			     carries the pan/zoom transform, and main.js absolutely positions each
-			     islandCard() place at its persisted canvas-layout coordinates on every
+			     contextCard() place at its persisted canvas-layout coordinates on every
 			     floor repaint + feed batch. -->
 			<div id="board-head" class="board-head" aria-label="Fleet headline"></div>
-			<section class="isl-grid" aria-label="Context board"><div class="cv-world"></div></section>
+			<section class="cv-viewport" aria-label="Context board"><div class="cv-world"></div></section>
 
 			<!-- The "+ New context" action: a fixed overlay button on the viewport
 			     (bottom-right) — outside the world so panning never loses it. -->
-			<button id="new-context" type="button" class="isl-card newctx">+ New context</button>
+			<button id="new-context" type="button" class="ctx-card newctx">+ New context</button>
 
-			<!-- The Island screen (fractal slice 4): one context expanded to a full screen.
+			<!-- The Context screen (fractal slice 4): one context expanded to a full screen.
 			     A sibling of the board containers — renderScreen() shows this and hides the
-			     board head + grid when the screen-model is at island level (and vice-versa).
-			     main.js fills it from the pure islandScreen() model: a scr-head (back /
+			     board head + grid when the screen-model is at context level (and vice-versa).
+			     main.js fills it from the pure contextScreen() model: a scr-head (back /
 			     title / meta / actions), the cause slab(s) with Retry all / Dismiss all +
 			     per-member actions, hairline state groups, and mon-cards WITH actions. -->
-			<section id="island-screen" class="scr-island" aria-label="Island" hidden></section>
+			<section id="context-screen" class="scr-context" aria-label="Context" hidden></section>
 
 			<!-- Canvas state overlay: a subtle, gradient-based loader while contexts/agents
 			     load or a profile connects, and a clear error/empty state otherwise. Lives
@@ -268,20 +268,20 @@
 		</div>
 
 		<template id="context-template">
-			<article class="isl-card">
-				<!-- ic-head: name + state chips + session count. The whole head is the
-				     island-nav target (slice 4); the drag handle for context reorder is
+			<article class="ctx-card">
+				<!-- ctx-head: name + state chips + session count. The whole head is the
+				     context-nav target (slice 4); the drag handle for context reorder is
 				     the head itself (configureContextReorder). -->
-				<div class="ic-head">
-					<span class="ic-kind"></span>
-					<span class="ic-name"></span>
-					<span class="ic-chips"></span>
-					<span class="ic-n"></span>
+				<div class="ctx-head">
+					<span class="ctx-kind"></span>
+					<span class="ctx-name"></span>
+					<span class="ctx-chips"></span>
+					<span class="ctx-n"></span>
 				</div>
-				<!-- ic-rows: cause-fold rows + per-session state rows render here. -->
-				<div class="ic-rows"></div>
+				<!-- ctx-rows: cause-fold rows + per-session state rows render here. -->
+				<div class="ctx-rows"></div>
 				<!-- Machinery + new-session live in the card footer. -->
-				<div class="ic-foot">
+				<div class="ctx-foot">
 					<div class="monitor-list" hidden></div>
 					<div class="context-new-session" hidden>
 						<button type="button" class="new-session-cta">+ <span class="new-session-label">New session</span></button>

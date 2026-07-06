@@ -12,7 +12,7 @@
 // re-renders and persistence.
 
 // Nominal place footprint for packing/fit. Cards render at 360px wide (the
-// .isl-card column) with variable height; packing uses a nominal height —
+// .ctx-card column) with variable height; packing uses a nominal height —
 // approximate on purpose, the surface is a garden, not a grid.
 const PLACE_W = 360;
 const PLACE_H = 280;
@@ -116,7 +116,7 @@ export function moveContext(layout, id, x, y) {
 	return { ...layout, positions: { ...layout.positions, [key]: { x: nx, y: ny } } };
 }
 
-// Drop positions for contexts that no longer exist (razed islands) so the
+// Drop positions for contexts that no longer exist (razed contexts) so the
 // persisted map doesn't grow forever. Identity when nothing was pruned.
 export function pruneContexts(layout, contexts) {
 	const live = new Set((Array.isArray(contexts) ? contexts : []).map((c) => String(c?.id ?? "")));

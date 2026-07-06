@@ -62,7 +62,7 @@ test("CLI runtime moves a session by re-parenting it without changing workspace 
 	}
 });
 
-test("CLI runtime rejects moving onto an context with the same session key", async () => {
+test("CLI runtime rejects moving onto a context with the same session key", async () => {
 	const home = mkdtempSync(path.join(tmpdir(), "pi-contexts-runtime-move-"));
 	try {
 		writeJson(path.join(home, "contexts", "working.json"), { kind: "context", id: "working" });

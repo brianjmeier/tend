@@ -27,8 +27,8 @@ import { createFeedSource } from "./vendor/core/feed-source.js";
 import { applyJournalRecords } from "./vendor/core/board-reduce.js";
 import { classifyAttention, groupWaitingByCause, smartTruncate } from "./vendor/core/rail-groups.js";
 import { nextFire, prevFire } from "./vendor/core/attention-route.js";
-import { boardHeadline, islandCard } from "./vendor/core/board-screen.js";
-import { islandScreen } from "./vendor/core/island-screen.js";
+import { boardHeadline, contextCard } from "./vendor/core/board-screen.js";
+import { contextScreen } from "./vendor/core/context-screen.js";
 import { crumbs, descend, formatScreenHash, jumpTo, parseScreenHash, reconcile, rise } from "./vendor/core/screen-model.js";
 import { addPane, closePane, createWorkspace, findPaneBySubject, focusedPane, focusPane, layoutFor, restoreWorkspace, serializeWorkspace, setPaneScreen, swapPanes } from "./vendor/core/pane-layout.js";
 import { createCanvas, fitView, moveContext, packMeasured, panTo, placeContexts, pruneContexts, readingOrder, restoreCanvas, serializeCanvas, zoomTo, PLACE_SIZE } from "./vendor/core/canvas-layout.js";
@@ -50,30 +50,30 @@ import { buildAskSubmission } from "./vendor/core/ask-form.js";
 
 // The Board screen (fractal slice 3 → ticket 001): a headline strip (#board-head)
 // folding the fleet into one need-you line + vitals, and the SPATIAL SURFACE of
-// island cards — `.isl-grid` (legacy name, kept for the visibility wiring) is the
+// context cards — `.cv-viewport` (legacy name, kept for the visibility wiring) is the
 // clipping VIEWPORT, `.cv-world` inside it carries the pan/zoom transform, and
 // each card is absolutely positioned at its canvas-layout place. Both are painted
 // from the pure models on every floor repaint + feed batch.
 const boardHead = document.querySelector("#board-head");
-const board = document.querySelector(".isl-grid");
+const board = document.querySelector(".cv-viewport");
 const boardWorld = board?.querySelector?.(".cv-world") ?? null;
-// The Island screen (fractal slice 4): a sibling of the board containers, shown by
-// renderScreen() when the pure screen-model is at island level. The board head + grid
+// The Context screen (fractal slice 4): a sibling of the board containers, shown by
+// renderScreen() when the pure screen-model is at context level. The board head + grid
 // hide behind it (and vice-versa). The Session view stays the existing full-bleed
 // terminal panel, orthogonal to this level (owned by session-active).
-const islandScreenEl = document.querySelector("#island-screen");
+const contextScreenEl = document.querySelector("#context-screen");
 
-// The navigation level for THIS window: { level: "board" } | { level: "island",
-// islandId } | { level: "session", ... }. Descend on an ic-head click, rise on the
+// The navigation level for THIS window: { level: "board" } | { level: "context",
+// contextId } | { level: "session", ... }. Descend on an ctx-head click, rise on the
 // back button / Esc; instant swaps (024 slice 7: the morph flights are retired). The
 // journal feed reconciles it against each fresh board so a dismissed session falls to
-// its island and a razed island falls to the board. Seeded from the deep-link hash on
+// its context and a razed context falls to the board. Seeded from the deep-link hash on
 // boot (parseScreenHash → board on anything malformed) so a reload lands back on the
-// open island/session; the first board load reconciles + renders it.
+// open context/session; the first board load reconciles + renders it.
 let screenState = parseScreenHash(window.location?.hash);
 // True until the first live board has been reconciled against the deep-link seed. The
 // first applyBoardData consumes it: it re-enters a session deep-link (via the normal
-// enterSession path) or renders the island/board the hash pointed at.
+// enterSession path) or renders the context/board the hash pointed at.
 let deepLinkPending = true;
 
 // ---------------------------------------------------------------- pane multiplexer
@@ -171,7 +171,7 @@ function persistWorkspace() {
 
 // Adopt the active profile's persisted layout. The primary can't cold-boot into a
 // session (terminal attachment is a live flow), so a restored p1 session subject
-// demotes to its island; secondaries restore as-is (read-only projections). A
+// demotes to its context; secondaries restore as-is (read-only projections). A
 // non-empty location hash is an explicit deep link and wins over p1's restored
 // subject. Vanished subjects walk back up per pane on the first board reconcile.
 function adoptWorkspaceForProfile() {
@@ -192,8 +192,8 @@ function adoptWorkspaceForProfile() {
 	const primary = restored.panes.find((pane) => pane.id === PRIMARY_PANE_ID);
 	if (primary.screenState.level === "session") {
 		restored = setPaneScreen(restored, PRIMARY_PANE_ID, {
-			level: "island",
-			islandId: primary.screenState.islandId,
+			level: "context",
+			contextId: primary.screenState.contextId,
 		});
 	}
 	const hashState = parseScreenHash(window.location?.hash ?? "");
@@ -288,7 +288,7 @@ function positionPlace(node, contextId) {
 	node.style.top = `${place.y}px`;
 }
 
-// Move a place by dragging its ic-head (ticket 001 slice 3). A POINTER drag,
+// Move a place by dragging its ctx-head (ticket 001 slice 3). A POINTER drag,
 // not HTML5 DnD — the place follows the cursor smoothly at the current zoom.
 // The head stays a click target: the drag claims the gesture only past a 4px
 // threshold, and a completed drag swallows the click that follows it
@@ -305,7 +305,7 @@ function consumePlaceDragClick() {
 }
 
 function configurePlaceDrag(node) {
-	const head = node?.querySelector?.(".ic-head");
+	const head = node?.querySelector?.(".ctx-head");
 	if (!head?.addEventListener || head.dataset?.placeDragWired) return;
 	if (head.dataset) head.dataset.placeDragWired = "1";
 	head.addEventListener("pointerdown", (event) => {
@@ -350,7 +350,7 @@ function configurePlaceDrag(node) {
 	});
 }
 
-// Park a context's place under a client-space point (a sidebar island dropped
+// Park a context's place under a client-space point (a sidebar context dropped
 // onto the surface). Returns false when the point isn't over the visible
 // viewport (or rects aren't measurable), so the caller can fall back to the
 // focused-flow navigation.
@@ -415,12 +415,12 @@ function fitCanvas() {
 // (over a card it scrolls the card natively); ⌘/Ctrl-wheel zooms about the
 // cursor; double-click on empty surface fits. Card-level gestures (row clicks,
 // session drags, header drags) never reach these paths — they start on
-// .isl-card and are filtered out.
+// .ctx-card and are filtered out.
 function configureCanvasSurface() {
 	if (!board?.addEventListener || !boardWorld) return;
 	board.addEventListener("pointerdown", (event) => {
 		if (event.button !== 0) return;
-		if (event.target?.closest?.(".isl-card, .newctx")) return;
+		if (event.target?.closest?.(".ctx-card, .newctx")) return;
 		board.setPointerCapture?.(event.pointerId);
 		board.classList.add("is-panning");
 		const startX = event.clientX;
@@ -453,7 +453,7 @@ function configureCanvasSurface() {
 				return;
 			}
 			// Over a card, the wheel scrolls the card's own rows — native behavior.
-			if (event.target?.closest?.(".isl-card")) return;
+			if (event.target?.closest?.(".ctx-card")) return;
 			event.preventDefault();
 			setCanvasState(panTo(canvasState, canvasState.view.x - event.deltaX, canvasState.view.y - event.deltaY), { persist: false });
 			schedulePersistCanvas();
@@ -461,7 +461,7 @@ function configureCanvasSurface() {
 		{ passive: false },
 	);
 	board.addEventListener("dblclick", (event) => {
-		if (event.target?.closest?.(".isl-card, .newctx")) return;
+		if (event.target?.closest?.(".ctx-card, .newctx")) return;
 		fitCanvas();
 	});
 }
@@ -529,7 +529,7 @@ const newContextButton = document.querySelector("#new-context");
 // Sidebar containers (024 slice 2) — queried here (not in the sidebar section) because
 // bootstrapRenderer() runs at module eval and its renderWorkspaceChrome →
 // updateSidebarCurrent path reads them before the section's statements execute.
-const sidebarIslandsEl = document.querySelector("#sb-islands");
+const sidebarContextsEl = document.querySelector("#sb-contexts");
 const sidebarNeedYouEl = document.querySelector("#sb-needyou");
 const sidebarFootEl = document.querySelector("#sb-foot");
 const contextModal = document.querySelector("#context-modal");
@@ -722,8 +722,8 @@ document.querySelector("#session-split")?.addEventListener("click", (event) => {
 	event.stopPropagation();
 	if (screenState.level === "session") openInSplitPane({ ...screenState }, { mirrorPrimary: true });
 });
-// Back ‹ in the session header rises to the island (same path as Exit): drop the
-// terminal attachment and land on the island screen. Esc keeps its own handler below
+// Back ‹ in the session header rises to the context (same path as Exit): drop the
+// terminal attachment and land on the context screen. Esc keeps its own handler below
 // (it must exit terminal focus / fullscreen first).
 sessionBackButton?.addEventListener("click", () => detachFocusedSession());
 toggleShellButton?.addEventListener("click", () => void toggleShellTerminal());
@@ -829,13 +829,13 @@ document.addEventListener("keydown", (event) => {
 });
 
 // 024 slice 6: sidebar keyboard navigation — ↑/↓ rove across headers, folds, and
-// rows; →/← expand/collapse on an island header; ↵ activates natively (they are
+// rows; →/← expand/collapse on a context header; ↵ activates natively (they are
 // buttons, and the synthesized click carries the modifier for ⌘↵-to-split).
-sidebarIslandsEl?.addEventListener("keydown", (event) => {
+sidebarContextsEl?.addEventListener("keydown", (event) => {
 	const { key } = event;
 	const active = document.activeElement;
 	if (key === "ArrowDown" || key === "ArrowUp") {
-		const stops = queryAll(sidebarIslandsEl, ".sb-island-h, .sb-fold, .sb-row");
+		const stops = queryAll(sidebarContextsEl, ".sb-context-h, .sb-fold, .sb-row");
 		if (stops.length === 0) return;
 		const ix = stops.indexOf(active);
 		const next = stops[ix < 0 ? 0 : Math.min(stops.length - 1, Math.max(0, ix + (key === "ArrowDown" ? 1 : -1)))];
@@ -843,16 +843,16 @@ sidebarIslandsEl?.addEventListener("keydown", (event) => {
 		next?.focus();
 		return;
 	}
-	if ((key === "ArrowRight" || key === "ArrowLeft") && active?.classList?.contains("sb-island-h")) {
+	if ((key === "ArrowRight" || key === "ArrowLeft") && active?.classList?.contains("sb-context-h")) {
 		const collapsed = active.getAttribute("aria-expanded") === "false";
 		if ((key === "ArrowRight") === collapsed) {
 			event.preventDefault();
 			active.querySelector(".sb-chev")?.click();
 			// The repaint replaced the header node — restore keyboard focus to it.
-			const contextId = active.closest(".sb-island")?.dataset.contextId;
+			const contextId = active.closest(".sb-context")?.dataset.contextId;
 			if (contextId) {
 				const safeId = String(contextId).replace(/["\\]/g, "\\$&");
-				sidebarIslandsEl.querySelector(`.sb-island[data-context-id="${safeId}"] .sb-island-h`)?.focus();
+				sidebarContextsEl.querySelector(`.sb-context[data-context-id="${safeId}"] .sb-context-h`)?.focus();
 			}
 		}
 	}
@@ -867,16 +867,16 @@ document.addEventListener("keydown", (event) => {
 	event.preventDefault();
 	detachFocusedSession();
 });
-// Esc at the Island level rises to the Board (fractal slice 4). The session-exit
+// Esc at the Context level rises to the Board (fractal slice 4). The session-exit
 // handler above runs first and returns early unless a session is focused, so it keeps
-// precedence — this only fires on the island canvas. A modal open takes its own Esc.
+// precedence — this only fires on the context canvas. A modal open takes its own Esc.
 document.addEventListener("keydown", (event) => {
 	if (event.key !== "Escape") return;
 	if (document.body.classList.contains("session-active")) return;
 	if (!remoteModal.hidden || !contextModal.hidden || (watchModal && !watchModal.hidden)) return;
-	if (screenState.level !== "island") return;
+	if (screenState.level !== "context") return;
 	event.preventDefault();
-	riseFromIsland();
+	riseFromContext();
 });
 // Fractal slice 8: attention routing keys. `n` fires the FOCUSED (primary) flow at the
 // next waiting subject the router picks (skip-visible-in-any-pane + current); `p` walks
@@ -923,7 +923,7 @@ function handleAttentionKeys(event) {
 		return;
 	}
 	// 024 slice 6: digits focus TILES (the agent-manager gesture) — the old 1-9
-	// island jump retired with the board-as-screen IA; islands are one sidebar
+	// context jump retired with the board-as-screen IA; contexts are one sidebar
 	// click (or drag) away.
 	if (key >= "1" && key <= "4") {
 		const pane = workspace.panes[Number(key) - 1];
@@ -970,18 +970,18 @@ function fireAttention(direction) {
 	void enterSession(fire.sessionId);
 }
 
-// (024 slice 6: the digit island-jump retired — digits focus tiles now. Islands are
-// one sidebar click or drag away; jumpPrimaryToIsland below survives for drops.)
+// (024 slice 6: the digit context-jump retired — digits focus tiles now. Contexts are
+// one sidebar click or drag away; jumpPrimaryToContext below survives for drops.)
 
-// Jump the primary flow to an island (used by canvas drops landing on the primary; formerly the
-// board level). Detaches a live session first, then lands on the island screen.
-function jumpPrimaryToIsland(islandId) {
+// Jump the primary flow to a context (used by canvas drops landing on the primary; formerly the
+// board level). Detaches a live session first, then lands on the context screen.
+function jumpPrimaryToContext(contextId) {
 	if (document.body.classList.contains("session-active")) {
 		void detachFocusedSession();
 	}
-	screenState = jumpTo(screenState, { level: "island", islandId });
+	screenState = jumpTo(screenState, { level: "context", contextId });
 	commitFocusedScreen();
-	renderIslandScreen(islandId);
+	renderContextScreen(contextId);
 	renderScreen();
 	syncScreenHash();
 	renderWorkspaceChrome();
@@ -1256,7 +1256,7 @@ function applyBoardData(data) {
 	renderBoardHead();
 	renderWire();
 	// Deep-link boot (fractal slice 5): the first live board reconciles the hash-seeded
-	// screenState. renderBoard already ran reconcile (a gone island/session fell to the
+	// screenState. renderBoard already ran reconcile (a gone context/session fell to the
 	// nearest surviving ancestor), so consume the seed once here.
 	if (deepLinkPending) {
 		deepLinkPending = false;
@@ -1275,17 +1275,17 @@ function applyBoardData(data) {
 }
 
 // Land the boot deep-link on the screen the hash pointed at, now that a live board
-// has reconciled screenState (a gone island/session already fell to an ancestor). A
+// has reconciled screenState (a gone context/session already fell to an ancestor). A
 // session re-enters through the normal enterSession path (revive + attach terminal);
-// an island renders its screen; a board (or a fallback to it) needs nothing. The hash
+// a context renders its screen; a board (or a fallback to it) needs nothing. The hash
 // is re-synced so a stale-target fallback rewrites the URL honestly.
 function consumeDeepLink() {
 	if (screenState.level === "session") {
 		void enterSession(screenState.sessionId);
 		return;
 	}
-	if (screenState.level === "island") {
-		renderIslandScreen(screenState.islandId);
+	if (screenState.level === "context") {
+		renderContextScreen(screenState.contextId);
 		renderScreen();
 	}
 	syncScreenHash();
@@ -1737,7 +1737,7 @@ function onFeedRecords(records) {
 	// Fan-out (slice 7): the ONE feed subscription refreshes every SECONDARY pane on
 	// every batch — reconcile each against the fresh state and repaint its read-only
 	// projection. The primary pane's live screen is handled by the branches below (its
-	// card/island/session paths); the secondaries never repaint through those, so drive
+	// card/context/session paths); the secondaries never repaint through those, so drive
 	// them here unconditionally. Cheap: it's a no-op when there are no secondary panes.
 	if (workspace.panes.length > 1) {
 		reconcileSecondaryPanes(currentBoardState);
@@ -1756,22 +1756,22 @@ function onFeedRecords(records) {
 	// board is actually on screen. While a session is focused the state is already
 	// updated above; the detach path repaints from currentBoardState.
 	if (result.changedContextIds.length === 0) return;
-	// The sidebar is visible in every mode the board isn't (island screen, multi-pane
-	// session) — patch its touched island groups BEFORE the board's visibility
+	// The sidebar is visible in every mode the board isn't (context screen, multi-pane
+	// session) — patch its touched context groups BEFORE the board's visibility
 	// early-returns below (024 slice 2).
-	for (const contextId of result.changedContextIds) repaintSidebarIsland(contextId);
+	for (const contextId of result.changedContextIds) repaintSidebarContext(contextId);
 	if (document.body.classList.contains("session-active")) return;
-	// When the Island screen is open, the board cards are hidden — reconcile the focus
-	// (a razed island falls to the board) and repaint the open island from the fresh
+	// When the Context screen is open, the board cards are hidden — reconcile the focus
+	// (a razed context falls to the board) and repaint the open context from the fresh
 	// state instead of the invisible cards behind it.
-	if (screenState.level === "island") {
+	if (screenState.level === "context") {
 		const next = reconcile(screenState, currentBoardState);
 		if (next !== screenState) {
 			screenState = next;
 			renderScreen();
 		}
-		if (screenState.level === "island" && result.changedContextIds.includes(screenState.islandId)) {
-			renderIslandScreen(screenState.islandId);
+		if (screenState.level === "context" && result.changedContextIds.includes(screenState.contextId)) {
+			renderContextScreen(screenState.contextId);
 		}
 		return;
 	}
@@ -1806,9 +1806,9 @@ function repaintContextCard(contextId) {
 
 // ------------------------------------------------------------ sidebar (024 slice 2)
 // The agent-manager sidebar: a persistent projection of the SAME models the board
-// renders — orderContexts for island order, islandCard for cause folds / state rows /
+// renders — orderContexts for context order, contextCard for cause folds / state rows /
 // chips, boardHeadline for the rollup + vitals. Read-only this slice: rows enter the
-// session on the focused flow, headers descend to the island, ⌘click opens a split.
+// session on the focused flow, headers descend to the context, ⌘click opens a split.
 // Collapse state is view comfort, persisted like the board order. (The sb-* element
 // consts live up in the DOM-queries block — bootstrap reads them at module eval.)
 const SIDEBAR_COLLAPSED_KEY = "tend.sidebarCollapsed";
@@ -1832,12 +1832,12 @@ function persistSidebarCollapsed() {
 	}
 }
 
-// Sidebar row order inside an island: attention first, then activity, then the
+// Sidebar row order inside a context: attention first, then activity, then the
 // tail — the classifier already assigned the states; this is display order only.
 const SIDEBAR_STATE_WEIGHT = { failed: 0, waiting: 1, working: 2, idle: 3, done: 4 };
 
 function renderSidebar(attention) {
-	if (!sidebarIslandsEl) return;
+	if (!sidebarContextsEl) return;
 	const state = currentBoardState;
 	// Ticket 001 slice 6: ONE arrangement — the sidebar lists contexts in the
 	// canvas's reading order (row-major over places), so moving a place on the
@@ -1872,25 +1872,25 @@ function renderSidebar(attention) {
 	}
 
 	if (contexts.length === 0) {
-		sidebarIslandsEl.replaceChildren(el("p", "sb-empty", "No contexts yet — + New context to start."));
+		sidebarContextsEl.replaceChildren(el("p", "sb-empty", "No contexts yet — + New context to start."));
 		return;
 	}
-	sidebarIslandsEl.replaceChildren(...contexts.map((context) => renderSidebarIsland(context, groups)));
+	sidebarContextsEl.replaceChildren(...contexts.map((context) => renderSidebarContext(context, groups)));
 }
 
-function renderSidebarIsland(context, attention) {
-	const card = islandCard({ context, attention });
+function renderSidebarContext(context, attention) {
+	const card = contextCard({ context, attention });
 	const section = document.createElement("section");
-	section.className = "sb-island";
+	section.className = "sb-context";
 	section.dataset.contextId = card.id;
 	const collapsed = sidebarCollapsed.has(card.id);
 
-	// Header: chevron (collapse toggle) + name (descend to the island; ⌘click splits)
+	// Header: chevron (collapse toggle) + name (descend to the context; ⌘click splits)
 	// + the same count chips as the board card. One button, two hit targets — the
 	// chevron stops propagation so collapsing never navigates.
 	const header = document.createElement("button");
 	header.type = "button";
-	header.className = "sb-island-h";
+	header.className = "sb-context-h";
 	header.setAttribute("aria-expanded", String(!collapsed));
 	const chev = el("span", "sb-chev", collapsed ? "▸" : "▾");
 	chev.title = collapsed ? "Expand" : "Collapse";
@@ -1899,21 +1899,21 @@ function renderSidebarIsland(context, attention) {
 		if (sidebarCollapsed.has(card.id)) sidebarCollapsed.delete(card.id);
 		else sidebarCollapsed.add(card.id);
 		persistSidebarCollapsed();
-		repaintSidebarIsland(card.id);
+		repaintSidebarContext(card.id);
 	});
 	const chips = el("span", "sb-chips");
-	chips.replaceChildren(...islandChips(card.chips));
+	chips.replaceChildren(...contextChips(card.chips));
 	header.replaceChildren(chev, el("span", "sb-name", card.name), chips);
 	header.title = `Open ${card.name} — drag onto the board to move its place, or onto a tile to open it there`;
-	configureNavDragSource(header, `island:${card.id}`);
+	configureNavDragSource(header, `context:${card.id}`);
 	header.addEventListener("click", (event) => {
 		if (event.metaKey || event.ctrlKey) {
 			event.preventDefault();
-			openInSplitPane(screenStateFromNav(`island:${card.id}`));
+			openInSplitPane(screenStateFromNav(`context:${card.id}`));
 			return;
 		}
 		ensurePrimaryFocus();
-		descendToIsland(card.id);
+		descendToContext(card.id);
 	});
 	section.appendChild(header);
 	if (collapsed) return section;
@@ -1933,24 +1933,24 @@ function renderSidebarFold(fold, context) {
 	const button = document.createElement("button");
 	button.type = "button";
 	button.className = "sb-fold";
-	button.dataset.nav = `island:${context.id}`;
+	button.dataset.nav = `context:${context.id}`;
 	button.title = fold.reason ? `“${fold.reason}” — open ${context.name ?? context.id}` : `Open ${context.name ?? context.id}`;
 	button.replaceChildren(
 		el("span", "", `✕ ${fold.label} ×${fold.count}`),
 		el("span", "sb-fold-act", "Retry all"),
 	);
-	// The row navigates to the island (where the slab lives); the Retry all label is
+	// The row navigates to the context (where the slab lives); the Retry all label is
 	// part of the row's promise, so the whole row retries when clicked with Alt? No —
-	// keep ONE behavior: click opens the island slab; the retry action stays on the
-	// board/island surfaces. (Drag + row actions land in later slices.)
+	// keep ONE behavior: click opens the context slab; the retry action stays on the
+	// board/context surfaces. (Drag + row actions land in later slices.)
 	button.addEventListener("click", (event) => {
 		if (event.metaKey || event.ctrlKey) {
 			event.preventDefault();
-			openInSplitPane(screenStateFromNav(`island:${context.id}`));
+			openInSplitPane(screenStateFromNav(`context:${context.id}`));
 			return;
 		}
 		ensurePrimaryFocus();
-		descendToIsland(context.id);
+		descendToContext(context.id);
 	});
 	return button;
 }
@@ -1994,23 +1994,23 @@ function renderSidebarRow(rowModel, context) {
 	return button;
 }
 
-// Patch ONE island group in place (heartbeats), mirroring repaintContextCard. The
-// sidebar is always on screen (board, island, even multi-pane session views), so this
+// Patch ONE context group in place (heartbeats), mirroring repaintContextCard. The
+// sidebar is always on screen (board, context, even multi-pane session views), so this
 // runs before the board's own visibility early-returns.
-function repaintSidebarIsland(contextId) {
-	if (!sidebarIslandsEl) return;
+function repaintSidebarContext(contextId) {
+	if (!sidebarContextsEl) return;
 	const contexts = Array.isArray(currentBoardState?.contexts) ? currentBoardState.contexts : [];
 	const context = contexts.find((entry) => entry?.id === contextId);
 	if (!context) return;
 	const safeId = String(contextId).replace(/["\\]/g, "\\$&");
-	const existing = sidebarIslandsEl.querySelector(`.sb-island[data-context-id="${safeId}"]`);
+	const existing = sidebarContextsEl.querySelector(`.sb-context[data-context-id="${safeId}"]`);
 	if (!existing || typeof existing.replaceWith !== "function") return;
 	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
-	existing.replaceWith(renderSidebarIsland(context, attention));
+	existing.replaceWith(renderSidebarContext(context, attention));
 }
 
 // ------------------------------------------------------- canvas drag (024 slice 4)
-// Drag a sidebar row / island header onto the canvas: drop ON a tile replaces that
+// Drag a sidebar row / context header onto the canvas: drop ON a tile replaces that
 // tile's subject; drop on the canvas GUTTER opens a new tile (same as ⧉/⌘click, cap
 // 4). Drag a tile by its head onto a sibling to SWAP grid positions (swapPanes —
 // order is the layout). HTML5 DnD, same machinery the board rows already use;
@@ -2093,12 +2093,12 @@ function configureCanvasDropTargets() {
 			// Ticket 001: dropping an ISLAND onto the visible surface MOVES its place
 			// to the drop point — the sidebar and the canvas manipulate the same
 			// arrangement. Any other case keeps the focused-flow navigation.
-			if (target.level === "island" && screenState.level === "board" && movePlaceToClientPoint(target.islandId, event)) {
+			if (target.level === "context" && screenState.level === "board" && movePlaceToClientPoint(target.contextId, event)) {
 				return;
 			}
 			// The primary hosts the live flow — navigate it like a sidebar click.
 			if (target.level === "session") void enterSession(target.sessionId);
-			else if (target.level === "island") jumpPrimaryToIsland(target.islandId);
+			else if (target.level === "context") jumpPrimaryToContext(target.contextId);
 			return;
 		}
 		// Secondary tile: replace its subject in place and focus it. One tile per
@@ -2132,9 +2132,9 @@ function configurePaneDragSource(headEl, paneId) {
 // without rebuilding the list. Called from renderWorkspaceChrome so every navigation
 // (enter/detach/jump/split-focus) keeps the sidebar marker honest.
 function updateSidebarCurrent() {
-	if (!sidebarIslandsEl) return;
+	if (!sidebarContextsEl) return;
 	const currentId = screenState.level === "session" ? String(screenState.sessionId ?? "") : "";
-	for (const row of queryAll(sidebarIslandsEl, ".sb-row")) {
+	for (const row of queryAll(sidebarContextsEl, ".sb-row")) {
 		if (row.dataset.sessionId === currentId) row.setAttribute("aria-current", "true");
 		else row.removeAttribute("aria-current");
 	}
@@ -2333,7 +2333,7 @@ function renderBoard(state) {
 	// payload order stays untouched; brand-new contexts order by payload until
 	// placeContexts packs them below.
 	const contexts = readingOrder(canvasState, Array.isArray(state.contexts) ? state.contexts : []);
-	// One classifier pass drives the whole board: the headline strip AND each island
+	// One classifier pass drives the whole board: the headline strip AND each context
 	// card's cause-fold rows + row states (failed/waiting/working/…). Pass it down so
 	// every card reads the same attention snapshot.
 	const attention = classifyAttention({ board: state, records: recentJournalRecords, now: Date.now() });
@@ -2360,12 +2360,12 @@ function renderBoard(state) {
 		}
 		fitCanvas();
 	}
-	// Follow the operator's focus across this fresh board: a dismissed session's island
-	// survives, a razed island falls to the board. reconcile returns the SAME object when
+	// Follow the operator's focus across this fresh board: a dismissed session's context
+	// survives, a razed context falls to the board. reconcile returns the SAME object when
 	// the focus is intact, so a settled board never churns the screen. Then repaint the
-	// open Island screen (if any) from the fresh state, and toggle which screen shows.
+	// open Context screen (if any) from the fresh state, and toggle which screen shows.
 	screenState = reconcile(screenState, state);
-	if (screenState.level === "island") renderIslandScreen(screenState.islandId);
+	if (screenState.level === "context") renderContextScreen(screenState.contextId);
 	renderScreen();
 	// Fan-out (slice 7): the ONE feed subscription drives every pane. Reconcile each
 	// pane's screenState against the fresh board (a pane whose subject vanished falls
@@ -2407,20 +2407,20 @@ function reconcileSecondaryPanes(state) {
 	if (!isPrimaryFocused()) syncScreenHash();
 }
 
-// Show the Board screen (head + grid + New-context) or the Island screen per the
+// Show the Board screen (head + grid + New-context) or the Context screen per the
 // screen-model level; instant swaps. The Session LEVEL is not
 // toggled here — the existing session-active terminal panel owns that flow and hides
 // every board container via CSS regardless of this level. board.hidden is still driven
-// by show/hideTerminalPanel for the terminal takeover, so only touch it for the island
+// by show/hideTerminalPanel for the terminal takeover, so only touch it for the context
 // swap (never un-hide it while a session is focused).
 function renderScreen() {
-	const onIsland = screenState.level === "island";
-	if (islandScreenEl) islandScreenEl.hidden = !onIsland;
-	if (boardHead) boardHead.hidden = onIsland;
-	if (newContextButton) newContextButton.hidden = onIsland;
-	// Only the island swap owns .isl-grid visibility here; the session takeover's
+	const onContext = screenState.level === "context";
+	if (contextScreenEl) contextScreenEl.hidden = !onContext;
+	if (boardHead) boardHead.hidden = onContext;
+	if (newContextButton) newContextButton.hidden = onContext;
+	// Only the context swap owns .cv-viewport visibility here; the session takeover's
 	// board.hidden = true (showTerminalPanel) must not be clobbered.
-	if (onIsland) board.hidden = true;
+	if (onContext) board.hidden = true;
 	else if (!document.body.classList.contains("session-active")) board.hidden = false;
 }
 
@@ -2429,7 +2429,7 @@ function renderScreen() {
 // focused-pane underline (n≥2), the primary pane's crumb bar + close button, and the
 // read-only secondary panes. Called on every workspace mutation (add/close/focus) and
 // on every feed fan-out. The primary pane's SCREEN body is owned by the existing
-// render paths (renderScreen/renderBoard/renderIslandScreen/renderSessionScreen) — this
+// render paths (renderScreen/renderBoard/renderContextScreen/renderSessionScreen) — this
 // only owns the pane chrome and the secondary projections.
 // querySelectorAll that degrades to [] when the result isn't a real, iterable NodeList
 // (the headless bootstrap stub returns a non-iterable proxy). Keeps the pane renderer
@@ -2510,7 +2510,9 @@ function renderWorkspaceChrome() {
 	// after any resulting size change.
 	const want = workspace.panes.map((p) => p.id);
 	const have = queryAll(wsEl, ":scope > .pane").map((paneEl) => paneEl.dataset.paneId);
-	if (want.join(" ") !== have.join(" ")) {
+	// "|" delimiter: pane ids are p<digits>, so joins are unambiguous (a raw
+	// NUL here used to make every grep treat this file as binary).
+	if (want.join("|") !== have.join("|")) {
 		const byId = new Map(queryAll(wsEl, ":scope > .pane").map((paneEl) => [paneEl.dataset.paneId, paneEl]));
 		for (const id of want) {
 			const paneEl = byId.get(id);
@@ -2572,7 +2574,7 @@ function buildSecondaryPane(id) {
 }
 
 // The per-pane breadcrumb (design rule 5). crumbs(state, board) yields the Board /
-// Island / Session segments; the last is the current level (inert), earlier ones are
+// Context / Session segments; the last is the current level (inert), earlier ones are
 // clickable — but only in the PRIMARY pane (secondary panes are read-only, so their
 // segments are inert too). textContent only.
 function renderPaneCrumb(el, state) {
@@ -2604,12 +2606,12 @@ function renderPaneCrumb(el, state) {
 	el.replaceChildren(...nodes);
 }
 
-// Jump the PRIMARY pane to a crumb segment (Board or Island). Refocuses the primary,
+// Jump the PRIMARY pane to a crumb segment (Board or Context). Refocuses the primary,
 // then re-uses the existing navigation paths so the hash behaves normally.
 function jumpPrimaryTo(segment) {
 	ensurePrimaryFocus();
 	if (document.body.classList.contains("session-active")) {
-		// Leaving a focused session: detach first (returns to island/board), then land.
+		// Leaving a focused session: detach first (returns to context/board), then land.
 		void detachFocusedSession();
 	}
 	if (segment.level === "board") {
@@ -2618,10 +2620,10 @@ function jumpPrimaryTo(segment) {
 		renderScreen();
 		syncScreenHash();
 		renderWorkspaceChrome();
-	} else if (segment.level === "island" && segment.id) {
-		screenState = jumpTo(screenState, { level: "island", islandId: segment.id });
+	} else if (segment.level === "context" && segment.id) {
+		screenState = jumpTo(screenState, { level: "context", contextId: segment.id });
 		commitFocusedScreen();
-		renderIslandScreen(segment.id);
+		renderContextScreen(segment.id);
 		renderScreen();
 		syncScreenHash();
 		renderWorkspaceChrome();
@@ -2629,13 +2631,13 @@ function jumpPrimaryTo(segment) {
 }
 
 // A read-only projection of a pane's screen state, built from the live board models —
-// a compact board / island / session clone. Non-interactive; the primary pane owns the
+// a compact board / context / session clone. Non-interactive; the primary pane owns the
 // live flow. Rebuilt on every fan-out so it tracks the feed.
 function projectPane(state) {
 	const wrap = document.createElement("div");
 	wrap.className = "pane-proj";
 	if (state.level === "session") return projectSession(wrap, state);
-	if (state.level === "island") return projectIsland(wrap, state);
+	if (state.level === "context") return projectContext(wrap, state);
 	return projectBoard(wrap);
 }
 
@@ -2688,17 +2690,17 @@ function fitProjectedCanvas(canvas, world, contexts) {
 	raf(() => apply());
 }
 
-function projectIsland(wrap, state) {
-	const context = contextById(state.islandId);
+function projectContext(wrap, state) {
+	const context = contextById(state.contextId);
 	if (!context) {
 		const quiet = document.createElement("div");
 		quiet.className = "proj-quiet";
-		quiet.textContent = "This island is gone.";
+		quiet.textContent = "This context is gone.";
 		wrap.appendChild(quiet);
 		return wrap;
 	}
 	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
-	const model = islandScreen({ context, attention });
+	const model = contextScreen({ context, attention });
 	const head = document.createElement("div");
 	head.className = "proj-sess-head";
 	const title = document.createElement("span");
@@ -2729,7 +2731,7 @@ function projectIsland(wrap, state) {
 // live xterm (the pragmatic path — one xterm per session lives in the primary). It
 // reads the live session record so the fan-out keeps the tail fresh.
 function projectSession(wrap, state) {
-	const context = contextById(state.islandId);
+	const context = contextById(state.contextId);
 	const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
 	const session = sessions.find((entry) => String(entry?.id ?? "") === String(state.sessionId));
 	const head = document.createElement("div");
@@ -2841,16 +2843,16 @@ function openInSplitPane(target, { mirrorPrimary = false } = {}) {
 	syncScreenHash();
 }
 
-// Parse a data-nav id ("board" | "island:<id>" | "session:<id>") into a screen-model
-// state, resolving a session's owning island off the live board so the pane crumb is
+// Parse a data-nav id ("board" | "context:<id>" | "session:<id>") into a screen-model
+// state, resolving a session's owning context off the live board so the pane crumb is
 // complete.
 function screenStateFromNav(nav) {
 	if (!nav || nav === "board") return { level: "board" };
 	const [kind, rest] = String(nav).split(/:(.+)/);
-	if (kind === "island" && rest) return { level: "island", islandId: rest };
+	if (kind === "context" && rest) return { level: "context", contextId: rest };
 	if (kind === "session" && rest) {
-		const islandId = ownerIslandId(currentBoardState, rest);
-		return islandId ? { level: "session", islandId, sessionId: rest } : { level: "board" };
+		const contextId = ownerContextId(currentBoardState, rest);
+		return contextId ? { level: "session", contextId, sessionId: rest } : { level: "board" };
 	}
 	return { level: "board" };
 }
@@ -2872,35 +2874,35 @@ function splitButton(nav) {
 	return btn;
 }
 
-// Descend into an island from an ic-head click. The clicked card grows into the WHOLE
-// island screen (design rule 2): measure the source card, paint the island screen but
+// Descend into a context from an ctx-head click. The clicked card grows into the WHOLE
+// context screen (design rule 2): measure the source card, paint the context screen but
 // hold it invisible, fly the flyer from the card rect to the screen rect, and reveal on
 // land. A no-op (identity) if the id is missing or we're not at the board — descend
-// guards that. `srcEl` is the clicked .isl-card; without it (or under reduced motion)
+// guards that. `srcEl` is the clicked .ctx-card; without it (or under reduced motion)
 // the swap is instant.
-function descendToIsland(islandId) {
-	// The descent always runs on the primary pane (it owns the island screen).
+function descendToContext(contextId) {
+	// The descent always runs on the primary pane (it owns the context screen).
 	// Refocus it first so a click that started while a secondary pane was focused
 	// still drives the live flow. 024 slice 7: an instant cut — the morph flights
 	// retired with the agent-manager IA (sidebar/drag/digits are the navigation).
 	ensurePrimaryFocus();
-	const next = descend(screenState, { islandId });
+	const next = descend(screenState, { contextId });
 	if (next === screenState) return;
 	screenState = next;
 	commitFocusedScreen();
-	renderIslandScreen(islandId);
+	renderContextScreen(contextId);
 	renderScreen();
 	renderWorkspaceChrome();
 	syncScreenHash();
-	if (islandScreenEl?.scrollTo) islandScreenEl.scrollTo(0, 0);
+	if (contextScreenEl?.scrollTo) contextScreenEl.scrollTo(0, 0);
 }
 
-// Rise one level toward the board (back button / Esc at island level). The island
+// Rise one level toward the board (back button / Esc at context level). The context
 // screen shrinks back into the card it grew out of (design rule 2, ascent): measure the
 // leaving screen, swap back to the board, scroll the origin card into view FIRST (so the
 // flyer targets where the card actually is), hold it, fly the shrink, and on land reveal
 // it + slate-5 flash. A no-op (identity) if we're already at the board — rise guards it.
-function riseFromIsland() {
+function riseFromContext() {
 	ensurePrimaryFocus();
 	const next = rise(screenState);
 	if (next === screenState) return;
@@ -2936,11 +2938,11 @@ function syncScreenHash() {
 // owned by setTerminalState — untouched here.
 function renderSessionScreen() {
 	if (screenState.level !== "session") return;
-	const context = contextById(screenState.islandId);
+	const context = contextById(screenState.contextId);
 	const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
 	const session = sessions.find((entry) => String(entry?.id ?? "") === String(screenState.sessionId));
 
-	// Breadcrumb: Board / Island / Session. Board + Island segments are clickable
+	// Breadcrumb: Board / Context / Session. Board + Context segments are clickable
 	// (jump the pane to that level); the current session segment is inert.
 	renderSessionCrumb(crumbs(screenState, currentBoardState));
 
@@ -2976,7 +2978,7 @@ function sessionTitleOf(session) {
 	return "";
 }
 
-// The one-line meta strip: workspace/branch · last-activity age · island. Only the
+// The one-line meta strip: workspace/branch · last-activity age · context. Only the
 // facts the board snapshot actually carries are shown, joined by middots.
 function sessionMetaText(session, context) {
 	const parts = [];
@@ -2986,8 +2988,8 @@ function sessionMetaText(session, context) {
 	if (workspace) parts.push(workspace);
 	const age = sessionAgeText(session);
 	if (age) parts.push(age);
-	const island = typeof context?.name === "string" ? context.name : "";
-	if (island) parts.push(island);
+	const contextName = typeof context?.name === "string" ? context.name : "";
+	if (contextName) parts.push(contextName);
 	return parts.join(" · ");
 }
 
@@ -3015,7 +3017,7 @@ function sanitizeErrorLine(value) {
 	return line.length > 200 ? `${line.slice(0, 199)}…` : line;
 }
 
-// Paint the breadcrumb from the crumbs() trail. Board + island segments jump the
+// Paint the breadcrumb from the crumbs() trail. Board + context segments jump the
 // screen to that level; the current (last) segment is inert text. Segments are joined
 // by a faint ▸ separator (textContent-only — no markup from record names).
 function renderSessionCrumb(trail) {
@@ -3045,14 +3047,14 @@ function renderSessionCrumb(trail) {
 	});
 }
 
-// A breadcrumb-segment click jumps the screen to that level. Board + island are the
+// A breadcrumb-segment click jumps the screen to that level. Board + context are the
 // only clickable ancestors of a session; both leave the terminal by detaching first
 // (so the takeover releases) then landing on the target screen.
 function jumpToCrumb(crumb) {
 	if (crumb.level === "board") {
 		screenState = jumpTo(screenState, { level: "board" });
-	} else if (crumb.level === "island") {
-		screenState = jumpTo(screenState, { level: "island", islandId: crumb.id });
+	} else if (crumb.level === "context") {
+		screenState = jumpTo(screenState, { level: "context", contextId: crumb.id });
 	} else {
 		return;
 	}
@@ -3062,14 +3064,14 @@ function jumpToCrumb(crumb) {
 		void detachToScreen();
 		return;
 	}
-	if (screenState.level === "island") renderIslandScreen(screenState.islandId);
+	if (screenState.level === "context") renderContextScreen(screenState.contextId);
 	renderScreen();
 	renderWorkspaceChrome();
 	syncScreenHash();
 }
 
 // Detach the terminal but keep the already-set screenState target (a breadcrumb jump
-// past the session's own island). detachFocusedSession rises exactly one level; here
+// past the session's own context). detachFocusedSession rises exactly one level; here
 // we've already teleported, so tear the panel down and render the current target.
 async function detachToScreen() {
 	const sessionId = attachedSessionId;
@@ -3079,7 +3081,7 @@ async function detachToScreen() {
 	// clobbered nothing on (screenState is module state, untouched) and paint it.
 	screenState = target;
 	commitFocusedScreen();
-	if (screenState.level === "island") renderIslandScreen(screenState.islandId);
+	if (screenState.level === "context") renderContextScreen(screenState.contextId);
 	renderScreen();
 	renderWorkspaceChrome();
 	syncScreenHash();
@@ -3091,28 +3093,28 @@ async function detachToScreen() {
 }
 
 // Look up the live context record by id off currentBoardState — the source both the
-// island model and the row builders (which need the live session for narration / drag /
+// context model and the row builders (which need the live session for narration / drag /
 // kill) read from.
-function contextById(islandId) {
+function contextById(contextId) {
 	const contexts = Array.isArray(currentBoardState?.contexts) ? currentBoardState.contexts : [];
-	return contexts.find((entry) => String(entry?.id ?? "") === String(islandId));
+	return contexts.find((entry) => String(entry?.id ?? "") === String(contextId));
 }
 
-// Paint the Island screen for one island id from the pure islandScreen() model. Called
-// on descend, on every board repaint while the island is open, and on the reconcile
-// path. Rebuilds #island-screen wholesale (dense, cheap) — a scr-head, the cause
+// Paint the Context screen for one context id from the pure contextScreen() model. Called
+// on descend, on every board repaint while the context is open, and on the reconcile
+// path. Rebuilds #context-screen wholesale (dense, cheap) — a scr-head, the cause
 // slab(s), the hairline state groups, and the machinery cards with live actions. If the
-// island has vanished (razed), reconcile has already fallen us to the board; guard it.
-function renderIslandScreen(islandId) {
-	if (!islandScreenEl) return;
-	const context = contextById(islandId);
+// context has vanished (razed), reconcile has already fallen us to the board; guard it.
+function renderContextScreen(contextId) {
+	if (!contextScreenEl) return;
+	const context = contextById(contextId);
 	if (!context) return;
 	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
-	const model = islandScreen({ context, attention });
+	const model = contextScreen({ context, attention });
 
 	const children = [renderScreenHead(model)];
 	const body = document.createElement("div");
-	body.className = "isl-body";
+	body.className = "ctx-body";
 
 	const attention_col = document.createElement("div");
 	attention_col.className = "col-att";
@@ -3121,7 +3123,7 @@ function renderIslandScreen(islandId) {
 	if (!model.slabs.length && !model.groups.length) {
 		const quiet = document.createElement("div");
 		quiet.className = "side-quiet";
-		quiet.textContent = "Nothing needs attention on this island.";
+		quiet.textContent = "Nothing needs attention on this context.";
 		attention_col.appendChild(quiet);
 	}
 	body.appendChild(attention_col);
@@ -3132,11 +3134,11 @@ function renderIslandScreen(islandId) {
 	body.appendChild(side);
 
 	children.push(body);
-	islandScreenEl.replaceChildren(...children);
+	contextScreenEl.replaceChildren(...children);
 }
 
-// The screen header: a back ‹ button (rise), the island name, "N sessions" meta, and
-// the state chips. Mirrors the ic-head chips so the descent reads continuous.
+// The screen header: a back ‹ button (rise), the context name, "N sessions" meta, and
+// the state chips. Mirrors the ctx-head chips so the descent reads continuous.
 function renderScreenHead(model) {
 	const head = document.createElement("div");
 	head.className = "scr-head";
@@ -3150,7 +3152,7 @@ function renderScreenHead(model) {
 	back.textContent = "‹";
 	back.title = "Back to the board (Esc)";
 	back.setAttribute("aria-label", "Back to the board");
-	back.addEventListener("click", () => riseFromIsland());
+	back.addEventListener("click", () => riseFromContext());
 	main.appendChild(back);
 
 	const title = document.createElement("span");
@@ -3158,7 +3160,7 @@ function renderScreenHead(model) {
 	title.textContent = model.name;
 	main.appendChild(title);
 
-	for (const chip of islandChips(model.chips)) main.appendChild(chip);
+	for (const chip of contextChips(model.chips)) main.appendChild(chip);
 
 	const meta = document.createElement("span");
 	meta.className = "sh-meta";
@@ -3275,7 +3277,7 @@ function renderSlabMember(member, context) {
 	dismiss.title = "Dismiss this session (archive the record)";
 	dismiss.addEventListener("click", (event) => {
 		event.stopPropagation();
-		void dismissSessionFromIsland(session);
+		void dismissSessionFromContext(session);
 	});
 	acts.append(retry, dismiss);
 
@@ -3289,7 +3291,7 @@ function renderSlabMember(member, context) {
 
 // A hairline state group: a micro-label header with the state name + count, then the
 // board row builder reused verbatim (kill ✕, drag, row-click enter all carry over) so a
-// session reads identically on the board and the island.
+// session reads identically on the board and the context.
 function renderStateGroup(group, context) {
 	const groupEl = document.createElement("div");
 	groupEl.className = "grp";
@@ -3322,7 +3324,7 @@ function renderMachinerySection(context) {
 	if (!monitors.length) {
 		const quiet = document.createElement("div");
 		quiet.className = "side-quiet";
-		quiet.textContent = "No monitors on this island.";
+		quiet.textContent = "No monitors on this context.";
 		section.appendChild(quiet);
 		return section;
 	}
@@ -3400,10 +3402,10 @@ function renderMonitorCard(monitor, context) {
 	return card;
 }
 
-// Dismiss a single failed session from the Island screen. Confirm-gated once (the same
+// Dismiss a single failed session from the Context screen. Confirm-gated once (the same
 // wording as the board kill), then the existing tend_session_close path; the board
 // reload reconciles the slab.
-async function dismissSessionFromIsland(session) {
+async function dismissSessionFromContext(session) {
 	const label = session.title || session.name || session.id;
 	if (!window.confirm(`Dismiss “${label}”? The session record is archived off the board.`)) return;
 	await closeSessionFromBoard(session, true);
@@ -3433,43 +3435,43 @@ function renderContext(context, attention) {
 	// distinguishes agent vs ui at the product level.
 	if (context.contextKind === "ui") return renderUiContext(context);
 	const node = contextTemplate.content.firstElementChild.cloneNode(true);
-	// The pure island model: cause-fold rows (failures collapsed by cause), state rows
+	// The pure context model: cause-fold rows (failures collapsed by cause), state rows
 	// (the remaining sessions classified failed/waiting/working/done/idle), state chips,
 	// and the machinery mirror. Everything the card paints comes off this model.
-	const card = islandCard({ context, attention });
+	const card = contextCard({ context, attention });
 	configureSessionDropTarget(node, context);
 	configurePlaceDrag(node);
 	// Eyebrow shows the context's automation mode (manual vs automatic), not the
 	// id — the id is just the slugified name and duplicated the title below it.
-	node.querySelector(".ic-kind").textContent = context.sessionStartPolicy ?? "";
-	node.querySelector(".ic-name").textContent = card.name;
-	node.querySelector(".ic-chips").replaceChildren(...islandChips(card.chips));
-	// ic-head descends into the Island screen (instant cut). A pointer DRAG on the
+	node.querySelector(".ctx-kind").textContent = context.sessionStartPolicy ?? "";
+	node.querySelector(".ctx-name").textContent = card.name;
+	node.querySelector(".ctx-chips").replaceChildren(...contextChips(card.chips));
+	// ctx-head descends into the Context screen (instant cut). A pointer DRAG on the
 	// head moves the place on the surface (configurePlaceDrag) — a plain click
 	// (under the 4px claim threshold) navigates.
-	const icHead = node.querySelector(".ic-head");
-	icHead.dataset.nav = `island:${card.id}`;
-	// ⌘/Ctrl-click opens the island in a NEW pane instead of descending.
+	const icHead = node.querySelector(".ctx-head");
+	icHead.dataset.nav = `context:${card.id}`;
+	// ⌘/Ctrl-click opens the context in a NEW pane instead of descending.
 	icHead.addEventListener("click", (event) => {
 		// A completed place drag ends in a click on the same head — swallow it.
 		if (consumePlaceDragClick()) return;
 		if (event.metaKey || event.ctrlKey) {
 			event.preventDefault();
-			openInSplitPane(screenStateFromNav(`island:${card.id}`));
+			openInSplitPane(screenStateFromNav(`context:${card.id}`));
 			return;
 		}
-		descendToIsland(card.id);
+		descendToContext(card.id);
 	});
 	// The ⧉ hover affordance (design rule 5): explicit open-in-split.
-	icHead.appendChild(splitButton(`island:${card.id}`));
-	node.querySelector(".ic-n").textContent = `${card.sessionCount} session${card.sessionCount === 1 ? "" : "s"}`;
+	icHead.appendChild(splitButton(`context:${card.id}`));
+	node.querySelector(".ctx-n").textContent = `${card.sessionCount} session${card.sessionCount === 1 ? "" : "s"}`;
 	renderMonitorList(node, context);
-	// ic-rows: cause-fold rows first (the anomaly, led by a red edge bar), then the
+	// ctx-rows: cause-fold rows first (the anomaly, led by a red edge bar), then the
 	// per-session state rows. Both are keyed to live session ids so the feed can patch
 	// narration in place.
 	const causeRows = card.causeRows.map((row) => renderCauseRow(row, context));
 	const stateRows = card.rows.map((row) => renderSession(row, context));
-	node.querySelector(".ic-rows").replaceChildren(...causeRows, ...stateRows);
+	node.querySelector(".ctx-rows").replaceChildren(...causeRows, ...stateRows);
 	configureNewSession(node, context);
 	const boardSections = node.querySelector(".board-sections");
 	boardSections.replaceChildren(...renderSections(context.boardSections));
@@ -3481,10 +3483,10 @@ function renderContext(context, attention) {
 	return node;
 }
 
-// The ic-head state chips, from the island model's chip counts. Count chips carry
+// The ctx-head state chips, from the context model's chip counts. Count chips carry
 // state color where state IS (bad/warn/ok tones); a paused monitor gets a warn chip.
-// Zero-count states render nothing — a calm island carries no chrome.
-function islandChips(chips) {
+// Zero-count states render nothing — a calm context carries no chrome.
+function contextChips(chips) {
 	const nodes = [];
 	const chip = (cls, text) => {
 		const span = document.createElement("span");
@@ -3499,14 +3501,14 @@ function islandChips(chips) {
 	return nodes;
 }
 
-// One cause-fold row: a red-edged row leading the island's ic-rows. Glyph ✕, the
+// One cause-fold row: a red-edged row leading the context's ctx-rows. Glyph ✕, the
 // fold label + count, the quoted (truncated) reason, the oldest member's age, and a
 // Retry all that re-enters every folded session (the board's recovery gesture).
 const CAUSE_REASON_MAX = 48;
 function renderCauseRow(model, context) {
 	const row = document.createElement("div");
 	row.className = "row cause";
-	row.dataset.nav = `island:${context.id}`;
+	row.dataset.nav = `context:${context.id}`;
 
 	const glyph = document.createElement("span");
 	glyph.className = "gl bad";
@@ -3547,7 +3549,7 @@ function renderCauseRow(model, context) {
 // tend_session_enter, which REVIVES + focuses a session. Entering N sessions in a loop
 // would fight over terminal attachment, so Retry all enters the FIRST failed session:
 // the operator lands on the one they'll act on, its process revived. Bulk retry lands
-// with the Island screen in slice 4.
+// with the Context screen in slice 4.
 async function retryCauseGroup(sessionIds) {
 	const first = (Array.isArray(sessionIds) ? sessionIds : []).find(Boolean);
 	if (first) await enterSession(first);
@@ -3555,7 +3557,7 @@ async function retryCauseGroup(sessionIds) {
 
 // The BOARD card foot (fractal slice 4): monitors compact to one-line .mach entries —
 // a state dot + name + running/note, NO action buttons. The actionable rendering
-// (start/stop/run-now) moved to the Island screen's mon-cards. This fixes slice-3 taste
+// (start/stop/run-now) moved to the Context screen's mon-cards. This fixes slice-3 taste
 // flag 1 (the old bordered monitor sub-cards on the board).
 function renderMonitorList(node, context) {
 	const list = node.querySelector(".monitor-list");
@@ -3571,7 +3573,7 @@ function renderMonitorList(node, context) {
 
 // One compact board-foot monitor line: dot (ok when running, warn otherwise) + name +
 // a terse status ("running", or the health warning / note when stopped). One-line,
-// truncating — the full detail + controls live on the Island screen.
+// truncating — the full detail + controls live on the Context screen.
 function renderMonitorMach(monitor) {
 	const scheduler = monitorScheduler(monitor);
 	const running = scheduler.status === "running";
@@ -3726,12 +3728,12 @@ function renderUiContext(context) {
 	// (Their data-context-id is stamped by positionPlace at paint time.)
 	configurePlaceDrag(node);
 	const elements = Array.isArray(context.uiElements) ? context.uiElements : [];
-	node.querySelector(".ic-kind").textContent = "UI Context";
-	node.querySelector(".ic-name").textContent = context.name ?? context.id;
-	node.querySelector(".ic-n").textContent =
+	node.querySelector(".ctx-kind").textContent = "UI Context";
+	node.querySelector(".ctx-name").textContent = context.name ?? context.id;
+	node.querySelector(".ctx-n").textContent =
 		`${elements.length} element${elements.length === 1 ? "" : "s"}`;
 	// UI Contexts have no sessions and no "+ New session" affordance.
-	node.querySelector(".ic-rows").remove();
+	node.querySelector(".ctx-rows").remove();
 	node.querySelector(".context-new-session").remove();
 
 	const surface = node.querySelector(".board-sections");
@@ -3767,7 +3769,7 @@ function renderUiElement(element) {
 const ROW_GLYPH = { failed: "✕", waiting: "◆", working: "●", idle: "○", done: "✓" };
 const ROW_GLYPH_TONE = { failed: "bad", waiting: "warn", working: "ok", idle: "idle", done: "done" };
 
-// One per-session state row, painted from the pure island-model row ({id, state,
+// One per-session state row, painted from the pure context-model row ({id, state,
 // title, age}) but carrying the LIVE session record for narration / drag / kill.
 // Per the prototype the row is a DIV (not a button) with inner spans, so the kill
 // ✕ can be a normal child; a click on the row background enters the session, inner
@@ -3911,7 +3913,7 @@ function finishSessionDrag(row) {
 
 // (Ticket 001: the tend-board-order store + the slice-13 context-REORDER drag
 // retired — on the spatial surface, positions ARE the arrangement; the sidebar
-// and card DOM order derive from readingOrder(canvasState). The ic-head is now
+// and card DOM order derive from readingOrder(canvasState). The ctx-head is now
 // the place-move handle: configurePlaceDrag, a pointer drag, not HTML5 DnD.)
 
 function configureSessionDropTarget(node, context) {
@@ -3973,7 +3975,7 @@ function canDropSessionOnContext(session, contextId) {
 
 function clearSessionDropState() {
 	document.body.classList.remove("session-drag-active");
-	for (const node of document.querySelectorAll(".isl-card.is-drop-target")) {
+	for (const node of document.querySelectorAll(".ctx-card.is-drop-target")) {
 		node.classList.remove("is-drop-target");
 	}
 }
@@ -4088,7 +4090,7 @@ async function submitNewSession(event, node, context) {
 // a fresh session on the context's default branch, with no form to fill in.
 // There is no creation-time context here, so the session is born with a random
 
-// Which repo a context's sessions clone. The island record's repoUrl is the
+// Which repo a context's sessions clone. The context record's repoUrl is the
 // source of truth; the window global stays as a console/e2e override; the
 // final fallback is the personal michiadas repo — Tend is Brian's single-user
 // tool and must never default to a work repo (Brian, 2026-07-02).
@@ -4235,7 +4237,7 @@ function appendPendingRow(node, context) {
 	meta.className = "r-sub";
 	meta.textContent = "cloning…";
 	row.replaceChildren(spinner, title, meta);
-	node.querySelector(".ic-rows").append(row);
+	node.querySelector(".ctx-rows").append(row);
 	return row;
 }
 
@@ -4538,12 +4540,12 @@ async function enterSession(sessionId) {
 	if (entered.ok) {
 		const board = boardStateFromSessionResult(state.data, entered.data);
 		// The window owns attachment; screenState FOLLOWS it. Descend the screen-model
-		// to this session's level (works from a board row, an island row, or a slab row)
-		// by locating its owning island in the fresh board, so the header breadcrumb and
+		// to this session's level (works from a board row, a context row, or a slab row)
+		// by locating its owning context in the fresh board, so the header breadcrumb and
 		// the deep-link hash reflect where the terminal actually is.
-		const islandId = ownerIslandId(board, sessionId);
-		if (islandId) {
-			screenState = jumpTo(screenState, { level: "session", islandId, sessionId });
+		const contextId = ownerContextId(board, sessionId);
+		if (contextId) {
+			screenState = jumpTo(screenState, { level: "session", contextId, sessionId });
 			commitFocusedScreen();
 		}
 		renderBoard(board);
@@ -4554,10 +4556,10 @@ async function enterSession(sessionId) {
 	}
 }
 
-// Find the id of the island (context) that currently owns a session, off a board
-// snapshot. The session screen-model needs its islandId to descend; deep-link boot
+// Find the id of the context (context) that currently owns a session, off a board
+// snapshot. The session screen-model needs its contextId to descend; deep-link boot
 // and enter both resolve it from the live board rather than trusting the caller.
-function ownerIslandId(board, sessionId) {
+function ownerContextId(board, sessionId) {
 	const contexts = Array.isArray(board?.contexts) ? board.contexts : [];
 	for (const context of contexts) {
 		const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
@@ -4574,13 +4576,13 @@ async function detachFocusedSession() {
 	// immediately, regardless of the backend. The session keeps running in its mux;
 	// the detach call is best-effort bookkeeping (marks it running, records lastPrompt).
 	hideTerminalPanel();
-	// Rise the screen-model out of the session back to its island and show that screen
+	// Rise the screen-model out of the session back to its context and show that screen
 	// (the terminal takeover hid every board container; renderScreen swaps them back).
 	// attachedSessionId is already cleared by hideTerminalPanel, so the hash follows.
 	if (screenState.level === "session") {
 		screenState = rise(screenState);
 		commitFocusedScreen();
-		if (screenState.level === "island") renderIslandScreen(screenState.islandId);
+		if (screenState.level === "context") renderContextScreen(screenState.contextId);
 		renderScreen();
 		renderWorkspaceChrome();
 		syncScreenHash();
@@ -5181,7 +5183,7 @@ async function activateProfile() {
 }
 
 // Explicit "Set up remote": provision the tend CLI onto the active remote devbox
-// (and migrate any legacy pre-rename islands state) via the tend_provision_remote native
+// (and migrate any legacy pre-rename contexts state) via the tend_provision_remote native
 // command. It runs over the SAME transport the board uses — invokeTend stamps the
 // active profile's ssh target onto the request, so provisioning reuses the
 // profile's auth (no parallel ssh). Provisioning is never automatic; it only runs

@@ -56,15 +56,15 @@ test("nextFire skips the current subject and wraps", () => {
 test("nextFire skips subjects visible in ANY pane (rule 5)", () => {
 	const att = attention();
 	const panes = [
-		pane({ level: "session", islandId: "busy", sessionId: "s-2" }),
+		pane({ level: "session", contextId: "busy", sessionId: "s-2" }),
 		pane({ level: "board" }),
 	];
 	assert.equal(nextFire({ attention: att, panes }).sessionId, "s-1");
 	// All waiting subjects visible → nothing to fire at.
 	const all = [
-		pane({ level: "session", islandId: "busy", sessionId: "s-2" }),
-		pane({ level: "session", islandId: "busy", sessionId: "s-1" }),
-		pane({ level: "session", islandId: "solo", sessionId: "s-9" }),
+		pane({ level: "session", contextId: "busy", sessionId: "s-2" }),
+		pane({ level: "session", contextId: "busy", sessionId: "s-1" }),
+		pane({ level: "session", contextId: "solo", sessionId: "s-9" }),
 	];
 	assert.equal(nextFire({ attention: att, panes: all }), null);
 });

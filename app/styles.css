@@ -378,7 +378,7 @@ button {
 }
 
 /* ================================================================ sidebar
-   (ticket 024 slice 2). Islands → session rows, fed by the same islandCard /
+   (ticket 024 slice 2). Contexts → session rows, fed by the same contextCard /
    classifyAttention models as the board. One step darker than the canvas
    (--sidebar-bg), hairline seam, no boxes inside — groups separate by
    whitespace + label per the reference board. */
@@ -431,16 +431,16 @@ body.session-fullscreen.session-active #statusbar {
 	text-overflow: ellipsis;
 }
 
-.sb-islands {
+.sb-contexts {
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
 	padding: 2px 0 8px;
 }
 
-.sb-island { margin-top: 14px; }
+.sb-context { margin-top: 14px; }
 
-.sb-island-h {
+.sb-context-h {
 	display: flex;
 	align-items: center;
 	gap: 6px;
@@ -456,21 +456,21 @@ body.session-fullscreen.session-active #statusbar {
 	cursor: grab;
 	text-align: left;
 }
-.sb-island-h:hover { color: var(--muted-foreground); }
-.sb-island-h:active { cursor: grabbing; }
-.sb-island-h .sb-chev {
+.sb-context-h:hover { color: var(--muted-foreground); }
+.sb-context-h:active { cursor: grabbing; }
+.sb-context-h .sb-chev {
 	flex: none;
 	width: 10px;
 	color: var(--faint);
 	font-size: 9px;
 }
-.sb-island-h .sb-name {
+.sb-context-h .sb-name {
 	min-width: 0;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
-.sb-island-h .sb-chips {
+.sb-context-h .sb-chips {
 	margin-left: auto;
 	display: flex;
 	gap: var(--space-1);
@@ -507,7 +507,7 @@ body.session-fullscreen.session-active #statusbar {
 /* Keyboard focus: the house inset ring (same as inputs/dropdown triggers), NO
    fill — keeps keyboard focus visually distinct from the --muted hover fill. */
 .sb-row:focus-visible,
-.sb-island-h:focus-visible {
+.sb-context-h:focus-visible {
 	outline: none;
 	box-shadow: inset 0 0 0 2px var(--ring);
 }
@@ -538,7 +538,7 @@ body.session-fullscreen.session-active #statusbar {
 	margin-top: 3px;
 }
 
-/* Cause fold: the island's failure rollup, same red-edge language as the
+/* Cause fold: the context's failure rollup, same red-edge language as the
    board's .row.cause, compacted. */
 .sb-fold {
 	display: flex;
@@ -653,7 +653,7 @@ body.session-fullscreen.session-active #statusbar {
 	border-radius: var(--radius-lg);
 }
 .sb-row.dragging,
-.sb-island-h.dragging {
+.sb-context-h.dragging {
 	opacity: 0.55;
 }
 /* Focused-pane blue underline — ONLY when ≥2 panes contest focus. A lone pane
@@ -706,7 +706,7 @@ body.session-fullscreen.session-active #statusbar {
 	grid-column: auto;
 }
 /* The pane body is the scroll region for a pane; the primary pane's body re-hosts
-   the app's board inner-grid so board-head / island grid / island screen keep their
+   the app's board inner-grid so board-head / context grid / context screen keep their
    old stacked placement inside it. */
 .pane-body {
 	flex: 1;
@@ -721,7 +721,7 @@ body.session-fullscreen.session-active #statusbar {
 	overflow: visible;
 }
 
-/* The ⧉ split affordance: hover-revealed on island cards + session rows (opacity
+/* The ⧉ split affordance: hover-revealed on context cards + session rows (opacity
    0→1). ⌘click on the row/card, or a click on this button, opens that target in a
    new pane. */
 .split {
@@ -738,12 +738,12 @@ body.session-fullscreen.session-active #statusbar {
 	transition: opacity var(--dur-fast) ease;
 }
 .split:hover { background: var(--slate-4); color: var(--foreground); }
-.ic-head:hover .split,
+.ctx-head:hover .split,
 .row:hover .split,
 .sl-row:hover .split,
 .scr-session-head:hover .split { opacity: 1; }
 
-/* Read-only secondary-pane projections (panes 2-4): a compact board / island / session
+/* Read-only secondary-pane projections (panes 2-4): a compact board / context / session
    clone built from the same models on every feed fan-out. Non-interactive — the primary
    pane owns navigation and the live terminal. */
 .pane-proj { padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 10px; }
@@ -768,7 +768,7 @@ body.session-fullscreen.session-active #statusbar {
 	overflow: visible;
 	transform-origin: 0 0;
 }
-.proj-canvas .isl-card {
+.proj-canvas .ctx-card {
 	position: absolute;
 	width: 360px;
 	max-height: 70vh;
@@ -1268,10 +1268,10 @@ body.session-active {
 /* 024 slice 3: the single-pane viewport TAKEOVER is retired. A focused session
    renders INSIDE its tile at every pane count, so the sidebar + statusbar stay
    visible while a terminal runs — the agent-manager promise. The board head /
-   island grid / New-context slot live inside the PRIMARY pane, so hiding them
+   context grid / New-context slot live inside the PRIMARY pane, so hiding them
    while its session is focused is always correct. */
 body.session-active .pane[data-pane-role="primary"] #board-head,
-body.session-active .pane[data-pane-role="primary"] .isl-grid,
+body.session-active .pane[data-pane-role="primary"] .cv-viewport,
 body.session-active .pane[data-pane-role="primary"] #new-context,
 body.session-active .remote-modal,
 body.session-active .profile-menu {
@@ -1377,7 +1377,7 @@ body.session-active .terminal-pane[hidden] {
 	min-height: 0;
 }
 
-/* Scoped by id so the slim session-head wins over the generic (island) .scr-head
+/* Scoped by id so the slim session-head wins over the generic (context) .scr-head
    rule further down the file, which sets a tall flex-column header. */
 #session-head.scr-session-head {
 	flex: none;
@@ -1400,7 +1400,7 @@ body.session-active .terminal-pane[hidden] {
 	font-size: var(--text-md);
 }
 
-/* The breadcrumb: Board ▸ Island ▸ Session. Ancestor segments are buttons that
+/* The breadcrumb: Board ▸ Context ▸ Session. Ancestor segments are buttons that
    jump the screen to that level; the current segment (.here) is inert. */
 .crumb {
 	display: flex;
@@ -1655,13 +1655,13 @@ body.session-active .session-notice:not(:empty) {
 }
 
 /* ---- The spatial surface (ticket 001) ----
-   .isl-grid (legacy name, kept for the visibility wiring) is the clipping
+   .cv-viewport (legacy name, kept for the visibility wiring) is the clipping
    VIEWPORT: it pans by pointer-drag/wheel and zooms by ⌘wheel. .cv-world
    carries the translate+scale; cards are absolutely positioned at their
    persisted canvas-layout coordinates. The surface stays FLAT — no dot grid
    or ambient texture (the design ratchet tombstones gradients; motion of the
    places themselves is the pan feedback, plus the grab cursor). */
-.isl-grid {
+.cv-viewport {
 	grid-row: 2;
 	grid-column: 1;
 	position: relative;
@@ -1669,11 +1669,11 @@ body.session-active .session-notice:not(:empty) {
 	cursor: grab;
 }
 
-.isl-grid.is-panning {
+.cv-viewport.is-panning {
 	cursor: grabbing;
 }
 
-.isl-grid > .cv-world {
+.cv-viewport > .cv-world {
 	position: absolute;
 	left: 0;
 	top: 0;
@@ -1684,9 +1684,9 @@ body.session-active .session-notice:not(:empty) {
 	will-change: transform;
 }
 
-/* A place: today's island card at a fixed column width, parked at its
+/* A place: today's context card at a fixed column width, parked at its
    coordinates. Cards keep their internal scroll past the height cap. */
-.isl-grid > .cv-world > .isl-card {
+.cv-viewport > .cv-world > .ctx-card {
 	position: absolute;
 	width: 360px;
 	max-height: 70vh;
@@ -1694,23 +1694,23 @@ body.session-active .session-notice:not(:empty) {
 
 /* The head is the place-move handle (pointer drag, 4px claim threshold —
    a plain click still descends). A lifted place rides above its siblings. */
-.isl-grid > .cv-world > .isl-card > .ic-head {
+.cv-viewport > .cv-world > .ctx-card > .ctx-head {
 	cursor: grab;
 }
 
-.isl-grid > .cv-world > .isl-card.is-place-drag {
+.cv-viewport > .cv-world > .ctx-card.is-place-drag {
 	z-index: 10;
 	border-color: var(--border-strong);
 }
 
-.isl-grid > .cv-world > .isl-card.is-place-drag > .ic-head {
+.cv-viewport > .cv-world > .ctx-card.is-place-drag > .ctx-head {
 	cursor: grabbing;
 }
 
-/* ---- The island card ---- */
+/* ---- The context card ---- */
 /* Cards are FLAT: hairline border on slate-2, no elevation (the one shadow is
    reserved for topmost flying layers — menus, modals, drag ghosts). */
-.isl-card {
+.ctx-card {
 	border: 1px solid var(--border);
 	background: var(--card);
 	border-radius: var(--radius-md);
@@ -1723,24 +1723,24 @@ body.session-active .session-notice:not(:empty) {
 	transition: border-color var(--dur-med) var(--ease), background-color var(--dur-med) var(--ease);
 }
 
-.isl-card:hover {
+.ctx-card:hover {
 	border-color: var(--border-strong);
 }
 
-/* Drag a session row onto another island: accent drop highlight (the one
+/* Drag a session row onto another context: accent drop highlight (the one
    interaction-only accent use). */
-body.session-drag-active .isl-card[data-drop-target="session"] {
+body.session-drag-active .ctx-card[data-drop-target="session"] {
 	border-color: var(--blue-7);
 }
 
-.isl-card.is-drop-target {
+.ctx-card.is-drop-target {
 	border-color: var(--accent);
 	background: var(--muted);
 }
 
 /* The "+ New context" action (ticket 001): a fixed overlay button on the
    viewport's bottom-right — outside the world so panning never loses it. */
-.isl-card.newctx {
+.ctx-card.newctx {
 	position: absolute;
 	right: 18px;
 	bottom: 18px;
@@ -1757,11 +1757,11 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	box-shadow: var(--shadow-pop);
 }
 
-.isl-card.newctx:hover {
+.ctx-card.newctx:hover {
 	background: var(--primary-hover);
 }
 
-.isl-card.newctx[hidden] {
+.ctx-card.newctx[hidden] {
 	display: none;
 }
 
@@ -1771,9 +1771,9 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	display: none;
 }
 
-/* ic-head: the card title strip — kind eyebrow, name, state chips, session count.
-   The whole head is the island-nav / context-reorder drag handle. */
-.ic-head {
+/* ctx-head: the card title strip — kind eyebrow, name, state chips, session count.
+   The whole head is the context-nav / context-reorder drag handle. */
+.ctx-head {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
@@ -1782,11 +1782,11 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	border-bottom: 1px solid var(--border);
 }
 
-.ic-head:hover {
+.ctx-head:hover {
 	background: var(--muted);
 }
 
-.ic-kind {
+.ctx-kind {
 	color: var(--faint);
 	font-size: var(--text-xs);
 	font-weight: 600;
@@ -1795,7 +1795,7 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	flex: none;
 }
 
-.ic-name {
+.ctx-name {
 	font-size: var(--text-base);
 	font-weight: 600;
 	min-width: 0;
@@ -1804,14 +1804,14 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	white-space: nowrap;
 }
 
-.ic-chips {
+.ctx-chips {
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
 	flex: none;
 }
 
-.ic-n {
+.ctx-n {
 	margin-left: auto;
 	font-family: var(--mono);
 	font-size: var(--text-xs);
@@ -1819,13 +1819,13 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	flex: none;
 }
 
-/* ic-rows: cause-fold rows + per-session state rows. Scrolls internally so a busy
-   island stays one tidy card. */
-.ic-rows {
+/* ctx-rows: cause-fold rows + per-session state rows. Scrolls internally so a busy
+   context stays one tidy card. */
+.ctx-rows {
 	display: flex;
 	flex-direction: column;
 	padding: 4px 0;
-	/* Take the card's flexible middle and scroll internally so a busy island's rows
+	/* Take the card's flexible middle and scroll internally so a busy context's rows
 	   never push the machinery footer out from under it. */
 	flex: 1 1 auto;
 	min-height: 0;
@@ -1943,7 +1943,7 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	flex: none;
 }
 
-/* State chips on the ic-head, bordered 4px badges (color-3 bg / color-7 border /
+/* State chips on the ctx-head, bordered 4px badges (color-3 bg / color-7 border /
    color-11 text). No pills — 4px radius. */
 .chip {
 	display: inline-flex;
@@ -2010,7 +2010,7 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 }
 
 /* The machinery footer: monitors + the new-session affordance. */
-.ic-foot {
+.ctx-foot {
 	flex: none;
 	display: flex;
 	flex-direction: column;
@@ -2085,14 +2085,14 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 }
 
 /* ======================================================================
-   The Island screen (fractal slice 4)
+   The Context screen (fractal slice 4)
    One context expanded to a full screen. A sibling of the board containers,
    occupying the board grid's row 1-2 span when shown (renderScreen toggles
    [hidden]). The cause slab is deliberately the ONE bordered object — red lives
    in its edge bar + headline, never in a container fill. State groups are flat
    hairline-ruled sections, not nested boxes.
    ====================================================================== */
-#island-screen.scr-island {
+#context-screen.scr-context {
 	grid-row: 1 / -1;
 	grid-column: 1;
 	min-height: 0;
@@ -2154,7 +2154,7 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	flex: none;
 }
 
-.isl-body {
+.ctx-body {
 	display: grid;
 	grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
 	gap: 18px;
@@ -2439,14 +2439,14 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	padding: 4px 2px;
 }
 
-/* The session view hides the Island screen too (full-bleed terminal takeover). */
-body.session-active #island-screen {
+/* The session view hides the Context screen too (full-bleed terminal takeover). */
+body.session-active #context-screen {
 	display: none !important;
 }
 
 /* Single-column on a narrow viewport — the side column stacks under attention. */
 @media (max-width: 760px) {
-	.isl-body {
+	.ctx-body {
 		grid-template-columns: 1fr;
 	}
 }
@@ -4007,12 +4007,12 @@ body.session-active .docs-panel {
    Thin, track-less scrollbars on every scroll pane, in the theme's own
    hairline tone (--border-strong resolves per theme, so porcelain gets a
    light-appropriate thumb) — the macOS overlay feel. */
-.sb-islands,
+.sb-contexts,
 .pane-body,
 .session-notice,
-.isl-grid,
-.ic-rows,
-#island-screen.scr-island,
+.cv-viewport,
+.ctx-rows,
+#context-screen.scr-context,
 .dropdown-menu,
 .remote-host-list,
 .upload-list,
@@ -4028,8 +4028,8 @@ body.session-active .docs-panel {
 
 /* Panes whose content toggles between fitting and overflowing reserve the
    gutter so rows don't reflow when the scrollbar appears. */
-.sb-islands,
-.ic-rows {
+.sb-contexts,
+.ctx-rows {
 	scrollbar-gutter: stable;
 }
 

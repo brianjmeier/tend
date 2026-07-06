@@ -1,6 +1,6 @@
 // app/screen-model.js
 // Fractal slice 2 — the pure navigation reducer behind the three screens
-// (Board → Island → Session). DOM-free by design: every pane of the slice-7
+// (Board → Context → Session). DOM-free by design: every pane of the slice-7
 // multiplexer owns one of these states; the journal feed reconciles them
 // against each board snapshot.
 //
@@ -9,24 +9,24 @@
 // re-render. State is ALWAYS one of the three canonical shapes below and never
 // carries stray fields — every transition normalizes.
 //   { level: "board" }
-//   { level: "island",  islandId }
-//   { level: "session", islandId, sessionId }
+//   { level: "context",  contextId }
+//   { level: "session", contextId, sessionId }
 
 // --- transitions -------------------------------------------------------------
 
-// Descend one level: board + islandId → island, island + sessionId → session.
+// Descend one level: board + contextId → context, context + sessionId → session.
 // Anything else (missing id, over-descending a session) is a no-op by identity.
 export function descend(state, target) {
 	if (!state || !target) return state;
 	if (state.level === "board") {
-		const islandId = target.islandId;
-		if (!islandId) return state;
-		return { level: "island", islandId };
+		const contextId = target.contextId;
+		if (!contextId) return state;
+		return { level: "context", contextId };
 	}
-	if (state.level === "island") {
+	if (state.level === "context") {
 		const sessionId = target.sessionId;
 		if (!sessionId) return state;
-		return { level: "session", islandId: state.islandId, sessionId };
+		return { level: "session", contextId: state.contextId, sessionId };
 	}
 	return state;
 }
@@ -34,13 +34,13 @@ export function descend(state, target) {
 // Rise one level toward the board. Identity at the board (nowhere to go).
 export function rise(state) {
 	if (!state) return state;
-	if (state.level === "session") return { level: "island", islandId: state.islandId };
-	if (state.level === "island") return { level: "board" };
+	if (state.level === "session") return { level: "context", contextId: state.contextId };
+	if (state.level === "context") return { level: "board" };
 	return state;
 }
 
 // Teleport to any valid, fully-specified state, normalizing away stray fields.
-// Malformed targets (unknown level, session without its island, island without
+// Malformed targets (unknown level, session without its context, context without
 // an id) are rejected by identity.
 export function jumpTo(state, target) {
 	const normalized = normalize(target);
@@ -50,27 +50,27 @@ export function jumpTo(state, target) {
 // --- reconciliation ----------------------------------------------------------
 
 // Follow the operator's focus across a fresh board snapshot. A session that
-// moved to another island is FOLLOWED; a dismissed session falls to its island;
-// a razed island falls to the board. An intact focus returns by identity so
+// moved to another context is FOLLOWED; a dismissed session falls to its context;
+// a razed context falls to the board. An intact focus returns by identity so
 // panes don't churn.
 export function reconcile(state, board) {
 	if (!state || state.level === "board") return state;
 	const contexts = contextsOf(board);
 
-	if (state.level === "island") {
-		return findContext(contexts, state.islandId) ? state : { level: "board" };
+	if (state.level === "context") {
+		return findContext(contexts, state.contextId) ? state : { level: "board" };
 	}
 
-	// level === "session": locate the session by id across all islands.
+	// level === "session": locate the session by id across all contexts.
 	const owner = findSessionOwner(contexts, state.sessionId);
 	if (owner) {
 		// Still where we think it is — identity, no re-render.
-		if (owner.id === state.islandId) return state;
-		return { level: "session", islandId: owner.id, sessionId: state.sessionId };
+		if (owner.id === state.contextId) return state;
+		return { level: "session", contextId: owner.id, sessionId: state.sessionId };
 	}
-	// Session gone: fall to its island if it survives, else the board.
-	if (findContext(contexts, state.islandId)) {
-		return { level: "island", islandId: state.islandId };
+	// Session gone: fall to its context if it survives, else the board.
+	if (findContext(contexts, state.contextId)) {
+		return { level: "context", contextId: state.contextId };
 	}
 	return { level: "board" };
 }
@@ -78,17 +78,17 @@ export function reconcile(state, board) {
 // --- breadcrumbs -------------------------------------------------------------
 
 // Resolve display labels from the snapshot, with the id as its own fallback
-// when the state is stale between feed patches (unknown island/session).
+// when the state is stale between feed patches (unknown context/session).
 export function crumbs(state, board) {
 	const trail = [{ level: "board", id: null, label: "Board" }];
 	if (!state || state.level === "board") return trail;
 
 	const contexts = contextsOf(board);
-	const context = findContext(contexts, state.islandId);
+	const context = findContext(contexts, state.contextId);
 	trail.push({
-		level: "island",
-		id: state.islandId,
-		label: nameOf(context) || state.islandId,
+		level: "context",
+		id: state.contextId,
+		label: nameOf(context) || state.contextId,
 	});
 	if (state.level !== "session") return trail;
 
@@ -103,13 +103,13 @@ export function crumbs(state, board) {
 
 // --- hash serialization ------------------------------------------------------
 
-// "" for board, #island:<id>, #session:<islandId>/<sessionId>. Ids are
+// "" for board, #context:<id>, #session:<contextId>/<sessionId>. Ids are
 // percent-encoded so spaces and slashes round-trip.
 export function formatScreenHash(state) {
 	if (!state || state.level === "board") return "";
-	if (state.level === "island") return `#island:${enc(state.islandId)}`;
+	if (state.level === "context") return `#context:${enc(state.contextId)}`;
 	if (state.level === "session") {
-		return `#session:${enc(state.islandId)}/${enc(state.sessionId)}`;
+		return `#session:${enc(state.contextId)}/${enc(state.sessionId)}`;
 	}
 	return "";
 }
@@ -128,17 +128,18 @@ export function parseScreenHash(hash) {
 	const kind = body.slice(0, colon);
 	const rest = body.slice(colon + 1);
 
-	if (kind === "island") {
-		const islandId = dec(rest);
-		return islandId ? { level: "island", islandId } : board;
+	// "island" is the pre-rename hash vocabulary — old deep links keep working.
+	if (kind === "context" || kind === "island") {
+		const contextId = dec(rest);
+		return contextId ? { level: "context", contextId } : board;
 	}
 	if (kind === "session") {
 		const slash = rest.indexOf("/");
 		if (slash === -1) return board;
-		const islandId = dec(rest.slice(0, slash));
+		const contextId = dec(rest.slice(0, slash));
 		const sessionId = dec(rest.slice(slash + 1));
-		if (!islandId || !sessionId) return board;
-		return { level: "session", islandId, sessionId };
+		if (!contextId || !sessionId) return board;
+		return { level: "session", contextId, sessionId };
 	}
 	return board;
 }
@@ -151,12 +152,12 @@ export function parseScreenHash(hash) {
 function normalize(target) {
 	if (!target || typeof target !== "object") return null;
 	if (target.level === "board") return { level: "board" };
-	if (target.level === "island") {
-		return target.islandId ? { level: "island", islandId: target.islandId } : null;
+	if (target.level === "context") {
+		return target.contextId ? { level: "context", contextId: target.contextId } : null;
 	}
 	if (target.level === "session") {
-		if (!target.islandId || !target.sessionId) return null;
-		return { level: "session", islandId: target.islandId, sessionId: target.sessionId };
+		if (!target.contextId || !target.sessionId) return null;
+		return { level: "session", contextId: target.contextId, sessionId: target.sessionId };
 	}
 	return null;
 }

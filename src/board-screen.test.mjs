@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { classifyAttention } from "../packages/core/src/rail-groups.js";
-import { boardHeadline, islandCard } from "../packages/core/src/board-screen.js";
+import { boardHeadline, contextCard } from "../packages/core/src/board-screen.js";
 
 // Fractal slice 3 — the DOM-free models behind the Board screen. The rail is
 // dead; its classifier (classifyAttention + groupWaitingByCause) now feeds a
-// headline strip and per-island cause rollups. Fixtures run through the REAL
+// headline strip and per-context cause rollups. Fixtures run through the REAL
 // classifier so these models can never drift from its shapes.
 
 const NOW = Date.parse("2026-07-02T12:00:00.000Z");
@@ -89,9 +89,9 @@ test("boardHeadline reads all-clear when nothing waits", () => {
 	assert.equal(head.automationPaused, false);
 });
 
-test("islandCard folds failures into cause rows and keeps the rest as state rows", () => {
+test("contextCard folds failures into cause rows and keeps the rest as state rows", () => {
 	const { board, attention } = fixture();
-	const card = islandCard({ context: board.contexts[0], attention, now: NOW });
+	const card = contextCard({ context: board.contexts[0], attention, now: NOW });
 
 	assert.equal(card.id, "babysitters");
 	assert.equal(card.name, "PR Babysitters");
@@ -134,9 +134,9 @@ test("islandCard folds failures into cause rows and keeps the rest as state rows
 	]);
 });
 
-test("islandCard on a healthy island has no cause rows and no paused chip", () => {
+test("contextCard on a healthy context has no cause rows and no paused chip", () => {
 	const { board, attention } = fixture();
-	const card = islandCard({ context: board.contexts[1], attention, now: NOW });
+	const card = contextCard({ context: board.contexts[1], attention, now: NOW });
 	assert.deepEqual(card.causeRows, []);
 	assert.deepEqual(card.chips, { failed: 0, waiting: 0, working: 1, paused: false });
 	assert.deepEqual(
@@ -151,11 +151,11 @@ test("models are pure: inputs are never mutated, degenerate inputs never throw",
 	const boardSnap = JSON.stringify(board);
 	const attentionSnap = JSON.stringify(attention);
 	boardHeadline({ attention, board });
-	islandCard({ context: board.contexts[0], attention, now: NOW });
+	contextCard({ context: board.contexts[0], attention, now: NOW });
 	assert.equal(JSON.stringify(board), boardSnap);
 	assert.equal(JSON.stringify(attention), attentionSnap);
 
 	assert.equal(boardHeadline({}).clear, true);
-	assert.deepEqual(islandCard({}).rows, []);
-	assert.deepEqual(islandCard({ context: { id: "x" } }).causeRows, []);
+	assert.deepEqual(contextCard({}).rows, []);
+	assert.deepEqual(contextCard({ context: { id: "x" } }).causeRows, []);
 });

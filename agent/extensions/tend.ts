@@ -3671,9 +3671,9 @@ export default function contexts(pi: ExtensionAPI) {
 		promptSnippet: "Manage Pi workflow contexts, sources, monitors, and inboxes",
 		promptGuidelines: [
 			"Use contexts to inspect or define durable workflow contexts before running monitor-style automation.",
-			"An context is a durable workflow place; an context session is a live or recoverable visit with its own shallow-clone workspace.",
-			"A source describes installed sourceType access; a monitor watches that sourceType system and routes events to an context inbox.",
-			"Use context_sessions to enter, focus, start, or manage visible sessions on an context.",
+			"An context is a durable workflow place; a context session is a live or recoverable visit with its own shallow-clone workspace.",
+			"A source describes installed sourceType access; a monitor watches that sourceType system and routes events to a context inbox.",
+			"Use context_sessions to enter, focus, start, or manage visible sessions on a context.",
 		],
 		parameters: Type.Object({
 			action: Type.Optional(
@@ -3705,7 +3705,7 @@ export default function contexts(pi: ExtensionAPI) {
 		promptSnippet: "Manage visible Pi context sessions and shallow-clone workspaces",
 		promptGuidelines: [
 			"Use context_sessions(action='board') to inspect contexts before creating new work.",
-			"Use context_sessions(action='enter') to create or reuse a shallow-clone session for an context and branch.",
+			"Use context_sessions(action='enter') to create or reuse a shallow-clone session for a context and branch.",
 			"Use context_sessions(action='send') to start a background Pi RPC session if needed and send it a message.",
 			"Use context_sessions(action='detach') to keep/start a session through durable FIFO-backed RPC and clear board focus without closing it.",
 			"Use context_sessions(action='focus') only from command/user-driven contexts; tool calls return the session file command instead of switching the UI.",
@@ -3829,7 +3829,7 @@ export default function contexts(pi: ExtensionAPI) {
 			repo: Type.Optional(Type.String({ description: "GitHub repo override for discover_ci, in owner/name form." })),
 			author: Type.Optional(Type.String({ description: "PR author filter for discover_ci: me, all, others, or a login." })),
 			discoverCi: Type.Optional(Type.Boolean({ description: "For plan_code/sync_code/install_babysit_prs_template: discover watched CI jobs from GitHub first." })),
-			recipeParams: Type.Optional(Type.Record(Type.String(), Type.Any(), { description: "Generic recipe-owned params to merge into an context-as-code recipe." })),
+			recipeParams: Type.Optional(Type.Record(Type.String(), Type.Any(), { description: "Generic recipe-owned params to merge into a context-as-code recipe." })),
 			key: Type.Optional(Type.String({ description: "Recipe param key for set_recipe_params or clear_recipe_params." })),
 			value: Type.Optional(Type.Any({ description: "Recipe param value for set_recipe_params when key is provided." })),
 			keys: Type.Optional(Type.Array(Type.String(), { description: "Recipe param keys for clear_recipe_params." })),

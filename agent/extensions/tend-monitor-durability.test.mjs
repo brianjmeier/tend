@@ -188,7 +188,7 @@ const baseInboxEvent = (overrides = {}) => ({
 	...overrides,
 });
 
-// Registers an context, inbox, and monitor. routeContextId controls the route target:
+// Registers a context, inbox, and monitor. routeContextId controls the route target:
 // pass a nonexistent context id to force dispatch to throw (failure injection).
 async function setupMonitor(tools, { inboxId = "inbox", monitorId = "monitor-a", contextId = "context-a", routeContextId } = {}) {
 	const contexts = tools.get("tend");

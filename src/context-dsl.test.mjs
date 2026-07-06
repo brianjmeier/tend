@@ -124,7 +124,7 @@ test("a minimal scaffold-shaped recipe validates (guards the all-sync-breaks bla
 	);
 });
 
-test("an context can be authored entirely from composable helpers", () => {
+test("a context can be authored entirely from composable helpers", () => {
 	const context = defineContext({
 		id: "demo",
 		name: "Demo Context",

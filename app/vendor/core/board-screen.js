@@ -1,7 +1,7 @@
 // app/board-screen.js
 // Fractal slice 3 — the DOM-free models behind the Board screen. The rail is
 // dead; its classifier (classifyAttention + groupWaitingByCause, rail-groups.js)
-// now feeds a headline STRIP and per-island cause rollups. These models are pure
+// now feeds a headline STRIP and per-context cause rollups. These models are pure
 // and node-testable: given the same classifier output + board snapshot they emit
 // the exact shapes the renderer paints, and never mutate their inputs.
 
@@ -54,14 +54,14 @@ export function boardHeadline({ attention, board } = {}) {
 	};
 }
 
-// One island card model: the context's failures folded into cause rows, the rest
+// One context card model: the context's failures folded into cause rows, the rest
 // kept as state rows, the monitors mirrored truthfully into a machinery footer.
-export function islandCard({ context, attention, now = Date.now() } = {}) {
+export function contextCard({ context, attention, now = Date.now() } = {}) {
 	const id = String(context?.id ?? "");
 	const name = String(context?.name ?? context?.id ?? "");
 	const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
 
-	// This island's slice of the classifier's waiting list, split into the failures
+	// This context's slice of the classifier's waiting list, split into the failures
 	// we fold into cause rows (they carry a sessionId + a real failure cause) and the
 	// unanswered asks that mark a session "waiting" below.
 	const waiting = (Array.isArray(attention?.waiting) ? attention.waiting : []).filter(

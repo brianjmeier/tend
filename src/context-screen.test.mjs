@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { classifyAttention } from "../packages/core/src/rail-groups.js";
-import { islandScreen } from "../packages/core/src/island-screen.js";
+import { contextScreen } from "../packages/core/src/context-screen.js";
 
-// Fractal slice 4 — the DOM-free model behind the Island screen: cause slabs
+// Fractal slice 4 — the DOM-free model behind the Context screen: cause slabs
 // WITH their member rows, state groups under hairline headers (fixed order,
 // empty groups omitted), machinery cards. Same honesty rule as the board:
 // fixtures run through the real classifier.
@@ -34,9 +34,9 @@ function fixture() {
 	return { context: board.contexts[0], attention };
 }
 
-test("islandScreen folds slabs with members and orders state groups", () => {
+test("contextScreen folds slabs with members and orders state groups", () => {
 	const { context, attention } = fixture();
-	const screen = islandScreen({ context, attention, now: NOW });
+	const screen = contextScreen({ context, attention, now: NOW });
 
 	assert.equal(screen.id, "babysitters");
 	assert.equal(screen.name, "PR Babysitters");
@@ -78,13 +78,13 @@ test("islandScreen folds slabs with members and orders state groups", () => {
 	]);
 });
 
-test("islandScreen is pure and survives degenerate input", () => {
+test("contextScreen is pure and survives degenerate input", () => {
 	const { context, attention } = fixture();
 	const snap = JSON.stringify({ context, attention });
-	islandScreen({ context, attention, now: NOW });
+	contextScreen({ context, attention, now: NOW });
 	assert.equal(JSON.stringify({ context, attention }), snap);
 
-	const empty = islandScreen({});
+	const empty = contextScreen({});
 	assert.deepEqual(empty.slabs, []);
 	assert.deepEqual(empty.groups, []);
 	assert.deepEqual(empty.machinery, []);

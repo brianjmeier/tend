@@ -17,7 +17,7 @@ import {
 // 5): 1-4 panes, each owning ONE screen-model state; never zero panes.
 
 const BOARD = { level: "board" };
-const ISLAND = { level: "island", islandId: "busy" };
+const ISLAND = { level: "context", contextId: "busy" };
 
 test("workspace starts as a single board pane, focused", () => {
 	const ws = createWorkspace();
@@ -95,7 +95,7 @@ test("swapPanes exchanges grid positions; focus and screens ride along (024 slic
 test("serialize → restore round-trips a workspace (024 slice 5)", () => {
 	let ws = createWorkspace();
 	ws = addPane(ws, ISLAND);
-	ws = addPane(ws, { level: "session", islandId: "busy", sessionId: "s9" });
+	ws = addPane(ws, { level: "session", contextId: "busy", sessionId: "s9" });
 	ws = focusPane(ws, ws.panes[1].id);
 	const restored = restoreWorkspace(JSON.parse(JSON.stringify(serializeWorkspace(ws))));
 	assert.deepEqual(restored, ws);
@@ -116,8 +116,8 @@ test("restoreWorkspace rejects garbage and repairs the salvageable (024 slice 5)
 			{ id: "p1", screenState: BOARD },
 			{ id: "p1", screenState: BOARD }, // duplicate id
 			{ id: "junk", screenState: BOARD }, // bad id
-			{ id: "p7", screenState: { level: "island" } }, // island without id
-			{ id: "p3", screenState: { level: "island", islandId: "busy" } },
+			{ id: "p7", screenState: { level: "context" } }, // context without id
+			{ id: "p3", screenState: { level: "context", contextId: "busy" } },
 		],
 	});
 	assert.deepEqual(repaired.panes.map((p) => p.id), ["p1", "p3"]);
@@ -130,10 +130,28 @@ test("restoreWorkspace rejects garbage and repairs the salvageable (024 slice 5)
 		focusedId: "p1",
 		panes: ["p1", "p2", "p3", "p4", "p5"].map((id, ix) => ({
 			id,
-			screenState: ix === 0 ? BOARD : { level: "island", islandId: `isle-${ix}` },
+			screenState: ix === 0 ? BOARD : { level: "context", contextId: `isle-${ix}` },
 		})),
 	});
 	assert.equal(five.panes.length, 4);
+});
+
+test("restoreWorkspace accepts pre-rename island states and restores them canonical", () => {
+	// A workspace persisted before the island→context rename: level "island"
+	// with islandId keys. Restore maps it to the canonical context shape; the
+	// next persist writes it back in the new vocabulary.
+	const restored = restoreWorkspace({
+		v: 1,
+		seq: 3,
+		focusedId: "p2",
+		panes: [
+			{ id: "p1", screenState: { level: "island", islandId: "busy" } },
+			{ id: "p2", screenState: { level: "session", islandId: "busy", sessionId: "s-1" } },
+		],
+	});
+	assert.deepEqual(restored.panes[0].screenState, { level: "context", contextId: "busy" });
+	assert.deepEqual(restored.panes[1].screenState, { level: "session", contextId: "busy", sessionId: "s-1" });
+	assert.equal(restored.focusedId, "p2");
 });
 
 test("layoutFor maps pane count to the locked grid keys", () => {
@@ -145,18 +163,18 @@ test("layoutFor maps pane count to the locked grid keys", () => {
 
 test("paneSubject identifies by subject, not breadcrumb", () => {
 	assert.equal(paneSubject(BOARD), "board");
-	assert.equal(paneSubject(ISLAND), "island:busy");
-	// A session that moved islands keeps its identity — islandId is context.
+	assert.equal(paneSubject(ISLAND), "context:busy");
+	// A session that moved contexts keeps its identity — contextId is context.
 	assert.equal(
-		paneSubject({ level: "session", islandId: "busy", sessionId: "s1" }),
-		paneSubject({ level: "session", islandId: "working", sessionId: "s1" }),
+		paneSubject({ level: "session", contextId: "busy", sessionId: "s1" }),
+		paneSubject({ level: "session", contextId: "working", sessionId: "s1" }),
 	);
 	assert.equal(paneSubject(null), null);
-	assert.equal(paneSubject({ level: "island" }), null);
+	assert.equal(paneSubject({ level: "context" }), null);
 });
 
 test("restoreWorkspace drops secondaries duplicating a secondary's subject, keeps a primary mirror", () => {
-	const session = { level: "session", islandId: "busy", sessionId: "s1" };
+	const session = { level: "session", contextId: "busy", sessionId: "s1" };
 	const restored = restoreWorkspace({
 		v: 1,
 		seq: 5,
@@ -165,7 +183,7 @@ test("restoreWorkspace drops secondaries duplicating a secondary's subject, keep
 			{ id: "p1", screenState: session },
 			{ id: "p2", screenState: session }, // mirrors the primary — legal (⧉)
 			{ id: "p3", screenState: ISLAND },
-			{ id: "p4", screenState: { level: "island", islandId: "busy" } }, // dup of p3
+			{ id: "p4", screenState: { level: "context", contextId: "busy" } }, // dup of p3
 		],
 	});
 	assert.deepEqual(restored.panes.map((p) => p.id), ["p1", "p2", "p3"]);
@@ -174,14 +192,14 @@ test("restoreWorkspace drops secondaries duplicating a secondary's subject, keep
 test("findPaneBySubject: one tile per subject, excludes on request", () => {
 	let ws = createWorkspace(); // p1 board
 	ws = addPane(ws, ISLAND); // p2
-	const session = { level: "session", islandId: "busy", sessionId: "s1" };
+	const session = { level: "session", contextId: "busy", sessionId: "s1" };
 	ws = addPane(ws, session); // p3
-	assert.equal(findPaneBySubject(ws, { level: "island", islandId: "busy" })?.id, "p2");
-	// Same session under a different islandId still matches (subject = sessionId).
-	assert.equal(findPaneBySubject(ws, { level: "session", islandId: "working", sessionId: "s1" })?.id, "p3");
+	assert.equal(findPaneBySubject(ws, { level: "context", contextId: "busy" })?.id, "p2");
+	// Same session under a different contextId still matches (subject = sessionId).
+	assert.equal(findPaneBySubject(ws, { level: "session", contextId: "working", sessionId: "s1" })?.id, "p3");
 	assert.equal(findPaneBySubject(ws, BOARD)?.id, "p1");
 	// Excluding the primary lets the session screen's ⧉ mirror it into a tile.
 	assert.equal(findPaneBySubject(ws, BOARD, ["p1"]), null);
-	assert.equal(findPaneBySubject(ws, { level: "island", islandId: "reviewers" }), null);
-	assert.equal(findPaneBySubject(ws, { level: "island" }), null, "no subject never matches");
+	assert.equal(findPaneBySubject(ws, { level: "context", contextId: "reviewers" }), null);
+	assert.equal(findPaneBySubject(ws, { level: "context" }), null, "no subject never matches");
 });

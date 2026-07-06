@@ -1,7 +1,7 @@
-// app/island-screen.js
-// Fractal slice 4 — the DOM-free model behind the Island screen. Where the Board
-// screen (board-screen.js) folds ONE island into a compact card, this expands ONE
-// island into its full screen: the cause slabs carry their MEMBER rows (so Retry
+// app/context-screen.js
+// Fractal slice 4 — the DOM-free model behind the Context screen. Where the Board
+// screen (board-screen.js) folds ONE context into a compact card, this expands ONE
+// context into its full screen: the cause slabs carry their MEMBER rows (so Retry
 // all / Dismiss all + per-member actions have something to act on), the remaining
 // sessions group under hairline state headers in a fixed order, and the monitors
 // mirror truthfully into machinery cards. Pure and node-testable: same classifier
@@ -24,20 +24,20 @@ function humanAge(iso, now) {
 }
 
 // The fixed state-group order, top to bottom. Empty groups are omitted from the
-// output entirely — a calm island carries no empty headers.
+// output entirely — a calm context carries no empty headers.
 const GROUP_ORDER = ["working", "waiting", "idle", "done"];
 
-// The full Island screen model. slabs = the board's causeRows PLUS each fold's
+// The full Context screen model. slabs = the board's causeRows PLUS each fold's
 // member rows ({id, title, age}) in session order; groups = the non-folded
 // sessions bucketed by state in GROUP_ORDER (empty omitted); machinery = the
 // monitor mirror. chips + sessionCount mirror the board card so the descent reads
 // continuous.
-export function islandScreen({ context, attention, now = Date.now() } = {}) {
+export function contextScreen({ context, attention, now = Date.now() } = {}) {
 	const id = String(context?.id ?? "");
 	const name = String(context?.name ?? context?.id ?? "");
 	const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
 
-	// This island's slice of the classifier's waiting list, split into the failures
+	// This context's slice of the classifier's waiting list, split into the failures
 	// we fold into cause slabs (they carry a sessionId + a real failure cause) and the
 	// unanswered asks that mark a session "waiting".
 	const waiting = (Array.isArray(attention?.waiting) ? attention.waiting : []).filter(
