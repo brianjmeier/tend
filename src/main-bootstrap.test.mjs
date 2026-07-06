@@ -34,7 +34,7 @@ const universal = new Proxy(function () {}, {
 
 // Recording elements for the handful of ids whose end state we assert on, so the
 // test proves the bootstrap reached completion rather than merely not throwing.
-function recordingElement() {
+function recordingElement(children) {
 	const rec = { textContent: undefined, value: undefined, replaceChildrenArgs: undefined };
 	const el = new Proxy(function () {}, {
 		get(_target, prop) {
@@ -42,6 +42,9 @@ function recordingElement() {
 			if (prop === "textContent") return rec.textContent;
 			if (prop === "value") return rec.value;
 			if (prop === "replaceChildren") return (...args) => (rec.replaceChildrenArgs = args);
+			// Recorders that model an element WITH known children (the board viewport
+			// hosts .cv-world, ticket 001) answer querySelector for those selectors.
+			if (prop === "querySelector" && children) return (selector) => children[selector]?.() ?? universal;
 			if (typeof prop === "symbol") return undefined;
 			return universal; // addEventListener, dataset, classList, …
 		},
@@ -65,7 +68,12 @@ function installDomStub({ tauri } = {}) {
 	};
 	const recorders = new Map();
 	const recorderFor = (id) => {
-		if (!recorders.has(id)) recorders.set(id, recordingElement());
+		if (!recorders.has(id)) {
+			// The board viewport (.isl-grid) hosts the spatial world (.cv-world,
+			// ticket 001) — cards land in the world, so record it separately.
+			const children = id === "board" ? { ".cv-world": () => recorderFor("board-world") } : undefined;
+			recorders.set(id, recordingElement(children));
+		}
 		return recorders.get(id);
 	};
 	// Track the body's `session-active` class — the single bit that says whether the
@@ -361,10 +369,10 @@ test("app/main.js boot surfaces a backend error instead of fake contexts", async
 		await new Promise((resolve) => setTimeout(resolve, 50));
 
 		assert.equal(recorderFor("connection").__rec.textContent, "Offline", "a backend board_get failure flags the board Offline");
-		const boardArgs = recorderFor("board").__rec.replaceChildrenArgs;
+		const boardArgs = recorderFor("board-world").__rec.replaceChildrenArgs;
 		assert.ok(
 			Array.isArray(boardArgs) && boardArgs.length === 0,
-			"the board is cleared for the error overlay, never filled with sample/demo contexts",
+			"the board world is cleared for the error overlay, never filled with sample/demo contexts",
 		);
 	} finally {
 		restore(previous);

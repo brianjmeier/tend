@@ -748,6 +748,31 @@ body.session-fullscreen.session-active #statusbar {
    pane owns navigation and the live terminal. */
 .pane-proj { padding: 12px 14px 18px; display: flex; flex-direction: column; gap: 10px; }
 .pane-proj .proj-quiet { color: var(--faint); font-size: var(--text-sm); padding: 4px 2px; }
+/* A board tile's read-only surface (ticket 001 slice 5): same cards, same
+   places, auto-fitted to the tile; inert (pointer-events off) — the tile's
+   own head/click chrome stays interactive. */
+.pane-proj:has(> .proj-canvas) { height: 100%; padding: 0; }
+.pane-proj .proj-canvas {
+	position: relative;
+	flex: 1;
+	min-height: 200px;
+	overflow: hidden;
+	pointer-events: none;
+}
+.proj-canvas > .cv-world {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 0;
+	height: 0;
+	overflow: visible;
+	transform-origin: 0 0;
+}
+.proj-canvas .isl-card {
+	position: absolute;
+	width: 360px;
+	max-height: 70vh;
+}
 .pane-proj .proj-sess-head {
 	display: flex;
 	align-items: center;
@@ -1629,19 +1654,57 @@ body.session-active .session-notice:not(:empty) {
 	font-size: var(--text-sm);
 }
 
-/* ---- The island grid ---- */
+/* ---- The spatial surface (ticket 001) ----
+   .isl-grid (legacy name, kept for the visibility wiring) is the clipping
+   VIEWPORT: it pans by pointer-drag/wheel and zooms by ⌘wheel. .cv-world
+   carries the translate+scale; cards are absolutely positioned at their
+   persisted canvas-layout coordinates. The surface stays FLAT — no dot grid
+   or ambient texture (the design ratchet tombstones gradients; motion of the
+   places themselves is the pan feedback, plus the grab cursor). */
 .isl-grid {
 	grid-row: 2;
 	grid-column: 1;
-	overflow-y: auto;
-	padding: 14px 22px 22px;
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-	gap: var(--space-3);
-	align-content: start;
-	/* Cards take their natural height. Without this, every card in a row stretches
-	   to the tallest sibling and distributes the spare height into its children. */
-	align-items: start;
+	position: relative;
+	overflow: hidden;
+	cursor: grab;
+}
+
+.isl-grid.is-panning {
+	cursor: grabbing;
+}
+
+.isl-grid > .cv-world {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 0;
+	height: 0;
+	overflow: visible;
+	transform-origin: 0 0;
+	will-change: transform;
+}
+
+/* A place: today's island card at a fixed column width, parked at its
+   coordinates. Cards keep their internal scroll past the height cap. */
+.isl-grid > .cv-world > .isl-card {
+	position: absolute;
+	width: 360px;
+	max-height: 70vh;
+}
+
+/* The head is the place-move handle (pointer drag, 4px claim threshold —
+   a plain click still descends). A lifted place rides above its siblings. */
+.isl-grid > .cv-world > .isl-card > .ic-head {
+	cursor: grab;
+}
+
+.isl-grid > .cv-world > .isl-card.is-place-drag {
+	z-index: 10;
+	border-color: var(--border-strong);
+}
+
+.isl-grid > .cv-world > .isl-card.is-place-drag > .ic-head {
+	cursor: grabbing;
 }
 
 /* ---- The island card ---- */
@@ -1675,25 +1738,37 @@ body.session-drag-active .isl-card[data-drop-target="session"] {
 	background: var(--muted);
 }
 
-/* The "+ New context" slot: a dashed island card, empty until hovered. */
+/* The "+ New context" action (ticket 001): a fixed overlay button on the
+   viewport's bottom-right — outside the world so panning never loses it. */
 .isl-card.newctx {
-	border-style: dashed;
-	border-color: var(--border-strong);
-	background: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: var(--space-2);
-	min-height: 64px;
-	color: var(--faint);
+	position: absolute;
+	right: 18px;
+	bottom: 18px;
+	z-index: var(--z-canvas-overlay);
+	border: 0;
+	border-radius: var(--radius-md);
+	background: var(--primary);
+	color: var(--primary-foreground);
+	padding: 8px 14px;
+	max-height: none;
 	cursor: pointer;
-	font-weight: 500;
+	font-weight: 600;
 	font-size: var(--text-base);
+	box-shadow: var(--shadow-pop);
 }
 
 .isl-card.newctx:hover {
-	border-color: var(--slate-8);
-	color: var(--muted-foreground);
+	background: var(--primary-hover);
+}
+
+.isl-card.newctx[hidden] {
+	display: none;
+}
+
+/* The canvas overlay carries its own CTA while it covers the surface — hide the
+   FAB behind it so the two "+ New context" affordances never stack. */
+.pane-body:has(> .board-overlay:not([hidden])) > .newctx {
+	display: none;
 }
 
 /* ic-head: the card title strip — kind eyebrow, name, state chips, session count.

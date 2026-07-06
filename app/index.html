@@ -91,17 +91,17 @@
 				<p id="session-notice" class="session-notice" aria-live="polite"></p>
 			</section>
 
-			<!-- The Board screen (fractal slice 3): a headline strip folding the whole
-			     fleet into one need-you line + fleet vitals, then a dense grid of island
-			     cards. main.js fills #board-head from boardHeadline() and .isl-grid from
-			     islandCard() models on every floor repaint + feed batch. Automation state
-			     (paused + Resume all) lives in the headline now; the rail is a tombstone. -->
+			<!-- The Board screen (fractal slice 3 → ticket 001): a headline strip folding
+			     the whole fleet into one need-you line + fleet vitals, then the SPATIAL
+			     SURFACE — .isl-grid (legacy name) is the clipping viewport, .cv-world
+			     carries the pan/zoom transform, and main.js absolutely positions each
+			     islandCard() place at its persisted canvas-layout coordinates on every
+			     floor repaint + feed batch. -->
 			<div id="board-head" class="board-head" aria-label="Fleet headline"></div>
-			<section class="isl-grid" aria-label="Context board"></section>
+			<section class="isl-grid" aria-label="Context board"><div class="cv-world"></div></section>
 
-			<!-- The "+ New context" slot: a dashed island card that opens the new-context
-			     modal. It lives outside the grid so a board render never wipes it; main.js
-			     docks it as the grid's last child after painting the cards. -->
+			<!-- The "+ New context" action: a fixed overlay button on the viewport
+			     (bottom-right) — outside the world so panning never loses it. -->
 			<button id="new-context" type="button" class="isl-card newctx">+ New context</button>
 
 			<!-- The Island screen (fractal slice 4): one context expanded to a full screen.

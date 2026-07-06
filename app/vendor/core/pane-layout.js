@@ -101,6 +101,32 @@ export function focusedPane(ws) {
 	return ws.panes.find((p) => p.id === ws.focusedId) ?? ws.panes[0];
 }
 
+// A screen state's SUBJECT identity: the thing the pane is showing, regardless
+// of which pane (or how) it's shown. A session is identified by sessionId alone —
+// its islandId is breadcrumb context that changes when the session moves islands,
+// not identity. Unknown/malformed states get no subject (null), so they never
+// match anything.
+export function paneSubject(screenState) {
+	const level = screenState?.level;
+	if (level === "board") return "board";
+	if (level === "island" && screenState.islandId) return `island:${screenState.islandId}`;
+	if (level === "session" && screenState.sessionId) return `session:${screenState.sessionId}`;
+	return null;
+}
+
+// Find the pane already showing `screenState`'s subject, if any — the canvas
+// invariant is one tile per subject (sidebar rows, board cards, and tiles are
+// projections of the SAME model; opening a subject twice duplicates nothing,
+// it refocuses). `excludeIds` lets the caller exempt panes from the match
+// (e.g. the primary, when deliberately mirroring its live session into a tile).
+export function findPaneBySubject(ws, screenState, excludeIds = []) {
+	const subject = paneSubject(screenState);
+	if (!subject) return null;
+	return (
+		ws.panes.find((p) => !excludeIds.includes(p.id) && paneSubject(p.screenState) === subject) ?? null
+	);
+}
+
 // ---------------------------------------------------------------- persistence
 // 024 slice 5: arrangements persist across restarts (Cursor parity). Core
 // decides what a valid (de)serialized workspace IS; the renderer only owns the
@@ -140,17 +166,26 @@ function sanitizeScreen(raw) {
 // Rebuild a workspace from serialized form. Structural rules: ≤ CAP panes,
 // unique p<N> ids, valid screen states, the primary ("p1") present (it hosts
 // the renderer's singleton containers), focus on a real pane, seq never below
-// the highest live id (so future adds never collide). Anything unsalvageable
-// → null; the caller falls back to createWorkspace().
+// the highest live id (so future adds never collide). One tile per subject
+// holds across restarts too: a secondary whose subject an earlier SECONDARY
+// already shows is dropped (sharing the primary's subject stays legal — that's
+// the session screen's deliberate ⧉ mirror). Anything unsalvageable → null;
+// the caller falls back to createWorkspace().
 export function restoreWorkspace(raw) {
 	if (!raw || raw.v !== 1 || !Array.isArray(raw.panes)) return null;
 	const panes = [];
 	const seen = new Set();
+	const secondarySubjects = new Set();
 	for (const entry of raw.panes) {
 		if (panes.length >= CAP) break; // cap SURVIVORS, not raw entries
 		const id = typeof entry?.id === "string" && /^p\d+$/.test(entry.id) ? entry.id : null;
 		const screenState = sanitizeScreen(entry?.screenState);
 		if (!id || seen.has(id) || !screenState) continue;
+		if (id !== "p1") {
+			const subject = paneSubject(screenState);
+			if (secondarySubjects.has(subject)) continue;
+			secondarySubjects.add(subject);
+		}
 		seen.add(id);
 		panes.push(mkPane(id, screenState));
 	}

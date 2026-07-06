@@ -71,6 +71,10 @@ const MOCK_BRIDGE = `<script>
   // Sessions removed by the board-level ✕ (tend_session_close): stop closes a
   // live one, dismiss archives an ended one — either way the row leaves the board.
   const closedSessionIds = new Set();
+  // Board rows moved between contexts by tend_session_move (ticket 001 QC:
+  // the spatial surface's drag-a-session gesture must be demonstrable on any
+  // row, not just the tracked manual-main session): id -> contextId.
+  const movedSessionIds = new Map();
   const busySessions = () => {
     const branches = [
       "brian/the-3603-gc-workspace-admin-rls", "codex/the-3513-spreadsheet-case-name-wrap",
@@ -101,12 +105,14 @@ const MOCK_BRIDGE = `<script>
       lastError: i >= 2 && i < 9 ? failureReasons[i - 2] : undefined,
       updatedAt: new Date(Date.now() - (i + 1) * 47 * 60000).toISOString(),
       branch: branch,
-    })).filter((s) => !closedSessionIds.has(s.id));
+    })).filter((s) => !closedSessionIds.has(s.id))
+      .map((s) => (movedSessionIds.has(s.id) ? { ...s, contextId: movedSessionIds.get(s.id) } : s));
   };
+  const rowsIn = (contextId) => busySessions().filter((s) => s.contextId === contextId);
   const boardContexts = () => [
-    { id: "busy", name: "Busy Automation", sessions: busySessions(), monitors: [unhealthyMonitor()], boardSections: [] },
-    { id: "working", name: "Working Context", sessions: session.contextId === "working" ? [session] : [], monitors: [monitor(), unhealthyMonitor()], boardSections: [] },
-    { id: "reviewers", name: "Reviewers Context", sessions: session.contextId === "reviewers" ? [session] : [], monitors: [],
+    { id: "busy", name: "Busy Automation", sessions: rowsIn("busy"), monitors: [unhealthyMonitor()], boardSections: [] },
+    { id: "working", name: "Working Context", sessions: [...(session.contextId === "working" ? [session] : []), ...rowsIn("working")], monitors: [monitor(), unhealthyMonitor()], boardSections: [] },
+    { id: "reviewers", name: "Reviewers Context", sessions: [...(session.contextId === "reviewers" ? [session] : []), ...rowsIn("reviewers")], monitors: [],
       boardSections: [
         { config: { id: "needs-review", label: "Needs Review" }, events: [
           { id: "evt-1", inboxId: "review-inbox", status: "pending", payload: { title: "#128 Add retry backoff" }, updatedAt: nowIso() },
@@ -169,7 +175,14 @@ const MOCK_BRIDGE = `<script>
     tend_session_terminal_resize: (req) => ({ ok: true, data: { sessionId: SID, terminalId: (req && req.terminalId) || TID } }),
     tend_session_terminal_close: (req) => { const tid = req && req.terminalId; if (tid) delete buffers[tid]; return { ok: true, data: {} }; },
     tend_session_detach: () => ({ ok: true, data: { focus: {}, contexts: boardContexts() } }),
-    tend_session_move: (req) => { const from = session.contextId; session.contextId = req.contextId; return { ok: true, data: { session, fromContextId: from, toContextId: req.contextId, contexts: boardContexts() } }; },
+    tend_session_move: (req) => {
+      if (req.sessionId && req.sessionId !== SID) {
+        movedSessionIds.set(req.sessionId, req.contextId);
+        return { ok: true, data: { sessionId: req.sessionId, toContextId: req.contextId, contexts: boardContexts() } };
+      }
+      const from = session.contextId; session.contextId = req.contextId;
+      return { ok: true, data: { session, fromContextId: from, toContextId: req.contextId, contexts: boardContexts() } };
+    },
     tend_monitor_runtime: (req) => { if (req.action === "start") monitorStatus = "running"; if (req.action === "stop") monitorStatus = "stopped"; return { ok: true, data: { monitorId: "reviewers-github-prs", action: req.action, scheduler: monitor().scheduler } }; },
     // Journal feed (reimagine slices 4-6): a tiny fixture tail so the feed
     // starts cleanly and the Wire has content. One narration heartbeat + one

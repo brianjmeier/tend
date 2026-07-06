@@ -30,8 +30,8 @@ import { nextFire, prevFire } from "./vendor/core/attention-route.js";
 import { boardHeadline, islandCard } from "./vendor/core/board-screen.js";
 import { islandScreen } from "./vendor/core/island-screen.js";
 import { crumbs, descend, formatScreenHash, jumpTo, parseScreenHash, reconcile, rise } from "./vendor/core/screen-model.js";
-import { addPane, closePane, createWorkspace, focusedPane, focusPane, layoutFor, restoreWorkspace, serializeWorkspace, setPaneScreen, swapPanes } from "./vendor/core/pane-layout.js";
-import { moveContextInOrder, orderContexts } from "./vendor/core/board-layout.js";
+import { addPane, closePane, createWorkspace, findPaneBySubject, focusedPane, focusPane, layoutFor, restoreWorkspace, serializeWorkspace, setPaneScreen, swapPanes } from "./vendor/core/pane-layout.js";
+import { createCanvas, fitView, moveContext, packMeasured, panTo, placeContexts, pruneContexts, readingOrder, restoreCanvas, serializeCanvas, zoomTo, PLACE_SIZE } from "./vendor/core/canvas-layout.js";
 import { createTendClient } from "./vendor/core/client.js";
 import {
 	formatProvisionFailure,
@@ -48,13 +48,15 @@ import { mountMarkup } from "./view-markup.js";
 import { parseUnifiedDiff } from "./vendor/core/diff-doc.js";
 import { buildAskSubmission } from "./vendor/core/ask-form.js";
 
-// The Board screen (fractal slice 3): a headline strip (#board-head) folding the
-// fleet into one need-you line + vitals, and a dense grid of island cards
-// (.isl-grid). Both are painted from the pure board-screen models on every floor
-// repaint + feed batch. The rail and automation-notice are tombstones; their
-// classifier lives on and feeds the headline + cause rows.
+// The Board screen (fractal slice 3 → ticket 001): a headline strip (#board-head)
+// folding the fleet into one need-you line + vitals, and the SPATIAL SURFACE of
+// island cards — `.isl-grid` (legacy name, kept for the visibility wiring) is the
+// clipping VIEWPORT, `.cv-world` inside it carries the pan/zoom transform, and
+// each card is absolutely positioned at its canvas-layout place. Both are painted
+// from the pure models on every floor repaint + feed batch.
 const boardHead = document.querySelector("#board-head");
 const board = document.querySelector(".isl-grid");
+const boardWorld = board?.querySelector?.(".cv-world") ?? null;
 // The Island screen (fractal slice 4): a sibling of the board containers, shown by
 // renderScreen() when the pure screen-model is at island level. The board head + grid
 // hide behind it (and vice-versa). The Session view stays the existing full-bleed
@@ -108,6 +110,29 @@ function isPrimaryFocused() {
 // Called after every `screenState = …` in the live flow.
 function commitFocusedScreen() {
 	workspace = setPaneScreen(workspace, PRIMARY_PANE_ID, screenState);
+	ensureBoardTile();
+}
+
+// Ticket 001 slice 5: the board never vanishes from the canvas. Whenever the
+// primary pane leaves board level and no other pane shows the board, open a
+// read-only Board tile beside it; when the primary RETURNS to the board, the
+// companion tile is a live duplicate and closes again. Cap pressure (4 tiles)
+// skips the add silently; focus never moves (the operator keeps whatever they
+// were headed to).
+function ensureBoardTile() {
+	const companion = findPaneBySubject(workspace, { level: "board" }, [PRIMARY_PANE_ID]);
+	if (focusedPaneById(PRIMARY_PANE_ID).screenState?.level === "board") {
+		if (!companion) return;
+		workspace = closePane(workspace, companion.id);
+		renderWorkspaceChrome();
+		return;
+	}
+	if (companion) return;
+	const focusedId = workspace.focusedId;
+	const next = addPane(workspace, { level: "board" });
+	if (next === workspace) return; // cap 4
+	workspace = focusPane(next, focusedId);
+	renderWorkspaceChrome();
 }
 
 // Ensure the primary pane is focused before a live navigation gesture. Returns true
@@ -181,6 +206,267 @@ function adoptWorkspaceForProfile() {
 	renderWorkspaceChrome();
 	syncScreenHash();
 }
+// ------------------------------------------------- spatial canvas (ticket 001)
+// Contexts are PLACES with persisted coordinates on a pannable, mildly zoomable
+// world. Core owns the model (canvas-layout.js: packing, clamps, fit, reading
+// order, sanitized restore); this section owns the medium (localStorage per
+// transport profile, the workspace-persistence convention) and the input math.
+// Positions are view comfort — never in the runtime store, never on the wire.
+let canvasState = createCanvas();
+let canvasStoreKey = "";
+// A profile with no saved canvas gets one fit-to-content on its first populated
+// render, so the first impression is every place framed, not a corner.
+let canvasNeedsFit = false;
+let canvasPersistTimer;
+
+function canvasStorageKey() {
+	const target = activeProfile?.target;
+	return `tend-canvas:${target ? `ssh:${target}` : "local"}`;
+}
+
+function persistCanvas() {
+	if (!canvasStoreKey) return; // boot renders before the first adopt don't save
+	try {
+		window.localStorage?.setItem(canvasStoreKey, JSON.stringify(serializeCanvas(canvasState)));
+	} catch {
+		// storage unavailable — the arrangement lives for the session only
+	}
+}
+
+// Debounced persist for high-frequency input (wheel pan/zoom): the view settles,
+// then writes once. unref-guarded like every renderer timer (headless import).
+function schedulePersistCanvas() {
+	if (canvasPersistTimer) clearTimeout(canvasPersistTimer);
+	canvasPersistTimer = setTimeout(() => {
+		canvasPersistTimer = undefined;
+		persistCanvas();
+	}, 400);
+	canvasPersistTimer?.unref?.();
+}
+
+// Adopt the active profile's persisted canvas (positions + view). Keyed like
+// adoptWorkspaceForProfile so a profile switch restores the right arrangement.
+function adoptCanvasForProfile() {
+	const key = canvasStorageKey();
+	if (key === canvasStoreKey) return;
+	canvasStoreKey = key;
+	let restored = null;
+	try {
+		const raw = window.localStorage?.getItem(key);
+		restored = raw ? restoreCanvas(JSON.parse(raw)) : null;
+	} catch {
+		restored = null;
+	}
+	canvasState = restored ?? createCanvas();
+	canvasNeedsFit = !restored;
+	applyCanvasView();
+}
+
+// Paint the view transform onto the world. The viewport itself stays flat (the
+// design ratchet tombstones ambient texture) — moving places ARE the feedback.
+function applyCanvasView() {
+	const { x, y, z } = canvasState.view;
+	if (boardWorld?.style) boardWorld.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
+}
+
+function setCanvasState(next, { persist = true } = {}) {
+	if (next === canvasState) return;
+	canvasState = next;
+	applyCanvasView();
+	if (persist) persistCanvas();
+}
+
+// Stamp a card at its place in the world. Agent contexts already carry
+// data-context-id (configureSessionDropTarget); UI Contexts get theirs here so
+// heartbeat repaints and position lookups address every card the same way.
+function positionPlace(node, contextId) {
+	if (!node) return;
+	if (node.dataset && !node.dataset.contextId) node.dataset.contextId = contextId;
+	const place = canvasState.positions[contextId];
+	if (!place || !node.style) return;
+	node.style.left = `${place.x}px`;
+	node.style.top = `${place.y}px`;
+}
+
+// Move a place by dragging its ic-head (ticket 001 slice 3). A POINTER drag,
+// not HTML5 DnD — the place follows the cursor smoothly at the current zoom.
+// The head stays a click target: the drag claims the gesture only past a 4px
+// threshold, and a completed drag swallows the click that follows it
+// (consumePlaceDragClick in the head's click handler). Session-row drags keep
+// HTML5 DnD; the two never collide (rows aren't inside the head).
+const PLACE_DRAG_THRESHOLD = 4;
+let placeDragEndedAt = 0;
+
+function consumePlaceDragClick() {
+	if (!placeDragEndedAt) return false;
+	const recent = Date.now() - placeDragEndedAt < 500;
+	placeDragEndedAt = 0;
+	return recent;
+}
+
+function configurePlaceDrag(node) {
+	const head = node?.querySelector?.(".ic-head");
+	if (!head?.addEventListener || head.dataset?.placeDragWired) return;
+	if (head.dataset) head.dataset.placeDragWired = "1";
+	head.addEventListener("pointerdown", (event) => {
+		if (event.button !== 0) return;
+		// The head's buttons (⧉ split) keep their own gestures.
+		if (event.target?.closest?.("button")) return;
+		const contextId = node.dataset?.contextId;
+		const place = contextId ? canvasState.positions[contextId] : undefined;
+		if (!place) return;
+		const startX = event.clientX;
+		const startY = event.clientY;
+		const originX = place.x;
+		const originY = place.y;
+		let claimed = false;
+		const onMove = (ev) => {
+			const dx = ev.clientX - startX;
+			const dy = ev.clientY - startY;
+			if (!claimed) {
+				if (Math.hypot(dx, dy) < PLACE_DRAG_THRESHOLD) return;
+				claimed = true;
+				head.setPointerCapture?.(event.pointerId);
+				node.classList?.add("is-place-drag");
+			}
+			const z = canvasState.view.z || 1;
+			setCanvasState(moveContext(canvasState, contextId, originX + dx / z, originY + dy / z), { persist: false });
+			positionPlace(node, contextId);
+		};
+		const onUp = () => {
+			head.removeEventListener("pointermove", onMove);
+			head.removeEventListener("pointerup", onUp);
+			head.removeEventListener("pointercancel", onUp);
+			if (!claimed) return;
+			node.classList?.remove("is-place-drag");
+			placeDragEndedAt = Date.now();
+			persistCanvas();
+			// The arrangement IS the order — the sidebar re-lists in reading order.
+			renderSidebar();
+		};
+		head.addEventListener("pointermove", onMove);
+		head.addEventListener("pointerup", onUp);
+		head.addEventListener("pointercancel", onUp);
+	});
+}
+
+// Park a context's place under a client-space point (a sidebar island dropped
+// onto the surface). Returns false when the point isn't over the visible
+// viewport (or rects aren't measurable), so the caller can fall back to the
+// focused-flow navigation.
+function movePlaceToClientPoint(contextId, event) {
+	if (board?.hidden) return false;
+	const rect = board?.getBoundingClientRect?.();
+	if (!Number.isFinite(rect?.left) || !Number.isFinite(rect?.top)) return false;
+	const inX = event.clientX >= rect.left && event.clientX <= rect.left + rect.width;
+	const inY = event.clientY >= rect.top && event.clientY <= rect.top + rect.height;
+	if (!inX || !inY) return false;
+	const { x, y, z } = canvasState.view;
+	const worldX = (event.clientX - rect.left - x) / (z || 1) - PLACE_SIZE.w / 2;
+	const worldY = (event.clientY - rect.top - y) / (z || 1) - 16;
+	const next = moveContext(canvasState, contextId, worldX, worldY);
+	if (next === canvasState) return true; // over the surface, nothing to move
+	setCanvasState(next);
+	const safeId = String(contextId).replace(/["\\]/g, "\\$&");
+	positionPlace(board.querySelector?.(`[data-context-id="${safeId}"]`), String(contextId));
+	// The arrangement IS the order — the sidebar re-lists in reading order.
+	renderSidebar();
+	return true;
+}
+
+// Ticket 001 slice 4: a moved session row animates from where it was dropped
+// to where it landed (FLIP — measure old vs new screen rects, play the
+// inverted delta). Set by the card drop handler, consumed after the post-move
+// repaint. Skipped under reduced motion; the delta divides by the view zoom
+// because the row's own transform is scaled by the world.
+let pendingSessionFlip;
+
+function runPendingSessionFlip() {
+	const flip = pendingSessionFlip;
+	pendingSessionFlip = undefined;
+	if (!flip) return;
+	if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+	const safeId = String(flip.sessionId).replace(/["\\]/g, "\\$&");
+	const row = board?.querySelector?.(`.row[data-session-id="${safeId}"]`);
+	if (typeof row?.animate !== "function") return;
+	const rect = row.getBoundingClientRect?.();
+	if (!Number.isFinite(rect?.left) || !Number.isFinite(rect?.top)) return;
+	const z = canvasState.view.z || 1;
+	const dx = (flip.fromRect.left - rect.left) / z;
+	const dy = (flip.fromRect.top - rect.top) / z;
+	if (dx === 0 && dy === 0) return;
+	row.animate(
+		[{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
+		{ duration: 280, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" },
+	);
+}
+
+// Frame every place (dbl-click the surface / `f`). Guarded for the headless
+// bootstrap stub, whose rects aren't numbers (no coercion — proxies throw).
+function fitCanvas() {
+	const rect = board?.getBoundingClientRect?.();
+	const width = rect?.width;
+	const height = rect?.height;
+	if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return;
+	setCanvasState(fitView(canvasState, currentBoardState?.contexts ?? [], { width, height }));
+}
+
+// The surface's input: pointer-drag on empty surface pans; plain wheel pans
+// (over a card it scrolls the card natively); ⌘/Ctrl-wheel zooms about the
+// cursor; double-click on empty surface fits. Card-level gestures (row clicks,
+// session drags, header drags) never reach these paths — they start on
+// .isl-card and are filtered out.
+function configureCanvasSurface() {
+	if (!board?.addEventListener || !boardWorld) return;
+	board.addEventListener("pointerdown", (event) => {
+		if (event.button !== 0) return;
+		if (event.target?.closest?.(".isl-card, .newctx")) return;
+		board.setPointerCapture?.(event.pointerId);
+		board.classList.add("is-panning");
+		const startX = event.clientX;
+		const startY = event.clientY;
+		const { x: originX, y: originY } = canvasState.view;
+		const onMove = (ev) => {
+			setCanvasState(panTo(canvasState, originX + (ev.clientX - startX), originY + (ev.clientY - startY)), { persist: false });
+		};
+		const onUp = () => {
+			board.classList.remove("is-panning");
+			board.removeEventListener("pointermove", onMove);
+			board.removeEventListener("pointerup", onUp);
+			board.removeEventListener("pointercancel", onUp);
+			persistCanvas();
+		};
+		board.addEventListener("pointermove", onMove);
+		board.addEventListener("pointerup", onUp);
+		board.addEventListener("pointercancel", onUp);
+	});
+	board.addEventListener(
+		"wheel",
+		(event) => {
+			if (event.metaKey || event.ctrlKey) {
+				event.preventDefault();
+				const rect = board.getBoundingClientRect?.();
+				const anchorX = Number.isFinite(rect?.left) ? event.clientX - rect.left : 0;
+				const anchorY = Number.isFinite(rect?.top) ? event.clientY - rect.top : 0;
+				setCanvasState(zoomTo(canvasState, canvasState.view.z * (1 - event.deltaY * 0.01), anchorX, anchorY), { persist: false });
+				schedulePersistCanvas();
+				return;
+			}
+			// Over a card, the wheel scrolls the card's own rows — native behavior.
+			if (event.target?.closest?.(".isl-card")) return;
+			event.preventDefault();
+			setCanvasState(panTo(canvasState, canvasState.view.x - event.deltaX, canvasState.view.y - event.deltaY), { persist: false });
+			schedulePersistCanvas();
+		},
+		{ passive: false },
+	);
+	board.addEventListener("dblclick", (event) => {
+		if (event.target?.closest?.(".isl-card, .newctx")) return;
+		fitCanvas();
+	});
+}
+configureCanvasSurface();
+
 const boardOverlay = document.querySelector("#board-overlay");
 const boardOverlayMessage = document.querySelector("#board-overlay-message");
 const connectionState = document.querySelector("#connection-state");
@@ -364,9 +650,8 @@ let transportState = initialTransportState();
 // so a newer profile switch can cancel a stale scheduled re-probe.
 let reprobeTimer;
 let draggedSession;
-// Context-reorder drag (slice 13): distinct from session drags — a context id
-// set on dragstart of a card heading, cleared on dragend/drop.
-let draggedContextId;
+// (draggedContextId is a tombstone — the context-reorder drag retired with the
+// spatial surface; places move by pointer drag, configurePlaceDrag.)
 // Monotonic token for board loads. Every load/connect captures the current value;
 // when it resolves, a mismatch means a newer load (usually a profile switch) has
 // superseded it, so the stale result is discarded instead of painted over the new
@@ -435,7 +720,7 @@ exitSessionButton.addEventListener("click", () => detachFocusedSession());
 // (the live terminal stays in the primary; the new pane shows the header + narration).
 document.querySelector("#session-split")?.addEventListener("click", (event) => {
 	event.stopPropagation();
-	if (screenState.level === "session") openInSplitPane({ ...screenState });
+	if (screenState.level === "session") openInSplitPane({ ...screenState }, { mirrorPrimary: true });
 });
 // Back ‹ in the session header rises to the island (same path as Exit): drop the
 // terminal attachment and land on the island screen. Esc keeps its own handler below
@@ -645,6 +930,25 @@ function handleAttentionKeys(event) {
 		if (!pane) return;
 		event.preventDefault();
 		focusWorkspacePane(pane.id);
+		return;
+	}
+	// Ticket 001: surface keys, live only while the primary shows the board.
+	// `f` frames every place; arrows pan (the sidebar's roving ↑/↓ starts on
+	// its own focused elements, which isTypingContext/closest guards leave —
+	// these only fire when the keystroke lands outside the sidebar).
+	if (screenState.level !== "board" || board?.hidden) return;
+	if (event.target?.closest?.("#sidebar")) return;
+	if (key === "f" || key === "F") {
+		event.preventDefault();
+		fitCanvas();
+		return;
+	}
+	const CANVAS_PAN_STEP = 80;
+	const pan = { ArrowLeft: [CANVAS_PAN_STEP, 0], ArrowRight: [-CANVAS_PAN_STEP, 0], ArrowUp: [0, CANVAS_PAN_STEP], ArrowDown: [0, -CANVAS_PAN_STEP] }[key];
+	if (pan) {
+		event.preventDefault();
+		setCanvasState(panTo(canvasState, canvasState.view.x + pan[0], canvasState.view.y + pan[1]), { persist: false });
+		schedulePersistCanvas();
 	}
 }
 
@@ -1105,11 +1409,12 @@ function toggleTerminalFullscreen() {
 
 // Paint the canvas state overlay. `variant` is loading | error | empty; the loading
 // variant runs the breathing gradient, the others hold a faint static glow behind
-// the message. Clearing the grid first guarantees a stale profile's contexts never
+// the message. Clearing the WORLD first (the .cv-world node itself must survive —
+// it carries the view transform) guarantees a stale profile's contexts never
 // linger behind the overlay.
 function showBoardOverlay(variant, message) {
 	if (!boardOverlay) return;
-	board.replaceChildren();
+	(boardWorld ?? board).replaceChildren();
 	board.hidden = false;
 	boardOverlay.classList.remove("is-loading", "is-error", "is-empty");
 	boardOverlay.classList.add(`is-${variant}`);
@@ -1392,9 +1697,12 @@ function repaintContextCard(contextId) {
 	const existing = board.querySelector(`[data-context-id="${safeId}"]`);
 	if (!existing || typeof existing.replaceWith !== "function") return;
 	// Re-classify so the patched card's chips + cause rows + row states track the live
-	// state, exactly as a full renderBoard would.
+	// state, exactly as a full renderBoard would. The replacement re-takes the
+	// outgoing card's place on the surface (positionPlace).
 	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
-	existing.replaceWith(renderContext(context, attention));
+	const next = renderContext(context, attention);
+	positionPlace(next, String(contextId));
+	existing.replaceWith(next);
 }
 
 // ------------------------------------------------------------ sidebar (024 slice 2)
@@ -1432,7 +1740,10 @@ const SIDEBAR_STATE_WEIGHT = { failed: 0, waiting: 1, working: 2, idle: 3, done:
 function renderSidebar(attention) {
 	if (!sidebarIslandsEl) return;
 	const state = currentBoardState;
-	const contexts = orderContexts(Array.isArray(state?.contexts) ? state.contexts : [], readBoardOrder());
+	// Ticket 001 slice 6: ONE arrangement — the sidebar lists contexts in the
+	// canvas's reading order (row-major over places), so moving a place on the
+	// surface reorders the sidebar. Unpositioned contexts trail in payload order.
+	const contexts = readingOrder(canvasState, Array.isArray(state?.contexts) ? state.contexts : []);
 	const groups =
 		attention ?? classifyAttention({ board: state, records: recentJournalRecords, now: Date.now() });
 
@@ -1494,7 +1805,7 @@ function renderSidebarIsland(context, attention) {
 	const chips = el("span", "sb-chips");
 	chips.replaceChildren(...islandChips(card.chips));
 	header.replaceChildren(chev, el("span", "sb-name", card.name), chips);
-	header.title = `Open ${card.name} — drag onto the canvas to tile it`;
+	header.title = `Open ${card.name} — drag onto the board to move its place, or onto a tile to open it there`;
 	configureNavDragSource(header, `island:${card.id}`);
 	header.addEventListener("click", (event) => {
 		if (event.metaKey || event.ctrlKey) {
@@ -1678,17 +1989,27 @@ function configureCanvasDropTargets() {
 			return;
 		}
 		if (pane.dataset.paneRole === "primary") {
-			// The primary hosts the live flow — navigate it like a sidebar click.
 			ensurePrimaryFocus();
 			const target = screenStateFromNav(nav);
+			// Ticket 001: dropping an ISLAND onto the visible surface MOVES its place
+			// to the drop point — the sidebar and the canvas manipulate the same
+			// arrangement. Any other case keeps the focused-flow navigation.
+			if (target.level === "island" && screenState.level === "board" && movePlaceToClientPoint(target.islandId, event)) {
+				return;
+			}
+			// The primary hosts the live flow — navigate it like a sidebar click.
 			if (target.level === "session") void enterSession(target.sessionId);
 			else if (target.level === "island") jumpPrimaryToIsland(target.islandId);
 			return;
 		}
-		// Secondary tile: replace its subject in place and focus it.
+		// Secondary tile: replace its subject in place and focus it. One tile per
+		// subject — if the dropped subject is already on the canvas (this tile or
+		// another, primary included), focus where it lives instead of duplicating.
 		const target = screenStateFromNav(nav);
-		workspace = setPaneScreen(workspace, pane.dataset.paneId, target);
-		workspace = focusPane(workspace, pane.dataset.paneId);
+		const existing = findPaneBySubject(workspace, target);
+		const targetPaneId = existing ? existing.id : pane.dataset.paneId;
+		if (!existing) workspace = setPaneScreen(workspace, targetPaneId, target);
+		workspace = focusPane(workspace, targetPaneId);
 		renderWorkspaceChrome();
 		syncScreenHash();
 	});
@@ -1907,18 +2228,39 @@ async function upgradeOneSessionName(session) {
 
 function renderBoard(state) {
 	currentBoardState = state;
-	// Operator-arranged order (state-over-position): the persisted id order is
-	// comfort only and applies at render — the payload order stays untouched.
-	const contexts = orderContexts(Array.isArray(state.contexts) ? state.contexts : [], readBoardOrder());
+	// Ticket 001 slice 6: the canvas's reading order (row-major over places) is
+	// the ONE arrangement — it drives the cards' DOM order (tab order; visual
+	// position comes from the coordinates) and the sidebar's list order. The
+	// payload order stays untouched; brand-new contexts order by payload until
+	// placeContexts packs them below.
+	const contexts = readingOrder(canvasState, Array.isArray(state.contexts) ? state.contexts : []);
 	// One classifier pass drives the whole board: the headline strip AND each island
 	// card's cause-fold rows + row states (failed/waiting/working/…). Pass it down so
 	// every card reads the same attention snapshot.
 	const attention = classifyAttention({ board: state, records: recentJournalRecords, now: Date.now() });
 	const cards = contexts.map((context) => renderContext(context, attention));
-	// The "+ New context" slot lives outside the grid in the HTML so a repaint never
-	// wipes it; dock it as the grid's last child after painting the cards.
-	if (newContextButton) cards.push(newContextButton);
-	board.replaceChildren(...cards);
+	// Ticket 001: contexts are PLACES — prune positions for razed contexts, pack
+	// any new ones into free space, and absolutely position each card in the
+	// world. The "+ New context" action is a fixed overlay on the viewport now
+	// (styles.css .newctx), so nothing is docked into the flow anymore.
+	setCanvasState(placeContexts(pruneContexts(canvasState, contexts), contexts));
+	contexts.forEach((context, index) => positionPlace(cards[index], String(context?.id ?? "")));
+	(boardWorld ?? board).replaceChildren(...cards);
+	// A profile with no saved canvas: re-pack once with MEASURED card heights
+	// (nominal packing overlaps tall cards), frame everything, then it's theirs.
+	if (canvasNeedsFit && contexts.length > 0) {
+		canvasNeedsFit = false;
+		const measured = contexts.map((context, index) => ({
+			id: String(context?.id ?? ""),
+			h: cards[index]?.offsetHeight,
+		}));
+		const packed = packMeasured(canvasState, measured);
+		if (packed !== canvasState) {
+			setCanvasState(packed);
+			contexts.forEach((context, index) => positionPlace(cards[index], String(context?.id ?? "")));
+		}
+		fitCanvas();
+	}
 	// Follow the operator's focus across this fresh board: a dismissed session's island
 	// survives, a razed island falls to the board. reconcile returns the SAME object when
 	// the focus is intact, so a settled board never churns the screen. Then repaint the
@@ -2198,6 +2540,11 @@ function projectPane(state) {
 	return projectBoard(wrap);
 }
 
+// A board tile projects the SAME spatial surface, read-only: the same cards at
+// the same places, auto-fitted to the tile (own transform — the primary's view
+// is the operator's, a projection always frames everything). pointer-events
+// are off (CSS .proj-canvas), so the wired card handlers are inert; rebuilt on
+// every fan-out like the other projections.
 function projectBoard(wrap) {
 	const contexts = Array.isArray(currentBoardState?.contexts) ? currentBoardState.contexts : [];
 	if (!contexts.length) {
@@ -2208,21 +2555,38 @@ function projectBoard(wrap) {
 		return wrap;
 	}
 	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
+	const canvas = document.createElement("div");
+	canvas.className = "proj-canvas";
+	const world = document.createElement("div");
+	world.className = "cv-world";
 	for (const context of contexts) {
-		if (context?.contextKind === "ui") continue;
-		const card = islandCard({ context, attention });
-		const row = document.createElement("div");
-		row.className = "proj-sess-head";
-		const name = document.createElement("span");
-		name.className = "r-title";
-		name.textContent = card.name;
-		const meta = document.createElement("span");
-		meta.className = "age";
-		meta.textContent = `${card.sessionCount} session${card.sessionCount === 1 ? "" : "s"}`;
-		row.append(name, meta);
-		wrap.appendChild(row);
+		const card = renderContext(context, attention);
+		positionPlace(card, String(context?.id ?? ""));
+		world.appendChild(card);
 	}
+	canvas.appendChild(world);
+	wrap.appendChild(canvas);
+	fitProjectedCanvas(canvas, world, contexts);
 	return wrap;
+}
+
+// Fit a projected surface to its tile. The projection is built detached
+// (projectPane returns it, renderWorkspaceChrome inserts it), so the first
+// measure can be zero — retry once on the next frame after insertion.
+function fitProjectedCanvas(canvas, world, contexts) {
+	const apply = () => {
+		const rect = canvas.getBoundingClientRect?.();
+		const width = rect?.width;
+		const height = rect?.height;
+		if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
+		const fitted = fitView(canvasState, contexts, { width, height }, 0.1);
+		const { x, y, z } = fitted.view;
+		if (world?.style) world.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
+		return true;
+	};
+	if (apply()) return;
+	const raf = typeof window.requestAnimationFrame === "function" ? window.requestAnimationFrame : (fn) => setTimeout(fn, 16);
+	raf(() => apply());
 }
 
 function projectIsland(wrap, state) {
@@ -2354,8 +2718,21 @@ function closeWorkspacePane(id) {
 // Open a screen target in a NEW focused pane (⧉ / ⌘click). Capped at 4. The target
 // carries its screen state; the new pane renders read-only. The primary pane and the
 // live flow are untouched — this is purely additive.
-function openInSplitPane(target) {
+// One tile per subject: a subject already on the canvas (any pane, primary included)
+// is FOCUSED, not duplicated — sidebar rows, cards, and tiles are projections of the
+// same model. `mirrorPrimary` exempts the primary from the match for the session
+// screen's own ⧉, whose whole point is a second tile of the live session.
+function openInSplitPane(target, { mirrorPrimary = false } = {}) {
 	if (!target) return;
+	const existing = findPaneBySubject(workspace, target, mirrorPrimary ? [PRIMARY_PANE_ID] : []);
+	if (existing) {
+		const next = focusPane(workspace, existing.id);
+		if (next === workspace) return;
+		workspace = next;
+		renderWorkspaceChrome();
+		syncScreenHash();
+		return;
+	}
 	const next = addPane(workspace, target);
 	if (next === workspace) return; // cap 4
 	workspace = next;
@@ -2941,18 +3318,21 @@ function renderContext(context, attention) {
 	// and the machinery mirror. Everything the card paints comes off this model.
 	const card = islandCard({ context, attention });
 	configureSessionDropTarget(node, context);
-	configureContextReorder(node, context);
+	configurePlaceDrag(node);
 	// Eyebrow shows the context's automation mode (manual vs automatic), not the
 	// id — the id is just the slugified name and duplicated the title below it.
 	node.querySelector(".ic-kind").textContent = context.sessionStartPolicy ?? "";
 	node.querySelector(".ic-name").textContent = card.name;
 	node.querySelector(".ic-chips").replaceChildren(...islandChips(card.chips));
-	// ic-head descends into the Island screen (instant cut). A drag on the head
-	// reorders the context (configureContextReorder) — a plain click navigates.
+	// ic-head descends into the Island screen (instant cut). A pointer DRAG on the
+	// head moves the place on the surface (configurePlaceDrag) — a plain click
+	// (under the 4px claim threshold) navigates.
 	const icHead = node.querySelector(".ic-head");
 	icHead.dataset.nav = `island:${card.id}`;
 	// ⌘/Ctrl-click opens the island in a NEW pane instead of descending.
 	icHead.addEventListener("click", (event) => {
+		// A completed place drag ends in a click on the same head — swallow it.
+		if (consumePlaceDragClick()) return;
 		if (event.metaKey || event.ctrlKey) {
 			event.preventDefault();
 			openInSplitPane(screenStateFromNav(`island:${card.id}`));
@@ -3222,6 +3602,9 @@ function sessionActivity(session, now = Date.now()) {
 function renderUiContext(context) {
 	const node = contextTemplate.content.firstElementChild.cloneNode(true);
 	node.classList.add("ui-context");
+	// UI Context cards are places too — movable on the surface by their head.
+	// (Their data-context-id is stamped by positionPlace at paint time.)
+	configurePlaceDrag(node);
 	const elements = Array.isArray(context.uiElements) ? context.uiElements : [];
 	node.querySelector(".ic-kind").textContent = "UI Context";
 	node.querySelector(".ic-name").textContent = context.name ?? context.id;
@@ -3406,75 +3789,10 @@ function finishSessionDrag(row) {
 	draggedSession = undefined;
 }
 
-// The per-profile storage key for the operator-arranged context order. Canonical
-// profiles carry `.target` (transport-profile.js resolveProfile); `sshTarget` is
-// only the request-mirror field applyTransport writes, so reading it here used to
-// park EVERY remote's order under the "local" key. Same derivation as
-// workspaceStorageKey (024 slice 5) — keep the two in sync.
-function boardOrderKey() {
-	const target = activeProfile?.target;
-	return `tend-board-order:${target ? `ssh:${target}` : "local"}`;
-}
-
-function readBoardOrder() {
-	try {
-		const raw =
-			window.localStorage?.getItem(boardOrderKey()) ??
-			// Migration: before the boardOrderKey fix, remote profiles wrote their
-			// order under the shared "local" key. Read it as a fallback (never
-			// deleted — local may legitimately own it) so a remote's arrangement
-			// survives the fix; the next reorder persists under the right key.
-			(isRemoteProfile(activeProfile) ? window.localStorage?.getItem("tend-board-order:local") : null);
-		const parsed = raw ? JSON.parse(raw) : undefined;
-		return Array.isArray(parsed) ? parsed : undefined;
-	} catch {
-		return undefined;
-	}
-}
-
-function persistBoardOrder(order) {
-	try {
-		window.localStorage?.setItem(boardOrderKey(), JSON.stringify(order));
-	} catch {
-		// Storage full/blocked: the arrangement just doesn't persist.
-	}
-}
-
-// Drag a context heading onto another card to reorder the floor (slice 13).
-// Coexists with session drags: each side's handlers ignore the other's drag
-// (currentDraggedSession is undefined here; draggedContextId is undefined there).
-function configureContextReorder(node, context) {
-	if (!context?.id) return;
-	// The ic-head is the context-reorder drag handle now (application/x-tend-context);
-	// it coexists with the state-row drag (application/x-tend-session) by dnd type.
-	const heading = node.querySelector(".ic-head");
-	if (heading) {
-		heading.draggable = true;
-		heading.addEventListener("dragstart", (event) => {
-			draggedContextId = context.id;
-			if (event.dataTransfer) {
-				event.dataTransfer.setData("application/x-tend-context", context.id);
-				event.dataTransfer.effectAllowed = "move";
-			}
-		});
-		heading.addEventListener("dragend", () => {
-			draggedContextId = undefined;
-		});
-	}
-	node.addEventListener("dragover", (event) => {
-		if (!draggedContextId || draggedContextId === context.id) return;
-		event.preventDefault();
-		if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-	});
-	node.addEventListener("drop", (event) => {
-		if (!draggedContextId || draggedContextId === context.id) return;
-		event.preventDefault();
-		const order = moveContextInOrder(currentBoardState?.contexts ?? [], readBoardOrder(), draggedContextId, context.id);
-		draggedContextId = undefined;
-		persistBoardOrder(order);
-		renderBoard(currentBoardState);
-	});
-}
+// (Ticket 001: the tend-board-order store + the slice-13 context-REORDER drag
+// retired — on the spatial surface, positions ARE the arrangement; the sidebar
+// and card DOM order derive from readingOrder(canvasState). The ic-head is now
+// the place-move handle: configurePlaceDrag, a pointer drag, not HTML5 DnD.)
 
 function configureSessionDropTarget(node, context) {
 	if (!context?.id) return;
@@ -3499,6 +3817,13 @@ function configureSessionDropTarget(node, context) {
 		if (!canDropSessionOnContext(session, context.id)) return;
 		event.preventDefault();
 		clearSessionDropState();
+		// Ticket 001 slice 4: remember where the row LEFT from, so the repaint
+		// after the runtime move can FLIP it into its new place — the move is a
+		// visible gesture, not a teleport.
+		const fromRect = document.querySelector?.(".is-dragging")?.getBoundingClientRect?.();
+		if (Number.isFinite(fromRect?.left) && Number.isFinite(fromRect?.top)) {
+			pendingSessionFlip = { sessionId: session.sessionId, fromRect: { left: fromRect.left, top: fromRect.top } };
+		}
 		void moveSession(session.sessionId, context.id);
 	});
 }
@@ -4054,6 +4379,7 @@ async function moveSession(sessionId, contextId) {
 	setConnection("Moving");
 	const state = await invokeTend("tend_board_get", boardRequest());
 	if (!state.ok) {
+		pendingSessionFlip = undefined;
 		setConnection("Blocked");
 		showBoardError("Couldn’t refresh the board before moving the session.", state.code, state.message, () => void loadBoard());
 		return;
@@ -4064,12 +4390,15 @@ async function moveSession(sessionId, contextId) {
 		contextId,
 	});
 	if (!response.ok) {
+		pendingSessionFlip = undefined;
 		setConnection("Blocked");
 		showBoardError(`Couldn’t move session ${sessionId}.`, response.code, response.message, () => void loadBoard());
 		return;
 	}
 	setConnection("Live");
 	await loadBoard();
+	// The fresh board is painted — play the drop-to-landing FLIP.
+	runPendingSessionFlip();
 }
 
 async function enterSession(sessionId) {
@@ -4695,8 +5024,10 @@ async function activateProfile() {
 	stopJournalFeed();
 	// 024 slice 5: each profile keeps its own tile arrangement — the old one is
 	// already persisted (every mutation saves), adopt the new one. No-op when the
-	// profile key is unchanged (boot re-activation, reconnects).
+	// profile key is unchanged (boot re-activation, reconnects). The spatial
+	// canvas (positions + view) follows the same per-profile rule.
 	adoptWorkspaceForProfile();
+	adoptCanvasForProfile();
 	const remote = isRemoteProfile(activeProfile);
 	// A profile switch resets the poll backoff and the transport reducer: local
 	// clears it entirely; remote enters the probing (connecting) state.

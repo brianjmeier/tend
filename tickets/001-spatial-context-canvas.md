@@ -1,6 +1,14 @@
 # TICKET-001: Spatial context canvas
 
-**Status:** backlog
+**Status:** IMPLEMENTED 2026-07-06 (uncommitted, on main) — all 6 slices of
+`docs/proposals/spatial-canvas.md` landed: `canvas-layout.js` core (+ mirror,
+tests), pan/zoom surface replacing the grid, place drag (pointer, 4px
+threshold), session-move FLIP, board-as-tile auto-split (the board never
+leaves the canvas), sidebar order derived from reading order (the
+tend-board-order store + context-reorder drag retired). QC'd via
+qc-server + /?mock=1; npm test 525 green. Deviation from the proposal's
+prototype: no dot-grid background (the design ratchet tombstones gradients —
+the surface stays flat).
 **Label:** P0
 **Area:** contexts
 **Depends on:** —

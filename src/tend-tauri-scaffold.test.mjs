@@ -302,13 +302,17 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /STALE_REVIEW_DIFF/);
 	assert.match(css, /\.review-panel/);
 	assert.match(css, /\.docs-panel/);
-	// Reimagine slice 13: operator-arranged context order (state-over-position —
-	// the arrangement carries no meaning). Drag a context heading to reorder;
-	// the order persists per profile and applies at render.
-	assert.match(js, /from "\.\/vendor\/core\/board-layout\.js"/);
-	assert.match(js, /orderContexts\(/);
-	assert.match(js, /function configureContextReorder\(/);
-	assert.match(js, /application\/x-tend-context/);
+	// Ticket 001: the spatial canvas replaced the slice-13 order store. Contexts
+	// are PLACES with persisted coordinates (canvas-layout core, per-profile
+	// tend-canvas store); the ic-head drags the place (pointer drag, not HTML5),
+	// and the sidebar + card DOM order derive from the reading order.
+	assert.match(js, /from "\.\/vendor\/core\/canvas-layout\.js"/);
+	assert.match(js, /readingOrder\(/);
+	assert.match(js, /function configurePlaceDrag\(/);
+	assert.match(js, /tend-canvas:/);
+	assert.match(js, /function ensureBoardTile\(/);
+	assert.match(css, /\.cv-world/);
+	assert.doesNotMatch(js, /application\/x-tend-context/, "the context-reorder drag is a tombstone");
 	// Triage hygiene survives the rail: thirteen clones of one failure read as
 	// ONE cause row with a count, reasons are sanitized, titles keep their PR
 	// numbers.
