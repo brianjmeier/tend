@@ -144,6 +144,9 @@ export type ContextRecord = BaseRecord & {
 		deny?: string[];
 	};
 	board?: Record<string, unknown>;
+	// Per-context "+ New session" CTA config; validated at author time
+	// (define.mjs) and passed through the board payload to the renderer.
+	newSession?: Record<string, unknown>;
 };
 
 export type SourceRecord = BaseRecord & {

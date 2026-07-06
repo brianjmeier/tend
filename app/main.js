@@ -3012,7 +3012,7 @@ function sessionAgeText(session) {
 // drop control chars, and cap the length so a stack trace can't blow out the header.
 function sanitizeErrorLine(value) {
 	if (typeof value !== "string") return "";
-	const line = value.replace(/[ -]+/g, " ").replace(/\s+/g, " ").trim();
+	const line = value.replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim();
 	if (!line) return "";
 	return line.length > 200 ? `${line.slice(0, 199)}…` : line;
 }

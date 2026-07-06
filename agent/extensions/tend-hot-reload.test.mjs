@@ -22,7 +22,7 @@ export default ({ cwd }) =>
 \t\tid: "demo",
 \t\tname: "Demo",
 \t\trecipe: {
-\t\t\tcontext: { cwd },
+\t\t\tcontext: { cwd, newSession: { input: "pr", label: "Demo it" } },
 \t\t\tinboxes: [defineInbox({ id: "demo-inbox" })],
 \t\t\tmonitors: [defineMonitor({ id: "demo-monitor-a", sourceType: "github", inboxId: "demo-inbox" })],
 \t\t},
@@ -151,6 +151,12 @@ test("sync prunes the context's orphan inbox/monitor records (+ scheduler) and r
 		assert.ok(existsSync(recordPath(store, "inbox", "demo-inbox")), "recipe inbox present");
 		assert.ok(existsSync(recordPath(store, "context", "demo")), "context present");
 		assert.ok(existsSync(recordPath(store, "monitor", "other-monitor")), "unrelated context's monitor untouched");
+
+		// The recipe's newSession CTA config must land on the context record —
+		// the board payload spreads records verbatim, so dropping it here is what
+		// silently hides the per-context "+ New session" affordance.
+		const demoRecord = JSON.parse(readFileSync(recordPath(store, "context", "demo"), "utf8"));
+		assert.deepEqual(demoRecord.newSession, { input: "pr", label: "Demo it" }, "newSession passes through to the record");
 
 		// An in-flight pending inbox event must survive a re-sync of the same recipe.
 		await inboxEvents.execute("test-call", {

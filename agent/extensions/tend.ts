@@ -412,6 +412,7 @@ function normalizeRecord(kind: ContextKind, params: ContextToolParams): StoredRe
 					}
 				: undefined,
 			board: optionalRecord(source.board, "board"),
+			newSession: optionalRecord(source.newSession, "newSession"),
 		};
 	}
 
