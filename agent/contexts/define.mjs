@@ -154,3 +154,79 @@ export function githubPrSource() {
 		check: { command: "portfolio --author me --limit 5" },
 	};
 }
+
+// ─── Repo anchoring ──────────────────────────────────────────────────────────
+// Recipes are re-synced with `cwd: ctx.cwd` on EVERY Pi session start, so a
+// context that trusts the ambient cwd gets rewritten to whatever workspace the
+// last session happened to run in (a babysitter inside a shallow PR clone once
+// re-homed every context to that throwaway worktree). The durable `repo` recipe
+// param outranks the ambient cwd: set it once and syncs from anywhere keep the
+// context anchored to the canonical checkout.
+
+/** Standard `repo` paramSchema entry. Every recipe should carry one. */
+export function repoParam(example = "/home/you/monorepo") {
+	return defineParam({
+		type: "string",
+		description:
+			"Absolute path to the canonical repo checkout on this machine; sessions clone from here. When unset, the syncing session's cwd is used (fragile — set it).",
+		example,
+	});
+}
+
+/** The context cwd: the durable `repo` param when set, else the ambient cwd. */
+export function repoAnchor(params, cwd) {
+	const repo = typeof params?.repo === "string" ? params.repo.trim() : "";
+	return repo || cwd;
+}
+
+// ─── Bash permission guardrails ──────────────────────────────────────────────
+// Session permission profiles are written with mode "replace", so a recipe that
+// sets `permissions` must carry its own complete allow list — the runtime
+// fallback profile no longer applies. Unmatched commands escalate to the
+// reviewer ("check"), so the allow list is about latency/noise, not capability;
+// the deny list is the hard floor. Deny beats allow at equal or higher
+// specificity, so `git*` in allow coexists with `git push --force*` in deny.
+
+/** Everyday build/inspect commands that should never bother the reviewer. */
+export const DEV_ALLOW = [
+	"git*",
+	"pwd",
+	"ls*",
+	"cat*",
+	"head*",
+	"tail*",
+	"wc*",
+	"rg*",
+	"grep*",
+	"find*",
+	"sed*",
+	"awk*",
+	"jq*",
+	"diff*",
+	"mkdir*",
+	"touch*",
+	"node*",
+	"npm*",
+	"npx*",
+	"pnpm*",
+	"bun*",
+	"bunx*",
+	"cargo*",
+	"python3*",
+	"bash ~/.config/opencode/scripts/pr-tools.sh*",
+];
+
+/** The destructive floor: never allowed, in any context, reviewer or not. */
+export const DESTRUCTIVE_DENY = [
+	"rm -rf *",
+	"rm -fr *",
+	"git push --force*",
+	"git push -f*",
+	"git reset --hard*",
+	"git clean -f*",
+	"curl -X POST*",
+	"curl -X PUT*",
+	"curl -X DELETE*",
+	"curl -X PATCH*",
+	"wget --post*",
+];

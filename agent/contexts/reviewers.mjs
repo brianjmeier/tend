@@ -1,4 +1,4 @@
-import { defineContext, githubPrSource } from "./define.mjs";
+import { defineContext, githubPrSource, repoParam, repoAnchor } from "./define.mjs";
 
 const DEFAULT_OWNER_LABELS = ["owner:brian"];
 const DEFAULT_MANUAL_ONLY_LABEL_INCLUDES = ["adr", "glossary"];
@@ -31,6 +31,7 @@ export default ({ cwd, params }) => {
 		name: "PR Reviewers",
 		description: "PR review sessions for non-draft PRs from others, with approval-gated review posting.",
 		paramSchema: {
+			repo: repoParam(),
 			ownerLabels: {
 				type: "string[]",
 				description: "PR labels that mean Brian is a code owner for automatic review eligibility.",
@@ -52,7 +53,7 @@ export default ({ cwd, params }) => {
 		},
 		recipe: {
 			context: {
-				cwd,
+				cwd: repoAnchor(params, cwd),
 				defaultBranch: "main",
 				workspaceIsolation: "shallow-clone",
 				workspaceRefreshPolicy: "clean-only",

@@ -1,4 +1,4 @@
-import { defineContext, githubPrSource } from "./define.mjs";
+import { defineContext, githubPrSource, repoParam, repoAnchor, DEV_ALLOW, DESTRUCTIVE_DENY } from "./define.mjs";
 
 const DEFAULT_WATCHED_JOBS = [
 	"Approve and auto-merge OpenCode CLI update",
@@ -61,6 +61,7 @@ export default ({ cwd, params }) => {
 		name: "PR Babysitters",
 		description: "Authored PR maintenance sessions for CI failures, conflicts, and requested changes — on the PRs you chose to watch.",
 		paramSchema: {
+			repo: repoParam(),
 			jobs: {
 				type: "string[]",
 				description: "GitHub check-run/job names that should trigger CI-failure babysitting sessions.",
@@ -77,14 +78,19 @@ export default ({ cwd, params }) => {
 		},
 		recipe: {
 			context: {
-				cwd,
+				cwd: repoAnchor(params, cwd),
 				defaultBranch: "main",
 				workspaceIsolation: "shallow-clone",
 				workspaceRefreshPolicy: "clean-only",
 				sessionStartPolicy: "automatic",
+				newSession: { input: "pr", promptField: true, freshToggle: false, label: "Babysit a PR" },
 				model: "openai/gpt-5.5",
 				thinking: "high",
-				allowedTools: ["read", "grep", "find", "ls", "bash", "edit", "write", "babysit-prs", "pr-tools", "tool_code", "inbox_events", "tend", "sessions", "monitor_runtime"],
+				allowedTools: ["read", "grep", "find", "ls", "bash", "edit", "write", "babysit-prs", "pr-tools", "tool_code", "inbox_events", "tend", "sessions", "monitor_runtime", "review_doc"],
+				permissions: {
+					allow: DEV_ALLOW,
+					deny: DESTRUCTIVE_DENY,
+				},
 				board: {
 					sections: [
 						{
