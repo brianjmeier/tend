@@ -37,7 +37,26 @@ function resolveHome(): string {
 // explicit directory; otherwise it defaults to <home>/.pi/tend.
 export const TEND_HOME = process.env.PI_TEND_HOME?.trim() || path.join(resolveHome(), ".pi", "tend");
 export const EXTENSION_DIR = path.dirname(fileURLToPath(import.meta.url));
-export const CONTEXT_CODE_DIR = path.join(EXTENSION_DIR, "..", "contexts");
+
+// A leading `~/` or `$HOME/` in an env-provided path resolves against HOME —
+// shells don't expand either inside quoted env assignments, and a literal `~`
+// dir is exactly the historical EACCES bug (see tend-runtime's expandHome).
+function expandEnvHome(value: string): string {
+	if (value === "~" || value === "$HOME") return resolveHome();
+	if (value.startsWith("~/")) return path.join(resolveHome(), value.slice(2));
+	if (value.startsWith("$HOME/")) return path.join(resolveHome(), value.slice(6));
+	return value;
+}
+
+// PI_TEND_CODE_DIR points the extension at its recipe directory. The app sets
+// it for every session it launches (local AND remote: tend_terminal.rs), and
+// `tend_provision`/`tend_extension` install recipes to `~/.pi/agent/contexts`
+// to match. The bundle-relative fallback only holds in-repo (agent/extensions →
+// agent/contexts); a DEPLOYED bundle lives in `<state>/extension/`, where
+// `../contexts` is the context-RECORDS dir and recipe sync silently no-ops —
+// honoring the env var is what makes remote recipe sync work at all.
+const envCodeDir = process.env.PI_TEND_CODE_DIR?.trim();
+export const CONTEXT_CODE_DIR = envCodeDir ? expandEnvHome(envCodeDir) : path.join(EXTENSION_DIR, "..", "contexts");
 export const EVENTS_DIR = path.join(TEND_HOME, "events");
 export const EVENT_DEDUPE_DIR = path.join(TEND_HOME, "event-dedupe");
 export const SCHEDULER_DIR = path.join(TEND_HOME, "scheduler");

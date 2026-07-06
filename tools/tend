@@ -14,6 +14,7 @@ const {
 	boardRows,
 	boardStateLabel,
 	boardStateText,
+	CONTEXT_CODE_DIR,
 	defaultBranchFor,
 	defaultContextName,
 	defaultSelection,
@@ -164,7 +165,7 @@ function runPiSlash(message) {
 	const result = spawnSync(piCommand(), piSlashArgs(message), {
 		cwd: process.cwd(),
 		encoding: "utf8",
-		env: { ...process.env, PI_TEND_HOME: TEND_HOME, PI_OFFLINE: "1" },
+		env: { ...process.env, PI_TEND_HOME: TEND_HOME, PI_TEND_CODE_DIR: CONTEXT_CODE_DIR, PI_OFFLINE: "1" },
 	});
 	if (result.error) throw result.error;
 	if (result.status !== 0) {
@@ -186,7 +187,7 @@ function startMonitorOperator(monitorId, flags) {
 		cwd: process.cwd(),
 		detached: true,
 		stdio: ["ignore", out, out],
-		env: { ...process.env, PI_TEND_HOME: TEND_HOME, PI_OFFLINE: "1" },
+		env: { ...process.env, PI_TEND_HOME: TEND_HOME, PI_TEND_CODE_DIR: CONTEXT_CODE_DIR, PI_OFFLINE: "1" },
 	});
 	child.unref();
 	fs.closeSync(out);

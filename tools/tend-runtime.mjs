@@ -1754,6 +1754,7 @@ export {
 	boardRows,
 	boardStateLabel,
 	boardStateText,
+	CONTEXT_CODE_DIR,
 	defaultBranchFor,
 	defaultContextName,
 	defaultSelection,
