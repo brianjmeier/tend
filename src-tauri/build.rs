@@ -7,10 +7,52 @@ use std::process::Command;
 /// `bun` from `agent/extensions/tend.ts` with the two heavy Pi/typebox deps left
 /// external (Pi provides them at runtime), matching the proven manual command.
 fn main() {
+    build_tailwind_css();
     build_tend_extension_bundle();
     build_tend_cli_bundle();
     build_core_dispatch_bundle();
     tauri_build::build();
+}
+
+/// Compile the Tailwind v4 stylesheet (ticket 026): `styles/input.css` ->
+/// `app/styles.css`. The served/shipped stylesheet is GENERATED — the hand-edited
+/// source lives in `styles/` (theme + tokens + the migrating component layer), and
+/// the utility scanner reads the markup in `app/`. Runs before the tauri build so
+/// the embedded frontend ships fresh CSS. Rerun on any style source or any markup
+/// the scanner consumes.
+fn build_tailwind_css() {
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .expect("CARGO_MANIFEST_DIR is set by cargo during build");
+    let repo_root = Path::new(&manifest_dir)
+        .parent()
+        .expect("src-tauri has a parent (the repo root)");
+    let styles_dir = repo_root.join("styles");
+    let app_dir = repo_root.join("app");
+
+    rerun_if_changed_recursive(&styles_dir);
+    println!(
+        "cargo:rerun-if-changed={}",
+        app_dir.join("index.html").display()
+    );
+    println!("cargo:rerun-if-changed={}", app_dir.join("main.js").display());
+
+    let status = Command::new("bunx")
+        .arg("@tailwindcss/cli")
+        .arg("-i")
+        .arg("styles/input.css")
+        .arg("-o")
+        .arg("app/styles.css")
+        .current_dir(repo_root)
+        .status();
+
+    match status {
+        Ok(status) if status.success() => {}
+        Ok(status) => panic!("tailwindcss failed to compile app/styles.css: exit {status}"),
+        Err(error) => panic!(
+            "could not run `bunx @tailwindcss/cli` to compile app/styles.css: {error}.\n\
+             Install bun (https://bun.sh) — it is required to build the app."
+        ),
+    }
 }
 
 /// Emit `cargo:rerun-if-changed` for every file under `dir` (recursively), so an

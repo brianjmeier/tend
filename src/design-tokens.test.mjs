@@ -9,7 +9,7 @@ import test from "node:test";
 // in the :root token block, and NO color literal exists anywhere else. That
 // single structural rule is what kills washes/glows/tints mechanically.
 
-const css = readFileSync("app/styles.css", "utf8");
+const css = readFileSync("styles/base.css", "utf8");
 const js = readFileSync("app/main.js", "utf8");
 const html = readFileSync("app/index.html", "utf8");
 

@@ -12,6 +12,8 @@
     "app:test": "bash scripts/tend-app test",
     "app:build": "bash scripts/tend-app build",
     "app:qc": "node scripts/qc-server.mjs",
+    "css": "bunx @tailwindcss/cli -i styles/input.css -o app/styles.css",
+    "css:watch": "bunx @tailwindcss/cli -i styles/input.css -o app/styles.css --watch",
     "qc:gemma": "node scripts/qc-gemma-loop.mjs",
     "test": "node --test src/*.test.mjs packages/core/test/*.test.mjs",
     "test:extensions": "bun test agent/extensions/ packages/core/test-bun/",
@@ -23,5 +25,9 @@
     "test:review": "node --test src/review-diff-preview.test.mjs",
     "test:upload": "node --test src/workspace-upload.test.mjs",
     "test:workspace": "node --test src/workspace-resolver.test.mjs"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.2",
+    "tailwindcss": "^4.3.2"
   }
 }

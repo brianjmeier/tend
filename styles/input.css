@@ -1,0 +1,15 @@
+/* Tailwind v4 source (ticket 026). Emits theme tokens + used utilities into
+   app/styles.css (the served, generated stylesheet). PREFLIGHT IS OMITTED on
+   purpose — the app ships its own reset in base.css, so importing Tailwind's
+   reset would shift the baseline. @source points the utility scanner at the
+   served app. The design-system @theme mapping is added in Phase 1, when the
+   migration starts consuming utilities; Phase 0 only proves the pipeline renders
+   identically. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@source "../app/**/*.{html,js}";
+
+/* The app's existing reset + component CSS, unchanged (migrated chunk-by-chunk
+   into utilities from Phase 1 on). Wrapped in @layer base so utilities win. */
+@import "./base.css" layer(base);

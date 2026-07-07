@@ -50,7 +50,7 @@ test("tauri scaffold points at the static tend app and avoids old engine resourc
 test("static app shell is self-contained and loads the Tauri command bridge", () => {
 	const html = readFileSync("app/index.html", "utf8");
 	const js = readFileSync("app/main.js", "utf8");
-	const css = readFileSync("app/styles.css", "utf8");
+	const css = readFileSync("styles/base.css", "utf8");
 
 	assert.match(html, /<main class="board-shell"/);
 	// Canonical profiles carry `.target`; `sshTarget` exists only on outgoing
