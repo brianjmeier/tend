@@ -296,37 +296,10 @@ button {
    .btn.primary  solid near-white (slate-12) on slate-1, hover pure white.
    .btn.danger   outline-destructive: red-11 LABEL, hover red-3/red-7. Solid
                  red-9 is reserved for the "N need you" chip, never a button. */
-.btn {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	height: 26px;
-	padding: 0 10px;
-	/* r2 Cursor-sleek: soft fill, no border — surfaces separate by contrast. */
-	border: none;
-	border-radius: var(--radius-md);
-	background: var(--muted);
-	font-size: var(--text-sm);
-	font-weight: 500;
-	color: var(--foreground);
-	cursor: pointer;
-}
-.btn:hover {
-	background: var(--slate-4);
-}
-.btn.primary {
-	background: var(--primary);
-	color: var(--primary-foreground);
-}
-.btn.primary:hover {
-	background: var(--primary-hover);
-}
-.btn.danger {
-	color: var(--red-11);
-}
-.btn.danger:hover {
-	background: var(--red-3);
-}
+/* (`.btn` / `.btn.primary` / `.btn.danger` — the shared soft-fill control — migrated to
+   the `BTN` / `BTN_PRIMARY` / `BTN_DANGER` utility helper strings in main.js and inline
+   utility class="" on the index.html session-action buttons (ticket 026). No `.btn` class
+   emitter remains.) */
 
 /* ---- Motion (restrained) ---- */
 @keyframes rise {
@@ -452,25 +425,9 @@ body.session-fullscreen.session-active #statusbar {
 	overflow: hidden;
 }
 
-/* The ⧉ split affordance: hover-revealed on context cards + session rows (opacity
-   0→1). A click opens that target in its own canvas tile. */
-.split {
-	flex: none;
-	width: 22px;
-	height: 22px;
-	border-radius: var(--radius-sm);
-	color: var(--faint);
-	font-size: var(--text-sm);
-	background: none;
-	border: none;
-	cursor: pointer;
-	opacity: 0;
-	transition: opacity var(--dur-fast) ease;
-}
-.split:hover { background: var(--slate-4); color: var(--foreground); }
-/* The context row / slab-member hover reveal migrated to group-hover utilities on the
-   split button (ticket 026). (The session header carries no split affordance, so its old
-   `.scr-session-head:hover .split` reveal retired with the session-tile migration.) */
+/* (`.split` — the ⧉ hover-revealed split affordance — migrated to the `SPLIT` utility
+   helper in main.js (ticket 026): opacity-0 → group-hover on `group/row`/`group/slrow`,
+   slate-4 fill on hover.) */
 
 
 /* Invisible drag strip standing in for the hidden native title bar (the window
@@ -521,15 +478,8 @@ body.session-fullscreen.session-active #statusbar {
 	}
 }
 
-.eyebrow,
-.section-label {
-	margin: 0 0 5px;
-	color: var(--faint);
-	font-size: var(--text-xs);
-	font-weight: 600;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-}
+/* (`.eyebrow` / `.section-label` — the uppercase section kickers — had no live
+   emitter and are deleted with the ticket-026 migration.) */
 
 /* ---- Status bar (the app's only chrome) ----
    The statusbar chunk migrated to Tailwind utilities (ticket 026): the bar shell,
@@ -575,79 +525,75 @@ body.session-fullscreen.session-active #statusbar {
 	}
 }
 
-/* ---- Pills ---- */
-/* (`.session-count` retired with the session-tile migration — no live emitter.) */
-.status-pill {
-	border: 1px solid var(--border);
-	background: var(--surface-2);
-	color: var(--muted-foreground);
-	padding: 5px 11px;
-	font-size: var(--text-sm);
-	line-height: 1;
-	border-radius: var(--radius-sm);
-	transition: all var(--dur-base) var(--ease);
-}
-
-.status-pill[data-state="live"],
-.status-pill[data-state="focused"],
-.status-pill[data-state="attached"],
-.status-pill[data-state="drop-ready"],
-.status-pill[data-state="uploading"],
-.status-pill[data-state="starting"],
-.status-pill[data-state="started"],
-.status-pill[data-state="reused"],
-.status-pill[data-state="running"],
-.status-pill[data-state="stopped"],
-.status-pill[data-state="approved"],
-.status-pill[data-state="rejected"],
-.status-pill[data-state="named"],
-.status-pill[data-state="ready"] {
+/* ---- New-session state pill (data-state tone system) ----
+   The `.status-pill` class + its base geometry migrated to utility class="" on the one
+   live emitter (#pane-context-template's `[data-ns="state"]` pill — ticket 026). The
+   tone system STAYS as a data-state-keyed STRUCTURAL set: setNewSessionState writes a
+   free label onto `data-state`, and these five buckets fold ~40 states into ok/accent/
+   warn/muted/bad — the same attribute-driven shape as `#connection-state[data-state]`,
+   which a flat per-element utility can't express. Repointed off `.status-pill` onto the
+   `[data-ns="state"]` hook so no styling class remains. (`.session-count` retired with
+   the session-tile migration — no live emitter.) */
+[data-ns="state"][data-state="live"],
+[data-ns="state"][data-state="focused"],
+[data-ns="state"][data-state="attached"],
+[data-ns="state"][data-state="drop-ready"],
+[data-ns="state"][data-state="uploading"],
+[data-ns="state"][data-state="starting"],
+[data-ns="state"][data-state="started"],
+[data-ns="state"][data-state="reused"],
+[data-ns="state"][data-state="running"],
+[data-ns="state"][data-state="stopped"],
+[data-ns="state"][data-state="approved"],
+[data-ns="state"][data-state="rejected"],
+[data-ns="state"][data-state="named"],
+[data-ns="state"][data-state="ready"] {
 	border-color: var(--green-7);
 	background: var(--green-3);
 	color: var(--ok);
 }
 
-.status-pill[data-state="loading"],
-.status-pill[data-state="opening"],
-.status-pill[data-state="cloning"],
-.status-pill[data-state="detaching"],
-.status-pill[data-state="approving"],
-.status-pill[data-state="rejecting"],
-.status-pill[data-state="naming"],
-.status-pill[data-state="review-ready"] {
+[data-ns="state"][data-state="loading"],
+[data-ns="state"][data-state="opening"],
+[data-ns="state"][data-state="cloning"],
+[data-ns="state"][data-state="detaching"],
+[data-ns="state"][data-state="approving"],
+[data-ns="state"][data-state="rejecting"],
+[data-ns="state"][data-state="naming"],
+[data-ns="state"][data-state="review-ready"] {
 	border-color: var(--blue-7);
 	background: var(--blue-3);
 	color: var(--accent);
 }
 
-.status-pill[data-state="binary"],
-.status-pill[data-state="truncated"],
-.status-pill[data-state="stale"],
-.status-pill[data-state="exited"] {
+[data-ns="state"][data-state="binary"],
+[data-ns="state"][data-state="truncated"],
+[data-ns="state"][data-state="stale"],
+[data-ns="state"][data-state="exited"] {
 	border-color: var(--amber-7);
 	background: var(--amber-3);
 	color: var(--warn);
 }
 
-.status-pill[data-state="clean"],
-.status-pill[data-state="no-review"],
-.status-pill[data-state="preview-idle"],
-.status-pill[data-state="changes-idle"],
-.status-pill[data-state="uploads-idle"],
-.status-pill[data-state="files-idle"],
-.status-pill[data-state="idle"],
-.status-pill[data-state="detached"] {
+[data-ns="state"][data-state="clean"],
+[data-ns="state"][data-state="no-review"],
+[data-ns="state"][data-state="preview-idle"],
+[data-ns="state"][data-state="changes-idle"],
+[data-ns="state"][data-state="uploads-idle"],
+[data-ns="state"][data-state="files-idle"],
+[data-ns="state"][data-state="idle"],
+[data-ns="state"][data-state="detached"] {
 	color: var(--muted-foreground);
 }
 
-.status-pill[data-state="blocked"],
-.status-pill[data-state="offline"],
-.status-pill[data-state="error"],
-.status-pill[data-state="unavailable"],
-.status-pill[data-state="closed"],
-.status-pill[data-state="review-blocked"],
-.status-pill[data-state="upload-blocked"],
-.status-pill[data-state="changes-blocked"] {
+[data-ns="state"][data-state="blocked"],
+[data-ns="state"][data-state="offline"],
+[data-ns="state"][data-state="error"],
+[data-ns="state"][data-state="unavailable"],
+[data-ns="state"][data-state="closed"],
+[data-ns="state"][data-state="review-blocked"],
+[data-ns="state"][data-state="upload-blocked"],
+[data-ns="state"][data-state="changes-blocked"] {
 	border-color: var(--red-7);
 	background: var(--red-3);
 	color: var(--bad);
@@ -767,97 +713,11 @@ input[type="number"]:focus {
    CONTEXT BOARD
    ====================================================================== */
 
-/* ---- The Board headline strip (fractal slice 3) ----
-   The fleet folded into one line: the solid red-9 need-you chip (the loudest
-   element on the board), the cause breakdown, and the monitor vitals on the right.
-   State color lives on the chip; the strip itself is flat with a hairline base. */
-.board-head {
-	grid-row: 1;
-	grid-column: 1;
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	flex-wrap: wrap;
-	margin: 0 22px;
-	padding: 60px 2px 12px;
-	border-bottom: 1px solid var(--border);
-	animation: fade 0.5s var(--ease) both;
-}
-
-.bh-count {
-	display: inline-flex;
-	align-items: center;
-	height: 26px;
-	padding: 0 11px;
-	border: none;
-	border-radius: var(--radius);
-	background: var(--destructive);
-	color: var(--destructive-foreground);
-	font-size: var(--text-base);
-	font-weight: 600;
-	font-family: inherit;
-	/* The need-you chip is now a button (click = jump to the next fire). */
-	cursor: pointer;
-}
-
-.bh-count:hover {
-	filter: brightness(1.08);
-}
-
-/* All clear: the chip drops its solid red fill for quiet green text — no chrome, and
-   nothing to fire at, so it reads as a plain label. */
-.board-head.clear .bh-count {
-	background: none;
-	padding: 0;
-	color: var(--green-11);
-	cursor: default;
-}
-
-/* The explicit "Next fire" action + its kbd hint, riding the headline strip. */
-.bh-fire {
-	height: 24px;
-	padding: 0 8px 0 10px;
-	font-size: var(--text-sm);
-	display: inline-flex;
-	align-items: center;
-	gap: 7px;
-}
-
-.bh-fire .kbd {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: 15px;
-	height: 15px;
-	padding: 0 3px;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-sm);
-	background: var(--muted);
-	color: var(--muted-foreground);
-	font-family: var(--mono);
-	font-size: var(--text-2xs);
-	line-height: 1;
-}
-
-.bh-sub {
-	font-size: var(--text-sm);
-	color: var(--muted-foreground);
-}
-
-.bh-right {
-	margin-left: auto;
-	display: inline-flex;
-	align-items: center;
-	gap: 10px;
-	flex-wrap: wrap;
-}
-
-.bh-resume {
-	height: 24px;
-	padding: 0 10px;
-	font-size: var(--text-sm);
-}
-
+/* (The board headline strip — `.board-head` / `.bh-count` / `.bh-fire` / `.bh-sub`
+   / `.bh-right` / `.bh-resume` and their `.kbd` hint — was retired by ticket 025
+   (the fleet facts moved into the sidebar footer rollup). Those rules had no live
+   emitter and are deleted with the ticket-026 migration; the automation Resume-all
+   button is a utility-classed JS button in the sidebar footer now.) */
 
 /* Drag a session row onto another context: accent drop highlight (the one
    interaction-only accent use). A session drag lifts the eligible drop targets — the
@@ -886,95 +746,14 @@ body.session-drag-active [data-ctx-tile][data-drop-target="session"] {
    (+ tones), status-pill, session-spinner, session-activity-dot, and the header rules
    scr-head/back/sh-title/sh-meta (the SESSION header override needs the base rules). */
 
-/* The glyph column: state color where state IS. */
-.gl {
-	flex: none;
-	width: 15px;
-	text-align: center;
-	font-weight: 600;
-}
-.gl.bad {
-	color: var(--red-11);
-}
-.gl.warn {
-	color: var(--amber-11);
-}
-.gl.ok {
-	color: var(--green-11);
-}
-.gl.idle {
-	color: var(--slate-9);
-}
-.gl.done {
-	color: var(--slate-8);
-}
+/* (`.gl` glyph column + its `.bad`/`.warn`/`.ok`/`.idle`/`.done` tones and `.chip`
+   state badge + its `.bad`/`.warn`/`.ok`/`.dim` tones migrated to Tailwind utilities
+   (ticket 026): the glyph is `GL_CLASSES` + the `GL_TONE` color map; the chip is the
+   `CHIP` / `CHIP_BAD` / `CHIP_WARN` / `CHIP_OK` helper strings in main.js.) */
 
-/* State chips on the ctx-head, bordered 4px badges (color-3 bg / color-7 border /
-   color-11 text). No pills — 4px radius. */
-.chip {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
-	height: 18px;
-	padding: 0 6px;
-	border-radius: var(--radius-sm);
-	font-size: var(--text-xs);
-	font-weight: 500;
-	/* r2 Cursor-sleek: chips are soft fills, never boxes. */
-	border: none;
-	background: var(--muted);
-	color: var(--muted-foreground);
-	flex: none;
-}
-.chip.bad {
-	color: var(--red-11);
-	background: var(--red-3);
-}
-.chip.warn {
-	color: var(--amber-11);
-	background: var(--amber-3);
-}
-.chip.ok {
-	color: var(--green-11);
-	background: var(--green-3);
-}
-.chip.dim {
-	color: var(--faint);
-}
-
-/* Board-level kill ✕: a normal row child, hidden until the row is hovered or the
-   button is focused, floating over the row's right edge on a solid chip. */
-.session-kill {
-	position: absolute;
-	top: 50%;
-	right: 6px;
-	transform: translateY(-50%);
-	width: 20px;
-	height: 20px;
-	display: grid;
-	place-items: center;
-	padding: 0;
-	border: 1px solid var(--border-strong);
-	border-radius: var(--radius-sm);
-	background: var(--card);
-	color: var(--muted-foreground);
-	font-size: var(--text-xs);
-	line-height: 1;
-	cursor: pointer;
-	opacity: 0;
-	transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
-}
-
-/* The row-hover reveal migrated to group-hover on the kill button (ticket 026); the
-   :focus-visible reveal stays here so keyboard focus still surfaces the ✕. */
-.session-kill:focus-visible {
-	opacity: 1;
-}
-
-.session-kill:hover {
-	color: var(--bad);
-	border-color: var(--bad);
-}
+/* (`.session-kill` — the board-level kill ✕ — migrated to the `SESSION_KILL` utility
+   helper in main.js (ticket 026): absolute-floated chip, opacity-0 until group-hover
+   /focus-visible, bad-tone on hover.) */
 
 
 /* The pending-row spinner (was `.session-spinner`) and the live-turn activity dot
@@ -1045,7 +824,16 @@ body.session-drag-active [data-ctx-tile][data-drop-target="session"] {
 
 /* ---- UI Context vocabulary (ticket 018): the consistent class set agents author
    free-form HTML against. Free structure + inline layout styles (sanitized) +
-   these classes for the look, so every UI Element stays on-theme. ---- */
+   these classes for the look, so every UI Element stays on-theme. ----
+
+   MIGRATION EXCEPTION ticket 026: these `.ui-*` classes are NOT migratable to
+   Tailwind utilities. They are a PUBLIC, NAMED VOCABULARY CONTRACT: UNTRUSTED agent-
+   authored HTML, composed from PR content by other people, is written by name against
+   `ui-card`/`ui-pill`/`ui-title`/…, the sanitizer -- view-html.js sanitizeClass -- admits
+   only these safe class tokens, and the app styles them here. The renderer never emits
+   these as utility strings -- the agent does -- so the design system MUST ship as stable
+   named classes; see app/dev/view-markup-harness.html for the reference authoring.
+   Kept as a legitimate structural/vocabulary exception, like the data-* state rules. */
 .ui-card {
 	border: 1px solid var(--border);
 	background: var(--input-bg);
@@ -1190,7 +978,18 @@ button.ui-action:hover {
 	text-align: center;
 }
 
-/* ---- Agent-authored surfaces (ticket 018): inert blocks from view-schema ---- */
+/* ---- Agent-authored surfaces (ticket 018): inert blocks from view-schema ----
+
+   MIGRATION EXCEPTION ticket 026: like the `.ui-*` vocabulary above, the `.vs-*`
+   classes are a NAMED SEMANTIC VOCABULARY, not utility strings. buildView in the
+   shared @tend/core view-schema renderer -- packages/core/src/view-schema.js + its
+   app/vendor mirror -- returns view descriptors that carry `class: "vs-card"` etc. by
+   name, mountView applies them, and renderSurface QUERIES `.vs-action[data-intent]` /
+   sets `.vs-invalid` as JS hooks. The extended v2 doc blocks -- section, prose, callout,
+   code, diff, file-tree, html, checklist, question -- are bare semantic markers with no CSS. Migrating
+   these to utilities would fork the shared core + break the class-name query hooks, so
+   the styled subset stays here as a structural/vocabulary exception. The `data-tone`
+   badge variants are attribute-keyed, which flat per-element utilities cannot express. */
 .vs-card {
 	border: 1px solid var(--border);
 	background: var(--input-bg);
@@ -1322,116 +1121,17 @@ button.ui-action:hover {
 	}
 }
 
-/* ======================================================================
-   DORMANT DASHBOARD PANELS
-   Stripped from the session view (ticket 017) but kept on-theme and
-   re-addable; agent-driven via the terminal for now.
-   ====================================================================== */
-/* The workspace-files / file-preview / diff / upload-list dormant panels (session
-   surfaces, ticket 017) had NO live emitter and retired with the session-tile
-   migration (ticket 026) — a live diff renders through the review panel's own
-   `.review-*` utilities instead. The remaining dormant scaffolding below
-   (`.upload-tray` / `.upload-actions` / `.upload-row` / `.browser-panel`) is a
-   different feature family, out of this chunk's scope, left for a later cleanup. */
-.upload-tray,
-.browser-panel {
-	border: 1px solid var(--border);
-	background: var(--surface-2);
-	padding: var(--space-3);
-	display: grid;
-	gap: var(--space-2);
-	border-radius: var(--radius-sm);
-}
-
-.upload-tray-heading,
-.upload-actions,
-.upload-row,
-.browser-heading,
-.browser-status-row {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-}
-
-.upload-actions,
-.browser-status-row {
-	justify-content: end;
-	flex-wrap: wrap;
-}
-
-.upload-list {
-	display: grid;
-	gap: 6px;
-	max-height: 200px;
-	overflow: auto;
-}
-
-.upload-row {
-	min-height: 30px;
-	border: 1px solid var(--border);
-	background: var(--input-bg);
-	color: var(--text);
-	padding: 7px 9px;
-	font-size: var(--text-sm);
-	text-align: left;
-	cursor: pointer;
-	border-radius: var(--radius-md);
-}
-
-.upload-row:hover {
-	border-color: var(--accent);
-}
-
-.upload-path,
-.upload-meta {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-family: var(--mono);
-}
-
-.upload-meta {
-	color: var(--muted-foreground);
-	font-size: var(--text-sm);
-}
-
-/* ===========================================================================
-   Bidirectional surfaces — Review panel + Docs panel (reimagine slices 9-11).
-   The whole surface (panel scroll geometry, sticky header/footer, the shared
-   surface buttons, the file rail + diff line-rows, the composer + draft chips,
-   the doc cards + question forms) migrated to Tailwind utilities (ticket 026):
-   the panel roots carry `data-ss="review"/"docs"` hooks with their scroll
-   geometry in class="" (#pane-session-template); the inner content is built by
-   paintReviewPanel / renderDocCard / renderQuestionForm through the RV_ / DOCS_
-   utility helpers in main.js. The `[hidden]` element reset (top of file) hides
-   an inactive surface, so their explicit display:none rules retired. The
-   `.review-message` data-variant tones are applied per-variant in reviewMessage()
-   now. The dormant `.diff-*` file-status rules retired with the dead diff panel. */
-.browser-url {
-	color: var(--accent);
-	font-size: var(--text-sm);
-	text-decoration: none;
-}
-
-.browser-url:hover {
-	color: var(--text);
-}
-
-/* ---- Scrollbars ----
-   Thin, track-less scrollbars on every scroll pane, in the theme's own
-   hairline tone (--border-strong resolves per theme, so porcelain gets a
-   light-appropriate thumb) — the macOS overlay feel. */
-/* (#sb-contexts + [data-pane-body] + [data-scr-context] moved their thin scrollbar to
-   utilities; the session notice + review/docs surfaces carry it as a utility on their
-   `data-ss` elements now — ticket 026.) */
-/* (The dropdown menus + the add-remote host list carry their thin scrollbar as utilities
-   now — ticket 026 statusbar/dropdowns/modals chunk.) */
-.upload-list {
-	scrollbar-width: thin;
-	scrollbar-color: var(--border-strong) transparent;
-}
+/* (DORMANT DASHBOARD PANELS — the upload tray + in-app file browser scaffolding
+   (`.upload-tray` / `.upload-tray-heading` / `.upload-actions` / `.upload-row` /
+   `.upload-list` / `.upload-path` / `.upload-meta` / `.browser-panel` /
+   `.browser-heading` / `.browser-status-row` / `.browser-url`) and the earlier
+   `.workspace-file*` / `.file-preview*` / `.diff-*` session surfaces all had ZERO
+   live emitter and are deleted with the ticket-026 migration. A live diff renders
+   through the review panel's own utility helpers (RV_ / DOCS_) instead. The
+   `@keyframes popIn` above + `panelIn`/`fade` are referenced by menu/card animation
+   utilities, so they stay. The Review/Docs bidirectional surfaces are fully utilities:
+   `data-ss="review"/"docs"` roots carry the scroll geometry in class=""; the inner
+   content is built by paintReviewPanel / renderDocCard / renderQuestionForm.) */
 
 /* ---- Responsive ---- */
 @media (max-width: 720px) {
@@ -1439,14 +1139,9 @@ button.ui-action:hover {
 		padding: 14px;
 	}
 
-	.topline {
-		align-items: stretch;
-		flex-direction: column;
-	}
-
 	/* (the new-session form collapses to one column via the `max-[720px]:grid-cols-1`
-	   utility on the form now — ticket 026; the dormant workspace-files responsive
-	   override retired with the dead panel.) */
+	   utility on the form now — ticket 026; the dead `.topline` + dormant workspace-files
+	   responsive overrides retired with their panels.) */
 }
 
 /* (024 slice 7: the morph choreography — flyer, holds, landing flash — retired

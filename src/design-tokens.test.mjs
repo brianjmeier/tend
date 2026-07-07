@@ -169,15 +169,18 @@ test("mono type flows through the --mono token, not ad-hoc stacks", () => {
 });
 
 test("button variants exist per the v4.1 mapping and are in use", () => {
-	assert.match(bare, /\.btn\s*\{/);
-	assert.match(bare, /\.btn\.primary\b/);
-	assert.match(bare, /\.btn\.danger\b/);
-	// destructive = outline style (red-11 label), NOT solid red-9 — solid red
-	// is reserved for the "N need you" chip so it stays the loudest red.
-	assert.match(bare, /\.btn\.danger[^}]*var\(--red-11\)/s);
-	assert.doesNotMatch(bare, /\.btn\.danger[^}]*var\(--red-9\)/s);
-	const consumers = `${html}\n${js}`;
-	assert.match(consumers, /class="btn primary"|classList\.add\("btn", "primary"\)|className = "btn primary"/);
+	// Ticket 026: the `.btn`/`.btn.primary`/`.btn.danger` CSS retired — the shared control
+	// is the BTN / BTN_PRIMARY / BTN_DANGER utility-string helpers in main.js (and inline
+	// utilities on the index.html session buttons). No `.btn` class rule remains.
+	assert.doesNotMatch(bare, /\.btn\b/, "btn primitive migrated to BTN helper utilities");
+	assert.match(js, /const BTN =\n/);
+	assert.match(js, /const BTN_PRIMARY = `\$\{BTN\} bg-primary/);
+	// destructive = text tone (red-11 label) + a red-3 hover wash, NOT solid red-9 — solid
+	// red is reserved for the "N need you" chip so it stays the loudest red.
+	assert.match(js, /const BTN_DANGER = `\$\{BTN\} text-red-11 hover:bg-red-3`/);
+	assert.doesNotMatch(js, /const BTN_DANGER[^\n]*red-9/);
+	// The BTN base itself is a soft muted fill (bg-muted), used on the index.html buttons.
+	assert.match(js, /const BTN =\n\t"inline-flex[^"]*bg-muted[^"]*text-foreground/);
 });
 
 test("xterm chrome derives from the tokens instead of hardcoded hex", () => {

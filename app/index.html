@@ -88,12 +88,12 @@
 						<span data-ss="title" class="text-base font-semibold flex-[0_1_auto] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"></span>
 						<span data-ss="meta" class="font-mono text-xs text-faint flex-[0_1_auto] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"></span>
 						<span class="ml-auto inline-flex items-center gap-[7px] flex-none">
-							<button type="button" data-ss="toggle-review" class="btn h-[26px] !px-[10px] text-sm aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Review this session's diff and comment on lines">◨ Review</button>
-							<button type="button" data-ss="toggle-docs" class="btn h-[26px] !px-[10px] text-sm aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Read this session's review docs and answer questions">▤ Docs</button>
-							<button type="button" data-ss="toggle-shell" class="btn h-[26px] !px-[10px] text-sm aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Open a shell in this session's directory">⌘ Shell</button>
-							<button type="button" data-ss="toggle-fullscreen" class="btn h-[26px] !px-[10px] text-sm aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Toggle full-bleed terminal (⌘⇧F) — hides the header">⤢ Full</button>
-							<button type="button" data-ss="exit" class="btn h-[26px] !px-[10px] text-sm">Exit <span class="border border-border-strong rounded py-px px-[6px] text-2xs font-mono text-muted-foreground bg-muted">esc</span></button>
-							<button type="button" data-ss="close" class="btn h-[26px] !px-[10px] text-sm text-red-11 hover:bg-red-3">Stop</button>
+							<button type="button" data-ss="toggle-review" class="inline-flex items-center gap-[5px] h-[26px] px-[10px] border-none rounded-md bg-muted text-sm font-medium text-foreground cursor-pointer hover:bg-slate-4 aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Review this session's diff and comment on lines">◨ Review</button>
+							<button type="button" data-ss="toggle-docs" class="inline-flex items-center gap-[5px] h-[26px] px-[10px] border-none rounded-md bg-muted text-sm font-medium text-foreground cursor-pointer hover:bg-slate-4 aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Read this session's review docs and answer questions">▤ Docs</button>
+							<button type="button" data-ss="toggle-shell" class="inline-flex items-center gap-[5px] h-[26px] px-[10px] border-none rounded-md bg-muted text-sm font-medium text-foreground cursor-pointer hover:bg-slate-4 aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Open a shell in this session's directory">⌘ Shell</button>
+							<button type="button" data-ss="toggle-fullscreen" class="inline-flex items-center gap-[5px] h-[26px] px-[10px] border-none rounded-md bg-muted text-sm font-medium text-foreground cursor-pointer hover:bg-slate-4 aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Toggle full-bleed terminal (⌘⇧F) — hides the header">⤢ Full</button>
+							<button type="button" data-ss="exit" class="inline-flex items-center gap-[5px] h-[26px] px-[10px] border-none rounded-md bg-muted text-sm font-medium text-foreground cursor-pointer hover:bg-slate-4">Exit <span class="border border-border-strong rounded py-px px-[6px] text-2xs font-mono text-muted-foreground bg-muted">esc</span></button>
+							<button type="button" data-ss="close" class="inline-flex items-center gap-[5px] h-[26px] px-[10px] border-none rounded-md bg-muted text-sm font-medium text-foreground cursor-pointer hover:bg-slate-4 text-red-11 hover:bg-red-3">Stop</button>
 						</span>
 					</header>
 					<!-- Error banner: failed sessions only (was .err-banner). red-2 wash, red-6
@@ -154,7 +154,7 @@
 							<label data-ns="fresh-wrap" class="min-h-[35px] border border-border bg-surface-2 text-muted-foreground inline-flex items-center gap-[7px] py-0 px-[11px] text-sm rounded-sm [&_input]:[accent-color:var(--accent)]" title="Start from a fresh workspace clone instead of reusing the existing one">
 								<input data-ns="fresh" type="checkbox" aria-label="Fresh workspace" /><span>Fresh</span>
 							</label>
-							<span data-ns="state" class="status-pill justify-self-end" data-state="ready">Ready</span>
+							<span data-ns="state" class="justify-self-end border border-border bg-surface-2 text-muted-foreground py-[5px] px-[11px] text-sm leading-none rounded-sm [transition:all_var(--dur-base)_var(--ease)]" data-state="ready">Ready</span>
 							<button type="submit" data-ns="start" class="border border-transparent bg-primary text-on-primary py-[7px] px-[14px] font-semibold cursor-pointer rounded-sm hover:enabled:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none">Start</button>
 						</form>
 					</div>

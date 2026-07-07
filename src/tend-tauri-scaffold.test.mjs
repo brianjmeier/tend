@@ -84,6 +84,13 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /from "\.\/vendor\/core\/view-schema\.js"/);
 	assert.match(js, /function (mountView|renderSurface)\(/);
 	assert.match(js, /data-intent/);
+	// Ticket 026: the `.vs-*` (and `.ui-*`) surfaces are a NAMED VOCABULARY the shared
+	// view-schema renderer + untrusted agent HTML author by class name, so they are NOT
+	// migrated to utilities — they stay as a structural/vocabulary exception in base.css.
+	// Pin the JS class-name hook (renderSurface sets `.vs-invalid` + queries `.vs-action`)
+	// alongside the CSS rule, so the vocabulary contract stays anchored on both sides.
+	assert.match(js, /\.vs-action\[data-intent\]/);
+	assert.match(js, /className = "vs-invalid"/);
 	assert.match(css, /\.vs-card/);
 	// The top "New Flight" card is gone — session creation is per-context now.
 	assert.doesNotMatch(html, /id="manual-flight"/);
@@ -118,9 +125,13 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(html, /✨/);
 	assert.match(html, /data-ns="prompt"/);
 	assert.match(html, /data-ns="fresh"/);
-	// The new-session-state pill keeps its shared `.status-pill` class (data-state tone) +
-	// a `data-ns="state"` logic hook.
-	assert.match(html, /data-ns="state" class="status-pill/);
+	// Ticket 026: the new-session-state pill's `.status-pill` class + base geometry moved to
+	// inline utilities; the data-state tone system stays as a STRUCTURAL set keyed off the
+	// `[data-ns="state"]` hook (repointed off `.status-pill` in base.css). So the emitter is
+	// a utility-classed span with the `data-ns="state"` hook, and the tone rules key off it.
+	assert.match(html, /data-ns="state" class="[^"]*border border-border[^"]*rounded-sm/);
+	assert.doesNotMatch(html, /class="status-pill/, "status-pill primitive migrated to utilities + [data-ns=state] tones");
+	assert.match(css, /\[data-ns="state"\]\[data-state="blocked"\][^}]*var\(--bad\)/s);
 	// Custom in-app profile dropdown replaces the native <select>; it is the same shared
 	// custom-dropdown helper as the PR picker, so both look + behave identically. The dropdown
 	// chunk migrated to utilities (ticket 026): the trigger/menu carry utility class="" (the
@@ -329,11 +340,13 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(css, /\.ctx-card|\.ctx-head|\.ctx-rows|\.ctx-foot/);
 	assert.doesNotMatch(css, /\.sb-context|\.sb-row|\.sb-foot/, "sidebar chunk migrated to utilities");
 	assert.doesNotMatch(css, /\.ctx-tile\b|\.scr-context\b|\.ctx-body\b/, "context-tile chunk migrated to utilities");
-	// The cause-fold slab + count chips render via utilities now. Count chips keep the
-	// shared `.chip.bad` tone rule (retired by the count-chip chunk later); the cause fold's
-	// `.row.cause` rule retired with this chunk (the slab is a utility-classed div).
-	assert.match(js, /const CHIP_BAD = /);
-	assert.match(css, /\.chip\.bad/);
+	// The cause-fold slab + count chips render via utilities now. Ticket 026 retired the
+	// shared `.chip`/`.chip.bad` CSS entirely — the count chip is the `CHIP` / `CHIP_BAD`
+	// helper string (bg-muted 4px badge + red-3 tone). The cause fold's `.row.cause` rule
+	// retired earlier (the slab is a utility-classed div).
+	assert.match(js, /const CHIP =\n/);
+	assert.match(js, /const CHIP_BAD = `\$\{CHIP\} text-red-11 bg-red-3`/);
+	assert.doesNotMatch(css, /^\.chip[\s.{]/m, "chip primitive migrated to CHIP helper utilities");
 	assert.doesNotMatch(css, /\.row\.cause|\.slab\b|\.sl-row\b/, "cause-fold chunk migrated to utilities");
 	// Automation facts live in the sidebar footer rollup now (ticket 025 retired the
 	// board headline); paused automation gets a one-click Resume all button there, wired
@@ -386,7 +399,10 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /const PANE_HEAD_FOCUSED_UNDERLINE = /);
 	assert.match(js, /workspace\.panes\.length >= 2/);
 	assert.doesNotMatch(css, /\.pane-head|\.pane\.focused|\.pane\.transient/, "pane chunk migrated to utilities");
-	assert.match(css, /\.split\b/);
+	// Ticket 026 shared-primitive cleanup: the `.split` ⧉ affordance migrated to the SPLIT
+	// utility helper (opacity-0 → group-hover reveal), so no `.split` CSS rule remains.
+	assert.match(js, /const SPLIT =/);
+	assert.doesNotMatch(css, /^\.split[\s.:{[]/m, "split primitive migrated to SPLIT helper utilities");
 	// Fractal slice 8: attention routing. `n`/`p` cycle the waiting subjects
 	// (skip-visible-in-any-pane); the need-you chip and the router share nextFire;
 	// keys are inert while typing.
@@ -464,10 +480,12 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /function closeSessionFromBoard\(/);
 	assert.match(js, /tend_session_close/);
 	assert.match(js, /window\.confirm\(/);
-	// `.session-kill` keeps its base geometry + the :focus-visible reveal; the row-hover
-	// reveal migrated to group-hover on the kill button (ticket 026). The optimistic close
-	// dim (was `.row.is-closing`) is now inline opacity utilities on the `data-row` element.
-	assert.match(css, /\.session-kill/);
+	// Ticket 026: `.session-kill` migrated to the SESSION_KILL utility helper (absolute-
+	// floated chip, opacity-0 until group-hover/focus-visible, bad tone on hover); no
+	// `.session-kill` CSS rule remains. The optimistic close dim (was `.row.is-closing`) is
+	// inline opacity utilities on the `data-row` element.
+	assert.match(js, /const SESSION_KILL =/);
+	assert.doesNotMatch(css, /^\.session-kill[\s.:{[]/m, "session-kill primitive migrated to SESSION_KILL helper utilities");
 	assert.match(js, /\[data-row\]\[data-session-id=/);
 	assert.match(js, /classList\.add\("opacity-40", "pointer-events-none"\)/);
 	assert.match(js, /action: "tick"[\s\S]*action: "dispatch"/);
@@ -615,8 +633,11 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(css, /\.dropdown-trigger\b|\.dropdown-menu\b|\.dropdown-item\b/, "dropdown chunk migrated to utilities");
 	assert.doesNotMatch(css, /\.profile-host-picker/);
 	// custom-dropdown.js sets the item styling as a utility string on a `data-dd-item` hook.
-	assert.match(js, /data-dd-item|dataset\.ddItem/);
-	assert.match(js, /aria-selected:text-accent/);
+	// Ticket 026 cleanup: the duplicate DROPDOWN_* consts in main.js were removed, so the
+	// dropdown item/action utility strings + hooks now live ONLY in custom-dropdown.js.
+	const dropdownJs = readFileSync("app/custom-dropdown.js", "utf8");
+	assert.match(dropdownJs, /data-dd-item|dataset\.ddItem/);
+	assert.match(dropdownJs, /aria-selected:text-accent/);
 	// The remote host row is a `data-remote-host-row` structural hook (was `.remote-host-row`).
 	assert.match(js, /data-remote-host-row|dataset\.remoteHostRow/);
 	// The New-context CTA lives on the composer (empty-tile) now — the old docked
@@ -630,13 +651,12 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(html, /id="context-model-menu"[^>]*role="listbox"/);
 	// The manual name-field styling is gone now that naming is automatic.
 	assert.doesNotMatch(css, /\.new-session-name/);
-	// The upload-tray + browser dormant panels stay (a separate feature family). Ticket 026:
-	// the workspace-files / file-preview / diff dormant panels + the board `.terminal-output`
-	// had no live emitter and retired with the session-tile chunk (a live diff renders through
-	// the review panel's own utilities now).
-	assert.match(css, /\.upload-tray/);
-	assert.match(css, /\.upload-row/);
-	assert.match(css, /\.browser-panel/);
+	// Ticket 026 final chunk: the upload-tray + in-app file-browser dormant panels
+	// (`.upload-tray`/`.upload-row`/`.browser-panel`/…) had ZERO live emitter and retired
+	// with this chunk — alongside the earlier workspace-files / file-preview / diff panels +
+	// the board `.terminal-output` (a live diff renders through the review panel's own
+	// utilities now). No upload/browser CSS rule remains.
+	assert.doesNotMatch(css, /^\.upload-|^\.browser-/m, "upload/browser dormant panels deleted (no live emitter)");
 	assert.doesNotMatch(css, /\.workspace-files-panel\b|\.workspace-file-row\b|\.file-preview-panel\b|\.file-preview-content\b|\.diff-actions\b|\.diff-preview\b|\.diff-file-row\b|\.terminal-output\b/, "dormant workspace/diff/file-preview panels retired with the session-tile chunk");
 	// Fractal slice 1: Radix/shadcn token foundation. The neutral-slate glass
 	// look is a TOMBSTONE — no translucent washes, no pills, no glows, no

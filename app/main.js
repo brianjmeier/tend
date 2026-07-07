@@ -78,12 +78,14 @@ const paneContextTemplate = document.querySelector("#pane-context-template");
 // with utilities as their chunks migrate. The matching CSS rules stay in base.css
 // until every call-site stops referencing the class; a later chunk deletes them.
 
-// .btn — soft-fill control (r2 Cursor-sleek: no border, surfaces separate by contrast).
+// BTN (was `.btn`) — the shared soft-fill control (r2 Cursor-sleek: no border, surfaces
+// separate by contrast). Now the single source of truth for the button look (the `.btn`
+// CSS retired in ticket 026); the index.html session buttons inline this same string.
 const BTN =
 	"inline-flex items-center gap-[5px] h-[26px] px-[10px] border-none rounded-md bg-muted text-sm font-medium text-foreground cursor-pointer hover:bg-slate-4";
-// .btn.primary — the app's one solid CTA fill.
+// BTN_PRIMARY (was `.btn.primary`) — the app's one solid CTA fill.
 const BTN_PRIMARY = `${BTN} bg-primary text-primary-foreground hover:bg-primary-hover`;
-// .btn.danger — destructive text tone with a red hover wash.
+// BTN_DANGER (was `.btn.danger`) — destructive text tone with a red hover wash.
 const BTN_DANGER = `${BTN} text-red-11 hover:bg-red-3`;
 
 // Pane chrome (ticket 026): mirrors #pane-shell-template so the defensive fallback
@@ -113,40 +115,21 @@ const PC_SEG =
 	"cursor-pointer whitespace-nowrap overflow-hidden text-ellipsis max-w-[210px] hover:text-foreground";
 const PC_SEP = "opacity-50 flex-none";
 
-// .chip — 4px soft-fill state badge on the context head (r2 Cursor-sleek: fills, no
-// boxes). The tone helpers layer the state color; the base `.chip` CSS rule stays in
-// base.css until the count-chip chunk retires it, so both forms render identically.
+// CHIP (was `.chip`) — 4px soft-fill state badge on the context head (r2 Cursor-sleek:
+// fills, no boxes). The tone helpers layer the state color. The `.chip` CSS retired in
+// ticket 026, so these helper strings are now the only source of the chip look.
 const CHIP =
 	"inline-flex items-center gap-1 h-[18px] px-[6px] rounded-sm text-xs font-medium bg-muted text-muted-foreground flex-none";
 const CHIP_BAD = `${CHIP} text-red-11 bg-red-3`;
 const CHIP_WARN = `${CHIP} text-amber-11 bg-amber-3`;
 const CHIP_OK = `${CHIP} text-green-11 bg-green-3`;
-// (`.chip.dim` has no call-site, so no CHIP_DIM helper; the base `.chip` CSS is kept.)
+// (`.chip.dim` had no call-site, so no CHIP_DIM helper.)
 
-// ---- Shared custom dropdown (ticket 026) ----
-// One glass dropdown for the whole app (was `.dropdown-*`). The full-pill TRIGGER + the
-// elevated MENU surface style themselves in class="" on the index.html triggers/menus; the
-// ITEM/ACTION strings below are set by custom-dropdown.js on every built <li>, so the built
-// options carry the visuals (the retired `.dropdown-item`/`.dropdown-action` CSS is gone).
-// Logic hooks: custom-dropdown.js queries the items via `[data-dd-item]` now.
-// DROPDOWN_TRIGGER = the full bordered pill (PR picker + New-context model picker). The
-// bar-minimal trigger variant lives inline on #profile-trigger / #theme-trigger.
-const DROPDOWN_TRIGGER =
-	"inline-flex items-center justify-between gap-2 w-full border border-border bg-surface-2 text-text py-[6px] px-3 text-base text-left cursor-pointer rounded-sm hover:enabled:border-accent focus-visible:border-accent focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)] disabled:cursor-not-allowed disabled:opacity-50";
-// DROPDOWN_MENU = the elevated glass surface. Anchors bottom-right by default (top +8px);
-// per-menu positioning (upward bar menus, left-anchored PR/model menus) is layered on the
-// specific menu element. Carries the thin macOS scrollbar as utilities.
-const DROPDOWN_MENU =
-	"absolute top-[calc(100%+8px)] right-0 left-auto z-[var(--z-dropdown)] min-w-[200px] max-h-[280px] m-0 p-[6px] overflow-y-auto list-none border border-border bg-menu-bg rounded-md shadow-[var(--shadow-pop)] [animation:popIn_var(--dur-med)_var(--ease)] [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]";
-// DROPDOWN_ITEM = a menu option. `data-dd-item` is the query hook custom-dropdown.js uses;
-// aria-selected drives the accent tint. The hover fill nests one radius step inside the menu.
-const DROPDOWN_ITEM =
-	"py-2 px-[10px] text-base text-text cursor-pointer rounded-[6px] hover:bg-blue-3 focus-visible:bg-blue-3 focus-visible:outline-none aria-selected:text-accent aria-selected:font-semibold";
-// DROPDOWN_ACTION = a trailing non-value action item (e.g. "+ Add remote…"): item base + a
-// hairline top divider, muted resting tone, accent on hover/focus.
-const DROPDOWN_ACTION = `${DROPDOWN_ITEM} mt-1 border-t border-border rounded-b-[6px] text-muted-foreground hover:text-accent focus-visible:text-accent`;
-// CARET = the ▾ glyph after a dropdown label.
-const CARET = "text-muted-foreground text-2xs";
+// (The shared custom dropdown's trigger/menu/item/action/caret utility strings live in
+// custom-dropdown.js — it owns ITEM_CLASS/ACTION_CLASS and builds every <li>; the trigger
+// + menu style themselves in class="" on the index.html triggers/menus. The duplicate
+// DROPDOWN_TRIGGER/DROPDOWN_MENU/DROPDOWN_ITEM/DROPDOWN_ACTION/CARET consts here had no
+// call-site and were removed with the ticket-026 shared-primitive cleanup.)
 
 // ---- Modals (ticket 026) ----
 // The three modals (add-remote / new-context / watch-PRs) share one shell, styled in
@@ -187,8 +170,16 @@ const BOARD_OVERLAY_BTN =
 const ROW_CLASSES = "group/row relative flex items-center gap-2 py-[5px] px-3 min-h-[27px] cursor-pointer hover:bg-muted";
 // A state-group row is inset + rounded (was `.grp .row { padding:5px 8px; border-radius }`).
 const GRP_ROW_CLASSES = "group/row relative flex items-center gap-2 py-[5px] px-2 min-h-[27px] rounded-sm cursor-pointer hover:bg-muted";
-// The glyph column keeps its shared `.gl`/tone classes (base.css); utilities add width.
+// The glyph column (was `.gl`): a 15px centered semibold cell. Fully utility now.
 const GL_CLASSES = "flex-none w-[15px] text-center font-semibold";
+// The glyph tone (was `.gl.bad`/`.warn`/`.ok`/`.idle`/`.done`): state color only.
+const GL_TONE = {
+	bad: "text-red-11",
+	warn: "text-amber-11",
+	ok: "text-green-11",
+	idle: "text-slate-9",
+	done: "text-slate-8",
+};
 // A slab member row (was `.sl-row`): like ROW but 28px min-height, no kill, hover reveals
 // the Retry/Dismiss acts group. group/slrow drives the acts opacity flip.
 const SL_ROW_CLASSES = "group/slrow relative flex items-center gap-2 py-[5px] px-3 min-h-[28px] cursor-pointer hover:bg-muted";
@@ -199,6 +190,15 @@ const AGE_CLASSES = "font-mono text-xs text-faint flex-none";
 // accent hover/focus wash. Reused by the ▶/↻ live actions and the ◉ Watch-PRs button.
 const MONITOR_ACTION =
 	"w-[32px] h-[32px] border border-border bg-transparent text-muted-foreground rounded-sm p-0 inline-flex items-center justify-center text-lg font-semibold leading-none cursor-pointer hover:border-accent hover:bg-blue-3 hover:text-text focus-visible:border-accent focus-visible:bg-blue-3 focus-visible:text-text focus-visible:outline-none";
+// The board-level kill ✕ (was `.session-kill`): a 20px chip floated over the row's
+// right edge, hidden (opacity-0) until the row is hovered (group-hover/row) or the
+// button is keyboard-focused (focus-visible). Hover tints it to the bad tone.
+const SESSION_KILL =
+	"absolute top-1/2 right-[6px] -translate-y-1/2 w-5 h-5 grid place-items-center p-0 border border-border-strong rounded-sm bg-card text-muted-foreground text-xs leading-none cursor-pointer opacity-0 transition-opacity hover:text-bad hover:border-bad group-hover/row:opacity-100 focus-visible:opacity-100";
+// The ⧉ split affordance (was `.split`): a 22px hover-revealed control (opacity-0 →
+// group-hover). A click homes its nav target on the canvas as its own tile.
+const SPLIT =
+	"flex-none w-[22px] h-[22px] rounded-sm text-faint text-sm bg-transparent border-none cursor-pointer opacity-0 transition-opacity hover:bg-slate-4 hover:text-foreground";
 
 // Seed the focused pane from the deep-link hash so a reload lands on the right subject.
 // parseScreenHash → {level:"empty"} on anything malformed / board-ish.
@@ -332,8 +332,8 @@ const contextNameInput = document.querySelector("#context-name");
 const contextIntentInput = document.querySelector("#context-intent");
 const contextIdHint = document.querySelector("#context-id-hint");
 const contextCreateButton = document.querySelector("#context-create");
-// Fractal v4.1: the modal confirm CTAs adopt the shared shadcn button recipe.
-contextCreateButton?.classList.add("btn", "primary");
+// The modal confirm CTA (#context-create) carries its full solid-CTA look in class=""
+// on index.html now (ticket 026 modal chunk), so no runtime `.btn`/.primary` add.
 const contextCloseButton = document.querySelector("#context-close");
 const contextStateLabel = document.querySelector("#context-state");
 // The model picker is populated dynamically from `pi --list-models` (the
@@ -1589,7 +1589,7 @@ function renderSidebarPinnedSession(row, context, attention) {
 	button.dataset.nav = `session:${row.sessionId}`;
 	const status = String(session?.status ?? "idle").toLowerCase();
 	const tone = status === "failed" ? "bad" : status === "running" ? "ok" : "idle";
-	const glyph = el("span", `gl ${tone} text-sm text-center`, ROW_GLYPH[status] ?? "○");
+	const glyph = el("span", `${GL_CLASSES} ${GL_TONE[tone] ?? GL_TONE.idle} text-sm`, ROW_GLYPH[status] ?? "○");
 	const narration =
 		typeof session?.narrationLine === "string" && session.narrationLine.trim()
 			? session.narrationLine.trim()
@@ -1650,7 +1650,7 @@ function renderSidebarRow(rowModel, context) {
 	button.dataset.sessionId = rowModel.id;
 	button.dataset.nav = `session:${rowModel.id}`;
 
-	const glyph = el("span", `gl ${ROW_GLYPH_TONE[rowModel.state] ?? "idle"} text-sm text-center`, ROW_GLYPH[rowModel.state] ?? "○");
+	const glyph = el("span", `${GL_CLASSES} ${GL_TONE[ROW_GLYPH_TONE[rowModel.state]] ?? GL_TONE.idle} text-sm`, ROW_GLYPH[rowModel.state] ?? "○");
 
 	const narration =
 		typeof session?.narrationLine === "string" && session.narrationLine.trim() ? session.narrationLine.trim() : "";
@@ -2410,10 +2410,10 @@ function openInSplitPane(target) {
 function splitButton(nav) {
 	const btn = document.createElement("button");
 	btn.type = "button";
-	// Keep the shared `.split` class (base geometry + the session-head hover reveal). The
-	// context row/slab-member reveal migrated to group-hover: the row is `group/row`, the
-	// slab member `group/slrow`, so the ⧉ fades in when either parent is hovered.
-	btn.className = "split group-hover/row:opacity-100 group-hover/slrow:opacity-100";
+	// Was `.split` (base geometry + hover fill): a 22px hover-revealed ⧉ affordance. The
+	// context row/slab-member reveal is group-hover: the row is `group/row`, the slab
+	// member `group/slrow`, so the ⧉ fades in when either parent is hovered.
+	btn.className = `${SPLIT} group-hover/row:opacity-100 group-hover/slrow:opacity-100`;
 	btn.dataset.split = nav;
 	btn.title = "Open in its own canvas tile";
 	btn.setAttribute("aria-label", "Open in its own canvas tile");
@@ -2671,7 +2671,7 @@ function renderSlab(slab, context) {
 	const headEl = document.createElement("div");
 	headEl.className = "flex items-center gap-[9px] py-2 px-3 flex-wrap border-b border-border";
 	const glyph = document.createElement("span");
-	glyph.className = `gl bad ${GL_CLASSES}`;
+	glyph.className = `${GL_CLASSES} ${GL_TONE.bad}`;
 	glyph.textContent = "✕";
 	headEl.appendChild(glyph);
 	// The fold headline (was `.slab-head b`): red, base size, semibold.
@@ -2752,7 +2752,7 @@ function renderSlabMember(member, context) {
 	});
 
 	const glyph = document.createElement("span");
-	glyph.className = `gl bad ${GL_CLASSES}`;
+	glyph.className = `${GL_CLASSES} ${GL_TONE.bad}`;
 	glyph.textContent = "✕";
 
 	// The member title (was `.sl-row .rt`): medium, truncating.
@@ -3160,7 +3160,7 @@ function renderSession(rowModel, context, inGroup = false) {
 	row.dataset.activity = activity;
 
 	const glyph = document.createElement("span");
-	glyph.className = `gl ${ROW_GLYPH_TONE[rowModel.state] ?? "idle"} ${GL_CLASSES}`;
+	glyph.className = `${GL_CLASSES} ${GL_TONE[ROW_GLYPH_TONE[rowModel.state]] ?? GL_TONE.idle}`;
 	glyph.textContent = ROW_GLYPH[rowModel.state] ?? "○";
 
 	// The title (was `.row .r-title`): medium, truncating.
@@ -3213,9 +3213,10 @@ function sessionKillButton(session) {
 	const ended = ENDED_SESSION_STATUSES.has(session.status);
 	const kill = document.createElement("button");
 	kill.type = "button";
-	// Keep `.session-kill` (base geometry + the :focus-visible reveal); the row-hover
-	// reveal migrated to group-hover on the `group/row` parent (was `.row:hover .session-kill`).
-	kill.className = "session-kill group-hover/row:opacity-100";
+	// Was `.session-kill` (base geometry + :focus-visible reveal): a 20px chip floated
+	// over the row's right edge, hidden until the row is hovered (group-hover on the
+	// `group/row` parent, was `.row:hover .session-kill`) or the ✕ is keyboard-focused.
+	kill.className = SESSION_KILL;
 	kill.textContent = "✕";
 	kill.title = ended ? "Dismiss this session (archive the record)" : "Stop this session (kills its process)";
 	kill.setAttribute("aria-label", kill.title);
@@ -3593,7 +3594,7 @@ function appendPendingRow(node, context) {
 	// Was `.session-spinner`: a spinning ring (the `spin` keyframe stays in base.css; the
 	// reduced-motion stop is the motion-reduce variant). GL_CLASSES sizes the glyph column.
 	const spinner = document.createElement("span");
-	spinner.className = `gl ${GL_CLASSES} !w-[14px] h-[14px] rounded-full border-2 border-blue-7 border-t-accent animate-[spin_0.7s_linear_infinite] motion-reduce:animate-none motion-reduce:border-t-blue-7`;
+	spinner.className = `${GL_CLASSES} !w-[14px] h-[14px] rounded-full border-2 border-blue-7 border-t-accent animate-[spin_0.7s_linear_infinite] motion-reduce:animate-none motion-reduce:border-t-blue-7`;
 	spinner.setAttribute("aria-hidden", "true");
 	const title = document.createElement("span");
 	title.className = "font-medium min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
