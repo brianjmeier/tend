@@ -1086,7 +1086,7 @@ function toggleTerminalFullscreen(paneId) {
 	if (!state) return;
 	const node = state.mount;
 	const full = node?.classList?.toggle?.("session-fullscreen");
-	node?.querySelector?.(".toggle-fullscreen")?.setAttribute("aria-pressed", full ? "true" : "false");
+	node?.querySelector?.('[data-ss="toggle-fullscreen"]')?.setAttribute("aria-pressed", full ? "true" : "false");
 	// Also expand the tile to the whole canvas if it isn't already.
 	if (full && expandedPaneId !== paneId) toggleExpandFocusedPane();
 	else if (!full && expandedPaneId === paneId) toggleExpandFocusedPane();
@@ -2393,17 +2393,17 @@ function renderSessionScreen(paneId, node, state) {
 	const sessions = Array.isArray(context?.sessions) ? context.sessions : [];
 	const session = sessions.find((entry) => String(entry?.id ?? "") === String(state.sessionId));
 
-	renderSessionCrumb(paneId, node.querySelector(".session-crumb"), crumbs(state, currentBoardState));
+	renderSessionCrumb(paneId, node.querySelector('[data-ss="crumb"]'), crumbs(state, currentBoardState));
 
-	const titleEl = node.querySelector(".session-title");
+	const titleEl = node.querySelector('[data-ss="title"]');
 	if (titleEl) {
 		titleEl.textContent = sessionTitleOf(session) || state.sessionId;
 		titleEl.title = titleEl.textContent;
 	}
-	const metaEl = node.querySelector(".session-meta");
+	const metaEl = node.querySelector('[data-ss="meta"]');
 	if (metaEl) metaEl.textContent = sessionMetaText(session, context);
 
-	const errorEl = node.querySelector(".session-error");
+	const errorEl = node.querySelector('[data-ss="error"]');
 	if (errorEl) {
 		const failed = String(session?.status ?? "").toLowerCase() === "failed";
 		const message = failed ? sanitizeErrorLine(session?.lastError ?? session?.error) : "";
@@ -2473,24 +2473,28 @@ function sanitizeErrorLine(value) {
 function renderSessionCrumb(paneId, crumbEl, trail) {
 	if (!crumbEl) return;
 	crumbEl.replaceChildren();
+	// Was `.crumb .sep` (faint fixed ▸) / `.crumb .seg` (elided clickable ancestor) /
+	// `.seg.here` (inert current). Session breadcrumb only — migrated to utilities (ticket 026).
+	const SEG = "max-w-[200px] whitespace-nowrap overflow-hidden text-ellipsis border-none bg-transparent text-muted-foreground font-[inherit] p-0 cursor-pointer hover:text-foreground";
+	const SEG_HERE = "max-w-[200px] whitespace-nowrap overflow-hidden text-ellipsis text-foreground font-medium cursor-default";
 	trail.forEach((crumb, index) => {
 		if (index > 0) {
 			const sep = document.createElement("span");
-			sep.className = "sep";
+			sep.className = "flex-none opacity-50";
 			sep.textContent = "▸";
 			crumbEl.appendChild(sep);
 		}
 		const isLast = index === trail.length - 1;
 		if (isLast) {
 			const here = document.createElement("span");
-			here.className = "seg here";
+			here.className = SEG_HERE;
 			here.textContent = crumb.label;
 			crumbEl.appendChild(here);
 			return;
 		}
 		const seg = document.createElement("button");
 		seg.type = "button";
-		seg.className = "seg";
+		seg.className = SEG;
 		seg.textContent = crumb.label;
 		seg.addEventListener("click", () => jumpPaneTo(paneId, { level: crumb.level, id: crumb.id }));
 		crumbEl.appendChild(seg);
@@ -3106,8 +3110,11 @@ function renderSession(rowModel, context, inGroup = false) {
 	const title = document.createElement("span");
 	title.className = "font-medium min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
 	if (activity === "turn") {
+		// Was `.session-activity-dot`: a pulsing accent dot (the `session-pulse` keyframe stays
+		// in base.css; the reduced-motion stop is the motion-reduce variant).
 		const dot = document.createElement("span");
-		dot.className = "session-activity-dot";
+		dot.className =
+			"inline-block w-[7px] h-[7px] mr-[7px] rounded-full bg-accent align-middle animate-[session-pulse_1.8s_var(--ease)_infinite] motion-reduce:animate-none motion-reduce:opacity-90";
 		dot.setAttribute("aria-hidden", "true");
 		title.appendChild(dot);
 	}
@@ -3522,13 +3529,14 @@ function usedSessionNames() {
 // synchronously inside tend_working_session_start with no progress stream,
 // so we show a spinner row immediately; the next loadBoard reconciles it.
 function appendPendingRow(node, context) {
-	// Was `.row.is-pending` (cursor-default, inert, dimmed). Keeps the `.session-spinner`/`.gl`
-	// classes (spinner animation + glyph geometry are shared/kept).
+	// Was `.row.is-pending` (cursor-default, inert, dimmed). Keeps the shared `.gl` glyph class.
 	const row = document.createElement("div");
 	row.className = `${ROW_CLASSES} !cursor-default pointer-events-none opacity-70`;
 	row.dataset.row = "";
+	// Was `.session-spinner`: a spinning ring (the `spin` keyframe stays in base.css; the
+	// reduced-motion stop is the motion-reduce variant). GL_CLASSES sizes the glyph column.
 	const spinner = document.createElement("span");
-	spinner.className = `session-spinner gl ${GL_CLASSES}`;
+	spinner.className = `gl ${GL_CLASSES} !w-[14px] h-[14px] rounded-full border-2 border-blue-7 border-t-accent animate-[spin_0.7s_linear_infinite] motion-reduce:animate-none motion-reduce:border-t-blue-7`;
 	spinner.setAttribute("aria-hidden", "true");
 	const title = document.createElement("span");
 	title.className = "font-medium min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
@@ -3742,13 +3750,13 @@ function ownerContextId(board, sessionId) {
 function mountSessionPane(paneId, node, state) {
 	paneSessions.set(paneId, { session: undefined, shellOpen: false, shellBusy: false, surface: "terminal", mount: node });
 	// Header buttons scoped to THIS tile.
-	node.querySelector(".session-back")?.addEventListener("click", () => jumpPaneBack(paneId));
-	node.querySelector(".exit-session")?.addEventListener("click", () => jumpPaneBack(paneId));
-	node.querySelector(".close-session")?.addEventListener("click", () => void closeSessionInPane(paneId));
-	node.querySelector(".toggle-shell")?.addEventListener("click", () => void toggleShellTerminal(paneId));
-	node.querySelector(".toggle-review")?.addEventListener("click", () => void toggleSessionSurface(paneId, "review"));
-	node.querySelector(".toggle-docs")?.addEventListener("click", () => void toggleSessionSurface(paneId, "docs"));
-	node.querySelector(".toggle-fullscreen")?.addEventListener("click", () => toggleTerminalFullscreen(paneId));
+	node.querySelector('[data-ss="back"]')?.addEventListener("click", () => jumpPaneBack(paneId));
+	node.querySelector('[data-ss="exit"]')?.addEventListener("click", () => jumpPaneBack(paneId));
+	node.querySelector('[data-ss="close"]')?.addEventListener("click", () => void closeSessionInPane(paneId));
+	node.querySelector('[data-ss="toggle-shell"]')?.addEventListener("click", () => void toggleShellTerminal(paneId));
+	node.querySelector('[data-ss="toggle-review"]')?.addEventListener("click", () => void toggleSessionSurface(paneId, "review"));
+	node.querySelector('[data-ss="toggle-docs"]')?.addEventListener("click", () => void toggleSessionSurface(paneId, "docs"));
+	node.querySelector('[data-ss="toggle-fullscreen"]')?.addEventListener("click", () => toggleTerminalFullscreen(paneId));
 	renderSessionScreen(paneId, node, state);
 	void attachPaneTerminal(paneId, state.sessionId);
 }
@@ -3919,7 +3927,7 @@ async function closeShellTerminal(paneId) {
 }
 
 function setShellToggle(paneId, on) {
-	paneSession(paneId)?.mount?.querySelector?.(".toggle-shell")?.setAttribute("aria-pressed", on ? "true" : "false");
+	paneSession(paneId)?.mount?.querySelector?.('[data-ss="toggle-shell"]')?.setAttribute("aria-pressed", on ? "true" : "false");
 }
 
 // The DOM mounts for a tile's agent + shell xterms (inside the tile's session panel).
@@ -4652,7 +4660,7 @@ function terminalDimensions(key) {
 }
 
 function noteSession(paneId, text) {
-	const notice = paneSession(paneId)?.mount?.querySelector?.(".session-notice");
+	const notice = paneSession(paneId)?.mount?.querySelector?.('[data-ss="notice"]');
 	if (!notice) return;
 	notice.textContent = `${notice.textContent}${text}`.slice(-4000);
 	notice.scrollTop = notice.scrollHeight;
@@ -4690,14 +4698,14 @@ function setSessionSurface(paneId, surface) {
 	state.surface = surface;
 	const node = state.mount;
 	const showTerminal = surface === "terminal";
-	const terminalsEl = node?.querySelector?.(".session-terminals");
-	const reviewEl = node?.querySelector?.(".review-panel");
-	const docsEl = node?.querySelector?.(".docs-panel");
+	const terminalsEl = node?.querySelector?.('[data-ss="terminals"]');
+	const reviewEl = node?.querySelector?.('[data-ss="review"]');
+	const docsEl = node?.querySelector?.('[data-ss="docs"]');
 	if (terminalsEl) terminalsEl.hidden = !showTerminal;
 	if (reviewEl) reviewEl.hidden = surface !== "review";
 	if (docsEl) docsEl.hidden = surface !== "docs";
-	node?.querySelector?.(".toggle-review")?.setAttribute("aria-pressed", surface === "review" ? "true" : "false");
-	node?.querySelector?.(".toggle-docs")?.setAttribute("aria-pressed", surface === "docs" ? "true" : "false");
+	node?.querySelector?.('[data-ss="toggle-review"]')?.setAttribute("aria-pressed", surface === "review" ? "true" : "false");
+	node?.querySelector?.('[data-ss="toggle-docs"]')?.setAttribute("aria-pressed", surface === "docs" ? "true" : "false");
 	if (showTerminal) {
 		fitPane(agentKey(paneId));
 		if (state.shellOpen) fitPane(shellKey(paneId));
@@ -4758,13 +4766,84 @@ function nextDraftId(prefix) {
 	return `${prefix}-${Date.now().toString(36)}-${draftSeq}`;
 }
 
-// --- Review panel (Spec B) --------------------------------------------------
+// --- Review/Docs surface utilities (ticket 026) -----------------------------
+// The bidirectional surfaces (Spec B/D) built their DOM through el()/button() with
+// `.review-*`/`.docs-*` class names; those base rules migrated to these utility
+// helpers. The panel roots keep their `data-ss` hooks (the template owns their scroll
+// geometry); everything below is inner content. RV_BTN is the shared surface button
+// (was the big `.review-refresh, .docs-refresh, …` group); tone variants layer on top.
+const RV_BTN =
+	"border border-border-strong bg-transparent text-muted-foreground py-1 px-[10px] rounded-sm cursor-pointer text-sm hover:text-text hover:border-border";
+const RV_BTN_APPROVE = `${RV_BTN} text-ok border-green-7`;
+const RV_BTN_REJECT = `${RV_BTN} text-bad border-red-7`;
+// The tab pressed-state (was `.review-tab[aria-pressed="true"]`) via the aria variant.
+const RV_TAB = `${RV_BTN} aria-pressed:bg-blue-3 aria-pressed:text-text aria-pressed:border-transparent`;
+// Send buttons additionally dim when disabled (was `.review-send:disabled`).
+const RV_BTN_SEND = `${RV_BTN} disabled:opacity-40 disabled:cursor-default`;
+// The sticky surface header (was `.review-header, .docs-header`).
+const RV_HEADER =
+	"flex items-center justify-between gap-[10px] pb-[10px] sticky top-0 bg-term-bg z-[2]";
+// The header title (was `.review-title`).
+const RV_TITLE = "text-base font-semibold";
+// The sticky bottom footer (was `.review-footer`).
+const RV_FOOTER =
+	"flex items-center justify-between gap-[10px] pt-[10px] px-0 pb-1 sticky bottom-0 bg-term-bg mt-[6px]";
+// A diff file container (was `.review-file`).
+const RV_FILE = "border border-border rounded-md overflow-hidden";
+// A diff file header (was `.review-file-header`): sticky mono strip.
+const RV_FILE_HEADER =
+	"flex items-center justify-between gap-[10px] py-[6px] px-[10px] bg-input-bg sticky top-[44px] z-[1] font-mono text-sm";
+// A diff file path (was `.review-file-path`).
+const RV_FILE_PATH = "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-mono";
+// The diff pane wrapper (was `.review-diff-pane`).
+const RV_DIFF_PANE = "grid gap-[14px] min-w-0";
+// A review message line (was `.review-message`; the tone is applied per data-variant
+// in reviewMessage() now — the base is muted).
+const RV_MESSAGE = "text-muted-foreground py-2 whitespace-pre-wrap";
+// A diff line (was `.review-line`): a 3-col mono grid (old gutter, new gutter, content).
+const RV_LINE = "grid grid-cols-[48px_48px_minmax(0,1fr)] font-mono text-sm leading-[1.5] whitespace-pre-wrap break-words";
+// The per-kind line background (was `.review-line[data-kind=…]`): add=green, remove=red,
+// hunk=blue wash + accent text; a context line is untinted.
+const RV_LINE_TONE = (kind) =>
+	kind === "add" ? "bg-green-3" : kind === "remove" ? "bg-red-3" : kind === "hunk" ? "bg-blue-3 text-accent" : "";
+// A line-number gutter (was `.review-gutter`): faint, right-aligned, unselectable.
+const RV_GUTTER = "text-faint text-right px-2 select-none";
+// The draft-chips holder under a line (was `.review-line-drafts`). data-rv="line-drafts"
+// is the removal hook (renderDocBlockDrafts / editDraft anchor off it).
+const RV_LINE_DRAFTS = "grid gap-1 mt-1 mb-1 ml-[96px]";
+// A draft chip (was `.review-draft-chip`): a bordered pill with an accent left edge;
+// a sent chip switches the edge to green + dims (was `.review-draft-chip.is-sent`).
+const RV_DRAFT_CHIP =
+	"flex items-center gap-2 border border-border border-l-2 border-l-accent bg-input-bg rounded py-[6px] px-2";
+const RV_DRAFT_CHIP_SENT = "border-l-ok opacity-70";
+// A local comment composer (was `.review-composer`). data-rv="composer" is the "one per
+// row" removal hook (openLineComposer / openDocComposer query it).
+const RV_COMPOSER =
+	"border border-border-strong rounded-md bg-input-bg p-2 my-1 ml-[96px] grid gap-[6px]";
+const RV_COMPOSER_INPUT =
+	"border border-border bg-term-bg text-text rounded py-[6px] px-2 font-mono text-sm resize-y";
+// A doc card (was `.docs-card`): a padded bordered stack, one per .pi/docs/*.json.
+const DOCS_CARD = "border border-border rounded-lg p-3 mb-[14px] grid gap-2";
+// A doc question form (was `.docs-question-form`; the shared `.vs-question-form` class is
+// KEPT — renderDocSurface queries it — alongside these utilities). is-answered dims it.
+const DOCS_QFORM = "border border-border-strong rounded-md p-[10px] grid gap-[10px]";
+// A single question (was `.docs-question`) + its label (was `.docs-question-label`).
+const DOCS_QUESTION = "grid gap-[6px]";
+// An option row (was `.docs-option`): baseline-aligned input + label.
+const DOCS_OPTION = "flex items-baseline gap-2 cursor-pointer";
+// The doc-block comment affordance (was `.docs-block-comment`): hover-revealed on the
+// commentable block. The reveal keys off `group-hover`/`group-focus-within` now (the
+// block becomes `group/docblk` via DOCS_COMMENTABLE).
+const DOCS_BLOCK_COMMENT = `${RV_BTN} opacity-0 mt-[6px] transition-opacity group-hover/docblk:opacity-100 group-focus-within/docblk:opacity-100`;
+// The commentable wrapper (was `.docs-commentable`): relative anchor + hover group.
+const DOCS_COMMENTABLE = "group/docblk relative";
+
 // Per-TILE live state lives on paneSession(paneId).reviewState: the last snapshot's
 // sources + the diffHash the current drafts were made against, so a Refresh that moves
 // the diff can flag stale drafts instead of silently rebasing them. The panel node is
-// the tile's own .review-panel.
+// the tile's own [data-ss="review"].
 function reviewPanelNode(paneId) {
-	return paneSession(paneId)?.mount?.querySelector?.(".review-panel") ?? null;
+	return paneSession(paneId)?.mount?.querySelector?.('[data-ss="review"]') ?? null;
 }
 
 async function renderReviewPanel(paneId) {
@@ -4805,17 +4884,17 @@ function paintReviewPanel(paneId) {
 	panel.replaceChildren();
 
 	// Header: title + Refresh + Approve/Reject.
-	const header = el("div", "review-header");
-	header.appendChild(el("span", "review-title", "Review"));
-	const controls = el("div", "review-controls");
-	const refresh = button("Refresh", "review-refresh");
+	const header = el("div", RV_HEADER);
+	header.appendChild(el("span", RV_TITLE, "Review"));
+	const controls = el("div", "inline-flex gap-2");
+	const refresh = button("Refresh", RV_BTN);
 	refresh.addEventListener("click", () => void renderReviewPanel(paneId));
 	controls.appendChild(refresh);
 	const activeSource = sources.find((s) => s.id === reviewState.activeSourceId) ?? sources[0];
 	if (activeSource) {
-		const approve = button("Approve", "review-approve");
+		const approve = button("Approve", RV_BTN_APPROVE);
 		approve.addEventListener("click", () => void decideReview("approve", activeSource, paneId));
-		const reject = button("Reject", "review-reject");
+		const reject = button("Reject", RV_BTN_REJECT);
 		reject.addEventListener("click", () => void decideReview("reject", activeSource, paneId));
 		controls.append(approve, reject);
 	}
@@ -4829,9 +4908,9 @@ function paintReviewPanel(paneId) {
 
 	// Source tabs (working-tree / branch-range) when both are present.
 	if (sources.length > 1) {
-		const tabs = el("div", "review-tabs");
+		const tabs = el("div", "flex gap-[6px] py-[6px]");
 		for (const source of sources) {
-			const tab = button(source.title ?? source.id, "review-tab");
+			const tab = button(source.title ?? source.id, RV_TAB);
 			tab.setAttribute("aria-pressed", source.id === reviewState.activeSourceId ? "true" : "false");
 			tab.addEventListener("click", () => {
 				reviewState.activeSourceId = source.id;
@@ -4857,29 +4936,35 @@ function paintReviewPanel(paneId) {
 		panel.appendChild(reviewMessage("Diff truncated — showing the first portion only.", "truncated"));
 	}
 
-	const body = el("div", "review-body");
-	const rail = el("div", "review-file-rail");
+	// Was `.review-body`: file rail beside the diff pane.
+	const body = el("div", "grid grid-cols-[minmax(160px,220px)_minmax(0,1fr)] gap-3 items-start");
+	// Was `.review-file-rail`: sticky file list.
+	const rail = el("div", "grid gap-1 sticky top-[44px]");
 	const parsed = parseUnifiedDiff(activeSource.diff ?? "");
 	const fileNodes = new Map();
 	for (const file of parsed.files) {
-		const row = button("", "review-file-link");
-		row.appendChild(el("span", "review-file-path", file.path));
-		const badge = el("span", "review-file-badge", fileStatus(file));
-		badge.dataset.status = fileStatus(file);
+		// Was `.review-file-link`: a 2-row grid link (path+badge / counts).
+		const row = button("", "grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_auto] gap-x-[6px] gap-y-[2px] border border-border bg-input-bg text-text py-[6px] px-2 rounded-md cursor-pointer text-left text-sm hover:border-accent");
+		row.appendChild(el("span", RV_FILE_PATH, file.path));
+		// Was `.review-file-badge` (+ data-status added/removed tones).
+		const status = fileStatus(file);
+		const badge = el("span", `text-2xs uppercase font-semibold justify-self-end ${status === "added" ? "text-ok" : status === "removed" ? "text-bad" : "text-muted-foreground"}`, status);
+		badge.dataset.status = status;
 		row.appendChild(badge);
-		row.appendChild(el("span", "review-file-counts", `+${file.additions} −${file.deletions}`));
+		// Was `.review-file-counts`: full-width muted counts.
+		row.appendChild(el("span", "text-muted-foreground text-xs col-[1/-1]", `+${file.additions} −${file.deletions}`));
 		row.addEventListener("click", () => fileNodes.get(file.path)?.scrollIntoView({ block: "start" }));
 		rail.appendChild(row);
 	}
 	body.appendChild(rail);
 
-	const diffPane = el("div", "review-diff-pane");
+	const diffPane = el("div", RV_DIFF_PANE);
 	for (const file of parsed.files) {
-		const fileEl = el("div", "review-file");
+		const fileEl = el("div", RV_FILE);
 		fileNodes.set(file.path, fileEl);
-		const fileHeader = el("div", "review-file-header");
-		fileHeader.appendChild(el("span", "review-file-path", file.path));
-		fileHeader.appendChild(el("span", "review-file-counts", `+${file.additions} −${file.deletions}`));
+		const fileHeader = el("div", RV_FILE_HEADER);
+		fileHeader.appendChild(el("span", RV_FILE_PATH, file.path));
+		fileHeader.appendChild(el("span", "text-muted-foreground text-xs col-[1/-1]", `+${file.additions} −${file.deletions}`));
 		fileEl.appendChild(fileHeader);
 		for (const line of file.lines) {
 			fileEl.appendChild(reviewLineRow(file, line, { paneId, panel, sessionId, scope, drafts, source: activeSource }));
@@ -4898,29 +4983,33 @@ function paintReviewPanel(paneId) {
 // anchored to that line; its drafts render as chips below.
 function reviewLineRow(file, line, ctx) {
 	const fragment = document.createDocumentFragment();
-	const row = el("div", "review-line");
+	// Was `.review-line` (+ data-kind add/remove/hunk background tones): a 3-col mono grid.
+	const row = el("div", `${RV_LINE} ${RV_LINE_TONE(line.kind)}`);
 	row.dataset.kind = line.kind;
-	row.appendChild(el("span", "review-gutter review-gutter-old", numText(line.oldLineNumber)));
-	const newGutter = el("span", "review-gutter review-gutter-new", numText(line.newLineNumber));
+	row.appendChild(el("span", RV_GUTTER, numText(line.oldLineNumber)));
+	const newGutter = el("span", RV_GUTTER, numText(line.newLineNumber));
 	row.appendChild(newGutter);
 	const sign = line.kind === "add" ? "+" : line.kind === "remove" ? "−" : line.kind === "hunk" ? "" : " ";
-	row.appendChild(el("span", "review-line-content", `${sign}${line.content ?? ""}`));
+	row.appendChild(el("span", "min-w-0 pr-[10px]", `${sign}${line.content ?? ""}`));
 
-	// Only real new-side lines are commentable (add/context carry a new line no.).
+	// Only real new-side lines are commentable (add/context carry a new line no.). Was
+	// `.review-gutter.is-commentable`: the gutter turns into a clickable comment affordance.
 	if (line.kind === "add" || line.kind === "context") {
-		newGutter.classList.add("is-commentable");
+		newGutter.classList.add("cursor-pointer", "hover:bg-blue-3", "hover:text-accent");
 		newGutter.setAttribute("role", "button");
 		newGutter.title = "Comment on this line";
 		newGutter.addEventListener("click", () => openLineComposer(row, file, line, ctx));
 	}
 	fragment.appendChild(row);
 
-	// Existing drafts anchored to this new line render as chips beneath it.
+	// Existing drafts anchored to this new line render as chips beneath it. `data-draft-for`
+	// is the editDraft anchor hook (was `.review-line-drafts` + data-draft-for).
 	const mine = ctx.drafts.filter(
 		(draft) => draft.anchor?.file === file.path && draft.anchor?.lineStart === line.newLineNumber,
 	);
 	if (mine.length > 0) {
-		const holder = el("div", "review-line-drafts");
+		const holder = el("div", RV_LINE_DRAFTS);
+		holder.dataset.rv = "line-drafts";
 		holder.dataset.draftFor = `${line.newLineNumber}:${file.path}`;
 		for (const draft of mine) holder.appendChild(draftChip(draft, ctx));
 		fragment.appendChild(holder);
@@ -4929,34 +5018,39 @@ function reviewLineRow(file, line, ctx) {
 }
 
 function draftChip(draft, ctx) {
-	const chip = el("div", "review-draft-chip");
-	if (draft.sent) chip.classList.add("is-sent");
-	chip.appendChild(el("span", "review-draft-text", draft.text));
+	const chip = el("div", RV_DRAFT_CHIP);
+	if (draft.sent) chip.classList.add(...RV_DRAFT_CHIP_SENT.split(" "));
+	// Was `.review-draft-text`: fills the chip.
+	chip.appendChild(el("span", "flex-1 min-w-0", draft.text));
 	if (!draft.sent) {
-		const edit = button("Edit", "review-draft-edit");
+		const edit = button("Edit", RV_BTN);
 		edit.addEventListener("click", () => editDraft(draft, ctx));
-		const del = button("Delete", "review-draft-delete");
+		const del = button("Delete", RV_BTN);
 		del.addEventListener("click", () => deleteDraft(draft, ctx));
 		chip.append(edit, del);
 	} else {
-		chip.appendChild(el("span", "review-draft-tag", "sent"));
+		// Was `.review-draft-tag`: a green "sent" micro-label.
+		chip.appendChild(el("span", "text-2xs uppercase text-ok font-semibold", "sent"));
 	}
 	return chip;
 }
 
 function openLineComposer(row, file, line, ctx, existing) {
 	// One composer at a time per row.
-	row.parentElement?.querySelector(".review-composer")?.remove();
-	const composer = el("div", "review-composer");
-	const label = el("div", "review-composer-label", "Local comment");
+	row.parentElement?.querySelector('[data-rv="composer"]')?.remove();
+	const composer = el("div", RV_COMPOSER);
+	composer.dataset.rv = "composer";
+	// Was `.review-composer-label`: uppercase micro-label.
+	const label = el("div", "text-xs uppercase text-muted-foreground font-semibold", "Local comment");
 	const textarea = document.createElement("textarea");
-	textarea.className = "review-composer-input";
+	textarea.className = RV_COMPOSER_INPUT;
 	textarea.rows = 3;
 	if (existing) textarea.value = existing.text;
-	const actions = el("div", "review-composer-actions");
-	const cancel = button("Cancel", "review-composer-cancel");
+	// Was `.review-composer-actions`: right-aligned cancel/submit.
+	const actions = el("div", "flex justify-end gap-2");
+	const cancel = button("Cancel", RV_BTN);
 	cancel.addEventListener("click", () => composer.remove());
-	const submit = button("Comment", "review-composer-submit");
+	const submit = button("Comment", RV_BTN);
 	submit.addEventListener("click", () => {
 		const text = textarea.value.trim();
 		if (!text) return;
@@ -5000,11 +5094,12 @@ function deleteDraft(draft, ctx) {
 }
 
 function reviewFooter(sessionId, scope, paneId) {
-	const footer = el("div", "review-footer");
+	const footer = el("div", RV_FOOTER);
 	const drafts = loadDrafts(sessionId, scope);
 	const pending = drafts.filter((d) => !d.sent);
-	footer.appendChild(el("span", "review-footer-count", `${pending.length} local comment${pending.length === 1 ? "" : "s"}`));
-	const send = button("Send to agent", "review-send");
+	// Was `.review-footer-count`: muted running count.
+	footer.appendChild(el("span", "text-muted-foreground", `${pending.length} local comment${pending.length === 1 ? "" : "s"}`));
+	const send = button("Send to agent", RV_BTN_SEND);
 	send.disabled = pending.length === 0;
 	send.addEventListener("click", () => void sendReviewFeedback(sessionId, scope, paneId));
 	footer.appendChild(send);
@@ -5080,8 +5175,19 @@ function numText(n) {
 	return n === null || n === undefined ? "" : String(n);
 }
 
+// A surface status line (was `.review-message` + data-variant tones). The tone that the
+// `[data-variant=…]` CSS used to apply is layered in as a utility here now: error=bad,
+// success=ok, stale/truncated=warn; loading/empty stay muted.
 function reviewMessage(text, variant) {
-	const node = el("div", "review-message", text);
+	const tone =
+		variant === "error"
+			? "text-bad"
+			: variant === "success"
+				? "text-ok"
+				: variant === "stale" || variant === "truncated"
+					? "text-warn"
+					: "";
+	const node = el("div", `${RV_MESSAGE} ${tone}`.trim(), text);
 	node.dataset.variant = variant;
 	return node;
 }
@@ -5093,7 +5199,7 @@ function reviewMessage(text, variant) {
 // htmlMarkup nodes mount through the view-markup sanitizer and diffPatch nodes
 // render as the same diff line-rows as the review panel.
 function docsPanelNode(paneId) {
-	return paneSession(paneId)?.mount?.querySelector?.(".docs-panel") ?? null;
+	return paneSession(paneId)?.mount?.querySelector?.('[data-ss="docs"]') ?? null;
 }
 
 async function renderDocsPanel(paneId) {
@@ -5123,9 +5229,9 @@ async function renderDocsPanel(paneId) {
 		return;
 	}
 	panel.replaceChildren();
-	const header = el("div", "docs-header");
-	header.appendChild(el("span", "review-title", "Docs"));
-	const refresh = button("Refresh", "docs-refresh");
+	const header = el("div", RV_HEADER);
+	header.appendChild(el("span", RV_TITLE, "Docs"));
+	const refresh = button("Refresh", RV_BTN);
 	refresh.addEventListener("click", () => void renderDocsPanel(paneId));
 	header.appendChild(refresh);
 	panel.appendChild(header);
@@ -5141,7 +5247,7 @@ async function renderDocsPanel(paneId) {
 }
 
 function renderDocCard(sessionId, file, preview, paneId) {
-	const card = el("div", "docs-card");
+	const card = el("div", DOCS_CARD);
 	if (!preview.ok) {
 		card.appendChild(reviewMessage(`${preview.code ?? "ERROR"}: ${preview.message ?? "preview failed"}`, "error"));
 		return card;
@@ -5155,7 +5261,8 @@ function renderDocCard(sessionId, file, preview, paneId) {
 		return card;
 	}
 	const docId = typeof doc?.id === "string" && doc.id.trim() ? doc.id : file.relativePath;
-	const title = el("div", "docs-card-title", String(doc?.title ?? docId));
+	// Was `.docs-card-title`.
+	const title = el("div", "text-base font-semibold", String(doc?.title ?? docId));
 	card.appendChild(title);
 	const blocks = Array.isArray(doc?.blocks) ? doc.blocks : [];
 	const surface = renderDocSurface(blocks, { sessionId, docId, paneId });
@@ -5203,20 +5310,21 @@ function renderDocSurface(blocks, ctx) {
 }
 
 function renderInlineDiff(patch) {
-	const holder = el("div", "review-diff-pane review-diff-inline");
+	// Was `.review-diff-pane.review-diff-inline` (the inline variant added no extra CSS).
+	const holder = el("div", RV_DIFF_PANE);
 	const parsed = parseUnifiedDiff(patch);
 	for (const file of parsed.files) {
-		const fileEl = el("div", "review-file");
-		const fileHeader = el("div", "review-file-header");
-		fileHeader.appendChild(el("span", "review-file-path", file.path));
+		const fileEl = el("div", RV_FILE);
+		const fileHeader = el("div", RV_FILE_HEADER);
+		fileHeader.appendChild(el("span", RV_FILE_PATH, file.path));
 		fileEl.appendChild(fileHeader);
 		for (const line of file.lines) {
-			const row = el("div", "review-line");
+			const row = el("div", `${RV_LINE} ${RV_LINE_TONE(line.kind)}`.trim());
 			row.dataset.kind = line.kind;
-			row.appendChild(el("span", "review-gutter review-gutter-old", numText(line.oldLineNumber)));
-			row.appendChild(el("span", "review-gutter review-gutter-new", numText(line.newLineNumber)));
+			row.appendChild(el("span", RV_GUTTER, numText(line.oldLineNumber)));
+			row.appendChild(el("span", RV_GUTTER, numText(line.newLineNumber)));
 			const sign = line.kind === "add" ? "+" : line.kind === "remove" ? "−" : line.kind === "hunk" ? "" : " ";
-			row.appendChild(el("span", "review-line-content", `${sign}${line.content ?? ""}`));
+			row.appendChild(el("span", "min-w-0 pr-[10px]", `${sign}${line.content ?? ""}`));
 			fileEl.appendChild(row);
 		}
 		holder.appendChild(fileEl);
@@ -5230,25 +5338,26 @@ function renderInlineDiff(patch) {
 function wireDocBlockComment(node, ctx) {
 	const blockId = node.getAttribute("data-block-id");
 	if (!blockId) return;
-	const affordance = button("Comment", "docs-block-comment");
+	const affordance = button("Comment", DOCS_BLOCK_COMMENT);
 	affordance.addEventListener("click", () => openDocComposer(node, blockId, ctx));
-	node.classList.add("docs-commentable");
+	node.classList.add(...DOCS_COMMENTABLE.split(" "));
 	node.appendChild(affordance);
 	renderDocBlockDrafts(node, blockId, ctx);
 }
 
 function renderDocBlockDrafts(node, blockId, ctx) {
-	node.querySelector(".review-line-drafts")?.remove();
+	node.querySelector('[data-rv="line-drafts"]')?.remove();
 	const scope = `doc:${ctx.docId}`;
 	const mine = loadDrafts(ctx.sessionId, scope).filter((d) => d.anchor?.blockId === blockId);
 	if (mine.length === 0) return;
-	const holder = el("div", "review-line-drafts");
+	const holder = el("div", RV_LINE_DRAFTS);
+	holder.dataset.rv = "line-drafts";
 	for (const draft of mine) {
-		const chip = el("div", "review-draft-chip");
-		if (draft.sent) chip.classList.add("is-sent");
-		chip.appendChild(el("span", "review-draft-text", draft.text));
+		const chip = el("div", RV_DRAFT_CHIP);
+		if (draft.sent) chip.classList.add(...RV_DRAFT_CHIP_SENT.split(" "));
+		chip.appendChild(el("span", "flex-1 min-w-0", draft.text));
 		if (!draft.sent) {
-			const del = button("Delete", "review-draft-delete");
+			const del = button("Delete", RV_BTN);
 			del.addEventListener("click", () => {
 				saveDrafts(ctx.sessionId, scope, loadDrafts(ctx.sessionId, scope).filter((d) => d.id !== draft.id));
 				renderDocsPanel(ctx.paneId);
@@ -5261,17 +5370,18 @@ function renderDocBlockDrafts(node, blockId, ctx) {
 }
 
 function openDocComposer(node, blockId, ctx) {
-	node.querySelector(".review-composer")?.remove();
+	node.querySelector('[data-rv="composer"]')?.remove();
 	const scope = `doc:${ctx.docId}`;
-	const composer = el("div", "review-composer");
-	composer.appendChild(el("div", "review-composer-label", "Comment"));
+	const composer = el("div", RV_COMPOSER);
+	composer.dataset.rv = "composer";
+	composer.appendChild(el("div", "text-xs uppercase text-muted-foreground font-semibold", "Comment"));
 	const textarea = document.createElement("textarea");
-	textarea.className = "review-composer-input";
+	textarea.className = RV_COMPOSER_INPUT;
 	textarea.rows = 3;
-	const actions = el("div", "review-composer-actions");
-	const cancel = button("Cancel", "review-composer-cancel");
+	const actions = el("div", "flex justify-end gap-2");
+	const cancel = button("Cancel", RV_BTN);
 	cancel.addEventListener("click", () => composer.remove());
-	const submit = button("Comment", "review-composer-submit");
+	const submit = button("Comment", RV_BTN);
 	submit.addEventListener("click", () => {
 		const text = textarea.value.trim();
 		if (!text) return;
@@ -5289,10 +5399,10 @@ function openDocComposer(node, blockId, ctx) {
 
 function docFooter(sessionId, docId, paneId) {
 	const scope = `doc:${docId}`;
-	const footer = el("div", "review-footer");
+	const footer = el("div", RV_FOOTER);
 	const pending = loadDrafts(sessionId, scope).filter((d) => !d.sent);
-	footer.appendChild(el("span", "review-footer-count", `${pending.length} local comment${pending.length === 1 ? "" : "s"}`));
-	const send = button("Send to agent", "review-send");
+	footer.appendChild(el("span", "text-muted-foreground", `${pending.length} local comment${pending.length === 1 ? "" : "s"}`));
+	const send = button("Send to agent", RV_BTN_SEND);
 	send.disabled = pending.length === 0;
 	send.addEventListener("click", () => void sendDocFeedback(sessionId, docId, paneId));
 	footer.appendChild(send);
@@ -5324,19 +5434,24 @@ async function sendDocFeedback(sessionId, docId, paneId) {
 // ONE tend_session_feedback request. Validation errors surface inline; after a
 // successful send the form is marked answered (inert).
 function renderQuestionForm(block, { docId, sessionId }) {
-	const form = el("div", "vs-question-form docs-question-form");
+	// Keeps the shared `.vs-question-form` class (renderDocSurface queries it) alongside the
+	// migrated `.docs-question-form` utilities.
+	const form = el("div", `vs-question-form ${DOCS_QFORM}`);
 	if (typeof block.id === "string") form.dataset.blockId = block.id;
-	if (block.title) form.appendChild(el("div", "docs-question-title", String(block.title)));
+	// Was `.docs-question-title`.
+	if (block.title) form.appendChild(el("div", "font-semibold", String(block.title)));
 	const questions = Array.isArray(block.questions) ? block.questions : [];
 	const inputs = new Map(); // questionId -> reader() → value
 
 	for (const question of questions) {
-		const qEl = el("div", "docs-question");
-		qEl.appendChild(el("div", "docs-question-label", String(question.title ?? question.id)));
+		const qEl = el("div", DOCS_QUESTION);
+		// Was `.docs-question-label`.
+		qEl.appendChild(el("div", "text-text", String(question.title ?? question.id)));
 		const options = Array.isArray(question.options) ? question.options : [];
 		if (question.mode === "freeform") {
 			const textarea = document.createElement("textarea");
-			textarea.className = "docs-question-textarea";
+			// Was `.docs-question-textarea` (shared the `.review-composer-input` rule).
+			textarea.className = RV_COMPOSER_INPUT;
 			textarea.rows = 3;
 			qEl.appendChild(textarea);
 			inputs.set(question.id, () => ({ freeform: textarea.value }));
@@ -5345,15 +5460,16 @@ function renderQuestionForm(block, { docId, sessionId }) {
 			const type = question.mode === "multi" ? "checkbox" : "radio";
 			const checks = [];
 			for (const option of options) {
-				const label = el("label", "docs-option");
+				const label = el("label", DOCS_OPTION);
 				const input = document.createElement("input");
 				input.type = type;
 				input.name = groupName;
 				input.value = String(option.id);
 				checks.push(input);
 				label.appendChild(input);
-				label.appendChild(el("span", "docs-option-label", String(option.label ?? option.id)));
-				if (option.detail) label.appendChild(el("span", "docs-option-detail", String(option.detail)));
+				label.appendChild(el("span", "", String(option.label ?? option.id)));
+				// Was `.docs-option-detail`: muted secondary line.
+				if (option.detail) label.appendChild(el("span", "text-muted-foreground text-xs", String(option.detail)));
 				qEl.appendChild(label);
 			}
 			inputs.set(question.id, () => ({ optionIds: checks.filter((c) => c.checked).map((c) => c.value) }));
@@ -5361,9 +5477,11 @@ function renderQuestionForm(block, { docId, sessionId }) {
 		form.appendChild(qEl);
 	}
 
-	const errorLine = el("div", "docs-question-error");
+	// Was `.docs-question-error`: inline validation line.
+	const errorLine = el("div", "text-bad min-h-0");
 	errorLine.dataset.variant = "error";
-	const send = button("Send", "docs-question-send");
+	// Was `.docs-question-send` (shared the RV button rule + `justify-self:end`).
+	const send = button("Send", `${RV_BTN_SEND} justify-self-end`);
 	send.addEventListener("click", async () => {
 		errorLine.textContent = "";
 		const values = {};
@@ -5384,7 +5502,7 @@ function renderQuestionForm(block, { docId, sessionId }) {
 		// Mark answered (inert): disable inputs + the send button, show a note.
 		for (const input of form.querySelectorAll("input, textarea")) input.disabled = true;
 		send.disabled = true;
-		form.classList.add("is-answered");
+		form.classList.add("opacity-65"); // was `.docs-question-form.is-answered`
 		form.appendChild(reviewMessage("Answer sent.", "success"));
 	});
 	form.append(errorLine, send);
@@ -5409,7 +5527,7 @@ function button(text, className) {
 
 // Set a session TILE's state chip (Attaching / Attached / Blocked / error / …).
 function setTerminalState(paneId, label) {
-	const chip = paneSession(paneId)?.mount?.querySelector?.(".terminal-state");
+	const chip = paneSession(paneId)?.mount?.querySelector?.('[data-ss="state"]');
 	if (!chip) return;
 	chip.textContent = label;
 	chip.dataset.state = String(label).toLowerCase();

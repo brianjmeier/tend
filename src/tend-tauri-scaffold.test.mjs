@@ -167,8 +167,10 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /const BTN_PRIMARY = /);
 	assert.match(js, /composerNew\.className = BTN_PRIMARY/);
 	assert.doesNotMatch(html, /composer-new|composer-hint/, "composer chunk migrated to utilities");
-	// Each session pane owns its OWN live agent terminal mount (per-pane xterm).
-	assert.match(html, /class="terminal-output terminal-pane agent-mount"/);
+	// Each session pane owns its OWN live agent terminal mount (per-pane xterm). Ticket 026:
+	// the session tile migrated to Tailwind utilities — the mount keeps its `.terminal-pane`/
+	// `.agent-mount` hook classes (xterm mount identity) inside a utility class="" string.
+	assert.match(html, /class="terminal-pane agent-mount[^"]*"/);
 	// The pane shell head carries the crumb + pin/expand/close affordances — now as
 	// `data-*` logic hooks (styling is utilities), matching the sidebar chunk's convention.
 	assert.match(html, /data-pane-head/);
@@ -185,11 +187,16 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(html, /id="new-context"/);
 	assert.doesNotMatch(html, /id="board-head"/);
 	assert.doesNotMatch(html, /data-pane-role="(primary|secondary)"/);
-	// The session controls survive as template classes (not ids).
-	assert.match(html, /class="terminal-state/);
-	assert.match(html, /class="exit-session/);
-	assert.match(html, /class="close-session/);
-	assert.match(html, /class="session-notice/);
+	// The session controls survive as template LOGIC HOOKS (not ids). Ticket 026: the
+	// session tile migrated to Tailwind utilities, so the controls carry `data-ss="…"`
+	// hooks (renderSessionScreen / setSessionSurface / mountSessionPane query them) with
+	// utility class="" strings, and the old `.terminal-state`/`.exit-session`/… styling
+	// classes retired.
+	assert.match(html, /data-ss="state"/);
+	assert.match(html, /data-ss="exit"/);
+	assert.match(html, /data-ss="close"/);
+	assert.match(html, /data-ss="notice"/);
+	assert.doesNotMatch(html, /class="terminal-state|class="exit-session|class="close-session|class="session-notice/, "session-tile chunk migrated to data-ss/utilities");
 	// Dashboard panels must NOT be top-level ids in the shell.
 	assert.doesNotMatch(html, /id="upload-tray"/);
 	assert.doesNotMatch(html, /id="workspace-files-panel"/);
@@ -343,9 +350,14 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /crumbs\(/);
 	assert.match(js, /formatScreenHash\(/);
 	assert.match(js, /parseScreenHash\(/);
-	assert.match(css, /\.scr-session/);
-	assert.match(css, /\.crumb/);
-	assert.match(css, /\.err-banner/);
+	// Ticket 026: the session tile migrated to Tailwind utilities. The slim header, the
+	// breadcrumb segments, and the error banner are built in class="" (#pane-session-template
+	// + renderSessionCrumb / reviewMessage), so `.scr-session`/`.crumb`/`.err-banner` retired.
+	// `renderSessionScreen` addresses the parts via `data-ss="…"` hooks now.
+	assert.match(js, /querySelector\('\[data-ss="crumb"\]'\)/);
+	assert.match(js, /querySelector\('\[data-ss="error"\]'\)/);
+	// (`.scr-session-head` survives ONLY as the fullscreen-hide hook — no standalone rule.)
+	assert.doesNotMatch(css, /\.scr-session\s*\{|\.crumb\b|\.err-banner\b/, "session-tile chunk migrated to utilities");
 	// (Morph choreography retired in 024 slice 7 — navigation is instant cuts.)
 	assert.match(css, /prefers-reduced-motion/);
 	// The pane multiplexer (design rule 5): 1-4 panes, each owning one screen-model
@@ -372,28 +384,32 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /from "\.\/vendor\/core\/attention-route\.js"/);
 	assert.match(js, /nextFire\(/);
 	assert.match(js, /function handleAttentionKeys\(|function attentionKeydown\(/);
-	// `.scr-head` stays: the SESSION header (`.scr-session-head`) reuses the base rule and
-	// only overrides a few props, so it survives until the session chunk migrates. The
-	// CONTEXT header + cause slab + slab rows + state groups + machinery cards migrated to
+	// The CONTEXT header + cause slab + slab rows + state groups + machinery cards migrated to
 	// Tailwind utilities (ticket 026) — built in class="" by renderScreenHead / renderSlab /
 	// renderSlabMember / renderStateGroup / renderMachinerySection / renderMonitorCard. The
 	// only shape a flat utility can't express — the hairline between adjacent cards — stays
-	// as a `[data-mon-card]+[data-mon-card]` structural rule.
-	assert.match(css, /\.scr-head/);
+	// as a `[data-mon-card]+[data-mon-card]` structural rule. The shared `.scr-head`/`.back`/
+	// `.sh-title`/`.sh-meta` header rules retired with the session-tile chunk (their last
+	// consumer, the session header, now builds its own head in class="").
+	assert.doesNotMatch(css, /\.scr-head\b|\.sh-title\b|\.sh-meta\b/, "shared head rules retired with the session-tile chunk");
 	assert.match(js, /function renderSlab\(/);
 	assert.match(js, /function renderMonitorCard\(/);
 	assert.match(css, /\[data-mon-card\] \+ \[data-mon-card\]/);
 	assert.doesNotMatch(css, /\.slab\b|\.slab-reason|\.sl-row\b|\.grp-label\b|\.mon-card\b|\.mon-name\b|\.mach\b|\.side-sec\b/, "context-tile chunk migrated to utilities");
 	assert.match(js, /function toggleTerminalFullscreen\(/);
+	// The JS-toggled fullscreen takeover stays as a structural `.session-panel.session-fullscreen`
+	// rule (it layers over the utility base — ticket 026 kept it + the `.session-panel` hook).
 	assert.match(css, /\.session-fullscreen/);
+	assert.match(css, /\.session-panel\.session-fullscreen/);
 	// Reimagine slices 9-11: the bidirectional surfaces. Review + Docs panels
 	// toggle beside the shell in the focused-session tile (terminal stays the hero;
 	// the panel SWAPS the terminal region, per locked Spec B); question-forms render
 	// interactively and submit through the ask-form fold to the spine; review
-	// decisions stay hash-bound with a double-confirmed destructive reject. The
-	// toggles are per-pane template CLASSES now (not top-level ids).
-	assert.match(html, /class="toggle-review/);
-	assert.match(html, /class="toggle-docs/);
+	// decisions stay hash-bound with a double-confirmed destructive reject. Ticket 026: the
+	// per-pane toggles carry `data-ss="toggle-review"/"toggle-docs"` logic hooks (utilities
+	// for styling); the old `.toggle-*` classes retired.
+	assert.match(html, /data-ss="toggle-review"/);
+	assert.match(html, /data-ss="toggle-docs"/);
 	assert.match(js, /from "\.\/vendor\/core\/diff-doc\.js"/);
 	assert.match(js, /from "\.\/vendor\/core\/ask-form\.js"/);
 	assert.match(js, /buildAskSubmission\(/);
@@ -407,8 +423,15 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /tend_session_feedback/);
 	assert.match(js, /tend-review-drafts:/);
 	assert.match(js, /STALE_REVIEW_DIFF/);
-	assert.match(css, /\.review-panel/);
-	assert.match(css, /\.docs-panel/);
+	// Ticket 026: the review + docs surfaces migrated to Tailwind utilities. The panel roots
+	// carry `data-ss="review"/"docs"` hooks (setSessionSurface / renderReviewPanel /
+	// renderDocsPanel query them) with scroll geometry in class="", and the inner content is
+	// built through the RV_ / DOCS_ utility helpers — so the `.review-*`/`.docs-*` CSS retired.
+	assert.match(html, /data-ss="review"/);
+	assert.match(html, /data-ss="docs"/);
+	assert.match(js, /const RV_BTN =/);
+	assert.match(js, /const DOCS_CARD =/);
+	assert.doesNotMatch(css, /\.review-panel\b|\.docs-panel\b|\.review-file\b|\.review-line\b|\.review-composer\b|\.docs-card\b|\.docs-question\b/, "review/docs surfaces migrated to utilities");
 	// The context-reorder drag is a tombstone (session moves are the live drag).
 	assert.doesNotMatch(js, /application\/x-tend-context/, "the context-reorder drag is a tombstone");
 	// Sidebar-row narration truncates via CSS utilities (the sub span carries
@@ -592,15 +615,14 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(css, /\.dropdown-item/);
 	// The manual name-field styling is gone now that naming is automatic.
 	assert.doesNotMatch(css, /\.new-session-name/);
-	assert.match(css, /\.diff-actions/);
+	// The upload-tray + browser dormant panels stay (a separate feature family). Ticket 026:
+	// the workspace-files / file-preview / diff dormant panels + the board `.terminal-output`
+	// had no live emitter and retired with the session-tile chunk (a live diff renders through
+	// the review panel's own utilities now).
 	assert.match(css, /\.upload-tray/);
 	assert.match(css, /\.upload-row/);
-	assert.match(css, /\.workspace-files-panel/);
-	assert.match(css, /\.workspace-file-row/);
-	assert.match(css, /\.file-preview-panel/);
 	assert.match(css, /\.browser-panel/);
-	assert.match(css, /\.terminal-output/);
-	assert.match(css, /\.diff-preview/);
+	assert.doesNotMatch(css, /\.workspace-files-panel\b|\.workspace-file-row\b|\.file-preview-panel\b|\.file-preview-content\b|\.diff-actions\b|\.diff-preview\b|\.diff-file-row\b|\.terminal-output\b/, "dormant workspace/diff/file-preview panels retired with the session-tile chunk");
 	// Fractal slice 1: Radix/shadcn token foundation. The neutral-slate glass
 	// look is a TOMBSTONE — no translucent washes, no pills, no glows, no
 	// backdrop blur, no gradients; color literals live only in the :root token

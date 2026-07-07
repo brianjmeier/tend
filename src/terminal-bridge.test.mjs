@@ -143,8 +143,11 @@ test("the renderer reuses Pi's terminal and drops the custom chat input", () => 
 	assert.match(html, /vendor\/addon-fit\.js/);
 	// Ticket 025: terminal mounts are per-PANE (class .agent-mount in the session
 	// template), not a singleton #terminal-output. The custom chat input stays gone.
-	assert.match(html, /class="terminal-output terminal-pane agent-mount"/);
-	assert.match(html, /class="session-notice"/);
+	// Ticket 026: the session tile migrated to Tailwind utilities — the mount keeps the
+	// `.terminal-pane`/`.agent-mount` hook classes (xterm mount identity) inside a utility
+	// class="" string, and the notice/state hooks moved to `data-ss="…"`.
+	assert.match(html, /class="terminal-pane agent-mount[^"]*"/);
+	assert.match(html, /data-ss="notice"/);
 	assert.doesNotMatch(html, /id="terminal-output"/);
 	assert.doesNotMatch(html, /id="terminal-form"/);
 	assert.doesNotMatch(html, /id="terminal-input"/);
@@ -160,10 +163,12 @@ test("the renderer reuses Pi's terminal and drops the custom chat input", () => 
 
 test("the session tile exposes a per-tile side shell terminal (concurrent, mount + toggle + shell role)", () => {
 	const html = repoFile("app/index.html");
-	// Per-tile shell mount + toggle live inside the session template (class-based).
-	assert.match(html, /class="terminal-output terminal-pane shell-mount"/);
-	assert.match(html, /class="toggle-shell btn"/);
-	assert.match(html, /class="session-terminals"/);
+	// Per-tile shell mount + toggle live inside the session template. Ticket 026: the shell
+	// mount keeps its `.terminal-pane`/`.shell-mount` hook classes inside a utility class="";
+	// the toggle + terminals region moved to `data-ss="…"` logic hooks.
+	assert.match(html, /class="terminal-pane shell-mount[^"]*"/);
+	assert.match(html, /data-ss="toggle-shell"/);
+	assert.match(html, /data-ss="terminals"/);
 	assert.doesNotMatch(html, /id="shell-terminal-output"/);
 
 	const main = repoFile("app/main.js");

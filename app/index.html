@@ -70,37 +70,55 @@
 			     screen-model in renderSessionScreen(): back ‹ rises to the context, the
 			     breadcrumb comes from crumbs(), the state badge is the pane's terminal chip,
 			     then the title + meta and the action buttons. Fullscreen hides this header. -->
+			<!-- The session tile (was .session-panel/.scr-session → Tailwind, ticket 026): a slim
+			     always-visible header over the dark terminal well. `.session-panel` STAYS as a
+			     structural hook — the kept `[data-pane-body]:has(> .session-panel)` grid rule,
+			     the `.session-panel.session-fullscreen` JS-toggled state layer, and the
+			     `.session-panel .session-notice:not(:empty)` floating rule all target it, and
+			     main.js queries `.session-panel`. `.scr-session-head` STAYS too (the fullscreen
+			     rule hides it); its styling moved to utilities here. Controls carry `data-ss`
+			     logic hooks (renderSessionScreen / setSessionSurface query them). The terminal
+			     mounts keep `.agent-mount`/`.shell-mount` (main.js xterm mount identity). -->
 			<template id="pane-session-template">
-				<section class="session-panel scr-session" aria-label="Pi session">
-					<header class="scr-head scr-session-head">
-						<button type="button" class="session-back back" title="Back to the context (Esc)" aria-label="Back to the context">‹</button>
-						<span class="session-crumb crumb" aria-label="Breadcrumb"></span>
-						<span class="terminal-state chip" data-state="detached">Detached</span>
-						<span class="session-title sh-title"></span>
-						<span class="session-meta sh-meta"></span>
-						<span class="sh-actions">
-							<button type="button" class="toggle-review btn" aria-pressed="false" title="Review this session's diff and comment on lines">◨ Review</button>
-							<button type="button" class="toggle-docs btn" aria-pressed="false" title="Read this session's review docs and answer questions">▤ Docs</button>
-							<button type="button" class="toggle-shell btn" aria-pressed="false" title="Open a shell in this session's directory">⌘ Shell</button>
-							<button type="button" class="toggle-fullscreen btn" aria-pressed="false" title="Toggle full-bleed terminal (⌘⇧F) — hides the header">⤢ Full</button>
-							<button type="button" class="exit-session btn exit-button">Exit <span class="kbd">esc</span></button>
-							<button type="button" class="close-session btn danger">Stop</button>
+				<section class="session-panel flex flex-col min-h-0 bg-term-bg" aria-label="Pi session">
+					<header class="scr-session-head flex-none flex flex-row items-center gap-[10px] px-[14px] min-h-[40px] h-[40px] bg-card border-b border-border">
+						<button type="button" data-ss="back" class="flex-none w-[24px] h-[24px] rounded border border-border-strong bg-muted text-muted-foreground text-md leading-none cursor-pointer hover:bg-slate-4 hover:border-slate-8 hover:text-foreground" title="Back to the context (Esc)" aria-label="Back to the context">‹</button>
+						<span data-ss="crumb" class="flex flex-none items-center gap-[6px] min-w-0 overflow-hidden text-sm text-muted-foreground" aria-label="Breadcrumb"></span>
+						<span data-ss="state" class="flex-none inline-flex items-center text-xs font-medium py-px px-[7px] rounded-sm border border-border bg-muted text-muted-foreground" data-state="detached">Detached</span>
+						<span data-ss="title" class="text-base font-semibold flex-[0_1_auto] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"></span>
+						<span data-ss="meta" class="font-mono text-xs text-faint flex-[0_1_auto] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"></span>
+						<span class="ml-auto inline-flex items-center gap-[7px] flex-none">
+							<button type="button" data-ss="toggle-review" class="btn h-[26px] !px-[10px] text-sm aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Review this session's diff and comment on lines">◨ Review</button>
+							<button type="button" data-ss="toggle-docs" class="btn h-[26px] !px-[10px] text-sm aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Read this session's review docs and answer questions">▤ Docs</button>
+							<button type="button" data-ss="toggle-shell" class="btn h-[26px] !px-[10px] text-sm aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Open a shell in this session's directory">⌘ Shell</button>
+							<button type="button" data-ss="toggle-fullscreen" class="btn h-[26px] !px-[10px] text-sm aria-pressed:bg-blue-3 aria-pressed:border-transparent aria-pressed:text-foreground" aria-pressed="false" title="Toggle full-bleed terminal (⌘⇧F) — hides the header">⤢ Full</button>
+							<button type="button" data-ss="exit" class="btn h-[26px] !px-[10px] text-sm">Exit <span class="border border-border-strong rounded py-px px-[6px] text-2xs font-mono text-muted-foreground bg-muted">esc</span></button>
+							<button type="button" data-ss="close" class="btn h-[26px] !px-[10px] text-sm text-red-11 hover:bg-red-3">Stop</button>
 						</span>
 					</header>
-					<div class="session-error err-banner" hidden></div>
-					<!-- The terminals region: the agent terminal alone, or agent | shell when
-					     the per-tile shell is toggled on. Each mount clips its xterm so the fit
-					     addon sizes it with no bottom-row clipping. main.js mounts a fresh
-					     xterm into these per pane. -->
-					<div class="session-terminals">
-						<div class="terminal-output terminal-pane agent-mount"></div>
-						<div class="terminal-output terminal-pane shell-mount" hidden></div>
+					<!-- Error banner: failed sessions only (was .err-banner). red-2 wash, red-6
+					     hairline, red-11 mono text. The fullscreen rule hides it via the kept
+					     `.session-panel.session-fullscreen [data-ss="error"]` structural rule. -->
+					<div data-ss="error" class="flex-none flex items-center gap-[9px] py-[7px] px-4 font-mono text-sm text-red-11 bg-red-2 border-b border-red-6" hidden></div>
+					<!-- The terminals region (was .session-terminals): the agent terminal alone, or
+					     agent | shell when the per-tile shell is toggled on. Each mount clips its
+					     xterm so the fit addon sizes it with no bottom-row clipping. main.js mounts
+					     a fresh xterm into these per pane. -->
+					<div data-ss="terminals" class="flex flex-row flex-auto min-h-0 min-w-0 overflow-hidden">
+						<div class="terminal-pane agent-mount relative flex-1 min-w-0 min-h-0 overflow-hidden bg-term-bg [&_.xterm]:[padding:12px_14px_14px] [&_.xterm]:box-border"></div>
+						<div class="terminal-pane shell-mount relative flex-1 min-w-0 min-h-0 overflow-hidden bg-term-bg border-l border-border [&_.xterm]:[padding:12px_14px_14px] [&_.xterm]:box-border" hidden></div>
 					</div>
 					<!-- Bidirectional surfaces (reimagine slices 9-11): each SWAPS the terminals
-					     region (which stays attached underneath) per locked Spec B. -->
-					<div class="review-panel" hidden aria-label="Code review"></div>
-					<div class="docs-panel" hidden aria-label="Review docs"></div>
-					<p class="session-notice" aria-live="polite"></p>
+					     region (which stays attached underneath) per locked Spec B. `data-ss`
+					     hooks so setSessionSurface / renderReviewPanel / renderDocsPanel find them.
+					     Layout (fill the well, scroll, dark term-bg) is on the element here; the
+					     inner content is built with utilities in main.js. -->
+					<div data-ss="review" class="flex-auto min-h-0 min-w-0 flex flex-col overflow-auto bg-term-bg text-term-fg pt-[38px] px-4 pb-4 text-base [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]" hidden aria-label="Code review"></div>
+					<div data-ss="docs" class="flex-auto min-h-0 min-w-0 flex flex-col overflow-auto bg-term-bg text-term-fg pt-[38px] px-4 pb-4 text-base [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]" hidden aria-label="Review docs"></div>
+					<!-- The session notice (was .session-notice): a floating mono overlay over the
+					     terminal well, shown only when non-empty via the kept structural
+					     `.session-panel [data-ss="notice"]:not(:empty)` rule. -->
+					<p data-ss="notice" class="m-0 max-h-0 overflow-auto text-muted-foreground font-mono text-xs leading-[1.45] whitespace-pre-wrap [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]" aria-live="polite"></p>
 				</section>
 			</template>
 
