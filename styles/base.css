@@ -401,175 +401,56 @@ body.session-fullscreen.session-active #statusbar {
 
 /* ================================================================ pane multiplexer
    (fractal slice 7 → 024 slice 3: the tiling CANVAS). #workspace tiles 1–4 panes;
-   data-n picks the layout. Tiles are rounded --radius-lg cards separated by
-   --tile-gap GAPS of the canvas color (gaps, not borders — the reference-board
-   rule); each clips its own content. */
-#workspace {
-	grid-row: 1;
-	grid-column: 2;
-	min-height: 0;
-	display: grid;
-	gap: var(--tile-gap);
-	padding: var(--tile-gap);
-	background: var(--background);
-}
+   data-n picks the layout. The pane/composer chunk migrated to Tailwind utilities
+   (ticket 026): the tile CARD, head strip, ⌖/⤢/✕ buttons, breadcrumb, and composer
+   now style themselves in class="" on #pane-shell-template / #composer-template
+   (index.html) + the JS builders (main.js buildPane/renderPane/renderPaneCrumb).
+   Logic hooks moved to data-*: [data-pane], [data-pane-head], [data-pane-body],
+   [data-pc], [data-ph="pin|expand|close"], [data-composer="new"]; the transient /
+   focused / session-hairline head layers are computed in renderPane. What STAYS here
+   is the grid GEOMETRY — the data-n templates + the first-child row-span + the
+   expand-view collapse + the drop outlines — which are workspace-state-keyed rules a
+   flat element utility can't express (grid-template shorthand, a :first-child span,
+   and a descendant hide keyed off #workspace[data-n]). */
 #workspace[data-n="1"] { grid-template: 1fr / 1fr; }
 #workspace[data-n="2"] { grid-template: 1fr / 1fr 1fr; }
 #workspace[data-n="3"] { grid-template: 1fr 1fr / 1fr 1fr; }
-#workspace[data-n="3"] .pane:first-child { grid-row: 1 / 3; }
+#workspace[data-n="3"] [data-pane]:first-child { grid-row: 1 / 3; }
 #workspace[data-n="4"] { grid-template: 1fr 1fr / 1fr 1fr; }
 
-.pane {
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	/* r2 Cursor-sleek: tiles are CARDS one step brighter than the canvas,
-	   separated by the gaps alone — no frame. */
-	background: var(--card);
-	border-radius: var(--radius-lg);
-	overflow: hidden;
-}
-.pane-head {
-	flex: none;
-	height: 30px;
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: 0 10px;
-	/* r2 Cursor-sleek: no hairline — the head inherits the tile card. */
-	background: transparent;
-	font-size: var(--text-sm);
-	color: var(--faint);
-	/* 024 slice 4: the head is the tile's swap handle. */
-	cursor: grab;
-}
-.pane-head:active { cursor: grabbing; }
-
-/* Drop affordances (024 slice 4): a dashed accent outline INSIDE the target —
-   the house drop language (the board rows' drag uses the same accent). */
-.pane.drop-target {
+/* Drop affordances (024 slice 4): a dashed accent outline INSIDE the target — the
+   house drop language. Keyed off the data hooks renderPane/dragover set. */
+[data-pane][data-drop-target] {
 	outline: 2px dashed var(--accent);
 	outline-offset: -2px;
 }
-#workspace.drop-split {
+#workspace[data-drop-split] {
 	outline: 2px dashed var(--accent);
 	outline-offset: -3px;
 	border-radius: var(--radius-lg);
 }
-/* Focused-pane blue underline — ONLY when ≥2 panes contest focus. A lone pane
-   never draws it (the data-n="1" override wins by specificity + source order). */
-.pane.focused .pane-head { box-shadow: inset 0 -2px 0 var(--ring); color: var(--muted-foreground); }
-#workspace[data-n="1"] .pane.focused .pane-head { box-shadow: none; }
-/* A lone tile still shows its head — in the elements model the head carries the
-   pin (home-to-canvas) and close (park) affordances, so hiding it made the
-   park-vs-open model undiscoverable. Expand is a no-op at one tile, so hide just
-   that; the crumb (ancestors only, main.js) no longer duplicates the in-body title. */
-#workspace[data-n="1"] .pane-head .ph-expand { display: none; }
-/* A session tile's body is the dark terminal well; a hairline under the (light)
-   tile chrome makes the header → terminal transition a defined edge instead of a
-   raw seam — most visible in Porcelain, where a white header meets a black well. */
-.pane:has(.session-panel) > .pane-head { border-bottom: 1px solid var(--border); }
+/* (Expand is a no-op at one tile; renderPane sets the button's `hidden` attribute at
+   n<2 — a base-layer display:none can't beat the button's own inline-flex utility.) */
 
-.pc {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	min-width: 0;
-	overflow: hidden;
-}
-.pc .seg {
-	cursor: pointer;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	max-width: 210px;
-}
-.pc .seg:hover { color: var(--foreground); }
-.pc .seg.here { color: var(--foreground); font-weight: 500; cursor: default; }
-.pc .sep { opacity: 0.5; flex: none; }
-.ph-close,
-.ph-expand {
-	width: 28px;
-	height: 28px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: var(--radius-sm);
-	/* Legible at rest (HIG ≥28px target; --muted, not --faint, so icon-only chrome
-	   reads without hovering). */
-	color: var(--muted-foreground);
-	flex: none;
-}
-.ph-expand { margin-left: auto; }
-.ph-expand + .ph-close { margin-left: 0; }
-.ph-close { margin-left: auto; }
-.ph-close:hover,
-.ph-expand:hover { background: var(--slate-4); color: var(--foreground); }
-
-/* 024 slice 6: expand-to-focus — pure VIEW state over the untouched pane model
-   (the arrangement persists; ⤢/⌘↵ restores). The expanded tile takes the whole
-   canvas; siblings hide. Overrides the data-n templates by source order. */
+/* 024 slice 6: expand-to-focus — pure VIEW state over the untouched pane model. The
+   expanded tile takes the whole canvas; siblings hide. The grid GEOMETRY lives here
+   (collapse to one cell + reset the expanded tile's row/column span from the data-n=3
+   first-child rule); the show/hide itself is driven inline in applyExpandState because
+   the pane's `flex` display utility outranks a base-layer display:none. */
 #workspace[data-expanded] { grid-template: 1fr / 1fr; }
-#workspace[data-expanded] > .pane { display: none; }
-#workspace[data-expanded] > .pane.expanded {
-	display: flex;
+#workspace[data-expanded] > [data-pane][data-pane-expanded] {
 	grid-row: auto;
 	grid-column: auto;
 }
-/* The pane body is the scroll region for a pane; the primary pane's body re-hosts
-   the app's board inner-grid so board-head / context grid / context screen keep their
-   old stacked placement inside it. */
-.pane-body {
-	flex: 1;
-	min-height: 0;
-	overflow-y: auto;
-	position: relative;
-}
 /* A pane whose body is a live session lays its header + terminal out as a grid so the
-   xterm fills the tile with no bottom-row clipping. Every pane is uniform now (ticket
-   025) — a session tile carries a .session-panel, so target that. */
-.pane-body:has(> .session-panel) {
+   xterm fills the tile with no bottom-row clipping (a :has structural rule on the body,
+   not expressible as a flat utility). */
+[data-pane-body]:has(> .session-panel) {
 	display: grid;
 	grid-template-rows: minmax(0, 1fr);
 	grid-template-columns: minmax(0, 1fr);
 	overflow: hidden;
 }
-/* The composer (empty tile): a centered New-context CTA + a muted hint. Flat surfaces,
-   hairlines, gaps — no washes. */
-.composer {
-	height: 100%;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: var(--space-3);
-	padding: var(--space-6);
-	text-align: center;
-}
-.composer-hint {
-	color: var(--faint);
-	font-size: var(--text-sm);
-	max-width: 32ch;
-}
-/* A transient tile reads as a preview: a dashed hairline top edge. Its pin
-   affordance (⌖) promotes it to a home. */
-.pane.transient > .pane-head { border-bottom: 1px dashed var(--border-strong); }
-.ph-pin {
-	flex: none;
-	width: 28px;
-	height: 28px;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	border-radius: var(--radius-sm);
-	color: var(--muted-foreground);
-	font-size: var(--text-sm);
-	background: none;
-	border: none;
-	cursor: pointer;
-}
-.ph-pin:hover { background: var(--slate-4); color: var(--foreground); }
 
 /* The ⧉ split affordance: hover-revealed on context cards + session rows (opacity
    0→1). A click opens that target in its own canvas tile. */
@@ -3598,8 +3479,7 @@ button.ui-action:hover {
    Thin, track-less scrollbars on every scroll pane, in the theme's own
    hairline tone (--border-strong resolves per theme, so porcelain gets a
    light-appropriate thumb) — the macOS overlay feel. */
-/* (#sb-contexts moved its thin scrollbar + stable gutter to utilities in index.html.) */
-.pane-body,
+/* (#sb-contexts + [data-pane-body] moved their thin scrollbar to utilities.) */
 .session-notice,
 .scr-context,
 .dropdown-menu,

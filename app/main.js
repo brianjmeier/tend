@@ -73,6 +73,46 @@ const composerTemplate = document.querySelector("#composer-template");
 const paneSessionTemplate = document.querySelector("#pane-session-template");
 const paneContextTemplate = document.querySelector("#pane-context-template");
 
+// ---- Shared primitive helpers (ticket 026): utility strings that reproduce the
+// .btn/.chip/.status-pill etc. component CSS EXACTLY, so call-sites can build them
+// with utilities as their chunks migrate. The matching CSS rules stay in base.css
+// until every call-site stops referencing the class; a later chunk deletes them.
+
+// .btn — soft-fill control (r2 Cursor-sleek: no border, surfaces separate by contrast).
+const BTN =
+	"inline-flex items-center gap-[5px] h-[26px] px-[10px] border-none rounded-md bg-muted text-sm font-medium text-foreground cursor-pointer hover:bg-slate-4";
+// .btn.primary — the app's one solid CTA fill.
+const BTN_PRIMARY = `${BTN} bg-primary text-primary-foreground hover:bg-primary-hover`;
+// .btn.danger — destructive text tone with a red hover wash.
+const BTN_DANGER = `${BTN} text-red-11 hover:bg-red-3`;
+
+// Pane chrome (ticket 026): mirrors #pane-shell-template so the defensive fallback
+// section (built when the template is missing) matches, and so renderPane can restate
+// the base pane-head classes when it toggles the focused/transient state utilities.
+const PANE_CLASSES = "min-w-0 min-h-0 flex flex-col bg-card rounded-lg overflow-hidden";
+// .pane-head base: 30px grab-handle strip. The focused underline + transient dashed
+// border-bottom are state layers renderPane adds on top (they were `.pane.focused
+// .pane-head` / `.pane.transient > .pane-head` before the migration).
+// NOTE: no text color here — renderPane picks text-faint (rest) vs text-muted-foreground
+// (focused) explicitly, so the two same-property utilities never race on source order.
+const PANE_HEAD_BASE =
+	"flex-none h-[30px] flex items-center gap-2 px-[10px] bg-transparent text-sm cursor-grab active:cursor-grabbing";
+// A session tile's head carries a solid hairline under the (light) chrome before the
+// dark terminal well (was `.pane:has(.session-panel) > .pane-head`).
+const PANE_HEAD_SESSION = "border-b border-border";
+// Focused head: the color lifts to muted-foreground at ANY pane count (the pre-migration
+// `.pane.focused .pane-head` set both color + underline; the n=1 override killed ONLY the
+// box-shadow). The blue underline itself draws ONLY when ≥2 panes contest focus.
+const PANE_HEAD_FOCUSED_COLOR = "text-muted-foreground";
+const PANE_HEAD_FOCUSED_UNDERLINE = "shadow-[inset_0_-2px_0_var(--ring)]";
+// A transient tile reads as a preview: a dashed hairline top edge on its head.
+const PANE_HEAD_TRANSIENT = "border-b border-dashed border-border-strong";
+// Pane-crumb segment + separator (were `.pc .seg` / `.pc .sep`). Ancestor segments are
+// clickable, elided at 210px; the ▸ separator is a faint fixed glyph.
+const PC_SEG =
+	"cursor-pointer whitespace-nowrap overflow-hidden text-ellipsis max-w-[210px] hover:text-foreground";
+const PC_SEP = "opacity-50 flex-none";
+
 // Seed the focused pane from the deep-link hash so a reload lands on the right subject.
 // parseScreenHash → {level:"empty"} on anything malformed / board-ish.
 {
@@ -1596,8 +1636,8 @@ function configureNavDragSource(el, nav) {
 
 function clearCanvasDropHints() {
 	if (wsEl) {
-		wsEl.classList.remove("drop-split");
-		for (const pane of queryAll(wsEl, ".pane.drop-target")) pane.classList.remove("drop-target");
+		delete wsEl.dataset.dropSplit;
+		for (const pane of queryAll(wsEl, "[data-pane][data-drop-target]")) delete pane.dataset.dropTarget;
 	}
 	const sb = document.querySelector("#sidebar");
 	if (sb) delete sb.dataset.parkActive;
@@ -1616,14 +1656,14 @@ function configureCanvasDropTargets() {
 	wsEl.addEventListener("dragover", (event) => {
 		const kind = canvasDndKind(event);
 		if (!kind) return;
-		const pane = event.target?.closest?.(".pane");
+		const pane = event.target?.closest?.("[data-pane]");
 		event.preventDefault();
 		event.dataTransfer.dropEffect = kind === "pane" ? "move" : "copy";
 		clearCanvasDropHints();
-		if (kind === "pane" && pane) pane.classList.add("drop-target");
+		if (kind === "pane" && pane) pane.dataset.dropTarget = "";
 		else if (kind === "nav") {
-			if (pane) pane.classList.add("drop-target");
-			else if (workspace.panes.length < 4) wsEl.classList.add("drop-split");
+			if (pane) pane.dataset.dropTarget = "";
+			else if (workspace.panes.length < 4) wsEl.dataset.dropSplit = "";
 		}
 	});
 	wsEl.addEventListener("dragleave", (event) => {
@@ -1634,7 +1674,7 @@ function configureCanvasDropTargets() {
 		if (!kind) return;
 		event.preventDefault();
 		clearCanvasDropHints();
-		const pane = event.target?.closest?.(".pane");
+		const pane = event.target?.closest?.("[data-pane]");
 		if (kind === "pane") {
 			// Tile onto tile: swap grid positions.
 			const draggedId = event.dataTransfer.getData(PANE_DND);
@@ -1955,7 +1995,7 @@ function renderWorkspaceChrome() {
 
 	// Reconcile a .pane DOM node per pane id, reusing existing nodes so live terminals
 	// survive a repaint. Build a shell (from the template) for any new pane.
-	const existing = new Map(queryAll(wsEl, ":scope > .pane").map((el) => [el.dataset.paneId, el]));
+	const existing = new Map(queryAll(wsEl, ":scope > [data-pane]").map((el) => [el.dataset.paneId, el]));
 	const keep = new Set();
 	for (const pane of workspace.panes) {
 		keep.add(pane.id);
@@ -1977,9 +2017,9 @@ function renderWorkspaceChrome() {
 	// (detach/reattach churns a live xterm), so only re-append when the order actually
 	// changed — the same guard the multiplexer used for the primary's live terminal.
 	const want = workspace.panes.map((p) => p.id);
-	const have = queryAll(wsEl, ":scope > .pane").map((el) => el.dataset.paneId);
+	const have = queryAll(wsEl, ":scope > [data-pane]").map((el) => el.dataset.paneId);
 	if (want.join("|") !== have.join("|")) {
-		const byId = new Map(queryAll(wsEl, ":scope > .pane").map((el) => [el.dataset.paneId, el]));
+		const byId = new Map(queryAll(wsEl, ":scope > [data-pane]").map((el) => [el.dataset.paneId, el]));
 		for (const id of want) {
 			const el = byId.get(id);
 			if (el) wsEl.appendChild(el);
@@ -1995,12 +2035,15 @@ function renderWorkspaceChrome() {
 function buildPane(id) {
 	const frag = paneShellTemplate?.content?.firstElementChild?.cloneNode(true);
 	const section = frag ?? document.createElement("section");
-	if (!frag) section.className = "pane";
+	if (!frag) {
+		section.dataset.pane = "";
+		section.className = PANE_CLASSES;
+	}
 	section.dataset.paneId = id;
 	section.addEventListener("pointerdown", () => focusWorkspacePane(id));
-	const head = section.querySelector?.(":scope > .pane-head");
+	const head = section.querySelector?.(":scope > [data-pane-head]");
 	configurePaneDragSource(head, id);
-	const pin = head?.querySelector?.(".ph-pin");
+	const pin = head?.querySelector?.('[data-ph="pin"]');
 	pin?.addEventListener("click", (event) => {
 		event.stopPropagation();
 		focusWorkspacePane(id);
@@ -2008,13 +2051,13 @@ function buildPane(id) {
 		renderWorkspaceChrome();
 		renderSidebar();
 	});
-	const expand = head?.querySelector?.(".ph-expand");
+	const expand = head?.querySelector?.('[data-ph="expand"]');
 	expand?.addEventListener("click", (event) => {
 		event.stopPropagation();
 		focusWorkspacePane(id);
 		toggleExpandFocusedPane();
 	});
-	const close = head?.querySelector?.(".ph-close");
+	const close = head?.querySelector?.('[data-ph="close"]');
 	close?.addEventListener("click", (event) => {
 		event.stopPropagation();
 		parkWorkspacePane(id);
@@ -2025,16 +2068,34 @@ function buildPane(id) {
 // Paint one pane: focus class, transient marker, crumb, and its subject body. Bodies are
 // keyed by a subject signature so a live terminal is only rebuilt on a real subject swap.
 function renderPane(el, pane) {
-	el.classList.toggle("focused", workspace.focusedId === pane.id);
+	const isFocused = workspace.focusedId === pane.id;
 	const isTransient = homes.transientPaneId === pane.id && Boolean(elementKey(pane.screenState));
-	el.classList.toggle("transient", isTransient);
-	const head = el.querySelector(":scope > .pane-head");
-	const pin = head?.querySelector?.(".ph-pin");
+	if (isTransient) el.dataset.transient = "";
+	else delete el.dataset.transient;
+	const head = el.querySelector(":scope > [data-pane-head]");
+	// Head state layers (were `.pane.focused/.transient/:has(.session-panel) > .pane-head`
+	// CSS): the transient dashed edge wins over the session solid hairline (later source
+	// order pre-migration), and the focused underline draws only when ≥2 panes contest it.
+	if (head) {
+		const isSession = pane.screenState?.level === "session" && Boolean(pane.screenState.sessionId);
+		const edge = isTransient ? PANE_HEAD_TRANSIENT : isSession ? PANE_HEAD_SESSION : "";
+		const color = isFocused ? PANE_HEAD_FOCUSED_COLOR : "text-faint";
+		const focusUnderline = isFocused && workspace.panes.length >= 2 ? PANE_HEAD_FOCUSED_UNDERLINE : "";
+		head.className = `${PANE_HEAD_BASE} ${color} ${edge} ${focusUnderline}`
+			.replace(/\s+/g, " ")
+			.trim();
+	}
+	const pin = head?.querySelector?.('[data-ph="pin"]');
 	if (pin) pin.hidden = !isTransient;
-	const crumbEl = head?.querySelector?.(".pc");
+	// Expand is a no-op at one tile (was `#workspace[data-n="1"] … [data-ph="expand"]
+	// { display: none }`). A base-layer display:none can't beat the head button's own
+	// inline-flex utility, so gate it with the `hidden` attribute instead.
+	const expand = head?.querySelector?.('[data-ph="expand"]');
+	if (expand) expand.hidden = workspace.panes.length < 2;
+	const crumbEl = head?.querySelector?.("[data-pc]");
 	if (crumbEl) renderPaneCrumb(crumbEl, pane.screenState);
 
-	const body = el.querySelector(":scope > .pane-body");
+	const body = el.querySelector(":scope > [data-pane-body]");
 	if (!body) return;
 	const sig = subjectSignature(pane.screenState);
 	if (el.dataset.subjectSig === sig) {
@@ -2082,14 +2143,18 @@ function buildPaneBody(el, body, pane) {
 	// Empty (composer).
 	const node = composerTemplate.content.firstElementChild.cloneNode(true);
 	body.replaceChildren(node);
-	node.querySelector(".composer-new")?.addEventListener("click", () => openContextModal());
+	const composerNew = node.querySelector('[data-composer="new"]');
+	if (composerNew) {
+		composerNew.className = BTN_PRIMARY;
+		composerNew.addEventListener("click", () => openContextModal());
+	}
 }
 
 // Patch a pane's live body from a fresh board without rebuilding it (same subject). A
 // session pane repaints its slim header; a context pane repaints its overview.
 function refreshPaneBody(el, pane) {
 	const state = pane.screenState;
-	const body = el.querySelector(":scope > .pane-body");
+	const body = el.querySelector(":scope > [data-pane-body]");
 	if (state?.level === "session" && state.sessionId) {
 		const node = body?.querySelector?.(".session-panel");
 		if (node) renderSessionScreen(pane.id, node, state);
@@ -2107,17 +2172,17 @@ function refreshPaneBody(el, pane) {
 // is an ancestor this pane can jump to. textContent only.
 function renderPaneCrumb(el, state) {
 	const segments = crumbs(state, currentBoardState).slice(0, -1);
-	const paneId = el.closest?.(".pane")?.dataset?.paneId;
+	const paneId = el.closest?.("[data-pane]")?.dataset?.paneId;
 	const nodes = [];
 	segments.forEach((segment, index) => {
 		if (index > 0) {
 			const sep = document.createElement("span");
-			sep.className = "sep";
+			sep.className = PC_SEP;
 			sep.textContent = "▸";
 			nodes.push(sep);
 		}
 		const seg = document.createElement("span");
-		seg.className = "seg";
+		seg.className = PC_SEG;
 		seg.textContent = segment.label;
 		seg.title = segment.label;
 		if (paneId) {
@@ -2198,8 +2263,15 @@ function applyExpandState() {
 	}
 	if (expandedPaneId) wsEl.dataset.expanded = "1";
 	else delete wsEl.dataset.expanded;
-	for (const paneEl of queryAll(wsEl, ":scope > .pane")) {
-		paneEl.classList.toggle("expanded", paneEl.dataset.paneId === expandedPaneId);
+	for (const paneEl of queryAll(wsEl, ":scope > [data-pane]")) {
+		const isExpanded = paneEl.dataset.paneId === expandedPaneId;
+		if (isExpanded) paneEl.dataset.paneExpanded = "";
+		else delete paneEl.dataset.paneExpanded;
+		// The pane carries a `flex` display utility (winning layer), so a base-layer
+		// `display:none` can't hide siblings in expand-view. Drive display inline: hide
+		// non-expanded tiles when a tile is expanded; clear back to the utility otherwise.
+		if (!expandedPaneId) paneEl.style.removeProperty("display");
+		else paneEl.style.display = isExpanded ? "flex" : "none";
 	}
 }
 

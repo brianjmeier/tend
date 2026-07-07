@@ -149,16 +149,24 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(html, /id="composer-template"/);
 	assert.match(html, /id="pane-session-template"/);
 	assert.match(html, /id="pane-context-template"/);
-	// The composer (empty tile): the New-context CTA + a muted hint.
-	assert.match(html, /class="composer-new btn primary"/);
-	assert.match(html, /class="composer-hint"/);
+	// The composer (empty tile): the New-context CTA + a muted hint. The pane/composer
+	// chunk migrated to Tailwind utilities (ticket 026): the CTA is a `data-composer="new"`
+	// button whose primary-button styling is applied in JS via the BTN_PRIMARY helper, and
+	// the hint carries text utilities inline — the `.composer-new`/`.composer-hint` classes
+	// are retired.
+	assert.match(html, /data-composer="new"/);
+	assert.match(js, /const BTN_PRIMARY = /);
+	assert.match(js, /composerNew\.className = BTN_PRIMARY/);
+	assert.doesNotMatch(html, /composer-new|composer-hint/, "composer chunk migrated to utilities");
 	// Each session pane owns its OWN live agent terminal mount (per-pane xterm).
 	assert.match(html, /class="terminal-output terminal-pane agent-mount"/);
-	// The pane shell head carries the crumb + pin/expand/close affordances.
-	assert.match(html, /class="pane-head"/);
-	assert.match(html, /class="ph-pin"/);
-	assert.match(html, /class="ph-expand"/);
-	assert.match(html, /class="ph-close"/);
+	// The pane shell head carries the crumb + pin/expand/close affordances — now as
+	// `data-*` logic hooks (styling is utilities), matching the sidebar chunk's convention.
+	assert.match(html, /data-pane-head/);
+	assert.match(html, /data-ph="pin"/);
+	assert.match(html, /data-ph="expand"/);
+	assert.match(html, /data-ph="close"/);
+	assert.doesNotMatch(html, /class="pane-head"|class="ph-pin"|class="ph-expand"|class="ph-close"/, "pane chunk migrated to utilities");
 	// The retired session-view singletons are now per-pane CLASSES on the cloned
 	// session template, never top-level ids. The old ids must not reappear.
 	assert.doesNotMatch(html, /id="session-panel"/);
@@ -326,10 +334,19 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// state; ⧉ opens the target in a split; focused-pane accent only when n>=2.
 	assert.match(js, /from "\.\/vendor\/core\/pane-layout\.js"/);
 	assert.match(js, /focusPane\(/);
+	// The pane/composer chunk migrated to Tailwind utilities (ticket 026): the tile card,
+	// head strip, and buttons style themselves in class="" + the JS builders. Only the grid
+	// GEOMETRY that a flat utility can't express stays in base.css — the data-n templates,
+	// the n=3 first-child row-span, the expand-view collapse, and the drop outlines — now
+	// keyed off the [data-pane]/[data-drop-*] hooks. The focused underline is computed in
+	// renderPane (PANE_HEAD_FOCUSED_UNDERLINE, gated on >=2 panes).
 	assert.match(css, /#workspace\[data-n="2"\]/);
 	assert.match(css, /#workspace\[data-n="4"\]/);
-	assert.match(css, /\.pane-head/);
-	assert.match(css, /\.pane\.focused/);
+	assert.match(css, /#workspace\[data-n="3"\] \[data-pane\]:first-child/);
+	assert.match(css, /\[data-pane\]\[data-drop-target\]/);
+	assert.match(js, /const PANE_HEAD_FOCUSED_UNDERLINE = /);
+	assert.match(js, /workspace\.panes\.length >= 2/);
+	assert.doesNotMatch(css, /\.pane-head|\.pane\.focused|\.pane\.transient/, "pane chunk migrated to utilities");
 	assert.match(css, /\.split\b/);
 	// Fractal slice 8: attention routing. `n`/`p` cycle the waiting subjects
 	// (skip-visible-in-any-pane); the need-you chip and the router share nextFire;
@@ -527,9 +544,12 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(css, /\.remote-host-row/);
 	assert.doesNotMatch(css, /\.profile-host-picker/);
 	// The New-context CTA lives on the composer (empty-tile) now — the old docked
-	// #new-context board card retired with the spatial board. The intent textarea +
-	// model picker menu still style the modal.
-	assert.match(css, /\.composer\b/);
+	// #new-context board card retired with the spatial board. The composer chunk migrated
+	// to Tailwind utilities (ticket 026), so the `.composer` layout class is retired; the
+	// centered empty tile is a `[aria-label="Composer"]` div carrying flex utilities. The
+	// intent textarea + model picker menu still style the modal.
+	assert.doesNotMatch(css, /\.composer\b/, "composer chunk migrated to utilities");
+	assert.match(html, /aria-label="Composer"/);
 	assert.match(css, /\.remote-textarea/);
 	assert.match(css, /\.context-model-menu/);
 	// Shared custom-dropdown visuals.

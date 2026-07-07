@@ -39,19 +39,19 @@
 			     OWN live terminal (from #pane-session-template). The pane shell (head + body)
 			     is minted from #pane-shell-template. Homes (sidebar vs canvas) change only on
 			     explicit drags; clicking opens a transient view. -->
-			<div id="workspace" data-n="1"></div>
+			<div id="workspace" data-n="1" class="[grid-row:1] [grid-column:2] min-h-0 grid gap-2 p-2 bg-background"></div>
 
 			<!-- The pane shell: a .pane with a head (crumb + expand + pin + close) and an
 			     empty body each subject renderer fills. Cloned per pane by main.js. -->
 			<template id="pane-shell-template">
-				<section class="pane">
-					<header class="pane-head">
-						<span class="pc" aria-label="Pane breadcrumb"></span>
-						<button type="button" class="ph-pin" title="Pin this tile (keep it on the canvas)" aria-label="Pin tile" hidden>⌖</button>
-						<button type="button" class="ph-expand" title="Expand tile (⌘↵)" aria-label="Expand tile">⤢</button>
-						<button type="button" class="ph-close" title="Close pane" aria-label="Close pane">✕</button>
+				<section data-pane class="min-w-0 min-h-0 flex flex-col bg-card rounded-lg overflow-hidden">
+					<header data-pane-head class="flex-none h-[30px] flex items-center gap-2 px-[10px] bg-transparent text-sm text-faint cursor-grab active:cursor-grabbing">
+						<span data-pc class="flex items-center gap-[6px] min-w-0 overflow-hidden" aria-label="Pane breadcrumb"></span>
+						<button type="button" data-ph="pin" class="flex-none w-[28px] h-[28px] inline-flex items-center justify-center rounded-sm text-muted-foreground hover:bg-slate-4 hover:text-foreground" title="Pin this tile (keep it on the canvas)" aria-label="Pin tile" hidden>⌖</button>
+						<button type="button" data-ph="expand" class="ml-auto flex-none w-[28px] h-[28px] inline-flex items-center justify-center rounded-sm text-muted-foreground hover:bg-slate-4 hover:text-foreground" title="Expand tile (⌘↵)" aria-label="Expand tile">⤢</button>
+						<button type="button" data-ph="close" class="ml-0 flex-none w-[28px] h-[28px] inline-flex items-center justify-center rounded-sm text-muted-foreground hover:bg-slate-4 hover:text-foreground" title="Close pane" aria-label="Close pane">✕</button>
 					</header>
-					<div class="pane-body"></div>
+					<div data-pane-body class="flex-1 min-h-0 overflow-y-auto relative [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]"></div>
 				</section>
 			</template>
 
@@ -59,9 +59,9 @@
 			     subject, never counted as an element, and the preferred slot for a transient
 			     open. Cloned into an empty pane's body. -->
 			<template id="composer-template">
-				<div class="composer" aria-label="Composer">
-					<button type="button" class="composer-new btn primary">+ New context</button>
-					<p class="composer-hint">Click a context in the sidebar to open it here.</p>
+				<div class="h-full flex flex-col items-center justify-center gap-3 p-8 text-center" aria-label="Composer">
+					<button type="button" data-composer="new">+ New context</button>
+					<p class="text-faint text-sm max-w-[32ch]">Click a context in the sidebar to open it here.</p>
 				</div>
 			</template>
 
