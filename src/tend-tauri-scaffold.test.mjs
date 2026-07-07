@@ -280,9 +280,13 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /from "\.\/vendor\/core\/board-screen\.js"/);
 	assert.match(js, /boardHeadline\(/);
 	assert.match(js, /contextCard\(/);
-	// The context card vocabulary survives on the sidebar handle + context element.
-	assert.match(css, /\.ctx-card/);
-	assert.match(css, /\.ctx-head/);
+	// Ticket 025 retired the board-card + #context-template vocabulary: the sidebar
+	// handle is `.sb-context` (built in JS) and the context element is `.scr-context`.
+	// The old `.ctx-card`/`.ctx-head`/`.ctx-rows`/`.ctx-foot` CSS is a tombstone.
+	assert.match(css, /\.sb-context/);
+	assert.match(css, /\.scr-context/);
+	assert.doesNotMatch(css, /\.ctx-card|\.ctx-head|\.ctx-rows|\.ctx-foot/);
+	// Shared row/chip vocabulary still renders cause folds + count chips.
 	assert.match(css, /\.row\.cause/);
 	assert.match(css, /\.chip\.bad/);
 	// Automation facts live in the sidebar footer rollup now (ticket 025 retired the
@@ -492,8 +496,8 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(css, /\.manual-flight/);
 	assert.match(css, /\.new-session-cta/);
 	assert.match(css, /\.new-session-form/);
-	// Fractal vocabulary: sessions are .row entries on .ctx-card contexts. The
-	// old context-card/session-line names are tombstones.
+	// Sessions are .row entries inside the .scr-context context element. The old
+	// context-card/session-line names are tombstones.
 	assert.match(css, /\.row\.is-pending/);
 	assert.match(css, /\.row\.is-dragging/);
 	// Ticket 025: the session-move drop target moved off the retired board card onto the
