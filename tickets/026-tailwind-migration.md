@@ -1,6 +1,6 @@
 # TICKET-026: Migrate the frontend to Tailwind CSS v4
 
-**Status:** proposed, scoped, NOT started — paused 2026-07-06 after setup began (Tailwind v4.3.2 was installed via bun to prove the toolchain, then reverted; tree is clean, package.json restored).
+**Status:** ✅ DONE 2026-07-07 on branch `claude/tailwind-v4-migration` (7 commits `c347b30`→`8c8f9bb`, unpushed). Full utilities everywhere via a bun build step (Tailwind v4.3.2, no preflight, theme-aware `@theme`); `styles/base.css` reduced 3849→1149 lines (token/theme/reset/keyframes/geometry + the `.ui-*`/`.vs-*` agent-vocabulary exception). Migrated by 6 Opus subagents chunk-by-chunk (sidebar → panes → context → session → statusbar/modals → primitives cleanup), each verified computed-style + 3-theme + behavior pixel-identical to the captured baseline. All landmines handled: ratchets re-pointed at source; JS class-hooks → `data-*`; `styles.css` is a generated artifact compiled by `build.rs`. Gates: node 534/534, boundary clean, real cargo build green (deterministic CSS).
 **Label:** P2 (hardening / DX — not blocking daily use)
 **Area:** app (`app/styles.css`, `app/index.html`, `app/main.js`), build (`src-tauri/build.rs`, `package.json`, `scripts/qc-server.mjs`)
 **Depends on:** ticket 025 (elements model) merged — the current class set is the migration surface.
