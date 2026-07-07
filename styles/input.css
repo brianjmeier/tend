@@ -51,6 +51,7 @@
 	--color-ok: var(--ok);
 	--color-input-bg: var(--input-bg);
 	--color-menu-bg: var(--menu-bg);
+	--color-backdrop: var(--backdrop);
 	--color-sidebar-bg: var(--sidebar-bg);
 	--color-term-bg: var(--term-bg);
 	--color-term-fg: var(--term-fg);

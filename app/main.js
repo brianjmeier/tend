@@ -122,6 +122,61 @@ const CHIP_BAD = `${CHIP} text-red-11 bg-red-3`;
 const CHIP_WARN = `${CHIP} text-amber-11 bg-amber-3`;
 const CHIP_OK = `${CHIP} text-green-11 bg-green-3`;
 // (`.chip.dim` has no call-site, so no CHIP_DIM helper; the base `.chip` CSS is kept.)
+
+// ---- Shared custom dropdown (ticket 026) ----
+// One glass dropdown for the whole app (was `.dropdown-*`). The full-pill TRIGGER + the
+// elevated MENU surface style themselves in class="" on the index.html triggers/menus; the
+// ITEM/ACTION strings below are set by custom-dropdown.js on every built <li>, so the built
+// options carry the visuals (the retired `.dropdown-item`/`.dropdown-action` CSS is gone).
+// Logic hooks: custom-dropdown.js queries the items via `[data-dd-item]` now.
+// DROPDOWN_TRIGGER = the full bordered pill (PR picker + New-context model picker). The
+// bar-minimal trigger variant lives inline on #profile-trigger / #theme-trigger.
+const DROPDOWN_TRIGGER =
+	"inline-flex items-center justify-between gap-2 w-full border border-border bg-surface-2 text-text py-[6px] px-3 text-base text-left cursor-pointer rounded-sm hover:enabled:border-accent focus-visible:border-accent focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)] disabled:cursor-not-allowed disabled:opacity-50";
+// DROPDOWN_MENU = the elevated glass surface. Anchors bottom-right by default (top +8px);
+// per-menu positioning (upward bar menus, left-anchored PR/model menus) is layered on the
+// specific menu element. Carries the thin macOS scrollbar as utilities.
+const DROPDOWN_MENU =
+	"absolute top-[calc(100%+8px)] right-0 left-auto z-[var(--z-dropdown)] min-w-[200px] max-h-[280px] m-0 p-[6px] overflow-y-auto list-none border border-border bg-menu-bg rounded-md shadow-[var(--shadow-pop)] [animation:popIn_var(--dur-med)_var(--ease)] [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]";
+// DROPDOWN_ITEM = a menu option. `data-dd-item` is the query hook custom-dropdown.js uses;
+// aria-selected drives the accent tint. The hover fill nests one radius step inside the menu.
+const DROPDOWN_ITEM =
+	"py-2 px-[10px] text-base text-text cursor-pointer rounded-[6px] hover:bg-blue-3 focus-visible:bg-blue-3 focus-visible:outline-none aria-selected:text-accent aria-selected:font-semibold";
+// DROPDOWN_ACTION = a trailing non-value action item (e.g. "+ Add remote…"): item base + a
+// hairline top divider, muted resting tone, accent on hover/focus.
+const DROPDOWN_ACTION = `${DROPDOWN_ITEM} mt-1 border-t border-border rounded-b-[6px] text-muted-foreground hover:text-accent focus-visible:text-accent`;
+// CARET = the ▾ glyph after a dropdown label.
+const CARET = "text-muted-foreground text-2xs";
+
+// ---- Modals (ticket 026) ----
+// The three modals (add-remote / new-context / watch-PRs) share one shell, styled in
+// class="" on index.html. These helpers cover the parts main.js BUILDS at runtime: the
+// add-remote host rows + empty hint, and the watch-PR rows. (The retired `.remote-*` /
+// `.watch-*` CSS is gone; the shell/field/footer visuals live on the static index.html.)
+// REMOTE_HOST_ROW = a selectable ~/.ssh/config host row (was `.remote-host-row`). The row is
+// a `group/hostrow` so the icon + radio can tint off its aria-selected state; `data-remote-
+// host-row` is the query hook (renderRemoteHosts / selectRemoteHost / arrow-nav) — the class
+// selector became a data hook so the logic and the styling are separated.
+const REMOTE_HOST_ROW =
+	"group/hostrow flex items-center gap-3 py-3 px-[14px] border border-border bg-input-bg rounded-sm cursor-pointer [transition:border-color_var(--dur-med)_var(--ease),background_var(--dur-med)_var(--ease)] hover:border-border-strong hover:bg-surface-2 aria-selected:border-accent aria-selected:bg-blue-3 focus-visible:outline-none focus-visible:border-accent focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]";
+const REMOTE_HOST_ICON_CLASS = "inline-flex flex-none text-muted-foreground group-aria-selected/hostrow:text-accent";
+const REMOTE_HOST_META = "flex flex-col gap-[2px] flex-1 min-w-0";
+const REMOTE_HOST_NAME = "text-base font-semibold text-text overflow-hidden text-ellipsis whitespace-nowrap";
+const REMOTE_HOST_SUB = "text-sm text-faint overflow-hidden text-ellipsis whitespace-nowrap";
+const REMOTE_HOST_RADIO =
+	"flex-none w-[18px] h-[18px] rounded-full border-[1.5px] border-border-strong [transition:border-color_var(--dur-med)_var(--ease),background_var(--dur-med)_var(--ease)] group-aria-selected/hostrow:border-accent group-aria-selected/hostrow:bg-accent";
+const REMOTE_HOST_EMPTY = "py-[26px] px-[14px] text-center text-muted-foreground text-base";
+// WATCH_* = the opt-in babysitting checkbox rows (was `.watch-*`).
+const WATCH_ROW = "flex items-baseline gap-2 py-[6px] px-2 rounded-[6px] cursor-pointer hover:bg-muted";
+const WATCH_TITLE = "text-foreground whitespace-nowrap overflow-hidden text-ellipsis";
+const WATCH_SUB = "font-mono text-xs text-faint whitespace-nowrap overflow-hidden text-ellipsis";
+const WATCH_QUIET = "m-0 py-[6px] px-[2px] text-sm text-faint";
+// BOARD_OVERLAY_BTN = the overlay's Retry / "+ New context" button (was `.board-overlay-retry`
+// / `.board-overlay-cta`, identical rules). pointer-events-auto re-enables clicks inside the
+// otherwise click-through overlay; hover fills to the primary CTA.
+const BOARD_OVERLAY_BTN =
+	"pointer-events-auto mt-[14px] border border-border-strong bg-surface-2 text-text py-[6px] px-4 rounded-sm text-base font-semibold cursor-pointer [transition:all_var(--dur-base)_var(--ease)] hover:border-transparent hover:bg-primary hover:text-on-primary";
+
 // The new-session-state pill KEEPS its shared `.status-pill` class (data-state drives the
 // tone via the shared CSS, reused by `.session-count`); this is only its resting geometry
 // echoed for the `justify-self:end` grid placement the retired `.new-session-state` set.
@@ -730,7 +785,7 @@ async function openWatchModal(monitor, context) {
 	if (!watchModal) return;
 	watchModalSubject = { monitorId: monitor.id };
 	if (watchStateEl) watchStateEl.textContent = "";
-	watchPrList?.replaceChildren?.(el("p", "watch-quiet", "Loading open PRs…"));
+	watchPrList?.replaceChildren?.(el("p", WATCH_QUIET, "Loading open PRs…"));
 	watchModal.hidden = false;
 	const watched = new Set((Array.isArray(monitor.watchedPrs) ? monitor.watchedPrs : []).map(Number));
 	const request = { contextId: context?.id ?? monitor.contextId, cwd: context?.cwd || DEFAULT_REPO_DIR };
@@ -755,18 +810,19 @@ async function openWatchModal(monitor, context) {
 		if (seen.has(number)) continue;
 		rows.push(watchPrRow(number, `#${number}`, "not in open PRs — kept until unchecked", true));
 	}
-	if (!rows.length) rows.push(el("p", "watch-quiet", "No open PRs."));
+	if (!rows.length) rows.push(el("p", WATCH_QUIET, "No open PRs."));
 	watchPrList?.replaceChildren?.(...rows);
 }
 
 function watchPrRow(number, title, sub, checked) {
 	const row = document.createElement("label");
-	row.className = "watch-row";
+	row.className = WATCH_ROW;
 	const box = document.createElement("input");
 	box.type = "checkbox";
+	box.className = "self-center [accent-color:var(--foreground)]";
 	box.checked = checked;
 	box.dataset.pr = String(number);
-	row.append(box, el("span", "watch-title", title), el("span", "watch-sub", sub));
+	row.append(box, el("span", WATCH_TITLE, title), el("span", WATCH_SUB, sub));
 	return row;
 }
 
@@ -1098,8 +1154,9 @@ function toggleTerminalFullscreen(paneId) {
 // #workspace (covers the whole canvas region) — the panes stay put underneath.
 function showBoardOverlay(variant, message) {
 	if (!boardOverlay) return;
-	boardOverlay.classList.remove("is-loading", "is-error", "is-empty");
-	boardOverlay.classList.add(`is-${variant}`);
+	// State moved off `.is-*` classes onto `data-overlay-state` (ticket 026); the state-keyed
+	// glow + error-message tint in base.css key off this attribute.
+	boardOverlay.dataset.overlayState = variant;
 	boardOverlayMessage.replaceChildren(document.createTextNode(message ?? ""));
 	boardOverlay.hidden = false;
 }
@@ -1121,7 +1178,7 @@ function showBoardError(headline, code, detail, onRetry) {
 	if (typeof onRetry === "function") {
 		const retry = document.createElement("button");
 		retry.type = "button";
-		retry.className = "board-overlay-retry";
+		retry.className = BOARD_OVERLAY_BTN;
 		retry.textContent = "Retry";
 		retry.addEventListener("click", onRetry);
 		fragments.push(document.createElement("br"), retry);
@@ -1137,7 +1194,7 @@ function showBoardEmpty() {
 	showBoardOverlay("empty", EMPTY_BOARD_MESSAGE);
 	const cta = document.createElement("button");
 	cta.type = "button";
-	cta.className = "board-overlay-cta";
+	cta.className = BOARD_OVERLAY_BTN;
 	cta.textContent = "+ New context";
 	cta.addEventListener("click", () => openContextModal());
 	boardOverlayMessage.append(document.createElement("br"), cta);
@@ -1146,7 +1203,7 @@ function showBoardEmpty() {
 function hideBoardOverlay() {
 	if (!boardOverlay) return;
 	boardOverlay.hidden = true;
-	boardOverlay.classList.remove("is-loading", "is-error", "is-empty");
+	delete boardOverlay.dataset.overlayState;
 }
 
 // An exact structural equality on the board's visible payload — contexts + summary.
@@ -1171,7 +1228,7 @@ async function pollBoardQuietly() {
 	// A loading or error overlay owns the canvas: don't let a quiet poll fight the
 	// loader or paint over an error the user is reading. The empty state still polls
 	// so a newly-created context appears without a manual refresh.
-	if (boardOverlay && !boardOverlay.hidden && !boardOverlay.classList.contains("is-empty")) return;
+	if (boardOverlay && !boardOverlay.hidden && boardOverlay.dataset.overlayState !== "empty") return;
 	const token = boardLoadToken;
 	const remote = isRemoteProfile(activeProfile);
 	boardPollInFlight = true;
@@ -1843,7 +1900,7 @@ async function resubscribeFeedTail() {
 // guard so it never fights the loader/error overlay, and — like the poll — updates
 // state but skips the repaint while a session is focused.
 async function quietReload() {
-	if (boardOverlay && !boardOverlay.hidden && !boardOverlay.classList.contains("is-empty")) return;
+	if (boardOverlay && !boardOverlay.hidden && boardOverlay.dataset.overlayState !== "empty") return;
 	const token = boardLoadToken;
 	try {
 		const response = await invokeTend("tend_board_get", boardRequest());
@@ -4004,7 +4061,7 @@ function openRemoteModal() {
 // Keep Tab focus inside the dialog (role=dialog/aria-modal announces modality but
 // does not enforce containment). Cycles among the visible, enabled controls.
 function remoteFocusables() {
-	return [...remoteModal.querySelectorAll("button:not([disabled]), input:not([disabled]), .remote-host-row")].filter(
+	return [...remoteModal.querySelectorAll("button:not([disabled]), input:not([disabled]), [data-remote-host-row]")].filter(
 		(el) => el.offsetParent !== null,
 	);
 }
@@ -4045,7 +4102,8 @@ async function loadRemoteHosts({ force = false } = {}) {
 	selectedRemoteHost = "";
 	updateAddSelectedState();
 	renderRemoteHostsMessage("Scanning ~/.ssh/config…");
-	remoteRescan?.classList.add("is-spinning");
+	// Spin the rescan glyph while loading (was `.remote-icon-btn.is-spinning`).
+	remoteRescan?.classList.add("animate-[spin_0.8s_linear_infinite]");
 	try {
 		const response = await invokeTend("tend_ssh_hosts", {});
 		if (response?.ok && Array.isArray(response.data?.hosts)) {
@@ -4059,7 +4117,7 @@ async function loadRemoteHosts({ force = false } = {}) {
 		console.error("tend_ssh_hosts threw:", error);
 		renderRemoteHostsMessage("Couldn’t read ~/.ssh/config — try rescan or “Add manually”.");
 	} finally {
-		remoteRescan?.classList.remove("is-spinning");
+		remoteRescan?.classList.remove("animate-[spin_0.8s_linear_infinite]");
 	}
 }
 
@@ -4076,13 +4134,13 @@ function renderRemoteHosts(hosts) {
 	remoteHostList.replaceChildren(...hosts.map((entry) => remoteHostRow(entry)));
 	// Land keyboard focus on the first host so the list is operable without a blind Tab.
 	if (!remoteModal.hidden && !remoteListView.hidden) {
-		remoteHostList.querySelector(".remote-host-row")?.focus();
+		remoteHostList.querySelector("[data-remote-host-row]")?.focus();
 	}
 }
 
 function renderRemoteHostsMessage(text) {
 	const li = document.createElement("li");
-	li.className = "remote-host-empty";
+	li.className = REMOTE_HOST_EMPTY;
 	li.textContent = text;
 	remoteHostList.replaceChildren(li);
 }
@@ -4091,33 +4149,34 @@ function remoteHostRow(entry) {
 	const host = typeof entry === "string" ? entry : entry?.host ?? "";
 	const hostname = entry && typeof entry === "object" ? entry.hostname : undefined;
 	const li = document.createElement("li");
-	li.className = "remote-host-row";
+	li.className = REMOTE_HOST_ROW;
+	li.dataset.remoteHostRow = ""; // logic hook (was the `.remote-host-row` selector)
 	li.setAttribute("role", "option");
 	li.setAttribute("aria-selected", "false");
 	li.tabIndex = 0;
 	li.dataset.host = host;
 
 	const icon = document.createElement("span");
-	icon.className = "remote-host-icon";
+	icon.className = REMOTE_HOST_ICON_CLASS;
 	icon.innerHTML = REMOTE_HOST_ICON;
 
 	const meta = document.createElement("span");
-	meta.className = "remote-host-meta";
+	meta.className = REMOTE_HOST_META;
 	const name = document.createElement("span");
-	name.className = "remote-host-name";
+	name.className = REMOTE_HOST_NAME;
 	name.textContent = host;
 	meta.append(name);
 	// Show the resolved address as a subtitle, like Codex — but only when it adds
 	// information (skip when HostName just repeats the alias).
 	if (hostname && hostname !== host) {
 		const sub = document.createElement("span");
-		sub.className = "remote-host-sub";
+		sub.className = REMOTE_HOST_SUB;
 		sub.textContent = hostname;
 		meta.append(sub);
 	}
 
 	const radio = document.createElement("span");
-	radio.className = "remote-host-radio";
+	radio.className = REMOTE_HOST_RADIO;
 	radio.setAttribute("aria-hidden", "true");
 
 	li.append(icon, meta, radio);
@@ -4131,7 +4190,7 @@ function remoteHostRow(entry) {
 		}
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 			event.preventDefault();
-			const rows = [...remoteHostList.querySelectorAll(".remote-host-row")];
+			const rows = [...remoteHostList.querySelectorAll("[data-remote-host-row]")];
 			const index = rows.indexOf(li);
 			const next = event.key === "ArrowDown" ? index + 1 : index - 1;
 			rows[(next + rows.length) % rows.length]?.focus();
@@ -4144,7 +4203,7 @@ function remoteHostRow(entry) {
 function selectRemoteHost(host) {
 	if (!host) return;
 	selectedRemoteHost = host;
-	for (const row of remoteHostList.querySelectorAll(".remote-host-row")) {
+	for (const row of remoteHostList.querySelectorAll("[data-remote-host-row]")) {
 		row.setAttribute("aria-selected", row.dataset.host === host ? "true" : "false");
 	}
 	updateAddSelectedState();

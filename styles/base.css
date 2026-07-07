@@ -488,68 +488,18 @@ body.session-fullscreen.session-active #statusbar {
 }
 
 /* ---- Canvas state overlay (loader / error / empty) ----
-   Occupies the board row (row 1), stacked over the board grid but below the FAB
-   (z 45) and modals. While loading/connecting it shows a slow, breathing version
-   of the page's neutral glow — alive without a spinner; on error/empty it holds a
-   faint static glow behind a clear message. */
-.board-overlay {
-	/* Cover the board screen (headline + grid rows), above the grid but below the
-	   status bar and modals. Spans the primary pane body's two rows (slice 7). */
-	grid-row: 1 / -1;
-	grid-column: 1;
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 40px;
-	overflow: hidden;
-	z-index: var(--z-canvas-overlay);
-	/* Let the (empty) canvas and the FAB above stay interactive; the message and any
-	   retry button re-enable pointer events on themselves. */
-	pointer-events: none;
-}
-
-/* The animated brand glow: the same soft neutral radials as `body`, but larger, softer and
-   drifting, so "loading" reads as a living gradient rather than a widget. */
-.board-overlay-glow {
-	position: absolute;
-	/* Start below the 28px title-bar drag strip. filter/animation promote this to
-	   its own GPU layer, and WKWebView (the macOS Tauri runtime) paints such layers
-	   over a position:fixed sibling regardless of z-index — so a glow that reached
-	   y=0 would silently eat the window-drag region. Keeping it clear of the strip
-	   avoids that without fighting the compositor. */
-	inset: 30px -30% -30%;
-	background: var(--surface);
-	opacity: 0;
-	transition: opacity 0.6s var(--ease);
-}
-.board-overlay.is-loading .board-overlay-glow {
-	opacity: 1;
-	/* Anchor scaling to the top edge so the breathing animation grows downward and
-	   never pushes the glow's layer back up over the drag strip (see inset above). */
-	transform-origin: 50% 0%;
-	animation: board-glow-drift 6s var(--ease) infinite;
-}
-.board-overlay.is-error .board-overlay-glow,
-.board-overlay.is-empty .board-overlay-glow {
-	opacity: 0.45;
-}
-
-.board-overlay-message {
-	position: relative;
-	z-index: 1;
-	max-width: 30rem;
-	text-align: center;
-	color: var(--muted-foreground);
-	font-size: var(--text-base);
-	line-height: 1.55;
-	white-space: pre-line;
-}
-.board-overlay.is-error .board-overlay-message {
-	color: var(--text);
-}
-/* The error code/reason, emphasized so the failure is scannable at a glance. */
-.board-overlay-message code {
+   The board-overlay chunk migrated to Tailwind utilities (ticket 026): the overlay
+   wrapper geometry, the glow's static layer, the message + code chip, and the retry/cta
+   buttons style themselves in class="" (index.html #board-overlay + the BOARD_OVERLAY_BTN
+   helper on the JS-built retry/cta). The three loader STATES moved off the `.is-loading`/
+   `.is-error`/`.is-empty` classes onto a `data-overlay-state` attribute on #board-overlay
+   (showBoardOverlay sets it). The state-keyed glow opacity/drift + the error-state message
+   tint are ARBITRARY-VARIANT utilities on the glow/message elements (keyed off the parent's
+   data-overlay-state), so they live in the utilities layer and win over the glow's resting
+   `opacity-0` utility — a plain base-layer descendant rule would lose to that utility. Only
+   the code-chip (a <code> child the JS error renderer creates on the fly, so no static class
+   can reach it) + the drift keyframes remain here. */
+[data-overlay-message] code {
 	display: inline-block;
 	margin-top: var(--space-1);
 	padding: 2px 7px;
@@ -557,27 +507,6 @@ body.session-fullscreen.session-active #statusbar {
 	background: var(--red-3);
 	color: var(--bad);
 	font-size: var(--text-sm);
-}
-
-.board-overlay-retry,
-.board-overlay-cta {
-	pointer-events: auto;
-	margin-top: 14px;
-	border: 1px solid var(--border-strong);
-	background: var(--surface-2);
-	color: var(--text);
-	padding: 6px 16px;
-	border-radius: var(--radius-sm);
-	font-size: var(--text-base);
-	font-weight: 600;
-	cursor: pointer;
-	transition: all var(--dur-base) var(--ease);
-}
-.board-overlay-retry:hover,
-.board-overlay-cta:hover {
-	border-color: transparent;
-	background: var(--primary);
-	color: var(--on-primary);
 }
 
 @keyframes board-glow-drift {
@@ -592,13 +521,6 @@ body.session-fullscreen.session-active #statusbar {
 	}
 }
 
-/* Honor reduced-motion: keep the glow, drop the drift. */
-@media (prefers-reduced-motion: reduce) {
-	.board-overlay.is-loading .board-overlay-glow {
-		animation: none;
-	}
-}
-
 .eyebrow,
 .section-label {
 	margin: 0 0 5px;
@@ -609,85 +531,30 @@ body.session-fullscreen.session-active #statusbar {
 	text-transform: uppercase;
 }
 
-/* ---- Status bar (the app's only chrome) ---- */
-.statusbar {
-	/* Canvas chrome: outside #workspace, in the board-shell's second row, spanning
-	   every pane (slice 7) but NOT the sidebar column — the sidebar owns the full
-	   left column and its sb-foot is the bottom-left bar. Matching heights +
-	   border-top make the two read as one continuous strip. */
-	grid-row: 2;
-	grid-column: 2;
-	position: relative;
-	z-index: var(--z-statusbar);
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-3);
-	height: 34px;
-	padding: 0 12px;
-	border-top: 1px solid var(--border);
-	background: var(--background);
-	font-size: var(--text-sm);
-	animation: fade 0.5s var(--ease) both;
-}
-
-.statusbar-left,
-.statusbar-right {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	min-width: 0;
-	/* NO overflow:hidden here — the dropdown menus (profile, theme) are
-	   absolutely-positioned children that open upward OUT of the bar; clipping
-	   the group makes an "open" menu invisible. Narrow-window truncation is
-	   handled per text span (wire, summary) instead. */
-}
-
-/* Subtle wordmark — present, but not shouting "you are in Tend". */
-.statusbar-brand {
-	color: var(--faint);
-	font-weight: 600;
-	letter-spacing: 0.01em;
-}
-
-/* Status-bar dropdown triggers (connection profile, theme picker), minimal in
-   the bar (no pill border) — one quiet language for all bar controls. */
-.statusbar .dropdown-trigger {
-	border: none;
-	background: transparent;
-	padding: 3px 7px;
-	border-radius: var(--radius-sm);
-	color: var(--muted-foreground);
-	font-size: var(--text-sm);
-	width: auto;
-}
-
-.statusbar .dropdown-trigger:hover {
-	background: var(--surface-2);
-	color: var(--text);
-	border-color: transparent;
-}
-
-/* Connection state as quiet text, tinted only when it matters. */
-.statusbar-state {
-	color: var(--faint);
-}
-
-.statusbar-state[data-state="live"],
-.statusbar-state[data-state="attached"],
-.statusbar-state[data-state="focused"] {
+/* ---- Status bar (the app's only chrome) ----
+   The statusbar chunk migrated to Tailwind utilities (ticket 026): the bar shell,
+   wordmark, connection-state text, wire tail, summary, and the bar-minimal dropdown
+   triggers now style themselves in class="" on #statusbar + its spans/#profile-trigger
+   /#theme-trigger (index.html). The reconnecting-pulse keyframes stay (an animation
+   utility references them); the connection-state tone (live/blocked/reconnecting) is a
+   data-state-keyed structural set a flat utility can't express (three same-property
+   rules keyed off #connection-state[data-state]). The statusbar-menu / connection-menu
+   upward+left positioning is now utilities on #profile-menu + #theme-menu directly. */
+#connection-state[data-state="live"],
+#connection-state[data-state="attached"],
+#connection-state[data-state="focused"] {
 	color: var(--ok);
 }
 
-.statusbar-state[data-state="offline"],
-.statusbar-state[data-state="blocked"],
-.statusbar-state[data-state="error"] {
+#connection-state[data-state="offline"],
+#connection-state[data-state="blocked"],
+#connection-state[data-state="error"] {
 	color: var(--bad);
 }
 
 /* Reconnecting: a recoverable remote drop. Warn-toned and gently breathing so it
    reads as "working on it" rather than a hard failure (which is --bad above). */
-.statusbar-state[data-state="reconnecting"] {
+#connection-state[data-state="reconnecting"] {
 	color: var(--warn);
 	animation: reconnecting-pulse 1.6s var(--ease) infinite;
 }
@@ -703,67 +570,9 @@ body.session-fullscreen.session-active #statusbar {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.statusbar-state[data-state="reconnecting"] {
+	#connection-state[data-state="reconnecting"] {
 		animation: none;
 	}
-}
-
-/* Board summary line (sessions / live monitors), right-aligned and quiet so it
-   informs without competing with the connection state on the left. */
-.statusbar-summary {
-	color: var(--faint);
-	font-variant-numeric: tabular-nums;
-	/* Squeezed bar: give way (truncate) rather than overpaint the neighbors. */
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-/* The Wire tail, docked in the status bar (fractal slice 3): one line, mono,
-   truncating — the newest journal line, quiet. */
-.statusbar-wire {
-	max-width: 40vw;
-	color: var(--faint);
-	font-family: var(--mono);
-	font-size: var(--text-xs);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.statusbar-iconbtn {
-	border: none;
-	background: transparent;
-	color: var(--muted-foreground);
-	width: 26px;
-	height: 26px;
-	border-radius: var(--radius-sm);
-	cursor: pointer;
-	font-size: 16px;
-	line-height: 1;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.statusbar-iconbtn:hover {
-	background: var(--surface-2);
-	color: var(--text);
-}
-
-/* Status-bar dropdowns sit at the bottom, so their menus open UPWARD. The
-   compound selector outranks `.dropdown-menu`'s `top` regardless of source order. */
-.dropdown-menu.statusbar-menu {
-	top: auto;
-	bottom: calc(100% + 8px);
-}
-
-/* The connection menu is at the bottom-LEFT, so it must anchor left and extend
-   right — otherwise it runs off the left edge of the window. */
-.statusbar-connection .dropdown-menu {
-	left: 0;
-	right: auto;
 }
 
 /* ---- Pills ---- */
@@ -1215,64 +1024,10 @@ body.session-drag-active [data-ctx-tile][data-drop-target="session"] {
 }
 
 /* ---- Watch-PRs modal (opt-in babysitting) ----
-   Checkbox rows in the shared remote-modal shell: only checked PRs produce
-   events and sessions. Stale watched numbers render with a muted sub note. */
-.watch-note {
-	margin: 0 0 10px;
-	font-size: var(--text-sm);
-	color: var(--muted-foreground);
-}
-
-.watch-pr-list {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	max-height: 320px;
-	overflow-y: auto;
-	scrollbar-width: thin;
-	scrollbar-color: var(--border-strong) transparent;
-}
-
-.watch-row {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	padding: 6px 8px;
-	border-radius: var(--radius);
-	cursor: pointer;
-}
-
-.watch-row:hover {
-	background: var(--muted);
-}
-
-.watch-row input[type="checkbox"] {
-	align-self: center;
-	accent-color: var(--foreground);
-}
-
-.watch-title {
-	color: var(--foreground);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.watch-sub {
-	font-family: var(--mono);
-	font-size: var(--text-xs);
-	color: var(--faint);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.watch-quiet {
-	margin: 0;
-	padding: 6px 2px;
-	font-size: var(--text-sm);
-	color: var(--faint);
-}
+   The watch chunk migrated to Tailwind utilities (ticket 026): the note, PR list, and the
+   per-row label checkboxes now style themselves in class="" — the list on #watch-pr-list
+   (index.html) and the rows / title / sub / loading-quiet in the WATCH_ROW / WATCH_TITLE /
+   WATCH_SUB / WATCH_QUIET helper strings that main.js sets on the built label rows. */
 
 /* The per-context "+ New session" footer (the new-session CTA/form/branch/prompt/fresh
    controls) migrated to Tailwind utilities (ticket 026): the whole form lives in class=""
@@ -1525,481 +1280,36 @@ button.ui-action:hover {
 	padding: 6px 0;
 }
 
-/* ---- Connection profile control (the "Local ▾" trigger + its dropdown menu) ---- */
-.remote-control {
-	position: relative;
-	display: inline-flex;
-}
-
 /* ---- Shared custom dropdown (one glass dropdown for the whole app) ----
-   Used by BOTH the connection-profile picker and the per-context PR picker, so
-   there is a single dropdown look + behavior (no native <select>). The
-   .profile-* / .new-session-pr-* classes are kept as thin wrappers for
-   positioning + per-control width. */
-.dropdown,
-.profile-dropdown {
-	position: relative;
-	display: inline-flex;
-}
+   Used by the connection-profile picker, the per-context PR picker, the theme picker,
+   and the New-context model picker, so there is a single dropdown look + behavior (no
+   native <select>). This chunk migrated to Tailwind utilities (ticket 026): the wrapper
+   (relative inline-flex), full-pill trigger, caret, label ellipsis, menu surface, and
+   items now style themselves in class="" — on the index.html triggers/menus and in the
+   DROPDOWN_ITEM / DROPDOWN_ACTION helper strings that custom-dropdown.js sets on each
+   built <li>. custom-dropdown.js queries the items via the data-dd-item hook now
+   (was a dropdown-item class selector). The bar-minimal trigger variant + the upward/
+   left menu positioning live as utilities on the statusbar controls (see the statusbar
+   section). Nothing dropdown-specific remains in base.css.
 
-.dropdown-trigger {
-	display: inline-flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-2);
-	width: 100%;
-	border: 1px solid var(--border);
-	background: var(--surface-2);
-	color: var(--text);
-	padding: 6px 12px;
-	font-size: var(--text-base);
-	text-align: left;
-	cursor: pointer;
-	border-radius: var(--radius-sm);
-}
-
-.dropdown-trigger:hover:not(:disabled) {
-	border-color: var(--accent);
-}
-
-.dropdown-trigger:focus-visible {
-	border-color: var(--accent);
-	outline: none;
-	box-shadow: inset 0 0 0 2px var(--ring);
-}
-
-.dropdown-trigger:disabled {
-	cursor: not-allowed;
-	opacity: 0.5;
-}
-
-.dropdown-trigger .caret {
-	color: var(--muted-foreground);
-	font-size: var(--text-2xs);
-}
-
-.dropdown-trigger [data-dropdown-label] {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.dropdown-menu {
-	position: absolute;
-	top: calc(100% + 8px);
-	right: 0;
-	left: auto;
-	z-index: var(--z-dropdown);
-	min-width: 200px;
-	max-height: 280px;
-	margin: 0;
-	padding: 6px;
-	overflow-y: auto;
-	list-style: none;
-	border: 1px solid var(--border);
-	/* Elevated surface: per-theme (--menu-bg) — on light themes an elevated
-	   menu must sit ABOVE the page (lighter), not below it. */
-	background: var(--menu-bg);
-	border-radius: var(--radius-md);
-	box-shadow: var(--shadow-pop);
-	animation: popIn var(--dur-med) var(--ease);
-}
-
-.dropdown-item {
-	padding: 8px 10px;
-	font-size: var(--text-base);
-	color: var(--text);
-	cursor: pointer;
-	/* One step tighter than the menu container (--radius-md) so the hover
-	   fill nests inside the rounded surface. */
-	border-radius: var(--radius);
-}
-
-.dropdown-item:hover,
-.dropdown-item:focus-visible {
-	background: var(--blue-3);
-	outline: none;
-}
-
-.dropdown-item[aria-selected="true"] {
-	color: var(--accent);
-	font-weight: 600;
-}
-
-.dropdown-action {
-	margin-top: var(--space-1);
-	border-top: 1px solid var(--border);
-	border-radius: 0 0 var(--radius) var(--radius);
-	color: var(--muted-foreground);
-}
-
-.dropdown-action:hover,
-.dropdown-action:focus-visible {
-	color: var(--accent);
-}
-
-/* The PR picker's menu anchors to the left under the full-width trigger. The picker
-   migrated to Tailwind (ticket 026): the menu carries `data-ns="pr-menu"` (logic hook)
-   + the shared `.dropdown-menu` class (visuals); this positioning wrapper keys off the
-   data hook now. */
-[data-ns="pr-menu"] {
-	left: 0;
-	right: 0;
-	min-width: 0;
-}
-
-/* The profile menu keeps .profile-menu so the ratchet + layout rules still
-   apply; visuals come from .dropdown-menu above. */
-.profile-menu {
-	min-width: 200px;
-}
+   ====================================================================== */
 
 /* ======================================================================
-   ADD-REMOTE MODAL (Codex-style)
-   The default step lists the hosts discovered in ~/.ssh/config as selectable
-   rows; "Add manually" is a deliberate second step. Picking a config alias
-   inherits that host's port/user/identity for free — which is why the list is
-   the default and the manual target is the fallback.
+   MODALS (add-remote / new-context / watch-PRs) — Tailwind utilities (ticket 026)
+   The default add-remote step lists the ~/.ssh/config hosts as selectable rows; "Add
+   manually" is a deliberate second step (a config alias inherits that host's port/user/
+   identity for free — which is why the list is the default). The three modals share ONE
+   shell. The shell (fixed centering wrapper, scrim, elevated card, head, close ×, view
+   column, footer, footer status/link/primary/icon buttons), the add-remote list step
+   (host list + host rows + radio + empty hint), the manual step (fields + inline checkbox
+   row), the new-context intent textarea, and the model picker now style themselves in
+   class="" on index.html (#remote-modal / #context-modal / #watch-modal) + the
+   REMOTE_HOST_* / WATCH_* helper strings that main.js sets on built rows. Logic hooks stay
+   as ids + data-*: the host row carries a data-remote-host-row hook (was a class selector),
+   the selected tint keys off aria-selected utilities. Nothing modal-specific stays in
+   base.css. @keyframes popIn (below) + panelIn/fade (above) are referenced by menu +
+   card animation utilities.
    ====================================================================== */
-.remote-modal {
-	position: fixed;
-	inset: 0;
-	z-index: var(--z-modal);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: var(--space-5);
-}
-
-.remote-modal-backdrop {
-	position: absolute;
-	inset: 0;
-	background: var(--backdrop);
-	animation: fade var(--dur-base) var(--ease);
-}
-
-.remote-modal-card {
-	position: relative;
-	width: min(460px, 100%);
-	max-height: min(82vh, 660px);
-	display: flex;
-	flex-direction: column;
-	border: 1px solid var(--border-strong);
-	/* Elevated surface: per-theme (--menu-bg), same reasoning as the dropdown. */
-	background: var(--menu-bg);
-	border-radius: var(--radius);
-	box-shadow: var(--shadow-pop);
-	animation: panelIn 0.2s var(--ease);
-	/* No overflow:hidden — the New-context model picker's menu must be able to
-	   render beyond the card edge. Inner content has padding so the rounded
-	   corners stay clean, and scroll areas (host list) own their own overflow. */
-}
-
-.remote-modal-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-3);
-	padding: 18px 20px 12px;
-}
-
-.remote-modal-head h2 {
-	font-size: var(--text-xl);
-	font-weight: 600;
-	letter-spacing: -0.01em;
-}
-
-.remote-close {
-	border: none;
-	background: transparent;
-	color: var(--muted-foreground);
-	font-size: 20px;
-	line-height: 1;
-	width: 30px;
-	height: 30px;
-	border-radius: var(--radius-sm);
-	cursor: pointer;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.remote-close:hover {
-	background: var(--surface-2);
-	color: var(--text);
-}
-
-.remote-view {
-	display: flex;
-	flex-direction: column;
-	flex: 1 1 auto;
-	min-height: 0;
-}
-
-/* ---- List step ---- */
-.remote-host-list {
-	list-style: none;
-	margin: 0;
-	padding: 2px 16px 6px;
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	/* Scroll the host rows independently so the footer (Add / Add manually) stays
-	   pinned and visible even with a long ~/.ssh/config. */
-	flex: 1 1 auto;
-	min-height: 0;
-	overflow-y: auto;
-}
-
-.remote-host-row {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	padding: 12px 14px;
-	border: 1px solid var(--border);
-	background: var(--input-bg);
-	border-radius: var(--radius-sm);
-	cursor: pointer;
-	transition: border-color var(--dur-med) var(--ease), background var(--dur-med) var(--ease);
-}
-
-.remote-host-row:hover {
-	border-color: var(--border-strong);
-	background: var(--surface-2);
-}
-
-.remote-host-row[aria-selected="true"] {
-	border-color: var(--accent);
-	background: var(--blue-3);
-}
-
-.remote-host-row:focus-visible {
-	outline: none;
-	border-color: var(--accent);
-	box-shadow: inset 0 0 0 2px var(--ring);
-}
-
-.remote-host-icon {
-	display: inline-flex;
-	flex: none;
-	color: var(--muted-foreground);
-}
-
-.remote-host-row[aria-selected="true"] .remote-host-icon {
-	color: var(--accent);
-}
-
-.remote-host-meta {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	flex: 1;
-	min-width: 0;
-}
-
-.remote-host-name {
-	font-size: var(--text-base);
-	font-weight: 600;
-	color: var(--text);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.remote-host-sub {
-	font-size: var(--text-sm);
-	color: var(--faint);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.remote-host-radio {
-	flex: none;
-	width: 18px;
-	height: 18px;
-	border-radius: 50%;
-	border: 1.5px solid var(--border-strong);
-	transition: border-color var(--dur-med) var(--ease), background var(--dur-med) var(--ease);
-}
-
-.remote-host-row[aria-selected="true"] .remote-host-radio {
-	border-color: var(--accent);
-	background: var(--accent);
-}
-
-/* Empty / loading hint inside the list. */
-.remote-host-empty {
-	padding: 26px 14px;
-	text-align: center;
-	color: var(--muted-foreground);
-	font-size: var(--text-base);
-}
-
-/* ---- Manual step ---- */
-.remote-field {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding: 6px 20px;
-}
-
-.remote-field:first-child {
-	padding-top: 2px;
-}
-
-.remote-label {
-	font-size: var(--text-sm);
-	font-weight: 600;
-	color: var(--muted-foreground);
-}
-
-.remote-optional {
-	color: var(--faint);
-	font-weight: 400;
-}
-
-.remote-field input {
-	width: 100%;
-}
-
-/* A checkbox field is a row (box left, label right), not a stacked text field —
-   matches the Watch-PRs modal's inline checkboxes. */
-.remote-field-check {
-	flex-direction: row;
-	align-items: center;
-	gap: 8px;
-	cursor: pointer;
-}
-.remote-field-check input {
-	width: auto;
-	flex: none;
-	margin: 0;
-}
-
-/* ---- Footer (shared by both steps) ---- */
-.remote-modal-foot {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	margin-top: 6px;
-	padding: 14px 20px 18px;
-	border-top: 1px solid var(--border);
-}
-
-.remote-foot-left {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-}
-
-.remote-icon-btn {
-	border: none;
-	background: transparent;
-	color: var(--muted-foreground);
-	width: 30px;
-	height: 30px;
-	border-radius: var(--radius-sm);
-	cursor: pointer;
-	font-size: var(--text-lg);
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-}
-
-.remote-icon-btn:hover {
-	background: var(--surface-2);
-	color: var(--text);
-}
-
-.remote-icon-btn.is-spinning {
-	animation: spin 0.8s linear infinite;
-}
-
-.remote-link {
-	border: none;
-	background: transparent;
-	color: var(--muted-foreground);
-	font-size: var(--text-base);
-	padding: 6px 8px;
-	border-radius: var(--radius-sm);
-	cursor: pointer;
-}
-
-.remote-link:hover {
-	color: var(--text);
-}
-
-.remote-primary {
-	border: 1px solid transparent;
-	background: var(--primary);
-	color: var(--on-primary);
-	padding: 8px 18px;
-	font-weight: 600;
-	border-radius: var(--radius-sm);
-	cursor: pointer;
-}
-
-.remote-primary:hover:not(:disabled) {
-	background: var(--primary-hover);
-}
-
-.remote-primary:disabled {
-	opacity: 0.45;
-	cursor: not-allowed;
-}
-
-/* Multi-line intent field in the New-context modal (matches the text inputs). */
-.remote-textarea {
-	width: 100%;
-	min-height: 0;
-	resize: vertical;
-	border: 1px solid var(--border);
-	background: var(--input-bg);
-	color: var(--text);
-	padding: 8px 11px;
-	font: inherit;
-	line-height: 1.45;
-	border-radius: var(--radius-sm);
-	transition: border-color var(--dur-base) var(--ease), box-shadow var(--dur-base) var(--ease);
-}
-
-.remote-textarea:focus {
-	border-color: var(--accent);
-	outline: none;
-	box-shadow: inset 0 0 0 2px var(--ring);
-}
-
-/* Inline status text on the left of a modal footer (e.g. "Scaffolding…"). */
-.remote-foot-status {
-	font-size: var(--text-sm);
-	color: var(--muted-foreground);
-}
-
-/* The composer's "+ New context" CTA uses the shared .btn.primary recipe (see .btn),
-   so it needs no bespoke rule. */
-
-/* New-context model picker: a full-width glass dropdown styled like the inputs.
-   It's the last field, so its menu opens UPWARD; the modal card no longer clips
-   overflow (see .remote-modal-card) so pi's full model list renders in full. */
-.context-model-picker {
-	display: block;
-	width: 100%;
-}
-
-.context-model-picker .dropdown-trigger {
-	border-radius: var(--radius-sm);
-}
-
-.context-model-menu {
-	left: 0;
-	right: 0;
-	min-width: 0;
-	top: auto;
-	bottom: calc(100% + 8px);
-	max-height: 240px;
-}
 
 @keyframes popIn {
 	from {
@@ -2116,8 +1426,8 @@ button.ui-action:hover {
 /* (#sb-contexts + [data-pane-body] + [data-scr-context] moved their thin scrollbar to
    utilities; the session notice + review/docs surfaces carry it as a utility on their
    `data-ss` elements now — ticket 026.) */
-.dropdown-menu,
-.remote-host-list,
+/* (The dropdown menus + the add-remote host list carry their thin scrollbar as utilities
+   now — ticket 026 statusbar/dropdowns/modals chunk.) */
 .upload-list {
 	scrollbar-width: thin;
 	scrollbar-color: var(--border-strong) transparent;

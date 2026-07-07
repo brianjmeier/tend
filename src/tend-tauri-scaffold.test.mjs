@@ -70,7 +70,12 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(html, /id="statusbar"/);
 	assert.doesNotMatch(html, /class="topline"/);
 	assert.doesNotMatch(html, /id="refresh-board"/);
-	assert.match(css, /\.statusbar/);
+	// The statusbar chunk migrated to Tailwind utilities (ticket 026): its geometry lives in
+	// class="" on #statusbar (index.html), so `.statusbar` is no longer a base.css rule. What
+	// STAYS in CSS is the connection-state tone keyed off #connection-state[data-state] (a flat
+	// utility can't express the live/blocked/reconnecting set).
+	assert.doesNotMatch(css, /\.statusbar\b/, "statusbar chunk migrated to utilities");
+	assert.match(css, /#connection-state\[data-state="reconnecting"\]/);
 	assert.doesNotMatch(js, /#refresh-board/);
 	assert.match(js, /visibilitychange/);
 	// Ticket 018: agent-authored surfaces render through the inert view-schema path
@@ -97,13 +102,15 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(html, /data-ns="branch"/);
 	assert.match(html, /data-ns="cta-wrap"/);
 	assert.doesNotMatch(html, /class="new-session-cta"|class="new-session-form"|class="context-new-session"/, "new-session chunk migrated to data-ns/utilities");
-	// The PR picker is the shared custom dropdown now, not a native <select>. The picker's
-	// trigger/menu keep the shared `dropdown-trigger`/`dropdown-menu` classes (visuals +
-	// machinery) alongside their `data-ns` logic hooks.
+	// The PR picker is the shared custom dropdown now, not a native <select>. The dropdown
+	// chunk migrated to Tailwind utilities (ticket 026): the trigger/menu carry utility
+	// class="" strings alongside their `data-ns` logic hooks (the retired `.dropdown-trigger`/
+	// `.dropdown-menu` styling classes are gone). The `data-dropdown-label` label hook stays.
 	assert.doesNotMatch(html, /class="new-session-pr-select"/);
 	assert.doesNotMatch(html, /<select/);
-	assert.match(html, /data-ns="pr-trigger" class="dropdown-trigger/);
-	assert.match(html, /data-ns="pr-menu" class="dropdown-menu"/);
+	assert.match(html, /data-ns="pr-trigger"[^>]*aria-haspopup="listbox"/);
+	assert.match(html, /data-ns="pr-menu"[^>]*role="listbox"/);
+	assert.match(html, /data-ns="pr-label" data-dropdown-label/);
 	// Session naming is FULLY AUTOMATIC: the manual name input + ✨ generate
 	// button are gone from the new-session form entirely.
 	assert.doesNotMatch(html, /class="new-session-name(-btn| |")/);
@@ -114,13 +121,13 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// The new-session-state pill keeps its shared `.status-pill` class (data-state tone) +
 	// a `data-ns="state"` logic hook.
 	assert.match(html, /data-ns="state" class="status-pill/);
-	// Custom in-app profile dropdown replaces the native <select>; it reuses the
-	// shared dropdown classes so both pickers look + behave identically.
+	// Custom in-app profile dropdown replaces the native <select>; it is the same shared
+	// custom-dropdown helper as the PR picker, so both look + behave identically. The dropdown
+	// chunk migrated to utilities (ticket 026): the trigger/menu carry utility class="" (the
+	// bar-minimal trigger + the upward/left-anchored menu), keyed by id, not by `.profile-*`.
 	assert.doesNotMatch(html, /id="profile-select"/);
-	assert.match(html, /id="profile-trigger"/);
-	assert.match(html, /id="profile-menu"/);
-	assert.match(html, /class="profile-trigger dropdown-trigger"/);
-	assert.match(html, /class="profile-menu dropdown-menu/);
+	assert.match(html, /id="profile-trigger"[^>]*aria-haspopup="listbox"/);
+	assert.match(html, /id="profile-menu"[^>]*role="listbox"/);
 	// The add-remote flow is a Codex-style modal: the DEFAULT step lists the hosts
 	// in ~/.ssh/config as selectable rows; "Add manually" is a deliberate 2nd step.
 	assert.match(html, /id="remote-host-list"/);
@@ -277,10 +284,12 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// were orphaned once renderSections went, so they are tombstones now.
 	assert.doesNotMatch(js, /function sectionItems\(/);
 	assert.doesNotMatch(js, /function sectionEventLineText\(/);
-	// The status bar carries a board summary line, composed from data.summary.
+	// The status bar carries a board summary line, composed from data.summary. The summary
+	// span's truncation styling migrated to utilities on #board-summary (ticket 026), so its
+	// `.statusbar-summary` rule is retired — the `id="board-summary"` hook is what stays.
 	assert.match(html, /id="board-summary"/);
 	assert.match(js, /function renderBoardSummary\(/);
-	assert.match(css, /\.statusbar-summary/);
+	assert.doesNotMatch(css, /\.statusbar-summary/, "statusbar chunk migrated to utilities");
 	// Bounded polling: a self-scheduling setTimeout loop (not a fixed setInterval),
 	// keeping the .unref() guard the headless bootstrap test depends on.
 	assert.match(js, /function scheduleBoardPoll\(/);
@@ -595,24 +604,30 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(css, /\.monitor-row\b|\.monitor-action\b|\.monitor-actions\b|\.section-value\b|\.board-section\b/, "monitor/section chunk migrated to utilities");
 	assert.doesNotMatch(css, /repeat\(4, minmax\(0, 1fr\)\)/);
 	assert.doesNotMatch(css, /\.session-move/);
-	assert.match(css, /\.profile-menu/);
-	// Codex-style add-remote modal styles (list-first picker + manual step).
-	assert.match(css, /\.remote-modal/);
-	assert.match(css, /\.remote-host-row/);
+	// The statusbar/dropdowns/modals chunk migrated to Tailwind utilities (ticket 026): the
+	// shared custom dropdown (`.dropdown-*`/`.profile-menu`), the Codex-style add-remote modal
+	// shell (`.remote-*`), the new-context intent textarea + model-picker menu, and the
+	// watch-PRs rows are all utility class="" now, so those base.css rules are retired. Their
+	// logic hooks live on ids + data-* (remoteHostRow → `data-remote-host-row`, dropdown items
+	// → `data-dd-item`). The `.profile-host-picker` tombstone stays gone.
+	assert.doesNotMatch(css, /\.profile-menu\b/, "dropdown chunk migrated to utilities");
+	assert.doesNotMatch(css, /\.remote-modal\b|\.remote-host-row\b|\.remote-textarea\b|\.context-model-menu\b/, "modal chunk migrated to utilities");
+	assert.doesNotMatch(css, /\.dropdown-trigger\b|\.dropdown-menu\b|\.dropdown-item\b/, "dropdown chunk migrated to utilities");
 	assert.doesNotMatch(css, /\.profile-host-picker/);
+	// custom-dropdown.js sets the item styling as a utility string on a `data-dd-item` hook.
+	assert.match(js, /data-dd-item|dataset\.ddItem/);
+	assert.match(js, /aria-selected:text-accent/);
+	// The remote host row is a `data-remote-host-row` structural hook (was `.remote-host-row`).
+	assert.match(js, /data-remote-host-row|dataset\.remoteHostRow/);
 	// The New-context CTA lives on the composer (empty-tile) now — the old docked
 	// #new-context board card retired with the spatial board. The composer chunk migrated
 	// to Tailwind utilities (ticket 026), so the `.composer` layout class is retired; the
-	// centered empty tile is a `[aria-label="Composer"]` div carrying flex utilities. The
-	// intent textarea + model picker menu still style the modal.
+	// centered empty tile is a `[aria-label="Composer"]` div carrying flex utilities.
 	assert.doesNotMatch(css, /\.composer\b/, "composer chunk migrated to utilities");
 	assert.match(html, /aria-label="Composer"/);
-	assert.match(css, /\.remote-textarea/);
-	assert.match(css, /\.context-model-menu/);
-	// Shared custom-dropdown visuals.
-	assert.match(css, /\.dropdown-trigger/);
-	assert.match(css, /\.dropdown-menu/);
-	assert.match(css, /\.dropdown-item/);
+	// The three modals share one shell keyed by id + role=dialog (not by class).
+	assert.match(html, /id="remote-modal"[^>]*role="dialog"/);
+	assert.match(html, /id="context-model-menu"[^>]*role="listbox"/);
 	// The manual name-field styling is gone now that naming is automatic.
 	assert.doesNotMatch(css, /\.new-session-name/);
 	// The upload-tray + browser dormant panels stay (a separate feature family). Ticket 026:

@@ -17,8 +17,14 @@
 // keydown handlers are attached only while the menu is open and removed on
 // close, so cloned per-context pickers do not leak listeners.
 
-const ITEM_CLASS = "dropdown-item";
-const ACTION_CLASS = "dropdown-item dropdown-action";
+// Tailwind utilities (ticket 026): the built <li>s carry the dropdown-item / -action look
+// as utility strings (the retired `.dropdown-item` CSS is gone). `data-dd-item` is the query
+// hook the control uses to find focusable options — it replaces the old `.dropdown-item`
+// class selector, so the styling class and the logic hook are cleanly separated.
+const ITEM_CLASS =
+	"py-2 px-[10px] text-base text-text cursor-pointer rounded-[6px] hover:bg-blue-3 focus-visible:bg-blue-3 focus-visible:outline-none aria-selected:text-accent aria-selected:font-semibold";
+const ACTION_CLASS = `${ITEM_CLASS} mt-1 border-t border-border rounded-b-[6px] text-muted-foreground hover:text-accent focus-visible:text-accent`;
+const ITEM_SELECTOR = "[data-dd-item]";
 
 // `staticLabel` pins the trigger to a fixed category word (e.g. "Profile")
 // instead of echoing the selected option — the menu's aria-selected item is
@@ -46,7 +52,7 @@ export function createCustomDropdown({ trigger, menu, label, onSelect, placehold
 		trigger.setAttribute("aria-expanded", "true");
 		document.addEventListener("click", onOutsideClick, true);
 		document.addEventListener("keydown", onKeydown, true);
-		menu.querySelector(`.${ITEM_CLASS}[aria-selected="true"], .${ITEM_CLASS}`)?.focus();
+		menu.querySelector(`${ITEM_SELECTOR}[aria-selected="true"], ${ITEM_SELECTOR}`)?.focus();
 	}
 
 	function close() {
@@ -74,7 +80,7 @@ export function createCustomDropdown({ trigger, menu, label, onSelect, placehold
 			trigger.focus();
 			return;
 		}
-		const focusables = [...menu.querySelectorAll(".dropdown-item")];
+		const focusables = [...menu.querySelectorAll(ITEM_SELECTOR)];
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 			event.preventDefault();
 			const index = focusables.indexOf(document.activeElement);
@@ -95,6 +101,7 @@ export function createCustomDropdown({ trigger, menu, label, onSelect, placehold
 	function buildItem(option) {
 		const li = document.createElement("li");
 		li.className = ITEM_CLASS;
+		li.dataset.ddItem = "";
 		li.tabIndex = -1;
 		li.setAttribute("role", "option");
 		li.textContent = option.label;
@@ -122,6 +129,7 @@ export function createCustomDropdown({ trigger, menu, label, onSelect, placehold
 	function buildAction(action) {
 		const li = document.createElement("li");
 		li.className = ACTION_CLASS;
+		li.dataset.ddItem = "";
 		li.tabIndex = -1;
 		li.setAttribute("role", "option");
 		li.textContent = action.label;
@@ -140,7 +148,8 @@ export function createCustomDropdown({ trigger, menu, label, onSelect, placehold
 	}
 
 	function markSelected() {
-		for (const li of menu.querySelectorAll(`.${ITEM_CLASS}`)) {
+		for (const li of menu.querySelectorAll(ITEM_SELECTOR)) {
+			if (li.dataset.value === undefined) continue; // action items carry no value
 			li.setAttribute("aria-selected", li.dataset.value === selectedValue ? "true" : "false");
 		}
 	}
@@ -184,7 +193,7 @@ export function createCustomDropdown({ trigger, menu, label, onSelect, placehold
 		// The currently-selected option's <li>, so callers can read its dataset
 		// (branch/title) exactly like the old <select>.selectedOptions[0].
 		getSelectedItem() {
-			return menu.querySelector(`.${ITEM_CLASS}[aria-selected="true"]`) ?? undefined;
+			return menu.querySelector(`${ITEM_SELECTOR}[aria-selected="true"]`) ?? undefined;
 		},
 		open,
 		close,

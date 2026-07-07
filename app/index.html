@@ -143,11 +143,12 @@
 						<button type="button" data-ns="cta" class="w-full border border-dashed border-border-strong bg-transparent text-muted-foreground py-2 px-3 text-base text-left cursor-pointer rounded-sm hover:enabled:border-solid hover:enabled:border-accent hover:enabled:text-text hover:enabled:bg-blue-3 disabled:cursor-not-allowed disabled:opacity-50">+ <span data-ns="label">New session</span></button>
 						<form data-ns="form" class="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] max-[720px]:grid-cols-1 items-center gap-2 p-[10px] border border-border bg-surface-2 rounded-sm [animation:rise_0.22s_var(--ease)_both]" hidden>
 							<input data-ns="branch" class="col-[1/-1] min-w-0" type="text" autocomplete="off" spellcheck="false" placeholder="Branch (e.g. main)" aria-label="Branch" />
-							<div data-ns="pr-picker" class="dropdown block col-[1/-1] min-w-0" hidden>
-								<button type="button" data-ns="pr-trigger" class="dropdown-trigger rounded-sm" aria-haspopup="listbox" aria-expanded="false" aria-label="Pull request">
-									<span data-ns="pr-label" data-dropdown-label>Select a PR…</span><span class="caret" aria-hidden="true">▾</span>
+							<div data-ns="pr-picker" class="relative block col-[1/-1] min-w-0" hidden>
+								<button type="button" data-ns="pr-trigger" class="inline-flex items-center justify-between gap-2 w-full border border-border bg-surface-2 text-text py-[6px] px-3 text-base text-left cursor-pointer rounded-sm hover:enabled:border-accent focus-visible:border-accent focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)] disabled:cursor-not-allowed disabled:opacity-50" aria-haspopup="listbox" aria-expanded="false" aria-label="Pull request">
+									<span data-ns="pr-label" data-dropdown-label class="overflow-hidden text-ellipsis whitespace-nowrap">Select a PR…</span><span class="text-muted-foreground text-2xs" aria-hidden="true">▾</span>
 								</button>
-								<ul data-ns="pr-menu" class="dropdown-menu" role="listbox" hidden></ul>
+								<!-- PR menu anchors full-width under the trigger (left-0 right-0, no min-width). -->
+								<ul data-ns="pr-menu" class="absolute top-[calc(100%+8px)] left-0 right-0 min-w-0 z-[var(--z-dropdown)] max-h-[280px] m-0 p-[6px] overflow-y-auto list-none border border-border bg-menu-bg rounded-md shadow-[var(--shadow-pop)] [animation:popIn_var(--dur-med)_var(--ease)] [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]" role="listbox" hidden></ul>
 							</div>
 							<input data-ns="prompt" class="col-[1/-1] min-w-0" type="text" autocomplete="off" spellcheck="false" placeholder="Prompt" aria-label="Prompt" />
 							<label data-ns="fresh-wrap" class="min-h-[35px] border border-border bg-surface-2 text-muted-foreground inline-flex items-center gap-[7px] py-0 px-[11px] text-sm rounded-sm [&_input]:[accent-color:var(--accent)]" title="Start from a fresh workspace clone instead of reusing the existing one">
@@ -163,9 +164,14 @@
 			<!-- Board state overlay: a subtle loader while contexts load or a profile
 			     connects, and a clear error/empty state otherwise. A sibling of #workspace so
 			     it covers the whole canvas region. -->
-			<div id="board-overlay" class="board-overlay" role="status" aria-live="polite" hidden>
-				<div class="board-overlay-glow" aria-hidden="true"></div>
-				<p id="board-overlay-message" class="board-overlay-message"></p>
+			<div id="board-overlay" class="row-[1/-1] col-start-1 relative flex items-center justify-center p-10 overflow-hidden z-[var(--z-canvas-overlay)] pointer-events-none" role="status" aria-live="polite" hidden>
+				<!-- The breathing brand glow. Inset clears the 28px title-bar drag strip (a glow
+				     reaching y=0 would eat the window-drag region under WKWebView). The three
+				     STATES are arbitrary-variant utilities keyed off the wrapper's data-overlay-
+				     state (loading → full glow + downward drift; error/empty → a faint static
+				     glow) so they sit in the utilities layer and win over the resting opacity-0. -->
+				<div data-overlay-glow class="absolute [inset:30px_-30%_-30%] bg-surface opacity-0 [transition:opacity_0.6s_var(--ease)] [#board-overlay[data-overlay-state=loading]_&]:opacity-100 [#board-overlay[data-overlay-state=loading]_&]:[transform-origin:50%_0%] [#board-overlay[data-overlay-state=loading]_&]:animate-[board-glow-drift_6s_var(--ease)_infinite] motion-reduce:[#board-overlay[data-overlay-state=loading]_&]:animate-none [#board-overlay[data-overlay-state=error]_&]:opacity-45 [#board-overlay[data-overlay-state=empty]_&]:opacity-45" aria-hidden="true"></div>
+				<p id="board-overlay-message" data-overlay-message class="relative z-[1] max-w-[30rem] text-center text-muted-foreground text-base leading-[1.55] whitespace-pre-line [#board-overlay[data-overlay-state=error]_&]:text-text"></p>
 			</div>
 
 			<!-- Blended status bar (canvas chrome, column 2 only — the sidebar's sb-foot
@@ -173,35 +179,41 @@
 			     wire tail + summary, and the theme cycler — so the board stays the hero.
 			     The "+ New context" action lives on the canvas (grid card / empty-state
 			     CTA), not here. -->
-			<footer id="statusbar" class="statusbar">
-				<div class="statusbar-left">
-					<span class="statusbar-brand">Tend</span>
-					<div id="profile-dropdown" class="profile-dropdown remote-control statusbar-connection">
-						<button id="profile-trigger" type="button" class="profile-trigger dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
-							<span id="profile-current" data-dropdown-label>Profile</span><span class="caret" aria-hidden="true">▾</span>
+			<footer id="statusbar" class="row-start-2 col-start-2 relative z-[var(--z-statusbar)] flex items-center justify-between gap-3 h-[34px] px-3 border-t border-border bg-background text-sm [animation:fade_0.5s_var(--ease)_both]">
+				<!-- NO overflow-hidden on statusbar-left/right: the profile + theme menus are
+				     absolutely-positioned children that open UPWARD out of the bar; clipping the
+				     group would make an open menu invisible. Truncation is per text span. -->
+				<div class="flex items-center gap-2 min-w-0">
+					<span class="text-faint font-semibold [letter-spacing:0.01em]">Tend</span>
+					<div id="profile-dropdown" class="relative inline-flex">
+						<button id="profile-trigger" type="button" class="inline-flex items-center justify-between gap-2 w-auto border-none bg-transparent text-muted-foreground py-[3px] px-[7px] text-sm text-left cursor-pointer rounded-sm hover:bg-surface-2 hover:text-text" aria-haspopup="listbox" aria-expanded="false">
+							<span id="profile-current" data-dropdown-label class="overflow-hidden text-ellipsis whitespace-nowrap">Profile</span><span class="text-muted-foreground text-2xs" aria-hidden="true">▾</span>
 						</button>
-						<ul id="profile-menu" class="profile-menu dropdown-menu statusbar-menu" role="listbox" hidden></ul>
+						<!-- Bottom-left bar menu: opens UPWARD and anchors LEFT (else it runs off the
+						     window's left edge). min-w-[200px] preserves the old .profile-menu width. -->
+						<ul id="profile-menu" class="absolute top-auto bottom-[calc(100%+8px)] left-0 right-auto z-[var(--z-dropdown)] min-w-[200px] max-h-[280px] m-0 p-[6px] overflow-y-auto list-none border border-border bg-menu-bg rounded-md shadow-[var(--shadow-pop)] [animation:popIn_var(--dur-med)_var(--ease)] [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]" role="listbox" hidden></ul>
 					</div>
-					<span id="connection-state" class="statusbar-state">Starting</span>
+					<span id="connection-state" class="text-faint">Starting</span>
 				</div>
 				<!-- Board summary (sessions / live monitors), right-aligned so it never
 				     crowds the connection dropdown on the left. Populated from
 				     data.summary; empty until the first board load. -->
-				<div class="statusbar-right">
+				<div class="flex items-center gap-2 min-w-0">
 					<!-- The Wire tail: the newest journal line, docked here one-line, mono,
 					     truncating. It replaces the rail's Wire panel — quiet states still
 					     say why (wireEmptyMessage). -->
-					<span id="board-wire" class="statusbar-wire"></span>
-					<span id="board-summary" class="statusbar-summary"></span>
+					<span id="board-wire" class="max-w-[40vw] text-faint font-mono text-xs overflow-hidden text-ellipsis whitespace-nowrap"></span>
+					<span id="board-summary" class="text-faint [font-variant-numeric:tabular-nums] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"></span>
 					<!-- Ticket 024: theme picker (slate / porcelain / graphite) — the shared
 					     custom dropdown, same quiet language as the connection menu. ⌘T
 					     still cycles; aria-live announces the label change politely since
 					     ⌘T never moves focus here. -->
-					<div id="theme-dropdown" class="dropdown">
-						<button id="theme-trigger" type="button" class="dropdown-trigger" title="Theme (⌘T cycles)" aria-haspopup="listbox" aria-expanded="false" aria-label="Theme" aria-live="polite">
-							<span data-dropdown-label>Slate</span><span class="caret" aria-hidden="true">▾</span>
+					<div id="theme-dropdown" class="relative inline-flex">
+						<button id="theme-trigger" type="button" class="inline-flex items-center justify-between gap-2 w-auto border-none bg-transparent text-muted-foreground py-[3px] px-[7px] text-sm text-left cursor-pointer rounded-sm hover:bg-surface-2 hover:text-text" title="Theme (⌘T cycles)" aria-haspopup="listbox" aria-expanded="false" aria-label="Theme" aria-live="polite">
+							<span data-dropdown-label class="overflow-hidden text-ellipsis whitespace-nowrap">Slate</span><span class="text-muted-foreground text-2xs" aria-hidden="true">▾</span>
 						</button>
-						<ul id="theme-menu" class="dropdown-menu statusbar-menu" role="listbox" hidden></ul>
+						<!-- Bottom-right bar menu: opens UPWARD, anchors right (the .dropdown-menu default). -->
+						<ul id="theme-menu" class="absolute top-auto bottom-[calc(100%+8px)] right-0 left-auto z-[var(--z-dropdown)] min-w-[200px] max-h-[280px] m-0 p-[6px] overflow-y-auto list-none border border-border bg-menu-bg rounded-md shadow-[var(--shadow-pop)] [animation:popIn_var(--dur-med)_var(--ease)] [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]" role="listbox" hidden></ul>
 					</div>
 				</div>
 			</footer>
@@ -209,45 +221,48 @@
 
 		<!-- Add-remote modal (Codex-style): the default step is a list of the hosts
 		     discovered in ~/.ssh/config; "Add manually" is a second step. -->
-		<div id="remote-modal" class="remote-modal" role="dialog" aria-modal="true" aria-labelledby="remote-modal-title" hidden>
-			<div class="remote-modal-backdrop" data-remote-dismiss></div>
-			<div class="remote-modal-card">
-				<header class="remote-modal-head">
-					<h2 id="remote-modal-title">Add SSH connection</h2>
-					<button id="remote-close" type="button" class="remote-close" aria-label="Close">×</button>
+		<div id="remote-modal" class="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-labelledby="remote-modal-title" hidden>
+			<div class="absolute inset-0 bg-backdrop [animation:fade_var(--dur-base)_var(--ease)]" data-remote-dismiss></div>
+			<!-- Elevated card. No overflow-hidden: the model picker menu (new-context modal, same
+			     shell) must render beyond the card edge; scroll areas own their overflow. -->
+			<div class="relative w-[min(460px,100%)] max-h-[min(82vh,660px)] flex flex-col border border-border-strong bg-menu-bg rounded-[6px] shadow-[var(--shadow-pop)] [animation:panelIn_0.2s_var(--ease)]">
+				<header class="flex items-center justify-between gap-3 pt-[18px] px-5 pb-3">
+					<h2 id="remote-modal-title" class="text-xl font-semibold [letter-spacing:-0.01em]">Add SSH connection</h2>
+					<button id="remote-close" type="button" class="border-none bg-transparent text-muted-foreground text-[20px] leading-none w-[30px] h-[30px] rounded-sm cursor-pointer inline-flex items-center justify-center hover:bg-surface-2 hover:text-text" aria-label="Close">×</button>
 				</header>
 
-				<section id="remote-list-view" class="remote-view">
-					<ul id="remote-host-list" class="remote-host-list" role="listbox" aria-label="SSH hosts from ~/.ssh/config"></ul>
-					<footer class="remote-modal-foot">
-						<div class="remote-foot-left">
-							<button id="remote-rescan" type="button" class="remote-icon-btn" aria-label="Rescan ~/.ssh/config" title="Rescan ~/.ssh/config">⟳</button>
-							<button id="remote-add-manual" type="button" class="remote-link">Add manually</button>
+				<section id="remote-list-view" class="flex flex-col flex-auto min-h-0">
+					<ul id="remote-host-list" class="list-none m-0 pt-[2px] px-4 pb-[6px] flex flex-col gap-2 flex-auto min-h-0 overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]" role="listbox" aria-label="SSH hosts from ~/.ssh/config"></ul>
+					<footer class="flex items-center justify-between gap-[10px] mt-[6px] pt-[14px] px-5 pb-[18px] border-t border-border">
+						<div class="flex items-center gap-1">
+							<button id="remote-rescan" type="button" class="border-none bg-transparent text-muted-foreground w-[30px] h-[30px] rounded-sm cursor-pointer text-lg inline-flex items-center justify-center hover:bg-surface-2 hover:text-text" aria-label="Rescan ~/.ssh/config" title="Rescan ~/.ssh/config">⟳</button>
+							<button id="remote-add-manual" type="button" class="border-none bg-transparent text-muted-foreground text-base py-[6px] px-2 rounded-sm cursor-pointer hover:text-text">Add manually</button>
 						</div>
-						<button id="remote-add-selected" type="button" class="btn primary remote-primary" disabled>Add</button>
+						<button id="remote-add-selected" type="button" class="inline-flex items-center gap-[5px] h-[26px] border border-transparent bg-primary text-on-primary py-2 px-[18px] text-sm font-semibold rounded-sm cursor-pointer hover:enabled:bg-primary-hover disabled:opacity-45 disabled:cursor-not-allowed" disabled>Add</button>
 					</footer>
 				</section>
 
-				<form id="remote-manual-view" class="remote-view" hidden>
-					<label class="remote-field">
-						<span class="remote-label">Display name</span>
-						<input id="remote-manual-name" type="text" autocomplete="off" placeholder="Optional" aria-label="Display name" />
+				<form id="remote-manual-view" class="flex flex-col flex-auto min-h-0" hidden>
+					<label class="flex flex-col gap-[6px] py-[6px] px-5 first:pt-[2px]">
+						<span class="text-sm font-semibold text-muted-foreground">Display name</span>
+						<input id="remote-manual-name" type="text" class="w-full" autocomplete="off" placeholder="Optional" aria-label="Display name" />
 					</label>
-					<label class="remote-field">
-						<span class="remote-label">SSH host</span>
-						<input id="remote-manual-target" type="text" autocomplete="off" spellcheck="false" required placeholder="host or user@host" aria-label="SSH host" />
+					<label class="flex flex-col gap-[6px] py-[6px] px-5 first:pt-[2px]">
+						<span class="text-sm font-semibold text-muted-foreground">SSH host</span>
+						<input id="remote-manual-target" type="text" class="w-full" autocomplete="off" spellcheck="false" required placeholder="host or user@host" aria-label="SSH host" />
 					</label>
-					<label class="remote-field">
-						<span class="remote-label">Remote state dir <span class="remote-optional">(optional)</span></span>
-						<input id="remote-manual-state" type="text" autocomplete="off" spellcheck="false" placeholder="~/.pi/tend" aria-label="Remote state dir" />
+					<label class="flex flex-col gap-[6px] py-[6px] px-5 first:pt-[2px]">
+						<span class="text-sm font-semibold text-muted-foreground">Remote state dir <span class="text-faint font-normal">(optional)</span></span>
+						<input id="remote-manual-state" type="text" class="w-full" autocomplete="off" spellcheck="false" placeholder="~/.pi/tend" aria-label="Remote state dir" />
 					</label>
-					<label class="remote-field remote-field-check">
-						<input id="remote-manual-zellij" type="checkbox" checked aria-label="Use zellij instead of tmux" />
-						<span class="remote-label">Use zellij for sessions <span class="remote-optional">(default; uncheck for tmux)</span></span>
+					<!-- Inline checkbox row (box left, label right), not a stacked field (audit fix). -->
+					<label class="flex flex-row items-center gap-2 py-[6px] px-5 cursor-pointer">
+						<input id="remote-manual-zellij" type="checkbox" class="w-auto flex-none m-0" checked aria-label="Use zellij instead of tmux" />
+						<span class="text-sm font-semibold text-muted-foreground">Use zellij for sessions <span class="text-faint font-normal">(default; uncheck for tmux)</span></span>
 					</label>
-					<footer class="remote-modal-foot">
-						<button id="remote-manual-back" type="button" class="remote-link">Cancel</button>
-						<button type="submit" class="remote-primary">Save</button>
+					<footer class="flex items-center justify-between gap-[10px] mt-[6px] pt-[14px] px-5 pb-[18px] border-t border-border">
+						<button id="remote-manual-back" type="button" class="border-none bg-transparent text-muted-foreground text-base py-[6px] px-2 rounded-sm cursor-pointer hover:text-text">Cancel</button>
+						<button type="submit" class="border border-transparent bg-primary text-on-primary py-2 px-[18px] font-semibold rounded-sm cursor-pointer hover:enabled:bg-primary-hover disabled:opacity-45 disabled:cursor-not-allowed">Save</button>
 					</footer>
 				</form>
 			</div>
@@ -256,35 +271,36 @@
 		<!-- New-context modal: name + intent only. On submit it scaffolds the recipe
 		     and opens a primed session whose agent interviews the user, then authors
 		     the recipe — the user never has to think to "go customize it". -->
-		<div id="context-modal" class="remote-modal" role="dialog" aria-modal="true" aria-labelledby="context-modal-title" hidden>
-			<div class="remote-modal-backdrop" data-context-dismiss></div>
-			<div class="remote-modal-card">
-				<header class="remote-modal-head">
-					<h2 id="context-modal-title">New context</h2>
-					<button id="context-close" type="button" class="remote-close" aria-label="Close">×</button>
+		<div id="context-modal" class="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-labelledby="context-modal-title" hidden>
+			<div class="absolute inset-0 bg-backdrop [animation:fade_var(--dur-base)_var(--ease)]" data-context-dismiss></div>
+			<div class="relative w-[min(460px,100%)] max-h-[min(82vh,660px)] flex flex-col border border-border-strong bg-menu-bg rounded-[6px] shadow-[var(--shadow-pop)] [animation:panelIn_0.2s_var(--ease)]">
+				<header class="flex items-center justify-between gap-3 pt-[18px] px-5 pb-3">
+					<h2 id="context-modal-title" class="text-xl font-semibold [letter-spacing:-0.01em]">New context</h2>
+					<button id="context-close" type="button" class="border-none bg-transparent text-muted-foreground text-[20px] leading-none w-[30px] h-[30px] rounded-sm cursor-pointer inline-flex items-center justify-center hover:bg-surface-2 hover:text-text" aria-label="Close">×</button>
 				</header>
-				<form id="context-form" class="remote-view">
-					<label class="remote-field">
-						<span class="remote-label">Name</span>
-						<input id="context-name" type="text" required autocomplete="off" placeholder="e.g. Nightly Deploy" aria-label="Context name" />
-						<span id="context-id-hint" class="remote-optional"></span>
+				<form id="context-form" class="flex flex-col flex-auto min-h-0">
+					<label class="flex flex-col gap-[6px] py-[6px] px-5 first:pt-[2px]">
+						<span class="text-sm font-semibold text-muted-foreground">Name</span>
+						<input id="context-name" type="text" class="w-full" required autocomplete="off" placeholder="e.g. Nightly Deploy" aria-label="Context name" />
+						<span id="context-id-hint" class="text-faint font-normal"></span>
 					</label>
-					<label class="remote-field">
-						<span class="remote-label">What should this context do?</span>
-						<textarea id="context-intent" class="remote-textarea" rows="4" required placeholder="Describe what you expect from this context. It will ask you follow-up questions to make the spec clear, then build itself." aria-label="What this context should do"></textarea>
+					<label class="flex flex-col gap-[6px] py-[6px] px-5 first:pt-[2px]">
+						<span class="text-sm font-semibold text-muted-foreground">What should this context do?</span>
+						<textarea id="context-intent" class="w-full min-h-0 resize-y border border-border bg-input-bg text-text py-2 px-[11px] font-[inherit] leading-[1.45] rounded-sm [transition:border-color_var(--dur-base)_var(--ease),box-shadow_var(--dur-base)_var(--ease)] focus:border-accent focus:outline-none focus:shadow-[inset_0_0_0_2px_var(--ring)]" rows="4" required placeholder="Describe what you expect from this context. It will ask you follow-up questions to make the spec clear, then build itself." aria-label="What this context should do"></textarea>
 					</label>
-					<div class="remote-field">
-						<span class="remote-label">Model</span>
-						<div id="context-model-picker" class="dropdown context-model-picker">
-							<button id="context-model-trigger" type="button" class="dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Context model">
-								<span id="context-model-label" data-dropdown-label>GPT-5.5</span><span class="caret" aria-hidden="true">▾</span>
+					<div class="flex flex-col gap-[6px] py-[6px] px-5 first:pt-[2px]">
+						<span class="text-sm font-semibold text-muted-foreground">Model</span>
+						<div id="context-model-picker" class="relative block w-full">
+							<button id="context-model-trigger" type="button" class="inline-flex items-center justify-between gap-2 w-full border border-border bg-surface-2 text-text py-[6px] px-3 text-base text-left cursor-pointer rounded-sm hover:enabled:border-accent focus-visible:border-accent focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)] disabled:cursor-not-allowed disabled:opacity-50" aria-haspopup="listbox" aria-expanded="false" aria-label="Context model">
+								<span id="context-model-label" data-dropdown-label class="overflow-hidden text-ellipsis whitespace-nowrap">GPT-5.5</span><span class="text-muted-foreground text-2xs" aria-hidden="true">▾</span>
 							</button>
-							<ul id="context-model-menu" class="dropdown-menu context-model-menu" role="listbox" hidden></ul>
+							<!-- Last field in the modal → the menu opens UPWARD, full-width, left-anchored. -->
+							<ul id="context-model-menu" class="absolute top-auto bottom-[calc(100%+8px)] left-0 right-0 min-w-0 z-[var(--z-dropdown)] max-h-[240px] m-0 p-[6px] overflow-y-auto list-none border border-border bg-menu-bg rounded-md shadow-[var(--shadow-pop)] [animation:popIn_var(--dur-med)_var(--ease)] [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]" role="listbox" hidden></ul>
 						</div>
 					</div>
-					<footer class="remote-modal-foot">
-						<span id="context-state" class="remote-foot-status" aria-live="polite"></span>
-						<button id="context-create" type="submit" class="btn primary remote-primary">Create &amp; open</button>
+					<footer class="flex items-center justify-between gap-[10px] mt-[6px] pt-[14px] px-5 pb-[18px] border-t border-border">
+						<span id="context-state" class="text-sm text-muted-foreground" aria-live="polite"></span>
+						<button id="context-create" type="submit" class="inline-flex items-center gap-[5px] h-[26px] border border-transparent bg-primary text-on-primary py-2 px-[18px] text-sm font-semibold rounded-sm cursor-pointer hover:enabled:bg-primary-hover disabled:opacity-45 disabled:cursor-not-allowed">Create &amp; open</button>
 					</footer>
 				</form>
 			</div>
@@ -294,19 +310,19 @@
 		     github-prs monitor babysits. main.js fills the checkbox list from
 		     tend_list_prs; Save REPLACES the monitor's watch list via
 		     tend_monitor_runtime action=watch (empty selection watches none). -->
-		<div id="watch-modal" class="remote-modal" role="dialog" aria-modal="true" aria-labelledby="watch-modal-title" hidden>
-			<div class="remote-modal-backdrop" data-watch-dismiss></div>
-			<div class="remote-modal-card">
-				<header class="remote-modal-head">
-					<h2 id="watch-modal-title">Watch PRs</h2>
-					<button id="watch-close" type="button" class="remote-close" aria-label="Close">×</button>
+		<div id="watch-modal" class="fixed inset-0 z-[var(--z-modal)] flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-labelledby="watch-modal-title" hidden>
+			<div class="absolute inset-0 bg-backdrop [animation:fade_var(--dur-base)_var(--ease)]" data-watch-dismiss></div>
+			<div class="relative w-[min(460px,100%)] max-h-[min(82vh,660px)] flex flex-col border border-border-strong bg-menu-bg rounded-[6px] shadow-[var(--shadow-pop)] [animation:panelIn_0.2s_var(--ease)]">
+				<header class="flex items-center justify-between gap-3 pt-[18px] px-5 pb-3">
+					<h2 id="watch-modal-title" class="text-xl font-semibold [letter-spacing:-0.01em]">Watch PRs</h2>
+					<button id="watch-close" type="button" class="border-none bg-transparent text-muted-foreground text-[20px] leading-none w-[30px] h-[30px] rounded-sm cursor-pointer inline-flex items-center justify-center hover:bg-surface-2 hover:text-text" aria-label="Close">×</button>
 				</header>
-				<div class="remote-view">
-					<p class="watch-note">Babysitting is opt-in — only checked PRs produce events and sessions.</p>
-					<div id="watch-pr-list" class="watch-pr-list" aria-label="Pull requests"></div>
-					<footer class="remote-modal-foot">
-						<span id="watch-state" class="remote-foot-status" aria-live="polite"></span>
-						<button id="watch-save" type="button" class="btn primary remote-primary">Save</button>
+				<div class="flex flex-col flex-auto min-h-0">
+					<p class="mt-0 mb-[10px] text-sm text-muted-foreground">Babysitting is opt-in — only checked PRs produce events and sessions.</p>
+					<div id="watch-pr-list" class="flex flex-col gap-[2px] max-h-[320px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]" aria-label="Pull requests"></div>
+					<footer class="flex items-center justify-between gap-[10px] mt-[6px] pt-[14px] px-5 pb-[18px] border-t border-border">
+						<span id="watch-state" class="text-sm text-muted-foreground" aria-live="polite"></span>
+						<button id="watch-save" type="button" class="inline-flex items-center gap-[5px] h-[26px] border border-transparent bg-primary text-on-primary py-2 px-[18px] text-sm font-semibold rounded-sm cursor-pointer hover:enabled:bg-primary-hover disabled:opacity-45 disabled:cursor-not-allowed">Save</button>
 					</footer>
 				</div>
 			</div>
