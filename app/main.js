@@ -1377,9 +1377,9 @@ function renderSidebarContext(context, attention, open) {
 	const chips = el("span", "sb-chips");
 	chips.replaceChildren(...contextChips(card.chips));
 	const name = el("span", "sb-name", card.name);
-	const kids = [chev, name, chips];
-	if (open) kids.push(el("span", "sb-open-dot", "●"));
-	header.replaceChildren(...kids);
+	// Open state reads via a background fill on the handle (CSS .sb-context.is-open),
+	// not an appended dot — so the count chips never shift when a context opens.
+	header.replaceChildren(chev, name, chips);
 	header.title = `Open ${card.name} — drag onto the canvas to keep it there`;
 	configureNavDragSource(header, `context:${card.id}`);
 	header.addEventListener("click", () => {
@@ -1427,7 +1427,7 @@ function renderSidebarPinnedSession(row, context, attention) {
 		el("span", "sb-title", sessionTitleOf(session) || row.sessionId),
 		el("span", "sb-sub", narration),
 	);
-	const tail = row.open ? el("span", "sb-open-dot", "●") : el("span", "age", session ? "" : "");
+	const tail = el("span", "age", "");
 	button.replaceChildren(glyph, body, tail);
 	button.title = `${sessionTitleOf(session) || row.sessionId}${context?.name ? ` — ${context.name}` : ""}`;
 	configureNavDragSource(button, `session:${row.sessionId}`);

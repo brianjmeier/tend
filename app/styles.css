@@ -447,17 +447,19 @@ body.session-fullscreen.session-active #statusbar {
 	width: 100%;
 	padding: 3px 12px 3px 10px;
 	border: none;
+	border-radius: var(--radius);
 	background: none;
 	/* r2 Cursor-sleek: group labels are quiet lowercase text, not micro-labels. */
 	color: var(--faint);
 	font-size: var(--text-sm);
 	font-weight: 500;
-	/* Draggable into the canvas (024 slice 4) — grab, not pointer. */
-	cursor: grab;
+	/* Click opens the context; a drag still homes it on the canvas, but the pointer
+	   (click) affordance reads truer here than a grab hand. */
+	cursor: pointer;
 	text-align: left;
+	transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-.sb-context-h:hover { color: var(--muted-foreground); }
-.sb-context-h:active { cursor: grabbing; }
+.sb-context-h:hover { background: var(--muted); color: var(--muted-foreground); }
 .sb-context-h .sb-chev {
 	flex: none;
 	width: 10px;
@@ -494,13 +496,14 @@ body.session-fullscreen.session-active #statusbar {
 	border-radius: var(--radius);
 	background: none;
 	color: var(--foreground);
-	/* Draggable into the canvas (024 slice 4) — grab, not pointer. */
-	cursor: grab;
+	/* Click opens the session; a drag still homes it, but the pointer (click)
+	   affordance reads truer here than a grab hand. */
+	cursor: pointer;
 	text-align: left;
 	font-size: var(--text-base);
+	transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .sb-row:hover { background: var(--muted); }
-.sb-row:active { cursor: grabbing; }
 .sb-row[aria-current="true"] {
 	background: var(--muted);
 }
@@ -515,13 +518,17 @@ body.session-fullscreen.session-active #statusbar {
    STUB: its body is suppressed (renderer) and an open-dot marks the header. A pinned
    session handle is a compact single row. An ↗ marks a mention whose session has its own
    tile. Dragging a tile onto the sidebar parks it (drop-park hint). Flat, hairline. */
-.sb-context.is-open > .sb-context-h,
-.sb-pinned.is-open > .sb-row { color: var(--muted-foreground); }
-.sb-open-dot {
-	flex: none;
-	margin-left: auto;
-	color: var(--faint);
-	font-size: var(--text-sm);
+/* The open element (its tile is the transient view) reads as SELECTED via a
+   persistent background fill + a brighter label — no moving dot, so the count
+   chips never shift when a context is opened. */
+.sb-context.is-open > .sb-context-h {
+	background: var(--muted);
+	color: var(--foreground);
+	font-weight: 600;
+}
+.sb-pinned.is-open > .sb-row {
+	background: var(--muted);
+	color: var(--foreground);
 }
 .sb-elsewhere {
 	flex: none;
