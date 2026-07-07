@@ -483,7 +483,7 @@ sidebarContextsEl?.addEventListener("keydown", (event) => {
 	const { key } = event;
 	const active = document.activeElement;
 	if (key === "ArrowDown" || key === "ArrowUp") {
-		const stops = queryAll(sidebarContextsEl, ".sb-context-h, .sb-fold, .sb-row");
+		const stops = queryAll(sidebarContextsEl, '[data-sb="context-h"], [data-sb="fold"], [data-sb="row"]');
 		if (stops.length === 0) return;
 		const ix = stops.indexOf(active);
 		const next = stops[ix < 0 ? 0 : Math.min(stops.length - 1, Math.max(0, ix + (key === "ArrowDown" ? 1 : -1)))];
@@ -491,16 +491,18 @@ sidebarContextsEl?.addEventListener("keydown", (event) => {
 		next?.focus();
 		return;
 	}
-	if ((key === "ArrowRight" || key === "ArrowLeft") && active?.classList?.contains("sb-context-h")) {
+	if ((key === "ArrowRight" || key === "ArrowLeft") && active?.dataset?.sb === "context-h") {
 		const collapsed = active.getAttribute("aria-expanded") === "false";
 		if ((key === "ArrowRight") === collapsed) {
 			event.preventDefault();
-			active.querySelector(".sb-chev")?.click();
+			active.querySelector('[data-sb="chev"]')?.click();
 			// The repaint replaced the header node — restore keyboard focus to it.
-			const contextId = active.closest(".sb-context")?.dataset.contextId;
+			const contextId = active.closest('[data-sb="context"]')?.dataset.contextId;
 			if (contextId) {
 				const safeId = String(contextId).replace(/["\\]/g, "\\$&");
-				sidebarContextsEl.querySelector(`.sb-context[data-context-id="${safeId}"] .sb-context-h`)?.focus();
+				sidebarContextsEl
+					.querySelector(`[data-sb="context"][data-context-id="${safeId}"] [data-sb="context-h"]`)
+					?.focus();
 			}
 		}
 	}
@@ -1293,6 +1295,19 @@ function persistSidebarCollapsed() {
 // tail — the classifier already assigned the states; this is display order only.
 const SIDEBAR_STATE_WEIGHT = { failed: 0, waiting: 1, working: 2, idle: 3, done: 4 };
 
+// Shared row utilities (baseline .sb-row): a 3-col grid, inset from the sidebar edges,
+// rounded soft-fill selection, hover = background shift, the house inset focus ring, and
+// the dragging fade via the data-dragging hook. Reused by mention rows + pinned rows.
+const SB_ROW_CLASSES = [
+	"grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-[7px]",
+	"w-[calc(100%-12px)] mx-[6px] py-[4px] pr-[6px] pl-[8px] min-h-[30px] rounded",
+	"text-foreground cursor-pointer text-left text-base",
+	"transition-[background-color,color] duration-[120ms] ease-[cubic-bezier(0.22,0.61,0.36,1)]",
+	"hover:bg-muted aria-current:bg-muted",
+	"focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]",
+	"data-[dragging]:opacity-55",
+].join(" ");
+
 function renderSidebar(attention) {
 	if (!sidebarContextsEl) return;
 	const state = currentBoardState;
@@ -1307,7 +1322,11 @@ function renderSidebar(attention) {
 		if (!head.clear) {
 			sidebarNeedYouEl.replaceChildren(
 				el("span", "", `${head.total} need you`),
-				el("span", "sb-why", head.causeText),
+				el(
+					"span",
+					"ml-auto min-w-0 font-normal text-xs opacity-85 whitespace-nowrap overflow-hidden text-ellipsis",
+					head.causeText,
+				),
 			);
 			sidebarNeedYouEl.title = head.causeText
 				? `${head.total} need you — ${head.causeText}. Go to the next session that needs you (n)`
@@ -1316,13 +1335,17 @@ function renderSidebar(attention) {
 		if (sidebarFootEl) {
 			const parts = [`${head.sessionCount} session${head.sessionCount === 1 ? "" : "s"}`];
 			if (head.monitorsAll > 0) parts.push(`${head.monitorsUp}/${head.monitorsAll} monitors`);
-			const footKids = [el("span", "", parts.join(" · "))];
+			const footKids = [el("span", "min-w-0 overflow-hidden text-ellipsis", parts.join(" · "))];
 			// The automation strip: when a monitor is paused/stopped, the footer offers a
 			// one-click "Resume all" (ticket 025 moved this affordance off the retired board
 			// headline into the sidebar rollup). Starts every stopped monitor + reloads once.
 			if (head.automationPaused) {
-				footKids.push(el("span", "sb-foot-warn", "· automation paused"));
-				const resume = el("button", "sb-foot-resume", "Resume all");
+				footKids.push(el("span", "min-w-0 overflow-hidden text-ellipsis text-warn", "· automation paused"));
+				const resume = el(
+					"button",
+					"flex-none ml-auto border border-border-strong bg-transparent text-foreground text-xs py-[6px] px-[10px] rounded-sm cursor-pointer hover:border-accent hover:text-accent",
+					"Resume all",
+				);
 				resume.type = "button";
 				resume.title = "Start every stopped monitor on the board";
 				resume.addEventListener("click", () => resumeAllMonitors());
@@ -1337,7 +1360,7 @@ function renderSidebar(attention) {
 	// a STUB. Ordered by homes.order. Canvas-homed elements have no handle (no duplication).
 	const rows = deriveSidebar(homes, contexts, workspace);
 	if (rows.length === 0) {
-		sidebarContextsEl.replaceChildren(el("p", "sb-empty", "No contexts yet — + New context to start."));
+		sidebarContextsEl.replaceChildren(el("p", "pt-[4px] pr-[10px] pb-[4px] pl-[20px] text-faint text-sm", "No contexts yet — + New context to start."));
 		return;
 	}
 	const byId = new Map(contexts.map((c) => [String(c?.id ?? ""), c]));
@@ -1351,23 +1374,36 @@ function renderSidebar(attention) {
 }
 
 function renderSidebarContext(context, attention, open) {
-	if (!context) return el("p", "sb-empty", "");
+	if (!context) return el("p", "pt-[4px] pr-[10px] pb-[4px] pl-[20px] text-faint text-sm", "");
 	const card = contextCard({ context, attention });
 	const section = document.createElement("section");
-	section.className = "sb-context";
+	section.className = "mt-[14px]";
+	section.dataset.sb = "context";
 	section.dataset.contextId = card.id;
-	if (open) section.classList.add("is-open");
+	if (open) section.dataset.open = "";
 	// A session dragged from another context can be dropped onto this handle to move it.
 	configureSessionDropTarget(section, context);
 	const collapsed = !open && sidebarCollapsed.has(card.id);
 
 	// Header: chevron (collapse toggle) + name (open the context transiently; drag homes
 	// it) + count chips. A row open on the canvas shows an open-dot and focuses the tile.
+	// The OPEN handle reads via a persistent fill + brighter, heavier label (baseline
+	// .sb-context.is-open > .sb-context-h) — applied here since the renderer knows `open`.
 	const header = document.createElement("button");
 	header.type = "button";
-	header.className = "sb-context-h";
+	header.dataset.sb = "context-h";
+	header.className = [
+		"flex items-center gap-[6px] w-full py-[3px] pr-[12px] pl-[10px] rounded text-sm cursor-pointer text-left",
+		"transition-[background-color,color] duration-[120ms] ease-[cubic-bezier(0.22,0.61,0.36,1)]",
+		"focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--ring)]",
+		"data-[dragging]:opacity-55",
+		open
+			? "bg-muted text-foreground font-semibold"
+			: "text-faint font-medium hover:bg-muted hover:text-muted-foreground",
+	].join(" ");
 	header.setAttribute("aria-expanded", String(!collapsed));
-	const chev = el("span", "sb-chev", collapsed ? "▸" : "▾");
+	const chev = el("span", "flex-none w-[10px] text-faint text-[9px]", collapsed ? "▸" : "▾");
+	chev.dataset.sb = "chev";
 	chev.title = collapsed ? "Expand" : "Collapse";
 	chev.addEventListener("click", (event) => {
 		event.stopPropagation();
@@ -1377,9 +1413,9 @@ function renderSidebarContext(context, attention, open) {
 		persistSidebarCollapsed();
 		repaintSidebarContext(card.id);
 	});
-	const chips = el("span", "sb-chips");
+	const chips = el("span", "ml-auto flex gap-1 flex-none");
 	chips.replaceChildren(...contextChips(card.chips));
-	const name = el("span", "sb-name", card.name);
+	const name = el("span", "min-w-0 whitespace-nowrap overflow-hidden text-ellipsis", card.name);
 	// Open state reads via a background fill on the handle (CSS .sb-context.is-open),
 	// not an appended dot — so the count chips never shift when a context opens.
 	header.replaceChildren(chev, name, chips);
@@ -1398,7 +1434,7 @@ function renderSidebarContext(context, attention, open) {
 		(a, b) => (SIDEBAR_STATE_WEIGHT[a.state] ?? 9) - (SIDEBAR_STATE_WEIGHT[b.state] ?? 9),
 	);
 	const foldedOrEmpty = card.causeRows.length === 0 && rows.length === 0;
-	if (foldedOrEmpty) section.appendChild(el("p", "sb-empty", "no sessions"));
+	if (foldedOrEmpty) section.appendChild(el("p", "pt-[4px] pr-[10px] pb-[4px] pl-[20px] text-faint text-sm", "no sessions"));
 	for (const row of rows) section.appendChild(renderSidebarRow(row, context));
 	return section;
 }
@@ -1407,30 +1443,34 @@ function renderSidebarContext(context, attention, open) {
 // session's home is the sidebar; click opens it transiently, drag homes it on the canvas.
 function renderSidebarPinnedSession(row, context, attention) {
 	const section = document.createElement("section");
-	section.className = "sb-context sb-pinned";
+	section.className = "mt-[6px]";
+	section.dataset.sb = "context";
+	section.dataset.sbPinned = "";
 	section.dataset.sessionId = row.sessionId;
-	if (row.open) section.classList.add("is-open");
 	const session = (Array.isArray(context?.sessions) ? context.sessions : []).find(
 		(entry) => String(entry?.id ?? "") === row.sessionId,
 	);
 	const button = document.createElement("button");
 	button.type = "button";
-	button.className = "sb-row sb-pinned-row";
+	// A pinned row is a compact single row: the base row utilities but full-width
+	// (baseline .sb-pinned .sb-pinned-row { width: 100% }). Open reads as a fill.
+	button.className = `${SB_ROW_CLASSES} !w-full${row.open ? " bg-muted text-foreground" : ""}`;
+	button.dataset.sb = "row";
 	button.dataset.sessionId = row.sessionId;
 	button.dataset.nav = `session:${row.sessionId}`;
 	const status = String(session?.status ?? "idle").toLowerCase();
 	const tone = status === "failed" ? "bad" : status === "running" ? "ok" : "idle";
-	const glyph = el("span", `gl ${tone}`, ROW_GLYPH[status] ?? "○");
+	const glyph = el("span", `gl ${tone} text-sm text-center`, ROW_GLYPH[status] ?? "○");
 	const narration =
 		typeof session?.narrationLine === "string" && session.narrationLine.trim()
 			? session.narrationLine.trim()
 			: (context?.name ? `in ${context.name}` : (session?.status ?? ""));
-	const body = el("span", "sb-body");
+	const body = el("span", "min-w-0");
 	body.replaceChildren(
-		el("span", "sb-title", sessionTitleOf(session) || row.sessionId),
-		el("span", "sb-sub", narration),
+		el("span", "block font-medium whitespace-nowrap overflow-hidden text-ellipsis", sessionTitleOf(session) || row.sessionId),
+		el("span", "block font-mono text-xs text-faint whitespace-nowrap overflow-hidden text-ellipsis mt-[1px]", narration),
 	);
-	const tail = el("span", "age", "");
+	const tail = el("span", "text-faint text-xs [font-variant-numeric:tabular-nums] self-start mt-[3px]", "");
 	button.replaceChildren(glyph, body, tail);
 	button.title = `${sessionTitleOf(session) || row.sessionId}${context?.name ? ` — ${context.name}` : ""}`;
 	configureNavDragSource(button, `session:${row.sessionId}`);
@@ -1451,12 +1491,16 @@ function focusPaneShowing(subject) {
 function renderSidebarFold(fold, context) {
 	const button = document.createElement("button");
 	button.type = "button";
-	button.className = "sb-fold";
+	button.dataset.sb = "fold";
+	button.className = [
+		"flex items-center gap-[7px] w-[calc(100%-12px)] mx-[6px] py-[4px] pr-[6px] pl-[8px] min-h-[26px] rounded",
+		"text-red-11 text-sm font-medium cursor-pointer text-left hover:bg-muted",
+	].join(" ");
 	button.dataset.nav = `context:${context.id}`;
 	button.title = fold.reason ? `“${fold.reason}” — open ${context.name ?? context.id}` : `Open ${context.name ?? context.id}`;
 	button.replaceChildren(
 		el("span", "", `✕ ${fold.label} ×${fold.count}`),
-		el("span", "sb-fold-act", "Retry all"),
+		el("span", "ml-auto text-muted-foreground text-xs font-normal", "Retry all"),
 	);
 	button.addEventListener("click", () => {
 		openTransientSubject({ level: "context", contextId: context.id });
@@ -1472,23 +1516,29 @@ function renderSidebarRow(rowModel, context) {
 	);
 	const button = document.createElement("button");
 	button.type = "button";
-	button.className = "sb-row";
+	button.className = SB_ROW_CLASSES;
+	button.dataset.sb = "row";
 	button.dataset.sessionId = rowModel.id;
 	button.dataset.nav = `session:${rowModel.id}`;
 
-	const glyph = el("span", `gl ${ROW_GLYPH_TONE[rowModel.state] ?? "idle"}`, ROW_GLYPH[rowModel.state] ?? "○");
+	const glyph = el("span", `gl ${ROW_GLYPH_TONE[rowModel.state] ?? "idle"} text-sm text-center`, ROW_GLYPH[rowModel.state] ?? "○");
 
 	const narration =
 		typeof session?.narrationLine === "string" && session.narrationLine.trim() ? session.narrationLine.trim() : "";
 	const subText = narration || (session?.branch ? session.branch : (session?.status ?? ""));
-	const body = el("span", "sb-body");
-	body.replaceChildren(el("span", "sb-title", rowModel.title), el("span", "sb-sub", subText));
+	const body = el("span", "min-w-0");
+	body.replaceChildren(
+		el("span", "block font-medium whitespace-nowrap overflow-hidden text-ellipsis", rowModel.title),
+		el("span", "block font-mono text-xs text-faint whitespace-nowrap overflow-hidden text-ellipsis mt-[1px]", subText),
+	);
 
 	// A session with its own canvas tile: mark the mention with ↗ (renders there, not here).
 	const subject = { level: "session", contextId: context.id, sessionId: rowModel.id };
 	const homedTile = findPaneBySubject(workspace, subject);
 	const hasTile = homedTile && homedTile.id !== homes.transientPaneId;
-	const tail = hasTile ? el("span", "sb-elsewhere", "↗") : el("span", "age", rowModel.age);
+	const tail = hasTile
+		? el("span", "flex-none text-faint text-sm", "↗")
+		: el("span", "text-faint text-xs [font-variant-numeric:tabular-nums] self-start mt-[3px]", rowModel.age);
 
 	button.replaceChildren(glyph, body, tail);
 	button.title = subText ? `${rowModel.title} — ${subText}` : rowModel.title;
@@ -1514,7 +1564,7 @@ function repaintSidebarContext(contextId) {
 	const context = contexts.find((entry) => entry?.id === contextId);
 	if (!context) return;
 	const safeId = String(contextId).replace(/["\\]/g, "\\$&");
-	const existing = sidebarContextsEl.querySelector(`.sb-context[data-context-id="${safeId}"]`);
+	const existing = sidebarContextsEl.querySelector(`[data-sb="context"][data-context-id="${safeId}"]`);
 	if (!existing || typeof existing.replaceWith !== "function") return;
 	const attention = classifyAttention({ board: currentBoardState, records: recentJournalRecords, now: Date.now() });
 	existing.replaceWith(renderSidebarContext(context, attention));
@@ -1536,10 +1586,10 @@ function configureNavDragSource(el, nav) {
 		event.dataTransfer.setData(NAV_DND, nav);
 		event.dataTransfer.setData("text/plain", nav);
 		event.dataTransfer.effectAllowed = "copy";
-		el.classList.add("dragging");
+		el.dataset.dragging = "";
 	});
 	el.addEventListener("dragend", () => {
-		el.classList.remove("dragging");
+		delete el.dataset.dragging;
 		clearCanvasDropHints();
 	});
 }
@@ -1550,7 +1600,7 @@ function clearCanvasDropHints() {
 		for (const pane of queryAll(wsEl, ".pane.drop-target")) pane.classList.remove("drop-target");
 	}
 	const sb = document.querySelector("#sidebar");
-	sb?.classList?.remove?.("drop-park");
+	if (sb) delete sb.dataset.parkActive;
 }
 
 function canvasDndKind(event) {
@@ -1642,15 +1692,15 @@ function configurePaneDragSource(headEl, paneId) {
 		if (canvasDndKind(event) !== "pane") return;
 		event.preventDefault();
 		event.dataTransfer.dropEffect = "move";
-		sb.classList.add("drop-park");
+		sb.dataset.parkActive = "";
 	});
 	sb.addEventListener("dragleave", (event) => {
-		if (event.target === sb && !sb.contains(event.relatedTarget)) sb.classList.remove("drop-park");
+		if (event.target === sb && !sb.contains(event.relatedTarget)) delete sb.dataset.parkActive;
 	});
 	sb.addEventListener("drop", (event) => {
 		if (canvasDndKind(event) !== "pane") return;
 		event.preventDefault();
-		sb.classList.remove("drop-park");
+		delete sb.dataset.parkActive;
 		const paneId = event.dataTransfer.getData(PANE_DND);
 		if (paneId) parkWorkspacePane(paneId);
 	});
@@ -1663,7 +1713,7 @@ function updateSidebarCurrent() {
 	if (!sidebarContextsEl) return;
 	const focused = focusedSubject();
 	const currentId = focused.level === "session" ? String(focused.sessionId ?? "") : "";
-	for (const row of queryAll(sidebarContextsEl, ".sb-row")) {
+	for (const row of queryAll(sidebarContextsEl, '[data-sb="row"]')) {
 		if (row.dataset.sessionId === currentId) row.setAttribute("aria-current", "true");
 		else row.removeAttribute("aria-current");
 	}

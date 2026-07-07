@@ -24,10 +24,10 @@
 			     Read-only this slice: clicks navigate the focused flow (rows enter the
 			     session, headers descend to the context, ⌘click opens a split); drag
 			     arrives with the canvas slices. main.js owns every child. -->
-			<nav id="sidebar" class="sidebar" aria-label="Sessions by context">
-				<button id="sb-needyou" type="button" class="sb-needyou" hidden></button>
-				<div id="sb-contexts" class="sb-contexts"></div>
-				<footer id="sb-foot" class="sb-foot" aria-label="Fleet vitals"></footer>
+			<nav id="sidebar" class="[grid-row:1/-1] [grid-column:1] min-h-0 flex flex-col bg-sidebar-bg border-r border-border pt-[26px] data-[park-active]:shadow-[inset_0_0_0_2px_var(--ring)]" aria-label="Sessions by context">
+				<button id="sb-needyou" type="button" class="mx-[10px] mt-[10px] mb-[2px] flex items-center gap-2 py-[6px] px-[10px] rounded-md bg-red-9 text-destructive-foreground text-base font-semibold cursor-pointer text-left whitespace-nowrap min-w-0" hidden></button>
+				<div id="sb-contexts" class="flex-1 min-h-0 overflow-y-auto pt-[2px] pb-2 [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent] [scrollbar-gutter:stable]"></div>
+				<footer id="sb-foot" class="flex-none flex items-center gap-[6px] h-[34px] px-3 border-t border-border text-faint text-xs [font-variant-numeric:tabular-nums] whitespace-nowrap overflow-hidden" aria-label="Fleet vitals"></footer>
 			</nav>
 			<!-- Elements model (ticket 025, docs/proposals/elements.md): the canvas IS the
 			     pane multiplexer. #workspace is an empty 1–4 pane tiling grid; data-n drives

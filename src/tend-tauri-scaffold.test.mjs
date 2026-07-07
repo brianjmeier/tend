@@ -281,11 +281,15 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /boardHeadline\(/);
 	assert.match(js, /contextCard\(/);
 	// Ticket 025 retired the board-card + #context-template vocabulary: the sidebar
-	// handle is `.sb-context` (built in JS) and the context element is `.scr-context`.
-	// The old `.ctx-card`/`.ctx-head`/`.ctx-rows`/`.ctx-foot` CSS is a tombstone.
-	assert.match(css, /\.sb-context/);
+	// handle is built in JS and the context element is `.scr-context`. The sidebar
+	// chunk migrated to Tailwind utilities, so its geometry no longer lives in base.css
+	// — it is a `data-sb="context"` section built in main.js, and the cross-chunk drop
+	// rules key off that data hook. The old `.ctx-card`/… CSS is still a tombstone.
+	assert.match(js, /dataset\.sb = "context"/);
+	assert.match(css, /\[data-sb="context"\]\.is-drop-target/);
 	assert.match(css, /\.scr-context/);
 	assert.doesNotMatch(css, /\.ctx-card|\.ctx-head|\.ctx-rows|\.ctx-foot/);
+	assert.doesNotMatch(css, /\.sb-context|\.sb-row|\.sb-foot/, "sidebar chunk migrated to utilities");
 	// Shared row/chip vocabulary still renders cause folds + count chips.
 	assert.match(css, /\.row\.cause/);
 	assert.match(css, /\.chip\.bad/);
@@ -294,7 +298,11 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// to resumeAllMonitors.
 	assert.match(js, /function resumeAllMonitors\(/);
 	assert.match(js, /resume\.addEventListener\("click", \(\) => resumeAllMonitors\(\)\)/);
-	assert.match(css, /\.sb-foot-resume/);
+	// The Resume-all button is now a utility-classed button built in JS (its style
+	// migrated out of the retired `.sb-foot-resume` rule); it carries the accent-hover
+	// treatment inline.
+	assert.match(js, /"Resume all"/);
+	assert.match(js, /hover:border-accent hover:text-accent/);
 	// The Context element renders per pane through the pure screen-model +
 	// context-screen models.
 	assert.match(js, /from "\.\/vendor\/core\/screen-model\.js"/);
@@ -363,9 +371,10 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(css, /\.docs-panel/);
 	// The context-reorder drag is a tombstone (session moves are the live drag).
 	assert.doesNotMatch(js, /application\/x-tend-context/, "the context-reorder drag is a tombstone");
-	// Sidebar-row narration truncates via CSS (.sb-sub text-overflow), not the
-	// retired smartTruncate helper — its only caller lived in the removed board
-	// renderers, so a `smartTruncate(` call site is a tombstone now.
+	// Sidebar-row narration truncates via CSS utilities (the sub span carries
+	// overflow-hidden text-ellipsis whitespace-nowrap), not the retired smartTruncate
+	// helper — its only caller lived in the removed board renderers, so a
+	// `smartTruncate(` call site is a tombstone now.
 	assert.doesNotMatch(js, /smartTruncate\(/, "narration truncation is CSS, not the retired helper");
 	// Monitors tell the truth: a stopped monitor is never success-green.
 	assert.doesNotMatch(js, /stopped[^:]*:\s*"ok"|"stopped"\s*\?\s*"ok"/);
@@ -501,8 +510,10 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(css, /\.row\.is-pending/);
 	assert.match(css, /\.row\.is-dragging/);
 	// Ticket 025: the session-move drop target moved off the retired board card onto the
-	// two live context surfaces — the sidebar handle and the context tile.
-	assert.match(css, /\.sb-context\.is-drop-target/);
+	// two live context surfaces — the sidebar handle and the context tile. The sidebar
+	// handle migrated to a `data-sb="context"` hook (Tailwind chunk); the context tile
+	// stays `.ctx-tile` until its chunk migrates.
+	assert.match(css, /\[data-sb="context"\]\.is-drop-target/);
 	assert.match(css, /\.ctx-tile\.is-drop-target/);
 	assert.doesNotMatch(`${html}\n${js}\n${css}`, /context-card|session-line|session-row/);
 	assert.match(css, /\.monitor-row/);
