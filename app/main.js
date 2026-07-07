@@ -2594,9 +2594,6 @@ function renderMonitorCard(monitor, context) {
 
 	const name = document.createElement("div");
 	name.className = "mon-name";
-	const dot = document.createElement("span");
-	dot.className = running ? "dot ok" : "dot warn";
-	name.appendChild(dot);
 	const nameLabel = document.createElement("span");
 	nameLabel.className = "mn-label";
 	nameLabel.textContent = monitorTitle(monitor);
@@ -2637,9 +2634,10 @@ function renderMonitorCard(monitor, context) {
 	if (monitor.pollTool === "github-prs" || Array.isArray(monitor.watchedPrs)) {
 		const watch = document.createElement("button");
 		watch.type = "button";
-		watch.className = "monitor-action monitor-watch";
-		watch.textContent = "◉ Watch PRs";
-		watch.title = "Choose which PRs this monitor babysits (opt-in)";
+		watch.className = "monitor-action";
+		watch.textContent = "◉";
+		watch.title = "Watch PRs — choose which PRs this monitor babysits (opt-in)";
+		watch.setAttribute("aria-label", "Watch PRs");
 		watch.addEventListener("click", (event) => {
 			event.stopPropagation();
 			void openWatchModal(monitor, context);
