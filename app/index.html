@@ -113,25 +113,30 @@
 			     form state survives the per-poll .scr-context repaint. Cloned into a context
 			     pane's body. -->
 			<template id="pane-context-template">
-				<div class="ctx-tile" aria-label="Context">
-					<section class="scr-context"></section>
-					<!-- Per-context "New session" CTA — shown/hidden per context.newSession. -->
-					<div class="context-new-session" hidden>
-						<button type="button" class="new-session-cta">+ <span class="new-session-label">New session</span></button>
-						<form class="new-session-form" hidden>
-							<input class="new-session-branch" type="text" autocomplete="off" spellcheck="false" placeholder="Branch (e.g. main)" aria-label="Branch" />
-							<div class="new-session-pr-picker dropdown" hidden>
-								<button type="button" class="new-session-pr-trigger dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Pull request">
-									<span class="new-session-pr-label" data-dropdown-label>Select a PR…</span><span class="caret" aria-hidden="true">▾</span>
+				<!-- The context tile (was .ctx-tile → Tailwind, ticket 026): the scrollable overview
+				     above a persistent new-session footer. data-ctx-tile is the drop hook (the
+				     cross-chunk `[data-ctx-tile].is-drop-target` accent edge keys off it); the
+				     new-session parts carry data-ns logic hooks (configureNewSession queries them). -->
+				<div data-ctx-tile class="flex flex-col min-h-0 h-full" aria-label="Context">
+					<section data-scr-context class="flex-1 min-h-0 overflow-y-auto pb-[22px] [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent]"></section>
+					<!-- Per-context "New session" CTA — shown/hidden per context.newSession. Was the
+					     .context-new-session footer: gutter-aligned, hairline top, grid gap-2. -->
+					<div data-ns="cta-wrap" class="flex-none grid gap-2 py-2 px-[22px] border-t border-border" hidden>
+						<button type="button" data-ns="cta" class="w-full border border-dashed border-border-strong bg-transparent text-muted-foreground py-2 px-3 text-base text-left cursor-pointer rounded-sm hover:enabled:border-solid hover:enabled:border-accent hover:enabled:text-text hover:enabled:bg-blue-3 disabled:cursor-not-allowed disabled:opacity-50">+ <span data-ns="label">New session</span></button>
+						<form data-ns="form" class="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] max-[720px]:grid-cols-1 items-center gap-2 p-[10px] border border-border bg-surface-2 rounded-sm [animation:rise_0.22s_var(--ease)_both]" hidden>
+							<input data-ns="branch" class="col-[1/-1] min-w-0" type="text" autocomplete="off" spellcheck="false" placeholder="Branch (e.g. main)" aria-label="Branch" />
+							<div data-ns="pr-picker" class="dropdown block col-[1/-1] min-w-0" hidden>
+								<button type="button" data-ns="pr-trigger" class="dropdown-trigger rounded-sm" aria-haspopup="listbox" aria-expanded="false" aria-label="Pull request">
+									<span data-ns="pr-label" data-dropdown-label>Select a PR…</span><span class="caret" aria-hidden="true">▾</span>
 								</button>
-								<ul class="new-session-pr-menu dropdown-menu" role="listbox" hidden></ul>
+								<ul data-ns="pr-menu" class="dropdown-menu" role="listbox" hidden></ul>
 							</div>
-							<input class="new-session-prompt" type="text" autocomplete="off" spellcheck="false" placeholder="Prompt" aria-label="Prompt" />
-							<label class="fresh-toggle new-session-fresh-wrap" title="Start from a fresh workspace clone instead of reusing the existing one">
-								<input class="new-session-fresh" type="checkbox" aria-label="Fresh workspace" /><span>Fresh</span>
+							<input data-ns="prompt" class="col-[1/-1] min-w-0" type="text" autocomplete="off" spellcheck="false" placeholder="Prompt" aria-label="Prompt" />
+							<label data-ns="fresh-wrap" class="min-h-[35px] border border-border bg-surface-2 text-muted-foreground inline-flex items-center gap-[7px] py-0 px-[11px] text-sm rounded-sm [&_input]:[accent-color:var(--accent)]" title="Start from a fresh workspace clone instead of reusing the existing one">
+								<input data-ns="fresh" type="checkbox" aria-label="Fresh workspace" /><span>Fresh</span>
 							</label>
-							<span class="new-session-state status-pill" data-state="ready">Ready</span>
-							<button type="submit" class="new-session-start">Start</button>
+							<span data-ns="state" class="status-pill justify-self-end" data-state="ready">Ready</span>
+							<button type="submit" data-ns="start" class="border border-transparent bg-primary text-on-primary py-[7px] px-[14px] font-semibold cursor-pointer rounded-sm hover:enabled:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none">Start</button>
 						</form>
 					</div>
 				</div>

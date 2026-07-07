@@ -84,27 +84,36 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.doesNotMatch(html, /id="manual-flight"/);
 	assert.doesNotMatch(html, /id="working-session-form"/);
 	// Per-context "+ New session" CTA + form live on the context TILE's persistent footer
-	// (#pane-context-template's .context-new-session — ticket 025). The old clone-based
-	// #context-template sidebar handle retired: the sidebar handle is built in JS now
-	// (renderSidebarContext), so that template + its .monitor-list are tombstones.
+	// (#pane-context-template's footer — ticket 025). The context tile/new-session chunk
+	// migrated to Tailwind utilities (ticket 026): the parts carry `data-ns="…"` logic hooks
+	// (configureNewSession queries those) and utility class="" strings, so the old
+	// `.new-session-*` styling classes are retired. The old clone-based #context-template
+	// sidebar handle retired: the sidebar handle is built in JS now (renderSidebarContext),
+	// so that template + its .monitor-list are tombstones.
 	assert.doesNotMatch(html, /id="context-template"/);
 	assert.doesNotMatch(html, /class="monitor-list"/);
-	assert.match(html, /class="new-session-cta"/);
-	assert.match(html, /class="new-session-form"/);
-	assert.match(html, /class="new-session-branch"/);
-	// The PR picker is the shared custom dropdown now, not a native <select>.
+	assert.match(html, /data-ns="cta"/);
+	assert.match(html, /data-ns="form"/);
+	assert.match(html, /data-ns="branch"/);
+	assert.match(html, /data-ns="cta-wrap"/);
+	assert.doesNotMatch(html, /class="new-session-cta"|class="new-session-form"|class="context-new-session"/, "new-session chunk migrated to data-ns/utilities");
+	// The PR picker is the shared custom dropdown now, not a native <select>. The picker's
+	// trigger/menu keep the shared `dropdown-trigger`/`dropdown-menu` classes (visuals +
+	// machinery) alongside their `data-ns` logic hooks.
 	assert.doesNotMatch(html, /class="new-session-pr-select"/);
 	assert.doesNotMatch(html, /<select/);
-	assert.match(html, /class="new-session-pr-trigger dropdown-trigger"/);
-	assert.match(html, /class="new-session-pr-menu dropdown-menu"/);
+	assert.match(html, /data-ns="pr-trigger" class="dropdown-trigger/);
+	assert.match(html, /data-ns="pr-menu" class="dropdown-menu"/);
 	// Session naming is FULLY AUTOMATIC: the manual name input + ✨ generate
 	// button are gone from the new-session form entirely.
 	assert.doesNotMatch(html, /class="new-session-name(-btn| |")/);
 	assert.doesNotMatch(html, /Generate a name from the PR/);
 	assert.doesNotMatch(html, /✨/);
-	assert.match(html, /class="new-session-prompt"/);
-	assert.match(html, /class="new-session-fresh"/);
-	assert.match(html, /class="new-session-state status-pill"/);
+	assert.match(html, /data-ns="prompt"/);
+	assert.match(html, /data-ns="fresh"/);
+	// The new-session-state pill keeps its shared `.status-pill` class (data-state tone) +
+	// a `data-ns="state"` logic hook.
+	assert.match(html, /data-ns="state" class="status-pill/);
 	// Custom in-app profile dropdown replaces the native <select>; it reuses the
 	// shared dropdown classes so both pickers look + behave identically.
 	assert.doesNotMatch(html, /id="profile-select"/);
@@ -244,10 +253,11 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /function monitorActionButton\(/);
 	assert.match(js, /function runMonitorOnce\(/);
 	// Board hardening: monitor scheduler-health (failures / circuit / dead-letters)
-	// is composed into a warning fragment.
+	// is composed into a warning fragment folded into the mon-card meta line (the retired
+	// `.monitor-warning` rule had no call-site and migrated out with ticket 026).
 	assert.match(js, /function monitorHealth\(/);
 	assert.match(js, /function monitorHealthText\(/);
-	assert.match(css, /\.monitor-warning/);
+	assert.match(js, /if \(health\) parts\.push\(health\)/);
 	// Per-session live activity: a pure classifier (turn|idle|stale) drives a
 	// data-activity attr + pulsing dot. (minuteBucket died with boardSignature —
 	// heartbeats patch in place now, so there is no poll-churn to dampen.)
@@ -295,12 +305,20 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// rules key off that data hook. The old `.ctx-card`/… CSS is still a tombstone.
 	assert.match(js, /dataset\.sb = "context"/);
 	assert.match(css, /\[data-sb="context"\]\.is-drop-target/);
-	assert.match(css, /\.scr-context/);
+	// The context-tile chunk migrated to Tailwind utilities (ticket 026): the scroll region
+	// is a `data-scr-context` section built in class="" (its geometry left base.css), and
+	// the cross-chunk session drop target keys off the `data-ctx-tile` hook.
+	assert.match(js, /querySelector\("\[data-scr-context\]"\)/);
+	assert.match(css, /\[data-ctx-tile\]\.is-drop-target/);
 	assert.doesNotMatch(css, /\.ctx-card|\.ctx-head|\.ctx-rows|\.ctx-foot/);
 	assert.doesNotMatch(css, /\.sb-context|\.sb-row|\.sb-foot/, "sidebar chunk migrated to utilities");
-	// Shared row/chip vocabulary still renders cause folds + count chips.
-	assert.match(css, /\.row\.cause/);
+	assert.doesNotMatch(css, /\.ctx-tile\b|\.scr-context\b|\.ctx-body\b/, "context-tile chunk migrated to utilities");
+	// The cause-fold slab + count chips render via utilities now. Count chips keep the
+	// shared `.chip.bad` tone rule (retired by the count-chip chunk later); the cause fold's
+	// `.row.cause` rule retired with this chunk (the slab is a utility-classed div).
+	assert.match(js, /const CHIP_BAD = /);
 	assert.match(css, /\.chip\.bad/);
+	assert.doesNotMatch(css, /\.row\.cause|\.slab\b|\.sl-row\b/, "cause-fold chunk migrated to utilities");
 	// Automation facts live in the sidebar footer rollup now (ticket 025 retired the
 	// board headline); paused automation gets a one-click Resume all button there, wired
 	// to resumeAllMonitors.
@@ -354,13 +372,18 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /from "\.\/vendor\/core\/attention-route\.js"/);
 	assert.match(js, /nextFire\(/);
 	assert.match(js, /function handleAttentionKeys\(|function attentionKeydown\(/);
+	// `.scr-head` stays: the SESSION header (`.scr-session-head`) reuses the base rule and
+	// only overrides a few props, so it survives until the session chunk migrates. The
+	// CONTEXT header + cause slab + slab rows + state groups + machinery cards migrated to
+	// Tailwind utilities (ticket 026) — built in class="" by renderScreenHead / renderSlab /
+	// renderSlabMember / renderStateGroup / renderMachinerySection / renderMonitorCard. The
+	// only shape a flat utility can't express — the hairline between adjacent cards — stays
+	// as a `[data-mon-card]+[data-mon-card]` structural rule.
 	assert.match(css, /\.scr-head/);
-	assert.match(css, /\.slab\b/);
-	assert.match(css, /\.slab-reason/);
-	assert.match(css, /\.sl-row/);
-	assert.match(css, /\.grp-label/);
-	assert.match(css, /\.mon-card/);
-	assert.match(css, /\.mach\b/);
+	assert.match(js, /function renderSlab\(/);
+	assert.match(js, /function renderMonitorCard\(/);
+	assert.match(css, /\[data-mon-card\] \+ \[data-mon-card\]/);
+	assert.doesNotMatch(css, /\.slab\b|\.slab-reason|\.sl-row\b|\.grp-label\b|\.mon-card\b|\.mon-name\b|\.mach\b|\.side-sec\b/, "context-tile chunk migrated to utilities");
 	assert.match(js, /function toggleTerminalFullscreen\(/);
 	assert.match(css, /\.session-fullscreen/);
 	// Reimagine slices 9-11: the bidirectional surfaces. Review + Docs panels
@@ -409,8 +432,12 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(js, /function closeSessionFromBoard\(/);
 	assert.match(js, /tend_session_close/);
 	assert.match(js, /window\.confirm\(/);
+	// `.session-kill` keeps its base geometry + the :focus-visible reveal; the row-hover
+	// reveal migrated to group-hover on the kill button (ticket 026). The optimistic close
+	// dim (was `.row.is-closing`) is now inline opacity utilities on the `data-row` element.
 	assert.match(css, /\.session-kill/);
-	assert.match(css, /\.row\.is-closing/);
+	assert.match(js, /\[data-row\]\[data-session-id=/);
+	assert.match(js, /classList\.add\("opacity-40", "pointer-events-none"\)/);
 	assert.match(js, /action: "tick"[\s\S]*action: "dispatch"/);
 	assert.doesNotMatch(js, /\["start", "stop", "tick", "dispatch"\]/);
 	assert.match(js, /function moveSession\(/);
@@ -475,8 +502,9 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	// a session dragged from another context can land on the tile.
 	assert.match(js, /configureNewSession\(tile, context\)/);
 	assert.match(js, /configureSessionDropTarget\(tile, context\)/);
-	// The CTA markup lives in the context pane template as a persistent sibling footer.
-	assert.match(html, /class="context-new-session"/);
+	// The CTA markup lives in the context pane template as a persistent sibling footer —
+	// a `data-ns="cta-wrap"` div after the Tailwind migration (ticket 026).
+	assert.match(html, /data-ns="cta-wrap"/);
 	assert.match(js, /TEND_WORKING_REPO_URL/);
 	assert.match(js, /request\.repoUrl = repoUrl/);
 	// Repo resolution: context record > console/e2e global > the personal
@@ -520,22 +548,28 @@ test("static app shell is self-contained and loads the Tauri command bridge", ()
 	assert.match(client, /"tend_dispatch", \{ request: \{ command, request \} \}/);
 	assert.match(css, /grid-template-columns/);
 	assert.doesNotMatch(css, /\.manual-flight/);
-	assert.match(css, /\.new-session-cta/);
-	assert.match(css, /\.new-session-form/);
-	// Sessions are .row entries inside the .scr-context context element. The old
-	// context-card/session-line names are tombstones.
-	assert.match(css, /\.row\.is-pending/);
-	assert.match(css, /\.row\.is-dragging/);
+	// The new-session CTA + form migrated to Tailwind utilities (ticket 026): the CTA is a
+	// `data-ns="cta"` button styled in class="" (its retired `.new-session-cta`/`-form`
+	// rules are gone); the disabled/hover states use enabled:/disabled: variants.
+	assert.doesNotMatch(css, /\.new-session-cta|\.new-session-form|\.new-session-start|\.fresh-toggle\b/, "new-session chunk migrated to utilities");
+	// Sessions are session rows (was `.row`, now a `data-row` div carrying utilities) inside
+	// the `data-scr-context` element. The optimistic pending/dragging dims are inline
+	// opacity utilities now (were `.row.is-pending`/`.row.is-dragging`).
+	assert.match(js, /dataset\.row = ""/);
+	assert.match(js, /const ROW_CLASSES = /);
 	// Ticket 025: the session-move drop target moved off the retired board card onto the
-	// two live context surfaces — the sidebar handle and the context tile. The sidebar
-	// handle migrated to a `data-sb="context"` hook (Tailwind chunk); the context tile
-	// stays `.ctx-tile` until its chunk migrates.
+	// two live context surfaces — the sidebar handle and the context tile. Both migrated to
+	// data hooks: the sidebar handle to `data-sb="context"` and the context tile to
+	// `data-ctx-tile` (Tailwind chunk, ticket 026).
 	assert.match(css, /\[data-sb="context"\]\.is-drop-target/);
-	assert.match(css, /\.ctx-tile\.is-drop-target/);
+	assert.match(css, /\[data-ctx-tile\]\.is-drop-target/);
 	assert.doesNotMatch(`${html}\n${js}\n${css}`, /context-card|session-line|session-row/);
-	assert.match(css, /\.monitor-row/);
-	assert.match(css, /\.monitor-action/);
-	assert.match(css, /width: 32px/);
+	// The monitor action buttons migrated to the MONITOR_ACTION utility helper (32px bordered
+	// icon squares); the retired `.monitor-row`/`.monitor-action` rules are gone. The 32px
+	// square still resolves through the `w-[32px]` utility.
+	assert.match(js, /const MONITOR_ACTION =/);
+	assert.match(js, /w-\[32px\] h-\[32px\]/);
+	assert.doesNotMatch(css, /\.monitor-row\b|\.monitor-action\b|\.monitor-actions\b|\.section-value\b|\.board-section\b/, "monitor/section chunk migrated to utilities");
 	assert.doesNotMatch(css, /repeat\(4, minmax\(0, 1fr\)\)/);
 	assert.doesNotMatch(css, /\.session-move/);
 	assert.match(css, /\.profile-menu/);

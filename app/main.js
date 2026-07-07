@@ -113,6 +113,38 @@ const PC_SEG =
 	"cursor-pointer whitespace-nowrap overflow-hidden text-ellipsis max-w-[210px] hover:text-foreground";
 const PC_SEP = "opacity-50 flex-none";
 
+// .chip — 4px soft-fill state badge on the context head (r2 Cursor-sleek: fills, no
+// boxes). The tone helpers layer the state color; the base `.chip` CSS rule stays in
+// base.css until the count-chip chunk retires it, so both forms render identically.
+const CHIP =
+	"inline-flex items-center gap-1 h-[18px] px-[6px] rounded-sm text-xs font-medium bg-muted text-muted-foreground flex-none";
+const CHIP_BAD = `${CHIP} text-red-11 bg-red-3`;
+const CHIP_WARN = `${CHIP} text-amber-11 bg-amber-3`;
+const CHIP_OK = `${CHIP} text-green-11 bg-green-3`;
+// (`.chip.dim` has no call-site, so no CHIP_DIM helper; the base `.chip` CSS is kept.)
+// The new-session-state pill KEEPS its shared `.status-pill` class (data-state drives the
+// tone via the shared CSS, reused by `.session-count`); this is only its resting geometry
+// echoed for the `justify-self:end` grid placement the retired `.new-session-state` set.
+
+// Context-tile row (was `.row`): a dense flex row, glyph + title + sub + age (+ hover kill
+// ✕ / split ⧉). The kill/split reveal on hover keys off `group-hover` now (the parent is
+// `group/row`), reproducing the retired `.row:hover .session-kill`/`.split` opacity flip.
+const ROW_CLASSES = "group/row relative flex items-center gap-2 py-[5px] px-3 min-h-[27px] cursor-pointer hover:bg-muted";
+// A state-group row is inset + rounded (was `.grp .row { padding:5px 8px; border-radius }`).
+const GRP_ROW_CLASSES = "group/row relative flex items-center gap-2 py-[5px] px-2 min-h-[27px] rounded-sm cursor-pointer hover:bg-muted";
+// The glyph column keeps its shared `.gl`/tone classes (base.css); utilities add width.
+const GL_CLASSES = "flex-none w-[15px] text-center font-semibold";
+// A slab member row (was `.sl-row`): like ROW but 28px min-height, no kill, hover reveals
+// the Retry/Dismiss acts group. group/slrow drives the acts opacity flip.
+const SL_ROW_CLASSES = "group/slrow relative flex items-center gap-2 py-[5px] px-3 min-h-[28px] cursor-pointer hover:bg-muted";
+// The age tail (was `.age`): mono, xs, faint, non-shrinking. The row builders add `ml-auto`
+// to push it right (was `.row .age { margin-left:auto }`); the slab head uses it flush.
+const AGE_CLASSES = "font-mono text-xs text-faint flex-none";
+// A monitor action button (was `.monitor-action`): a 32px bordered icon square with an
+// accent hover/focus wash. Reused by the ▶/↻ live actions and the ◉ Watch-PRs button.
+const MONITOR_ACTION =
+	"w-[32px] h-[32px] border border-border bg-transparent text-muted-foreground rounded-sm p-0 inline-flex items-center justify-center text-lg font-semibold leading-none cursor-pointer hover:border-accent hover:bg-blue-3 hover:text-text focus-visible:border-accent focus-visible:bg-blue-3 focus-visible:text-text focus-visible:outline-none";
+
 // Seed the focused pane from the deep-link hash so a reload lands on the right subject.
 // parseScreenHash → {level:"empty"} on anything malformed / board-ish.
 {
@@ -2129,7 +2161,7 @@ function buildPaneBody(el, body, pane) {
 	if (state?.level === "context" && state.contextId) {
 		const tile = paneContextTemplate.content.firstElementChild.cloneNode(true);
 		body.replaceChildren(tile);
-		const screen = tile.querySelector(".scr-context");
+		const screen = tile.querySelector("[data-scr-context]");
 		renderContextScreen(screen, state.contextId, pane.id);
 		const context = contextById(state.contextId);
 		// The new-session CTA footer is persistent (survives the per-poll .scr-context
@@ -2161,7 +2193,7 @@ function refreshPaneBody(el, pane) {
 		return;
 	}
 	if (state?.level === "context" && state.contextId) {
-		const node = body?.querySelector?.(".scr-context");
+		const node = body?.querySelector?.("[data-scr-context]");
 		if (node) renderContextScreen(node, state.contextId, pane.id);
 	}
 }
@@ -2321,7 +2353,10 @@ function openInSplitPane(target) {
 function splitButton(nav) {
 	const btn = document.createElement("button");
 	btn.type = "button";
-	btn.className = "split";
+	// Keep the shared `.split` class (base geometry + the session-head hover reveal). The
+	// context row/slab-member reveal migrated to group-hover: the row is `group/row`, the
+	// slab member `group/slrow`, so the ⧉ fades in when either parent is hovered.
+	btn.className = "split group-hover/row:opacity-100 group-hover/slrow:opacity-100";
 	btn.dataset.split = nav;
 	btn.title = "Open in its own canvas tile";
 	btn.setAttribute("aria-label", "Open in its own canvas tile");
@@ -2487,23 +2522,30 @@ function renderContextScreen(target, contextId, paneId) {
 	const model = contextScreen({ context, attention });
 
 	const children = [renderScreenHead(model, paneId)];
+	// The two-column overview: attention (1.5fr) beside machinery (1fr), stacking to one
+	// column under 760px. Was `.ctx-body`.
 	const body = document.createElement("div");
-	body.className = "ctx-body";
+	body.className =
+		"grid grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-[18px] pt-[14px] px-[22px] items-start max-[760px]:grid-cols-1";
 
+	// A column (was `.col-att`/`.col-side`): a vertical flex stack.
+	const COL_CLASSES = "flex flex-col gap-[14px] min-w-0";
+	// The quiet fallback line (was `.side-quiet`).
+	const QUIET_CLASSES = "text-sm text-faint py-1 px-[2px]";
 	const attention_col = document.createElement("div");
-	attention_col.className = "col-att";
+	attention_col.className = COL_CLASSES;
 	for (const slab of model.slabs) attention_col.appendChild(renderSlab(slab, context));
 	for (const group of model.groups) attention_col.appendChild(renderStateGroup(group, context));
 	if (!model.slabs.length && !model.groups.length) {
 		const quiet = document.createElement("div");
-		quiet.className = "side-quiet";
+		quiet.className = QUIET_CLASSES;
 		quiet.textContent = "Nothing needs attention on this context.";
 		attention_col.appendChild(quiet);
 	}
 	body.appendChild(attention_col);
 
 	const side = document.createElement("div");
-	side.className = "col-side";
+	side.className = COL_CLASSES;
 	side.appendChild(renderMachinerySection(context));
 	body.appendChild(side);
 
@@ -2514,30 +2556,39 @@ function renderContextScreen(target, contextId, paneId) {
 // The screen header: a back ‹ button (rise the tile to the board/composer), the context
 // name, "N sessions" meta, and the state chips.
 function renderScreenHead(model, paneId) {
+	// The CONTEXT header (was `.scr-head` built in JS): a tall flex-column strip, gutter
+	// inset, 60px top clearance, hairline bottom. The SESSION template keeps the `.scr-head`
+	// class (its `.scr-session-head` override needs the base rule), so those CSS rules stay;
+	// only the context header moves to utilities here.
 	const head = document.createElement("div");
-	head.className = "scr-head";
+	head.className = "flex flex-col gap-2 mx-[22px] pt-[60px] px-[2px] pb-3 border-b border-border";
 
+	// The header's single row (was `.sh-main`): back + title + chips + meta.
 	const main = document.createElement("div");
-	main.className = "sh-main";
+	main.className = "flex items-center gap-[10px] min-w-0";
 
+	// The back ‹ button (was `.back` in the context header): a 26px soft-fill square.
 	const back = document.createElement("button");
 	back.type = "button";
-	back.className = "back";
+	back.className =
+		"flex-none w-[26px] h-[26px] rounded border border-border-strong bg-muted text-muted-foreground text-lg leading-none cursor-pointer hover:bg-slate-4 hover:border-slate-8 hover:text-foreground";
 	back.textContent = "‹";
 	back.title = "Back to the composer (Esc)";
 	back.setAttribute("aria-label", "Back to the composer");
 	back.addEventListener("click", () => jumpPaneTo(paneId, { level: "empty" }));
 	main.appendChild(back);
 
+	// The context title (was `.sh-title` in the context header): the tile's heading.
 	const title = document.createElement("span");
-	title.className = "sh-title";
+	title.className = "text-lg font-semibold [letter-spacing:-0.01em] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
 	title.textContent = model.name;
 	main.appendChild(title);
 
 	for (const chip of contextChips(model.chips)) main.appendChild(chip);
 
+	// The "N sessions" meta (was `.sh-meta` in the context header): pushed to the right.
 	const meta = document.createElement("span");
-	meta.className = "sh-meta";
+	meta.className = "ml-auto text-sm text-faint flex-none";
 	meta.textContent = `${model.sessionCount} session${model.sessionCount === 1 ? "" : "s"}`;
 	main.appendChild(meta);
 
@@ -2550,28 +2601,38 @@ function renderScreenHead(model, paneId) {
 // age, and the bulk Retry all / Dismiss all actions; slab-reason quotes the shared cause
 // (mono); each member is an sl-row with hover Retry / Dismiss + row-click enter.
 function renderSlab(slab, context) {
+	// The cause fold: the ONE bordered object on the screen (was `.slab`). Red lives in the
+	// headline + glyphs, never in a container fill.
 	const slabEl = document.createElement("div");
-	slabEl.className = "slab";
+	slabEl.className = "border border-border rounded-md bg-card overflow-hidden pb-1";
 
+	// The slab head (was `.slab-head`): glyph + red label + oldest age + bulk actions.
 	const headEl = document.createElement("div");
-	headEl.className = "slab-head";
+	headEl.className = "flex items-center gap-[9px] py-2 px-3 flex-wrap border-b border-border";
 	const glyph = document.createElement("span");
-	glyph.className = "gl bad";
+	glyph.className = `gl bad ${GL_CLASSES}`;
 	glyph.textContent = "✕";
 	headEl.appendChild(glyph);
+	// The fold headline (was `.slab-head b`): red, base size, semibold.
 	const label = document.createElement("b");
+	label.className = "text-red-11 text-base font-semibold";
 	label.textContent = `${slab.label} ×${slab.count}`;
 	headEl.appendChild(label);
 	const age = document.createElement("span");
-	age.className = "age";
+	age.className = AGE_CLASSES;
 	age.textContent = slab.age ? `oldest ${slab.age}` : "";
 	headEl.appendChild(age);
 
+	// The bulk actions cluster (was `.slab-head .actions`): pushed right.
 	const actions = document.createElement("span");
-	actions.className = "actions";
+	actions.className = "ml-auto inline-flex gap-[7px]";
+	// The slab-head buttons override the BTN base to 28px / xs (was `.slab-head .btn`).
+	// py-0 restores the explicit `padding:0 10px` the old rule set (the BTN helper only sets
+	// horizontal padding, so a button's 1px UA vertical padding would otherwise leak).
+	const SLAB_BTN = "h-[28px] py-0 !px-[10px] text-xs";
 	const retryAll = document.createElement("button");
 	retryAll.type = "button";
-	retryAll.className = "btn";
+	retryAll.className = `${BTN} ${SLAB_BTN}`;
 	retryAll.textContent = `Retry all ${slab.count}`;
 	retryAll.title = `Retry ${slab.count} failed session${slab.count === 1 ? "" : "s"}`;
 	retryAll.addEventListener("click", (event) => {
@@ -2580,7 +2641,7 @@ function renderSlab(slab, context) {
 	});
 	const dismissAll = document.createElement("button");
 	dismissAll.type = "button";
-	dismissAll.className = "btn danger";
+	dismissAll.className = `${BTN_DANGER} ${SLAB_BTN}`;
 	dismissAll.textContent = "Dismiss all";
 	dismissAll.title = `Dismiss ${slab.count} session${slab.count === 1 ? "" : "s"}`;
 	dismissAll.addEventListener("click", (event) => {
@@ -2592,8 +2653,10 @@ function renderSlab(slab, context) {
 	slabEl.appendChild(headEl);
 
 	if (slab.reason) {
+		// The quoted cause (was `.slab-reason`): mono, truncating, hairline-ruled.
 		const reason = document.createElement("div");
-		reason.className = "slab-reason";
+		reason.className =
+			"pt-[7px] px-3 pb-[6px] font-mono text-xs text-muted-foreground border-b border-border whitespace-nowrap overflow-hidden text-ellipsis";
 		reason.textContent = `“${slab.reason}”`;
 		reason.title = slab.reason;
 		slabEl.appendChild(reason);
@@ -2613,7 +2676,8 @@ function renderSlabMember(member, context) {
 		{ id: member.id, title: member.title, status: "failed" };
 
 	const row = document.createElement("div");
-	row.className = "sl-row";
+	row.className = SL_ROW_CLASSES;
+	row.dataset.slrow = "";
 	row.dataset.sessionId = member.id;
 	row.dataset.nav = `session:${member.id}`;
 	// Slice 7: ⌘/Ctrl-click opens this session in a new pane; a plain click enters it.
@@ -2627,18 +2691,26 @@ function renderSlabMember(member, context) {
 	});
 
 	const glyph = document.createElement("span");
-	glyph.className = "gl bad";
+	glyph.className = `gl bad ${GL_CLASSES}`;
 	glyph.textContent = "✕";
 
+	// The member title (was `.sl-row .rt`): medium, truncating.
 	const title = document.createElement("span");
-	title.className = "rt";
+	title.className = "font-medium min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
 	title.textContent = member.title;
 	title.title = member.title;
 
+	// The hover actions (was `.sl-row .acts`): fade in on row hover/focus-within.
 	const acts = document.createElement("span");
-	acts.className = "acts";
+	acts.className =
+		"ml-auto inline-flex gap-[6px] opacity-0 transition-opacity duration-[120ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] group-hover/slrow:opacity-100 group-focus-within/slrow:opacity-100";
+	// A member action button (was `.sl-row .acts button`): 20px bordered soft control.
+	// py-0 restores the old explicit `padding:0 8px` (no leaking UA button vertical padding).
+	const MEMBER_BTN =
+		"h-[20px] py-0 px-2 text-xs border border-border-strong rounded-sm text-muted-foreground bg-muted cursor-pointer hover:bg-slate-4 hover:text-foreground";
 	const retry = document.createElement("button");
 	retry.type = "button";
+	retry.className = MEMBER_BTN;
 	retry.textContent = "Retry";
 	retry.title = "Revive and open this session";
 	retry.addEventListener("click", (event) => {
@@ -2647,6 +2719,7 @@ function renderSlabMember(member, context) {
 	});
 	const dismiss = document.createElement("button");
 	dismiss.type = "button";
+	dismiss.className = MEMBER_BTN;
 	dismiss.textContent = "Dismiss";
 	dismiss.title = "Dismiss this session (archive the record)";
 	dismiss.addEventListener("click", (event) => {
@@ -2656,7 +2729,7 @@ function renderSlabMember(member, context) {
 	acts.append(retry, dismiss);
 
 	const age = document.createElement("span");
-	age.className = "age";
+	age.className = AGE_CLASSES;
 	age.textContent = member.age;
 
 	row.replaceChildren(glyph, title, acts, age, splitButton(`session:${member.id}`));
@@ -2667,19 +2740,22 @@ function renderSlabMember(member, context) {
 // board row builder reused verbatim (kill ✕, drag, row-click enter all carry over) so a
 // session reads identically on the board and the context.
 function renderStateGroup(group, context) {
+	// A flat state group (was `.grp`): a micro-label + hairline rule, no nested box.
 	const groupEl = document.createElement("div");
-	groupEl.className = "grp";
+	groupEl.className = "flex flex-col";
 
+	// The group micro-label (was `.grp-label`): uppercase, hairline-ruled.
 	const label = document.createElement("div");
-	label.className = "grp-label";
+	label.className = "pt-0 px-[2px] pb-[6px] mb-1 text-xs font-semibold [letter-spacing:0.02em] uppercase text-faint border-b border-border";
 	label.appendChild(document.createTextNode(`${group.label} `));
+	// The count (was `.grp-label .cnt`): amber tone.
 	const cnt = document.createElement("span");
-	cnt.className = "cnt";
+	cnt.className = "text-amber-11";
 	cnt.textContent = String(group.rows.length);
 	label.appendChild(cnt);
 	groupEl.appendChild(label);
 
-	for (const row of group.rows) groupEl.appendChild(renderSession(row, context));
+	for (const row of group.rows) groupEl.appendChild(renderSession(row, context, true));
 	return groupEl;
 }
 
@@ -2688,16 +2764,19 @@ function renderStateGroup(group, context) {
 // here). Reuses monitorActionButton → operateMonitor / runMonitorOnce, and the health /
 // meta helpers, so the pinned monitor-action wiring stays true.
 function renderMachinerySection(context) {
+	// The machinery section (was `.side-sec`): a hairline-headed stack of mon-cards.
 	const section = document.createElement("div");
-	section.className = "side-sec";
+	section.className = "flex flex-col gap-2";
+	// The section heading (was `.side-sec h4`): uppercase micro-label, hairline-ruled.
 	const heading = document.createElement("h4");
+	heading.className = "text-xs font-semibold [letter-spacing:0.02em] uppercase text-faint pt-0 px-[2px] pb-[6px] border-b border-border";
 	heading.textContent = "Machinery";
 	section.appendChild(heading);
 
 	const monitors = Array.isArray(context.monitors) ? context.monitors : [];
 	if (!monitors.length) {
 		const quiet = document.createElement("div");
-		quiet.className = "side-quiet";
+		quiet.className = "text-sm text-faint py-1 px-[2px]"; // was `.side-quiet`
 		quiet.textContent = "No monitors on this context.";
 		section.appendChild(quiet);
 		return section;
@@ -2714,24 +2793,29 @@ function renderMonitorCard(monitor, context) {
 	const scheduler = monitorScheduler(monitor);
 	const running = scheduler.status === "running";
 
+	// A flat mon-card (was `.mon-card`): name + status + meta + action buttons, hairline-
+	// separated from its predecessor via the kept `[data-mon-card]+[data-mon-card]` rule.
 	const card = document.createElement("div");
-	card.className = "mon-card";
-	if (running) card.classList.add("ok");
+	card.className = "flex flex-col gap-1 py-2 px-[2px]";
+	card.dataset.monCard = "";
 
+	// The name row (was `.mon-name`): label + a right-aligned status word.
 	const name = document.createElement("div");
-	name.className = "mon-name";
+	name.className = "font-medium text-base flex items-center gap-2 min-w-0";
 	const nameLabel = document.createElement("span");
-	nameLabel.className = "mn-label";
+	nameLabel.className = "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap"; // was `.mn-label`
 	nameLabel.textContent = monitorTitle(monitor);
 	name.appendChild(nameLabel);
+	// The status word (was `.mon-name .st`): amber, or green when running (`.mon-card.ok .st`).
 	const st = document.createElement("span");
-	st.className = "st";
+	st.className = `ml-auto flex-none text-xs font-medium ${running ? "text-green-11" : "text-amber-11"}`;
 	st.textContent = scheduler.status ?? "stopped";
 	name.appendChild(st);
 	card.appendChild(name);
 
+	// The meta/health note (was `.mon-meta`): muted, truncating.
 	const meta = document.createElement("div");
-	meta.className = "mon-meta";
+	meta.className = "text-xs text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap";
 	const health = monitorHealthText(monitor);
 	const parts = [monitorMetaText(monitor)];
 	if (health) parts.push(health);
@@ -2744,8 +2828,9 @@ function renderMonitorCard(monitor, context) {
 	if (health && scheduler.lastError) meta.title = String(scheduler.lastError);
 	card.appendChild(meta);
 
+	// The action row (was `.mon-card .monitor-actions`): left-aligned inside the card.
 	const actions = document.createElement("div");
-	actions.className = "monitor-actions";
+	actions.className = "flex justify-start gap-[6px] mt-[2px]";
 	actions.replaceChildren(
 		monitorActionButton({
 			action: running ? "stop" : "start",
@@ -2760,7 +2845,7 @@ function renderMonitorCard(monitor, context) {
 	if (monitor.pollTool === "github-prs" || Array.isArray(monitor.watchedPrs)) {
 		const watch = document.createElement("button");
 		watch.type = "button";
-		watch.className = "monitor-action";
+		watch.className = MONITOR_ACTION;
 		watch.textContent = "◉";
 		watch.title = "Watch PRs — choose which PRs this monitor babysits (opt-in)";
 		watch.setAttribute("aria-label", "Watch PRs");
@@ -2806,16 +2891,17 @@ async function dismissCauseGroup(slab, context) {
 // Zero-count states render nothing — a calm context carries no chrome.
 function contextChips(chips) {
 	const nodes = [];
-	const chip = (cls, text) => {
+	// Count chips (was `.chip.bad/.warn/.ok`): a soft-fill state badge per non-zero count.
+	const chip = (classes, text) => {
 		const span = document.createElement("span");
-		span.className = `chip ${cls}`;
+		span.className = classes;
 		span.textContent = text;
 		return span;
 	};
-	if (chips.failed > 0) nodes.push(chip("bad", `✕ ${chips.failed}`));
-	if (chips.waiting > 0) nodes.push(chip("warn", `◆ ${chips.waiting}`));
-	if (chips.working > 0) nodes.push(chip("ok", `● ${chips.working}`));
-	if (chips.paused) nodes.push(chip("warn", "paused"));
+	if (chips.failed > 0) nodes.push(chip(CHIP_BAD, `✕ ${chips.failed}`));
+	if (chips.waiting > 0) nodes.push(chip(CHIP_WARN, `◆ ${chips.waiting}`));
+	if (chips.working > 0) nodes.push(chip(CHIP_OK, `● ${chips.working}`));
+	if (chips.paused) nodes.push(chip(CHIP_WARN, "paused"));
 	return nodes;
 }
 
@@ -2836,7 +2922,7 @@ async function retryCauseGroup(sessionIds) {
 function monitorActionButton({ action, icon, label, monitorId }) {
 	const button = document.createElement("button");
 	button.type = "button";
-	button.className = "monitor-action";
+	button.className = MONITOR_ACTION;
 	button.dataset.action = action;
 	button.ariaLabel = label;
 	button.title = label;
@@ -2974,16 +3060,19 @@ const ROW_GLYPH_TONE = { failed: "bad", waiting: "warn", working: "ok", idle: "i
 // Per the prototype the row is a DIV (not a button) with inner spans, so the kill
 // ✕ can be a normal child; a click on the row background enters the session, inner
 // buttons stopPropagation.
-function renderSession(rowModel, context) {
+function renderSession(rowModel, context, inGroup = false) {
 	// The row model classifies + titles the session; the live record (found by id)
 	// supplies narration, activity, status, and drag identity.
 	const session =
 		(Array.isArray(context.sessions) ? context.sessions : []).find((entry) => String(entry?.id ?? "") === rowModel.id) ??
 		{ id: rowModel.id, title: rowModel.title, status: rowModel.state };
 
+	// Was `.row` (flush) / `.grp .row` (inset + rounded when nested in a state group). The
+	// `data-row` hook replaces the retired `.row` class as the optimistic-close query target.
 	const row = document.createElement("div");
-	row.className = "row";
-	if (rowModel.state === "done") row.classList.add("done-row");
+	row.className = inGroup ? GRP_ROW_CLASSES : ROW_CLASSES;
+	row.dataset.row = "";
+	if (rowModel.state === "done") row.classList.add("opacity-55"); // was `.row.done-row`
 	row.draggable = true;
 	row.dataset.sessionId = session.id;
 	row.dataset.contextId = context.id;
@@ -3010,11 +3099,12 @@ function renderSession(rowModel, context) {
 	row.dataset.activity = activity;
 
 	const glyph = document.createElement("span");
-	glyph.className = `gl ${ROW_GLYPH_TONE[rowModel.state] ?? "idle"}`;
+	glyph.className = `gl ${ROW_GLYPH_TONE[rowModel.state] ?? "idle"} ${GL_CLASSES}`;
 	glyph.textContent = ROW_GLYPH[rowModel.state] ?? "○";
 
+	// The title (was `.row .r-title`): medium, truncating.
 	const title = document.createElement("span");
-	title.className = "r-title";
+	title.className = "font-medium min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
 	if (activity === "turn") {
 		const dot = document.createElement("span");
 		dot.className = "session-activity-dot";
@@ -3030,13 +3120,16 @@ function renderSession(rowModel, context) {
 		typeof session.narrationLine === "string" && session.narrationLine.trim() ? session.narrationLine.trim() : "";
 	let subText = narration || (session.branch ? session.branch : session.status ?? "waiting");
 	if (!narration && activity === "turn") subText += ` · active ${compactTime(session.lastActivityAt)}`;
+	// Was `.row .r-sub` (faint sm) / `.r-sub.mono` (mono xs green — the live-narration tone).
 	const sub = document.createElement("span");
-	sub.className = narration ? "r-sub mono" : "r-sub";
+	sub.className = narration
+		? "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-mono text-xs text-green-11"
+		: "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm text-faint";
 	sub.textContent = subText;
 	sub.title = subText;
 
 	const age = document.createElement("span");
-	age.className = "age";
+	age.className = `${AGE_CLASSES} ml-auto`; // was `.row .age { margin-left:auto }`
 	age.textContent = rowModel.age;
 
 	row.replaceChildren(glyph, title, sub, age, splitButton(`session:${session.id}`), sessionKillButton(session));
@@ -3056,7 +3149,9 @@ function sessionKillButton(session) {
 	const ended = ENDED_SESSION_STATUSES.has(session.status);
 	const kill = document.createElement("button");
 	kill.type = "button";
-	kill.className = "session-kill";
+	// Keep `.session-kill` (base geometry + the :focus-visible reveal); the row-hover
+	// reveal migrated to group-hover on the `group/row` parent (was `.row:hover .session-kill`).
+	kill.className = "session-kill group-hover/row:opacity-100";
 	kill.textContent = "✕";
 	kill.title = ended ? "Dismiss this session (archive the record)" : "Stop this session (kills its process)";
 	kill.setAttribute("aria-label", kill.title);
@@ -3077,11 +3172,12 @@ function sessionKillButton(session) {
 // Stop (or archive) a session straight from the board via tend_session_close.
 // Optimistic: the row dims immediately; the board reload reconciles.
 async function closeSessionFromBoard(session, archive) {
-	const line = board.querySelector(`.row[data-session-id="${session.id}"]`);
-	line?.classList.add("is-closing");
+	// Optimistic dim on the live row (was `.row.is-closing`; the row is a `data-row` div now).
+	const line = document.querySelector(`[data-row][data-session-id="${session.id}"]`);
+	line?.classList.add("opacity-40", "pointer-events-none");
 	const response = await invokeTend("tend_session_close", { sessionId: session.id, archive });
 	if (!response.ok) {
-		line?.classList.remove("is-closing");
+		line?.classList.remove("opacity-40", "pointer-events-none");
 		showBoardError(
 			`Couldn’t ${archive ? "dismiss" : "stop"} session ${session.id}.`,
 			response.code,
@@ -3095,7 +3191,7 @@ async function closeSessionFromBoard(session, archive) {
 
 function startSessionDrag(event, row, session, context) {
 	draggedSession = { sessionId: session.id, fromContextId: context.id };
-	row.classList.add("is-dragging");
+	row.classList.add("opacity-45"); // was `.row.is-dragging { opacity:0.45 }`
 	row.setAttribute("aria-grabbed", "true");
 	document.body.classList.add("session-drag-active");
 	if (!event.dataTransfer) return;
@@ -3105,7 +3201,7 @@ function startSessionDrag(event, row, session, context) {
 }
 
 function finishSessionDrag(row) {
-	row.classList.remove("is-dragging");
+	row.classList.remove("opacity-45");
 	row.setAttribute("aria-grabbed", "false");
 	clearSessionDropState();
 	draggedSession = undefined;
@@ -3193,7 +3289,7 @@ const prDropdowns = new WeakMap();
 // `node` is the `.ctx-tile`; all hooks are class-scoped within it. Driven by
 // context.newSession (recipe → board passthrough); a context with none shows no CTA.
 function configureNewSession(node, context) {
-	const wrap = node.querySelector(".context-new-session");
+	const wrap = node.querySelector('[data-ns="cta-wrap"]');
 	if (!wrap) return;
 	const ns = context?.newSession;
 	if (!ns || (ns.input !== "branch" && ns.input !== "pr")) {
@@ -3201,31 +3297,31 @@ function configureNewSession(node, context) {
 		return;
 	}
 	wrap.hidden = false;
-	node.querySelector(".new-session-label").textContent = ns.label ?? "New session";
-	const cta = node.querySelector(".new-session-cta");
+	node.querySelector('[data-ns="label"]').textContent = ns.label ?? "New session";
+	const cta = node.querySelector('[data-ns="cta"]');
 	setNewSessionState(node, "Ready");
 
 	// Branch contexts (e.g. Working) need no input: "+ New session" just creates a
 	// fresh session on the default branch — no form, no choices to make.
 	if (ns.input === "branch") {
-		node.querySelector(".new-session-form").hidden = true;
+		node.querySelector('[data-ns="form"]').hidden = true;
 		cta.addEventListener("click", () => createSessionDirect(node, context));
 		return;
 	}
 
 	// PR contexts (e.g. Reviewers) require picking a PR, so show the picker form.
-	const form = node.querySelector(".new-session-form");
-	const picker = node.querySelector(".new-session-pr-picker");
-	node.querySelector(".new-session-branch").hidden = true;
+	const form = node.querySelector('[data-ns="form"]');
+	const picker = node.querySelector('[data-ns="pr-picker"]');
+	node.querySelector('[data-ns="branch"]').hidden = true;
 	picker.hidden = false;
-	node.querySelector(".new-session-prompt").hidden = ns.promptField === false;
-	node.querySelector(".new-session-fresh-wrap").hidden = ns.freshToggle === false;
+	node.querySelector('[data-ns="prompt"]').hidden = ns.promptField === false;
+	node.querySelector('[data-ns="fresh-wrap"]').hidden = ns.freshToggle === false;
 	// Same custom glass dropdown as the connection profile. Session names are assigned
 	// automatically at creation, so picking a PR toggles no naming control — the PR's
 	// title just becomes the auto-name context.
 	const dropdown = createCustomDropdown({
-		trigger: picker.querySelector(".new-session-pr-trigger"),
-		menu: picker.querySelector(".new-session-pr-menu"),
+		trigger: picker.querySelector('[data-ns="pr-trigger"]'),
+		menu: picker.querySelector('[data-ns="pr-menu"]'),
 		placeholder: "Select a PR…",
 	});
 	prDropdowns.set(node, dropdown);
@@ -3235,15 +3331,15 @@ function configureNewSession(node, context) {
 }
 
 function toggleNewSessionForm(node, context) {
-	const form = node.querySelector(".new-session-form");
+	const form = node.querySelector('[data-ns="form"]');
 	const opening = form.hidden;
 	form.hidden = !opening;
 	if (!opening) return;
 	if (context.newSession.input === "pr") {
-		node.querySelector(".new-session-pr-trigger")?.focus();
+		node.querySelector('[data-ns="pr-trigger"]')?.focus();
 		loadPrOptions(node, context);
 	} else {
-		node.querySelector(".new-session-branch")?.focus();
+		node.querySelector('[data-ns="branch"]')?.focus();
 	}
 }
 
@@ -3253,7 +3349,7 @@ function toggleNewSessionForm(node, context) {
 // second round-trip.
 async function loadPrOptions(node, context) {
 	const dropdown = prDropdowns.get(node);
-	const picker = node.querySelector(".new-session-pr-picker");
+	const picker = node.querySelector('[data-ns="pr-picker"]');
 	if (!dropdown || picker.dataset.loaded === "true") return;
 	dropdown.setOptions([{ value: "", label: "Loading PRs…" }], "");
 	const request = { contextId: context.id };
@@ -3327,7 +3423,7 @@ async function startNewSessionFromRequest(node, context, request) {
 		);
 		return;
 	}
-	const promptField = node.querySelector(".new-session-prompt");
+	const promptField = node.querySelector('[data-ns="prompt"]');
 	if (promptField) promptField.value = "";
 	setNewSessionState(node, started.data.reused ? "Reused" : "Started");
 	// enterSession takes over the screen; the next loadBoard reconciles the
@@ -3355,13 +3451,13 @@ async function newSessionStartRequest(node, context) {
 		request.branch = branch;
 	} else {
 		request.branch =
-			node.querySelector(".new-session-branch").value.trim() || (ns.defaultBranch ?? "main");
+			node.querySelector('[data-ns="branch"]').value.trim() || (ns.defaultBranch ?? "main");
 	}
 	if (ns.freshToggle !== false) {
-		request.forceNew = node.querySelector(".new-session-fresh").checked;
+		request.forceNew = node.querySelector('[data-ns="fresh"]').checked;
 	}
 	const prompt =
-		ns.promptField === false ? "" : node.querySelector(".new-session-prompt").value.trim();
+		ns.promptField === false ? "" : node.querySelector('[data-ns="prompt"]').value.trim();
 	if (prompt) request.prompt = prompt;
 	const repoUrl = resolveContextRepoUrl(context);
 	if (repoUrl) request.repoUrl = repoUrl;
@@ -3383,7 +3479,7 @@ function creationNameContext(node, contextRecord) {
 		const opt = selectedPrItem(node);
 		if (opt?.dataset.title) naming.prTitle = opt.dataset.title;
 	}
-	const promptField = node.querySelector(".new-session-prompt");
+	const promptField = node.querySelector('[data-ns="prompt"]');
 	const prompt = promptField && !promptField.hidden ? promptField.value.trim() : "";
 	if (prompt) naming.prompt = prompt;
 	return naming;
@@ -3426,16 +3522,19 @@ function usedSessionNames() {
 // synchronously inside tend_working_session_start with no progress stream,
 // so we show a spinner row immediately; the next loadBoard reconciles it.
 function appendPendingRow(node, context) {
+	// Was `.row.is-pending` (cursor-default, inert, dimmed). Keeps the `.session-spinner`/`.gl`
+	// classes (spinner animation + glyph geometry are shared/kept).
 	const row = document.createElement("div");
-	row.className = "row is-pending";
+	row.className = `${ROW_CLASSES} !cursor-default pointer-events-none opacity-70`;
+	row.dataset.row = "";
 	const spinner = document.createElement("span");
-	spinner.className = "session-spinner gl";
+	spinner.className = `session-spinner gl ${GL_CLASSES}`;
 	spinner.setAttribute("aria-hidden", "true");
 	const title = document.createElement("span");
-	title.className = "r-title";
+	title.className = "font-medium min-w-0 overflow-hidden text-ellipsis whitespace-nowrap";
 	title.textContent = pendingRowTitle(node, context);
 	const meta = document.createElement("span");
-	meta.className = "r-sub";
+	meta.className = "min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-sm text-faint";
 	meta.textContent = "cloning…";
 	row.replaceChildren(spinner, title, meta);
 	// The context TILE has no flat `.ctx-rows` list to graft an optimistic row into (the
@@ -3455,14 +3554,14 @@ function pendingRowTitle(node, context) {
 		const opt = selectedPrItem(node);
 		return opt?.dataset.title?.trim() || opt?.textContent?.trim() || "New session";
 	}
-	const promptField = node.querySelector(".new-session-prompt");
+	const promptField = node.querySelector('[data-ns="prompt"]');
 	const prompt = promptField && !promptField.hidden ? promptField.value.trim() : "";
 	if (prompt) return prompt;
-	return node.querySelector(".new-session-branch").value.trim() || "New session";
+	return node.querySelector('[data-ns="branch"]').value.trim() || "New session";
 }
 
 function setNewSessionState(node, label) {
-	const pill = node.querySelector(".new-session-state");
+	const pill = node.querySelector('[data-ns="state"]');
 	if (!pill) return;
 	pill.textContent = label;
 	pill.dataset.state = String(label).toLowerCase().replaceAll(" ", "-");
@@ -3473,14 +3572,14 @@ function setNewSessionState(node, label) {
 
 function setNewSessionFormDisabled(node, disabled) {
 	for (const el of node.querySelectorAll(
-		".new-session-branch, .new-session-pr-trigger, .new-session-prompt, .new-session-fresh, .new-session-start",
+		'[data-ns="branch"], [data-ns="pr-trigger"], [data-ns="prompt"], [data-ns="fresh"], [data-ns="start"]',
 	)) {
 		el.disabled = disabled;
 	}
-	node.querySelector(".new-session-cta").disabled = disabled;
+	node.querySelector('[data-ns="cta"]').disabled = disabled;
 	// Re-enabling never overrides the connection gate — a down transport keeps Start off.
 	if (!disabled && !connectionReady) {
-		for (const control of queryAll(node, ".new-session-start, .new-session-cta")) control.disabled = true;
+		for (const control of queryAll(node, '[data-ns="start"], [data-ns="cta"]')) control.disabled = true;
 	}
 }
 
@@ -5350,8 +5449,8 @@ function setConnection(label) {
 // is disabled with a reason, so the operator can't click into a guaranteed failure.
 function reflectConnectionInComposers() {
 	const reason = "Connection isn't ready — reconnect from the status bar before starting a session.";
-	for (const wrap of queryAll(document, ".context-new-session")) {
-		for (const control of queryAll(wrap, ".new-session-start, .new-session-cta")) {
+	for (const wrap of queryAll(document, '[data-ns="cta-wrap"]')) {
+		for (const control of queryAll(wrap, '[data-ns="start"], [data-ns="cta"]')) {
 			control.disabled = !connectionReady;
 			control.title = connectionReady ? "" : reason;
 		}

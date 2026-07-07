@@ -392,7 +392,7 @@ button {
    whitespace + label per the reference board. The sidebar chunk migrated to Tailwind
    utilities (Phase: sidebar) — its geometry now lives in class="" on #sidebar +
    #sb-contexts + #sb-foot (index.html) and the JS row/handle builders (main.js). Only
-   the cross-chunk rules that also target #statusbar / .ctx-tile remain here. */
+   the cross-chunk rules that also target #statusbar / the context tile remain here. */
 
 body.session-fullscreen.session-active #sidebar,
 body.session-fullscreen.session-active #statusbar {
@@ -468,8 +468,8 @@ body.session-fullscreen.session-active #statusbar {
 	transition: opacity var(--dur-fast) ease;
 }
 .split:hover { background: var(--slate-4); color: var(--foreground); }
-.row:hover .split,
-.sl-row:hover .split,
+/* The context row / slab-member hover reveal migrated to group-hover utilities on the
+   split button (ticket 026); the SESSION header keeps its CSS hover reveal here. */
 .scr-session-head:hover .split { opacity: 1; }
 
 
@@ -891,23 +891,6 @@ input[type="number"]:focus {
 	box-shadow: inset 0 0 0 2px var(--ring);
 }
 
-.fresh-toggle {
-	min-height: 35px;
-	border: 1px solid var(--border);
-	background: var(--surface-2);
-	color: var(--muted-foreground);
-	display: inline-flex;
-	align-items: center;
-	gap: 7px;
-	padding: 0 11px;
-	font-size: var(--text-sm);
-	border-radius: var(--radius-sm);
-}
-
-.fresh-toggle input {
-	accent-color: var(--accent);
-}
-
 /* ======================================================================
    SESSION VIEW — full-bleed terminal hero
    ====================================================================== */
@@ -1315,99 +1298,28 @@ input[type="number"]:focus {
    interaction-only accent use). A session drag lifts the eligible drop targets — the
    sidebar context handles and the context tiles — with a hairline accent edge. */
 body.session-drag-active [data-sb="context"][data-drop-target="session"],
-body.session-drag-active .ctx-tile[data-drop-target="session"] {
+body.session-drag-active [data-ctx-tile][data-drop-target="session"] {
 	outline: 1px solid var(--blue-7);
 	outline-offset: -1px;
 }
 
 [data-sb="context"].is-drop-target,
-.ctx-tile.is-drop-target {
+[data-ctx-tile].is-drop-target {
 	outline: 1px solid var(--accent);
 	outline-offset: -1px;
 	background: var(--muted);
 }
 
 
-/* A row: glyph + title + sub + age (+ hover kill ✕). 27px min-height, dense. */
-.row {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: 5px 12px;
-	min-height: 27px;
-	cursor: pointer;
-}
-
-.row:hover {
-	background: var(--muted);
-}
-
-.row .r-title {
-	font-weight: 500;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.row .r-sub {
-	color: var(--faint);
-	font-size: var(--text-sm);
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-/* A live narration sub renders mono + green (the freshest "what it's doing" line). */
-.row .r-sub.mono {
-	font-family: var(--mono);
-	font-size: var(--text-xs);
-	color: var(--green-11);
-}
-
-.row .age {
-	margin-left: auto;
-}
-
-.row.done-row {
-	opacity: 0.55;
-}
-
-/* Cause-fold row: the ✕ glyph + red headline carry the anomaly (the r3 pass
-   dropped the 2px edge bar). The fold count is the headline — it never
-   truncates; the reason may. */
-
-.row.cause .r-title {
-	color: var(--red-11);
-	flex: none;
-}
-
-.row.cause .btn {
-	height: 20px;
-	padding: 0 8px;
-	font-size: var(--text-xs);
-	border-radius: var(--radius-sm);
-	flex: none;
-}
-
-/* Optimistic close-in-flight: dim the row until the board reload reconciles. */
-.row.is-closing {
-	opacity: 0.4;
-	pointer-events: none;
-}
-
-.row.is-dragging {
-	opacity: 0.45;
-}
-
-/* Optimistic pending row while a clone runs: a leading spinner + muted text. */
-.row.is-pending {
-	cursor: default;
-	pointer-events: none;
-	opacity: 0.7;
-}
+/* The context session row, slab member row, state groups, cause slab, machinery cards, and
+   the per-context new-session CTA all migrated to Tailwind utilities on their builder
+   elements (ticket 026). Their geometry now lives in class="" strings in main.js
+   (renderSession/renderSlab/renderMonitorCard/…) + index.html (#pane-context-template);
+   logic hooks moved to data-* (data-row, data-slrow, data-mon-card, data-ctx-tile,
+   data-scr-context, data-ns="…"). The SHARED primitives the session/count-chip/sidebar
+   chunks still reference stay below: the gl glyph (+ tones), split, session-kill, chip
+   (+ tones), status-pill, session-spinner, session-activity-dot, and the header rules
+   scr-head/back/sh-title/sh-meta (the SESSION header override needs the base rules). */
 
 /* The glyph column: state color where state IS. */
 .gl {
@@ -1430,13 +1342,6 @@ body.session-drag-active .ctx-tile[data-drop-target="session"] {
 }
 .gl.done {
 	color: var(--slate-8);
-}
-
-.age {
-	font-family: var(--mono);
-	font-size: var(--text-xs);
-	color: var(--faint);
-	flex: none;
 }
 
 /* State chips on the ctx-head, bordered 4px badges (color-3 bg / color-7 border /
@@ -1495,7 +1400,8 @@ body.session-drag-active .ctx-tile[data-drop-target="session"] {
 	transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
-.row:hover .session-kill,
+/* The row-hover reveal migrated to group-hover on the kill button (ticket 026); the
+   :focus-visible reveal stays here so keyboard focus still surfaces the ✕. */
 .session-kill:focus-visible {
 	opacity: 1;
 }
@@ -1505,17 +1411,6 @@ body.session-drag-active .ctx-tile[data-drop-target="session"] {
 	border-color: var(--bad);
 }
 
-.mach {
-	font-size: var(--text-xs);
-	color: var(--muted-foreground);
-	display: inline-flex;
-	gap: 6px;
-	align-items: center;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
 
 .session-spinner {
 	width: 14px;
@@ -1578,30 +1473,12 @@ body.session-drag-active .ctx-tile[data-drop-target="session"] {
    in its edge bar + headline, never in a container fill. State groups are flat
    hairline-ruled sections, not nested boxes.
    ====================================================================== */
-/* The context tile: the scrollable overview above a persistent new-session footer. */
-.ctx-tile {
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-	height: 100%;
-}
-
-.scr-context {
-	flex: 1 1 auto;
-	min-height: 0;
-	overflow-y: auto;
-	padding: 0 0 22px;
-	/* No entry animation: navigation is an instant cut (024 slice 7), and a CSS
-	   entry animation here would restart on every feed repaint. */
-}
-
-/* The new-session footer sits below the scrolling overview, gutter-aligned with it. */
-.ctx-tile > .context-new-session {
-	flex: 0 0 auto;
-	padding: var(--space-2) 22px;
-	border-top: 1px solid var(--border);
-}
-
+/* The context tile, its scroll region, the new-session footer, and the context header's own
+   layout (the sh-main row / ctx-body grid / col-* columns) migrated to Tailwind utilities
+   (ticket 026): built in class="" on #pane-context-template + renderContextScreen/
+   renderScreenHead. KEPT below: the scr-head / back / sh-title / sh-meta header rules — the
+   SESSION header (scr-session-head) reuses these base rules and only overrides a few props,
+   so deleting them would break the session chunk. They retire when the session chunk migrates. */
 .scr-head {
 	display: flex;
 	flex-direction: column;
@@ -1609,13 +1486,6 @@ body.session-drag-active .ctx-tile[data-drop-target="session"] {
 	margin: 0 22px;
 	padding: 60px 2px 12px;
 	border-bottom: 1px solid var(--border);
-}
-
-.sh-main {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	min-width: 0;
 }
 
 .back {
@@ -1654,223 +1524,14 @@ body.session-drag-active .ctx-tile[data-drop-target="session"] {
 	flex: none;
 }
 
-.ctx-body {
-	display: grid;
-	grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-	gap: 18px;
-	padding: 14px 22px 0;
-	align-items: start;
-}
-
-.col-att,
-.col-side {
-	display: flex;
-	flex-direction: column;
-	gap: 14px;
-	min-width: 0;
-}
-
-/* The cause fold: the one bordered object on the screen. Red lives in the
-   headline + glyphs only (the r3 pass dropped the 2px edge bar). */
-.slab {
-	border: 1px solid var(--border);
-	border-radius: var(--radius-md);
-	background: var(--card);
-	overflow: hidden;
-	padding-bottom: 4px;
-}
-
-.slab-head {
-	display: flex;
-	align-items: center;
-	gap: 9px;
-	padding: 8px 12px;
-	flex-wrap: wrap;
-	border-bottom: 1px solid var(--border);
-}
-
-.slab-head b {
-	color: var(--red-11);
-	font-size: var(--text-base);
-	font-weight: 600;
-}
-
-.slab-head .actions {
-	margin-left: auto;
-	display: inline-flex;
-	gap: 7px;
-}
-
-.slab-head .btn {
-	height: 28px;
-	padding: 0 10px;
-	font-size: var(--text-xs);
-}
-
-.slab-reason {
-	padding: 7px 12px 6px;
-	font-family: var(--mono);
-	font-size: var(--text-xs);
-	color: var(--muted-foreground);
-	border-bottom: 1px solid var(--border);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.sl-row {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: 5px 12px;
-	min-height: 28px;
-	cursor: pointer;
-}
-
-.sl-row:hover {
-	background: var(--muted);
-}
-
-.sl-row .rt {
-	font-weight: 500;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.sl-row .acts {
-	margin-left: auto;
-	display: inline-flex;
-	gap: 6px;
-	opacity: 0;
-	transition: opacity var(--dur-fast) var(--ease);
-}
-
-.sl-row:hover .acts,
-.sl-row:focus-within .acts {
-	opacity: 1;
-}
-
-.sl-row .acts button {
-	height: 20px;
-	padding: 0 8px;
-	font-size: var(--text-xs);
-	border: 1px solid var(--border-strong);
-	border-radius: var(--radius-sm);
-	color: var(--muted-foreground);
-	background: var(--muted);
-	cursor: pointer;
-}
-
-.sl-row .acts button:hover {
-	background: var(--slate-4);
-	color: var(--foreground);
-}
-
-.sl-row .age {
-	flex: none;
-}
-
-/* State groups: flat sections — a micro-label + hairline rule, no nested box. */
-.grp {
-	display: flex;
-	flex-direction: column;
-}
-
-.grp-label {
-	padding: 0 2px 6px;
-	margin-bottom: var(--space-1);
-	font-size: var(--text-xs);
-	font-weight: 600;
-	letter-spacing: 0.02em;
-	text-transform: uppercase;
-	color: var(--faint);
-	border-bottom: 1px solid var(--border);
-}
-
-.grp-label .cnt {
-	color: var(--amber-11);
-}
-
-.grp .row {
-	padding: 5px 8px;
-	border-radius: var(--radius-sm);
-}
-
-/* The machinery column: a hairline-headed section of mon-cards. */
-.side-sec {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-}
-
-.side-sec h4 {
-	font-size: var(--text-xs);
-	font-weight: 600;
-	letter-spacing: 0.02em;
-	text-transform: uppercase;
-	color: var(--faint);
-	padding: 0 2px 6px;
-	border-bottom: 1px solid var(--border);
-}
-
-/* A mon-card: name + status + meta note + the live action buttons. Not a bordered
-   sub-card — flat, hairline-separated within the section. */
-.mon-card {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	padding: 8px 2px;
-	border: none;
-	background: none;
-	border-radius: 0;
-}
-
-.mon-card + .mon-card {
+/* The cause slab, slab-member rows, flat state groups, the machinery section, and the
+   mon-cards (name / label / status / meta) migrated to Tailwind utilities (ticket 026) —
+   built in class="" by renderSlab / renderSlabMember / renderStateGroup /
+   renderMachinerySection / renderMonitorCard. The one shape a flat utility can't express —
+   the hairline BETWEEN adjacent cards — stays as a structural rule keyed off the
+   `data-mon-card` hook. */
+[data-mon-card] + [data-mon-card] {
 	border-top: 1px solid var(--border);
-}
-
-.mon-name {
-	font-weight: 500;
-	font-size: var(--text-base);
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	min-width: 0;
-}
-
-.mon-name .mn-label {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.mon-name .st {
-	margin-left: auto;
-	flex: none;
-	font-size: var(--text-xs);
-	font-weight: 500;
-	color: var(--amber-11);
-}
-
-.mon-card.ok .mon-name .st {
-	color: var(--green-11);
-}
-
-.mon-meta {
-	font-size: var(--text-xs);
-	color: var(--muted-foreground);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.mon-card .monitor-actions {
-	justify-content: flex-start;
-	margin-top: 2px;
 }
 
 /* ---- Watch-PRs modal (opt-in babysitting) ----
@@ -1933,218 +1594,19 @@ body.session-drag-active .ctx-tile[data-drop-target="session"] {
 	color: var(--faint);
 }
 
-.side-quiet {
-	font-size: var(--text-sm);
-	color: var(--faint);
-	padding: 4px 2px;
-}
+/* The per-context "+ New session" footer (the new-session CTA/form/branch/prompt/fresh
+   controls) migrated to Tailwind utilities (ticket 026): the whole form lives in class=""
+   on #pane-context-template with data-ns="…" logic hooks (configureNewSession queries
+   those). The new-session-state pill keeps its shared status-pill class (the data-state tone
+   styling below). The 760px single-column stack is now the `max-[760px]:grid-cols-1` utility
+   on the ctx-body div.
 
-/* Single-column on a narrow viewport — the side column stacks under attention. */
-@media (max-width: 760px) {
-	.ctx-body {
-		grid-template-columns: 1fr;
-	}
-}
-
-/* ---- Per-context "+ New session" ---- */
-.context-new-session {
-	display: grid;
-	gap: var(--space-2);
-}
-
-.new-session-cta {
-	width: 100%;
-	border: 1px dashed var(--border-strong);
-	background: transparent;
-	color: var(--muted-foreground);
-	padding: 8px 12px;
-	font-size: var(--text-base);
-	text-align: left;
-	cursor: pointer;
-	border-radius: var(--radius-sm);
-}
-
-.new-session-cta:hover:not(:disabled) {
-	border-style: solid;
-	border-color: var(--accent);
-	color: var(--text);
-	background: var(--blue-3);
-}
-
-.new-session-cta:disabled {
-	cursor: not-allowed;
-	opacity: 0.5;
-}
-
-.new-session-form {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto auto auto;
-	align-items: center;
-	gap: var(--space-2);
-	padding: 10px;
-	border: 1px solid var(--border);
-	background: var(--surface-2);
-	border-radius: var(--radius-sm);
-	animation: rise 0.22s var(--ease) both;
-}
-
-/* The branch field, PR picker, and prompt each span the full first column when
-   present; the toggle/buttons sit on the trailing auto tracks. Session names are
-   assigned automatically now, so there is no name input on this form. */
-.new-session-branch,
-.new-session-pr-picker,
-.new-session-prompt {
-	grid-column: 1 / -1;
-	min-width: 0;
-}
-
-/* The PR picker's trigger is the full-width custom dropdown control; its caret
-   sits flush right like a native <select> chevron. */
-.new-session-pr-picker {
-	display: block;
-}
-
-.new-session-pr-trigger {
-	border-radius: var(--radius-sm);
-}
-
-.new-session-start {
-	border: 1px solid transparent;
-	background: var(--primary);
-	color: var(--on-primary);
-	padding: 7px 14px;
-	font-weight: 600;
-	cursor: pointer;
-	border-radius: var(--radius-sm);
-}
-
-.new-session-start:hover:not(:disabled) {
-	background: var(--primary-hover);
-}
-
-.new-session-start:disabled {
-	cursor: not-allowed;
-	opacity: 0.5;
-	box-shadow: none;
-}
-
-.new-session-state {
-	justify-self: end;
-}
-
-.monitor-row {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	gap: var(--space-2);
-	align-items: center;
-	border: 1px solid var(--border);
-	background: var(--input-bg);
-	border-radius: var(--radius-sm);
-	padding: 10px;
-}
-
-.monitor-details {
-	min-width: 0;
-	display: grid;
-	gap: var(--space-1);
-}
-
-.monitor-title {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: var(--text-base);
-	font-weight: 600;
-}
-
-.monitor-meta {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--muted-foreground);
-	font-size: var(--text-sm);
-}
-
-/* Scheduler-health warning fragment (failures / open circuit / dead-letters), in
-   the semantic warn tone so trouble reads at a glance against the grayscale UI. */
-.monitor-warning {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--warn);
-	font-size: var(--text-xs);
-	font-weight: 600;
-}
-
-.monitor-status {
-	justify-self: end;
-}
-
-.monitor-actions {
-	grid-column: 1 / -1;
-	display: flex;
-	justify-content: flex-end;
-	gap: 6px;
-}
-
-.monitor-action {
-	width: 32px;
-	height: 32px;
-	border: 1px solid var(--border);
-	background: transparent;
-	color: var(--muted-foreground);
-	border-radius: var(--radius-sm);
-	padding: 0;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	font-size: var(--text-lg);
-	font-weight: 600;
-	line-height: 1;
-	cursor: pointer;
-}
-
-.monitor-action:hover:not(:disabled),
-.monitor-action:focus-visible {
-	border-color: var(--accent);
-	background: var(--blue-3);
-	color: var(--text);
-	outline: none;
-}
-
-.board-section {
-	border: 1px solid var(--border);
-	background: var(--surface-2);
-	padding: 10px 12px;
-	border-radius: var(--radius-sm);
-}
-
-.section-value {
-	color: var(--text);
-	font-size: var(--text-md);
-	font-weight: 600;
-}
-
-/* Inbox event lines: the newest few events in a section, shown instead of a bare
-   "N waiting" count so the queue is legible. */
-.section-event-more {
-	color: var(--faint);
-	font-size: var(--text-xs);
-	margin-top: 2px;
-}
-
-.section-stuck {
-	margin-left: 6px;
-	padding: 1px 6px;
-	border-radius: var(--radius-sm);
-	border: 1px solid var(--amber-7);
-	background: var(--amber-3);
-	color: var(--warn);
-	font-size: var(--text-2xs);
-	font-weight: 600;
-	letter-spacing: 0.04em;
-	vertical-align: middle;
-}
+   The old monitor-row/-details/-title/-meta/-warning/-status layout, monitor-actions,
+   monitor-action, and the board-section / section-value / section-event-more / section-stuck
+   surface classes had no remaining call-site (the mon-card rendering replaced the old
+   monitor-row layout; the section names were never emitted by the live renderers), so they
+   retire with this chunk. The monitor-action look now lives in the MONITOR_ACTION utility
+   helper in main.js, applied by renderMonitorCard + monitorActionButton. */
 
 /* ---- UI Context vocabulary (ticket 018): the consistent class set agents author
    free-form HTML against. Free structure + inline layout styles (sanitized) +
@@ -2496,8 +1958,11 @@ button.ui-action:hover {
 	color: var(--accent);
 }
 
-/* The PR picker's menu anchors to the left under the full-width trigger. */
-.new-session-pr-menu {
+/* The PR picker's menu anchors to the left under the full-width trigger. The picker
+   migrated to Tailwind (ticket 026): the menu carries `data-ns="pr-menu"` (logic hook)
+   + the shared `.dropdown-menu` class (visuals); this positioning wrapper keys off the
+   data hook now. */
+[data-ns="pr-menu"] {
 	left: 0;
 	right: 0;
 	min-width: 0;
@@ -3479,9 +2944,8 @@ button.ui-action:hover {
    Thin, track-less scrollbars on every scroll pane, in the theme's own
    hairline tone (--border-strong resolves per theme, so porcelain gets a
    light-appropriate thumb) — the macOS overlay feel. */
-/* (#sb-contexts + [data-pane-body] moved their thin scrollbar to utilities.) */
+/* (#sb-contexts + [data-pane-body] + [data-scr-context] moved their thin scrollbar to utilities.) */
 .session-notice,
-.scr-context,
 .dropdown-menu,
 .remote-host-list,
 .upload-list,
@@ -3506,7 +2970,8 @@ button.ui-action:hover {
 		flex-direction: column;
 	}
 
-	.new-session-form,
+	/* (the new-session form collapses to one column via the `max-[720px]:grid-cols-1`
+	   utility on the form now — ticket 026.) */
 	.workspace-files-form,
 	.workspace-file-row {
 		grid-template-columns: 1fr;
