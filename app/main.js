@@ -160,6 +160,9 @@ function adoptWorkspaceForProfile() {
 const boardOverlay = document.querySelector("#board-overlay");
 const boardOverlayMessage = document.querySelector("#board-overlay-message");
 const connectionState = document.querySelector("#connection-state");
+// True unless the transport is Blocked/Reconnecting. A Start into a down transport
+// is a guaranteed failure, so open composers disable their Start while this is false.
+let connectionReady = true;
 const boardSummary = document.querySelector("#board-summary");
 // The Wire tail: docked in the statusbar (one line, mono, truncating) now that the
 // rail is gone. Fed from the same journal tail as the floor.
@@ -2021,6 +2024,7 @@ function buildPaneBody(el, body, pane) {
 		// The new-session CTA footer is persistent (survives the per-poll .scr-context
 		// repaint), so wire it ONCE here on the .ctx-tile, not inside renderContextScreen.
 		configureNewSession(tile, context);
+		reflectConnectionInComposers();
 		// A session dragged from another context can be dropped onto this tile to move it.
 		configureSessionDropTarget(tile, context);
 		return;
@@ -2047,10 +2051,12 @@ function refreshPaneBody(el, pane) {
 	}
 }
 
-// The per-pane breadcrumb. crumbs(state, board) yields the Board / Context / Session
-// segments; earlier segments jump THIS pane; the last is inert. textContent only.
+// The per-pane breadcrumb — ANCESTORS ONLY. The current level's name already
+// lives in the in-body screen header (context title / session crumb), so
+// including it here rendered the same name twice per tile. Every shown segment
+// is an ancestor this pane can jump to. textContent only.
 function renderPaneCrumb(el, state) {
-	const segments = crumbs(state, currentBoardState);
+	const segments = crumbs(state, currentBoardState).slice(0, -1);
 	const paneId = el.closest?.(".pane")?.dataset?.paneId;
 	const nodes = [];
 	segments.forEach((segment, index) => {
@@ -2062,11 +2068,9 @@ function renderPaneCrumb(el, state) {
 		}
 		const seg = document.createElement("span");
 		seg.className = "seg";
-		const here = index === segments.length - 1;
-		if (here) seg.classList.add("here");
 		seg.textContent = segment.label;
 		seg.title = segment.label;
-		if (!here && paneId) {
+		if (paneId) {
 			seg.addEventListener("click", (event) => {
 				event.stopPropagation();
 				jumpPaneTo(paneId, segment);
@@ -3340,6 +3344,9 @@ function setNewSessionState(node, label) {
 	if (!pill) return;
 	pill.textContent = label;
 	pill.dataset.state = String(label).toLowerCase().replaceAll(" ", "-");
+	// The pill is a status label, not a control — say what "Blocked" means so it
+	// isn't mistaken for a dead button.
+	pill.title = String(label) === "Blocked" ? "The last start failed — check the connection in the status bar, then try again." : "";
 }
 
 function setNewSessionFormDisabled(node, disabled) {
@@ -3349,6 +3356,10 @@ function setNewSessionFormDisabled(node, disabled) {
 		el.disabled = disabled;
 	}
 	node.querySelector(".new-session-cta").disabled = disabled;
+	// Re-enabling never overrides the connection gate — a down transport keeps Start off.
+	if (!disabled && !connectionReady) {
+		for (const control of queryAll(node, ".new-session-start, .new-session-cta")) control.disabled = true;
+	}
 }
 
 // ---- Agent-authored surface renderer (ticket 018) ----
@@ -5208,6 +5219,21 @@ function findFocusedSession(contexts, sessionId) {
 function setConnection(label) {
 	connectionState.textContent = label;
 	connectionState.dataset.state = label.toLowerCase();
+	connectionReady = label !== "Blocked" && label !== "Reconnecting";
+	reflectConnectionInComposers();
+}
+
+// Keep every open new-session composer honest about the transport: while the
+// connection is down/reconnecting, its Start (and the branch-context direct CTA)
+// is disabled with a reason, so the operator can't click into a guaranteed failure.
+function reflectConnectionInComposers() {
+	const reason = "Connection isn't ready — reconnect from the status bar before starting a session.";
+	for (const wrap of queryAll(document, ".context-new-session")) {
+		for (const control of queryAll(wrap, ".new-session-start, .new-session-cta")) {
+			control.disabled = !connectionReady;
+			control.title = connectionReady ? "" : reason;
+		}
+	}
 }
 
 function sampleBoard() {

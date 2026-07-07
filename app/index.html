@@ -119,7 +119,7 @@
 					<div class="context-new-session" hidden>
 						<button type="button" class="new-session-cta">+ <span class="new-session-label">New session</span></button>
 						<form class="new-session-form" hidden>
-							<input class="new-session-branch" type="text" autocomplete="off" spellcheck="false" aria-label="Branch" />
+							<input class="new-session-branch" type="text" autocomplete="off" spellcheck="false" placeholder="Branch (e.g. main)" aria-label="Branch" />
 							<div class="new-session-pr-picker dropdown" hidden>
 								<button type="button" class="new-session-pr-trigger dropdown-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Pull request">
 									<span class="new-session-pr-label" data-dropdown-label>Select a PR…</span><span class="caret" aria-hidden="true">▾</span>
@@ -127,8 +127,8 @@
 								<ul class="new-session-pr-menu dropdown-menu" role="listbox" hidden></ul>
 							</div>
 							<input class="new-session-prompt" type="text" autocomplete="off" spellcheck="false" placeholder="Prompt" aria-label="Prompt" />
-							<label class="fresh-toggle new-session-fresh-wrap">
-								<input class="new-session-fresh" type="checkbox" /><span>Fresh</span>
+							<label class="fresh-toggle new-session-fresh-wrap" title="Start from a fresh workspace clone instead of reusing the existing one">
+								<input class="new-session-fresh" type="checkbox" aria-label="Fresh workspace" /><span>Fresh</span>
 							</label>
 							<span class="new-session-state status-pill" data-state="ready">Ready</span>
 							<button type="submit" class="new-session-start">Start</button>

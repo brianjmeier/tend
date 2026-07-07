@@ -192,6 +192,14 @@
 	   white reads as the layer above it under --shadow-pop. */
 	--menu-bg: #ffffff;
 
+	/* Quiet text: inherited slate-10 (#80838d, 3.36:1) and amber-11 (#ab6400,
+	   4.10:1) are below WCAG AA 4.5 on the warm light ground. Darken both to
+	   clear it (4.61:1 / 5.68:1) while staying lighter than --muted-foreground
+	   (slate-11 #60646c) so the three-tier text hierarchy survives — same fix
+	   graphite already applies to its own step 10. */
+	--faint: #696d76;
+	--warn: #8a5200;
+
 	/* Terminal well stays dark (Cursor does the same in its light chrome). */
 	--term-bg: #16181b;
 	--term-fg: #edeef0;
@@ -628,7 +636,7 @@ body.session-fullscreen.session-active #statusbar {
 	background: transparent;
 	color: var(--foreground);
 	font-size: var(--text-xs);
-	padding: 2px 8px;
+	padding: 6px 10px;
 	border-radius: var(--radius-sm);
 	cursor: pointer;
 }
@@ -703,9 +711,15 @@ body.session-fullscreen.session-active #statusbar {
    never draws it (the data-n="1" override wins by specificity + source order). */
 .pane.focused .pane-head { box-shadow: inset 0 -2px 0 var(--ring); color: var(--muted-foreground); }
 #workspace[data-n="1"] .pane.focused .pane-head { box-shadow: none; }
-/* The pane head is chrome for a multi-pane workspace; a single pane hides it so
-   the primary screen fills the viewport exactly as before slice 7. */
-#workspace[data-n="1"] .pane-head { display: none; }
+/* A lone tile still shows its head — in the elements model the head carries the
+   pin (home-to-canvas) and close (park) affordances, so hiding it made the
+   park-vs-open model undiscoverable. Expand is a no-op at one tile, so hide just
+   that; the crumb (ancestors only, main.js) no longer duplicates the in-body title. */
+#workspace[data-n="1"] .pane-head .ph-expand { display: none; }
+/* A session tile's body is the dark terminal well; a hairline under the (light)
+   tile chrome makes the header → terminal transition a defined edge instead of a
+   raw seam — most visible in Porcelain, where a white header meets a black well. */
+.pane:has(.session-panel) > .pane-head { border-bottom: 1px solid var(--border); }
 
 .pc {
 	display: flex;
@@ -726,10 +740,15 @@ body.session-fullscreen.session-active #statusbar {
 .pc .sep { opacity: 0.5; flex: none; }
 .ph-close,
 .ph-expand {
-	width: 20px;
-	height: 20px;
+	width: 28px;
+	height: 28px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	border-radius: var(--radius-sm);
-	color: var(--faint);
+	/* Legible at rest (HIG ≥28px target; --muted, not --faint, so icon-only chrome
+	   reads without hovering). */
+	color: var(--muted-foreground);
 	flex: none;
 }
 .ph-expand { margin-left: auto; }
@@ -783,16 +802,18 @@ body.session-fullscreen.session-active #statusbar {
 	font-size: var(--text-sm);
 	max-width: 32ch;
 }
-/* A transient tile reads as a preview: an italic crumb + a dashed hairline top edge.
-   Its pin affordance (⌖) promotes it to a home. */
+/* A transient tile reads as a preview: a dashed hairline top edge. Its pin
+   affordance (⌖) promotes it to a home. */
 .pane.transient > .pane-head { border-bottom: 1px dashed var(--border-strong); }
-.pane.transient > .pane-head .pc .seg.here { font-style: italic; }
 .ph-pin {
 	flex: none;
-	width: 22px;
-	height: 22px;
+	width: 28px;
+	height: 28px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
 	border-radius: var(--radius-sm);
-	color: var(--faint);
+	color: var(--muted-foreground);
 	font-size: var(--text-sm);
 	background: none;
 	border: none;
@@ -1393,6 +1414,9 @@ input[type="number"]:focus {
 	min-height: 40px;
 	height: 40px;
 	background: var(--card);
+	/* Frame the chrome → terminal transition (a light header over the dark
+	   terminal well in Porcelain reads as an unfinished seam without it). */
+	border-bottom: 1px solid var(--border);
 }
 
 .scr-session-head .back {
@@ -2047,8 +2071,8 @@ body.session-drag-active .ctx-tile[data-drop-target="session"] {
 }
 
 .slab-head .btn {
-	height: 22px;
-	padding: 0 9px;
+	height: 28px;
+	padding: 0 10px;
 	font-size: var(--text-xs);
 }
 
@@ -3061,6 +3085,20 @@ button.ui-action:hover {
 
 .remote-field input {
 	width: 100%;
+}
+
+/* A checkbox field is a row (box left, label right), not a stacked text field —
+   matches the Watch-PRs modal's inline checkboxes. */
+.remote-field-check {
+	flex-direction: row;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+}
+.remote-field-check input {
+	width: auto;
+	flex: none;
+	margin: 0;
 }
 
 /* ---- Footer (shared by both steps) ---- */
