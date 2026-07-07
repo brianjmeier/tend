@@ -2637,7 +2637,7 @@ function renderMonitorCard(monitor, context) {
 	if (monitor.pollTool === "github-prs" || Array.isArray(monitor.watchedPrs)) {
 		const watch = document.createElement("button");
 		watch.type = "button";
-		watch.className = "btn monitor-action monitor-watch";
+		watch.className = "monitor-action monitor-watch";
 		watch.textContent = "◉ Watch PRs";
 		watch.title = "Choose which PRs this monitor babysits (opt-in)";
 		watch.addEventListener("click", (event) => {

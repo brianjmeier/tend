@@ -2450,6 +2450,18 @@ body.session-drag-active .ctx-tile[data-drop-target="session"] {
 	outline: none;
 }
 
+/* The Watch-PRs picker is a text action, not a 32px icon square: it keeps the
+   same height/border/radius/hover as its sibling icon buttons but grows to fit
+   its "◉ Watch PRs" label — auto width, horizontal padding, label-sized type. */
+.monitor-watch {
+	width: auto;
+	padding: 0 10px;
+	gap: 5px;
+	font-size: var(--text-sm);
+	font-weight: 500;
+	white-space: nowrap;
+}
+
 .board-section {
 	border: 1px solid var(--border);
 	background: var(--surface-2);
