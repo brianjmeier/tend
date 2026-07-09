@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 
 // Fractal slice 1 — token foundation. The design of record is
 // docs/proposals/fractal.md (v4.1 "de-AI" section); the reference token block
-// is tmp/proposals/fractal.html. These tests parse app/styles.css as data and
-// enforce a closed world: Radix dark scales + the shadcn semantic layer live
-// in the :root token block, and NO color literal exists anywhere else. That
-// single structural rule is what kills washes/glows/tints mechanically.
+// is tmp/proposals/fractal.html. These tests parse the shared base stylesheet
+// as data and enforce a closed world: Radix dark scales + the shadcn semantic
+// layer live in the :root token block, and NO color literal exists anywhere
+// else. That single structural rule is what kills washes/glows/tints mechanically.
 
 const css = readFileSync("styles/base.css", "utf8");
-const js = readFileSync("app/main.js", "utf8");
-const html = readFileSync("app/index.html", "utf8");
+const html = readFileSync("react-app/index.html", "utf8");
+const reactCss = readFileSync("react-app/src/styles.css", "utf8");
+const shellState = readFileSync("react-app/src/state/useTendShellState.ts", "utf8");
+const uiButton = readFileSync("react-app/src/components/ui/button.tsx", "utf8");
 
 function stripComments(text) {
 	return text.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -158,10 +160,15 @@ test("theme rig (024): porcelain + graphite override the same names; terminals s
 	for (const [name, body] of [["slate", block], ["porcelain", themed.porcelain], ["graphite", themed.graphite]]) {
 		assert.match(body, /--term-bg:\s*(var\(--slate-1\)|#1[0-9a-f]{5})\s*;/i, `${name} keeps a dark terminal well`);
 	}
-	// The rig itself: boot script applies the persisted choice before first
-	// paint; main.js persists under the tend.theme key.
-	assert.match(html, /theme-boot\.js/);
-	assert.match(js, /"tend\.theme"/);
+	// The rig itself: index.html applies the persisted choice before first
+	// paint; React shell state persists under the same tend.theme key.
+	assert.ok(
+		html.indexOf("tend.theme") > -1 && html.indexOf("tend.theme") < html.indexOf('src="/src/main.tsx"'),
+		"persisted theme must apply before the React module paints",
+	);
+	assert.match(shellState, /THEME_STORAGE_KEY/);
+	assert.match(shellState, /document\.documentElement\.dataset\.theme = themeName/);
+	assert.match(shellState, /localStorage\?\.setItem\(THEME_STORAGE_KEY, themeName\)/);
 });
 
 test("mono type flows through the --mono token, not ad-hoc stacks", () => {
@@ -169,28 +176,24 @@ test("mono type flows through the --mono token, not ad-hoc stacks", () => {
 });
 
 test("button variants exist per the v4.1 mapping and are in use", () => {
-	// Ticket 026: the `.btn`/`.btn.primary`/`.btn.danger` CSS retired — the shared control
-	// is the BTN / BTN_PRIMARY / BTN_DANGER utility-string helpers in main.js (and inline
-	// utilities on the index.html session buttons). No `.btn` class rule remains.
+	// Ticket 026: the `.btn`/`.btn.primary`/`.btn.danger` CSS retired. React's
+	// shadcn-style Button primitive owns surface variants directly.
 	assert.doesNotMatch(bare, /\.btn\b/, "btn primitive migrated to BTN helper utilities");
-	assert.match(js, /const BTN =\n/);
-	assert.match(js, /const BTN_PRIMARY = `\$\{BTN\} bg-primary/);
-	// destructive = text tone (red-11 label) + a red-3 hover wash, NOT solid red-9 — solid
-	// red is reserved for the "N need you" chip so it stays the loudest red.
-	assert.match(js, /const BTN_DANGER = `\$\{BTN\} text-red-11 hover:bg-red-3`/);
-	assert.doesNotMatch(js, /const BTN_DANGER[^\n]*red-9/);
-	// The BTN base itself is a soft muted fill (bg-muted), used on the index.html buttons.
-	assert.match(js, /const BTN =\n\t"inline-flex[^"]*bg-muted[^"]*text-foreground/);
+	assert.equal(existsSync("react-app/src/components/SurfaceButton.tsx"), false, "surface buttons should not have a second wrapper");
+	assert.match(uiButton, /forwardRef<HTMLButtonElement/);
+	assert.match(uiButton, /@radix-ui\/react-slot/);
+	assert.match(uiButton, /surface: "surface-button"/);
+	assert.match(uiButton, /plain: ""/);
+	assert.match(uiButton, /type=\{asChild \? undefined : type\}/);
+	assert.match(reactCss, /\.surface-button[\s\S]*border-radius: 0;/);
+	assert.match(reactCss, /\.sidebar-primary-action[\s\S]*background: var\(--primary\)/);
+	assert.match(reactCss, /\.session-stop-button[\s\S]*color: var\(--bad\)/);
 });
 
-test("xterm chrome derives from the tokens instead of hardcoded hex", () => {
-	// The theme's chrome (background/foreground/cursor/selection) reads CSS
-	// custom properties at construction; the 16-color ANSI palette may stay a
-	// fixed table (it colors terminal CONTENT, not app chrome).
-	assert.match(js, /getComputedStyle\(document\.documentElement\)/);
-	assert.match(js, /getPropertyValue\(\s*["']--/);
-	assert.doesNotMatch(js, /"#121213"|"#6f92d6"|"#dededd"/);
-	assert.doesNotMatch(js, /111,\s*146,\s*214/, "old accent selection wash is gone");
-	// The terminal font goes through the same mono stack as the app.
-	assert.doesNotMatch(js, /fontFamily:\s*'ui-monospace/);
+test("terminal chrome derives from the tokens instead of hardcoded hex", () => {
+	assert.match(reactCss, /\.terminal-pane[\s\S]*background: var\(--term-bg\)/);
+	assert.match(reactCss, /\.terminal-pane[\s\S]*color: var\(--term-fg\)/);
+	assert.match(reactCss, /\.terminal-output[\s\S]*var\(--term-bg\)/);
+	assert.doesNotMatch(reactCss, /"#121213"|"#6f92d6"|"#dededd"/);
+	assert.doesNotMatch(reactCss, /111,\s*146,\s*214/, "old accent selection wash is gone");
 });

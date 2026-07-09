@@ -101,6 +101,7 @@
 	--z-session-fullscreen: 50;
 	--z-session-notice: 55;
 	--z-dropdown: 80;
+	--z-tooltip: 90;
 	--z-modal: 120;
 
 	/* Polish v2: interaction durations (0.15s consolidated into fast). Entry

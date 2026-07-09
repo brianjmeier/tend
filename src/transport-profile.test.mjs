@@ -101,17 +101,17 @@ test("a LOCAL state dir never crosses the transport (the /Users-on-a-devbox EACC
 });
 
 test("the renderer resolves transport from one profile, not per-call-site globals", () => {
-	const main = repoFile("app/main.js");
-	assert.match(main, /from "\.\/vendor\/core\/transport-profile\.js"/);
+	const rendererState = repoFile("react-app/src/state/useTendBoardData.ts");
 	// Transport stamping is centralized in the transport-bound client (the single
-	// invokeTend choke point), NOT hand-stamped at each call site: main.js wires
-	// the client and never calls applyTransport itself anymore.
-	assert.match(main, /from "\.\/vendor\/core\/client\.js"/);
-	assert.match(main, /createTendClient\(/);
-	assert.doesNotMatch(main, /applyTransport\(/);
+	// invokeTend choke point), NOT hand-stamped at each call site: React wires
+	// the client and never calls applyTransport itself.
+	assert.match(rendererState, /packages\/core\/src\/transport-profile\.js/);
+	assert.match(rendererState, /packages\/core\/src\/client\.mjs/);
+	assert.match(rendererState, /createTendClient\(/);
+	assert.doesNotMatch(rendererState, /applyTransport\(/);
 	// Transport comes from one resolved profile. The legacy console-snippet
 	// globals are fully removed — not one reference should remain.
-	assert.doesNotMatch(main, /window.TEND_(BOARD|TERMINAL)_TRANSPORT/);
+	assert.doesNotMatch(rendererState, /window.TEND_(BOARD|TERMINAL)_TRANSPORT/);
 
 	// The client itself is where applyTransport now lives, and it preserves the
 	// audited local-only exclusion set (terminal write/resize + the local reads),

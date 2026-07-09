@@ -110,7 +110,7 @@ export interface RunExecutionState {
 // Constants
 // ---------------------------------------------------------------------------
 
-export const TOOL_CODE_HOME = path.join(homedir(), ".pi", "tool-code");
+export const TOOL_CODE_HOME = process.env.PI_TOOL_CODE_HOME || path.join(homedir(), ".pi", "tool-code");
 export const RUNS_DIR = path.join(TOOL_CODE_HOME, "runs");
 export const SAVED_DIR = path.join(TOOL_CODE_HOME, "saved");
 

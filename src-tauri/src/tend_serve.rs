@@ -1,7 +1,7 @@
 //! Localhost HTTP/SSE transport for the Tend renderer.
 //!
 //! This is a *second mode* of the same binary: `tend-tauri serve [host:port]`
-//! serves the static `app/` renderer plus two data routes (`POST /invoke`,
+//! serves the built React renderer plus two data routes (`POST /invoke`,
 //! `GET /events`) that reuse the **exact** command handlers the Tauri desktop
 //! path uses. Canonical authority is preserved because the POST handler funnels
 //! the raw renderer envelope through `crate::dispatch_tend`, which runs the
@@ -120,7 +120,7 @@ impl EventSink for BroadcastSink {
 /// Per-process serve context shared across worker threads.
 struct ServeContext {
     token: String,
-    app_dir: PathBuf,
+    renderer_dir: PathBuf,
     terminal_state: TerminalManagerState,
     journal_tail_state: JournalTailState,
     broadcast: Arc<BroadcastSink>,
@@ -231,7 +231,7 @@ pub fn run_serve(addr_opt: Option<String>) -> std::io::Result<()> {
     )));
     let context = Arc::new(ServeContext {
         token,
-        app_dir: resolve_app_dir(),
+        renderer_dir: resolve_renderer_dir(),
         terminal_state,
         journal_tail_state,
         broadcast,
@@ -308,7 +308,7 @@ fn route(request: &HttpRequest, context: &ServeContext) -> HttpResponse {
     .with_header("Referrer-Policy", "no-referrer")
     .with_header("X-Content-Type-Options", "nosniff")
     // Blocks a cross-origin page from reading the token-bearing /config.js (or any
-    // app resource) via a no-cors <script>/<img> load, which skips CORS/Origin.
+    // renderer resource) via a no-cors <script>/<img> load, which skips CORS/Origin.
     .with_header("Cross-Origin-Resource-Policy", "same-origin")
     .with_header("Access-Control-Allow-Origin", cors_origin)
 }
@@ -360,7 +360,7 @@ fn handle_static(path: &str, context: &ServeContext) -> HttpResponse {
     {
         return HttpResponse::text(403, "Forbidden", "path traversal rejected");
     }
-    let resolved = context.app_dir.join(rel);
+    let resolved = context.renderer_dir.join(rel);
     let bytes = match std::fs::read(&resolved) {
         Ok(bytes) => bytes,
         Err(_) => return HttpResponse::text(404, "Not Found", "not found"),
@@ -591,17 +591,17 @@ fn resolve_loopback_addr(addr_opt: Option<&str>) -> std::io::Result<String> {
     }
 }
 
-/// Locate the static `app/` directory next to the `src-tauri` crate.
-fn resolve_app_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("TEND_APP_DIR") {
+/// Locate the built React renderer next to the `src-tauri` crate.
+fn resolve_renderer_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("TEND_RENDERER_DIR") {
         return PathBuf::from(dir);
     }
-    // CARGO_MANIFEST_DIR points at src-tauri; app/ is its sibling.
+    // CARGO_MANIFEST_DIR points at src-tauri; dist/renderer is its sibling.
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     manifest
         .parent()
-        .map(|parent| parent.join("app"))
-        .unwrap_or_else(|| PathBuf::from("app"))
+        .map(|parent| parent.join("dist").join("renderer"))
+        .unwrap_or_else(|| PathBuf::from("dist/renderer"))
 }
 
 fn content_type_for(path: &Path) -> &'static str {
@@ -755,7 +755,7 @@ mod tests {
     use crate::tend_terminal::{TerminalManager, TEND_TERMINAL_OUTPUT};
     use serde_json::json;
 
-    fn test_context(app_dir: PathBuf) -> ServeContext {
+    fn test_context(renderer_dir: PathBuf) -> ServeContext {
         let broadcast = Arc::new(BroadcastSink::new());
         let terminal_state = TerminalManagerState(Arc::new(Mutex::new(TerminalManager::new(
             broadcast.clone() as Arc<dyn EventSink + Send + Sync>,
@@ -765,7 +765,7 @@ mod tests {
         )));
         ServeContext {
             token: "secret-token".to_string(),
-            app_dir,
+            renderer_dir,
             terminal_state,
             journal_tail_state,
             broadcast,
@@ -933,9 +933,9 @@ mod tests {
     }
 
     #[test]
-    fn static_route_serves_app_files_and_blocks_traversal() {
+    fn static_route_serves_renderer_files_and_blocks_traversal() {
         let dir = std::env::temp_dir().join(format!(
-            "pi-contexts-serve-app-{}",
+            "pi-contexts-serve-renderer-{}",
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()

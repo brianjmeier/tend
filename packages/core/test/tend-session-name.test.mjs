@@ -1,10 +1,11 @@
 // Ports the #[cfg(test)] spec of src-tauri/src/tend_name.rs: context validation,
 // the labeled user message + bounded request body, HTTP status splitting, and
 // the answer-sanitizing parser. The end-to-end suggestSessionName path is
-// exercised against a LOCAL fake ollama server bound to 127.0.0.1 (via a
-// PI_TEND_OLLAMA_HOST override), so no test reaches a real model.
+// exercised against an in-process fake socket (via a PI_TEND_OLLAMA_HOST
+// override), so no test reaches a real model or opens a listening port.
 
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import net from "node:net";
 import test from "node:test";
 
@@ -134,62 +135,80 @@ test("flags a non-2xx http status", () => {
 });
 
 // ---------------------------------------------------------------------------
-// suggestSessionName against a local fake ollama server
+// suggestSessionName against a local fake ollama socket
 // ---------------------------------------------------------------------------
 
-function fakeOllama(handler) {
-	return new Promise((resolve) => {
-		const server = net.createServer((socket) => {
-			let received = "";
-			socket.on("data", (chunk) => {
-				received += chunk.toString("utf8");
-				// Wait for the request body to arrive (headers + JSON payload).
-				if (received.includes("\r\n\r\n")) {
-					const { status, body } = handler(received);
-					const payload = Buffer.from(body, "utf8");
-					socket.write(
-						`HTTP/1.1 ${status} X\r\nContent-Type: application/json\r\nContent-Length: ${payload.length}\r\nConnection: close\r\n\r\n`,
-					);
-					socket.write(payload);
-					socket.end();
-				}
-			});
-		});
-		server.listen(0, "127.0.0.1", () => {
-			resolve({ server, port: server.address().port });
-		});
-	});
+async function withFakeOllamaSocket(handler, run) {
+	const OriginalSocket = net.Socket;
+	const requests = [];
+
+	class FakeSocket extends EventEmitter {
+		#received = "";
+
+		connect() {
+			queueMicrotask(() => this.emit("connect"));
+			return this;
+		}
+
+		destroy() {}
+
+		setTimeout() {}
+
+		write(chunk) {
+			this.#received += Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
+			if (this.#received.includes("\r\n\r\n")) {
+				requests.push(this.#received);
+				const { status, body } = handler(this.#received);
+				const payload = Buffer.from(body, "utf8");
+				const responseHead = Buffer.from(
+					`HTTP/1.1 ${status} X\r\nContent-Type: application/json\r\nContent-Length: ${payload.length}\r\nConnection: close\r\n\r\n`,
+					"utf8",
+				);
+				queueMicrotask(() => {
+					this.emit("data", responseHead);
+					this.emit("data", payload);
+					this.emit("end");
+				});
+			}
+			return true;
+		}
+	}
+
+	net.Socket = FakeSocket;
+	try {
+		return await run({ host: "127.0.0.1:11434", requests });
+	} finally {
+		net.Socket = OriginalSocket;
+	}
 }
 
 test("suggestSessionName returns the sanitized name from a local model response", async () => {
-	const { server, port } = await fakeOllama(() => ({
-		status: 200,
-		body: JSON.stringify({ choices: [{ message: { content: "RLS Policy Review\n" } }] }),
-	}));
-	try {
-		const result = await suggestSessionName(
-			{ context: { branch: "fix/rls" } },
-			{ PI_TEND_OLLAMA_HOST: `127.0.0.1:${port}` },
-		);
-		assert.equal(result.name, "rls-policy-review");
-	} finally {
-		server.close();
-	}
+	await withFakeOllamaSocket(
+		() => ({
+			status: 200,
+			body: JSON.stringify({ choices: [{ message: { content: "RLS Policy Review\n" } }] }),
+		}),
+		async ({ host, requests }) => {
+			const result = await suggestSessionName({ context: { branch: "fix/rls" } }, { PI_TEND_OLLAMA_HOST: host });
+			assert.equal(result.name, "rls-policy-review");
+			assert.match(requests[0], /POST \/v1\/chat\/completions HTTP\/1\.1/);
+		},
+	);
 });
 
 test("suggestSessionName surfaces a non-2xx model status as NAME_MODEL_FAILED", async () => {
-	const { server, port } = await fakeOllama(() => ({ status: 500, body: "boom" }));
-	try {
-		await assert.rejects(
-			() => suggestSessionName({ context: { branch: "fix/rls" } }, { PI_TEND_OLLAMA_HOST: `127.0.0.1:${port}` }),
-			(error) => {
-				assert.equal(error.code, "NAME_MODEL_FAILED");
-				return true;
-			},
-		);
-	} finally {
-		server.close();
-	}
+	await withFakeOllamaSocket(
+		() => ({ status: 500, body: "boom" }),
+		async ({ host }) => {
+			await assert.rejects(
+				() => suggestSessionName({ context: { branch: "fix/rls" } }, { PI_TEND_OLLAMA_HOST: host }),
+				(error) => {
+					assert.equal(error.code, "NAME_MODEL_FAILED");
+					return true;
+				},
+			);
+		},
+	);
 });
 
 test("suggestSessionName surfaces an unreachable host quickly", async () => {

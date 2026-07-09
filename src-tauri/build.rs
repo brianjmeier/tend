@@ -7,50 +7,45 @@ use std::process::Command;
 /// `bun` from `agent/extensions/tend.ts` with the two heavy Pi/typebox deps left
 /// external (Pi provides them at runtime), matching the proven manual command.
 fn main() {
-    build_tailwind_css();
+    build_react_renderer();
     build_tend_extension_bundle();
     build_tend_cli_bundle();
     build_core_dispatch_bundle();
     tauri_build::build();
 }
 
-/// Compile the Tailwind v4 stylesheet (ticket 026): `styles/input.css` ->
-/// `app/styles.css`. The served/shipped stylesheet is GENERATED — the hand-edited
-/// source lives in `styles/` (theme + tokens + the migrating component layer), and
-/// the utility scanner reads the markup in `app/`. Runs before the tauri build so
-/// the embedded frontend ships fresh CSS. Rerun on any style source or any markup
-/// the scanner consumes.
-fn build_tailwind_css() {
+/// Build the React renderer before Tauri embeds frontendDist. The generated
+/// `dist/renderer` directory is ignored, so a clean Cargo build must produce it
+/// instead of relying on a checked-in static frontend.
+fn build_react_renderer() {
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
         .expect("CARGO_MANIFEST_DIR is set by cargo during build");
     let repo_root = Path::new(&manifest_dir)
         .parent()
         .expect("src-tauri has a parent (the repo root)");
-    let styles_dir = repo_root.join("styles");
-    let app_dir = repo_root.join("app");
 
-    rerun_if_changed_recursive(&styles_dir);
+    rerun_if_changed_recursive(&repo_root.join("react-app"));
+    rerun_if_changed_recursive(&repo_root.join("styles"));
+    println!("cargo:rerun-if-changed={}", repo_root.join("vite.config.ts").display());
     println!(
         "cargo:rerun-if-changed={}",
-        app_dir.join("index.html").display()
+        repo_root.join("tsconfig.renderer.json").display()
     );
-    println!("cargo:rerun-if-changed={}", app_dir.join("main.js").display());
+    println!("cargo:rerun-if-changed={}", repo_root.join("package.json").display());
+    println!("cargo:rerun-if-changed={}", repo_root.join("bun.lock").display());
 
-    let status = Command::new("bunx")
-        .arg("@tailwindcss/cli")
-        .arg("-i")
-        .arg("styles/input.css")
-        .arg("-o")
-        .arg("app/styles.css")
+    let status = Command::new("npm")
+        .arg("run")
+        .arg("renderer:build")
         .current_dir(repo_root)
         .status();
 
     match status {
         Ok(status) if status.success() => {}
-        Ok(status) => panic!("tailwindcss failed to compile app/styles.css: exit {status}"),
+        Ok(status) => panic!("React renderer build failed: exit {status}"),
         Err(error) => panic!(
-            "could not run `bunx @tailwindcss/cli` to compile app/styles.css: {error}.\n\
-             Install bun (https://bun.sh) — it is required to build the app."
+            "could not run `npm run renderer:build` to build dist/renderer: {error}.\n\
+             Install npm dependencies in the Tend workspace before building the app."
         ),
     }
 }

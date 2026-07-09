@@ -307,6 +307,7 @@ fi
 if [[ "$INSTALL_DEPS" == "1" ]]; then
   need_install_command npm
   need_install_command bun
+  run bun install --cwd "$ROOT"
   run npm install --prefix "$ROOT/agent/extensions"
   run bun install --cwd "$ROOT/tools"
 fi

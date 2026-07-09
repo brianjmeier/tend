@@ -36,15 +36,19 @@ function makeRecord(id, home) {
  * Run a callback with HOME redirected to a temp directory, then restore it.
  * Returns the temp directory path for assertions.
  */
-function withTempHome(fn) {
+async function withTempHome(fn) {
 	const tmp = mkdtempSync(path.join(tmpdir(), "mcp-run-store-test-"));
 	const prev = process.env.HOME;
+	const prevToolCodeHome = process.env.PI_TOOL_CODE_HOME;
 	process.env.HOME = tmp;
+	process.env.PI_TOOL_CODE_HOME = path.join(tmp, ".pi", "tool-code");
 	try {
-		return fn(tmp);
+		return await fn(tmp);
 	} finally {
 		if (prev === undefined) delete process.env.HOME;
 		else process.env.HOME = prev;
+		if (prevToolCodeHome === undefined) delete process.env.PI_TOOL_CODE_HOME;
+		else process.env.PI_TOOL_CODE_HOME = prevToolCodeHome;
 		rmSync(tmp, { recursive: true, force: true });
 	}
 }

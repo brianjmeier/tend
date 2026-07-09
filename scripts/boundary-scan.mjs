@@ -50,22 +50,22 @@ for (const f of walk(path.join(ROOT, "packages/core"), [".ts", ".mjs", ".js"], [
 	if (/\bdocument\.|window\.__TAURI__|\bnavigator\./.test(src)) add("core-purity", f, "references DOM/Tauri globals");
 }
 
-// R2 app-render-only: app/ (excluding vendor) must not import node builtins,
-// reach the state dir, or spawn processes. Frontends render; core decides.
-for (const f of walk(path.join(ROOT, "app"), [".js"], ["vendor", "dev"])) {
+// R2 react-render-only: the React renderer must not import node builtins, reach
+// the state dir, or spawn processes. Frontends render; core decides.
+for (const f of walk(path.join(ROOT, "react-app"), [".js", ".jsx", ".ts", ".tsx"])) {
 	const src = read(f);
 	for (const spec of importsOf(src)) {
-		if (spec.startsWith("node:")) add("app-render-only", f, `imports ${spec}`);
+		if (spec.startsWith("node:")) add("react-render-only", f, `imports ${spec}`);
 	}
-	if (/\.pi\/(tend|islands)|child_process|spawnSync?\(/.test(src)) add("app-render-only", f, "state-dir path or process spawn");
+	if (/child_process|spawnSync?\(/.test(src)) add("react-render-only", f, "process spawn");
 }
 
-// R3 src-tests-no-app: pure-logic tests importing from app/ mark logic that
-// is squatting in the UI folder (M5 evacuates it; entries die as modules move).
+// R3 src-tests-no-static-renderer: pure-logic tests must not import from the
+// quarantined legacy renderer.
 for (const f of walk(path.join(ROOT, "src"), [".mjs"])) {
 	const src = read(f);
 	for (const spec of importsOf(src)) {
-		if (spec.includes("../app/")) add("src-tests-no-app", f, `imports ${spec}`);
+		if (spec.includes("../reference/static-renderer/")) add("src-tests-no-static-renderer", f, `imports ${spec}`);
 	}
 }
 

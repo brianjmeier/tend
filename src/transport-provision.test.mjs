@@ -85,14 +85,17 @@ test("formatProvisionFailure names the host and classifies node/ssh codes", () =
 	assert.equal(generic.detail, "no space");
 });
 
-test("the renderer dispatches provisioning through the ONE invokeTend choke point (same transport as the board)", () => {
-	const main = repoFile("app/main.js");
-	// Set up remote calls the native command via invokeTend (which stamps the
-	// active profile's ssh target), NOT a bespoke ssh path.
-	assert.match(main, /invokeTend\(PROVISION_COMMAND/);
-	// It reloads the board on success and reuses the existing notice UI on failure.
-	assert.match(main, /showBoardError\(failure\.headline/);
-	assert.match(main, /await loadBoard\(token\)/);
+test("React keeps remote provisioning command tombstoned until the setup flow is ported", () => {
+	const app = repoFile("react-app/src/App.tsx");
+	const modalState = repoFile("react-app/src/state/modalState.js");
+	const parity = repoFile("src/parity.test.mjs");
+
+	assert.match(app, /AddRemoteModal/);
+	assert.match(app, /remote-manual-target/);
+	assert.match(app, /modal-primary-action" disabled/);
+	assert.match(modalState, /add-remote/);
+	assert.doesNotMatch(`${app}\n${modalState}`, /tend_provision_remote|PROVISION_COMMAND/);
+	assert.match(parity, /tend_provision_remote:\s*REACT_MIGRATION_TOMBSTONE/);
 });
 
 test("provisioning is NOT in the local-only allowlist, so it carries the transport", () => {
@@ -103,9 +106,15 @@ test("provisioning is NOT in the local-only allowlist, so it carries the transpo
 	assert.doesNotMatch(allowlist.slice(0, allowlist.indexOf("]")), /tend_provision_remote/);
 });
 
-test("the 'Set up remote' action is contextual (only rendered for a remote profile)", () => {
-	const main = repoFile("app/main.js");
-	// The action is pushed inside the isRemoteProfile branch of renderProfileSelector,
-	// so it never appears for the Local profile.
-	assert.match(main, /isRemoteProfile\(activeProfile\)\)\s*\{\s*\n\s*actions\.push\(\{ label: "Set up remote"/);
+test("React opens add-remote from the profile dropdown without dispatching provisioning", () => {
+	const app = repoFile("react-app/src/App.tsx");
+	assert.match(app, /ProfileDropdown/);
+	assert.match(app, /<Dialog open=\{addRemoteOpen\} onOpenChange=\{setAddRemoteOpen\}>[\s\S]*<DropdownMenu modal=\{false\}>[\s\S]*<ProfileDropdownContent[\s\S]*onAddRemote=\{\(\) => setAddRemoteOpen\(true\)\}/);
+	assert.match(app, /<ModalDialogContent[\s\S]*heading="Add SSH connection"[\s\S]*id="add-remote"[\s\S]*onCloseAutoFocus=\{\(event\) => \{[\s\S]*event\.preventDefault\(\);[\s\S]*profileTriggerRef\.current\?\.focus\(\);[\s\S]*\}\}[\s\S]*>[\s\S]*<AddRemoteModal \/>/);
+	assert.doesNotMatch(app, /<DialogTrigger asChild key=\{item\.id\}>\s*<DropdownMenuItem className="dropdown-action-row">/);
+	assert.match(app, /<DropdownMenuItem[\s\S]{0,120}className="dropdown-action-row"[\s\S]{0,120}onSelect=\{onAddRemote\}/);
+	assert.doesNotMatch(app, /<DropdownMenuItem[\s\S]{0,160}className="dropdown-action-row"[\s\S]{0,160}event\.preventDefault\(\)/);
+	assert.doesNotMatch(app, /openModal\("add-remote"/);
+	assert.doesNotMatch(app, /returnFocusId|returnFocusRef|document\.getElementById/);
+	assert.doesNotMatch(app, /tend_provision_remote|PROVISION_COMMAND/);
 });

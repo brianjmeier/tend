@@ -1,14 +1,13 @@
-/* Tailwind v4 source (ticket 026). Emits theme tokens + used utilities into
-   app/styles.css (the served, generated stylesheet). PREFLIGHT IS OMITTED on
+/* Tailwind v4 source (ticket 026). The React renderer currently imports
+   styles/base.css directly through Vite; this file remains the utility-generation
+   source for future React chunks that opt into Tailwind. PREFLIGHT IS OMITTED on
    purpose — the app ships its own reset in base.css, so importing Tailwind's
-   reset would shift the baseline. @source points the utility scanner at the
-   served app. The design-system @theme mapping is added in Phase 1, when the
-   migration starts consuming utilities; Phase 0 only proves the pipeline renders
-   identically. */
+   reset would shift the baseline. @source points at the React renderer, not the
+   retired static app. */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
-@source "../app/**/*.{html,js}";
+@source "../react-app/**/*.{html,ts,tsx,js,jsx}";
 
 @theme {
 	/* We ADD the design system on top of Tailwind's defaults rather than clearing

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "com.michiadas.tend",
   "build": {
-    "frontendDist": "../app"
+    "frontendDist": "../dist/renderer"
   },
   "app": {
     "withGlobalTauri": true,

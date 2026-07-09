@@ -24,6 +24,7 @@ test("machine setup script installs packages and links the Pi Tend commands", ()
 	assert.match(script, /Pi package manifest OK/);
 	assert.match(script, /pi install "\$package"/);
 	assert.match(script, /npm install --prefix "\$pi_web_access_root" "\$dependency"/);
+	assert.match(script, /bun install --cwd "\$ROOT"/);
 	assert.match(script, /Link OK/);
 	assert.match(script, /Link create/);
 	assert.match(script, /Refusing to replace non-symlink path/);
@@ -110,6 +111,25 @@ test("machine setup dry-run validates and prints the Pi package install plan", (
 	assert.match(result.stdout, /\+ pi install npm:pi-web-access/);
 	assert.match(result.stdout, /\+ pi install npm:pi-mcp-adapter/);
 	assert.match(result.stdout, /\+ npm install --prefix .*pi-web-access.* typebox/);
+	assert.match(result.stdout, /Tend setup complete\./);
+});
+
+test("machine setup dry-run installs the React renderer root dependencies", () => {
+	const root = mkdtempSync(path.join(tmpdir(), "pi-tend-root-deps-"));
+	const commandBin = path.join(root, "bin-stubs");
+	mkdirSync(commandBin);
+	for (const command of ["npm", "bun"]) {
+		writeExecutable(path.join(commandBin, command));
+	}
+
+	const result = runSetup(["--dry-run", "--skip-links", "--skip-pi-packages"], {
+		PATH: `${commandBin}:${process.env.PATH}`,
+	});
+
+	assert.equal(result.status, 0, result.stderr);
+	assert.match(result.stdout, /\+ bun install --cwd .*\/tend$/m);
+	assert.match(result.stdout, /\+ npm install --prefix .*\/tend\/agent\/extensions$/m);
+	assert.match(result.stdout, /\+ bun install --cwd .*\/tend\/tools$/m);
 	assert.match(result.stdout, /Tend setup complete\./);
 });
 

@@ -136,47 +136,82 @@ test("routeTerminalEvent ignores events no registered terminal owns", () => {
 	assert.deepEqual(routeTerminalEvent(undefined, registry), { action: { kind: "ignore" } });
 });
 
-test("the renderer reuses Pi's terminal and drops the custom chat input", () => {
-	const html = repoFile("app/index.html");
-	assert.match(html, /vendor\/xterm\.css/);
-	assert.match(html, /vendor\/xterm\.js/);
-	assert.match(html, /vendor\/addon-fit\.js/);
-	// Ticket 025: terminal mounts are per-PANE (class .agent-mount in the session
-	// template), not a singleton #terminal-output. The custom chat input stays gone.
-	// Ticket 026: the session tile migrated to Tailwind utilities — the mount keeps the
-	// `.terminal-pane`/`.agent-mount` hook classes (xterm mount identity) inside a utility
-	// class="" string, and the notice/state hooks moved to `data-ss="…"`.
-	assert.match(html, /class="terminal-pane agent-mount[^"]*"/);
-	assert.match(html, /data-ss="notice"/);
-	assert.doesNotMatch(html, /id="terminal-output"/);
-	assert.doesNotMatch(html, /id="terminal-form"/);
-	assert.doesNotMatch(html, /id="terminal-input"/);
+test("the React renderer wires terminal wells to the Tend terminal command surface", () => {
+	const app = repoFile("react-app/src/App.tsx");
+	const input = repoFile("react-app/src/components/ui/input.tsx");
+	const css = repoFile("react-app/src/styles.css");
+	const lifecycle = repoFile("react-app/src/state/usePaneTerminalLifecycle.ts");
+	const types = repoFile("react-app/src/types/tend-core.d.ts");
 
-	const main = repoFile("app/main.js");
-	assert.match(main, /from "\.\/vendor\/core\/terminal-bridge\.js"/);
-	assert.match(main, /window\.Terminal/);
-	assert.match(main, /\.onData\(/);
-	assert.match(main, /tend_session_terminal_resize/);
-	assert.doesNotMatch(main, /function sendTerminalInput/);
-	assert.doesNotMatch(main, /appendTerminalOutput/);
+	assert.match(app, /function TerminalWell/);
+	assert.match(app, /<TerminalWell terminal=\{terminal\.terminals\.agent\} onInput=\{\(data\) => terminal\.sendTerminalInput\("agent", data\)\}/);
+	assert.match(app, /className="terminal-pane"/);
+	assert.match(app, /className="terminal-output"/);
+	assert.match(app, /className="terminal-input-form"/);
+	assert.match(app, /onSubmit=\{handleSubmit\}/);
+	assert.match(app, /import \{ Input \} from "@\/components\/ui\/input";/);
+	assert.match(app, /import \{ Button \} from "@\/components\/ui\/button";/);
+	assert.match(input, /forwardRef<HTMLInputElement/);
+	assert.match(app, /<Input[\s\S]*className="terminal-input"[\s\S]*value=\{draft\}/);
+	assert.match(app, /<Button[\s\S]*className="terminal-send-button"[\s\S]*type="submit"[\s\S]*variant="plain"/);
+	const terminalWell = app.match(/function TerminalWell[\s\S]*?function ContextOverview/)?.[0] ?? "";
+	assert.doesNotMatch(terminalWell, /<input[\s\S]*className="terminal-input"/);
+	assert.doesNotMatch(terminalWell, /<button[\s\S]*className="terminal-send-button"/);
+	assert.match(css, /\.terminal-pane/);
+	assert.match(css, /\.terminal-output/);
+	assert.match(css, /\.terminal-input-form/);
+	assert.match(
+		css,
+		/\.session-toast-viewport\s*\{[\s\S]*pointer-events:\s*none;/,
+		"session toast viewport must not intercept terminal clicks",
+	);
+	assert.match(
+		css,
+		/\.session-notice-toast\s*\{[\s\S]*pointer-events:\s*auto;/,
+		"session toast body remains interactive for Radix dismiss controls",
+	);
+	assert.match(lifecycle, /buildTerminalAttachRequest/);
+	assert.match(lifecycle, /buildTerminalWriteRequest/);
+	assert.match(lifecycle, /buildTerminalResizeRequest/);
+	assert.match(lifecycle, /buildTerminalCloseRequest/);
+	assert.match(lifecycle, /TERMINAL_OUTPUT_EVENT/);
+	assert.match(lifecycle, /serveEventStreamUrl/);
+	assert.match(lifecycle, /parseServeEventData/);
+	assert.match(lifecycle, /sendTerminalInput/);
+	for (const command of [
+		"tend_session_terminal_attach",
+		"tend_session_terminal_write",
+		"tend_session_terminal_resize",
+		"tend_session_terminal_close",
+	]) {
+		assert.match(lifecycle, new RegExp(command));
+	}
+	assert.match(types, /module "\.\.\/\.\.\/\.\.\/packages\/core\/src\/terminal-bridge\.js"/);
+	assert.match(types, /module "\.\.\/\.\.\/\.\.\/packages\/core\/src\/transport-invoke\.js"/);
 });
 
-test("the session tile exposes a per-tile side shell terminal (concurrent, mount + toggle + shell role)", () => {
-	const html = repoFile("app/index.html");
-	// Per-tile shell mount + toggle live inside the session template. Ticket 026: the shell
-	// mount keeps its `.terminal-pane`/`.shell-mount` hook classes inside a utility class="";
-	// the toggle + terminals region moved to `data-ss="…"` logic hooks.
-	assert.match(html, /class="terminal-pane shell-mount[^"]*"/);
-	assert.match(html, /data-ss="toggle-shell"/);
-	assert.match(html, /data-ss="terminals"/);
-	assert.doesNotMatch(html, /id="shell-terminal-output"/);
+test("the React session tile exposes a per-tile side shell terminal", () => {
+	const app = repoFile("react-app/src/App.tsx");
+	const sessionPane = repoFile("react-app/src/state/sessionPane.js");
+	const lifecycle = repoFile("react-app/src/state/usePaneTerminalLifecycle.ts");
 
-	const main = repoFile("app/main.js");
-	// Concurrent terminals: each tile's agent + shell attach with a distinct backend
-	// terminalId derived from the pane id, and output is routed by terminalId.
-	assert.match(main, /role: SHELL_ROLE/);
-	assert.match(main, /terminalId: shellTerminalId\(paneId\)/);
-	assert.match(main, /function shellTerminalId\(paneId\)/);
-	assert.match(main, /`pane:\$\{paneId\}`/);
-	assert.match(main, /routeTerminalEvent/);
+	assert.match(app, /<Collapsible open=\{terminal\.shellOpen\} onOpenChange=\{terminal\.setShellOpen\} asChild>/);
+	assert.match(app, /<CollapsibleTrigger asChild>\s*<ToolbarButton[\s\S]*aria-label=\{terminal\.shellOpen \? "Close session shell" : "Open session shell"\}[\s\S]*aria-expanded=\{terminal\.shellOpen\}/);
+	assert.doesNotMatch(app, /terminal\.toggleShell/);
+	assert.doesNotMatch(app, /<CollapsibleTrigger asChild>\s*<Toggle|pressed=\{terminal\.shellOpen\}/);
+	assert.match(app, /<CollapsibleContent className="session-shell-panel">[\s\S]*<TerminalWell terminal=\{terminal\.terminals\.shell\} onInput=\{\(data\) => terminal\.sendTerminalInput\("shell", data\)\}/);
+	assert.doesNotMatch(app, /terminal\.shellOpen \? \([\s\S]*<TerminalWell terminal=\{terminal\.terminals\.shell\}/);
+	assert.match(app, /data-shell-open=\{terminal\.shellOpen \? "true" : "false"\}/);
+	assert.doesNotMatch(app, /id="shell-terminal-output"/);
+	assert.match(sessionPane, /const AGENT_ROLE = "pi"/);
+	assert.match(sessionPane, /const SHELL_ROLE = "shell"/);
+	assert.match(sessionPane, /role: AGENT_ROLE/);
+	assert.match(sessionPane, /role: SHELL_ROLE/);
+	assert.match(sessionPane, /terminalId: agentTerminalId\(paneId\)/);
+	assert.match(sessionPane, /terminalId: shellTerminalId\(paneId\)/);
+	assert.match(sessionPane, /export function agentTerminalId\(paneId\)/);
+	assert.match(sessionPane, /export function shellTerminalId\(paneId\)/);
+	assert.match(sessionPane, /`pane:\$\{String\(paneId \?\? ""\)\}`/);
+	assert.match(sessionPane, /`pane:\$\{String\(paneId \?\? ""\)\}:shell`/);
+	assert.doesNotMatch(lifecycle, /toggleShell/);
 });
