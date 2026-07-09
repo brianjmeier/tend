@@ -1,4 +1,5 @@
-import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { parseUnifiedDiff } from "../../packages/core/src/diff-doc.js";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -46,6 +47,8 @@ import {
 import {
 	THEME_SEEDS,
 	type ThemeName,
+	type BoardOverviewContext,
+	type BoardOverviewView,
 	type BoardContextSeed,
 	type ContextOverviewGroup,
 	type ContextOverviewMonitor,
@@ -61,11 +64,17 @@ import { MODEL_OPTIONS, isWatchPrsAction, modelOptions, profileMenuItems, watchP
 import { usePaneTerminalLifecycle, type SessionSurface } from "./state/usePaneTerminalLifecycle";
 import {
 	buildDocsSurface,
-	buildReviewSurface,
 	normalizeQuestionChoiceValue,
 	questionChoiceOptions,
 } from "./state/reviewDocsSurface.js";
+import {
+	buildReviewDecisionRequest,
+	buildReviewFeedbackRequest,
+	loadReviewDrafts,
+	saveReviewDrafts,
+} from "./state/sessionReview.js";
 import { useTendShellState, type TendShellState } from "./state/useTendShellState";
+import { useSessionReview } from "./state/useSessionReview";
 
 // Session notices auto-dismiss; anything important also lands in the statusbar
 // wire tail, so a toast lingering forever is noise, not signal.
@@ -112,7 +121,7 @@ type SidebarProps = Pick<
 	"activeContext" | "contexts" | "createContext" | "listModels" | "resumeAll" | "selectContext" | "splitContext"
 >;
 
-type WorkspaceProps = Pick<TendShellState, "activePane" | "createSession" | "exitSession" | "openSession" | "panes" | "selectPane"> & {
+type WorkspaceProps = Pick<TendShellState, "activePane" | "createSession" | "exitSession" | "openSession" | "panes" | "selectContext" | "selectPane"> & {
 	invokeTend: TendShellState["invokeTend"];
 	actions: OverviewActions;
 };
@@ -122,7 +131,7 @@ type StatusbarProps = Pick<
 	"activeContext" | "activeProfile" | "addRemote" | "boardSummary" | "lastAction" | "profiles" | "selectProfile" | "selectTheme" | "theme"
 >;
 
-function Workspace({ actions, activePane, createSession, exitSession, invokeTend, openSession, panes, selectPane }: WorkspaceProps) {
+function Workspace({ actions, activePane, createSession, exitSession, invokeTend, openSession, panes, selectContext, selectPane }: WorkspaceProps) {
 	return (
 		<div
 			className="tend-workspace"
@@ -141,6 +150,7 @@ function Workspace({ actions, activePane, createSession, exitSession, invokeTend
 					createSession={createSession}
 					exitSession={exitSession}
 					invokeTend={invokeTend}
+					openContext={selectContext}
 					openSession={openSession}
 					selectPane={selectPane}
 				/>
@@ -259,6 +269,7 @@ function WorkspacePane({
 	isPrimary,
 	exitSession,
 	invokeTend,
+	openContext,
 	openSession,
 	pane,
 	selectPane,
@@ -270,6 +281,7 @@ function WorkspacePane({
 	isPrimary: boolean;
 	exitSession: (contextId: string) => void;
 	invokeTend: TendShellState["invokeTend"];
+	openContext: (contextId: string) => void;
 	openSession: (contextId: string, sessionId: string) => void;
 	pane: WorkspacePaneSeed;
 	selectPane: TendShellState["selectPane"];
@@ -278,6 +290,7 @@ function WorkspacePane({
 		<section
 			className={`workspace-pane ${isPrimary ? "workspace-pane-primary" : "workspace-pane-secondary"}`}
 			data-active={isActive ? "true" : "false"}
+			data-has-board={pane.board ? "true" : "false"}
 			data-level={pane.level}
 			aria-label={`${pane.title}: ${pane.status}`}
 		>
@@ -303,9 +316,110 @@ function WorkspacePane({
 				<SessionPane exitSession={exitSession} invokeTend={invokeTend} session={pane.session} />
 			) : pane.overview ? (
 				<ContextOverview actions={actions} createSession={createSession} overview={pane.overview} openSession={openSession} />
+			) : pane.board ? (
+				<BoardOverview onOpenContext={openContext} onOpenSession={openSession} overview={pane.board} />
 			) : (
-				<span className="pane-status-line">{pane.status}</span>
+				<div className="overview-empty" role="status">
+					<strong>No context open</strong>{" "}
+					<span>Select a context from the sidebar or create a new context to begin.</span>
+				</div>
 			)}
+		</section>
+	);
+}
+
+function BoardOverview({
+	onOpenContext,
+	onOpenSession,
+	overview,
+}: {
+	onOpenContext: (contextId: string) => void;
+	onOpenSession: (contextId: string, sessionId: string) => void;
+	overview: BoardOverviewView;
+}) {
+	const headline = overview.headline;
+	return (
+		<div className="board-overview">
+			<section className="board-headline" data-clear={headline.clear ? "true" : "false"} aria-label="Fleet attention">
+				<div className="board-headline-copy">
+					<strong>{headline.clear ? "All clear" : `${headline.total} need you`}</strong>
+					<span>{headline.causeText || `${headline.sessionCount} active ${headline.sessionCount === 1 ? "session" : "sessions"}`}</span>
+				</div>
+				<span className="board-headline-machinery">
+					{headline.monitorsUp}/{headline.monitorsAll} monitors
+					{headline.automationPaused ? " · automation paused" : ""}
+				</span>
+			</section>
+
+			{overview.emptyText ? <p className="overview-empty board-overview-empty">{overview.emptyText}</p> : null}
+			<div className="board-context-grid">
+				{overview.contexts.map((context) => (
+					<BoardContextCard
+						context={context}
+						key={context.id}
+						onOpenContext={onOpenContext}
+						onOpenSession={onOpenSession}
+					/>
+				))}
+			</div>
+		</div>
+	);
+}
+
+function BoardContextCard({
+	context,
+	onOpenContext,
+	onOpenSession,
+}: {
+	context: BoardOverviewContext;
+	onOpenContext: (contextId: string) => void;
+	onOpenSession: (contextId: string, sessionId: string) => void;
+}) {
+	return (
+		<section
+			className="board-context-card"
+			data-attention={context.causeRows.length > 0 ? "true" : "false"}
+			aria-label={`${context.name}: ${context.sessionCount} sessions`}
+		>
+			<Button className="board-context-head" onClick={() => onOpenContext(context.id)}>
+				<strong>{context.name}</strong>
+				<span className="board-context-count">{sessionCountText(context.sessionCount)}</span>
+			</Button>
+			<div className="board-context-chips" aria-label={`${context.name} state totals`}>
+				{context.chips.failed > 0 ? <span data-tone="bad">{context.chips.failed} failed</span> : null}
+				{context.chips.waiting > 0 ? <span data-tone="warn">{context.chips.waiting} waiting</span> : null}
+				{context.chips.working > 0 ? <span data-tone="ok">{context.chips.working} working</span> : null}
+				{context.chips.paused ? <span data-tone="warn">paused</span> : null}
+			</div>
+			{context.causeRows.map((cause) => (
+				<Button
+					className="board-cause-row"
+					key={cause.cause}
+					onClick={() => cause.sessionIds[0] ? onOpenSession(context.id, cause.sessionIds[0]) : onOpenContext(context.id)}
+				>
+					<strong>{cause.label} ×{cause.count}</strong>
+					<span>{cause.reason}</span>
+					<span>{cause.age}</span>
+				</Button>
+			))}
+			<div className="board-session-list">
+				{context.rows.map((row) => (
+					<Button className="board-session-row" key={row.id} onClick={() => onOpenSession(context.id, row.id)}>
+						<span className="session-state-pill">{row.state}</span>
+						<strong>{row.title}</strong>
+						<span>{row.age}</span>
+					</Button>
+				))}
+			</div>
+			{context.machinery.length > 0 ? (
+				<footer className="board-context-machinery">
+					{context.machinery.map((monitor) => (
+						<span key={monitor.name} data-running={monitor.running ? "true" : "false"}>
+							{monitor.name} · {monitor.status}
+						</span>
+					))}
+				</footer>
+			) : null}
 		</section>
 	);
 }
@@ -320,8 +434,9 @@ function SessionPane({
 	session: SessionPaneView;
 }) {
 	const terminal = usePaneTerminalLifecycle(session, invokeTend);
+	const review = useSessionReview(session.id, invokeTend, terminal.surface === "review");
+	const reviewDrafts = useReviewDraftWorkspace(session.id, review.activeSource as ReviewSource | null);
 	const terminalVisible = terminal.surface === "terminal";
-	const reviewSurface = buildReviewSurface(session);
 	const docsSurface = buildDocsSurface(session);
 	const [stopping, setStopping] = useState(false);
 
@@ -355,10 +470,10 @@ function SessionPane({
 					onValueChange={handleSurfaceChange}
 				>
 					<header className="session-head">
-						<ControlTooltip label="Back to the context">
+						<ControlTooltip label="Back to the context (session keeps running)">
 							<Button
 								className="session-back-button"
-								aria-label="Back to the context"
+								aria-label="Back to the context; session keeps running"
 								onClick={() => exitSession(session.contextId)}
 								size="icon"
 							>
@@ -411,15 +526,6 @@ function SessionPane({
 									</CollapsibleTrigger>
 								</ControlTooltip>
 								{fullscreenControl}
-								<ControlTooltip label="Leave this view (the session keeps running)">
-									<ToolbarButton
-										className="session-action-button"
-										aria-label="Exit session"
-										onClick={() => exitSession(session.contextId)}
-									>
-										Exit
-									</ToolbarButton>
-								</ControlTooltip>
 								<ControlTooltip label="Stop the session's agent process">
 									<ToolbarButton
 										className="session-action-button session-stop-button"
@@ -439,14 +545,22 @@ function SessionPane({
 					<div className="session-body" data-surface={terminal.surface}>
 						<TabsContent value="terminal" className="session-tab-panel session-terminal-tab-panel">
 							<div className="session-terminals" data-shell-open={terminal.shellOpen ? "true" : "false"}>
-								<TerminalWell terminal={terminal.terminals.agent} onInput={(data) => terminal.sendTerminalInput("agent", data)} />
+								<TerminalWell
+									onInput={(data) => terminal.sendTerminalInput("agent", data)}
+									onRecover={() => exitSession(session.contextId)}
+									terminal={terminal.terminals.agent}
+								/>
 								<CollapsibleContent className="session-shell-panel">
-									<TerminalWell terminal={terminal.terminals.shell} onInput={(data) => terminal.sendTerminalInput("shell", data)} />
+									<TerminalWell
+										onInput={(data) => terminal.sendTerminalInput("shell", data)}
+										onRecover={() => exitSession(session.contextId)}
+										terminal={terminal.terminals.shell}
+									/>
 								</CollapsibleContent>
 							</div>
 						</TabsContent>
 						<TabsContent value="review" className="session-tab-panel">
-							<ReviewSurfacePanel surface={reviewSurface} />
+							<ReviewSurfacePanel invokeTend={invokeTend} review={review} reviewDrafts={reviewDrafts} session={session} />
 						</TabsContent>
 						<TabsContent value="docs" className="session-tab-panel">
 							<DocsSurfacePanel surface={docsSurface} />
@@ -464,14 +578,14 @@ function SessionPane({
 	return (
 		<Sheet open={terminal.fullscreen} onOpenChange={terminal.setFullscreen}>
 				{renderSessionPanel(
-					<ControlTooltip label="Full">
+					<ControlTooltip label="Fullscreen">
 						<SheetTrigger asChild>
 							<ToolbarButton
 								className="session-action-button"
 								aria-label="Expand session view"
 								aria-expanded={terminal.fullscreen}
 							>
-								Full
+								Fullscreen
 							</ToolbarButton>
 						</SheetTrigger>
 					</ControlTooltip>,
@@ -479,14 +593,14 @@ function SessionPane({
 				<SheetContent className="session-fullscreen-content">
 					<SheetTitle className="sr-only">{session.title} full session view</SheetTitle>
 					{renderSessionPanel(
-						<ControlTooltip label="Full">
+						<ControlTooltip label="Fullscreen">
 							<SheetClose asChild>
 								<ToolbarButton
 									className="session-action-button"
 									aria-label="Exit full session view"
 									aria-expanded={terminal.fullscreen}
 								>
-									Full
+									Fullscreen
 								</ToolbarButton>
 							</SheetClose>
 						</ControlTooltip>,
@@ -496,75 +610,316 @@ function SessionPane({
 	);
 }
 
-type ReviewSurfaceView = ReturnType<typeof buildReviewSurface>;
 type DocsSurfaceView = ReturnType<typeof buildDocsSurface>;
 
-function ReviewSurfacePanel({ surface }: { surface: ReviewSurfaceView }) {
+type ReviewDraft = {
+	id: string;
+	kind: "comment";
+	anchor: {
+		file: string;
+		side: "new";
+		lineStart: number;
+		lineEnd: number;
+		quote: string;
+	};
+	text: string;
+};
+
+type ReviewAnchor = ReviewDraft["anchor"];
+
+type ReviewSource = {
+	id: string;
+	title?: string;
+	diff: string;
+	diffHash: string;
+	truncated?: boolean;
+};
+
+type ReviewCommandResponse = {
+	ok: boolean;
+	code?: string;
+	message?: string;
+	data?: { delivered?: boolean };
+};
+
+function useReviewDraftWorkspace(sessionId: string, activeSource: ReviewSource | null) {
+	const [drafts, setDrafts] = useState<ReviewDraft[]>([]);
+
+	useEffect(() => {
+		if (!activeSource) {
+			setDrafts([]);
+			return;
+		}
+		setDrafts(loadReviewDrafts(window.localStorage, sessionId, activeSource.diffHash) as ReviewDraft[]);
+	}, [activeSource?.diffHash, sessionId]);
+
+	function persist(next: ReviewDraft[]) {
+		setDrafts(next);
+		if (activeSource) saveReviewDrafts(window.localStorage, sessionId, activeSource.diffHash, next);
+	}
+
+	return { drafts, persist };
+}
+
+function ReviewSurfacePanel({
+	invokeTend,
+	review,
+	reviewDrafts,
+	session,
+}: {
+	invokeTend: TendShellState["invokeTend"];
+	review: ReturnType<typeof useSessionReview>;
+	reviewDrafts: ReturnType<typeof useReviewDraftWorkspace>;
+	session: SessionPaneView;
+}) {
+	const activeSource = review.activeSource as ReviewSource | null;
+	const parsed = useMemo(() => parseUnifiedDiff(activeSource?.diff ?? ""), [activeSource?.diff]);
+	const drafts = reviewDrafts.drafts;
+	const [composerAnchor, setComposerAnchor] = useState<ReviewAnchor | null>(null);
+	const [commentText, setCommentText] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [message, setMessage] = useState("");
+	const [messageTone, setMessageTone] = useState<"error" | "success" | "warning" | "muted">("muted");
+	const [staleDecisionHash, setStaleDecisionHash] = useState("");
+
+	useEffect(() => {
+		setComposerAnchor(null);
+		setCommentText("");
+	}, [activeSource?.diffHash, session.id]);
+
+	function persistDrafts(next: ReviewDraft[]) {
+		reviewDrafts.persist(next);
+	}
+
+	function openComposer(file: string, line: { content?: string; newLineNumber?: number | null }) {
+		if (!Number.isInteger(line.newLineNumber)) return;
+		const lineNumber = Number(line.newLineNumber);
+		setComposerAnchor({
+			file,
+			side: "new",
+			lineStart: lineNumber,
+			lineEnd: lineNumber,
+			quote: String(line.content ?? "").slice(0, 200),
+		});
+		setCommentText("");
+	}
+
+	function addDraft() {
+		const text = commentText.trim();
+		if (!composerAnchor || !text) return;
+		const randomId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${drafts.length + 1}`;
+		persistDrafts([
+			...drafts,
+			{ id: `review-${randomId}`, kind: "comment", anchor: composerAnchor, text },
+		]);
+		setComposerAnchor(null);
+		setCommentText("");
+	}
+
+	async function sendFeedback() {
+		if (!activeSource || busy || drafts.length === 0) return;
+		setBusy(true);
+		setMessage("");
+		try {
+			const request = buildReviewFeedbackRequest(session.id, activeSource, drafts);
+			const response = (await invokeTend("tend_session_feedback", request)) as ReviewCommandResponse;
+			if (!response.ok) {
+				setMessage(`${response.code ?? "ERROR"}: ${response.message ?? "Feedback could not be saved."}`);
+				setMessageTone("error");
+				return;
+			}
+			const count = drafts.length;
+			persistDrafts([]);
+			if (response.data?.delivered === false) {
+				setMessage(`Saved ${count} comment${count === 1 ? "" : "s"}; the agent will see it on next start.`);
+				setMessageTone("warning");
+			} else {
+				setMessage(`Sent ${count} comment${count === 1 ? "" : "s"} to the agent.`);
+				setMessageTone("success");
+			}
+		} catch (error) {
+			setMessage(error instanceof Error ? error.message : String(error));
+			setMessageTone("error");
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	async function decide(decision: "approve" | "reject") {
+		if (!activeSource || busy || activeSource.truncated || staleDecisionHash === activeSource.diffHash) return;
+		if (decision === "reject") {
+			if (!window.confirm("Reject this snapshot and restore tracked worktree changes to HEAD?")) return;
+			if (!window.confirm("Really reject & restore? Staged and tracked working-tree changes will be discarded.")) return;
+		}
+		setBusy(true);
+		setMessage("");
+		try {
+			const request = buildReviewDecisionRequest(session.id, activeSource, decision);
+			const response = (await invokeTend("tend_session_review_decide", request)) as ReviewCommandResponse;
+			if (!response.ok) {
+				if (response.code === "STALE_REVIEW_DIFF") {
+					setStaleDecisionHash(activeSource.diffHash);
+					setMessage("The diff moved. Refresh before deciding again.");
+					setMessageTone("warning");
+					return;
+				}
+				setMessage(`${response.code ?? "ERROR"}: ${response.message ?? "Review decision failed."}`);
+				setMessageTone("error");
+				return;
+			}
+			setMessage(decision === "approve" ? "Approval recorded for this snapshot." : "Snapshot rejected; tracked changes restored to HEAD.");
+			setMessageTone("success");
+			review.refresh();
+		} catch (error) {
+			setMessage(error instanceof Error ? error.message : String(error));
+			setMessageTone("error");
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	function refreshReview() {
+		setStaleDecisionHash("");
+		setMessage("");
+		review.refresh();
+	}
+
+	const decisionsDisabled = Boolean(
+		busy ||
+			!activeSource ||
+			activeSource.truncated ||
+			staleDecisionHash === activeSource?.diffHash,
+	);
+
 	return (
-		<section className="session-review-surface" aria-label={surface.title}>
+		<section className="session-review-surface" aria-label="Code review">
 			<header className="review-surface-head">
 				<div>
 					<span className="surface-kicker">Review</span>
-					<h3>{surface.subtitle}</h3>
+					<h3>{session.title}</h3>
 				</div>
 				<Toolbar className="review-decision-row" aria-label="Review decisions">
-					{surface.decisions.map((decision) => (
-						<ToolbarButton className="review-decision-button" disabled={decision.disabled} key={decision.id} type="button">
-							{decision.label}
-						</ToolbarButton>
-					))}
+					<ToolbarButton className="review-decision-button" disabled={busy} onClick={refreshReview} type="button">
+						Refresh
+					</ToolbarButton>
+					<ToolbarButton className="review-decision-button" disabled={decisionsDisabled} onClick={() => void decide("approve")} type="button">
+						Approve snapshot
+					</ToolbarButton>
+					<ToolbarButton className="review-decision-button review-reject-button" disabled={decisionsDisabled} onClick={() => void decide("reject")} type="button">
+						Reject &amp; restore
+					</ToolbarButton>
 				</Toolbar>
 			</header>
-			<div className="review-surface-grid">
-				<section className="review-panel" aria-label="Review summary">
-					<header className="review-panel-head">
-						<strong>Summary</strong>
-					</header>
-					<div className="review-summary-list">
-						{surface.summary.map((row) => (
-							<div className="review-summary-row" key={row.label}>
-								<span>{row.label}</span>
-								<strong>{row.value}</strong>
-							</div>
+			{review.review.status === "loading" ? (
+				<div className="review-state-card" data-tone="loading" role="status">
+					<span className="surface-kicker">Preparing snapshot</span>
+					<strong>Loading review changes</strong>
+					<p>Reading the current tracked diff and validating its decision hash.</p>
+				</div>
+			) : null}
+			{review.review.status === "error" ? (
+				<div className="review-state-card" data-tone="error" role="alert">
+					<span className="surface-kicker">Review unavailable</span>
+					<strong>Snapshot could not be loaded</strong>
+					<p>{review.review.message}</p>
+				</div>
+			) : null}
+			{message ? <p className="review-message" data-tone={messageTone} role="status">{message}</p> : null}
+			{activeSource?.truncated ? (
+				<p className="review-message" data-tone="warning" role="status">
+					Diff truncated — decisions are disabled because the current hash does not cover changes beyond the preview limit.
+				</p>
+			) : null}
+			{review.review.sources.length > 1 ? (
+				<Tabs value={review.review.activeSourceId ?? undefined} onValueChange={review.selectSource}>
+					<TabsList className="review-source-tabs" aria-label="Review sources">
+						{review.review.sources.map((source: { id: string; title?: string }) => (
+							<TabsTrigger key={source.id} value={source.id}>{source.title ?? source.id}</TabsTrigger>
 						))}
-					</div>
-				</section>
-				<section className="review-panel" aria-label="Review sources">
-					<header className="review-panel-head">
-						<strong>Sources</strong>
-					</header>
-					<div className="review-source-list">
-						{surface.sources.map((source) => (
-							<div className="review-source-row" key={source.id}>
-								<strong>{source.label}</strong>
-								<span>{source.status}</span>
-							</div>
-						))}
-					</div>
-				</section>
-				<section className="review-panel review-files-panel" aria-label="Diff files">
-					<header className="review-panel-head">
-						<strong>Files</strong>
-						<span>{surface.files.length}</span>
-					</header>
-					<div className="review-source-list">
-						{surface.files.map((file) => (
-							<div className="review-source-row" key={file.path}>
+					</TabsList>
+				</Tabs>
+			) : null}
+
+			{review.review.status === "ready" && activeSource && parsed.files.length === 0 ? (
+				<div className="review-state-card" data-tone="clean" role="status">
+					<span className="surface-kicker">Current snapshot</span>
+					<strong>Clean tree</strong>
+					<p>No tracked changes need review.</p>
+				</div>
+			) : null}
+
+			{activeSource && parsed.files.length > 0 ? (
+				<div className="review-diff-layout">
+					<nav className="review-file-rail" aria-label="Changed files">
+						{parsed.files.map((file: { path: string; additions: number; deletions: number }) => (
+							<a href={`#review-${session.id}-${reviewAnchorId(file.path)}`} key={file.path}>
 								<strong>{file.path}</strong>
-								<span>{file.status}</span>
+								<span>+{file.additions} -{file.deletions}</span>
+							</a>
+						))}
+					</nav>
+					<div className="review-diff-pane">
+						{parsed.files.map((file: { path: string; additions: number; deletions: number; lines: Array<{ kind: string; content?: string; oldLineNumber?: number | null; newLineNumber?: number | null }> }) => (
+							<section className="review-diff-file" id={`review-${session.id}-${reviewAnchorId(file.path)}`} key={file.path}>
+								<header>
+									<strong>{file.path}</strong>
+									<span>+{file.additions} -{file.deletions}</span>
+								</header>
+								{file.lines.map((line, index) => {
+									const commentable = (line.kind === "add" || line.kind === "context") && Number.isInteger(line.newLineNumber);
+									const selected = Boolean(composerAnchor && composerAnchor.file === file.path && composerAnchor.lineStart === line.newLineNumber);
+									return (
+										<div className="review-line-wrap" key={`${file.path}:${index}:${line.oldLineNumber}:${line.newLineNumber}`}>
+											<div className="review-diff-line" data-kind={line.kind}>
+												<span className="review-gutter">{line.oldLineNumber ?? ""}</span>
+												{commentable ? (
+													<button className="review-gutter review-comment-gutter" aria-label={`Comment on ${file.path} line ${line.newLineNumber}`} onClick={() => openComposer(file.path, line)} type="button">
+														{line.newLineNumber}
+													</button>
+												) : <span className="review-gutter">{line.newLineNumber ?? ""}</span>}
+												<code>{line.kind === "add" ? "+" : line.kind === "remove" ? "-" : " "}{line.content ?? ""}</code>
+											</div>
+											{selected ? (
+												<div className="review-inline-composer">
+													<Label htmlFor={`review-comment-${session.id}`}>Local comment</Label>
+													<Textarea id={`review-comment-${session.id}`} autoFocus maxLength={10_000} onChange={(event) => setCommentText(event.currentTarget.value)} value={commentText} />
+													<div>
+														<Button onClick={() => setComposerAnchor(null)} type="button" variant="plain">Cancel</Button>
+														<Button disabled={!commentText.trim()} onClick={addDraft} type="button">Comment</Button>
+													</div>
+												</div>
+											) : null}
+										</div>
+									);
+								})}
+							</section>
+						))}
+					</div>
+				</div>
+			) : null}
+
+			{activeSource ? (
+				<footer className="review-feedback-footer">
+					<div className="review-draft-list" aria-label="Local review comments">
+						{drafts.map((draft) => (
+							<div className="review-draft-chip" key={draft.id}>
+								<span><strong>{draft.anchor.file}:{draft.anchor.lineStart}</strong> {draft.text}</span>
+								<Button aria-label={`Delete comment on ${draft.anchor.file} line ${draft.anchor.lineStart}`} onClick={() => persistDrafts(drafts.filter((candidate) => candidate.id !== draft.id))} type="button" variant="plain">Delete</Button>
 							</div>
 						))}
 					</div>
-				</section>
-				<section className="review-panel review-comment-panel" aria-label="Review comments">
-					<header className="review-panel-head">
-						<strong>Comments</strong>
-					</header>
-					<Textarea className="review-comment-box" readOnly value={surface.commentDraft} aria-label="Review comment draft" />
-				</section>
-			</div>
+					<div className="review-feedback-actions">
+						<span>{drafts.length} local comment{drafts.length === 1 ? "" : "s"}</span>
+						<Button disabled={busy || drafts.length === 0} onClick={() => void sendFeedback()} type="button">Send to agent</Button>
+					</div>
+				</footer>
+			) : null}
 		</section>
 	);
+}
+
+function reviewAnchorId(path: string) {
+	return path.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "file";
 }
 
 function DocsSurfacePanel({ surface }: { surface: DocsSurfaceView }) {
@@ -575,12 +930,17 @@ function DocsSurfacePanel({ surface }: { surface: DocsSurfaceView }) {
 					<span className="surface-kicker">Docs</span>
 					<h3>{surface.subtitle}</h3>
 				</div>
-				<Toolbar className="review-decision-row" aria-label="Docs actions">
+				<Toolbar className="review-decision-row" aria-label="Docs actions" aria-describedby={surface.availability.id}>
 					<ToolbarButton className="review-decision-button" disabled type="button">
 						Submit answers
 					</ToolbarButton>
 				</Toolbar>
 			</header>
+			<aside id={surface.availability.id} className="surface-availability" role="status">
+				<span className="surface-kicker">Read-only safety boundary</span>
+				<strong>{surface.availability.title}</strong>
+				<p>{surface.availability.reason}</p>
+			</aside>
 			<div className="docs-surface-grid">
 				<section className="review-panel" aria-label="Review documents">
 					<header className="review-panel-head">
@@ -610,7 +970,7 @@ function DocsSurfacePanel({ surface }: { surface: DocsSurfaceView }) {
 						))}
 					</div>
 				</section>
-				<section className="review-panel docs-ask-panel" aria-label={surface.askForm.title}>
+				<section className="review-panel docs-ask-panel" aria-label={surface.askForm.title} aria-describedby={surface.availability.id}>
 					<header className="review-panel-head">
 						<strong>{surface.askForm.title}</strong>
 					</header>
@@ -619,9 +979,14 @@ function DocsSurfacePanel({ surface }: { surface: DocsSurfaceView }) {
 							<div className="docs-question" key={question.id}>
 								<Label htmlFor={`${surface.askForm.id}-${question.id}`}>{question.label}</Label>
 								{question.type === "choice" ? (
-									<QuestionChoiceSelect formId={surface.askForm.id} question={question} />
+									<QuestionChoiceSelect disabled={question.disabled} formId={surface.askForm.id} question={question} />
 								) : (
-									<Textarea id={`${surface.askForm.id}-${question.id}`} readOnly value={question.value} />
+									<Textarea
+										id={`${surface.askForm.id}-${question.id}`}
+										disabled={question.disabled}
+										aria-describedby={surface.availability.id}
+										value={question.value}
+									/>
 								)}
 							</div>
 						))}
@@ -633,9 +998,11 @@ function DocsSurfacePanel({ surface }: { surface: DocsSurfaceView }) {
 }
 
 function QuestionChoiceSelect({
+	disabled,
 	formId,
 	question,
 }: {
+	disabled?: boolean;
 	formId: string;
 	question: DocsSurfaceView["askForm"]["questions"][number];
 }) {
@@ -650,7 +1017,7 @@ function QuestionChoiceSelect({
 	}, [normalizedValue, optionsKey, question.id]);
 
 	return (
-		<Select value={selectedValue} onValueChange={setSelectedValue} name={inputId} disabled={options.length === 0}>
+		<Select value={selectedValue} onValueChange={setSelectedValue} name={inputId} disabled={disabled || options.length === 0}>
 			<SelectTrigger id={inputId} aria-label={question.label} className="docs-choice-trigger">
 				<strong>
 					<SelectValue placeholder="Select" />
@@ -671,9 +1038,11 @@ function QuestionChoiceSelect({
 
 function TerminalWell({
 	onInput,
+	onRecover,
 	terminal,
 }: {
 	onInput: (data: string) => void;
+	onRecover: () => void;
 	terminal: SessionPaneTerminal;
 }) {
 	const [draft, setDraft] = useState("");
@@ -691,11 +1060,19 @@ function TerminalWell({
 	}
 
 	return (
-		<section className="terminal-pane" data-role={terminal.role} aria-label={`${terminal.label} terminal`}>
+		<section className="terminal-pane" data-status={terminal.status} data-role={terminal.role} aria-label={`${terminal.label} terminal`}>
 			<header className="terminal-pane-head">
 				<strong>{terminal.label}</strong>
 				<span>{terminal.status}</span>
 			</header>
+			{terminal.status === "blocked" ? (
+				<div className="session-error" role="alert">
+					<span>{terminal.error || "Terminal could not be attached."}</span>
+					<Button type="button" variant="plain" onClick={onRecover}>
+						Return to context
+					</Button>
+				</div>
+			) : null}
 			<pre className="terminal-output" aria-live="polite">{terminal.output ?? ""}</pre>
 			<form className="terminal-input-form" onSubmit={handleSubmit}>
 				<Input
@@ -763,7 +1140,7 @@ function ContextSlab({
 	slab: ContextOverviewSlab;
 }) {
 	return (
-		<section className="overview-panel overview-slab" aria-label={slab.label}>
+		<section className="overview-panel overview-slab" data-cause={slab.cause} aria-label={slab.label}>
 			<header className="overview-panel-head">
 				<strong>{slab.label}</strong>
 				<span>{slab.count}</span>
@@ -1120,9 +1497,14 @@ function Statusbar({
 						<AddRemoteModal addRemote={addRemote} onDone={() => setAddRemoteOpen(false)} />
 					</ModalDialogContent>
 				</Dialog>
-				<span className="connection-state" data-state={activeProfile.state}>
+				<span
+					className="connection-state"
+					data-state={activeProfile.state}
+					aria-label={`Connection: ${activeProfile.statusText}`}
+				>
 					{activeProfile.statusText}
 				</span>
+				<span className="profile-location">{activeProfile.location}</span>
 			</div>
 
 			<div className="statusbar-group statusbar-group-right">
@@ -1560,7 +1942,13 @@ export function TendBoardShell() {
 		<ToastProvider swipeDirection="right" duration={SESSION_NOTICE_DURATION_MS}>
 			<TooltipProvider delayDuration={300}>
 				<div className="titlebar-drag" data-tauri-drag-region />
-				<main className="board-shell tend-react-shell" aria-label="Tend board">
+				<main className="board-shell tend-react-shell" data-demo={shell.isDemoData ? "true" : "false"} aria-label="Tend board">
+					{shell.isDemoData ? (
+						<aside className="demo-data-banner" role="status">
+							<strong>Demo data</strong>
+							<span>The Tend bridge is unavailable; actions do not affect live workflows.</span>
+						</aside>
+					) : null}
 					<Sidebar
 						activeContext={shell.activeContext}
 						contexts={shell.contexts}
@@ -1578,6 +1966,7 @@ export function TendBoardShell() {
 						invokeTend={shell.invokeTend}
 						openSession={shell.openSession}
 						panes={shell.panes}
+						selectContext={shell.selectContext}
 						selectPane={shell.selectPane}
 					/>
 					<Statusbar

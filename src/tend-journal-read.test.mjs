@@ -121,6 +121,27 @@ test("`tend journal --json` prints records + resume cursor and pages via --since
 	}
 });
 
+test("`tend journal --bootstrap` returns a bounded pre-launch tail and its authoritative cursor", () => {
+	const home = makeHome();
+	try {
+		seedJournal(home, 3);
+		const env = { ...process.env, PI_TEND_HOME: home };
+		const result = spawnSync(process.execPath, [CLI_FILE, "journal", "--json", "--bootstrap", "--limit", "2"], {
+			env,
+			encoding: "utf8",
+		});
+		assert.equal(result.status, 0, result.stderr);
+		const page = JSON.parse(result.stdout);
+		assert.deepEqual(page.records.map((record) => record.id), ["j_seed_1", "j_seed_2"]);
+		assert.equal(page.hasMore, false);
+		assert.equal(page.bootstrapVersion, 1);
+		assert.equal(page.truncated, true);
+		assert.ok(page.cursor && Number.isInteger(page.cursor.segment) && Number.isInteger(page.cursor.offset));
+	} finally {
+		rmSync(home, { recursive: true, force: true });
+	}
+});
+
 test("tend_journal_get node mirror reads a state dir's journal with cursor semantics", () => {
 	const home = makeHome();
 	try {
@@ -137,6 +158,11 @@ test("tend_journal_get node mirror reads a state dir's journal with cursor seman
 			rest.data.records.map((r) => r.id),
 			["j_seed_2"],
 		);
+
+		const bootstrap = dispatchTendCommand("tend_journal_get", { stateDir: home, bootstrap: true, limit: 2 });
+		assert.equal(bootstrap.ok, true, JSON.stringify(bootstrap));
+		assert.equal(bootstrap.data.bootstrapVersion, 1);
+		assert.deepEqual(bootstrap.data.records.map((record) => record.id), ["j_seed_1", "j_seed_2"]);
 
 		const missing = dispatchTendCommand("tend_journal_get", {});
 		assert.equal(missing.ok, false);

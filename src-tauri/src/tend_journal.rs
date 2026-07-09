@@ -16,6 +16,7 @@
 //   (old segments are droppable — the journal is a delta stream, not state).
 
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -28,6 +29,7 @@ use crate::tend_transport::{
 use crate::tend_util::first_non_empty;
 
 const DEFAULT_READ_LIMIT: usize = 200;
+const DEFAULT_READ_MAX_BYTES: usize = 5_000_000;
 
 #[derive(Debug)]
 pub struct JournalError {
@@ -54,6 +56,16 @@ pub fn journal_get(request: &Value) -> Result<Value, JournalError> {
     let state_dir = resolve_state_dir(request)
         .map_err(|error| JournalError::new(&error.code, error.message))?;
     let dir = state_dir.join("journal");
+    if request
+        .get("bootstrap")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+    {
+        return Ok(read_recent_journal_records(
+            &dir,
+            read_limit(request.get("limit")),
+        ));
+    }
     if request_wants_latest(request) {
         // Anchor a tail point without reading history: the cursor at the end of
         // the journal, from which the next append is visible.
@@ -92,6 +104,25 @@ fn latest_cursor(dir: &Path) -> (u64, u64) {
             (segment, len)
         }
     }
+}
+
+/// The byte immediately after the newest complete line. Unlike the raw tail
+/// cursor, this stays before an in-flight write so its eventual completion is
+/// visible to the first forward catch-up.
+fn latest_complete_cursor(dir: &Path) -> (u64, u64) {
+    let segments = list_segments(dir);
+    let Some(&segment) = segments.last() else {
+        return (1, 0);
+    };
+    let buf = fs::read(segment_path(dir, segment)).unwrap_or_default();
+    if buf.last() == Some(&b'\n') {
+        return (segment, buf.len() as u64);
+    }
+    let offset = buf
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |index| index + 1);
+    (segment, offset as u64)
 }
 
 // --- local reader ------------------------------------------------------------
@@ -152,6 +183,92 @@ fn read_journal_records(dir: &Path, cursor: Option<&Value>, limit: usize) -> Val
         "records": records,
         "cursor": { "segment": cursor_segment, "offset": cursor_offset },
         "hasMore": has_more,
+    })
+}
+
+/// Read a bounded suffix of complete records, preserving append order, and
+/// anchor the response at the authoritative journal head. This is a startup
+/// snapshot rather than a forward page: `truncated` discloses omitted older
+/// history while `hasMore` stays false so renderers never replay the Journal.
+fn read_recent_journal_records(dir: &Path, limit: usize) -> Value {
+    let (cursor_segment, cursor_offset) = latest_complete_cursor(dir);
+    let segments: Vec<u64> = list_segments(dir)
+        .into_iter()
+        .filter(|segment| *segment <= cursor_segment)
+        .collect();
+    let mut records: Vec<Value> = Vec::new();
+    let mut budget = DEFAULT_READ_MAX_BYTES;
+    let mut truncated = false;
+
+    'outer: for &segment in segments.iter().rev() {
+        let file_path = segment_path(dir, segment);
+        let size = fs::metadata(&file_path)
+            .map(|metadata| metadata.len() as usize)
+            .unwrap_or(0);
+        let global_end = if segment == cursor_segment {
+            (cursor_offset as usize).min(size)
+        } else {
+            size
+        };
+        let bytes_to_read = global_end.min(budget);
+        let start_offset = global_end - bytes_to_read;
+        let mut buf = vec![0; bytes_to_read];
+        if bytes_to_read > 0 {
+            if let Ok(mut file) = fs::File::open(&file_path) {
+                if file.seek(SeekFrom::Start(start_offset as u64)).is_ok() {
+                    let _ = file.read_exact(&mut buf);
+                }
+            }
+        }
+        budget -= bytes_to_read;
+        let mut end = buf.len();
+        if end > 0 && buf[end - 1] != b'\n' {
+            end = buf.iter().rposition(|byte| *byte == b'\n').map_or(0, |index| index + 1);
+        }
+        let mut pos = end;
+        let floor = if start_offset > 0 && buf.first() == Some(&b'\n') {
+            1
+        } else {
+            0
+        };
+        while pos > floor {
+            if records.len() >= limit {
+                truncated = true;
+                break 'outer;
+            }
+            let line_end = pos - 1;
+            let line_start = buf[..line_end]
+                .iter()
+                .rposition(|byte| *byte == b'\n')
+                .map_or(0, |index| index + 1);
+            if line_start == 0 && start_offset > 0 {
+                truncated = true;
+                break 'outer;
+            }
+            if let Ok(text) = std::str::from_utf8(&buf[line_start..line_end]) {
+                if !text.trim().is_empty() {
+                    if let Ok(parsed) = serde_json::from_str::<Value>(text) {
+                        if parsed.is_object() {
+                            records.push(parsed);
+                        }
+                    }
+                }
+            }
+            pos = line_start;
+        }
+        if start_offset > 0 || budget == 0 {
+            truncated = true;
+            break;
+        }
+    }
+
+    records.reverse();
+    json!({
+        "bootstrapVersion": 1,
+        "records": records,
+        "cursor": { "segment": cursor_segment, "offset": cursor_offset },
+        "hasMore": false,
+        "truncated": truncated,
     })
 }
 
@@ -250,9 +367,18 @@ fn journal_get_remote(
 /// request with no usable cursor omits `--since` (read from the start).
 fn journal_command_args(request: &Value) -> Vec<String> {
     let mut args = vec!["journal".to_string(), "--json".to_string()];
+    let bootstrap = request
+        .get("bootstrap")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if bootstrap {
+        args.push("--bootstrap".to_string());
+    }
     // `latest:true` (the tail-anchor flag) maps to the CLI's `--since latest`;
     // otherwise a `{segment,offset}` (or "latest") cursor is passed through.
-    let since = if request.get("latest").and_then(Value::as_bool).unwrap_or(false) {
+    let since = if bootstrap {
+        None
+    } else if request.get("latest").and_then(Value::as_bool).unwrap_or(false) {
         Some("latest".to_string())
     } else {
         since_arg(request.get("cursor"))
@@ -356,6 +482,7 @@ const TAIL_POLL: Duration = Duration::from_millis(300);
 pub struct JournalTailManager {
     sink: Arc<dyn EventSink + Send + Sync>,
     generation: Arc<AtomicU64>,
+    emission_gate: Arc<std::sync::Mutex<()>>,
 }
 
 impl JournalTailManager {
@@ -363,6 +490,7 @@ impl JournalTailManager {
         Self {
             sink,
             generation: Arc::new(AtomicU64::new(0)),
+            emission_gate: Arc::new(std::sync::Mutex::new(())),
         }
     }
 }
@@ -394,18 +522,65 @@ pub fn journal_subscribe(
     let generation = manager.generation.fetch_add(1, Ordering::SeqCst) + 1;
     let mine = Arc::clone(&manager.generation);
     let sink = Arc::clone(&manager.sink);
+    let emission_gate = Arc::clone(&manager.emission_gate);
     let mut tail = JournalTail::new(dir, cursor.clone());
     std::thread::spawn(move || loop {
         if mine.load(Ordering::SeqCst) != generation {
             return; // a newer subscription replaced us
         }
         if let Some(payload) = tail.tick(TAIL_BATCH) {
+            // Serialize the final ownership check with unsubscribe so no event
+            // can begin after cancellation has returned to the renderer.
+            let _emitting = emission_gate
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if mine.load(Ordering::SeqCst) != generation {
+                return;
+            }
             sink.emit(TEND_JOURNAL_RECORDS, payload);
         } else {
             std::thread::sleep(TAIL_POLL);
         }
     });
-    Ok(json!({ "eventName": TEND_JOURNAL_RECORDS, "cursor": cursor }))
+    Ok(json!({
+        "eventName": TEND_JOURNAL_RECORDS,
+        "cursor": cursor,
+        "subscriptionId": generation,
+    }))
+}
+
+/// Cancel one desktop tail generation. The subscription id makes delayed or
+/// repeated cleanup harmless: it can only invalidate the generation it owns.
+pub fn journal_unsubscribe(
+    manager: &JournalTailManager,
+    request: &Value,
+) -> Result<Value, JournalError> {
+    let subscription_id = request
+        .get("subscriptionId")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| {
+            JournalError::new(
+                "JOURNAL_UNSUBSCRIBE_INVALID",
+                "Journal unsubscribe requires a numeric subscriptionId.",
+            )
+        })?;
+    let _emitting = manager
+        .emission_gate
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let unsubscribed = manager
+        .generation
+        .compare_exchange(
+            subscription_id,
+            subscription_id.wrapping_add(1),
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        )
+        .is_ok();
+    Ok(json!({
+        "eventName": TEND_JOURNAL_RECORDS,
+        "unsubscribed": unsubscribed,
+    }))
 }
 
 /// The cursor the tail resumes from: an explicit `{segment,offset}` request
@@ -696,6 +871,49 @@ mod tests {
     }
 
     #[test]
+    fn bootstrap_reads_only_the_bounded_recent_tail_and_anchors_at_head() {
+        let root = temp_journal_root("bootstrap");
+        let lines = golden_lines();
+        write_segment(&root, 1, &[&lines[0], &lines[1], &lines[2]], None);
+
+        let page = journal_get(&json!({
+            "stateDir": root.to_string_lossy(),
+            "bootstrap": true,
+            "limit": 2,
+        }))
+        .expect("bootstrap reads");
+
+        assert_eq!(record_ids(&page), vec!["j_0002", "j_0003"]);
+        assert_eq!(page["hasMore"], false);
+        assert_eq!(page["bootstrapVersion"], 1);
+        assert_eq!(page["truncated"], true);
+        let len = fs::metadata(segment_path(&root.join("journal"), 1)).unwrap().len();
+        assert_eq!(page["cursor"], json!({ "segment": 1, "offset": len }));
+    }
+
+    #[test]
+    fn bootstrap_cursor_stays_before_an_in_flight_record_until_it_completes() {
+        let root = temp_journal_root("bootstrap-torn");
+        let lines = golden_lines();
+        write_segment(&root, 1, &[&lines[0]], Some("{\"v\":1,\"id\":\"j_0002\""));
+
+        let bootstrap = journal_get(&json!({
+            "stateDir": root.to_string_lossy(),
+            "bootstrap": true,
+        }))
+        .expect("bootstrap reads");
+        assert_eq!(record_ids(&bootstrap), vec!["j_0001"]);
+
+        write_segment(&root, 1, &[&lines[0], &lines[1]], None);
+        let caught_up = journal_get(&json!({
+            "stateDir": root.to_string_lossy(),
+            "cursor": bootstrap["cursor"],
+        }))
+        .expect("forward catch-up reads completed record");
+        assert_eq!(record_ids(&caught_up), vec!["j_0002"]);
+    }
+
+    #[test]
     fn remote_leg_maps_latest_flag_to_since_latest() {
         let mut runner = FakeRecoveryRunner {
             output: crate::tend_transport::RunOutput {
@@ -711,6 +929,30 @@ mod tests {
         assert_eq!(
             runner.seen[0].args,
             vec!["journal", "--json", "--since", "latest", "--limit", "200"]
+        );
+    }
+
+    #[test]
+    fn remote_leg_maps_bootstrap_to_the_shared_cli_contract() {
+        let mut runner = FakeRecoveryRunner {
+            output: crate::tend_transport::RunOutput {
+                success: true,
+                stdout: "{}".to_string(),
+                stderr: String::new(),
+            },
+            seen: Vec::new(),
+        };
+        let profile = Profile::Local { state_dir: None };
+        journal_get_remote(
+            &json!({ "bootstrap": true, "limit": 17 }),
+            &profile,
+            &LocalTransport,
+            &mut runner,
+        )
+        .expect("remote bootstrap reads");
+        assert_eq!(
+            runner.seen[0].args,
+            vec!["journal", "--json", "--bootstrap", "--limit", "17"]
         );
     }
 
@@ -751,6 +993,46 @@ mod tests {
         )
         .expect_err("remote subscribe is rejected");
         assert_eq!(err.code, "JOURNAL_SUBSCRIBE_LOCAL_ONLY");
+    }
+
+    #[test]
+    fn unsubscribe_invalidates_the_active_tail_generation_and_is_idempotent() {
+        struct NoopSink;
+        impl crate::tend_terminal::EventSink for NoopSink {
+            fn emit(&self, _name: &str, _payload: Value) {}
+        }
+        let manager = JournalTailManager::new(Arc::new(NoopSink));
+        let root = temp_journal_root("unsubscribe");
+        let subscription = journal_subscribe(
+            &manager,
+            &json!({ "stateDir": root.to_string_lossy(), "cursor": { "segment": 1, "offset": 0 } }),
+        )
+        .expect("local subscription starts");
+        let subscription_id = subscription["subscriptionId"].as_u64().unwrap();
+
+        assert_eq!(
+            journal_unsubscribe(&manager, &json!({ "subscriptionId": subscription_id })).unwrap(),
+            json!({ "eventName": TEND_JOURNAL_RECORDS, "unsubscribed": true })
+        );
+        assert_eq!(
+            journal_unsubscribe(&manager, &json!({ "subscriptionId": subscription_id })).unwrap(),
+            json!({ "eventName": TEND_JOURNAL_RECORDS, "unsubscribed": false }),
+            "repeated cancellation is a safe no-op"
+        );
+
+        let replacement = journal_subscribe(
+            &manager,
+            &json!({ "stateDir": root.to_string_lossy(), "cursor": { "segment": 1, "offset": 0 } }),
+        )
+        .expect("replacement subscription starts");
+        let replacement_id = replacement["subscriptionId"].as_u64().unwrap();
+        assert_eq!(
+            journal_unsubscribe(&manager, &json!({ "subscriptionId": subscription_id })).unwrap(),
+            json!({ "eventName": TEND_JOURNAL_RECORDS, "unsubscribed": false }),
+            "a delayed old cleanup cannot cancel its replacement"
+        );
+        assert_eq!(manager.generation.load(Ordering::SeqCst), replacement_id);
+        journal_unsubscribe(&manager, &json!({ "subscriptionId": replacement_id })).unwrap();
     }
 
     #[test]

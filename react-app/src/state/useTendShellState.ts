@@ -8,7 +8,12 @@ import {
 	type ThemeSeed,
 	type WorkspacePaneSeed,
 } from "../data/boardSeed";
-import { useTendBoardData, type MonitorRuntimeAction, type NewContextRequest } from "./useTendBoardData";
+import {
+	useTendBoardData,
+	type ContextCreationData,
+	type MonitorRuntimeAction,
+	type NewContextRequest,
+} from "./useTendBoardData";
 
 type ShellAction = {
 	label: string;
@@ -28,13 +33,14 @@ export type TendShellState = {
 	activePane: WorkspacePaneSeed;
 	activeProfile: ProfileSeed;
 	boardSummary: string;
+	isDemoData: boolean;
 	lastAction: string;
 	profiles: readonly ProfileSeed[];
 	contexts: readonly BoardContextSeed[];
 	panes: readonly WorkspacePaneSeed[];
 	theme: ThemeSeed;
 	addRemote: (raw: Record<string, unknown>) => boolean;
-	createContext: (request: NewContextRequest) => Promise<{ ok: boolean; message?: string }>;
+	createContext: (request: NewContextRequest) => Promise<{ ok: boolean; message?: string; partial?: boolean }>;
 	createSession: (contextId: string, input: string, value: string) => Promise<void>;
 	invokeTend: (command: string, request: Record<string, unknown>) => Promise<unknown>;
 	listModels: () => Promise<Array<{ id: string }>>;
@@ -96,7 +102,9 @@ export function useTendShellState(): TendShellState {
 
 	const theme = findTheme(themeName);
 	const activeProfile = board.activeProfile;
-	const activeContext = board.contexts.find((context) => context.id === board.activeContextId) ?? board.contexts[0] ?? EMPTY_CONTEXT;
+	const activeContext = board.activeContextId
+		? board.contexts.find((context) => context.id === board.activeContextId) ?? EMPTY_CONTEXT
+		: EMPTY_CONTEXT;
 	const activePane = board.panes.find((pane) => pane.isFocused) ?? firstSeed(board.panes);
 
 	useEffect(() => {
@@ -105,7 +113,7 @@ export function useTendShellState(): TendShellState {
 		} else if (board.connectionState === "live") {
 			setLastAction({ label: "Board state loaded" });
 		} else if (board.connectionState === "offline") {
-			setLastAction({ label: "Bridge unavailable" });
+			setLastAction({ label: board.isDemoData ? "Demo data — Tend bridge unavailable" : "Bridge unavailable" });
 		} else if (board.connectionState === "loading") {
 			setLastAction({ label: "Board loading" });
 		}
@@ -180,8 +188,15 @@ export function useTendShellState(): TendShellState {
 			setLastAction({ label: message });
 			return { ok: false as const, message };
 		}
-		const started = Boolean((response.data as { sessionStarted?: boolean } | undefined)?.sessionStarted);
-		setLastAction({ label: started ? `${request.name.trim()} session started` : `${request.name.trim()} created — start a session from its board` });
+		const result = response.data as ContextCreationData;
+		if (!result.sessionStarted) {
+			const reason = result.sessionStartFailure.message ?? result.sessionStartFailure.code ?? "unknown error";
+			const message = `${request.name.trim()} created; session could not start: ${reason}`;
+			board.openContext(result.contextId);
+			setLastAction({ label: message });
+			return { ok: true as const, partial: true, message };
+		}
+		setLastAction({ label: `${request.name.trim()} session started` });
 		return { ok: true as const };
 	}
 
@@ -216,6 +231,7 @@ export function useTendShellState(): TendShellState {
 		activeProfile,
 		addRemote,
 		boardSummary,
+		isDemoData: board.isDemoData,
 		lastAction: lastAction.label,
 		profiles: board.profiles,
 		contexts: board.contexts,

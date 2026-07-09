@@ -1,13 +1,8 @@
-const REVIEW_DECISIONS = [
-	{ id: "approve", label: "Approve", disabled: true },
-	{ id: "changes", label: "Request changes", disabled: true },
-	{ id: "comment", label: "Comment", disabled: true },
-];
+/** @type {Array<{ id: string, title: string, status: string }>} */
+const NO_DOCUMENTS = [];
 
-const ASK_QUESTIONS = [
-	{ id: "scope", label: "Review focus", type: "freeform", value: "" },
-	{ id: "confidence", label: "Decision confidence", type: "choice", options: ["Ready", "Needs changes", "Blocked"], value: "" },
-];
+/** @type {Array<{ id: string, label: string, type: string, value: string, options?: string[], disabled: boolean }>} */
+const NO_QUESTIONS = [];
 
 export function questionChoiceOptions(question = {}) {
 	return (Array.isArray(question.options) ? question.options : [])
@@ -25,68 +20,27 @@ export function normalizeQuestionChoiceValue(question = {}) {
 /**
  * @param {import("../data/boardSeed").SessionPaneView} session
  */
-export function buildReviewSurface(session) {
-	const details = sessionDetails(session);
-	return {
-		id: `review:${details.id}`,
-		title: "Code review",
-		subtitle: details.title,
-		summary: summaryRows(details),
-		sources: [
-			{
-				id: "working-tree",
-				label: "Working tree",
-				status: details.workspace ? "Workspace ready" : "Workspace pending",
-			},
-			{
-				id: "branch-range",
-				label: "Branch range",
-				status: details.branch ? details.branch : "Base branch pending",
-			},
-		],
-		files: [
-			{
-				path: details.workspace || details.title,
-				status: "Diff snapshot pending",
-				comments: 0,
-			},
-		],
-		decisions: REVIEW_DECISIONS,
-		commentDraft: "",
-	};
-}
-
-/**
- * @param {import("../data/boardSeed").SessionPaneView} session
- */
 export function buildDocsSurface(session) {
 	const details = sessionDetails(session);
-	const note = details.notice || details.activityMessage || "No published review notes yet.";
 	return {
 		id: `docs:${details.id}`,
 		title: "Review docs",
 		subtitle: details.title,
-		documents: [
-			{
-				id: "session-notes",
-				title: "Session notes",
-				status: details.notice ? "Published" : "Empty",
-			},
-			{
-				id: "feedback",
-				title: "Feedback",
-				status: "Draft",
-			},
-		],
+		availability: {
+			id: `docs-availability:${details.id}`,
+			title: "Review docs unavailable",
+			reason: "Rich review docs are not available in the React renderer yet; published documents remain safely stored in the session workspace.",
+		},
+		documents: NO_DOCUMENTS,
 		filePreview: {
-			title: "File preview",
-			path: details.workspace || details.title,
-			lines: previewLines(note),
+			title: "Renderer migration pending",
+			path: ".pi/docs",
+			lines: previewLines("Tend will not render untrusted review documents until the validated React renderer is available."),
 		},
 		askForm: {
 			id: `ask:${details.id}`,
 			title: "Questions",
-			questions: ASK_QUESTIONS,
+			questions: NO_QUESTIONS,
 			submitDisabled: true,
 		},
 	};
@@ -105,14 +59,6 @@ function sessionDetails(session = {}) {
 		workspace: metaParts.find((part) => part.startsWith("/")) ?? "",
 		metaParts,
 	};
-}
-
-function summaryRows(details) {
-	return [
-		["Status", details.status],
-		["Branch", details.branch || "Pending"],
-		["Workspace", details.workspace || "Pending"],
-	].map(([label, value]) => ({ label, value }));
 }
 
 function previewLines(text) {

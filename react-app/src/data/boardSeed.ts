@@ -81,6 +81,54 @@ export type ContextOverviewView = {
 	emptyText?: string;
 };
 
+export type BoardOverviewHeadline = {
+	clear: boolean;
+	total: number;
+	causeText: string;
+	sessionCount: number;
+	monitorsUp: number;
+	monitorsAll: number;
+	automationPaused: boolean;
+};
+
+export type BoardOverviewContext = {
+	id: string;
+	name: string;
+	sessionCount: number;
+	chips: {
+		failed: number;
+		waiting: number;
+		working: number;
+		paused: boolean;
+	};
+	causeRows: Array<{
+		cause: string;
+		label: string;
+		count: number;
+		sessionIds: string[];
+		reason: string;
+		age: string;
+	}>;
+	rows: Array<{
+		id: string;
+		state: string;
+		title: string;
+		age: string;
+	}>;
+	machinery: Array<{
+		name: string;
+		status: string;
+		note: string;
+		running: boolean;
+	}>;
+};
+
+export type BoardOverviewView = {
+	headline: BoardOverviewHeadline;
+	contexts: BoardOverviewContext[];
+	emptyText?: string;
+};
+
 export type SessionPaneTerminal = {
 	key: string;
 	sessionId?: string;
@@ -118,6 +166,7 @@ export type WorkspacePaneSeed = {
 	layout: string;
 	level: "empty" | "context" | "session";
 	isFocused: boolean;
+	board?: BoardOverviewView | null;
 	overview?: ContextOverviewView | null;
 	session?: SessionPaneView | null;
 };
@@ -205,8 +254,13 @@ export function sampleBoard() {
 				name: index === 0 ? context.activeSession : `${context.label} session ${index + 1}`,
 				branch: index === 0 ? `feature/${context.id}` : undefined,
 				workspace: index === 0 ? `/work/tend/${context.id}` : undefined,
-				status: context.tone === "bad" ? "blocked" : context.tone === "warn" ? "waiting" : "running",
-				activity: index === 0 && context.tone === "ok" ? "idle" : undefined,
+				status: context.tone === "warn" ? "waiting" : "running",
+				activity:
+					index === 0 && context.tone === "bad"
+						? "blocked"
+						: index === 0 && context.tone === "ok"
+							? "idle"
+							: undefined,
 				activityMessage: index === 0 && context.tone === "bad" ? "Review requested" : undefined,
 				narrationLine: index === 0 ? `${context.label} session is ready` : undefined,
 				lastActivityAt: new Date(now - (index + 4) * 60_000).toISOString(),

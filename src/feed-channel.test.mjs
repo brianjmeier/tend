@@ -21,26 +21,27 @@ function recorder() {
 		calls,
 		invoke: async (command, request) => {
 			calls.push({ command, request });
-			if (command === "tend_journal_get" && request?.latest) {
-				return { records: [], cursor: { segment: 3, offset: 700 }, hasMore: false };
+			if (command === "tend_journal_get" && request?.bootstrap) {
+				return { bootstrapVersion: 1, records: [{ id: "before-launch" }], cursor: { segment: 3, offset: 700 }, hasMore: false };
 			}
 			if (command === "tend_journal_get") {
 				return { records: [{ id: "r1" }], cursor: { segment: 3, offset: 900 }, hasMore: false };
 			}
-			return { subscribed: true };
+			if (command === "tend_journal_subscribe") return { subscriptionId: 7 };
+			return { unsubscribed: true };
 		},
 	};
 }
 
-test("desktop channel: push mode, latest-anchored snapshot, cursor-threaded fetch", async () => {
+test("desktop channel: push mode, bounded bootstrap snapshot, cursor-threaded fetch", async () => {
 	const { calls, invoke } = recorder();
 	const channel = createFeedChannel({ mode: "desktop", invoke, subscribe: () => () => {} });
 
 	assert.equal(channel.mode, "push");
 
 	const snap = await channel.snapshot();
-	assert.deepEqual(snap, { cursor: { segment: 3, offset: 700 } });
-	assert.deepEqual(calls[0], { command: "tend_journal_get", request: { latest: true } });
+	assert.deepEqual(snap, { records: [{ id: "before-launch" }], cursor: { segment: 3, offset: 700 } });
+	assert.deepEqual(calls[0], { command: "tend_journal_get", request: { bootstrap: true, limit: 200 } });
 
 	const page = await channel.fetch({ segment: 3, offset: 700 }, 50);
 	assert.deepEqual(
@@ -48,6 +49,14 @@ test("desktop channel: push mode, latest-anchored snapshot, cursor-threaded fetc
 		{ command: "tend_journal_get", request: { cursor: { segment: 3, offset: 700 }, limit: 50 } },
 	);
 	assert.equal(page.records.length, 1);
+});
+
+test("channel rejects an unversioned bootstrap instead of misreading an older backend's first page as a recent tail", async () => {
+	const channel = createFeedChannel({
+		mode: "remote",
+		invoke: async () => ({ records: [{ id: "oldest-not-newest" }], cursor: { segment: 1, offset: 10 }, hasMore: true }),
+	});
+	await assert.rejects(channel.snapshot(), /bootstrap protocol/i);
 });
 
 test("desktop channel: subscribeTail starts the native tail from the cursor and routes Tauri events", async () => {
@@ -79,7 +88,13 @@ test("desktop channel: subscribeTail starts the native tail from the cursor and 
 	assert.deepEqual(delivered, [payload]);
 
 	stop();
+	stop();
 	assert.equal(unsubscribed, 1);
+	assert.deepEqual(
+		calls.filter((call) => call.command === "tend_journal_unsubscribe"),
+		[{ command: "tend_journal_unsubscribe", request: { subscriptionId: 7 } }],
+		"desktop teardown cancels the native tail exactly once",
+	);
 });
 
 test("serve channel: subscribeTail opens the /journal SSE URL with token + cursor and parses frames", async () => {
@@ -127,6 +142,6 @@ test("remote channel: poll mode with no tail to subscribe", async () => {
 
 	await channel.snapshot();
 	await channel.fetch({ segment: 1, offset: 0 }, undefined);
-	assert.deepEqual(calls[0].request, { latest: true });
+	assert.deepEqual(calls[0].request, { bootstrap: true, limit: 200 });
 	assert.deepEqual(calls[1].request, { cursor: { segment: 1, offset: 0 } }, "limit omitted when undefined");
 });

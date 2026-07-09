@@ -5,6 +5,14 @@
 review-surfaces plan and reshapes tickets 001/005)
 **Slice backlog:** `tmp/tdd-plan-tend-reimagine.md` (the tdd-plan file IS the tracker)
 
+> **Projection status (2026-07-02):** the Journal, attention classifier,
+> transport model, and feedback spine below remain architectural foundations.
+> The standing Floor + Rail presentation was superseded by the locked
+> [Fractal design](proposals/fractal.md): attention now renders as the board
+> headline, per-context cause rollups, and next/previous routing inside the
+> pane multiplexer. The Rail column is intentionally tombstoned; do not use
+> this document alone as the current UI layout specification.
+
 ## The thesis
 
 Tend's three pillars, verbatim from the operator:
@@ -56,6 +64,18 @@ parity) extended, never bypassed:
 | Desktop, local profile | Rust tails the head segment → Tauri events | sub-second |
 | Browser (`serve` mode) | the existing SSE channel grows a journal stream; envelope byte-parity with Tauri events stays test-locked | sub-second |
 | Desktop, SSH profile | bounded cursor-polls (`tend journal --json --since <cursor>`) through `invokeTend` over the existing ControlMaster, under the existing 5-state reconnect reducer | poll cadence (5–12 s) |
+
+**Startup attention contract (v1):** every transport first requests the same
+bounded reverse-tail projection (`tend_journal_get { bootstrap: true, limit:
+200 }`; remote CLI: `tend journal --bootstrap`). The response is capped at 200
+records and 5 MB, ordered oldest-to-newest, and carries the cursor immediately
+after the newest complete record. Forward catch-up starts from that cursor, so
+an append or torn-line completion racing startup is delivered once rather than
+skipped or replayed. `truncated: true` means attention older than the retained
+window is intentionally not claimed; solving arbitrary-age unresolved asks
+requires a separate materialized projection, not an unbounded renderer replay.
+`bootstrapVersion: 1` makes older backends fail soft instead of silently
+mistaking their first forward page for a recent tail.
 
 **Say it plainly: sub-second locally, poll-latency remotely.** There is no SSE
 over the SSH master today and we do not invent one — push-over-master is a

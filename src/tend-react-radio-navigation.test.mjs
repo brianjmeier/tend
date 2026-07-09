@@ -49,7 +49,7 @@ test("Sidebar context RadioGroup selects the clicked full-row context", () => {
 
 	const rowRule = cssRule(css, ".sidebar-context-row");
 	const buttonRule = cssRule(css, ".sidebar-context-button");
-	assert.match(rowRule, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s*32px;/);
+	assert.match(rowRule, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s*36px;/);
 	assert.match(rowRule, /align-items:\s*stretch;/);
 	assert.match(buttonRule, /width:\s*100%;/);
 	assert.match(buttonRule, /min-height:\s*100%;/);
@@ -80,10 +80,19 @@ test("Workspace pane RadioGroup selects the clicked pane header", () => {
 	const paneRule = cssRule(css, ".workspace-pane");
 	const selectorRule = cssRule(css, ".workspace-pane-selector");
 	const headRule = cssRule(css, ".workspace-pane-head");
+	const emptyPaneRule = cssRule(css, '.workspace-pane[data-level="empty"]::after');
 	assert.match(paneRule, /grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\);/);
+	assert.match(paneRule, /background:\s*var\(--card\);/);
 	assert.match(selectorRule, /min-width:\s*0;/);
 	assert.match(headRule, /width:\s*100%;/);
 	assert.match(headRule, /text-align:\s*left;/);
+	assert.match(
+		emptyPaneRule,
+		/background:[\s\S]*linear-gradient\([\s\S]*linear-gradient\([\s\S]*var\(--card\)\s*;/,
+		"the native empty-pane layer paints an opaque theme surface beneath its grid",
+	);
+	assert.match(emptyPaneRule, /grid-area:\s*2\s*\/\s*1;/, "the canvas occupies the pane's flexible content row");
+	assert.match(emptyPaneRule, /opacity:\s*0\.55;/, "the empty canvas grid remains legible on Porcelain");
 });
 
 test("Sidebar split pane button is adjacent to context selection and does not select by accident", () => {

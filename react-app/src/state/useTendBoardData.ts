@@ -26,13 +26,32 @@ import {
 	type WorkspacePaneSeed,
 } from "../data/boardSeed";
 import { buildContextOverview, sessionTarget } from "./contextOverview.js";
+import { buildBoardOverview } from "./boardOverview.js";
 import { buildSessionPane } from "./sessionPane.js";
+import { activeContextIdForWorkspace, contextCreationResult } from "./boardState.js";
+import {
+	appendRecentJournalRecords,
+	createJournalFeedController,
+	journalFeedMode,
+	openJournalEventStream,
+} from "./journalFeed.js";
 import { contextAuthoringPrompt, slugifyContextId } from "./modalState.js";
 
 const PROFILES_KEY = "tend.transportProfiles";
 const SERVE_CONFIG_PATH = "./config.js";
 
-type TendIpcResult<T = unknown> = { ok: true; data: T } | { ok: false; code?: string; message?: string };
+export type TendIpcFailure = { ok: false; code?: string; message?: string; data?: unknown };
+
+type TendIpcResult<T = unknown> = { ok: true; data: T } | TendIpcFailure;
+
+export type ContextCreationData =
+	| { contextId: string; sessionStarted: true }
+	| {
+			contextId: string;
+			sessionStarted: false;
+			partial: true;
+			sessionStartFailure: TendIpcFailure;
+	  };
 
 type TransportProfile = {
 	kind: "local" | "ssh";
@@ -159,9 +178,10 @@ export type TendBoardState = {
 	boardSummary: string;
 	connectionState: BoardConnectionState;
 	contexts: readonly BoardContextSeed[];
+	isDemoData: boolean;
 	focusPane: (paneId: string) => void;
 	addRemoteProfile: (raw: Record<string, unknown>) => boolean;
-	createContext: (request: NewContextRequest) => Promise<TendIpcResult>;
+	createContext: (request: NewContextRequest) => Promise<TendIpcResult<ContextCreationData>>;
 	createSession: (contextId: string, input: string, value: string) => Promise<TendIpcResult>;
 	invokeTend: (command: string, request: Record<string, unknown>) => Promise<TendIpcResult>;
 	lastError?: string;
@@ -481,14 +501,7 @@ function screenStatus(board: TendBoardData, screenState: ScreenState) {
 	return "Canvas";
 }
 
-function activeContextIdForWorkspace(workspace: WorkspaceModel, board: TendBoardData) {
-	const focused = workspace.panes.find((pane) => pane.id === workspace.focusedId) ?? workspace.panes[0];
-	const state = focused?.screenState;
-	if (state?.level === "context" || state?.level === "session") return state.contextId;
-	return mapContexts(board)[0]?.id;
-}
-
-function mapPanes(board: TendBoardData, workspace: WorkspaceModel): readonly WorkspacePaneSeed[] {
+function mapPanes(board: TendBoardData, workspace: WorkspaceModel, records: unknown[]): readonly WorkspacePaneSeed[] {
 	const boardPane = firstSeed(WORKSPACE_PANE_SEEDS);
 	const layout = layoutFor(workspace.panes.length);
 	return workspace.panes.map((pane, index) => {
@@ -504,9 +517,10 @@ function mapPanes(board: TendBoardData, workspace: WorkspaceModel): readonly Wor
 			layout,
 			level: pane.screenState.level,
 			isFocused: pane.id === workspace.focusedId,
+			board: pane.screenState.level === "empty" ? buildBoardOverview({ board, records }) : undefined,
 			overview:
 				pane.screenState.level === "context"
-					? buildContextOverview({ board, contextId: pane.screenState.contextId })
+					? buildContextOverview({ board, contextId: pane.screenState.contextId, records })
 					: undefined,
 			session:
 				pane.screenState.level === "session"
@@ -528,6 +542,12 @@ export function useTendBoardData(): TendBoardState {
 	const [board, setBoard] = useState<TendBoardData>(() => emptyBoard());
 	const [workspace, setWorkspace] = useState<WorkspaceModel>(() => createWorkspace() as WorkspaceModel);
 	const [connectionState, setConnectionState] = useState<BoardConnectionState>("loading");
+	const [isDemoData, setIsDemoData] = useState(false);
+	const [feedReadyProfileKey, setFeedReadyProfileKey] = useState<string | undefined>();
+	// Startup hydrates the Journal's canonical bounded recent tail, then live
+	// deliveries append under the same cap. The tail is a projection cache only;
+	// the Journal remains the durable source and owns the authoritative cursor.
+	const [recentJournalRecords, setRecentJournalRecords] = useState<unknown[]>([]);
 	const [lastError, setLastError] = useState<string | undefined>();
 	const activeProfileRef = useRef(activeProfile);
 	const boardRef = useRef(board);
@@ -552,6 +572,7 @@ export function useTendBoardData(): TendBoardState {
 
 	const reloadBoard = useCallback(() => {
 		const token = ++loadTokenRef.current;
+		const requestedProfileKey = profileKey(activeProfileRef.current);
 		setConnectionState("loading");
 		setLastError(undefined);
 		void (async () => {
@@ -559,24 +580,86 @@ export function useTendBoardData(): TendBoardState {
 			const response = (await client.invokeTend("tend_board_get", {})) as TendIpcResult<TendBoardData>;
 			if (token !== loadTokenRef.current) return;
 			if (response.ok && isBoardData(response.data)) {
+				boardRef.current = response.data;
 				setBoard(response.data);
 				setConnectionState("live");
+				setIsDemoData(false);
+				setFeedReadyProfileKey(requestedProfileKey);
 				return;
 			}
 			if (!response.ok && response.code === "TAURI_UNAVAILABLE") {
+				boardRef.current = sampleBoard();
 				setBoard(sampleBoard());
 				setConnectionState("offline");
+				setIsDemoData(true);
+				setFeedReadyProfileKey(undefined);
+				setRecentJournalRecords([]);
 				return;
 			}
 			setConnectionState("blocked");
+			boardRef.current = emptyBoard();
 			setBoard(emptyBoard());
+			setIsDemoData(false);
+			setFeedReadyProfileKey(undefined);
+			setRecentJournalRecords([]);
 			setLastError(response.ok ? "Board response did not include contexts." : response.message ?? response.code ?? "Board load failed");
 		})();
+	}, [client]);
+
+	const reloadBoardQuietly = useCallback(async () => {
+		const token = loadTokenRef.current;
+		await loadServeConfig();
+		const response = (await client.invokeTend("tend_board_get", {})) as TendIpcResult<TendBoardData>;
+		if (token !== loadTokenRef.current) return undefined;
+		if (!response.ok) {
+			throw new Error(`${response.code ?? "BOARD_RELOAD_FAILED"}: ${response.message ?? "Board reload failed"}`);
+		}
+		if (!isBoardData(response.data)) throw new Error("Board response did not include contexts.");
+		return response.data;
 	}, [client]);
 
 	useEffect(() => {
 		reloadBoard();
 	}, [activeProfile, reloadBoard]);
+
+	useEffect(() => {
+		const activeKey = profileKey(activeProfile);
+		if (feedReadyProfileKey !== activeKey) return undefined;
+		const mode = journalFeedMode(activeProfile, globalThis);
+		if (!mode) return undefined;
+		const ownsActiveProfile = () => profileKey(activeProfileRef.current) === activeKey;
+		const controller = createJournalFeedController({
+			mode,
+			invokeTend: client.invokeTend,
+			initialBoard: boardRef.current,
+			getBoard: () => boardRef.current,
+			onBoard: (nextBoard: TendBoardData) => {
+				if (!ownsActiveProfile()) return;
+				boardRef.current = nextBoard;
+				setBoard(nextBoard);
+			},
+			onRecords: (records: unknown[]) => {
+				if (!ownsActiveProfile()) return;
+				setRecentJournalRecords((current) => appendRecentJournalRecords(current, records));
+			},
+			reloadBoard: reloadBoardQuietly,
+			onError: (error: Error) => {
+				if (ownsActiveProfile()) setLastError(`Journal feed: ${error.message}`);
+			},
+			subscribe: (eventName: string, handler: (event: { payload: unknown }) => void) => {
+				const listen = window.__TAURI__?.event?.listen;
+				if (typeof listen !== "function") throw new Error("Tauri Journal events are not available");
+				return listen(eventName, handler);
+			},
+			openStream: (url: string, onData: (data: string) => void) =>
+				openJournalEventStream(globalThis, url, onData, (error: Error) => {
+					if (ownsActiveProfile()) setLastError(`Journal feed: ${error.message}`);
+				}),
+			serve: window.__TEND_SERVE__,
+		});
+		void controller.start();
+		return () => controller.stop();
+	}, [activeProfile, client, feedReadyProfileKey, reloadBoardQuietly]);
 
 	useEffect(() => {
 		setWorkspace((current) => {
@@ -593,8 +676,11 @@ export function useTendBoardData(): TendBoardState {
 
 	const currentProfile = toProfileSeed(activeProfile, board, connectionState);
 	const contexts = useMemo(() => mapContexts(board), [board]);
-	const panes = useMemo(() => mapPanes(board, workspace), [board, workspace]);
-	const activeContextId = useMemo(() => activeContextIdForWorkspace(workspace, board), [board, workspace]);
+	const panes = useMemo(
+		() => mapPanes(board, workspace, recentJournalRecords),
+		[board, recentJournalRecords, workspace],
+	);
+	const activeContextId = useMemo(() => activeContextIdForWorkspace(workspace), [workspace]);
 	const boardSummary = useMemo(() => summarizeBoard(board, currentProfile), [board, currentProfile]);
 	const profileSeeds = useMemo(
 		() => visibleProfiles(profiles, activeProfile, board, connectionState),
@@ -603,6 +689,12 @@ export function useTendBoardData(): TendBoardState {
 
 	function selectProfile(profileId: string) {
 		const nextProfile = profiles.find((profile) => profileKey(profile) === profileId) ?? activeProfile;
+		if (profileKey(nextProfile) === profileKey(activeProfile)) return;
+		activeProfileRef.current = nextProfile;
+		loadTokenRef.current += 1;
+		setConnectionState("loading");
+		setFeedReadyProfileKey(undefined);
+		setRecentJournalRecords([]);
 		setActiveProfile(nextProfile);
 		persistProfileStore(nextProfile, profiles);
 	}
@@ -651,6 +743,11 @@ export function useTendBoardData(): TendBoardState {
 			profile,
 		];
 		setProfiles(next);
+		activeProfileRef.current = profile;
+		loadTokenRef.current += 1;
+		setConnectionState("loading");
+		setFeedReadyProfileKey(undefined);
+		setRecentJournalRecords([]);
 		setActiveProfile(profile);
 		persistProfileStore(profile, next);
 		return true;
@@ -659,7 +756,7 @@ export function useTendBoardData(): TendBoardState {
 	// Scaffold the recipe (+sync), then open a primed authoring session on the
 	// new context. If the session fails to start the context still exists, so
 	// the board reload surfaces it and the operator can enter it there.
-	async function createContext(request: NewContextRequest): Promise<TendIpcResult> {
+	async function createContext(request: NewContextRequest): Promise<TendIpcResult<ContextCreationData>> {
 		const name = request.name.trim();
 		const id = slugifyContextId(name);
 		if (!id) return { ok: false, code: "INVALID_NAME", message: "Pick a name with at least one letter or number." };
@@ -682,7 +779,7 @@ export function useTendBoardData(): TendBoardState {
 			if (target) openSession(target.contextId, target.sessionId);
 			reloadBoard();
 		}
-		return { ok: true, data: { contextId: id, sessionStarted: started.ok } };
+		return contextCreationResult(id, started) as TendIpcResult<ContextCreationData>;
 	}
 
 	async function listModels(): Promise<Array<{ id: string }>> {
@@ -760,6 +857,7 @@ export function useTendBoardData(): TendBoardState {
 		boardSummary,
 		connectionState,
 		contexts,
+		isDemoData,
 		createContext,
 		createSession,
 		focusPane: focusWorkspacePane,

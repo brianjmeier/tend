@@ -2,18 +2,17 @@
 // snapshot+tail protocol every journal consumer rides. One module, two modes:
 //   push — records arrive via deliver() (Tauri event locally, SSE in serve mode);
 //          every payload carries {fromCursor, cursor, records} and a fromCursor
-//          mismatch is a GAP: re-snapshot then fetch, never guess.
+//          mismatch is a GAP: fetch from the last known cursor, never guess.
 //   poll — remote profiles: self-scheduled fetch(cursor) with backoff, draining
 //          hasMore immediately.
-// "Gap-impossible" means: after any drop/mismatch the source re-anchors on a
-// fresh snapshot cursor, so records can be missed on screen only between gap
-// and re-anchor — never silently forever.
+// "Gap-impossible" means: after any drop/mismatch the source reads forward
+// from its last known-good cursor before the owner replaces the tail.
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFeedSource } from "../packages/core/src/feed-source.js";
 
-function harness({ mode, snapshotCursors = [], fetchPages = [], pollIntervalMs = 1000, maxIntervalMs = 60_000 }) {
+function harness({ mode, snapshotCursors = [], snapshotRecords = [], fetchPages = [], pollIntervalMs = 1000, maxIntervalMs = 60_000 }) {
 	const calls = { snapshot: 0, fetch: [], records: [], gaps: 0, timers: [] };
 	let timerId = 0;
 	const pending = new Map();
@@ -24,7 +23,7 @@ function harness({ mode, snapshotCursors = [], fetchPages = [], pollIntervalMs =
 		snapshot: async () => {
 			const cursor = snapshotCursors[Math.min(calls.snapshot, snapshotCursors.length - 1)];
 			calls.snapshot += 1;
-			return { cursor };
+			return { cursor, records: snapshotRecords };
 		},
 		fetch: async (cursor, limit) => {
 			calls.fetch.push({ cursor, limit });
@@ -85,6 +84,20 @@ test("poll mode: snapshot anchors the cursor, pages drain immediately, then the 
 	assert.equal(calls.fetch.length, 3, "timer fires the next fetch");
 	assert.deepEqual(calls.timers, [5000, 5000]);
 
+	source.stop();
+});
+
+test("startup delivers bounded pre-launch records before reading forward from the snapshot cursor", async () => {
+	const { source, calls } = harness({
+		mode: "push",
+		snapshotCursors: [cur(2, 400)],
+		snapshotRecords: [rec("pre-launch-ask")],
+		fetchPages: [{ records: [rec("raced-append")], cursor: cur(2, 500), hasMore: false }],
+	});
+	await source.start();
+
+	assert.deepEqual(calls.records.map((record) => record.id), ["pre-launch-ask", "raced-append"]);
+	assert.deepEqual(calls.fetch[0].cursor, cur(2, 400), "the bootstrap cursor closes the read/subscribe race");
 	source.stop();
 });
 
@@ -165,29 +178,31 @@ test("push mode: an empty keepalive payload still advances the cursor", async ()
 	source.stop();
 });
 
-test("push mode: a fromCursor mismatch is a gap — re-snapshot, refetch, never deliver the stale payload", async () => {
+test("push mode: a fromCursor mismatch catches up from the last known-good cursor", async () => {
 	const { source, calls } = harness({
 		mode: "push",
-		snapshotCursors: [cur(1, 0), cur(1, 500)],
+		snapshotCursors: [cur(1, 0)],
 		fetchPages: [
 			{ records: [], cursor: cur(1, 0), hasMore: false },
-			{ records: [rec("recovered")], cursor: cur(1, 600), hasMore: false },
+			{ records: [rec("missed-a"), rec("missed-b")], cursor: cur(1, 500), hasMore: false },
 		],
 	});
 	await source.start();
 	await source.deliver({ fromCursor: cur(1, 0), cursor: cur(1, 120), records: [rec("a")] });
 
 	// Payload from a different lineage (e.g. missed events while the listener was down).
-	await source.deliver({ fromCursor: cur(1, 400), cursor: cur(1, 500), records: [rec("lost")] });
+	const outcome = await source.deliver({ fromCursor: cur(1, 400), cursor: cur(1, 500), records: [rec("stale")] });
 
 	assert.equal(calls.gaps, 1, "gap surfaced exactly once");
-	assert.equal(calls.snapshot, 2, "re-anchored on a fresh snapshot");
-	assert.ok(!calls.records.some((r) => r.id === "lost"), "stale payload is never delivered directly");
+	assert.equal(calls.snapshot, 1, "gap recovery does not jump to a latest cursor");
+	assert.deepEqual(calls.fetch.at(-1), { cursor: cur(1, 120), limit: undefined });
+	assert.ok(!calls.records.some((r) => r.id === "stale"), "stale payload is never delivered directly");
 	assert.deepEqual(
 		calls.records.map((r) => r.id),
-		["a", "recovered"],
+		["a", "missed-a", "missed-b"],
 	);
-	assert.deepEqual(source.cursor(), cur(1, 600));
+	assert.deepEqual(source.cursor(), cur(1, 500));
+	assert.deepEqual(outcome, { gap: true });
 	source.stop();
 });
 

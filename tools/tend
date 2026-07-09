@@ -217,7 +217,7 @@ function takeFlags(tokens) {
 		const value = readFlag(copy, name);
 		if (value !== undefined) flags[name.slice(2).replace(/-/g, "_")] = value;
 	}
-	for (const name of ["--fresh", "--start", "--open", "--json", "--watch", "--sync", "--no-sync", "--force", "--deliver", "--manual", "--automatic"]) {
+	for (const name of ["--fresh", "--start", "--open", "--json", "--watch", "--sync", "--no-sync", "--force", "--deliver", "--manual", "--automatic", "--bootstrap"]) {
 		if (copy.includes(name)) {
 			flags[name.slice(2).replace(/-/g, "_")] = true;
 			copy.splice(copy.indexOf(name), 1);
@@ -243,6 +243,7 @@ async function runCommand(tokens) {
 		const result = readJournal({
 			since: parseJournalSince(flags.since),
 			limit: flags.limit === undefined ? undefined : Number(flags.limit),
+			bootstrap: flags.bootstrap === true,
 		});
 		return JSON.stringify(result, null, 2);
 	}
@@ -346,7 +347,7 @@ function usage() {
 		"  open|focus <session>                    Enter the Pi session from the board",
 		"  move <session> <context>                 Move a session to another context",
 		"  migrate [--from DIR] [--to DIR] [--json]  Migrate an old ~/.pi/islands tree into ~/.pi/tend",
-		"  journal [--json] [--since latest|cursorJSON] [--limit N]  Read journal records from a cursor",
+		"  journal [--json] [--bootstrap] [--since latest|cursorJSON] [--limit N]  Read journal records from a cursor",
 		"  monitor status                           Show monitor scheduler status",
 		"  monitor tick <monitor>                    Run one monitor poll",
 		"  monitor dispatch <monitor> [--force]      Dispatch pending inbox events",

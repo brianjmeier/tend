@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { REACT_JOURNAL_COMMANDS } from "../react-app/src/state/journalFeed.js";
 
 // ---------------------------------------------------------------------------
 // Helpers to call private FNV functions without exporting them.
@@ -85,6 +86,7 @@ function extractRustCommandNames(source) {
 }
 
 const RUST_NAMES = extractRustCommandNames(MAIN_RS);
+const REACT_JOURNAL_ADAPTER = "adapter:react-journal";
 
 // ---------------------------------------------------------------------------
 // 1. Command registry parity
@@ -101,6 +103,7 @@ const NATIVE_ONLY_COMMANDS = new Set([
 	"tend_provision_remote",
 	// The journal tail needs a live event emitter (Tauri AppHandle / SSE sink).
 	"tend_journal_subscribe",
+	"tend_journal_unsubscribe",
 ]);
 
 import { TEND_COMMANDS } from "../packages/core/src/tend-command-contract.mjs";
@@ -172,8 +175,8 @@ const COMMAND_SURFACE = {
 	tend_session_review_prepare: "tombstone: node planning mirror only — the UI rides snapshot/decide",
 	tend_session_terminal_plan:
 		"tombstone: called by the native terminal-attach arm, not the renderer — core decides the authorized attach request, Rust only spawns the PTY (core-package-plan M4 terminal rule)",
-	tend_session_review_snapshot: REACT_MIGRATION_TOMBSTONE,
-	tend_session_review_decide: REACT_MIGRATION_TOMBSTONE,
+	tend_session_review_snapshot: "app",
+	tend_session_review_decide: "app",
 	tend_session_upload_prepare: "tombstone: uploads left the session view (ticket 017, agent-driven via terminal); command kept for the drop path revival",
 	tend_session_upload_transfer: "tombstone: uploads left the session view (ticket 017, agent-driven via terminal); command kept for the drop path revival",
 	tend_session_files_list: REACT_MIGRATION_TOMBSTONE,
@@ -182,9 +185,10 @@ const COMMAND_SURFACE = {
 	tend_session_terminal_write: "app",
 	tend_session_terminal_resize: "app",
 	tend_session_terminal_close: "app",
-	tend_journal_get: REACT_MIGRATION_TOMBSTONE,
-	tend_journal_subscribe: REACT_MIGRATION_TOMBSTONE,
-	tend_session_feedback: REACT_MIGRATION_TOMBSTONE,
+	tend_journal_get: REACT_JOURNAL_ADAPTER,
+	tend_journal_subscribe: REACT_JOURNAL_ADAPTER,
+	tend_journal_unsubscribe: REACT_JOURNAL_ADAPTER,
+	tend_session_feedback: "app",
 };
 
 import { readdirSync } from "node:fs";
@@ -211,13 +215,33 @@ test("every dispatch command has a React renderer caller or an explicit tombston
 	assert.deepEqual(surfaceNames, [...RUST_NAMES].sort(), "COMMAND_SURFACE must cover exactly the Rust command list");
 
 	const haystack = rendererSourceHaystack();
+	const journalCommands = new Set(REACT_JOURNAL_COMMANDS);
+	const journalOwnerWired = haystack.includes("createJournalFeedController({");
 	const wrong = [];
 	for (const [name, surface] of Object.entries(COMMAND_SURFACE)) {
 		const called = haystack.includes(name);
 		if (surface === "app" && !called) wrong.push(`${name}: declared "app" but no caller in the React renderer`);
-		if (surface !== "app" && called) wrong.push(`${name}: tombstoned but the React renderer now calls it — remove the stale tombstone`);
+		if (surface === REACT_JOURNAL_ADAPTER) {
+			if (!journalCommands.has(name)) wrong.push(`${name}: missing from the explicit React Journal adapter contract`);
+			if (!journalOwnerWired) wrong.push(`${name}: Journal adapter exists but useTendBoardData no longer owns it`);
+		} else if (surface !== "app" && called) {
+			wrong.push(`${name}: tombstoned but the React renderer now calls it — remove the stale tombstone`);
+		}
 	}
 	assert.deepEqual(wrong, [], wrong.join("\n"));
+});
+
+test("Journal command parity uses an explicit wired React adapter contract", () => {
+	const adapter = readFileSync(path.join(DIR, "..", "react-app", "src", "state", "journalFeed.js"), "utf8");
+	const owner = readFileSync(path.join(DIR, "..", "react-app", "src", "state", "useTendBoardData.ts"), "utf8");
+
+	assert.deepEqual(REACT_JOURNAL_COMMANDS, [
+		"tend_journal_get",
+		"tend_journal_subscribe",
+		"tend_journal_unsubscribe",
+	]);
+	assert.match(owner, /createJournalFeedController\(\{/);
+	assert.match(adapter, /createFeedChannel\(\{/);
 });
 
 // ---------------------------------------------------------------------------

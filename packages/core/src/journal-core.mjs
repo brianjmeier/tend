@@ -23,7 +23,7 @@
 //   same shape in an older segment is crash garbage — skipped for good. Any
 //   complete line that fails to parse is skipped, never fatal.
 
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import * as path from "node:path";
 
@@ -226,6 +226,81 @@ export function readRecords(dir, options = {}) {
 	return { records, cursor, hasMore };
 }
 
+/**
+ * Read the newest complete records as one bounded bootstrap snapshot.
+ *
+ * Unlike `readRecords`, this walks backwards and returns the selected records
+ * in append order. The cursor is the authoritative journal head, so callers
+ * can render retained recent history and then resume forward without replaying
+ * it. `truncated` is disclosure, not pagination: callers must not chase older
+ * pages during startup.
+ */
+export function readRecentRecords(dir, options = {}) {
+	const limit = positiveInteger(options.limit, DEFAULT_READ_LIMIT);
+	const maxBytes = positiveInteger(options.maxBytes, DEFAULT_READ_MAX_BYTES);
+	// Capture the last COMPLETE byte before reading backwards. Appends racing the
+	// snapshot land after this cursor and are recovered by the normal forward
+	// fetch, including completion of an in-flight torn record.
+	const cursor = latestCompleteCursor(dir);
+	const segments = listSegments(dir).filter((segment) => segment <= cursor.segment);
+	const records = [];
+	let budget = maxBytes;
+	let truncated = false;
+
+	outer: for (let index = segments.length - 1; index >= 0; index -= 1) {
+		const segment = segments[index];
+		const file = segmentPath(dir, segment);
+		const size = segmentSize(dir, segment);
+		const globalEnd = segment === cursor.segment ? Math.min(cursor.offset, size) : size;
+		const bytesToRead = Math.min(globalEnd, budget);
+		const startOffset = globalEnd - bytesToRead;
+		const buf = readRange(file, startOffset, bytesToRead);
+		budget -= bytesToRead;
+		let end = buf.length;
+		// A non-newline tail is either the newest in-flight write or sealed crash
+		// garbage. Neither is a complete record in the bootstrap snapshot.
+		if (end > 0 && buf[end - 1] !== NEWLINE) {
+			const lastNewline = buf.lastIndexOf(NEWLINE);
+			end = lastNewline === -1 ? 0 : lastNewline + 1;
+		}
+		let pos = end;
+		const floor = startOffset > 0 && buf[0] === NEWLINE ? 1 : 0;
+		while (pos > floor) {
+			if (records.length >= limit) {
+				truncated = true;
+				break outer;
+			}
+			const lineEnd = pos - 1; // pos is immediately after a newline.
+			const previousNewline = buf.lastIndexOf(NEWLINE, lineEnd - 1);
+			const lineStart = previousNewline + 1;
+			// A byte-limited range may start halfway through a record. Never parse
+			// that fragment as if it were a complete line.
+			if (lineStart === 0 && startOffset > 0) {
+				truncated = true;
+				break outer;
+			}
+			const line = buf.toString("utf8", lineStart, lineEnd);
+			if (line.trim().length > 0) {
+				const parsed = tryParseLine(line);
+				if (parsed !== undefined) records.push(parsed);
+			}
+			pos = lineStart;
+		}
+		if (startOffset > 0 || budget <= 0) {
+			truncated = true;
+			break;
+		}
+	}
+
+	return {
+		bootstrapVersion: 1,
+		records: records.reverse(),
+		cursor,
+		hasMore: false,
+		truncated,
+	};
+}
+
 /** The position at the current end of the journal (start of an empty one). */
 export function latestCursor(dir) {
 	const segments = listSegments(dir);
@@ -292,4 +367,31 @@ function tryParseLine(line) {
 	} catch {
 		return undefined;
 	}
+}
+
+function latestCompleteCursor(dir) {
+	const segments = listSegments(dir);
+	if (segments.length === 0) return { segment: 1, offset: 0 };
+	const segment = segments[segments.length - 1];
+	const buf = readFileSync(segmentPath(dir, segment));
+	if (buf.length === 0) return { segment, offset: 0 };
+	if (buf[buf.length - 1] === NEWLINE) return { segment, offset: buf.length };
+	const newline = buf.lastIndexOf(NEWLINE);
+	return { segment, offset: newline === -1 ? 0 : newline + 1 };
+}
+
+function readRange(file, start, length) {
+	if (length <= 0) return Buffer.alloc(0);
+	const fd = openSync(file, "r");
+	try {
+		const buffer = Buffer.alloc(length);
+		const bytesRead = readSync(fd, buffer, 0, length, start);
+		return bytesRead === length ? buffer : buffer.subarray(0, bytesRead);
+	} finally {
+		closeSync(fd);
+	}
+}
+
+function positiveInteger(value, fallback) {
+	return Number.isInteger(value) && value > 0 ? value : fallback;
 }

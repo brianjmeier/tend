@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { appendRecord, latestCursor, makeRecord, readRecords } from "../packages/core/src/journal-core.mjs";
+import { appendRecord, latestCursor, makeRecord, readRecentRecords, readRecords } from "../packages/core/src/journal-core.mjs";
 // One FNV for the whole JS side (fnv-core.mjs): hashText re-exports it so the
 // manual session keys stay byte-identical with the extension and Rust copies.
 import { fnv32Hex as hashText } from "../packages/core/src/fnv-core.mjs";
@@ -55,7 +55,8 @@ function journalAppend(input) {
 // {segment, offset} cursor (exact resume), absent (read from the start of what
 // remains), or the literal "latest" — skip history and return only the cursor
 // to tail from, without reading any segment.
-function readJournal({ since, limit } = {}) {
+function readJournal({ since, limit, bootstrap = false } = {}) {
+	if (bootstrap) return readRecentRecords(JOURNAL_DIR, { limit });
 	if (since === "latest") {
 		return { records: [], cursor: latestCursor(JOURNAL_DIR), hasMore: false };
 	}

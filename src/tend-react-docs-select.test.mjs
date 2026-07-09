@@ -53,7 +53,7 @@ test("QuestionChoiceSelect resets stale local value when question options change
 test("QuestionChoiceSelect stays a Radix Select root with full option-row items", () => {
 	const source = questionChoiceSelectSource();
 
-	assert.match(source, /<Select value=\{selectedValue\} onValueChange=\{setSelectedValue\} name=\{inputId\} disabled=\{options\.length === 0\}>/);
+	assert.match(source, /<Select value=\{selectedValue\} onValueChange=\{setSelectedValue\} name=\{inputId\} disabled=\{disabled \|\| options\.length === 0\}>/);
 	assert.match(source, /<SelectTrigger id=\{inputId\} aria-label=\{question\.label\} className="docs-choice-trigger">/);
 	assert.match(source, /<SelectContent className="docs-choice-picker" id=\{`\$\{inputId\}-options`\} aria-label=\{question\.label\}>/);
 	assert.match(source, /options\.map\(\(option\) => \(/);

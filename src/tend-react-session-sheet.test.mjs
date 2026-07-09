@@ -14,7 +14,7 @@ const read = (path) => readFileSync(path, "utf8");
 
 function sessionPaneSource() {
 	const app = read("react-app/src/App.tsx");
-	const source = app.match(/function SessionPane[\s\S]*?type ReviewSurfaceView/)?.[0] ?? "";
+	const source = app.match(/function SessionPane[\s\S]*?type DocsSurfaceView/)?.[0] ?? "";
 	assert.ok(source, "SessionPane source block exists");
 	return source;
 }
@@ -81,8 +81,8 @@ test("Normal and fullscreen session panels render from one terminal lifecycle", 
 	assert.equal([...source.matchAll(/usePaneTerminalLifecycle\(session, invokeTend\)/g)].length, 1);
 	assert.equal([...source.matchAll(/function renderSessionPanel\(fullscreenControl: ReactNode\)/g)].length, 1);
 	assert.equal([...source.matchAll(/\{renderSessionPanel\(/g)].length, 2);
-	assert.equal([...source.matchAll(/<TerminalWell terminal=\{terminal\.terminals\.agent\}/g)].length, 1);
-	assert.equal([...source.matchAll(/<TerminalWell terminal=\{terminal\.terminals\.shell\}/g)].length, 1);
+	assert.equal([...source.matchAll(/terminal=\{terminal\.terminals\.agent\}/g)].length, 1);
+	assert.equal([...source.matchAll(/terminal=\{terminal\.terminals\.shell\}/g)].length, 1);
 	assert.match(source, /\{renderSessionPanel\([\s\S]*<SheetTrigger asChild>[\s\S]*aria-label="Expand session view"[\s\S]*\)\}\s*<SheetContent/);
 	assert.match(source, /<SheetContent className="session-fullscreen-content">[\s\S]*\{renderSessionPanel\([\s\S]*<SheetClose asChild>[\s\S]*aria-label="Exit full session view"/);
 });

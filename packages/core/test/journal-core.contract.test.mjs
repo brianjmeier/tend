@@ -19,6 +19,7 @@ import {
 	defaultJournalDir,
 	latestCursor,
 	makeRecord,
+	readRecentRecords,
 	readRecords,
 	validateRecord,
 } from "../src/journal-core.mjs";
@@ -150,6 +151,62 @@ test("limit paging: hasMore and cursors chain without loss or duplication", () =
 		}
 		assert.deepEqual(seen, ["j_0", "j_1", "j_2", "j_3", "j_4"]);
 		assert.equal(hops, 3);
+	} finally {
+		rmSync(path.dirname(dir), { recursive: true, force: true });
+	}
+});
+
+test("recent bootstrap reads the bounded tail in append order and anchors at the journal head", () => {
+	const dir = tempJournalDir();
+	try {
+		for (let i = 0; i < 8; i++) {
+			appendRecord(dir, record({ id: `j_recent_${i}`, data: { pad: "x".repeat(80) } }), {
+				maxSegmentBytes: 300,
+			});
+		}
+		const page = readRecentRecords(dir, { limit: 3 });
+		assert.deepEqual(page.records.map((item) => item.id), ["j_recent_5", "j_recent_6", "j_recent_7"]);
+		assert.deepEqual(page.cursor, latestCursor(dir));
+		assert.equal(page.hasMore, false, "bootstrap is a tail snapshot, not a forward page");
+		assert.equal(page.bootstrapVersion, 1);
+		assert.equal(page.truncated, true, "callers can disclose that older history was intentionally omitted");
+	} finally {
+		rmSync(path.dirname(dir), { recursive: true, force: true });
+	}
+});
+
+test("recent bootstrap anchors before an in-flight tail so its completed record is fetched exactly once", () => {
+	const dir = tempJournalDir();
+	try {
+		appendRecord(dir, record({ id: "j_complete" }));
+		const current = path.join(dir, readdirSync(dir).find((name) => name.endsWith(".jsonl")));
+		appendFileSync(current, '{"v":1,"id":"j_raced"');
+
+		const bootstrap = readRecentRecords(dir, { limit: 10 });
+		assert.deepEqual(bootstrap.records.map((item) => item.id), ["j_complete"]);
+
+		appendFileSync(current, ',"ts":"2026-07-01T12:00:09.000Z","class":"event","kind":"session_created","actor":{"type":"system"},"data":{}}\n');
+		const caughtUp = readRecords(dir, { cursor: bootstrap.cursor });
+		assert.deepEqual(caughtUp.records.map((item) => item.id), ["j_raced"]);
+	} finally {
+		rmSync(path.dirname(dir), { recursive: true, force: true });
+	}
+});
+
+test("recent bootstrap enforces its byte budget without returning a partial boundary record", () => {
+	const dir = tempJournalDir();
+	try {
+		const first = record({ id: "j_large_first", data: { pad: "a".repeat(300) } });
+		const last = record({ id: "j_large_last", data: { pad: "b".repeat(300) } });
+		appendRecord(dir, first);
+		appendRecord(dir, last);
+		const lastLineBytes = Buffer.byteLength(`${JSON.stringify(last)}\n`);
+
+		// One preceding delimiter byte proves the range starts on a line boundary;
+		// without it the reader deliberately drops the ambiguous fragment.
+		const bootstrap = readRecentRecords(dir, { limit: 10, maxBytes: lastLineBytes + 1 });
+		assert.deepEqual(bootstrap.records.map((item) => item.id), ["j_large_last"]);
+		assert.equal(bootstrap.truncated, true);
 	} finally {
 		rmSync(path.dirname(dir), { recursive: true, force: true });
 	}

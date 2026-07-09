@@ -1,5 +1,5 @@
 import path from "node:path";
-import { latestCursor, readRecords } from "./journal-core.mjs";
+import { latestCursor, readRecentRecords, readRecords } from "./journal-core.mjs";
 import {
 	closeContextSession,
 	runMonitorRuntime,
@@ -456,6 +456,9 @@ function tendJournalGet(request) {
 		// Anchor a tail point without reading history: the cursor at the journal's
 		// current end, from which the next append is visible.
 		return { records: [], cursor: latestCursor(path.join(stateDir, "journal")), hasMore: false };
+	}
+	if (request.bootstrap) {
+		return readRecentRecords(path.join(stateDir, "journal"), { limit: request.limit });
 	}
 	return readRecords(path.join(stateDir, "journal"), { cursor: request.cursor, limit: request.limit });
 }

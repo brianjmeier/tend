@@ -104,6 +104,7 @@ fn tend_command_names() -> IpcResult {
         { "name": "tend_session_terminal_close", "kind": "session" },
         { "name": "tend_journal_get", "kind": "read" },
         { "name": "tend_journal_subscribe", "kind": "read" },
+        { "name": "tend_journal_unsubscribe", "kind": "read" },
         { "name": "tend_session_feedback", "kind": "write-remote" }
     ]))
 }
@@ -306,6 +307,12 @@ pub fn dispatch_tend(
     }
     if request.command == "tend_journal_subscribe" {
         return match tend_journal::journal_subscribe(&journal_tail_state.0, &request.request) {
+            Ok(value) => ipc_success(value),
+            Err(error) => ipc_error(&error.code, &error.message),
+        };
+    }
+    if request.command == "tend_journal_unsubscribe" {
+        return match tend_journal::journal_unsubscribe(&journal_tail_state.0, &request.request) {
             Ok(value) => ipc_success(value),
             Err(error) => ipc_error(&error.code, &error.message),
         };
@@ -586,6 +593,11 @@ mod focus_persist_tests {
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
 
+    struct NoopSink;
+    impl tend_terminal::EventSink for NoopSink {
+        fn emit(&self, _name: &str, _payload: Value) {}
+    }
+
     fn temp_dir(tag: &str) -> std::path::PathBuf {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -624,5 +636,31 @@ mod focus_persist_tests {
             !dir.join("focus.json").exists(),
             "remote focus must not be written locally"
         );
+    }
+
+    #[test]
+    fn dispatch_routes_generation_scoped_journal_unsubscribe() {
+        let sink: Arc<dyn tend_terminal::EventSink + Send + Sync> = Arc::new(NoopSink);
+        let terminal_state = TerminalManagerState(Arc::new(Mutex::new(
+            tend_terminal::TerminalManager::new(Arc::clone(&sink)),
+        )));
+        let journal_state = JournalTailState(Arc::new(tend_journal::JournalTailManager::new(sink)));
+
+        let result = dispatch_tend(
+            &DispatchRequest {
+                command: "tend_journal_unsubscribe".to_string(),
+                request: json!({ "subscriptionId": 1 }),
+            },
+            &terminal_state,
+            &journal_state,
+        );
+
+        match result {
+            IpcResult::Success { ok, data } => {
+                assert!(ok);
+                assert_eq!(data["unsubscribed"], false);
+            }
+            IpcResult::Error { code, .. } => panic!("unsubscribe dispatch failed: {code}"),
+        }
     }
 }

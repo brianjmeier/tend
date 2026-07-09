@@ -109,6 +109,8 @@ test("React renderer keeps Tend boot and surface-click contracts", () => {
 		? read("react-app/src/state/useModalLayer.ts")
 		: "";
 	const reviewDocsSurface = read("react-app/src/state/reviewDocsSurface.js");
+	const sessionReview = read("react-app/src/state/sessionReview.js");
+	const reviewLifecycle = read("react-app/src/state/useSessionReview.ts");
 
 	assert.ok(
 		html.indexOf("tend.theme") > -1 && html.indexOf("tend.theme") < html.indexOf('src="/src/main.tsx"'),
@@ -143,8 +145,11 @@ test("React renderer keeps Tend boot and surface-click contracts", () => {
 	assert.doesNotMatch(modalLayer, /CloseLayerOptions|restoreFocus\?: boolean|requestAnimationFrame|options\.restoreFocus|document\.getElementById/);
 	assert.doesNotMatch(modalLayer, /closeTendLayer|restoreFocus\(/);
 	assert.doesNotMatch(`${app}\n${modalState}\n${modalLayer}`, /openDropdown|TendDropdownId|profileMenuOpen|kind:\s*"dropdown"/);
-	assert.match(reviewDocsSurface, /buildReviewSurface/);
 	assert.match(reviewDocsSurface, /buildDocsSurface/);
+	assert.match(sessionReview, /loadReviewSnapshot/);
+	assert.match(sessionReview, /buildReviewDecisionRequest/);
+	assert.match(sessionReview, /buildReviewFeedbackRequest/);
+	assert.match(reviewLifecycle, /useSessionReview/);
 	assert.doesNotMatch(app, /useModalLayer|TendLayer|OpenModal|LayerOverlay|ModalShell/);
 	assert.match(dialog, /@radix-ui\/react-dialog/);
 	assert.match(sheet, /@radix-ui\/react-dialog/);
@@ -200,18 +205,18 @@ test("React renderer keeps Tend boot and surface-click contracts", () => {
 	assert.match(app, /<ControlTooltip label="Terminal">[\s\S]*<TabsTrigger className="session-action-button" value="terminal"/);
 	assert.match(app, /<ControlTooltip label="Shell">[\s\S]*<CollapsibleTrigger asChild>\s*<ToolbarButton[\s\S]*aria-label=\{terminal\.shellOpen \? "Close session shell" : "Open session shell"\}/);
 	assert.doesNotMatch(app, /terminal\.toggleShell/);
-	assert.match(app, /<ControlTooltip label="Full">[\s\S]*<SheetTrigger asChild>\s*<ToolbarButton[\s\S]*aria-label="Expand session view"/);
+	assert.match(app, /<ControlTooltip label="Fullscreen">[\s\S]*<SheetTrigger asChild>\s*<ToolbarButton[\s\S]*aria-label="Expand session view"/);
 	assert.match(app, /<Toolbar className="context-action-row" aria-label=\{`\$\{monitor\.title\} actions`\}>/);
 	assert.match(app, /<ToolbarButton\s*className="context-action-chip context-action-button"[\s\S]*aria-label=\{`\$\{action\}: \$\{monitor\.title\}`\}[\s\S]*onClick=\{\(\) => void handleClick\(\)\}/);
 	assert.doesNotMatch(app, /<span className="context-action-chip" key=\{action\}>/);
 	assert.match(app, /<Dialog open=\{open\} onOpenChange=\{setOpen\}>\s*<ControlTooltip label="Choose which PRs this monitor babysits \(opt-in\)">[\s\S]*<DialogTrigger asChild>\s*<ToolbarButton[\s\S]*id=\{triggerId\}[\s\S]*className="context-action-chip context-action-button"[\s\S]*aria-label=\{`Watch PRs for \$\{monitor\.title\}`\}/);
 	assert.match(app, /<ModalDialogContent heading="Watch PRs" id=\{triggerId\}>[\s\S]*<WatchPrsModal[\s\S]*monitorId=\{monitor\.id\}[\s\S]*monitorTitle=\{monitor\.title\}[\s\S]*watchedPrs=\{monitor\.watchedPrs \?\? \[\]\}/);
 	assert.doesNotMatch(app, /<ToolbarButton asChild>\s*<DialogTrigger asChild>\s*<Button[\s\S]{0,240}id=\{triggerId\}/);
-	assert.match(app, /<Toolbar className="review-decision-row" aria-label="Review decisions">[\s\S]*surface\.decisions\.map/);
-	assert.match(app, /<ToolbarButton className="review-decision-button" disabled=\{decision\.disabled\} key=\{decision\.id\} type="button">/);
+	assert.match(app, /<Toolbar className="review-decision-row" aria-label="Review decisions">[\s\S]*onClick=\{refreshReview\}[\s\S]*onClick=\{\(\) => void decide\("approve"\)\}[\s\S]*onClick=\{\(\) => void decide\("reject"\)\}/);
+	assert.match(app, /<ToolbarButton className="review-decision-button review-reject-button" disabled=\{decisionsDisabled\}[\s\S]*Reject &amp; restore/);
 	assert.doesNotMatch(app, /<div className="review-decision-row" aria-label="Review decisions">/);
-	assert.doesNotMatch(app, /<Button className="review-decision-button" disabled=\{decision\.disabled\} key=\{decision\.id\}/);
-	assert.match(app, /<Toolbar className="review-decision-row" aria-label="Docs actions">[\s\S]*<ToolbarButton className="review-decision-button" disabled type="button">[\s\S]*Submit answers/);
+	assert.doesNotMatch(app, /<Button className="review-decision-button"/);
+	assert.match(app, /<Toolbar className="review-decision-row" aria-label="Docs actions" aria-describedby=\{surface\.availability\.id\}>[\s\S]*<ToolbarButton className="review-decision-button" disabled type="button">[\s\S]*Submit answers/);
 	assert.doesNotMatch(app, /<Button className="review-decision-button" disabled size="compact" type="button" variant="plain">[\s\S]*Submit answers/);
 	assert.match(app, /\{terminalVisible && \(session\.notice \|\| session\.activityMessage\) \? \(\s*<SessionNotice message=\{session\.notice \|\| session\.activityMessage\} \/>/);
 	assert.doesNotMatch(app, /<p className="session-notice"/);
@@ -281,7 +286,7 @@ test("React renderer keeps Tend boot and surface-click contracts", () => {
 	assert.doesNotMatch(app, /<label\b/);
 	assert.match(app, /<Input[\s\S]*id=\{inputId\}[\s\S]*className="new-session-input"/);
 	assert.match(app, /<Input[\s\S]*id="context-name"/);
-	assert.match(app, /<Textarea[\s\S]*className="review-comment-box"/);
+	assert.match(app, /<Textarea id=\{`review-comment-\$\{session\.id\}`\}[\s\S]*maxLength=\{10_000\}/);
 	assert.match(app, /<Textarea[\s\S]*id=\{`\$\{surface\.askForm\.id\}-\$\{question\.id\}`\}/);
 	assert.match(app, /<Textarea[\s\S]*id="context-intent"/);
 	assert.match(app, /<Input[\s\S]*id="remote-manual-name"/);
@@ -296,7 +301,7 @@ test("React renderer keeps Tend boot and surface-click contracts", () => {
 	assert.match(questionChoiceSelect, /const \[selectedValue, setSelectedValue\] = useState\(normalizedValue\)/);
 	assert.match(questionChoiceSelect, /setSelectedValue\(normalizedValue\)/);
 	assert.match(questionChoiceSelect, /}, \[normalizedValue, optionsKey, question\.id\]\);/);
-	assert.match(questionChoiceSelect, /<Select value=\{selectedValue\} onValueChange=\{setSelectedValue\} name=\{inputId\} disabled=\{options\.length === 0\}>/);
+	assert.match(questionChoiceSelect, /<Select value=\{selectedValue\} onValueChange=\{setSelectedValue\} name=\{inputId\} disabled=\{disabled \|\| options\.length === 0\}>/);
 	assert.match(questionChoiceSelect, /className="docs-choice-picker"/);
 	assert.doesNotMatch(questionChoiceSelect, /aria-controls=/);
 	assert.doesNotMatch(questionChoiceSelect, /className="chevron"/);
@@ -312,13 +317,13 @@ test("React renderer keeps Tend boot and surface-click contracts", () => {
 	assert.doesNotMatch(app, /terminal\.toggleShell/);
 	assert.match(app, /<SheetTrigger asChild>\s*<ToolbarButton[\s\S]*className="session-action-button"[\s\S]*aria-label="Expand session view"[\s\S]*aria-expanded=\{terminal\.fullscreen\}/);
 	assert.match(app, /<SheetClose asChild>\s*<ToolbarButton[\s\S]*className="session-action-button"[\s\S]*aria-label="Exit full session view"[\s\S]*aria-expanded=\{terminal\.fullscreen\}/);
-	assert.match(app, /<ToolbarButton[\s\S]*className="session-action-button"[\s\S]*aria-label="Exit session"[\s\S]*onClick=\{\(\) => exitSession\(session\.contextId\)\}/);
+	assert.doesNotMatch(app, /aria-label="Exit session"/);
 	assert.match(app, /<ToolbarButton\s*className="session-action-button session-stop-button"[\s\S]*aria-label="Stop session"[\s\S]*disabled=\{stopping\}[\s\S]*onClick=\{\(\) => void stopSession\(\)\}/);
 	assert.doesNotMatch(app, /<ToolbarButton asChild>\s*<(CollapsibleTrigger|SheetTrigger|SheetClose)/);
 	assert.match(app, /<(SheetTrigger|SheetClose)\b/);
 	assert.doesNotMatch(app, /<ToolbarButton(?![^>]*asChild)[\s\S]{0,160}<Button/);
 	assert.doesNotMatch(app, /<(CollapsibleTrigger|SheetTrigger|SheetClose)(?![^>]*asChild)[\s\S]{0,180}<Button/);
-	assert.doesNotMatch(app, /<Toolbar[\s\S]*<TabsList[\s\S]*<\/Toolbar>/);
+	assert.doesNotMatch(app, /<Toolbar[^>]*>\s*<TabsList/);
 	assert.match(app, /<TabsContent value="terminal" className="session-tab-panel session-terminal-tab-panel"/);
 	assert.match(app, /<TabsContent value="review" className="session-tab-panel"/);
 	assert.match(app, /<TabsContent value="docs" className="session-tab-panel"/);
@@ -332,7 +337,7 @@ test("React renderer keeps Tend boot and surface-click contracts", () => {
 	assert.match(app, /<ToolbarButton[\s\S]*className="session-action-button"/);
 	assert.match(app, /<ToolbarButton\s*className="session-action-button session-stop-button"/);
 	assert.match(app, /<div className="session-terminals" data-shell-open=\{terminal\.shellOpen \? "true" : "false"\}>/);
-	assert.match(app, /<CollapsibleContent className="session-shell-panel">[\s\S]*<TerminalWell terminal=\{terminal\.terminals\.shell\} onInput=\{\(data\) => terminal\.sendTerminalInput\("shell", data\)\}/);
+	assert.match(app, /<CollapsibleContent className="session-shell-panel">[\s\S]*<TerminalWell[\s\S]*onInput=\{\(data\) => terminal\.sendTerminalInput\("shell", data\)\}[\s\S]*terminal=\{terminal\.terminals\.shell\}/);
 	assert.doesNotMatch(app, /terminal\.shellOpen \? \([\s\S]*<TerminalWell terminal=\{terminal\.terminals\.shell\}/);
 	assert.match(app, /import \{ Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger \} from "@\/components\/ui\/sheet";/);
 	assert.match(app, /<Sheet open=\{terminal\.fullscreen\} onOpenChange=\{terminal\.setFullscreen\}>/);
@@ -388,8 +393,8 @@ test("React renderer keeps Tend boot and surface-click contracts", () => {
 	assert.match(css, /\.surface-button[\s\S]*width: 100%;/);
 	assert.match(css, /\.surface-button[\s\S]*border-radius: 0;/);
 	assert.match(css, /\.surface-button:focus-visible[\s\S]*var\(--ring\)/);
-	assert.match(cssRule(css, ".ui-button"), /min-height:\s*32px;/);
-	assert.match(cssRule(css, ".ui-button"), /min-width:\s*32px;/);
+	assert.match(cssRule(css, ".ui-button"), /min-height:\s*36px;/);
+	assert.match(cssRule(css, ".ui-button"), /min-width:\s*36px;/);
 	assert.match(css, /\.modal-scrim/);
 	assert.match(css, /\.modal-shell[\s\S]*var\(--shadow-pop\)/);
 	assert.match(css, /\.profile-dropdown/);
@@ -399,16 +404,21 @@ test("React renderer keeps Tend boot and surface-click contracts", () => {
 	assert.match(cssRule(css, ".model-inline-picker"), /z-index:\s*calc\(var\(--z-modal\) \+ 1\);/);
 	assert.doesNotMatch(cssRule(css, ".docs-choice-picker"), /z-index:\s*calc\(var\(--z-modal\) \+ 1\);/);
 	assert.match(css, /\.context-action-button[\s\S]*width: auto;/);
-	assert.match(cssRule(css, ".ui-button.ui-button-size-compact"), /min-height:\s*32px;/);
-	assert.match(cssRule(css, ".ui-button.ui-button-size-icon"), /width:\s*32px;/);
-	assert.match(cssRule(css, ".ui-button.ui-button-size-icon"), /height:\s*32px;/);
-	assert.match(cssRule(css, ".session-action-button"), /min-height:\s*32px;/);
+	assert.match(cssRule(css, ".ui-button.ui-button-size-compact"), /min-height:\s*36px;/);
+	assert.match(cssRule(css, ".ui-button.ui-button-size-icon"), /width:\s*36px;/);
+	assert.match(cssRule(css, ".ui-button.ui-button-size-icon"), /height:\s*36px;/);
+	assert.match(cssRule(css, ".session-action-button"), /min-height:\s*36px;/);
 	assert.match(cssRule(css, ".session-command-row"), /display:\s*flex;/);
 	assert.match(cssRule(css, ".context-action-button"), /min-height:\s*32px;/);
 	assert.doesNotMatch(css, /\.context-action-button:hover\s*\{/);
 	assert.match(cssRule(css, ".context-action-button:hover:not(:disabled)"), /border-color:\s*var\(--accent\);/);
-	assert.match(cssRule(css, ".sidebar-context-row"), /grid-template-columns:\s*minmax\(0,\s*1fr\)\s*32px;/);
-	assert.match(cssRule(css, ".sidebar-footer-button"), /min-height:\s*32px;/);
+	assert.match(cssRule(css, ".sidebar-context-row"), /grid-template-columns:\s*minmax\(0,\s*1fr\)\s*36px;/);
+	assert.match(cssRule(css, ".sidebar-footer-button"), /min-height:\s*36px;/);
+	assert.match(cssRule(css, ".session-back-button"), /min-height:\s*36px;/);
+	assert.match(cssRule(css, ".session-notice-close"), /width:\s*36px;/);
+	assert.match(cssRule(css, ".session-notice-close"), /height:\s*36px;/);
+	assert.match(cssRule(css, ".status-control"), /min-height:\s*36px;/);
+	assert.match(cssRule(css, ".tend-statusbar"), /height:\s*40px;/);
 	assert.match(cssRule(css, ".review-decision-button"), /min-height:\s*32px;/);
 	assert.match(cssRule(css, ".modal-primary-action,\n.modal-secondary-action"), /min-height:\s*32px;/);
 	assert.match(cssRule(css, ".select-scroll-button"), /min-height:\s*32px;/);

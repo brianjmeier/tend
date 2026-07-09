@@ -144,7 +144,7 @@ test("the React renderer wires terminal wells to the Tend terminal command surfa
 	const types = repoFile("react-app/src/types/tend-core.d.ts");
 
 	assert.match(app, /function TerminalWell/);
-	assert.match(app, /<TerminalWell terminal=\{terminal\.terminals\.agent\} onInput=\{\(data\) => terminal\.sendTerminalInput\("agent", data\)\}/);
+	assert.match(app, /<TerminalWell[\s\S]*onInput=\{\(data\) => terminal\.sendTerminalInput\("agent", data\)\}[\s\S]*terminal=\{terminal\.terminals\.agent\}/);
 	assert.match(app, /className="terminal-pane"/);
 	assert.match(app, /className="terminal-output"/);
 	assert.match(app, /className="terminal-input-form"/);
@@ -199,7 +199,7 @@ test("the React session tile exposes a per-tile side shell terminal", () => {
 	assert.match(app, /<CollapsibleTrigger asChild>\s*<ToolbarButton[\s\S]*aria-label=\{terminal\.shellOpen \? "Close session shell" : "Open session shell"\}[\s\S]*aria-expanded=\{terminal\.shellOpen\}/);
 	assert.doesNotMatch(app, /terminal\.toggleShell/);
 	assert.doesNotMatch(app, /<CollapsibleTrigger asChild>\s*<Toggle|pressed=\{terminal\.shellOpen\}/);
-	assert.match(app, /<CollapsibleContent className="session-shell-panel">[\s\S]*<TerminalWell terminal=\{terminal\.terminals\.shell\} onInput=\{\(data\) => terminal\.sendTerminalInput\("shell", data\)\}/);
+	assert.match(app, /<CollapsibleContent className="session-shell-panel">[\s\S]*<TerminalWell[\s\S]*onInput=\{\(data\) => terminal\.sendTerminalInput\("shell", data\)\}[\s\S]*terminal=\{terminal\.terminals\.shell\}/);
 	assert.doesNotMatch(app, /terminal\.shellOpen \? \([\s\S]*<TerminalWell terminal=\{terminal\.terminals\.shell\}/);
 	assert.match(app, /data-shell-open=\{terminal\.shellOpen \? "true" : "false"\}/);
 	assert.doesNotMatch(app, /id="shell-terminal-output"/);
