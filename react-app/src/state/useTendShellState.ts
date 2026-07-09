@@ -8,7 +8,7 @@ import {
 	type ThemeSeed,
 	type WorkspacePaneSeed,
 } from "../data/boardSeed";
-import { useTendBoardData } from "./useTendBoardData";
+import { useTendBoardData, type MonitorRuntimeAction, type NewContextRequest } from "./useTendBoardData";
 
 type ShellAction = {
 	label: string;
@@ -33,8 +33,14 @@ export type TendShellState = {
 	contexts: readonly BoardContextSeed[];
 	panes: readonly WorkspacePaneSeed[];
 	theme: ThemeSeed;
+	addRemote: (raw: Record<string, unknown>) => boolean;
+	createContext: (request: NewContextRequest) => Promise<{ ok: boolean; message?: string }>;
 	createSession: (contextId: string, input: string, value: string) => Promise<void>;
 	invokeTend: (command: string, request: Record<string, unknown>) => Promise<unknown>;
+	listModels: () => Promise<Array<{ id: string }>>;
+	listPrs: (contextId: string) => Promise<{ ok: boolean; data?: unknown; code?: string; message?: string }>;
+	monitorAction: (action: MonitorRuntimeAction, monitorId: string, monitorTitle: string) => Promise<void>;
+	saveWatchedPrs: (monitorId: string, watchedPrs: number[]) => Promise<{ ok: boolean; message?: string }>;
 	selectProfile: (profileId: string) => void;
 	selectTheme: (themeName: ThemeName) => void;
 	selectContext: (contextId: string) => void;
@@ -160,22 +166,68 @@ export function useTendShellState(): TendShellState {
 		setLastAction({ label: "Board refresh requested" });
 	}
 
+	function addRemote(raw: Record<string, unknown>) {
+		const added = board.addRemoteProfile(raw);
+		setLastAction({ label: added ? "Remote added" : "Remote target is not valid" });
+		return added;
+	}
+
+	async function createContext(request: NewContextRequest) {
+		setLastAction({ label: `Creating ${request.name.trim() || "context"}` });
+		const response = await board.createContext(request);
+		if (!response.ok) {
+			const message = response.message ?? response.code ?? "Context creation failed";
+			setLastAction({ label: message });
+			return { ok: false as const, message };
+		}
+		const started = Boolean((response.data as { sessionStarted?: boolean } | undefined)?.sessionStarted);
+		setLastAction({ label: started ? `${request.name.trim()} session started` : `${request.name.trim()} created — start a session from its board` });
+		return { ok: true as const };
+	}
+
+	async function monitorAction(action: MonitorRuntimeAction, monitorId: string, monitorTitle: string) {
+		const verb = action === "run" ? "Run" : action === "start" ? "Start" : "Pause";
+		const response = await board.monitorRuntime(action, monitorId);
+		setLastAction({
+			label: response.ok
+				? `${monitorTitle}: ${action === "run" ? "ran once" : action === "start" ? "started" : "paused"}`
+				: `${verb} failed: ${response.message ?? response.code ?? "unknown error"}`,
+		});
+	}
+
+	async function saveWatchedPrs(monitorId: string, watchedPrs: number[]) {
+		const response = await board.saveWatchedPrs(monitorId, watchedPrs);
+		setLastAction({
+			label: response.ok
+				? `Watching ${watchedPrs.length} ${watchedPrs.length === 1 ? "PR" : "PRs"}`
+				: `Couldn't save watch list: ${response.message ?? response.code ?? "unknown error"}`,
+		});
+		return response.ok ? { ok: true as const } : { ok: false as const, message: response.message ?? response.code };
+	}
+
 	function resumeAll() {
-		setLastAction({ label: "Resume requested for all contexts" });
+		setLastAction({ label: "Resuming all monitors" });
+		void board.resumeAllMonitors().then(() => setLastAction({ label: "Resume requested for all monitors" }));
 	}
 
 	return {
 		activeContext,
 		activePane,
 		activeProfile,
+		addRemote,
 		boardSummary,
 		lastAction: lastAction.label,
 		profiles: board.profiles,
 		contexts: board.contexts,
+		createContext,
 		panes: board.panes,
 		theme,
 		createSession,
 		invokeTend: board.invokeTend,
+		listModels: board.listModels,
+		listPrs: board.listPrs,
+		monitorAction,
+		saveWatchedPrs,
 		selectProfile,
 		selectTheme,
 		selectContext,

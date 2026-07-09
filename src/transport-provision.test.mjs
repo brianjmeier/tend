@@ -110,7 +110,7 @@ test("React opens add-remote from the profile dropdown without dispatching provi
 	const app = repoFile("react-app/src/App.tsx");
 	assert.match(app, /ProfileDropdown/);
 	assert.match(app, /<Dialog open=\{addRemoteOpen\} onOpenChange=\{setAddRemoteOpen\}>[\s\S]*<DropdownMenu modal=\{false\}>[\s\S]*<ProfileDropdownContent[\s\S]*onAddRemote=\{\(\) => setAddRemoteOpen\(true\)\}/);
-	assert.match(app, /<ModalDialogContent[\s\S]*heading="Add SSH connection"[\s\S]*id="add-remote"[\s\S]*onCloseAutoFocus=\{\(event\) => \{[\s\S]*event\.preventDefault\(\);[\s\S]*profileTriggerRef\.current\?\.focus\(\);[\s\S]*\}\}[\s\S]*>[\s\S]*<AddRemoteModal \/>/);
+	assert.match(app, /<ModalDialogContent[\s\S]*heading="Add SSH connection"[\s\S]*id="add-remote"[\s\S]*onCloseAutoFocus=\{\(event\) => \{[\s\S]*event\.preventDefault\(\);[\s\S]*profileTriggerRef\.current\?\.focus\(\);[\s\S]*\}\}[\s\S]*>[\s\S]*<AddRemoteModal addRemote=\{addRemote\} onDone=\{\(\) => setAddRemoteOpen\(false\)\} \/>/);
 	assert.doesNotMatch(app, /<DialogTrigger asChild key=\{item\.id\}>\s*<DropdownMenuItem className="dropdown-action-row">/);
 	assert.match(app, /<DropdownMenuItem[\s\S]{0,120}className="dropdown-action-row"[\s\S]{0,120}onSelect=\{onAddRemote\}/);
 	assert.doesNotMatch(app, /<DropdownMenuItem[\s\S]{0,160}className="dropdown-action-row"[\s\S]{0,160}event\.preventDefault\(\)/);

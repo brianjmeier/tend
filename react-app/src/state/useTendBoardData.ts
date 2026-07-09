@@ -27,6 +27,7 @@ import {
 } from "../data/boardSeed";
 import { buildContextOverview, sessionTarget } from "./contextOverview.js";
 import { buildSessionPane } from "./sessionPane.js";
+import { contextAuthoringPrompt, slugifyContextId } from "./modalState.js";
 
 const PROFILES_KEY = "tend.transportProfiles";
 const SERVE_CONFIG_PATH = "./config.js";
@@ -144,6 +145,14 @@ export type TendBoardData = {
 
 export type BoardConnectionState = "loading" | "live" | "offline" | "blocked";
 
+export type NewContextRequest = {
+	name: string;
+	intent: string;
+	model?: string;
+};
+
+export type MonitorRuntimeAction = "start" | "stop" | "run";
+
 export type TendBoardState = {
 	activeContextId?: string;
 	activeProfile: ProfileSeed;
@@ -151,14 +160,21 @@ export type TendBoardState = {
 	connectionState: BoardConnectionState;
 	contexts: readonly BoardContextSeed[];
 	focusPane: (paneId: string) => void;
+	addRemoteProfile: (raw: Record<string, unknown>) => boolean;
+	createContext: (request: NewContextRequest) => Promise<TendIpcResult>;
 	createSession: (contextId: string, input: string, value: string) => Promise<TendIpcResult>;
 	invokeTend: (command: string, request: Record<string, unknown>) => Promise<TendIpcResult>;
 	lastError?: string;
+	listModels: () => Promise<Array<{ id: string }>>;
+	listPrs: (contextId: string) => Promise<TendIpcResult>;
+	monitorRuntime: (action: MonitorRuntimeAction, monitorId: string) => Promise<TendIpcResult>;
 	openContext: (contextId: string) => void;
 	openSession: (contextId: string, sessionId: string) => void;
 	panes: readonly WorkspacePaneSeed[];
 	profiles: readonly ProfileSeed[];
 	reloadBoard: () => void;
+	resumeAllMonitors: () => Promise<void>;
+	saveWatchedPrs: (monitorId: string, watchedPrs: number[]) => Promise<TendIpcResult>;
 	selectProfile: (profileId: string) => void;
 	splitContext: (contextId: string) => void;
 };
@@ -507,7 +523,7 @@ function mapPanes(board: TendBoardData, workspace: WorkspaceModel): readonly Wor
 
 export function useTendBoardData(): TendBoardState {
 	const initialProfiles = useMemo(() => loadProfileStore(), []);
-	const [profiles] = useState<readonly TransportProfile[]>(initialProfiles.profiles);
+	const [profiles, setProfiles] = useState<readonly TransportProfile[]>(initialProfiles.profiles);
 	const [activeProfile, setActiveProfile] = useState<TransportProfile>(initialProfiles.activeProfile);
 	const [board, setBoard] = useState<TendBoardData>(() => emptyBoard());
 	const [workspace, setWorkspace] = useState<WorkspaceModel>(() => createWorkspace() as WorkspaceModel);
@@ -627,6 +643,105 @@ export function useTendBoardData(): TendBoardState {
 		return response;
 	}
 
+	function addRemoteProfile(raw: Record<string, unknown>) {
+		const profile = resolveProfile(raw) as TransportProfile;
+		if (!isRemoteProfile(profile)) return false;
+		const next = [
+			...profiles.filter((existing) => !isRemoteProfile(existing) || existing.target !== profile.target),
+			profile,
+		];
+		setProfiles(next);
+		setActiveProfile(profile);
+		persistProfileStore(profile, next);
+		return true;
+	}
+
+	// Scaffold the recipe (+sync), then open a primed authoring session on the
+	// new context. If the session fails to start the context still exists, so
+	// the board reload surfaces it and the operator can enter it there.
+	async function createContext(request: NewContextRequest): Promise<TendIpcResult> {
+		const name = request.name.trim();
+		const id = slugifyContextId(name);
+		if (!id) return { ok: false, code: "INVALID_NAME", message: "Pick a name with at least one letter or number." };
+		const scaffoldRequest: Record<string, unknown> = { id, name };
+		if (request.model) scaffoldRequest.model = request.model;
+		const scaffolded = (await client.invokeTend("tend_scaffold", scaffoldRequest)) as TendIpcResult;
+		if (!scaffolded.ok) return scaffolded;
+		reloadBoard();
+		const startRequest: Record<string, unknown> = {
+			contextId: id,
+			forceNew: true,
+			branch: "main",
+			name,
+			prompt: contextAuthoringPrompt(name, id, request.intent),
+		};
+		if (request.model) startRequest.model = request.model;
+		const started = (await client.invokeTend("tend_working_session_start", startRequest)) as TendIpcResult;
+		if (started.ok) {
+			const target = startedSessionTarget(started.data);
+			if (target) openSession(target.contextId, target.sessionId);
+			reloadBoard();
+		}
+		return { ok: true, data: { contextId: id, sessionStarted: started.ok } };
+	}
+
+	async function listModels(): Promise<Array<{ id: string }>> {
+		const response = (await client.invokeTend("tend_models", {})) as TendIpcResult<{ models?: Array<{ id?: unknown }> }>;
+		if (!response.ok || !Array.isArray(response.data?.models)) return [];
+		return response.data.models
+			.map((model) => ({ id: typeof model?.id === "string" ? model.id : "" }))
+			.filter((model) => model.id.length > 0);
+	}
+
+	function listPrs(contextId: string) {
+		return client.invokeTend("tend_list_prs", { contextId }) as Promise<TendIpcResult>;
+	}
+
+	// "run" executes one poll cycle: a tick followed by a forced dispatch, the
+	// same pair the old renderer used, so events land without waiting a period.
+	async function monitorRuntime(action: MonitorRuntimeAction, monitorId: string): Promise<TendIpcResult> {
+		if (action === "run") {
+			const tick = (await client.invokeTend("tend_monitor_runtime", { action: "tick", id: monitorId })) as TendIpcResult;
+			if (!tick.ok) return tick;
+			const dispatch = (await client.invokeTend("tend_monitor_runtime", {
+				action: "dispatch",
+				id: monitorId,
+				force: true,
+			})) as TendIpcResult;
+			reloadBoard();
+			return dispatch;
+		}
+		const response = (await client.invokeTend("tend_monitor_runtime", { action, id: monitorId })) as TendIpcResult;
+		if (response.ok) reloadBoard();
+		return response;
+	}
+
+	async function saveWatchedPrs(monitorId: string, watchedPrs: number[]): Promise<TendIpcResult> {
+		const response = (await client.invokeTend("tend_monitor_runtime", {
+			action: "watch",
+			monitorId,
+			watchedPrs,
+		})) as TendIpcResult;
+		if (response.ok) reloadBoard();
+		return response;
+	}
+
+	// Start every stopped monitor, then ONE quiet reload — a per-monitor reload
+	// would thrash the board mid-start.
+	async function resumeAllMonitors() {
+		const monitors = (boardRef.current?.contexts ?? []).flatMap((context) => context.monitors ?? []);
+		for (const monitor of monitors) {
+			const status = typeof monitor.scheduler === "string" ? monitor.scheduler : monitor.scheduler?.status;
+			if (status === "running" || !monitor.id) continue;
+			try {
+				await client.invokeTend("tend_monitor_runtime", { action: "start", id: monitor.id });
+			} catch {
+				/* A monitor that won't start is non-fatal; the reload reconciles the rest. */
+			}
+		}
+		reloadBoard();
+	}
+
 	function splitContext(contextId: string) {
 		const target: ScreenState = { level: "context", contextId };
 		setWorkspace((current) => {
@@ -641,18 +756,25 @@ export function useTendBoardData(): TendBoardState {
 	return {
 		activeContextId,
 		activeProfile: currentProfile,
+		addRemoteProfile,
 		boardSummary,
 		connectionState,
 		contexts,
+		createContext,
 		createSession,
 		focusPane: focusWorkspacePane,
 		invokeTend: client.invokeTend,
 		lastError,
+		listModels,
+		listPrs,
+		monitorRuntime,
 		openContext,
 		openSession,
 		panes,
 		profiles: profileSeeds,
 		reloadBoard,
+		resumeAllMonitors,
+		saveWatchedPrs,
 		selectProfile,
 		splitContext,
 	};

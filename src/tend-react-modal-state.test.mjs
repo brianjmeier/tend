@@ -26,9 +26,9 @@ test("React modal state is fully local to Radix Dialog roots", () => {
 	assert.doesNotMatch(app, /useModalLayer|TendLayer|OpenModal|LayerOverlay|ModalShell/);
 	assert.doesNotMatch(app, /openModal\(|closeLayer\(|layer\.layer|layer\.openModal|layer\.closeLayer/);
 	assert.doesNotMatch(app, /<Dialog open=\{layer\.layer\?\.kind === "modal"\}/);
-	assert.match(app, /<Dialog key=\{action\}>\s*<ControlTooltip label="Watch PRs">[\s\S]*<DialogTrigger asChild>\s*<ToolbarButton[\s\S]*id=\{triggerId\}[\s\S]*aria-label=\{`Watch PRs for \$\{monitor\.title\}`\}/);
-	assert.match(app, /<ModalDialogContent heading="Watch PRs" id=\{triggerId\}>[\s\S]*<WatchPrsModal monitorTitle=\{monitor\.title\} watchedPrs=\{monitor\.watchedPrs \?\? \[\]\} \/>/);
-	assert.match(app, /function WatchPrsModal\(\{\s*monitorTitle,\s*watchedPrs,\s*\}:/);
+	assert.match(app, /<Dialog open=\{open\} onOpenChange=\{setOpen\}>\s*<ControlTooltip label="Choose which PRs this monitor babysits \(opt-in\)">[\s\S]*<DialogTrigger asChild>\s*<ToolbarButton[\s\S]*id=\{triggerId\}[\s\S]*aria-label=\{`Watch PRs for \$\{monitor\.title\}`\}/);
+	assert.match(app, /<ModalDialogContent heading="Watch PRs" id=\{triggerId\}>[\s\S]*<WatchPrsModal[\s\S]*monitorId=\{monitor\.id\}[\s\S]*monitorTitle=\{monitor\.title\}[\s\S]*watchedPrs=\{monitor\.watchedPrs \?\? \[\]\}/);
+	assert.match(app, /function WatchPrsModal\(\{\s*actions,\s*contextId,\s*monitorId,\s*monitorTitle,\s*onDone,\s*open,\s*watchedPrs,\s*\}:/);
 });
 
 test("React profile menu rows stay data-only for the Radix dropdown", () => {
@@ -102,16 +102,16 @@ test("React dropdowns close on outside pointer without stealing focus", () => {
 	assert.match(app, /import \{[\s\S]*DialogTrigger[\s\S]*\} from "@\/components\/ui\/dialog";/);
 	assert.doesNotMatch(app, /<Dialog open=\{layer\.layer\?\.kind === "modal"\} onOpenChange=\{\(open\) => !open && layer\.closeLayer\(\)\}>/);
 	assert.doesNotMatch(app, /<Dialog open onOpenChange=\{\(open\) => !open && closeLayer\(\)\}>/);
-	assert.match(app, /<Dialog>\s*<ControlTooltip label="New context">[\s\S]*<DialogTrigger asChild>\s*<Button[\s\S]*id="new-context-button"/);
-	assert.match(app, /<ModalDialogContent heading="New context" id="new-context">[\s\S]*<NewContextModal \/>/);
+	assert.match(app, /<Dialog open=\{newContextOpen\} onOpenChange=\{setNewContextOpen\}>\s*<ControlTooltip label="New context">[\s\S]*<DialogTrigger asChild>\s*<Button[\s\S]*id="new-context-button"/);
+	assert.match(app, /<ModalDialogContent heading="New context" id="new-context">[\s\S]*<NewContextModal createContext=\{createContext\} listModels=\{listModels\} onDone=\{\(\) => setNewContextOpen\(false\)\} \/>/);
 	assert.doesNotMatch(app, /openModal\("new-context"/);
 	assert.doesNotMatch(app, /openModal\("watch-prs"/);
-	assert.match(app, /<Dialog key=\{action\}>\s*<ControlTooltip label="Watch PRs">[\s\S]*<DialogTrigger asChild>\s*<ToolbarButton[\s\S]*id=\{triggerId\}/);
-	assert.match(app, /<ModalDialogContent heading="Watch PRs" id=\{triggerId\}>[\s\S]*<WatchPrsModal monitorTitle=\{monitor\.title\} watchedPrs=\{monitor\.watchedPrs \?\? \[\]\} \/>/);
+	assert.match(app, /<Dialog open=\{open\} onOpenChange=\{setOpen\}>\s*<ControlTooltip label="Choose which PRs this monitor babysits \(opt-in\)">[\s\S]*<DialogTrigger asChild>\s*<ToolbarButton[\s\S]*id=\{triggerId\}/);
+	assert.match(app, /<ModalDialogContent heading="Watch PRs" id=\{triggerId\}>[\s\S]*<WatchPrsModal[\s\S]*monitorId=\{monitor\.id\}[\s\S]*watchedPrs=\{monitor\.watchedPrs \?\? \[\]\}/);
 	assert.doesNotMatch(app, /<ToolbarButton asChild>\s*<DialogTrigger asChild>\s*<Button[\s\S]{0,240}id=\{triggerId\}/);
 	assert.doesNotMatch(app, /<DialogTrigger asChild>\s*<Button[\s\S]{0,240}id=\{triggerId\}[\s\S]{0,400}openModal\("watch-prs", \{/);
 	assert.match(app, /<Dialog open=\{addRemoteOpen\} onOpenChange=\{setAddRemoteOpen\}>[\s\S]*<DropdownMenu modal=\{false\}>[\s\S]*ref=\{profileTriggerRef\}[\s\S]*id="profile-trigger"[\s\S]*<ProfileDropdownContent[\s\S]*onAddRemote=\{\(\) => setAddRemoteOpen\(true\)\}/);
-	assert.match(app, /<ModalDialogContent[\s\S]*heading="Add SSH connection"[\s\S]*id="add-remote"[\s\S]*onCloseAutoFocus=\{\(event\) => \{[\s\S]*event\.preventDefault\(\);[\s\S]*profileTriggerRef\.current\?\.focus\(\);[\s\S]*\}\}[\s\S]*>[\s\S]*<AddRemoteModal \/>/);
+	assert.match(app, /<ModalDialogContent[\s\S]*heading="Add SSH connection"[\s\S]*id="add-remote"[\s\S]*onCloseAutoFocus=\{\(event\) => \{[\s\S]*event\.preventDefault\(\);[\s\S]*profileTriggerRef\.current\?\.focus\(\);[\s\S]*\}\}[\s\S]*>[\s\S]*<AddRemoteModal addRemote=\{addRemote\} onDone=\{\(\) => setAddRemoteOpen\(false\)\} \/>/);
 	assert.doesNotMatch(app, /<DialogTrigger asChild key=\{item\.id\}>\s*<DropdownMenuItem className="dropdown-action-row">/);
 	assert.match(app, /<DropdownMenuItem[\s\S]{0,120}className="dropdown-action-row"[\s\S]{0,120}onSelect=\{onAddRemote\}/);
 	assert.doesNotMatch(app, /<DropdownMenuItem[\s\S]{0,160}className="dropdown-action-row"[\s\S]{0,160}event\.preventDefault\(\)/);
@@ -213,10 +213,10 @@ test("React modal form controls use shared Radix primitives", () => {
 	assert.match(app, /<Label className="modal-field" htmlFor="context-name">[\s\S]*<Input[\s\S]*id="context-name"/);
 	assert.match(app, /<Label className="modal-field" htmlFor="context-intent">[\s\S]*<Textarea[\s\S]*id="context-intent"/);
 	assert.match(app, /<Label className="modal-field" htmlFor="remote-manual-name">[\s\S]*<Input id="remote-manual-name"/);
-	assert.match(app, /<Label className="modal-field" htmlFor="remote-manual-target">[\s\S]*<Input id="remote-manual-target"/);
-	assert.match(app, /<Label className="modal-field" htmlFor="remote-manual-state">[\s\S]*<Input id="remote-manual-state"/);
-	assert.match(app, /<Label className="modal-switch-row" htmlFor="remote-manual-zellij">[\s\S]*<Switch id="remote-manual-zellij" defaultChecked aria-label="Use zellij for sessions" \/>/);
-	assert.match(app, /<Label className="modal-check-row watch-pr-row" htmlFor=\{choice\.id\} key=\{choice\.id\}>[\s\S]*<Checkbox id=\{choice\.id\} defaultChecked=\{choice\.checked\} aria-label=\{choice\.label\} \/>/);
+	assert.match(app, /<Label className="modal-field" htmlFor="remote-manual-target">[\s\S]*<Input[\s\S]{0,80}id="remote-manual-target"/);
+	assert.match(app, /<Label className="modal-field" htmlFor="remote-manual-state">[\s\S]*<Input[\s\S]{0,80}id="remote-manual-state"/);
+	assert.match(app, /<Label className="modal-switch-row" htmlFor="remote-manual-zellij">[\s\S]*<Switch id="remote-manual-zellij" defaultChecked aria-label="Use zellij for sessions" onCheckedChange=\{setUseZellij\} \/>/);
+	assert.match(app, /<Label className="modal-check-row watch-pr-row" htmlFor=\{choice\.id\} key=\{choice\.id\}>[\s\S]*<Checkbox[\s\S]{0,120}id=\{choice\.id\}[\s\S]{0,120}checked=\{choice\.checked\}[\s\S]{0,180}aria-label=\{choice\.label\}/);
 	assert.doesNotMatch(app, /<label\b/);
 	assert.doesNotMatch(app, /<Checkbox id="remote-manual-zellij"/);
 	assert.doesNotMatch(app, /<label className="modal-check-row/);

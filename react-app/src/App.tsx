@@ -57,7 +57,7 @@ import {
 	type SessionPaneView,
 	type WorkspacePaneSeed,
 } from "./data/boardSeed";
-import { MODEL_OPTIONS, isWatchPrsAction, profileMenuItems, watchPrChoices } from "./state/modalState.js";
+import { MODEL_OPTIONS, isWatchPrsAction, modelOptions, profileMenuItems, watchPrChoices } from "./state/modalState.js";
 import { usePaneTerminalLifecycle, type SessionSurface } from "./state/usePaneTerminalLifecycle";
 import {
 	buildDocsSurface,
@@ -67,7 +67,19 @@ import {
 } from "./state/reviewDocsSurface.js";
 import { useTendShellState, type TendShellState } from "./state/useTendShellState";
 
-const SESSION_NOTICE_DURATION_MS = 1_000_000_000;
+// Session notices auto-dismiss; anything important also lands in the statusbar
+// wire tail, so a toast lingering forever is noise, not signal.
+const SESSION_NOTICE_DURATION_MS = 6_000;
+
+/**
+ * The board-level actions that context overviews (monitor chips, watch-PRs
+ * picker) need. Threaded as ONE object so intermediate panes stay readable.
+ */
+type OverviewActions = {
+	monitorAction: TendShellState["monitorAction"];
+	listPrs: TendShellState["listPrs"];
+	saveWatchedPrs: TendShellState["saveWatchedPrs"];
+};
 
 function ControlTooltip({ children, label }: { children: ReactNode; label: ReactNode }) {
 	return (
@@ -97,19 +109,20 @@ function SessionNotice({ message }: { message: string }) {
 
 type SidebarProps = Pick<
 	TendShellState,
-	"activeContext" | "contexts" | "resumeAll" | "selectContext" | "splitContext"
+	"activeContext" | "contexts" | "createContext" | "listModels" | "resumeAll" | "selectContext" | "splitContext"
 >;
 
 type WorkspaceProps = Pick<TendShellState, "activePane" | "createSession" | "exitSession" | "openSession" | "panes" | "selectPane"> & {
 	invokeTend: TendShellState["invokeTend"];
+	actions: OverviewActions;
 };
 
 type StatusbarProps = Pick<
 	TendShellState,
-	"activeContext" | "activeProfile" | "boardSummary" | "lastAction" | "profiles" | "selectProfile" | "selectTheme" | "theme"
+	"activeContext" | "activeProfile" | "addRemote" | "boardSummary" | "lastAction" | "profiles" | "selectProfile" | "selectTheme" | "theme"
 >;
 
-function Workspace({ activePane, createSession, exitSession, invokeTend, openSession, panes, selectPane }: WorkspaceProps) {
+function Workspace({ actions, activePane, createSession, exitSession, invokeTend, openSession, panes, selectPane }: WorkspaceProps) {
 	return (
 		<div
 			className="tend-workspace"
@@ -121,6 +134,7 @@ function Workspace({ activePane, createSession, exitSession, invokeTend, openSes
 				<WorkspacePane
 					key={pane.id}
 					pane={pane}
+					actions={actions}
 					activePaneId={activePane.id}
 					isActive={pane.id === activePane.id}
 					isPrimary={index === 0}
@@ -135,11 +149,13 @@ function Workspace({ activePane, createSession, exitSession, invokeTend, openSes
 	);
 }
 
-function Sidebar({ activeContext, contexts, resumeAll, selectContext, splitContext }: SidebarProps) {
+function Sidebar({ activeContext, contexts, createContext, listModels, resumeAll, selectContext, splitContext }: SidebarProps) {
+	const [newContextOpen, setNewContextOpen] = useState(false);
+
 	return (
 		<aside className="tend-sidebar" aria-label="Sessions by context">
 			<div className="sidebar-tools">
-				<Dialog>
+				<Dialog open={newContextOpen} onOpenChange={setNewContextOpen}>
 					<ControlTooltip label="New context">
 						<DialogTrigger asChild>
 							<Button
@@ -155,7 +171,7 @@ function Sidebar({ activeContext, contexts, resumeAll, selectContext, splitConte
 						</DialogTrigger>
 					</ControlTooltip>
 					<ModalDialogContent heading="New context" id="new-context">
-						<NewContextModal />
+						<NewContextModal createContext={createContext} listModels={listModels} onDone={() => setNewContextOpen(false)} />
 					</ModalDialogContent>
 				</Dialog>
 			</div>
@@ -236,6 +252,7 @@ function ContextButton({
 }
 
 function WorkspacePane({
+	actions,
 	activePaneId,
 	createSession,
 	isActive,
@@ -246,6 +263,7 @@ function WorkspacePane({
 	pane,
 	selectPane,
 }: {
+	actions: OverviewActions;
 	activePaneId: string;
 	createSession: (contextId: string, input: string, value: string) => Promise<void>;
 	isActive: boolean;
@@ -284,7 +302,7 @@ function WorkspacePane({
 			{pane.session ? (
 				<SessionPane exitSession={exitSession} invokeTend={invokeTend} session={pane.session} />
 			) : pane.overview ? (
-				<ContextOverview createSession={createSession} overview={pane.overview} openSession={openSession} />
+				<ContextOverview actions={actions} createSession={createSession} overview={pane.overview} openSession={openSession} />
 			) : (
 				<span className="pane-status-line">{pane.status}</span>
 			)}
@@ -305,9 +323,25 @@ function SessionPane({
 	const terminalVisible = terminal.surface === "terminal";
 	const reviewSurface = buildReviewSurface(session);
 	const docsSurface = buildDocsSurface(session);
+	const [stopping, setStopping] = useState(false);
+
 	function handleSurfaceChange(value: string) {
 		if (value === "terminal" || value === "review" || value === "docs") {
 			terminal.showSurface(value as SessionSurface);
+		}
+	}
+
+	// Stop is destructive (kills the agent process), so it confirm-gates once —
+	// the same wording the old board kill used — then falls back to the context.
+	async function stopSession() {
+		if (stopping) return;
+		if (!window.confirm(`Stop "${session.title}"? The session's agent process will be closed.`)) return;
+		setStopping(true);
+		try {
+			await invokeTend("tend_session_close", { sessionId: session.id });
+			exitSession(session.contextId);
+		} finally {
+			setStopping(false);
 		}
 	}
 
@@ -331,17 +365,21 @@ function SessionPane({
 								<span aria-hidden="true">&lt;</span>
 							</Button>
 						</ControlTooltip>
-						<nav className="session-crumbs" aria-label="Breadcrumb">
-							{session.crumbs.map((crumb, index) => (
-								<span className={index === session.crumbs.length - 1 ? "session-crumb-current" : "session-crumb"} key={`${crumb.level}:${crumb.id ?? "root"}`}>
-									{crumb.label}
-								</span>
-							))}
-						</nav>
-						<span className="session-state-chip">{session.status}</span>
-						{session.activity ? <span className="session-activity-chip">{session.activity}</span> : null}
-						<strong className="session-title">{session.title}</strong>
-						<span className="session-meta">{session.metaParts.join(" · ")}</span>
+						<div className="session-head-copy">
+							<nav className="session-crumbs" aria-label="Breadcrumb">
+								{session.crumbs.map((crumb, index) => (
+									<span className={index === session.crumbs.length - 1 ? "session-crumb-current" : "session-crumb"} key={`${crumb.level}:${crumb.id ?? "root"}`}>
+										{crumb.label}
+									</span>
+								))}
+							</nav>
+							<div className="session-title-row">
+								<strong className="session-title">{session.title}</strong>
+								<span className="session-state-chip">{session.status}</span>
+								{session.activity ? <span className="session-activity-chip">{session.activity}</span> : null}
+								<span className="session-meta">{session.metaParts.join(" · ")}</span>
+							</div>
+						</div>
 						<div className="session-actions" aria-label={`${session.title} actions`}>
 							<TabsList className="session-surface-tabs" aria-label={`${session.title} surfaces`}>
 								<ControlTooltip label="Terminal">
@@ -373,7 +411,7 @@ function SessionPane({
 									</CollapsibleTrigger>
 								</ControlTooltip>
 								{fullscreenControl}
-								<ControlTooltip label="Exit">
+								<ControlTooltip label="Leave this view (the session keeps running)">
 									<ToolbarButton
 										className="session-action-button"
 										aria-label="Exit session"
@@ -382,12 +420,15 @@ function SessionPane({
 										Exit
 									</ToolbarButton>
 								</ControlTooltip>
-								<ControlTooltip label="Stop">
-									<span className="tooltip-disabled-anchor">
-										<ToolbarButton className="session-action-button session-stop-button" aria-label="Stop session" disabled>
-											Stop
-										</ToolbarButton>
-									</span>
+								<ControlTooltip label="Stop the session's agent process">
+									<ToolbarButton
+										className="session-action-button session-stop-button"
+										aria-label="Stop session"
+										disabled={stopping}
+										onClick={() => void stopSession()}
+									>
+										Stop
+									</ToolbarButton>
 								</ControlTooltip>
 							</Toolbar>
 						</div>
@@ -675,10 +716,12 @@ function TerminalWell({
 }
 
 function ContextOverview({
+	actions,
 	createSession,
 	openSession,
 	overview,
 }: {
+	actions: OverviewActions;
 	createSession: (contextId: string, input: string, value: string) => Promise<void>;
 	openSession: (contextId: string, sessionId: string) => void;
 	overview: ContextOverviewView;
@@ -690,6 +733,10 @@ function ContextOverview({
 				{overview.sections.length > 0 ? <span>{sectionCountText(overview.sections.length)}</span> : null}
 			</div>
 
+			{overview.newSession ? (
+				<NewSessionShell createSession={createSession} contextName={overview.name} form={overview.newSession} id={overview.id} />
+			) : null}
+
 			{overview.emptyText ? <p className="overview-empty">{overview.emptyText}</p> : null}
 
 			{overview.slabs.map((slab) => (
@@ -700,11 +747,8 @@ function ContextOverview({
 				<ContextGroup key={group.key} contextId={overview.id} group={group} onOpen={openSession} />
 			))}
 
-			{overview.monitors.length > 0 ? <MonitorList monitors={overview.monitors} /> : null}
+			{overview.monitors.length > 0 ? <MonitorList actions={actions} contextId={overview.id} monitors={overview.monitors} /> : null}
 			{overview.sections.length > 0 ? <BoardSectionList sections={overview.sections} /> : null}
-			{overview.newSession ? (
-				<NewSessionShell createSession={createSession} contextName={overview.name} form={overview.newSession} id={overview.id} />
-			) : null}
 		</div>
 	);
 }
@@ -782,7 +826,15 @@ function ContextSessionRow({
 	);
 }
 
-function MonitorList({ monitors }: { monitors: ContextOverviewMonitor[] }) {
+function MonitorList({
+	actions,
+	contextId,
+	monitors,
+}: {
+	actions: OverviewActions;
+	contextId: string;
+	monitors: ContextOverviewMonitor[];
+}) {
 	return (
 		<section className="overview-panel overview-machinery" aria-label="Machinery">
 			<header className="overview-panel-head">
@@ -803,29 +855,19 @@ function MonitorList({ monitors }: { monitors: ContextOverviewMonitor[] }) {
 							{monitor.actions.map((action) => {
 								if (!isWatchPrsAction(action)) {
 									return (
-										<ToolbarButton className="context-action-chip context-action-button" disabled key={action} type="button">
-											{action}
-										</ToolbarButton>
+										<MonitorActionChip actions={actions} action={action} key={action} monitor={monitor} />
 									);
 								}
 								const triggerId = `watch-prs-${monitor.id}`;
 								return (
-									<Dialog key={action}>
-										<ControlTooltip label="Watch PRs">
-											<DialogTrigger asChild>
-												<ToolbarButton
-													id={triggerId}
-													className="context-action-chip context-action-button"
-													aria-label={`Watch PRs for ${monitor.title}`}
-												>
-													{action}
-												</ToolbarButton>
-											</DialogTrigger>
-										</ControlTooltip>
-										<ModalDialogContent heading="Watch PRs" id={triggerId}>
-											<WatchPrsModal monitorTitle={monitor.title} watchedPrs={monitor.watchedPrs ?? []} />
-										</ModalDialogContent>
-									</Dialog>
+									<WatchPrsDialog
+										key={action}
+										action={action}
+										actions={actions}
+										contextId={contextId}
+										monitor={monitor}
+										triggerId={triggerId}
+									/>
 								);
 							})}
 						</Toolbar>
@@ -833,6 +875,99 @@ function MonitorList({ monitors }: { monitors: ContextOverviewMonitor[] }) {
 				))}
 			</div>
 		</section>
+	);
+}
+
+const MONITOR_RUNTIME_ACTIONS: Record<string, "start" | "stop" | "run"> = {
+	Start: "start",
+	Pause: "stop",
+	"Run now": "run",
+};
+
+function MonitorActionChip({
+	action,
+	actions,
+	monitor,
+}: {
+	action: string;
+	actions: OverviewActions;
+	monitor: ContextOverviewMonitor;
+}) {
+	const [busy, setBusy] = useState(false);
+	const runtimeAction = MONITOR_RUNTIME_ACTIONS[action];
+
+	async function handleClick() {
+		if (!runtimeAction || busy) return;
+		setBusy(true);
+		try {
+			await actions.monitorAction(runtimeAction, monitor.id, monitor.title);
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	return (
+		<ControlTooltip label={monitorActionHint(action)}>
+			<ToolbarButton
+				className="context-action-chip context-action-button"
+				aria-label={`${action}: ${monitor.title}`}
+				disabled={!runtimeAction || busy}
+				onClick={() => void handleClick()}
+				type="button"
+			>
+				{action}
+			</ToolbarButton>
+		</ControlTooltip>
+	);
+}
+
+function monitorActionHint(action: string) {
+	if (action === "Run now") return "Run one poll cycle now";
+	if (action === "Pause") return "Pause this monitor's scheduler";
+	if (action === "Start") return "Start this monitor's scheduler";
+	return action;
+}
+
+function WatchPrsDialog({
+	action,
+	actions,
+	contextId,
+	monitor,
+	triggerId,
+}: {
+	action: string;
+	actions: OverviewActions;
+	contextId: string;
+	monitor: ContextOverviewMonitor;
+	triggerId: string;
+}) {
+	const [open, setOpen] = useState(false);
+
+	return (
+		<Dialog open={open} onOpenChange={setOpen}>
+			<ControlTooltip label="Choose which PRs this monitor babysits (opt-in)">
+				<DialogTrigger asChild>
+					<ToolbarButton
+						id={triggerId}
+						className="context-action-chip context-action-button"
+						aria-label={`Watch PRs for ${monitor.title}`}
+					>
+						{action}
+					</ToolbarButton>
+				</DialogTrigger>
+			</ControlTooltip>
+			<ModalDialogContent heading="Watch PRs" id={triggerId}>
+				<WatchPrsModal
+					actions={actions}
+					contextId={contextId}
+					monitorId={monitor.id}
+					monitorTitle={monitor.title}
+					onDone={() => setOpen(false)}
+					open={open}
+					watchedPrs={monitor.watchedPrs ?? []}
+				/>
+			</ModalDialogContent>
+		</Dialog>
 	);
 }
 
@@ -909,6 +1044,11 @@ function NewSessionShell({
 					</Button>
 				</ControlTooltip>
 			</div>
+			<p className="new-session-hint">
+				{form.input === "pr"
+					? "Starts an agent session on the PR's head branch in this context."
+					: "Starts an agent session on this branch in this context."}
+			</p>
 		</form>
 	);
 }
@@ -928,6 +1068,7 @@ function eventCountText(count: number) {
 function Statusbar({
 	activeContext,
 	activeProfile,
+	addRemote,
 	boardSummary,
 	lastAction,
 	profiles,
@@ -976,7 +1117,7 @@ function Statusbar({
 							profileTriggerRef.current?.focus();
 						}}
 					>
-						<AddRemoteModal />
+						<AddRemoteModal addRemote={addRemote} onDone={() => setAddRemoteOpen(false)} />
 					</ModalDialogContent>
 				</Dialog>
 				<span className="connection-state" data-state={activeProfile.state}>
@@ -1120,13 +1261,57 @@ function ModalDialogContent({
 	);
 }
 
-function NewContextModal() {
+function NewContextModal({
+	createContext,
+	listModels,
+	onDone,
+}: {
+	createContext: TendShellState["createContext"];
+	listModels: TendShellState["listModels"];
+	onDone: () => void;
+}) {
 	const [contextName, setContextName] = useState("");
 	const [contextIntent, setContextIntent] = useState("");
 	const [selectedModelId, setSelectedModelId] = useState(MODEL_OPTIONS[0]?.id ?? "default");
+	const [models, setModels] = useState(MODEL_OPTIONS);
+	const [status, setStatus] = useState("");
+	const [submitting, setSubmitting] = useState(false);
+
+	// Lazily fetch pi's model list once per modal open; degrades silently to
+	// just "Default" when pi can't be listed (offline, remote down).
+	useEffect(() => {
+		let cancelled = false;
+		void listModels().then((list) => {
+			if (!cancelled && list.length > 0) setModels(modelOptions(list));
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [listModels]);
+
+	const canSubmit = contextName.trim().length > 0 && contextIntent.trim().length > 0 && !submitting;
+
+	async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (!canSubmit) return;
+		setSubmitting(true);
+		setStatus("Creating context…");
+		const response = await createContext({
+			name: contextName,
+			intent: contextIntent,
+			model: selectedModelId === "default" ? undefined : selectedModelId,
+		});
+		setSubmitting(false);
+		if (!response.ok) {
+			setStatus(response.message ?? "Couldn't create the context.");
+			return;
+		}
+		setStatus("");
+		onDone();
+	}
 
 	return (
-		<form className="modal-form" onSubmit={(event) => event.preventDefault()}>
+		<form className="modal-form" onSubmit={handleSubmit}>
 			<Label className="modal-field" htmlFor="context-name">
 				<span>Name</span>
 				<Input
@@ -1157,7 +1342,7 @@ function NewContextModal() {
 						</strong>
 					</SelectTrigger>
 					<SelectContent className="model-inline-picker" id="context-model-options" aria-label="Models">
-						{MODEL_OPTIONS.map((model) => (
+						{models.map((model) => (
 							<SelectItem
 								key={model.id}
 								textValue={model.label}
@@ -1172,8 +1357,12 @@ function NewContextModal() {
 					</SelectContent>
 				</Select>
 			</div>
+			<p className="modal-hint">Creates the context recipe, then opens an agent session primed to interview you and finish setting it up.</p>
 			<footer className="modal-actions">
-				<Button className="modal-primary-action" disabled size="compact" type="submit" variant="plain">
+				<span className="modal-state" role="status">
+					{status}
+				</span>
+				<Button className="modal-primary-action" disabled={!canSubmit} size="compact" type="submit" variant="plain">
 					Create &amp; open
 				</Button>
 			</footer>
@@ -1181,32 +1370,74 @@ function NewContextModal() {
 	);
 }
 
-function AddRemoteModal() {
+function AddRemoteModal({ addRemote, onDone }: { addRemote: TendShellState["addRemote"]; onDone: () => void }) {
+	const [remoteName, setRemoteName] = useState("");
+	const [remoteTarget, setRemoteTarget] = useState("");
+	const [remoteStateDir, setRemoteStateDir] = useState("");
+	const [useZellij, setUseZellij] = useState(true);
+	const [status, setStatus] = useState("");
+	const canSave = remoteTarget.trim().length > 0;
+
+	function handleSubmit(event: FormEvent<HTMLFormElement>) {
+		event.preventDefault();
+		if (!canSave) return;
+		const added = addRemote({
+			kind: "ssh",
+			name: remoteName,
+			target: remoteTarget,
+			remoteStateDir,
+			mux: useZellij ? "zellij" : "tmux",
+		});
+		if (!added) {
+			setStatus("Enter an SSH host like devbox or user@host.");
+			return;
+		}
+		onDone();
+	}
+
 	return (
-		<form className="modal-form" onSubmit={(event) => event.preventDefault()}>
+		<form className="modal-form" onSubmit={handleSubmit}>
 			<Label className="modal-field" htmlFor="remote-manual-name">
 				<span>Display name</span>
-				<Input id="remote-manual-name" autoComplete="off" placeholder="Optional" />
+				<Input id="remote-manual-name" autoComplete="off" placeholder="Optional" value={remoteName} onChange={(event) => setRemoteName(event.currentTarget.value)} />
 			</Label>
 			<Label className="modal-field" htmlFor="remote-manual-target">
 				<span>SSH host</span>
-				<Input id="remote-manual-target" autoFocus autoComplete="off" spellCheck={false} placeholder="host or user@host" />
+				<Input
+					id="remote-manual-target"
+					autoFocus
+					autoComplete="off"
+					spellCheck={false}
+					placeholder="host or user@host"
+					value={remoteTarget}
+					onChange={(event) => setRemoteTarget(event.currentTarget.value)}
+				/>
 			</Label>
 			<Label className="modal-field" htmlFor="remote-manual-state">
 				<span>Remote state dir</span>
-				<Input id="remote-manual-state" autoComplete="off" spellCheck={false} placeholder="~/.pi/tend" />
+				<Input
+					id="remote-manual-state"
+					autoComplete="off"
+					spellCheck={false}
+					placeholder="~/.pi/tend"
+					value={remoteStateDir}
+					onChange={(event) => setRemoteStateDir(event.currentTarget.value)}
+				/>
 			</Label>
 			<Label className="modal-switch-row" htmlFor="remote-manual-zellij">
-				<Switch id="remote-manual-zellij" defaultChecked aria-label="Use zellij for sessions" />
+				<Switch id="remote-manual-zellij" defaultChecked aria-label="Use zellij for sessions" onCheckedChange={setUseZellij} />
 				<span>Use zellij for sessions</span>
 			</Label>
 			<footer className="modal-actions modal-actions-split">
+				<span className="modal-state" role="status">
+					{status}
+				</span>
 				<DialogClose asChild>
 					<Button className="modal-secondary-action" size="compact" type="button" variant="plain">
 						Cancel
 					</Button>
 				</DialogClose>
-				<Button className="modal-primary-action" disabled size="compact" type="submit" variant="plain">
+				<Button className="modal-primary-action" disabled={!canSave} size="compact" type="submit" variant="plain">
 					Save
 				</Button>
 			</footer>
@@ -1214,33 +1445,102 @@ function AddRemoteModal() {
 	);
 }
 
+type WatchPrChoice = ReturnType<typeof watchPrChoices>[number];
+
 function WatchPrsModal({
+	actions,
+	contextId,
+	monitorId,
 	monitorTitle,
+	onDone,
+	open,
 	watchedPrs,
 }: {
+	actions: OverviewActions;
+	contextId: string;
+	monitorId: string;
 	monitorTitle: string;
+	onDone: () => void;
+	open: boolean;
 	watchedPrs: NonNullable<ContextOverviewMonitor["watchedPrs"]>;
 }) {
-	const choices = watchPrChoices(watchedPrs);
+	const [choices, setChoices] = useState<WatchPrChoice[]>(() => watchPrChoices(watchedPrs));
+	const [status, setStatus] = useState("Loading open PRs…");
+	const [saving, setSaving] = useState(false);
+
+	// The list of open PRs comes from the same tend_list_prs the old renderer
+	// used; the saved watch list stays visible even when a PR is no longer open.
+	useEffect(() => {
+		if (!open) return;
+		let cancelled = false;
+		setStatus("Loading open PRs…");
+		void actions.listPrs(contextId).then((response) => {
+			if (cancelled) return;
+			const prs =
+				response.ok && Array.isArray((response.data as { prs?: unknown[] } | undefined)?.prs)
+					? ((response.data as { prs: Array<{ number?: unknown; title?: unknown }> }).prs)
+					: undefined;
+			if (!response.ok) {
+				setStatus(`Couldn't list open PRs (${response.code ?? "error"}) — showing the saved watch list.`);
+			} else {
+				setStatus("");
+			}
+			// When the listing failed, pass no open-PR list so saved entries render
+			// plainly instead of being mislabeled "(no longer open)".
+			setChoices(watchPrChoices(watchedPrs, response.ok ? (prs ?? []) : undefined));
+		});
+		return () => {
+			cancelled = true;
+		};
+		// watchedPrs is board state that refreshes after save; reloading the modal
+		// list mid-edit would clobber unchecked boxes, so only `open` retriggers.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [open, contextId]);
+
+	function toggleChoice(number: number, checked: boolean) {
+		setChoices((current) => current.map((choice) => (choice.number === number ? { ...choice, checked } : choice)));
+	}
+
+	async function handleSave() {
+		setSaving(true);
+		setStatus("Saving…");
+		const selected = choices.filter((choice) => choice.checked).map((choice) => choice.number);
+		const response = await actions.saveWatchedPrs(monitorId, selected);
+		setSaving(false);
+		if (!response.ok) {
+			setStatus(response.message ?? "Couldn't save the watch list.");
+			return;
+		}
+		onDone();
+	}
 
 	return (
 		<div className="modal-form">
 			<div className="watch-context-line">{monitorTitle}</div>
 			<div className="watch-pr-list" aria-label="Pull requests">
+				{choices.length === 0 && !status ? <p className="watch-empty">No open PRs.</p> : null}
 				{choices.map((choice) => (
 					<Label className="modal-check-row watch-pr-row" htmlFor={choice.id} key={choice.id}>
-						<Checkbox id={choice.id} defaultChecked={choice.checked} aria-label={choice.label} />
+						<Checkbox
+							id={choice.id}
+							checked={choice.checked}
+							onCheckedChange={(checked) => toggleChoice(choice.number, checked === true)}
+							aria-label={choice.label}
+						/>
 						<span>{choice.label}</span>
 					</Label>
 				))}
 			</div>
 			<footer className="modal-actions modal-actions-split">
+				<span className="modal-state" role="status">
+					{status}
+				</span>
 				<DialogClose asChild>
 					<Button className="modal-secondary-action" id="watch-prs-cancel" autoFocus size="compact" type="button" variant="plain">
 						Cancel
 					</Button>
 				</DialogClose>
-				<Button className="modal-primary-action" disabled size="compact" type="button" variant="plain">
+				<Button className="modal-primary-action" disabled={saving} onClick={() => void handleSave()} size="compact" type="button" variant="plain">
 					Save
 				</Button>
 			</footer>
@@ -1250,6 +1550,11 @@ function WatchPrsModal({
 
 export function TendBoardShell() {
 	const shell = useTendShellState();
+	const overviewActions: OverviewActions = {
+		monitorAction: shell.monitorAction,
+		listPrs: shell.listPrs,
+		saveWatchedPrs: shell.saveWatchedPrs,
+	};
 
 	return (
 		<ToastProvider swipeDirection="right" duration={SESSION_NOTICE_DURATION_MS}>
@@ -1259,11 +1564,14 @@ export function TendBoardShell() {
 					<Sidebar
 						activeContext={shell.activeContext}
 						contexts={shell.contexts}
+						createContext={shell.createContext}
+						listModels={shell.listModels}
 						resumeAll={shell.resumeAll}
 						selectContext={shell.selectContext}
 						splitContext={shell.splitContext}
 					/>
 					<Workspace
+						actions={overviewActions}
 						activePane={shell.activePane}
 						createSession={shell.createSession}
 						exitSession={shell.exitSession}
@@ -1275,6 +1583,7 @@ export function TendBoardShell() {
 					<Statusbar
 						activeContext={shell.activeContext}
 						activeProfile={shell.activeProfile}
+						addRemote={shell.addRemote}
 						boardSummary={shell.boardSummary}
 						lastAction={shell.lastAction}
 						profiles={shell.profiles}

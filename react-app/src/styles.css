@@ -528,12 +528,22 @@ body {
 	color: var(--muted-foreground);
 }
 
+/* The context's primary affordance: it sits at the top of the overview, boxed
+   like a panel, so "how do I start a session here?" answers itself. */
 .context-new-session {
 	display: grid;
 	gap: 6px;
 	min-width: 0;
-	padding-top: 8px;
-	border-top: 1px solid var(--border);
+	padding: 10px;
+	border: 1px solid var(--border);
+	border-left: 2px solid var(--accent);
+	background: var(--card);
+}
+
+.new-session-hint {
+	margin: 0;
+	color: var(--faint);
+	font-size: var(--text-xs);
 }
 
 .context-new-session label {
@@ -573,14 +583,22 @@ body {
 	background: var(--muted);
 }
 
+/* Flex column instead of a fixed row template: the error line and notice are
+   optional children, and a positional grid template mis-slots the body when
+   they're absent (the terminal then renders collapsed at natural height). */
 .session-panel {
 	position: relative;
-	display: grid;
+	display: flex;
+	flex-direction: column;
 	min-height: 0;
-	grid-template-rows: auto auto minmax(0, 1fr) auto;
 	background: var(--term-bg);
 	color: var(--term-fg);
 	overflow: hidden;
+}
+
+.session-panel > .session-body {
+	flex: 1;
+	min-height: 0;
 }
 
 .session-fullscreen-layer {
@@ -611,17 +629,32 @@ body {
 	min-height: 100vh;
 }
 
+/* back button | copy (crumbs over title row) | actions. The copy column owns
+   minmax(0, 1fr) so long titles truncate instead of squeezing the buttons. */
 .session-head {
 	display: grid;
-	grid-template-columns: 28px minmax(80px, auto) auto auto minmax(110px, 0.8fr) minmax(110px, 1fr) minmax(0, auto);
+	grid-template-columns: 28px minmax(0, 1fr) auto;
 	align-items: center;
-	gap: 8px;
+	gap: 10px;
 	min-width: 0;
 	min-height: 42px;
 	padding: 8px 10px;
 	border-bottom: 1px solid var(--border);
 	background: var(--card);
 	color: var(--muted-foreground);
+}
+
+.session-head-copy {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+}
+
+.session-title-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
 }
 
 .session-back-button {
@@ -1576,6 +1609,7 @@ body {
 	align-items: center;
 	justify-content: flex-end;
 	gap: 8px;
+	min-width: 0;
 	min-height: 40px;
 	margin-top: 2px;
 	padding-top: 12px;
@@ -1584,6 +1618,32 @@ body {
 
 .modal-actions-split {
 	justify-content: space-between;
+}
+
+/* Inline progress/error line inside modal footers ("Creating context…",
+   "Couldn't save: …"). First in the flex row so it soaks up leftover width. */
+.modal-state {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--muted-foreground);
+	font-size: var(--text-xs);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.modal-hint {
+	margin: 0;
+	color: var(--faint);
+	font-size: var(--text-xs);
+	font-weight: 400;
+	line-height: 1.5;
+}
+
+.watch-empty {
+	margin: 0;
+	color: var(--faint);
+	font-size: var(--text-sm);
 }
 
 .modal-primary-action,
