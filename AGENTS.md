@@ -1,0 +1,52 @@
+# Tend Next Agent Contract
+
+This canonical `tend/` directory is the greenfield replacement. The previous
+implementation has been removed from the working tree.
+
+## Isolation
+
+- Do not read, search, copy, import, or inspect the previous Tend implementation
+  through git history, deleted files, temporary backups, prior screenshots, or
+  prototypes.
+- Work only from this directory, the approved rebuild brief, explicit reference
+  behavior documents, and primary upstream documentation.
+- If information is missing, record the question for the human checkpoint.
+  Do not answer it by mining the old implementation.
+
+## Architecture
+
+- Read `docs/core-direction.md` before planning or implementation.
+- One long-lived per-user TypeScript/Effect daemon owns the registry, toolkit,
+  trusted context code, streams, and real resource lifecycles.
+- Use Effect where concurrency, typed failure, resources, schedules, or streams
+  are real. Use ordinary TypeScript for plain data and pure transformations.
+- React renders plain daemon-client view models and owns only ephemeral state.
+- Tauri is limited to window and login-daemon lifecycle capabilities.
+- Zellij is the first session transport.
+- Context-specific behavior belongs in trusted context code, never the Tend
+  core.
+- Do not spawn a Node/Bun process per toolkit call.
+- Implement the smallest coherent set of approved user stories with
+  behavior-first TDD. User stories are not implementation slices by default.
+- The empty scaffold temporarily uses `bun test --pass-with-no-tests`. The
+  first implementation session must change it back to `bun test` when adding
+  the initial RED test so an accidentally missing suite cannot pass.
+
+## Models and cost
+
+- Implementation/review agents run through Codex with ChatGPT authentication,
+  model `gpt-5.6-sol`, reasoning effort `xhigh`.
+- Pi test runs use `scripts/pi-test`, which pins
+  `openai-codex/gpt-5.4-mini` and removes API-key provider variables.
+- Never use OpenAI API, Anthropic API, Vertex, OpenRouter, or another billed API
+  provider for agent or test execution.
+
+## Changes and coordination
+
+- Own only the paths named in the task prompt.
+- Do not commit, push, publish, install dependencies, or mutate external systems.
+- Finish with changed paths, decisions, open questions, and verification run.
+- Stop at explicit human checkpoints agreed for the current implementation
+  session. Do not invent a checkpoint for every user story.
+- The production tree is intentionally empty after a controlled reset. Do not
+  reconstruct the removed window-owned startup spike.

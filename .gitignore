@@ -1,24 +1,5 @@
 node_modules/
-agent/extensions/node_modules/
-tools/node_modules/
-
-.DS_Store
-.pi/
-auth.json
-sessions/
-web-search.json
-
 dist/
-build/
-.next/
-coverage/
-src-tauri/gen/
 src-tauri/target/
-# `tauri icon` also emits mobile variants we don't ship (desktop-only app)
-src-tauri/icons/android/
-src-tauri/icons/ios/
-
-# visual-plan local artifacts (token is secret; preview/state are generated)
-plans/*/.plan-url
-plans/*/.plan-state.json
-plans/*/preview.html
+*.log
+.DS_Store

@@ -3,55 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "setup": "bash scripts/setup-machine.sh",
-    "setup:preflight": "bash scripts/setup-machine.sh --preflight",
-    "setup:dry-run": "bash scripts/setup-machine.sh --dry-run",
-    "check": "npm run renderer:check && npm test && bun test agent/extensions/ packages/core/test-bun/ && cargo test --manifest-path src-tauri/Cargo.toml && cargo check --manifest-path src-tauri/Cargo.toml",
-    "app:dev": "bash scripts/tend-app run",
-    "app:check": "bash scripts/tend-app check",
-    "app:test": "bash scripts/tend-app test",
-    "app:build": "bash scripts/tend-app build",
-    "renderer:dev": "bash scripts/tend-app react-dev",
-    "renderer:check": "bash scripts/tend-app react-check",
-    "renderer:build": "bash scripts/tend-app react-build",
-    "renderer:preview": "bash scripts/tend-app react-preview",
-    "qc:gemma": "node scripts/qc-gemma-loop.mjs",
-    "test": "node --test src/*.test.mjs packages/core/test/*.test.mjs",
-    "test:extensions": "bun test agent/extensions/ packages/core/test-bun/",
-    "test:app-api": "node --test src/tend-app-api.test.mjs",
-    "test:commands": "node --test src/tend-command-contract.test.mjs",
-    "test:lifecycle": "node --test src/session-lifecycle.test.mjs",
-    "test:tauri-scaffold": "node --test src/tend-tauri-scaffold.test.mjs",
-    "test:state": "node --test src/context-state-reader.test.mjs",
-    "test:review": "node --test src/review-diff-preview.test.mjs",
-    "test:upload": "node --test src/workspace-upload.test.mjs",
-    "test:workspace": "node --test src/workspace-resolver.test.mjs"
-  },
-  "devDependencies": {
-    "@tailwindcss/cli": "^4.3.2",
-    "@types/node": "^26.1.0",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.3",
-    "tailwindcss": "^4.3.2",
-    "typescript": "^6.0.3",
-    "vite": "^8.1.3"
+    "test": "bun test --pass-with-no-tests",
+    "check-types": "tsc --project tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@radix-ui/react-checkbox": "^1.3.7",
-    "@radix-ui/react-collapsible": "^1.1.15",
-    "@radix-ui/react-dialog": "^1.1.19",
-    "@radix-ui/react-dropdown-menu": "^2.1.20",
-    "@radix-ui/react-label": "^2.1.8",
-    "@radix-ui/react-radio-group": "^1.4.3",
-    "@radix-ui/react-select": "^2.3.3",
-    "@radix-ui/react-slot": "^1.3.0",
-    "@radix-ui/react-switch": "^1.2.7",
-    "@radix-ui/react-tabs": "^1.1.17",
-    "@radix-ui/react-toast": "^1.2.19",
-    "@radix-ui/react-toolbar": "^1.1.15",
-    "@radix-ui/react-tooltip": "^1.2.12",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7"
+    "effect": "3.19.4"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.5",
+    "typescript": "5.9.3"
   }
 }

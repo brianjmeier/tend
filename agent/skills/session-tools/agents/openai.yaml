@@ -1,4 +1,0 @@
-interface:
-  display_name: "Session Tools"
-  short_description: "Manage adjacent Codex sessions"
-  default_prompt: "Use $session-tools to split this work across adjacent Codex sessions."

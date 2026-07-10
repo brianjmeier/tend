@@ -1,4 +1,0 @@
-interface:
-  display_name: "Pi Subagents"
-  short_description: "Delegate with Pi native subagents"
-  default_prompt: "Use $pi-subagents to delegate this work through Pi native subagents."

@@ -1,6 +1,0 @@
-{
-  "version": "0.0.1",
-  "configurations": [
-    { "name": "tend-qc", "runtimeExecutable": "node", "runtimeArgs": ["scripts/qc-server.mjs", "4141"], "port": 4141 }
-  ]
-}
