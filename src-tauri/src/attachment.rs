@@ -139,6 +139,13 @@ fn zellij_attach_command_from_listing(
         .ok_or(())
 }
 
+fn zellij_attach_command_after_borderless_attempt(
+    command: portable_pty::CommandBuilder,
+    _borderless: Result<(), ()>,
+) -> portable_pty::CommandBuilder {
+    command
+}
+
 fn zellij_attach_command(attachment_id: &str) -> Result<portable_pty::CommandBuilder, ()> {
     let user_id = effective_user_id();
     let output = zellij_list_command_for_user(user_id)
@@ -151,11 +158,11 @@ fn zellij_attach_command(attachment_id: &str) -> Result<portable_pty::CommandBui
     let command = zellij_attach_command_from_listing(listing, attachment_id, user_id)?;
     let borderless = zellij_borderless_command_for_user(attachment_id, user_id)
         .status()
-        .map_err(|_| ())?;
-    if !borderless.success() {
-        return Err(());
-    }
-    Ok(command)
+        .map_err(|_| ())
+        .and_then(|status| status.success().then_some(()).ok_or(()));
+    Ok(zellij_attach_command_after_borderless_attempt(
+        command, borderless,
+    ))
 }
 
 #[derive(Debug, Default)]
@@ -573,6 +580,7 @@ mod tests {
     use super::{
         AttachmentBackend, AttachmentIssue, AttachmentManager, AttachmentProcess,
         AttachmentSpawnRequest, NativeAttachmentEvent, OUTPUT_CHUNK_BYTES, SpawnedAttachment,
+        zellij_attach_command_after_borderless_attempt, zellij_attach_command_for_user,
         zellij_attach_command_from_listing, zellij_borderless_command_for_user,
         zellij_list_command_for_user,
     };
@@ -1283,6 +1291,23 @@ mod tests {
                 .find(|(name, _)| *name == std::ffi::OsStr::new("ZELLIJ_SOCKET_DIR"))
                 .and_then(|(_, value)| value),
             Some(std::ffi::OsStr::new("/tmp/tend-zellij-501"))
+        );
+    }
+
+    #[test]
+    fn borderless_failure_does_not_suppress_a_valid_attach_command() {
+        let command = zellij_attach_command_after_borderless_attempt(
+            zellij_attach_command_for_user("opaque-attachment-id", 501),
+            Err(()),
+        );
+
+        assert_eq!(
+            command.get_argv(),
+            &[
+                std::ffi::OsString::from("zellij"),
+                std::ffi::OsString::from("attach"),
+                std::ffi::OsString::from("opaque-attachment-id"),
+            ]
         );
     }
 
