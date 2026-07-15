@@ -1987,13 +1987,25 @@ describe("Tend application bootstrap", () => {
     expect(sessionWindow.classList.contains("session-window--maximized")).toBe(true)
     const terminalPanel = sessionWindow.querySelector<HTMLElement>(".terminal-panel")!
     const terminalScreen = sessionWindow.querySelector<HTMLElement>(".terminal-panel__screen")!
+    const xterm = document.createElement("div")
+    xterm.className = "xterm"
+    const viewport = document.createElement("div")
+    viewport.className = "xterm-viewport"
+    xterm.append(viewport)
+    terminalScreen.append(xterm)
     const panelStyle = window.getComputedStyle(terminalPanel)
     const screenStyle = window.getComputedStyle(terminalScreen)
+    const xtermStyle = window.getComputedStyle(xterm)
+    const viewportStyle = window.getComputedStyle(viewport)
     expect(panelStyle.marginBottom).toBe("0px")
     expect(panelStyle.borderTopWidth).toBe("0px")
     expect(panelStyle.borderTopLeftRadius).toBe("0px")
-    expect(screenStyle.paddingTop).toBe("8px")
-    expect(screenStyle.paddingLeft).toBe("8px")
+    expect(screenStyle.paddingTop).toBe("0px")
+    expect(screenStyle.paddingLeft).toBe("0px")
+    expect(xtermStyle.paddingTop).toBe("8px")
+    expect(xtermStyle.paddingLeft).toBe("8px")
+    expect(xtermStyle.backgroundColor).toBe(screenStyle.backgroundColor)
+    expect(viewportStyle.backgroundColor).toBe(screenStyle.backgroundColor)
 
     fireEvent.click(view.getByRole("button", { name: "Archive fix-login" }))
     await waitFor(() => expect(view.queryByRole("dialog", { name: "Session fix-login" })).toBeNull())

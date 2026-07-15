@@ -111,7 +111,7 @@ describe("Tend Pi extension", () => {
 		expect(selected).toEqual([light, dark]);
 	});
 
-	test("reapplies Tend's in-memory theme after Pi finishes a reload", async () => {
+	test("reasserts Tend's in-memory theme before agent work after a reload race", () => {
 		const tools: PiToolDefinition[] = [];
 		const handlers = new Map<string, PiSessionStartHandler>();
 		const extension = createTendPiExtension({
@@ -138,9 +138,11 @@ describe("Tend Pi extension", () => {
 			{ type: "session_start", reason: "reload" },
 			context,
 		);
-		// Pi 0.65.2 restores its configured user theme after session_start.
+		// Pi's interactive reload restores its configured theme outside the
+		// extension session_start lifecycle. Agent work must reclaim Tend's theme
+		// before it renders messages or tool results.
 		context.ui.setTheme(userTheme);
-		await new Promise((resolve) => setTimeout(resolve, 5));
+		handlers.get("agent_start")?.({}, context);
 
 		expect(selected).toEqual([paperTheme, userTheme, paperTheme]);
 	});

@@ -761,12 +761,18 @@ select:focus-visible {
 .terminal-panel__screen {
   width: 100%;
   height: 100%;
-  padding: 8px;
+  padding: 0;
   background: var(--surface);
 }
 
 .terminal-panel__screen .xterm {
   height: 100%;
+  padding: 8px;
+  background: var(--surface);
+}
+
+.terminal-panel__screen .xterm .xterm-viewport {
+  background-color: var(--surface);
 }
 
 .terminal-panel__state {

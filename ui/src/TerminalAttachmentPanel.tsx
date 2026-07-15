@@ -1,3 +1,4 @@
+import { FitAddon } from "@xterm/addon-fit"
 import { Terminal, type ITheme } from "@xterm/xterm"
 import "@xterm/xterm/css/xterm.css"
 import { useEffect, useRef, useState } from "react"
@@ -6,7 +7,6 @@ import type { TendClientPort } from "./client"
 import type { TendAppearance } from "./appearance"
 import {
   createTerminalAttachmentController,
-  type TerminalAttachmentController,
   type TerminalAttachmentState,
   type TerminalSize,
 } from "./terminal-attachment"
@@ -132,7 +132,6 @@ export function TerminalAttachmentPanel({
 }) {
   const host = useRef<HTMLDivElement>(null)
   const terminalRef = useRef<Terminal | null>(null)
-  const controller = useRef<TerminalAttachmentController | null>(null)
   const requestActive = useRef<(active: boolean) => void>(() => {})
   const visibleRef = useRef(visible)
   visibleRef.current = visible
@@ -154,8 +153,15 @@ export function TerminalAttachmentPanel({
     const terminal = supportsTerminalCanvas()
       ? createAttachmentTerminal(appearance)
       : null
+    const fitAddon = terminal === null ? null : new FitAddon()
     terminalRef.current = terminal
+    if (fitAddon !== null) terminal?.loadAddon(fitAddon)
     terminal?.open(element)
+    const measure = () => {
+      if (terminal === null || fitAddon === null) return terminalSizeFor(element)
+      fitAddon.fit()
+      return { cols: terminal.cols, rows: terminal.rows }
+    }
     const nextController = createTerminalAttachmentController({
       attachment: client.attachment,
       output: { write: (value) => terminal?.write(value) },
@@ -170,7 +176,6 @@ export function TerminalAttachmentPanel({
         }
       },
     })
-    controller.current = nextController
     const enqueue = (operation: () => Promise<void>) => {
       lifecycle =
         lifecycle === undefined ? operation() : lifecycle.then(operation)
@@ -193,14 +198,13 @@ export function TerminalAttachmentPanel({
         if (disposed || !requestedActive || attachmentStarted) return
         terminationSuppressed = false
         attachmentStarted = true
-        await nextController.start(attachmentId, terminalSizeFor(element))
+        await nextController.start(attachmentId, measure())
       })
     }
     requestActive.current = setActive
     const resize = () => {
       if (!requestedActive) return
-      const size = terminalSizeFor(element)
-      terminal?.resize(size.cols, size.rows)
+      const size = measure()
       void nextController.resize(size)
     }
     const dataSubscription = terminal?.onData((input) => {
@@ -220,7 +224,6 @@ export function TerminalAttachmentPanel({
       dataSubscription?.dispose()
       terminal?.dispose()
       terminalRef.current = null
-      controller.current = null
       enqueue(() => nextController.detach())
     }
   }, [attachmentId, client.attachment])
@@ -233,11 +236,6 @@ export function TerminalAttachmentPanel({
 
   useEffect(() => {
     requestActive.current(visible)
-    if (!visible) return
-    const element = host.current
-    if (element === null) return
-    const size = terminalSizeFor(element)
-    void controller.current?.resize(size)
   }, [visible])
 
   const message = stateMessage(state)

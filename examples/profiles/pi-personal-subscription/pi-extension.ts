@@ -237,12 +237,6 @@ export function createTendPiExtension(
 		const activityRuntime = options.activity ?? defaultActivityRuntime;
 		const appearanceRuntime = options.appearance ?? defaultAppearanceRuntime;
 		let activityBinding: ReturnType<typeof bindActivity> | undefined;
-		let pendingThemeApply: ReturnType<typeof setTimeout> | undefined;
-		const cancelPendingThemeApply = () => {
-			if (pendingThemeApply === undefined) return;
-			clearTimeout(pendingThemeApply);
-			pendingThemeApply = undefined;
-		};
 		const applyTheme = (context: PiThemeContext) => {
 			const themeName = appearanceRuntime.read() === "dark"
 				? "tend-paper-dark"
@@ -250,25 +244,17 @@ export function createTendPiExtension(
 			const theme = context.ui.getTheme(themeName);
 			if (theme !== undefined) context.ui.setTheme(theme);
 		};
-		pi.on("session_start", (event, context) => {
-			cancelPendingThemeApply();
+		pi.on("session_start", (_event, context) => {
 			activityBinding?.dispose();
 			activityBinding = bindActivity(client, context, activityRuntime);
 			applyTheme(context);
-			if (event.reason === "reload") {
-				// Pi 0.65.2 restores the configured user theme after it emits the reload
-				// session_start event. Reapply Tend's in-memory theme on the next turn.
-				pendingThemeApply = setTimeout(() => {
-					pendingThemeApply = undefined;
-					applyTheme(context);
-				}, 0);
-				pendingThemeApply.unref?.();
-			}
 		});
-		pi.on("agent_start", () => activityBinding?.setBase("running"));
+		pi.on("agent_start", (_event, context) => {
+			applyTheme(context);
+			activityBinding?.setBase("running");
+		});
 		pi.on("agent_end", () => activityBinding?.setBase("idle"));
 		pi.on("session_shutdown", () => {
-			cancelPendingThemeApply();
 			activityBinding?.dispose();
 			activityBinding = undefined;
 		});
