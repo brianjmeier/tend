@@ -11,9 +11,19 @@ const INVALID_SETTINGS_MESSAGE: &str = "Tend settings contain an invalid path.";
 const SETTINGS_UNAVAILABLE_MESSAGE: &str = "Tend settings are unavailable.";
 const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TendAppearance {
+    #[default]
+    Light,
+    Dark,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct TendSettings {
+    #[serde(default)]
+    pub appearance: TendAppearance,
     pub contexts_directory: String,
     pub repository_path: String,
 }
@@ -21,6 +31,7 @@ pub struct TendSettings {
 impl TendSettings {
     pub fn defaults(home_directory: &Path) -> Self {
         Self {
+            appearance: TendAppearance::Light,
             contexts_directory: home_directory
                 .join(".config/tend/contexts")
                 .to_string_lossy()
@@ -172,11 +183,12 @@ impl SettingsStore {
 mod tests {
     use std::{fs, path::PathBuf};
 
-    use super::{SettingsStore, TendSettings, validate_settings};
+    use super::{SettingsStore, TendAppearance, TendSettings, validate_settings};
 
     #[test]
     fn settings_require_unambiguous_absolute_paths() {
         let invalid = TendSettings {
+            appearance: Default::default(),
             contexts_directory: "/Users/brian/.config/tend/../other".into(),
             repository_path: "relative/repository".into(),
         };
@@ -195,6 +207,7 @@ mod tests {
             "/Users/tester/\0repo",
         ] {
             let settings = TendSettings {
+                appearance: Default::default(),
                 contexts_directory: "/Users/tester/.config/tend/contexts".into(),
                 repository_path: invalid_path.into(),
             };
@@ -214,6 +227,53 @@ mod tests {
         );
 
         assert!(decoded.is_err());
+    }
+
+    #[test]
+    fn settings_migrate_existing_files_to_light_and_persist_dark() {
+        let directory = std::env::temp_dir().join(format!(
+            "tend-native-appearance-migration-{}",
+            std::process::id(),
+        ));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).expect("create settings fixture");
+        let path = directory.join("settings.json");
+        let contexts_directory = directory.join("contexts");
+        let repository_path = directory.join("repository");
+        fs::write(
+            &path,
+            serde_json::to_vec(&serde_json::json!({
+                "contextsDirectory": contexts_directory,
+                "repositoryPath": repository_path,
+            }))
+            .expect("encode legacy settings"),
+        )
+        .expect("write settings without appearance");
+        let store = SettingsStore::new(
+            path.clone(),
+            TendSettings::defaults(&directory.join("home")),
+        );
+
+        let existing = store
+            .load_or_create()
+            .expect("bootstrap settings written before appearance existed");
+        assert_eq!(existing.appearance, TendAppearance::Light);
+
+        let dark = TendSettings {
+            appearance: TendAppearance::Dark,
+            ..existing
+        };
+        store.save(&dark).expect("persist dark settings");
+        let persisted = serde_json::from_slice::<TendSettings>(
+            &fs::read(path).expect("read persisted settings"),
+        )
+        .expect("decode persisted settings");
+        assert_eq!(persisted.appearance, TendAppearance::Dark);
+        assert_eq!(
+            serde_json::to_value(persisted).expect("serialize dark settings")["appearance"],
+            "dark",
+        );
+        fs::remove_dir_all(directory).expect("remove settings fixture");
     }
 
     #[test]
@@ -248,6 +308,7 @@ mod tests {
         let defaults = TendSettings::defaults(&directory.join("home"));
         let custom_contexts_directory = directory.join("custom-contexts");
         let custom = TendSettings {
+            appearance: Default::default(),
             contexts_directory: custom_contexts_directory.to_string_lossy().into_owned(),
             repository_path: directory.join("repository").to_string_lossy().into_owned(),
         };

@@ -8,6 +8,7 @@ import {
   type TendClientPort,
   type TendSettings,
 } from "./client"
+import type { NativeAppearancePort } from "./appearance"
 import {
   SessionAttachmentWindow,
   type SessionAttachmentWindowModel,
@@ -18,6 +19,7 @@ import "./styles.css"
 export interface TendAppProps {
   readonly client: TendClientPort
   readonly mainWindowVisibility?: MainWindowVisibilityPort
+  readonly nativeAppearance?: NativeAppearancePort
 }
 
 const visibleSessionState = (session: TendCanvasSession) => {
@@ -385,6 +387,7 @@ function ContextRegion({
 export function TendApp({
   client,
   mainWindowVisibility,
+  nativeAppearance,
 }: TendAppProps) {
   const state = useSyncExternalStore(
     client.subscribe,
@@ -457,6 +460,12 @@ export function TendApp({
 
   const availableSettings = state.settings
   const snapshot = state.snapshot
+  const appearance = availableSettings?.appearance ?? "light"
+
+  useEffect(() => {
+    document.documentElement.dataset.appearance = appearance
+    void nativeAppearance?.apply(appearance)
+  }, [appearance, nativeAppearance])
 
   useEffect(() => {
     if (snapshot === undefined) return
@@ -989,6 +998,9 @@ export function TendApp({
     if (settingsDraft === null) return
     const form = new FormData(event.currentTarget)
     const settings = {
+      appearance: String(form.get("appearance") ?? "light") as
+        | "light"
+        | "dark",
       contextsDirectory: String(form.get("contextsDirectory") ?? ""),
       repositoryPath: String(form.get("repositoryPath") ?? ""),
     }
@@ -1118,6 +1130,7 @@ export function TendApp({
           <SessionAttachmentWindow
             key={sessionWindow.attachmentId}
             client={client}
+            appearance={appearance}
             appVisible={appVisible}
             sessionWindow={sessionWindow}
             onRaise={raiseWindow}
@@ -1150,6 +1163,17 @@ export function TendApp({
             </button>
           </header>
           <form className="settings-form" onSubmit={saveSettings}>
+            <label className="path-field">
+              <span>Appearance</span>
+              <select
+                name="appearance"
+                aria-label="Appearance"
+                defaultValue={settingsDraft.appearance}
+              >
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+              </select>
+            </label>
             <label className="path-field">
               <span>Contexts directory</span>
               <input

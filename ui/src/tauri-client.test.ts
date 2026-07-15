@@ -18,6 +18,7 @@ const makeCanvasHarness = (
         protocolVersion: 1,
         socketPath: "/private/tmp/tend.sock",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -477,6 +478,7 @@ describe("Tauri Tend client adapter", () => {
         protocolVersion: 1,
         socketPath: "/tmp/tend.sock",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -494,13 +496,14 @@ describe("Tauri Tend client adapter", () => {
     expect(client.getState()).toEqual({
       status: "connecting",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
     })
   })
 
-  test("writes both configured paths through native_settings_update", async () => {
+  test("writes appearance and both configured paths through native_settings_update", async () => {
     const calls: Array<{
       command: string
       args?: Record<string, unknown>
@@ -512,6 +515,7 @@ describe("Tauri Tend client adapter", () => {
     const client = createTauriTendClient(invoke)
 
     await client.updateSettings({
+      appearance: "dark",
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/tend-work",
     })
@@ -521,12 +525,14 @@ describe("Tauri Tend client adapter", () => {
         command: "native_settings_update",
         args: {
           settings: {
+            appearance: "dark",
             contextsDirectory: "/Users/brian/.config/tend/contexts",
             repositoryPath: "/Users/brian/dev/tend-work",
           },
         },
       },
     ])
+    expect(client.getState().settings?.appearance).toBe("dark")
   })
 
   test("turns a rejected native bootstrap into a safe retryable state", async () => {
@@ -557,6 +563,7 @@ describe("Tauri Tend client adapter", () => {
         protocolVersion: 1,
         socketPath: "/tmp/tend.sock",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -574,10 +581,11 @@ describe("Tauri Tend client adapter", () => {
     expect(bootstraps).toBe(1)
   })
 
-  test("reads the two paths through native_settings_get", async () => {
+  test("reads appearance and both paths through native_settings_get", async () => {
     const invoke: NativeInvoke = async (command) => {
       expect(command).toBe("native_settings_get")
       return {
+        appearance: "dark",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       }
@@ -587,6 +595,7 @@ describe("Tauri Tend client adapter", () => {
     const settings = await client.refreshSettings()
 
     expect(settings).toEqual({
+      appearance: "dark",
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/project",
     })
@@ -597,6 +606,7 @@ describe("Tauri Tend client adapter", () => {
       protocolVersion: 2,
       socketPath: "/private/tmp/tend-secret.sock",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -621,6 +631,7 @@ describe("Tauri Tend client adapter", () => {
       protocolVersion: 1,
       socketPath: "/private/tmp/tend.sock",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -663,6 +674,7 @@ describe("Tauri Tend client adapter", () => {
 
     await expect(
       client.updateSettings({
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       }),
@@ -699,6 +711,7 @@ describe("Tauri Tend client adapter", () => {
       protocolVersion: 1,
       socketPath: "/private/tmp/tend.sock",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -717,6 +730,7 @@ describe("Tauri Tend client adapter", () => {
     expect(client.getState()).toEqual({
       status: "unavailable",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -737,6 +751,7 @@ describe("Tauri Tend client adapter", () => {
           protocolVersion: 1,
           socketPath: "/private/tmp/tend.sock",
           settings: {
+            appearance: "light",
             contextsDirectory: "/Users/brian/.config/tend/contexts",
             repositoryPath: "/Users/brian/dev/project",
           },
@@ -794,6 +809,7 @@ describe("Tauri Tend client adapter", () => {
     expect(client.getState()).toEqual({
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -875,6 +891,7 @@ describe("Tauri Tend client adapter", () => {
       protocolVersion: 1,
       socketPath: "/private/tmp/tend.sock",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -962,6 +979,7 @@ describe("Tauri Tend client adapter", () => {
       protocolVersion: 1,
       socketPath: "/private/tmp/tend.sock",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -1067,6 +1085,7 @@ describe("Tauri Tend client adapter", () => {
       protocolVersion: 1,
       socketPath: "/private/tmp/tend.sock",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -1171,6 +1190,7 @@ describe("Tauri Tend client adapter", () => {
           protocolVersion: 1,
           socketPath: "/private/tmp/tend.sock",
           settings: {
+            appearance: "light",
             contextsDirectory: "/Users/brian/.config/tend/contexts",
             repositoryPath: "/Users/brian/dev/project",
           },
@@ -1230,6 +1250,7 @@ describe("Tauri Tend client adapter", () => {
           protocolVersion: 1,
           socketPath: "/private/tmp/tend.sock",
           settings: {
+            appearance: "light",
             contextsDirectory: "/Users/brian/.config/tend/contexts",
             repositoryPath: "/Users/brian/dev/project",
           },
@@ -1276,6 +1297,7 @@ describe("Tauri Tend client adapter", () => {
           protocolVersion: 1,
           socketPath: "/private/tmp/tend.sock",
           settings: {
+            appearance: "light",
             contextsDirectory: "/Users/brian/.config/tend/contexts",
             repositoryPath: "/Users/brian/dev/project",
           },

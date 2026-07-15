@@ -196,7 +196,8 @@ const decodeNativeAttachmentEvent = (value: unknown): TendAttachmentEvent => {
 const decodeNativeSettings = (value: unknown): TendSettings => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ["contextsDirectory", "repositoryPath"]) ||
+    !hasExactKeys(value, ["appearance", "contextsDirectory", "repositoryPath"]) ||
+    (value.appearance !== "light" && value.appearance !== "dark") ||
     !isUnambiguousAbsolutePath(value.contextsDirectory) ||
     !isUnambiguousAbsolutePath(value.repositoryPath)
   ) {
@@ -205,6 +206,7 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
     )
   }
   return {
+    appearance: value.appearance,
     contextsDirectory: value.contextsDirectory,
     repositoryPath: value.repositoryPath,
   }

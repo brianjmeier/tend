@@ -4,6 +4,7 @@ import type {
 } from "./client"
 
 const settings = {
+  appearance: "light",
   contextsDirectory: "/Users/brian/.config/tend/contexts",
   repositoryPath: "/Users/brian/dev/project",
 } as const

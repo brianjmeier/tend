@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 
 import { TendApp } from "./App"
+import type { NativeAppearancePort } from "./appearance"
 import {
   createFakeTendClient,
   type FakeTendClientOptions,
@@ -83,6 +84,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -147,6 +149,7 @@ describe("Tend application bootstrap", () => {
     const client = createFakeTendClient({
       status: "connecting",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -163,6 +166,7 @@ describe("Tend application bootstrap", () => {
       status: "ready",
       snapshot: { revision: 1, contexts: [] },
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -185,6 +189,7 @@ describe("Tend application bootstrap", () => {
         },
         snapshot: { revision: 3, contexts: [] },
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -204,40 +209,66 @@ describe("Tend application bootstrap", () => {
     expect(retries).toBe(1)
   })
 
-  test("edits only the contexts directory and repository path in Settings", async () => {
+  test("applies and persists dark appearance with the two configured paths", async () => {
+    const nativeAppearances: string[] = []
+    const nativeAppearance: NativeAppearancePort = {
+      apply: async (appearance) => {
+        nativeAppearances.push(appearance)
+      },
+    }
     const savedSettings: {
       current: {
+        appearance: "light" | "dark"
         contextsDirectory: string
         repositoryPath: string
       } | null
     } = { current: null }
-    const client = createFakeTendClient(
-      {
-        status: "ready",
-        snapshot: { revision: 1, contexts: [] },
-        settings: {
-          contextsDirectory: "/Users/brian/.config/tend/contexts",
-          repositoryPath: "/Users/brian/dev/project",
-        },
+    let state: TendClientState = {
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: {
+        appearance: "dark",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
       },
-      {
-        updateSettings: async (settings) => {
-          savedSettings.current = settings
-        },
+    }
+    const listeners = new Set<() => void>()
+    const client = {
+      ...createFakeTendClient(state),
+      getState: () => state,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
       },
+      updateSettings: async (settings: NonNullable<TendClientState["settings"]>) => {
+        savedSettings.current = settings
+        state = { ...state, settings }
+        for (const listener of listeners) listener()
+      },
+    }
+    const view = render(
+      <TendApp client={client} nativeAppearance={nativeAppearance} />,
     )
-    const view = render(<TendApp client={client} />)
+
+    await waitFor(() => expect(nativeAppearances).toEqual(["dark"]))
+    expect(document.documentElement.dataset.appearance).toBe("dark")
 
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
     const dialog = view.getByRole("dialog", { name: "Settings" })
     expect(dialog.querySelectorAll("input")).toHaveLength(2)
+    fireEvent.change(view.getByLabelText("Appearance"), {
+      target: { value: "light" },
+    })
     fireEvent.input(view.getByLabelText("Repository path"), {
       target: { value: "/Users/brian/dev/tend-work" },
     })
     fireEvent.click(view.getByRole("button", { name: "Save settings" }))
 
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(nativeAppearances).toEqual(["dark", "light"]))
+    expect(document.documentElement.dataset.appearance).toBe("light")
     expect(savedSettings.current).toEqual({
+      appearance: "light",
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/tend-work",
     })
@@ -247,6 +278,7 @@ describe("Tend application bootstrap", () => {
     const client = createFakeTendClient({
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -279,6 +311,7 @@ describe("Tend application bootstrap", () => {
     const client = createFakeTendClient({
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -319,6 +352,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -451,6 +485,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -534,6 +569,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -589,6 +625,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -644,6 +681,7 @@ describe("Tend application bootstrap", () => {
     const client = createFakeTendClient({
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -683,6 +721,7 @@ describe("Tend application bootstrap", () => {
     const client = createFakeTendClient({
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -715,6 +754,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -763,6 +803,7 @@ describe("Tend application bootstrap", () => {
     const client = createFakeTendClient({
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -799,6 +840,7 @@ describe("Tend application bootstrap", () => {
     const client = createFakeTendClient({
       status: "unavailable",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -835,6 +877,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -891,6 +934,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -951,6 +995,7 @@ describe("Tend application bootstrap", () => {
     const client = createFakeTendClient({
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -984,6 +1029,7 @@ describe("Tend application bootstrap", () => {
     const initialState: TendClientState = {
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -1072,6 +1118,7 @@ describe("Tend application bootstrap", () => {
     const initialState: TendClientState = {
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -1162,6 +1209,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -1245,6 +1293,7 @@ describe("Tend application bootstrap", () => {
     const initialState: TendClientState = {
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -1312,6 +1361,7 @@ describe("Tend application bootstrap", () => {
     const client = createFakeTendClient({
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -1377,6 +1427,7 @@ describe("Tend application bootstrap", () => {
     const client = createFakeTendClient({
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -1455,6 +1506,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -1537,6 +1589,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -1610,6 +1663,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -1689,6 +1743,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -1826,6 +1881,7 @@ describe("Tend application bootstrap", () => {
     const initialState: TendClientState = {
       status: "ready",
       settings: {
+        appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
       },
@@ -1890,6 +1946,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },
@@ -1951,6 +2008,7 @@ describe("Tend application bootstrap", () => {
       {
         status: "ready",
         settings: {
+          appearance: "light",
           contextsDirectory: "/Users/brian/.config/tend/contexts",
           repositoryPath: "/Users/brian/dev/project",
         },

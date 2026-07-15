@@ -58,28 +58,36 @@ export interface PiProfileExtensions {
 	readonly tend: string;
 }
 
-export function defaultPiPersonalSubscriptionExtensions(): PiProfileExtensions {
-	return {
-		tend: join(
-			homedir(),
-			".config",
-			"tend",
-			"profiles",
-			"pi-personal-subscription",
-			"pi-extension.ts",
-		),
-	};
-}
-
-export function defaultPiPersonalSubscriptionTheme(): string {
-	return join(
+const defaultProfilePath = (fileName: string) =>
+	join(
 		homedir(),
 		".config",
 		"tend",
 		"profiles",
 		"pi-personal-subscription",
-		"tend-paper.json",
+		fileName,
 	);
+
+export function defaultPiPersonalSubscriptionExtensions(): PiProfileExtensions {
+	return {
+		tend: defaultProfilePath("pi-extension.ts"),
+	};
+}
+
+export function defaultPiPersonalSubscriptionTheme(): string {
+	return defaultProfilePath("tend-paper.json");
+}
+
+export interface PiProfileThemes {
+	readonly light: string;
+	readonly dark: string;
+}
+
+export function defaultPiPersonalSubscriptionThemes(): PiProfileThemes {
+	return {
+		light: defaultPiPersonalSubscriptionTheme(),
+		dark: defaultProfilePath("tend-paper-dark.json"),
+	};
 }
 
 export interface PiPersonalSubscriptionOptions {
@@ -87,7 +95,7 @@ export interface PiPersonalSubscriptionOptions {
 	readonly sessionRoot: string;
 	readonly initialPrompt?: string;
 	readonly extensions: PiProfileExtensions;
-	readonly theme?: string;
+	readonly themes?: PiProfileThemes;
 }
 
 export interface ProgramLaunch {
@@ -107,6 +115,7 @@ export function buildPiPersonalSubscriptionLaunch(
 		? `${TEND_TEAM_PROMPT}\n\n${options.initialPrompt.trim()}`
 		: TEND_TEAM_PROMPT;
 	const sessionDirectory = join(options.sessionRoot, `id-${encodeURIComponent(options.sessionId)}`);
+	const themes = options.themes ?? defaultPiPersonalSubscriptionThemes();
 	return {
 		executable: "/usr/bin/env",
 		args: [
@@ -120,7 +129,9 @@ export function buildPiPersonalSubscriptionLaunch(
 			"--extension",
 			options.extensions.tend,
 			"--theme",
-			options.theme ?? defaultPiPersonalSubscriptionTheme(),
+			themes.light,
+			"--theme",
+			themes.dark,
 			"--session-dir",
 			sessionDirectory,
 			prompt,

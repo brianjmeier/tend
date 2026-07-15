@@ -5,6 +5,7 @@ import { act, cleanup, render, waitFor } from "@testing-library/react"
 
 import { createFakeTendClient } from "./client"
 import {
+  applyTerminalAppearance,
   createAttachmentTerminal,
   terminalSizeFor,
   TerminalAttachmentPanel,
@@ -14,7 +15,7 @@ afterEach(cleanup)
 
 describe("live terminal rendering", () => {
   test("keeps the warm paper theme while enforcing WCAG AA dynamic text contrast", () => {
-    const terminal = createAttachmentTerminal()
+    const terminal = createAttachmentTerminal("light")
 
     try {
       expect(terminal.options.theme).toMatchObject({
@@ -37,6 +38,42 @@ describe("live terminal rendering", () => {
         brightCyan: "#1d7480",
         brightWhite: "#202022",
       })
+      expect(terminal.options.minimumContrastRatio).toBe(4.5)
+    } finally {
+      terminal.dispose()
+    }
+  })
+
+  test("uses a warm dark palette with the same WCAG AA dynamic contrast floor", () => {
+    const terminal = createAttachmentTerminal("dark")
+
+    try {
+      expect(terminal.options.theme).toMatchObject({
+        background: "#201e1a",
+        foreground: "#f4ead9",
+        black: "#201e1a",
+        red: "#ef8b7d",
+        green: "#9bcf8a",
+        yellow: "#e3bd72",
+        blue: "#86a8ff",
+        magenta: "#d9a0d5",
+        cyan: "#77c4ce",
+        white: "#d8cdbd",
+        brightBlack: "#b9ad9c",
+        brightWhite: "#fff8ec",
+      })
+      expect(terminal.options.minimumContrastRatio).toBe(4.5)
+    } finally {
+      terminal.dispose()
+    }
+  })
+
+  test("updates an existing terminal when appearance changes", () => {
+    const terminal = createAttachmentTerminal("light")
+
+    try {
+      applyTerminalAppearance(terminal, "dark")
+      expect(terminal.options.theme?.background).toBe("#201e1a")
       expect(terminal.options.minimumContrastRatio).toBe(4.5)
     } finally {
       terminal.dispose()
@@ -89,6 +126,7 @@ describe("live terminal rendering", () => {
     const view = render(
       <TerminalAttachmentPanel
         client={client}
+        appearance="light"
         attachmentId="attachment-1"
         visible
         onTerminated={() => {
@@ -101,6 +139,7 @@ describe("live terminal rendering", () => {
     view.rerender(
       <TerminalAttachmentPanel
         client={client}
+        appearance="light"
         attachmentId="attachment-1"
         visible={false}
         onTerminated={() => {
@@ -115,6 +154,7 @@ describe("live terminal rendering", () => {
     view.rerender(
       <TerminalAttachmentPanel
         client={client}
+        appearance="light"
         attachmentId="attachment-1"
         visible
         onTerminated={() => {
@@ -125,6 +165,7 @@ describe("live terminal rendering", () => {
     view.rerender(
       <TerminalAttachmentPanel
         client={client}
+        appearance="light"
         attachmentId="attachment-1"
         visible
         onTerminated={() => {
@@ -182,6 +223,7 @@ describe("live terminal rendering", () => {
     const view = render(
       <TerminalAttachmentPanel
         client={client}
+        appearance="light"
         attachmentId="attachment-1"
         visible
         onTerminated={onTerminated}
@@ -192,6 +234,7 @@ describe("live terminal rendering", () => {
     view.rerender(
       <TerminalAttachmentPanel
         client={client}
+        appearance="light"
         attachmentId="attachment-1"
         visible={false}
         onTerminated={onTerminated}
@@ -203,6 +246,7 @@ describe("live terminal rendering", () => {
     view.rerender(
       <TerminalAttachmentPanel
         client={client}
+        appearance="light"
         attachmentId="attachment-1"
         visible
         onTerminated={onTerminated}
@@ -211,6 +255,7 @@ describe("live terminal rendering", () => {
     view.rerender(
       <TerminalAttachmentPanel
         client={client}
+        appearance="light"
         attachmentId="attachment-1"
         visible={false}
         onTerminated={onTerminated}

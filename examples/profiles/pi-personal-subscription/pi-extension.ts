@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
 import {
 	createDefaultTendWireClient,
 	type TendManageSessionCommand,
@@ -78,7 +82,36 @@ export interface TendPiActivityRuntime {
 
 export interface TendPiExtensionOptions {
 	readonly activity?: TendPiActivityRuntime;
+	readonly appearance?: TendPiAppearanceRuntime;
 }
+
+export type TendPiAppearance = "light" | "dark";
+
+export interface TendPiAppearanceRuntime {
+	readonly read: () => TendPiAppearance;
+}
+
+const defaultAppearanceRuntime: TendPiAppearanceRuntime = {
+	read: () => {
+		try {
+			const value = JSON.parse(
+				readFileSync(
+					join(
+						homedir(),
+						"Library",
+						"Application Support",
+						"dev.michiadas.tend",
+						"settings.json",
+					),
+					"utf8",
+				),
+			) as { readonly appearance?: unknown };
+			return value.appearance === "dark" ? "dark" : "light";
+		} catch {
+			return "light";
+		}
+	},
+};
 
 const defaultActivityRuntime: TendPiActivityRuntime = {
 	startHeartbeat: (callback) => {
@@ -202,6 +235,7 @@ export function createTendPiExtension(
 ) {
 	return (pi: PiExtensionApi): void => {
 		const activityRuntime = options.activity ?? defaultActivityRuntime;
+		const appearanceRuntime = options.appearance ?? defaultAppearanceRuntime;
 		let activityBinding: ReturnType<typeof bindActivity> | undefined;
 		let pendingThemeApply: ReturnType<typeof setTimeout> | undefined;
 		const cancelPendingThemeApply = () => {
@@ -210,7 +244,10 @@ export function createTendPiExtension(
 			pendingThemeApply = undefined;
 		};
 		const applyTheme = (context: PiThemeContext) => {
-			const theme = context.ui.getTheme("tend-paper");
+			const themeName = appearanceRuntime.read() === "dark"
+				? "tend-paper-dark"
+				: "tend-paper";
+			const theme = context.ui.getTheme(themeName);
 			if (theme !== undefined) context.ui.setTheme(theme);
 		};
 		pi.on("session_start", (event, context) => {

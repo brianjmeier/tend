@@ -9,10 +9,7 @@
 		"yellow": "#6f5500",
 		"mediumGray": "#676460",
 		"dimGray": "#676460",
-		"lightGray": "#8a857f",
-		"selectedBg": "#e8e0d4",
-		"userMsgBg": "#f4ecdf",
-		"customMsgBg": "#eee5f3"
+		"lightGray": "#8a857f"
 	},
 	"colors": {
 		"accent": "teal",
@@ -26,10 +23,10 @@
 		"dim": "dimGray",
 		"text": "",
 		"thinkingText": "mediumGray",
-		"selectedBg": "selectedBg",
-		"userMessageBg": "userMsgBg",
+		"selectedBg": "",
+		"userMessageBg": "",
 		"userMessageText": "",
-		"customMessageBg": "customMsgBg",
+		"customMessageBg": "",
 		"customMessageText": "",
 		"customMessageLabel": "#704078",
 		"toolPendingBg": "",

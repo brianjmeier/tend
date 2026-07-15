@@ -56,7 +56,7 @@ describe("Tend Pi extension", () => {
 			invokeContextCommand: async () => ({}),
 			manageSession: async () => ({}),
 			reportActivity: async () => ({}),
-		});
+		}, { appearance: { read: () => "light" } });
 		extension(testPiApi(tools, handlers));
 		const paperTheme = { name: "tend-paper" };
 		const selected: unknown[] = [];
@@ -77,6 +77,40 @@ describe("Tend Pi extension", () => {
 		expect(selected).toEqual([paperTheme]);
 	});
 
+	test("reads persisted appearance for each new Pi session without restarting Tend's daemon", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		let appearance: "light" | "dark" = "light";
+		const extension = createTendPiExtension(
+			{
+				inspect: async () => ({}),
+				invokeContextCommand: async () => ({}),
+				manageSession: async () => ({}),
+				reportActivity: async () => ({}),
+			},
+			{ appearance: { read: () => appearance } },
+		);
+		extension(testPiApi(tools, handlers));
+		const light = { name: "tend-paper" };
+		const dark = { name: "tend-paper-dark" };
+		const selected: unknown[] = [];
+		const context = {
+			ui: {
+				getTheme: (name: string) => ({ "tend-paper": light, "tend-paper-dark": dark })[name],
+				setTheme: (theme: unknown) => {
+					selected.push(theme);
+					return { success: true };
+				},
+			},
+		};
+
+		handlers.get("session_start")?.({ reason: "startup" }, context);
+		appearance = "dark";
+		handlers.get("session_start")?.({ reason: "startup" }, context);
+
+		expect(selected).toEqual([light, dark]);
+	});
+
 	test("reapplies Tend's in-memory theme after Pi finishes a reload", async () => {
 		const tools: PiToolDefinition[] = [];
 		const handlers = new Map<string, PiSessionStartHandler>();
@@ -85,7 +119,7 @@ describe("Tend Pi extension", () => {
 			invokeContextCommand: async () => ({}),
 			manageSession: async () => ({}),
 			reportActivity: async () => ({}),
-		});
+		}, { appearance: { read: () => "light" } });
 		extension(testPiApi(tools, handlers));
 		const paperTheme = { name: "tend-paper" };
 		const userTheme = { name: "user-theme" };

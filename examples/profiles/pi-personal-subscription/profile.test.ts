@@ -12,7 +12,10 @@ describe("Pi personal-subscription profile", () => {
 			sessionId: "session/42",
 			sessionRoot: "/var/tend/pi-sessions",
 			initialPrompt: "Investigate the failing test.",
-			theme: "/profiles/tend/tend-paper.json",
+			themes: {
+				light: "/profiles/tend/tend-paper.json",
+				dark: "/profiles/tend/tend-paper-dark.json",
+			},
 			extensions: {
 				tend: "/profiles/tend/pi-extension.ts",
 			},
@@ -34,6 +37,8 @@ describe("Pi personal-subscription profile", () => {
 				"/profiles/tend/pi-extension.ts",
 				"--theme",
 				"/profiles/tend/tend-paper.json",
+				"--theme",
+				"/profiles/tend/tend-paper-dark.json",
 			]),
 		);
 		expect(launch.args.at(-1)).toContain("Tend teammate");
@@ -95,6 +100,9 @@ describe("Pi personal-subscription profile", () => {
 		);
 		expect(launch.args).toContain(
 			`${process.env.HOME}/.config/tend/profiles/pi-personal-subscription/tend-paper.json`,
+		);
+		expect(launch.args).toContain(
+			`${process.env.HOME}/.config/tend/profiles/pi-personal-subscription/tend-paper-dark.json`,
 		);
 		expect(launch.args.at(-1)).toContain("Build a context.");
 		expect(launch.args[launch.args.indexOf("--session-dir") + 1]).toContain(

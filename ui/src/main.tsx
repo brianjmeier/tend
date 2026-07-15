@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client"
 
 import { TendApp } from "./App"
+import { createTauriNativeAppearancePort } from "./appearance"
 import { createTauriMainWindowVisibilityPort } from "./main-window-visibility"
 import { createTauriTendClient } from "./tauri-client"
 
@@ -13,6 +14,7 @@ if (rootElement === null) {
 createRoot(rootElement).render(
   <TendApp
     client={createTauriTendClient()}
+    nativeAppearance={createTauriNativeAppearancePort()}
     mainWindowVisibility={createTauriMainWindowVisibilityPort()}
   />,
 )

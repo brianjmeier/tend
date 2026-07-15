@@ -1,8 +1,9 @@
-import { Terminal } from "@xterm/xterm"
+import { Terminal, type ITheme } from "@xterm/xterm"
 import "@xterm/xterm/css/xterm.css"
 import { useEffect, useRef, useState } from "react"
 
 import type { TendClientPort } from "./client"
+import type { TendAppearance } from "./appearance"
 import {
   createTerminalAttachmentController,
   type TerminalAttachmentController,
@@ -47,7 +48,64 @@ const stateMessage = (state: TerminalAttachmentState) => {
   return undefined
 }
 
-export const createAttachmentTerminal = () =>
+const attachmentTerminalThemes: Record<TendAppearance, ITheme> = {
+  light: {
+    background: "#fffaf2",
+    foreground: "#202022",
+    black: "#202022",
+    red: "#8b2f2a",
+    green: "#24643d",
+    yellow: "#6f5500",
+    blue: "#2653c5",
+    magenta: "#7d327c",
+    cyan: "#11646e",
+    white: "#676460",
+    brightBlack: "#4b4946",
+    brightRed: "#a33e35",
+    brightGreen: "#34744d",
+    brightYellow: "#795d00",
+    brightBlue: "#315fc8",
+    brightMagenta: "#91458e",
+    brightCyan: "#1d7480",
+    brightWhite: "#202022",
+    cursor: "#2653c5",
+    selectionBackground: "#2653c533",
+  },
+  dark: {
+    background: "#201e1a",
+    foreground: "#f4ead9",
+    black: "#201e1a",
+    red: "#ef8b7d",
+    green: "#9bcf8a",
+    yellow: "#e3bd72",
+    blue: "#86a8ff",
+    magenta: "#d9a0d5",
+    cyan: "#77c4ce",
+    white: "#d8cdbd",
+    brightBlack: "#b9ad9c",
+    brightRed: "#ffafa3",
+    brightGreen: "#b9e7a9",
+    brightYellow: "#f0d28e",
+    brightBlue: "#a8c0ff",
+    brightMagenta: "#eab9e5",
+    brightCyan: "#98dce3",
+    brightWhite: "#fff8ec",
+    cursor: "#a8c0ff",
+    selectionBackground: "#86a8ff40",
+  },
+}
+
+export const attachmentTerminalTheme = (appearance: TendAppearance) =>
+  attachmentTerminalThemes[appearance]
+
+export const applyTerminalAppearance = (
+  terminal: Terminal,
+  appearance: TendAppearance,
+) => {
+  terminal.options.theme = attachmentTerminalTheme(appearance)
+}
+
+export const createAttachmentTerminal = (appearance: TendAppearance = "light") =>
   new Terminal({
     cursorBlink: true,
     cursorStyle: "bar",
@@ -56,42 +114,24 @@ export const createAttachmentTerminal = () =>
     fontSize: 14,
     lineHeight: 1.25,
     minimumContrastRatio: 4.5,
-    theme: {
-      background: "#fffaf2",
-      foreground: "#202022",
-      black: "#202022",
-      red: "#8b2f2a",
-      green: "#24643d",
-      yellow: "#6f5500",
-      blue: "#2653c5",
-      magenta: "#7d327c",
-      cyan: "#11646e",
-      white: "#676460",
-      brightBlack: "#4b4946",
-      brightRed: "#a33e35",
-      brightGreen: "#34744d",
-      brightYellow: "#795d00",
-      brightBlue: "#315fc8",
-      brightMagenta: "#91458e",
-      brightCyan: "#1d7480",
-      brightWhite: "#202022",
-      cursor: "#2653c5",
-      selectionBackground: "#2653c533",
-    },
+    theme: attachmentTerminalTheme(appearance),
   })
 
 export function TerminalAttachmentPanel({
   client,
   attachmentId,
+  appearance,
   visible,
   onTerminated,
 }: {
   readonly client: TendClientPort
   readonly attachmentId: string
+  readonly appearance: TendAppearance
   readonly visible: boolean
   readonly onTerminated: () => void
 }) {
   const host = useRef<HTMLDivElement>(null)
+  const terminalRef = useRef<Terminal | null>(null)
   const controller = useRef<TerminalAttachmentController | null>(null)
   const requestActive = useRef<(active: boolean) => void>(() => {})
   const visibleRef = useRef(visible)
@@ -112,8 +152,9 @@ export function TerminalAttachmentPanel({
     let terminationSuppressed = false
     let lifecycle: Promise<void> | undefined
     const terminal = supportsTerminalCanvas()
-      ? createAttachmentTerminal()
+      ? createAttachmentTerminal(appearance)
       : null
+    terminalRef.current = terminal
     terminal?.open(element)
     const nextController = createTerminalAttachmentController({
       attachment: client.attachment,
@@ -178,10 +219,17 @@ export function TerminalAttachmentPanel({
       resizeObserver?.disconnect()
       dataSubscription?.dispose()
       terminal?.dispose()
+      terminalRef.current = null
       controller.current = null
       enqueue(() => nextController.detach())
     }
   }, [attachmentId, client.attachment])
+
+  useEffect(() => {
+    if (terminalRef.current !== null) {
+      applyTerminalAppearance(terminalRef.current, appearance)
+    }
+  }, [appearance])
 
   useEffect(() => {
     requestActive.current(visible)

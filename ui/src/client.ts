@@ -1,4 +1,5 @@
 export interface TendSettings {
+  readonly appearance: "light" | "dark"
   readonly contextsDirectory: string
   readonly repositoryPath: string
 }

@@ -2,6 +2,7 @@ import { Maximize2, Minimize2, Minus, X } from "lucide-react"
 import { useEffect, useRef } from "react"
 
 import type { TendClientPort } from "./client"
+import type { TendAppearance } from "./appearance"
 import { TerminalAttachmentPanel } from "./TerminalAttachmentPanel"
 
 export type SessionWindowGeometry = {
@@ -23,6 +24,7 @@ export type SessionAttachmentWindowModel = {
 
 export function SessionAttachmentWindow({
   client,
+  appearance,
   appVisible,
   sessionWindow,
   onRaise,
@@ -33,6 +35,7 @@ export function SessionAttachmentWindow({
   onClose,
 }: {
   readonly client: TendClientPort
+  readonly appearance: TendAppearance
   readonly appVisible: boolean
   readonly sessionWindow: SessionAttachmentWindowModel
   readonly onRaise: (attachmentId: string) => void
@@ -173,6 +176,7 @@ export function SessionAttachmentWindow({
       </header>
       <TerminalAttachmentPanel
         client={client}
+        appearance={appearance}
         attachmentId={sessionWindow.attachmentId}
         visible={appVisible && !sessionWindow.minimized}
         onTerminated={() => onClose(sessionWindow.attachmentId)}

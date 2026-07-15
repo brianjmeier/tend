@@ -1,1 +1,1 @@
-{"main":{"identifier":"main","description":"The Tend canvas can use only application commands registered by the narrow Rust invoke bridge.","local":true,"windows":["main"],"permissions":["core:event:allow-listen","core:event:allow-unlisten","core:window:allow-is-visible"]}}
+{"main":{"identifier":"main","description":"The Tend canvas can use only application commands registered by the narrow Rust invoke bridge.","local":true,"windows":["main"],"permissions":["core:event:allow-listen","core:event:allow-unlisten","core:window:allow-is-visible","core:window:allow-set-theme"]}}

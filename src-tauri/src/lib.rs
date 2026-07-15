@@ -334,6 +334,7 @@ mod tests {
             protocol_version: 1,
             socket_path: "/runtime/tend.sock".into(),
             settings: TendSettings {
+                appearance: Default::default(),
                 contexts_directory: "/contexts".into(),
                 repository_path: "/repository".into(),
             },
@@ -350,6 +351,7 @@ mod tests {
                 "protocolVersion": 1,
                 "socketPath": "/runtime/tend.sock",
                 "settings": {
+                    "appearance": "light",
                     "contextsDirectory": "/contexts",
                     "repositoryPath": "/repository",
                 },

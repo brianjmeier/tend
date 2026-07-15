@@ -13,6 +13,7 @@ export const TendAbsolutePathSchema = Schema.String.pipe(
 )
 
 export const TendSettingsSchema = Schema.Struct({
+  appearance: Schema.Literal("light", "dark"),
   contextsDirectory: TendAbsolutePathSchema,
   repositoryPath: TendAbsolutePathSchema,
 })

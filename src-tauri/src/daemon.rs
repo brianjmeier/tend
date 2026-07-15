@@ -410,6 +410,7 @@ mod tests {
     #[test]
     fn sidecar_receives_the_complete_configured_runtime_contract() {
         let settings = TendSettings {
+            appearance: Default::default(),
             contexts_directory: "/contexts".into(),
             repository_path: "/repository".into(),
         };
