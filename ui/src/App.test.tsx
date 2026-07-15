@@ -1935,8 +1935,8 @@ describe("Tend application bootstrap", () => {
     expect(panelStyle.marginBottom).toBe("0px")
     expect(panelStyle.borderTopWidth).toBe("0px")
     expect(panelStyle.borderTopLeftRadius).toBe("0px")
-    expect(screenStyle.paddingTop).toBe("0px")
-    expect(screenStyle.paddingLeft).toBe("0px")
+    expect(screenStyle.paddingTop).toBe("8px")
+    expect(screenStyle.paddingLeft).toBe("8px")
 
     fireEvent.click(view.getByRole("button", { name: "Archive fix-login" }))
     await waitFor(() => expect(view.queryByRole("dialog", { name: "Session fix-login" })).toBeNull())
