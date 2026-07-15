@@ -1029,25 +1029,9 @@ export function TendApp({
             </button>
           </div>
         ) : null}
-        <button
-          className="icon-button app-bar__settings"
-          type="button"
-          aria-label="Settings"
-          title="Settings"
-          disabled={availableSettings === undefined}
-          onClick={() =>
-            availableSettings === undefined
-              ? undefined
-              : setSettingsDraft({ ...availableSettings })
-          }
-        >
-          <Settings size={20} aria-hidden="true" />
-        </button>
-      </header>
-      <main className="canvas-scroll" aria-label="Tend canvas">
-        <div className="canvas-create-control">
+        <div className="app-bar__actions">
           <button
-            className="icon-button canvas-create-button"
+            className="icon-button app-bar__action"
             type="button"
             aria-label={
               contextBuilderMutation?.phase === "pending"
@@ -1063,7 +1047,25 @@ export function TendApp({
           >
             <Plus size={21} aria-hidden="true" />
           </button>
-          {contextBuilderMutation?.phase === "failed" ? (
+          <button
+            className="icon-button app-bar__action"
+            type="button"
+            aria-label="Settings"
+            title="Settings"
+            disabled={availableSettings === undefined}
+            onClick={() =>
+              availableSettings === undefined
+                ? undefined
+                : setSettingsDraft({ ...availableSettings })
+            }
+          >
+            <Settings size={20} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+      <main className="canvas-scroll" aria-label="Tend canvas">
+        {contextBuilderMutation?.phase === "failed" ? (
+          <div className="canvas-create-control">
             <div className="canvas-create-error" role="alert">
               <span>{contextBuilderMutation.message}</span>
               <button
@@ -1076,8 +1078,8 @@ export function TendApp({
                 Retry
               </button>
             </div>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
         {snapshot === undefined ? (
           <p className="canvas-state" role={state.status === "connecting" ? "status" : undefined}>
             {state.status === "connecting" ? "Opening Tend…" : "The canvas could not be loaded."}

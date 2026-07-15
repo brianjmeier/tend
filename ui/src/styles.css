@@ -209,8 +209,15 @@ select:focus-visible {
   border-radius: 6px 8px 5px 7px;
 }
 
-.app-bar__settings {
+.app-bar__actions {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-bar__action {
+  color: var(--accent);
 }
 
 .canvas-scroll {
@@ -235,15 +242,6 @@ select:focus-visible {
   gap: 8px;
   top: 18px;
   right: max(32px, calc((100vw - 1380px) / 2));
-}
-
-.canvas-create-button {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.canvas-create-button:disabled {
-  opacity: 0.5;
 }
 
 .canvas-create-error {

@@ -304,7 +304,16 @@ describe("Tend application bootstrap", () => {
     expect(view.getByText("review-checkout")).toBeTruthy()
     expect(view.queryByText("attachment-fix-login")).toBeNull()
     expect(view.queryByText("attachment-review-checkout")).toBeNull()
-    expect(view.getByRole("button", { name: "Create context" })).toBeTruthy()
+    const appBar = view.container.querySelector<HTMLElement>(".app-bar")!
+    const createContext = view.getByRole("button", { name: "Create context" })
+    const settings = view.getByRole("button", { name: "Settings" })
+    expect(appBar.contains(createContext)).toBe(true)
+    expect(appBar.contains(settings)).toBe(true)
+    expect(createContext.classList.contains("app-bar__action")).toBe(true)
+    expect(settings.classList.contains("app-bar__action")).toBe(true)
+    expect(window.getComputedStyle(createContext).color).toBe(
+      window.getComputedStyle(settings).color,
+    )
   })
 
   test("shows harness-derived activity without overriding lifecycle state", () => {
