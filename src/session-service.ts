@@ -15,6 +15,7 @@ import {
   SessionMutationInputSchema,
   SessionOperationError,
   SendSessionInputSchema,
+  SetSessionDisplayNameInputSchema,
   type SessionProgramAdapter,
   SessionTransportCreateError,
   TransferSessionInputSchema,
@@ -24,6 +25,7 @@ import {
   type SessionLaunchResolver,
   type SessionMutationInput,
   type SendSessionInput,
+  type SetSessionDisplayNameInput,
   type SessionTransport,
   type SessionView,
   type TransferSessionInput,
@@ -81,6 +83,7 @@ const registriesEqual = (
       leftSession.zellijSessionId === rightSession.zellijSessionId &&
       leftSession.contextId === rightSession.contextId &&
       leftSession.archived === rightSession.archived &&
+      leftSession.displayName === rightSession.displayName &&
       leftSession.archivePhase === rightSession.archivePhase
     )
   })
@@ -233,6 +236,9 @@ export const startSessionService = ({
         attachmentId: record.zellijSessionId,
         contextId: record.contextId,
         archived: record.archived,
+        ...(record.displayName === undefined
+          ? {}
+          : { displayName: record.displayName }),
         ...(lifecycle === undefined ? {} : { lifecycle }),
         ...(zellijUnavailable
           ? {
@@ -566,6 +572,64 @@ export const startSessionService = ({
         }),
       )
 
+    const setDisplayName = (input: SetSessionDisplayNameInput) =>
+      semaphore.withPermits(1)(
+        Effect.gen(function* () {
+          const decoded = yield* Schema.decodeUnknown(
+            SetSessionDisplayNameInputSchema,
+          )(input, { onExcessProperty: "error" }).pipe(
+            Effect.mapError(
+              () =>
+                new SessionOperationError(
+                  "invalid-session-input",
+                  "The session request is invalid.",
+                ),
+            ),
+          )
+          const current = registry.sessions.find(
+            ({ id }) => id === decoded.sessionId,
+          )
+          if (current === undefined) {
+            return yield* Effect.fail(
+              new SessionOperationError(
+                "session-not-found",
+                "The session does not exist.",
+              ),
+            )
+          }
+          const displayName = decoded.displayName ?? undefined
+          if (current.displayName === displayName) {
+            return viewFor(current)
+          }
+          const { displayName: _previousDisplayName, ...stable } = current
+          const replacement: SessionRecord = {
+            ...stable,
+            ...(displayName === undefined ? {} : { displayName }),
+          }
+          const previous = registry
+          const next: SessionRegistry = {
+            version: 1,
+            sessions: registry.sessions.map((session) =>
+              session.id === current.id ? replacement : session,
+            ),
+          }
+          const persisted = yield* attemptRegistryReplace(next, true)
+          if (!persisted) {
+            if (!registriesEqual(registry, previous)) {
+              revision += 1
+            }
+            return yield* Effect.fail(
+              new SessionOperationError(
+                "registry-unavailable",
+                "The session registry is unavailable.",
+              ),
+            )
+          }
+          revision += 1
+          return viewFor(replacement)
+        }),
+      )
+
     const decodeMutation = (input: SessionMutationInput) =>
       Schema.decodeUnknown(SessionMutationInputSchema)(input, {
         onExcessProperty: "error",
@@ -851,6 +915,7 @@ export const startSessionService = ({
       reconcile,
       restore,
       sendInput,
+      setDisplayName,
       transfer,
     } satisfies SessionService
   })

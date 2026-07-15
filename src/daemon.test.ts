@@ -166,6 +166,17 @@ test("one persistent Unix-socket client uses the daemon session API and receives
             }),
           )
           const snapshot = yield* createdSnapshot
+          const displayNameSnapshot = yield* nextSnapshotMatching(
+            client.snapshots,
+            (next) =>
+              next.contexts[0]?.sessions[0]?.displayName ===
+              "Refine session metadata",
+          ).pipe(Effect.forkScoped)
+          const renamed = yield* client.toolkit.sessions.setDisplayName({
+            sessionId: "client-session-1",
+            displayName: "Refine session metadata",
+          })
+          const namedSnapshot = yield* displayNameSnapshot
           const reviewerSnapshot = yield* nextSnapshotMatching(
             client.snapshots,
             (next) =>
@@ -197,6 +208,8 @@ test("one persistent Unix-socket client uses the daemon session API and receives
             inventory,
             inputStatus: inputResponse.status,
             restored,
+            renamed,
+            namedSnapshot,
             snapshot,
             transferred,
             directoryMode: (yield* Effect.promise(() => stat(root)))
@@ -229,6 +242,14 @@ test("one persistent Unix-socket client uses the daemon session API and receives
         lifecycle: "alive",
       },
     ])
+    expect(result.renamed).toMatchObject({
+      id: "client-session-1",
+      displayName: "Refine session metadata",
+    })
+    expect(result.namedSnapshot.contexts[0]?.sessions[0]).toMatchObject({
+      id: "client-session-1",
+      displayName: "Refine session metadata",
+    })
     expect(result.transferred.contextId).toBe("reviewers")
     expect(result.archived.archived).toBe(true)
     expect(result.inventory.sessions).toEqual([
@@ -237,6 +258,7 @@ test("one persistent Unix-socket client uses the daemon session API and receives
         attachmentId: "tend-zellij-1",
         contextId: "reviewers",
         archived: true,
+        displayName: "Refine session metadata",
         lifecycle: "missing",
       },
     ])
@@ -828,6 +850,30 @@ test("agent routes authenticate exact sessions and expose only generic team comm
               }),
             },
           )
+          const renamed = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "set-display-name",
+                targetSessionId: "agent-1",
+                displayName: "Review session metadata",
+              }),
+            },
+          )
+          const invalidDisplayName = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "set-display-name",
+                targetSessionId: "agent-1",
+                displayName: "x".repeat(81),
+              }),
+            },
+          )
           const transferred = yield* request(
             "/v1/agent/sessions/manage",
             {
@@ -860,12 +906,14 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             forgedActivity,
             forgedManagement,
             inspected,
+            invalidDisplayName,
             invoked,
             invalidActivity,
             messaged,
             multilineInput,
             oversizedInput,
             reportedActivity,
+            renamed,
             transferred,
             unauthorized,
             unauthorizedActivity,
@@ -996,6 +1044,25 @@ test("agent routes authenticate exact sessions and expose only generic team comm
         error: {
           code: "context-command-output-invalid",
           message: "The context command output is invalid.",
+        },
+      },
+    })
+    expect(result.renamed).toMatchObject({
+      status: 200,
+      body: {
+        result: {
+          id: "agent-1",
+          contextId: "workers",
+          displayName: "Review session metadata",
+        },
+      },
+    })
+    expect(result.invalidDisplayName).toMatchObject({
+      status: 400,
+      body: {
+        error: {
+          code: "agent-request-invalid",
+          message: "The Tend agent request is invalid.",
         },
       },
     })

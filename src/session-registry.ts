@@ -10,6 +10,7 @@ import { Effect, Schema } from "effect"
 import {
   ContextIdSchema,
   SessionAttachmentIdSchema,
+  SessionDisplayNameSchema,
   SessionIdSchema,
 } from "./session"
 
@@ -18,6 +19,7 @@ export const SessionRecordSchema = Schema.Struct({
   zellijSessionId: SessionAttachmentIdSchema,
   contextId: ContextIdSchema,
   archived: Schema.Boolean,
+  displayName: Schema.optional(SessionDisplayNameSchema),
   archivePhase: Schema.optional(
     Schema.Literal("program-closed", "transport-closed"),
   ),

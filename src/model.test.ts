@@ -103,3 +103,43 @@ test("canvas snapshots carry generic program activity separately from lifecycle"
     },
   ])
 })
+
+test("canvas snapshots publish display-name changes without replacing stable identity", () => {
+  const model = createTendModel()
+  const session = {
+    id: "worker-1",
+    attachmentId: "zellij-worker-1",
+    contextId: "workers",
+    archived: false,
+    lifecycle: "alive" as const,
+  }
+  const unnamed = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    undefined,
+    undefined,
+    [session],
+  )
+  const named = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    undefined,
+    undefined,
+    [{ ...session, displayName: "Refine session metadata" }],
+  )
+  const unchanged = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    undefined,
+    undefined,
+    [{ ...session, displayName: "Refine session metadata" }],
+  )
+
+  expect(named.revision).toBe(unnamed.revision + 1)
+  expect(named.contexts[0]?.sessions).toEqual([
+    {
+      id: "worker-1",
+      displayName: "Refine session metadata",
+      attachmentId: "zellij-worker-1",
+      lifecycle: "alive",
+    },
+  ])
+  expect(unchanged).toBe(named)
+})

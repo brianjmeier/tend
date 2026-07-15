@@ -162,6 +162,51 @@ describe("Tend wire client", () => {
 		expect(JSON.stringify(requests)).not.toContain("callerSessionId");
 	});
 
+	test("sends a display-name change through the authenticated generic session seam", async () => {
+		const requests: unknown[] = [];
+		const client = createTendWireClient({
+			getCapabilityFilePath: () => "/run/tend/capability.json",
+			readCapabilityFile: async () =>
+				JSON.stringify({ version: 1, socketPath: "/run/tend/agent.sock", token: TEST_TOKEN }),
+			request: async (request) => {
+				requests.push(request);
+				return {
+					status: 200,
+					body: JSON.stringify({
+						protocolVersion: 1,
+						ok: true,
+						result: { id: "session-2", displayName: "Review metadata" },
+					}),
+				};
+			},
+		});
+
+		await client.manageSession({
+			action: "set-display-name",
+			targetSessionId: "session-2",
+			displayName: "Review metadata",
+		});
+
+		expect(requests).toEqual([
+			{
+				socketPath: "/run/tend/agent.sock",
+				method: "POST",
+				path: "/v1/agent/sessions/manage",
+				headers: {
+					accept: "application/json",
+					authorization: `Bearer ${TEST_TOKEN}`,
+					"content-type": "application/json",
+				},
+				body: JSON.stringify({
+					action: "set-display-name",
+					targetSessionId: "session-2",
+					displayName: "Review metadata",
+				}),
+				signal: undefined,
+			},
+		]);
+	});
+
 	test("reports only the authenticated caller's derived activity", async () => {
 		const requests: unknown[] = [];
 		const client = createTendWireClient({

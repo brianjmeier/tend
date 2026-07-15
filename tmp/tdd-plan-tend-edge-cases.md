@@ -15,8 +15,25 @@ Preserve the proven Context Builder → isolated Workers → PR Babysitters → 
 - [✓] A. Accessible Pi session rendering — Tend sessions use readable paper colors and padding without Zellij overlays, pane frames, green tool backgrounds, or global Pi/Zellij configuration changes. [AFK]
 - [✓] 7. Agent team management and communication — agents can send input to, transfer, archive, and inspect teammates through generic Tend tools, with exact-session routing, observable UI state, and no special PR/question/diff product types. [AFK]
 - [✓] 8. Harness-derived session activity — Tend shows `running`, `idle`, and `requires attention` from the active program adapter without conflating those signals with later agent-authored task/status fields. [AFK]
+- [✓] 9. Mutable session display names — users and authenticated agents can change bounded durable presentation metadata while every stable session/transport/capability/workspace identity remains immutable. [AFK]
 
 ## Latest completed slice
+
+**9. Mutable session display names**
+
+Acceptance criteria:
+
+- [✓] Add optional bounded `displayName` metadata to the version-one durable registry, session views, agent projections, and canvas snapshots without changing any stable identity or lookup key; legacy registries remain readable and strict invalid documents fail closed.
+- [✓] Serialize rename with existing session mutations, persist atomically, deduplicate no-ops, publish through the normal canvas revision path, and allow `null` to restore the stable ID label.
+- [✓] Add strict daemon, managed/native client, and Tend-local Pi agent seams. Agent caller identity remains capability-derived, targets one exact active self/teammate session, and returns no attachment/capability data. The Pi schema rejects padded, whitespace-only, control-bearing, and overlong labels before forwarding.
+- [✓] Add one paper-style session-card affordance using existing field/action tokens. Cards show `displayName ?? id`; a named card retains its stable ID at readable size and in accessible labels. Open attachment/window titles reconcile only from authoritative canvas snapshots; no optimistic snapshot or syncing model exists.
+- [✓] TDD covered persistence/no-op/clear, legacy migration, strict decoders, normal canvas publication, authenticated self/teammate behavior, exact native/wire requests, concurrent later authoritative labels, and open-window reconciliation.
+- [✓] Full gates passed: 322 Bun tests / 1,142 expectations, core/UI TypeScript, production UI build, and diff check. Computer Use proved named/edit states in light and dark under `/Users/brianmeier/.codex/visualizations/2026/07/14/019f6287-b4d6-7cf1-bd92-d6ba5afa4c98/tend-display-name/`.
+- [✓] Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High `019f6809-466a-70b0-8df2-1f23002c668b` reviewed the slice. Their syncing-race and tool-trimming findings were fixed and both re-verifications returned PASS.
+
+Test files: `src/session-registry.test.ts`, `src/session-service.test.ts`, `src/model.test.ts`, `src/runtime.test.ts`, `src/daemon.test.ts`, `examples/profiles/pi-personal-subscription/wire-client.test.ts`, `pi-extension.test.ts`, `ui/src/tauri-client.test.ts`, and `ui/src/App.test.tsx`.
+
+## Previous completed slice
 
 **8. Harness-derived session activity**
 
@@ -34,7 +51,7 @@ Acceptance criteria:
 
 Proposed test files: `src/model.test.ts`, `src/runtime.test.ts`, `src/daemon.test.ts`, `examples/profiles/pi-personal-subscription/wire-client.test.ts`, `pi-extension.test.ts`, and `ui/src/App.test.tsx`.
 
-## Previous completed slice
+## Earlier completed slice
 
 **7. Agent team management and communication**
 

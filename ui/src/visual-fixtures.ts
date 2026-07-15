@@ -102,9 +102,33 @@ const presentedContexts: readonly TendCanvasContext[] = [
   },
 ]
 
-const ready = (contexts: readonly TendCanvasContext[]): TendClientState => ({
+const namedContexts: readonly TendCanvasContext[] = [
+  {
+    id: "workers",
+    title: "Workers",
+    availability: "active",
+    sessions: [
+      {
+        id: "review-login",
+        displayName: "Review session metadata",
+        attachmentId: "workers-review-login",
+        lifecycle: "alive",
+      },
+      {
+        id: "implement-checkout",
+        attachmentId: "workers-implement-checkout",
+        lifecycle: "alive",
+      },
+    ],
+  },
+]
+
+const ready = (
+  contexts: readonly TendCanvasContext[],
+  appearance: "light" | "dark" = "light",
+): TendClientState => ({
   status: "ready",
-  settings,
+  settings: { ...settings, appearance },
   snapshot: { revision: 7, contexts },
 })
 
@@ -113,6 +137,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   populated: ready(populatedContexts),
   "archive-error": ready(populatedContexts),
   presented: ready(presentedContexts),
+  named: ready(namedContexts),
+  "named-dark": ready(namedContexts, "dark"),
   dense: ready(denseContexts),
   error: ready(errorContexts),
   stale: {

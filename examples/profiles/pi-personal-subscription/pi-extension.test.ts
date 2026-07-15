@@ -44,8 +44,21 @@ describe("Tend Pi extension", () => {
 				{ required: ["action", "targetSessionId", "input"], additionalProperties: false },
 				{ required: ["action", "targetSessionId", "toContextId"], additionalProperties: false },
 				{ required: ["action", "targetSessionId"], additionalProperties: false },
+				{ required: ["action", "targetSessionId", "displayName"], additionalProperties: false },
 			],
 		});
+		const renameSchema = (tools[2]?.parameters as {
+			oneOf: Array<{
+				properties: {
+					displayName?: { oneOf: Array<{ pattern?: string }> };
+				};
+			}>;
+		}).oneOf[3]!;
+		const displayNamePattern = new RegExp(
+			renameSchema.properties.displayName!.oneOf[0]!.pattern!,
+		);
+		expect(displayNamePattern.test("Review session metadata")).toBe(true);
+		expect([" padded", "padded ", "   "].some((value) => displayNamePattern.test(value))).toBe(false);
 	});
 
 	test("applies Tend's loaded paper theme by object without persisting over the user's theme", async () => {
@@ -197,6 +210,25 @@ describe("Tend Pi extension", () => {
 			action: "transfer",
 			targetSessionId: "s2",
 			toContextId: "reviewers",
+		});
+		await expect(
+			tools[2]!.execute(
+				"rename",
+				{
+					action: "set-display-name",
+					targetSessionId: "s2",
+					displayName: "Review session metadata",
+				},
+				undefined,
+			),
+		).resolves.toEqual({
+			content: [{ type: "text", text: JSON.stringify({ id: "s2", contextId: "reviewers" }) }],
+			details: { id: "s2", contextId: "reviewers" },
+		});
+		expect(calls[2]).toEqual({
+			action: "set-display-name",
+			targetSessionId: "s2",
+			displayName: "Review session metadata",
 		});
 	});
 

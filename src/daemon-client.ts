@@ -464,6 +464,8 @@ export const makeTendClient = ({
       postSession(socketPath, "/v1/sessions/input", input).pipe(
         Effect.asVoid,
       ),
+    setDisplayName: (input) =>
+      postSession(socketPath, "/v1/sessions/display-name", input),
     transfer: (input) =>
       postSession(socketPath, "/v1/sessions/transfer", input),
   }
@@ -601,6 +603,11 @@ export const startTendClient = ({
         recoverable(client.toolkit.sessions.restore(input), false),
       sendInput: (input) =>
         recoverable(client.toolkit.sessions.sendInput(input), false),
+      setDisplayName: (input) =>
+        recoverable(
+          client.toolkit.sessions.setDisplayName(input),
+          false,
+        ),
       transfer: (input) =>
         recoverable(client.toolkit.sessions.transfer(input), false),
     }

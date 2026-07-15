@@ -37,6 +37,128 @@ const startService = ({
     transportTimeout: "1 second",
   })
 
+test("setDisplayName persists mutable metadata without changing session identity", async () => {
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-1",
+          zellijSessionId: "tend-private-transport-1",
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    }),
+  )
+  const service = await Effect.runPromise(
+    startService({
+      store,
+      transport: {
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-private-transport-1"])),
+      },
+    }),
+  )
+
+  const renamed = await Effect.runPromise(
+    service.setDisplayName({
+      sessionId: "worker-1",
+      displayName: "Refine session metadata",
+    }),
+  )
+  const afterRename = await Effect.runPromise(service.inspect())
+
+  expect(renamed).toMatchObject({
+    id: "worker-1",
+    attachmentId: "tend-private-transport-1",
+    contextId: "workers",
+    displayName: "Refine session metadata",
+  })
+  expect(afterRename.revision).toBe(1)
+  expect(await Effect.runPromise(store.load)).toEqual({
+    version: 1,
+    sessions: [
+      {
+        id: "worker-1",
+        zellijSessionId: "tend-private-transport-1",
+        contextId: "workers",
+        archived: false,
+        displayName: "Refine session metadata",
+      },
+    ],
+  })
+
+  await Effect.runPromise(
+    service.setDisplayName({
+      sessionId: "worker-1",
+      displayName: "Refine session metadata",
+    }),
+  )
+  expect((await Effect.runPromise(service.inspect())).revision).toBe(1)
+
+  const cleared = await Effect.runPromise(
+    service.setDisplayName({ sessionId: "worker-1", displayName: null }),
+  )
+  expect(cleared.displayName).toBeUndefined()
+  expect((await Effect.runPromise(service.inspect())).revision).toBe(2)
+})
+
+test("setDisplayName rejects unbounded or ambiguous labels before persistence", async () => {
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-1",
+          zellijSessionId: "tend-worker-1",
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    }),
+  )
+  const service = await Effect.runPromise(
+    startService({
+      store,
+      transport: {
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-worker-1"])),
+      },
+    }),
+  )
+
+  for (const displayName of [
+    "",
+    " padded",
+    "forged\nname",
+    "x".repeat(81),
+  ]) {
+    const result = await Effect.runPromise(
+      service
+        .setDisplayName({ sessionId: "worker-1", displayName })
+        .pipe(Effect.either),
+    )
+    expect(result).toMatchObject({
+      _tag: "Left",
+      left: { code: "invalid-session-input" },
+    })
+  }
+  expect(await Effect.runPromise(store.load)).toEqual({
+    version: 1,
+    sessions: [
+      {
+        id: "worker-1",
+        zellijSessionId: "tend-worker-1",
+        contextId: "workers",
+        archived: false,
+      },
+    ],
+  })
+})
+
 test("sendInput targets one exact active session without exposing transport identity", async () => {
   const store = makeMemorySessionRegistryStore()
   await Effect.runPromise(

@@ -73,6 +73,7 @@ test("the JSON registry atomically writes a private deterministic versioned docu
             zellijSessionId: "tend-a",
             contextId: "reviewers",
             archived: true,
+            displayName: "Review session metadata",
           },
         ],
       }),
@@ -86,6 +87,7 @@ test("the JSON registry atomically writes a private deterministic versioned docu
           zellijSessionId: "tend-a",
           contextId: "reviewers",
           archived: true,
+          displayName: "Review session metadata",
         },
         {
           id: "session-z",
@@ -103,6 +105,21 @@ test("the JSON registry atomically writes a private deterministic versioned docu
   }
 })
 
+test("the version-one registry loads legacy sessions without display names", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-registry-"))
+  const path = join(directory, "sessions.json")
+
+  try {
+    const legacy = registryWithContext("workers")
+    await writeFile(path, JSON.stringify(legacy))
+    expect(await Effect.runPromise(makeJsonSessionRegistryStore(path).load)).toEqual(
+      legacy,
+    )
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test("the JSON registry rejects corrupt, unsupported, or ambiguous documents with one safe error", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-registry-"))
   const path = join(directory, "sessions.json")
@@ -111,6 +128,18 @@ test("the JSON registry rejects corrupt, unsupported, or ambiguous documents wit
     "/private/raw/registry/path is not JSON",
     JSON.stringify({ version: 2, sessions: [] }),
     JSON.stringify({ version: 1, sessions: [], extra: true }),
+    JSON.stringify({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-1",
+          contextId: "workers",
+          archived: false,
+          displayName: "forged\nname",
+        },
+      ],
+    }),
     JSON.stringify({
       version: 1,
       sessions: [

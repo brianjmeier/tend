@@ -57,4 +57,13 @@ describe("Tend visual fixtures", () => {
       actions: [{ id: "review-next", label: "Review next" }],
     })
   })
+
+  test("shows mutable labels separately from stable session identity", () => {
+    const named = getVisualState("named")
+
+    expect(named.snapshot?.contexts[0]?.sessions[0]).toMatchObject({
+      id: "review-login",
+      displayName: "Review session metadata",
+    })
+  })
 })

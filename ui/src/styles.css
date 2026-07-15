@@ -549,6 +549,14 @@ select:focus-visible {
   gap: 4px;
 }
 
+.session-card__identity {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .session-card__issue {
   color: var(--critical-text);
   font-size: 10px;
@@ -574,13 +582,14 @@ select:focus-visible {
   font-weight: 700;
 }
 
+.session-card__rename,
 .session-card__archive {
   display: inline-grid;
   width: 40px;
   height: 40px;
   flex: 0 0 40px;
   place-items: center;
-  margin: -2px -8px -2px 0;
+  margin: -2px;
   padding: 0;
   border: 0;
   border-radius: 7px 9px 6px 8px;
@@ -589,14 +598,67 @@ select:focus-visible {
   cursor: pointer;
 }
 
+.session-card__rename:hover:not(:disabled),
 .session-card__archive:hover:not(:disabled) {
   color: var(--accent);
   background: var(--accent-wash);
 }
 
+.session-card__rename:disabled,
 .session-card__archive:disabled {
   cursor: wait;
   opacity: 0.42;
+}
+
+.session-card__archive {
+  margin-right: -8px;
+}
+
+.session-card--editing {
+  cursor: default;
+  user-select: auto;
+}
+
+.session-card__rename-form {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.session-card__rename-label {
+  min-width: 0;
+  color: var(--muted);
+}
+
+.session-card__rename-label span {
+  font-size: 12px;
+}
+
+.session-card__rename-label input {
+  min-width: 0;
+}
+
+.session-card__rename-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.session-card__rename-save,
+.session-card__rename-cancel {
+  color: var(--ink);
+  font-family: var(--hand);
+}
+
+.session-card__rename-save {
+  color: var(--accent);
+}
+
+.session-card__rename-error {
+  grid-column: 1 / -1;
+  color: var(--critical-text);
+  font-size: 11px;
 }
 
 .session-card__mutation-error {

@@ -18,6 +18,7 @@ const toolkit: TendToolkit = {
     inspect: unusedSessionOperation,
     restore: unusedSessionOperation,
     sendInput: unusedSessionOperation,
+    setDisplayName: unusedSessionOperation,
     transfer: unusedSessionOperation,
   },
 }

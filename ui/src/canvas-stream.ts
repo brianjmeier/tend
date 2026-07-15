@@ -5,6 +5,7 @@ import type {
   TendCanvasSession,
   TendCanvasSnapshot,
 } from "./client"
+import { isSessionDisplayName } from "./client"
 
 const PROTOCOL_VERSION = 1
 const MAX_BUFFERED_TEXT = 1024 * 1024
@@ -141,12 +142,15 @@ const decodeSessionIssue = (
 const decodeSession = (value: unknown): TendCanvasSession => {
   if (!isRecord(value)) throw new Error("invalid session")
   const keys = ["id", "attachmentId"]
+  if (Object.hasOwn(value, "displayName")) keys.push("displayName")
   if (Object.hasOwn(value, "lifecycle")) keys.push("lifecycle")
   if (Object.hasOwn(value, "activity")) keys.push("activity")
   if (Object.hasOwn(value, "issue")) keys.push("issue")
   if (
     !hasExactKeys(value, keys) ||
     !isString(value.id) ||
+    (value.displayName !== undefined &&
+      !isSessionDisplayName(value.displayName)) ||
     !isProtocolIdentity(value.attachmentId)
   ) {
     throw new Error("invalid session")
@@ -164,6 +168,9 @@ const decodeSession = (value: unknown): TendCanvasSession => {
   }
   return Object.freeze({
     id: value.id,
+    ...(value.displayName === undefined
+      ? {}
+      : { displayName: value.displayName }),
     attachmentId: value.attachmentId,
     ...(value.lifecycle === undefined ? {} : { lifecycle: value.lifecycle }),
     ...(value.activity === undefined ? {} : { activity: value.activity }),

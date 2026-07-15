@@ -100,6 +100,11 @@ export type TendManageSessionCommand =
 	| {
 			readonly action: "archive";
 			readonly targetSessionId: string;
+	  }
+	| {
+			readonly action: "set-display-name";
+			readonly targetSessionId: string;
+			readonly displayName: string | null;
 	  };
 
 function parseCapability(source: string): TendCapability {

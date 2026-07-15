@@ -23,6 +23,9 @@ interface JsonSchema {
 	readonly oneOf?: readonly JsonSchema[];
 }
 
+const sessionDisplayNamePattern =
+	"^(?:[^\\s\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]|[^\\s\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029][^\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]*[^\\s\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029])$";
+
 interface PiTextContent {
 	readonly type: "text";
 	readonly text: string;
@@ -318,7 +321,7 @@ export function createTendPiExtension(
 		pi.registerTool({
 			name: "tend_manage_session",
 			label: "Manage Tend Session",
-			description: "Send input to, transfer, or archive an exact Tend session. Input delivery is best effort and does not imply acknowledgment.",
+			description: "Send input to, rename, transfer, or archive an exact Tend session. Input delivery is best effort and does not imply acknowledgment.",
 			parameters: {
 				oneOf: [
 					{
@@ -356,6 +359,27 @@ export function createTendPiExtension(
 						required: ["action", "targetSessionId"],
 						additionalProperties: false,
 					},
+					{
+						type: "object",
+						properties: {
+							action: { type: "string", const: "set-display-name" },
+							targetSessionId: { type: "string", description: "Exact stable Tend session ID." },
+							displayName: {
+								oneOf: [
+									{
+										type: "string",
+										minLength: 1,
+										maxLength: 80,
+										pattern: sessionDisplayNamePattern,
+									},
+									{ type: "null" },
+								],
+								description: "Trimmed display name, or null to show the stable session ID.",
+							},
+						},
+						required: ["action", "targetSessionId", "displayName"],
+						additionalProperties: false,
+					},
 				],
 			},
 			execute: async (_toolCallId, parameters, signal) => {
@@ -379,6 +403,13 @@ export function createTendPiExtension(
 						command = {
 							action: "archive",
 							targetSessionId: parameters.targetSessionId as string,
+						};
+						break;
+					case "set-display-name":
+						command = {
+							action: "set-display-name",
+							targetSessionId: parameters.targetSessionId as string,
+							displayName: parameters.displayName as string | null,
 						};
 						break;
 					default:

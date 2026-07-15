@@ -14,12 +14,14 @@ import type {
 import {
   SessionAttachmentIdSchema,
   SessionActivitySchema,
+  SessionDisplayNameSchema,
   SessionIssueSchema,
   SessionLifecycleSchema,
 } from "./session"
 
 export interface CanvasSession {
   readonly id: string
+  readonly displayName?: string
   readonly attachmentId: string
   readonly activity?: SessionActivity
   readonly lifecycle?: SessionLifecycle
@@ -100,6 +102,7 @@ export const CanvasIssueSchema = Schema.Union(
 
 export const CanvasSessionSchema = Schema.Struct({
   id: Schema.String,
+  displayName: Schema.optional(SessionDisplayNameSchema),
   attachmentId: SessionAttachmentIdSchema,
   activity: Schema.optional(SessionActivitySchema),
   lifecycle: Schema.optional(SessionLifecycleSchema),
@@ -201,6 +204,8 @@ const canvasContextsEqual = (
       context.sessions.every(
         (session, sessionIndex) =>
           session.id === right[index]?.sessions[sessionIndex]?.id &&
+          session.displayName ===
+            right[index]?.sessions[sessionIndex]?.displayName &&
           session.attachmentId ===
             right[index]?.sessions[sessionIndex]?.attachmentId &&
           session.activity ===
@@ -286,6 +291,9 @@ export const createTendModel = (): TendModel => {
               .map((session) =>
                 Object.freeze({
                   id: session.id,
+                  ...(session.displayName === undefined
+                    ? {}
+                    : { displayName: session.displayName }),
                   attachmentId: session.attachmentId,
                   ...(session.activity === undefined
                     ? {}

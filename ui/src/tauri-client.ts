@@ -1,6 +1,7 @@
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
 
 import {
+  isSessionDisplayName,
   TendMutationError,
   type TendAttachmentEvent,
   type TendAttachmentPort,
@@ -271,6 +272,7 @@ const decodeNativeBootstrap = (value: unknown): NativeBootstrapResult => {
 const decodeSessionView = (value: unknown): TendSessionView => {
   if (!isRecord(value)) throw new Error("invalid session response")
   const keys = ["id", "attachmentId", "contextId", "archived"]
+  if (Object.hasOwn(value, "displayName")) keys.push("displayName")
   if (Object.hasOwn(value, "lifecycle")) keys.push("lifecycle")
   if (Object.hasOwn(value, "activity")) keys.push("activity")
   if (Object.hasOwn(value, "issue")) keys.push("issue")
@@ -279,6 +281,8 @@ const decodeSessionView = (value: unknown): TendSessionView => {
     !isNonEmptyString(value.id) ||
     !isNonEmptyString(value.attachmentId) ||
     !isNonEmptyString(value.contextId) ||
+    (value.displayName !== undefined &&
+      !isSessionDisplayName(value.displayName)) ||
     typeof value.archived !== "boolean" ||
     (value.lifecycle !== undefined &&
       value.lifecycle !== "starting" &&
@@ -298,6 +302,9 @@ const decodeSessionView = (value: unknown): TendSessionView => {
   }
   return {
     id: value.id,
+    ...(value.displayName === undefined
+      ? {}
+      : { displayName: value.displayName }),
     attachmentId: value.attachmentId,
     contextId: value.contextId,
     archived: value.archived,
@@ -729,8 +736,11 @@ export const createTauriTendClient = (
   }
 
   const mutateSession = async (
-    path: "/v1/sessions/transfer" | "/v1/sessions/archive",
-    body: Record<string, string>,
+    path:
+      | "/v1/sessions/transfer"
+      | "/v1/sessions/archive"
+      | "/v1/sessions/display-name",
+    body: Record<string, string | null>,
   ) => {
     let response: unknown
     try {
@@ -811,6 +821,11 @@ export const createTauriTendClient = (
       mutateSession("/v1/sessions/transfer", { sessionId, toContextId }),
     archiveSession: (sessionId) =>
       mutateSession("/v1/sessions/archive", { sessionId }),
+    setSessionDisplayName: (sessionId, displayName) =>
+      mutateSession("/v1/sessions/display-name", {
+        sessionId,
+        displayName,
+      }),
     startContextBuilder: async () => {
       let response: unknown
       try {

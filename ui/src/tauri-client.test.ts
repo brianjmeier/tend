@@ -195,6 +195,60 @@ describe("Tauri Tend client adapter", () => {
     })
   })
 
+  test("changes a display name through the exact native daemon request", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
+    const invoke: NativeInvoke = async (command, args) => {
+      calls.push({ command, args })
+      return {
+        status: 200,
+        contentType: "application/json; charset=utf-8",
+        body: Array.from(
+          new TextEncoder().encode(
+            JSON.stringify({
+              protocolVersion: 1,
+              ok: true,
+              result: {
+                id: "review-login",
+                displayName: "Review session metadata",
+                attachmentId: "attachment-7",
+                contextId: "workers",
+                archived: false,
+                lifecycle: "alive",
+              },
+            }),
+          ),
+        ),
+      }
+    }
+    const client = createTauriTendClient(invoke)
+
+    const result = await client.setSessionDisplayName(
+      "review-login",
+      "Review session metadata",
+    )
+
+    expect(result.displayName).toBe("Review session metadata")
+    expect(calls).toEqual([
+      {
+        command: "native_daemon_request",
+        args: {
+          request: {
+            method: "POST",
+            path: "/v1/sessions/display-name",
+            body: Array.from(
+              new TextEncoder().encode(
+                JSON.stringify({
+                  sessionId: "review-login",
+                  displayName: "Review session metadata",
+                }),
+              ),
+            ),
+          },
+        },
+      },
+    ])
+  })
+
   test("starts the Context Builder through the exact daemon request", async () => {
     const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
     const invoke: NativeInvoke = async (command, args) => {
@@ -1429,6 +1483,48 @@ describe("Tauri Tend client adapter", () => {
       )
     },
   )
+
+  test("accepts a bounded session display name in canvas snapshots", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    const event = snapshotEvent(5, 2) as ReturnType<typeof snapshotEvent> & {
+      snapshot: {
+        contexts: Array<{
+          sessions: Array<{
+            displayName?: string
+          }>
+        }>
+      }
+    }
+    event.snapshot.contexts[0]!.sessions[0]!.displayName =
+      "Review session metadata"
+
+    emit(helloEvent, readyEvent, event)
+
+    expect(
+      client.getState().snapshot?.contexts[0]?.sessions[0]?.displayName,
+    ).toBe("Review session metadata")
+  })
+
+  test("rejects an ambiguous session display name in canvas snapshots", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    const event = snapshotEvent(5, 2) as ReturnType<typeof snapshotEvent> & {
+      snapshot: {
+        contexts: Array<{
+          sessions: Array<Record<string, unknown>>
+        }>
+      }
+    }
+    event.snapshot.contexts[0]!.sessions[0]!.displayName = "forged\nname"
+
+    emit(helloEvent, readyEvent, event)
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
+  })
 
   test("rejects an unknown harness-derived session activity", async () => {
     const { client, emit } = makeCanvasHarness()

@@ -41,6 +41,7 @@ export interface TendAttachmentPort {
 
 export interface TendCanvasSession {
   readonly id: string
+  readonly displayName?: string
   readonly attachmentId: string
   readonly lifecycle?: "starting" | "alive" | "missing"
   readonly activity?: "running" | "idle" | "requires-attention"
@@ -49,6 +50,13 @@ export interface TendCanvasSession {
     readonly message: string
   }
 }
+
+export const isSessionDisplayName = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 80 &&
+  value.trim() === value &&
+  !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value)
 
 export interface TendCanvasIssue {
   readonly code:
@@ -88,6 +96,7 @@ export interface TendCanvasSnapshot {
 
 export interface TendSessionView {
   readonly id: string
+  readonly displayName?: string
   readonly attachmentId: string
   readonly contextId: string
   readonly archived: boolean
@@ -164,6 +173,10 @@ export interface TendClientPort {
     toContextId: string,
   ) => Promise<TendSessionView>
   readonly archiveSession: (sessionId: string) => Promise<TendSessionView>
+  readonly setSessionDisplayName: (
+    sessionId: string,
+    displayName: string | null,
+  ) => Promise<TendSessionView>
   readonly startContextBuilder: () => Promise<TendContextBuilderSession>
   readonly invokeContextAction: (
     contextId: string,
@@ -182,6 +195,10 @@ export interface FakeTendClientOptions {
     toContextId: string,
   ) => Promise<TendSessionView>
   readonly archiveSession?: (sessionId: string) => Promise<TendSessionView>
+  readonly setSessionDisplayName?: (
+    sessionId: string,
+    displayName: string | null,
+  ) => Promise<TendSessionView>
   readonly startContextBuilder?: () => Promise<TendContextBuilderSession>
   readonly invokeContextAction?: (
     contextId: string,
@@ -293,6 +310,50 @@ export const createFakeTendClient = (
     }
   }
 
+  const setSessionDisplayName = async (
+    sessionId: string,
+    displayName: string | null,
+  ) => {
+    const found = findSession(sessionId)
+    const snapshot = state.snapshot
+    if (found !== undefined && snapshot !== undefined) {
+      publishSnapshot({
+        revision: snapshot.revision + 1,
+        contexts: snapshot.contexts.map((context) =>
+          context.id !== found.context.id
+            ? context
+            : {
+                ...context,
+                sessions: context.sessions.map((session) => {
+                  if (session.id !== sessionId) return session
+                  const { displayName: _previousDisplayName, ...stable } = session
+                  return {
+                    ...stable,
+                    ...(displayName === null ? {} : { displayName }),
+                  }
+                }),
+              },
+        ),
+      })
+    }
+    return {
+      id: sessionId,
+      ...(displayName === null ? {} : { displayName }),
+      attachmentId: found?.session.attachmentId ?? "fake-attachment",
+      contextId: found?.context.id ?? "fake-context",
+      archived: false,
+      ...(found?.session.lifecycle === undefined
+        ? {}
+        : { lifecycle: found.session.lifecycle }),
+      ...(found?.session.activity === undefined
+        ? {}
+        : { activity: found.session.activity }),
+      ...(found?.session.issue === undefined
+        ? {}
+        : { issue: found.session.issue }),
+    }
+  }
+
   return {
     getState: () => state,
     subscribe: (listener) => {
@@ -304,6 +365,8 @@ export const createFakeTendClient = (
     openContextSource: options.openContextSource ?? (async () => undefined),
     transferSession: options.transferSession ?? transferSession,
     archiveSession: options.archiveSession ?? archiveSession,
+    setSessionDisplayName:
+      options.setSessionDisplayName ?? setSessionDisplayName,
     startContextBuilder:
       options.startContextBuilder ??
       (async () => ({

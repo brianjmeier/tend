@@ -1949,6 +1949,125 @@ describe("Tend application bootstrap", () => {
     expect(view.getByRole("heading", { name: "Reviewers / fix-login" })).toBeTruthy()
   })
 
+  test("renames a session without changing its stable identity or open window", async () => {
+    const initialState: TendClientState = {
+      status: "ready",
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 1,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [
+              {
+                id: "fix-login",
+                attachmentId: "attachment-fix-login",
+                lifecycle: "alive",
+              },
+            ],
+          },
+        ],
+      },
+    }
+    const renames: unknown[] = []
+    const { client, publishSnapshot } = createSnapshotPublishingClient(
+      initialState,
+      {
+        setSessionDisplayName: async (sessionId, displayName) => {
+          renames.push({ sessionId, displayName })
+          return {
+            id: sessionId,
+            ...(displayName === null ? {} : { displayName }),
+            attachmentId: "attachment-fix-login",
+            contextId: "workers",
+            archived: false,
+            lifecycle: "alive",
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Open session fix-login" }))
+    expect(view.getByRole("heading", { name: "Workers / fix-login" })).toBeTruthy()
+    fireEvent.click(view.getByRole("button", { name: "Rename session fix-login" }))
+    const displayNameInput = view.getByRole("textbox", {
+      name: "Session display name",
+    }) as HTMLInputElement
+    fireEvent.input(displayNameInput, {
+      target: { value: "Review session metadata" },
+    })
+    expect(displayNameInput.value).toBe("Review session metadata")
+    fireEvent.click(view.getByRole("button", { name: "Save session display name" }))
+
+    await waitFor(() =>
+      expect(renames).toEqual([
+        {
+          sessionId: "fix-login",
+          displayName: "Review session metadata",
+        },
+      ]),
+    )
+    expect(view.queryByText("Saved, syncing…")).toBeNull()
+    act(() => {
+      publishSnapshot({
+        revision: 2,
+        contexts: [
+          {
+            ...initialState.snapshot!.contexts[0]!,
+            sessions: [
+              {
+                id: "fix-login",
+                attachmentId: "attachment-fix-login",
+                lifecycle: "alive",
+              },
+            ],
+          },
+        ],
+      })
+    })
+
+    expect(view.queryByText("Saved, syncing…")).toBeNull()
+    expect(view.getByRole("heading", { name: "Workers / fix-login" })).toBeTruthy()
+    act(() => {
+      publishSnapshot({
+        revision: 3,
+        contexts: [
+          {
+            ...initialState.snapshot!.contexts[0]!,
+            sessions: [
+              {
+                id: "fix-login",
+                displayName: "Agent-authored follow-up",
+                attachmentId: "attachment-fix-login",
+                lifecycle: "alive",
+              },
+            ],
+          },
+        ],
+      })
+    })
+
+    expect(view.getAllByText("Agent-authored follow-up")).toHaveLength(2)
+    expect(view.getByText("fix-login")).toBeTruthy()
+    expect(
+      view.getByRole("heading", {
+        name: "Workers / Agent-authored follow-up",
+      }),
+    ).toBeTruthy()
+    expect(
+      view.getByRole("dialog", {
+        name: "Session Agent-authored follow-up",
+      }),
+    ).toBeTruthy()
+  })
+
   test("maximizes locally and closes an attachment when its session leaves the canvas", async () => {
     const detaches: string[] = []
     const client = createFakeTendClient(

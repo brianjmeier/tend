@@ -12,8 +12,8 @@ through which agents can communicate with the user.
 
 - Repository: `/Users/brianmeier/dev/michiadas/tend`
 - Branch: `main`
-- Current head: `e4167660 fix(tend): align top bar actions`
-- Working tree was clean when this handoff was written.
+- Current head before the display-name slice: `7710e1c4 docs(tend): hand off remaining product work`
+- This ledger records the completed display-name slice in the same commit.
 - Recent rendering work:
   - `aea856ad fix(tend): fit and retheme live sessions`
   - `fe0e9235 feat(tend): add persisted dark appearance`
@@ -31,27 +31,18 @@ Read these before changing behavior:
 5. `docs/rebuild-backlog.md` and `tmp/tdd-plan-tend-production.md` — historical
    inputs whose checkboxes no longer reflect all implemented work.
 
-## Direct answer: session rename
+## Session display-name foundation
 
-Session rename is **not implemented**. The existing `rename` hits are atomic file
-replacement or filesystem/workspace renames, not a session mutation.
+Session display names are now implemented end to end as optional durable
+metadata. The stable Tend session ID, Zellij identity, attachment identity,
+capability identity, workspace identity, React key, and mutation lookup remain
+immutable. Users rename from the session card; authenticated agents use the
+generic `set-display-name` session action for themselves or a teammate.
 
-The authenticated agent command union in
-`examples/profiles/pi-personal-subscription/wire-client.ts` currently supports
-only:
-
-- `send-input`
-- `transfer`
-- `archive`
-
-The UI similarly exposes open/detach, transfer, and archive, but no rename.
-There is no mutable session display-name field in the durable session model,
-registry, daemon API, frontend client, or agent bridge.
-
-Recommended product default: keep the stable Tend session ID, Zellij identity,
-capability identity, and workspace identity immutable. Add an optional mutable
-`displayName` (or `label`) that agents and users can change. Never implement
-rename by mutating the durable session ID or transport identity.
+The version-one registry remains backward compatible, all daemon/native/canvas
+decoders remain strict, and successful changes publish through the authoritative
+canvas snapshot path. Open attachment titles reconcile from those snapshots.
+There is intentionally no optimistic client snapshot or separate syncing state.
 
 ## Verified capability ledger
 
@@ -65,7 +56,7 @@ rename by mutating the durable session ID or transport identity.
 | Agents can create another Worker/Reviewer session | Complete | Agents inspect the catalog and invoke typed context-owned commands. Tend core does not hard-code Worker or Reviewer concepts. |
 | PR Babysitters reacts to human comments | Complete in code and recorded acceptance | Durable context-owned cursors, exact-session wake input, bot filtering, and retry/error cases are covered. `tmp/tdd-plan-tend-edge-cases.md` records native proof of two exact wakes and two real merges; the proof media itself is not indexed in this repo. |
 | PR Babysitters auto-archives merged PR sessions | Complete | Context uses generic archive control; tests cover merge, stalls, archive failures, and cursor durability. |
-| Agent team management | Complete for current vocabulary | Authenticated agents can inspect teammates, send best-effort input, transfer, archive, and invoke context commands. Input is intentionally not durable or acknowledged. |
+| Agent team management | Complete for current vocabulary | Authenticated agents can inspect teammates, set self/teammate display names, send best-effort input, transfer, archive, and invoke context commands. Input is intentionally not durable or acknowledged. |
 | Derived session activity | Complete | Harness-neutral `running`, `idle`, and `requires-attention` are separate from lifecycle and agent-authored task status. |
 | Automatic local-service recovery | Complete | Bounded cold-start and stream reconnection retry behavior exists; manual retry coalesces with recovery. |
 | Pi configuration isolation | Complete | Tend adds its own profile/extensions without removing user extensions or changing Pi's global configuration. Credentials stay out of the frontend. |
@@ -74,7 +65,7 @@ rename by mutating the durable session ID or transport identity.
 | Context-authored canvas presentation | Limited but complete as designed | One status, short text blocks, and labelled actions. This is deliberately bounded and is not the requested arbitrary agent rendering system. |
 | Session rendering accessibility | Complete for reported issues | Light/dark paper themes, natural fit, padding, no persisted Zellij frames, and no green tool-call background. Computer Use proof lives under `~/.codex/visualizations/.../tend-session-rendering/`. |
 | Top-bar plus and Settings cleanup | Complete | Both actions are grouped in the top bar and share the same color/treatment. |
-| Session rename | Missing | No model, registry, API, UI, or agent operation exists. |
+| Session display name | Complete | Optional bounded durable metadata crosses registry/model/daemon/native/UI/agent seams without mutating stable identity; authoritative snapshots reconcile cards and open windows. |
 | Agent-authored task/progress/status | Deferred | Only harness-derived activity exists. The user explicitly chose to focus on derived state first. |
 | Generic agent-rendered UI | Missing | No MDX/component-kit artifact, per-session render surface, interactive form surface, or explain-diff/visual-planning surface exists. |
 | Guaranteed cleanup callback | Missing | Creation callback exists; a general guaranteed user-authored cleanup hook does not. |
@@ -82,15 +73,24 @@ rename by mutating the durable session ID or transport identity.
 
 ## Remaining product work, ordered
 
-### 1. Session metadata foundation
+### 1. Session metadata foundation — complete
 
-Implement mutable display names via TDD while preserving immutable session
-identity. Cover core model/registry migration, daemon mutation, native/UI client,
-user affordance, and authenticated agent control. Use strict bounded text and
-publish changes through the normal canvas snapshot path.
+Mutable display names are complete across core model, backward-compatible
+registry persistence, daemon/native clients, the user affordance, canvas/title
+reconciliation, and authenticated agent control. The field remains separate
+from later agent-authored meaning.
 
-Do not conflate the new display name with the later agent-authored task/status
-model. A small `displayName?: string` seam is enough for this slice.
+Evidence:
+
+- Full gates: 322 Bun tests / 1,142 expectations; core and UI typechecks;
+  production Vite build; `git diff --check`.
+- Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
+  `019f6809-466a-70b0-8df2-1f23002c668b` both returned PASS after their
+  concurrency and tool-schema findings were fixed.
+- Computer Use proof:
+  `/Users/brianmeier/.codex/visualizations/2026/07/14/019f6287-b4d6-7cf1-bd92-d6ba5afa4c98/tend-display-name/`
+  (`display-name-light.png`, `display-name-edit-light.png`,
+  `display-name-dark.png`, `display-name-edit-dark.png`).
 
 ### 2. Generic agent-rendered UI architecture
 
@@ -163,12 +163,12 @@ plan is the best current ledger.
 
 1. Load `resume`, `tdd`, `test-writing`, `frontend-design`, and
    `computer-use`; use `research-workflow` for the later Agent Native study.
-2. Re-read the files listed above and confirm the canonical checkout is clean.
-3. Start only the session `displayName` slice: red tests first across model,
-   registry/runtime, daemon wire, UI client, UI interaction, and Pi agent tool.
-4. Run focused tests, full TypeScript/Bun/Rust/build gates as affected, then
-   Computer Use in both themes.
-5. Obtain exactly the two configured reviews, simplify, re-run gates, and
-   commit with the repository's Conventional Commit style.
-6. Update this ledger before beginning the generic rendered-UI research/design
-   slice.
+2. Begin generic rendered-UI tracer A: a versioned durable session-owned
+   artifact protocol/store with `(sessionId, artifactId)`, stable component IDs,
+   expected-revision conflict handling, lifecycle/history, and own-session
+   capability.
+3. Follow with tracer B (trusted fixed React catalog, unseen indicator/chooser,
+   graceful fallbacks in both themes) and tracer C (one typed interaction
+   envelope with local form state until explicit dispatch).
+4. Keep all three tracers independently tested, reviewed only by Sol High and
+   Terra High, and visually proven where visible.

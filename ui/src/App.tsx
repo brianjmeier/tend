@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { Archive, FolderCode, Plus, RotateCcw, Settings, Wheat, X } from "lucide-react"
+import { Archive, Check, FolderCode, Pencil, Plus, RotateCcw, Settings, Wheat, X } from "lucide-react"
 
 import {
   TendMutationError,
@@ -87,6 +87,7 @@ function SessionCard({
   session,
   mutation,
   onArchive,
+  onRename,
   onRetryMutation,
   onPointerDown,
   onOpen,
@@ -95,12 +96,22 @@ function SessionCard({
   readonly session: TendCanvasSession
   readonly mutation: SessionMutation | undefined
   readonly onArchive: () => void
+  readonly onRename: (displayName: string | null) => Promise<void>
   readonly onRetryMutation: () => void
   readonly onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
   readonly onOpen: () => void
   readonly isDragging: boolean
 }) {
+  const [editingName, setEditingName] = useState(false)
+  const [nameDraft, setNameDraft] = useState(session.displayName ?? "")
+  const [namePending, setNamePending] = useState(false)
+  const [nameError, setNameError] = useState<string | undefined>()
   const state = visibleSessionState(session)
+  const title = session.displayName ?? session.id
+  const labelledIdentity =
+    session.displayName === undefined
+      ? session.id
+      : `${session.displayName} (${session.id})`
   const archivePending =
     mutation !== undefined && mutation.phase !== "failed"
   const archiveLabel =
@@ -111,6 +122,83 @@ function SessionCard({
         : mutation?.kind === "transfer" && mutation.phase !== "failed"
           ? `Session move in progress for ${session.id}`
         : `Archive ${session.id}`
+  if (editingName) {
+    return (
+      <article
+        className="session-card session-card--editing"
+        data-session-id={session.id}
+      >
+        <form
+          className="session-card__rename-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (namePending) return
+            const displayName = String(
+              new FormData(event.currentTarget).get("displayName") ?? "",
+            ).trim()
+            setNamePending(true)
+            setNameError(undefined)
+            const requestedName = displayName.length === 0 ? null : displayName
+            void onRename(requestedName).then(
+              () => {
+                setNamePending(false)
+                setEditingName(false)
+              },
+              (error) => {
+                setNamePending(false)
+                setNameError(
+                  error instanceof TendMutationError
+                    ? error.message
+                    : "Tend could not rename this session. Retry to try again.",
+                )
+              },
+            )
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <label className="path-field session-card__rename-label">
+            <span>Session display name</span>
+            <input
+              aria-label="Session display name"
+              autoFocus
+              maxLength={80}
+              name="displayName"
+              value={nameDraft}
+              onChange={(event) => setNameDraft(event.currentTarget.value)}
+            />
+          </label>
+          <div className="session-card__rename-actions">
+            <button
+              className="compact-action session-card__rename-save"
+              type="submit"
+              aria-label="Save session display name"
+              disabled={namePending}
+            >
+              <Check size={15} aria-hidden="true" />
+              {namePending ? "Saving…" : "Save"}
+            </button>
+            <button
+              className="compact-action session-card__rename-cancel"
+              type="button"
+              disabled={namePending}
+              onClick={() => {
+                setNameDraft(session.displayName ?? "")
+                setNameError(undefined)
+                setEditingName(false)
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+          {nameError === undefined ? null : (
+            <span className="session-card__rename-error" role="alert">
+              {nameError}
+            </span>
+          )}
+        </form>
+      </article>
+    )
+  }
   return (
     <article
       className={`session-card${isDragging ? " session-card--dragging" : ""}`}
@@ -120,12 +208,15 @@ function SessionCard({
       <button
         className="session-card__open"
         type="button"
-        aria-label={`Open session ${session.id}`}
+        aria-label={`Open session ${labelledIdentity}`}
         disabled={session.lifecycle === "missing"}
         onClick={onOpen}
       >
       <div className="session-card__body">
-        <span className="session-card__title">{session.id}</span>
+        <span className="session-card__title">{title}</span>
+        {session.displayName === undefined ? null : (
+          <span className="session-card__identity">{session.id}</span>
+        )}
         {session.issue === undefined ? null : (
           <span className="session-card__issue">{session.issue.message}</span>
         )}
@@ -143,6 +234,21 @@ function SessionCard({
           {state}
         </span>
       )}
+      </button>
+      <button
+        className="session-card__rename"
+        type="button"
+        aria-label={`Rename session ${session.id}`}
+        title={`Rename ${title}`}
+        disabled={archivePending}
+        onClick={() => {
+          setNameDraft(session.displayName ?? "")
+          setNameError(undefined)
+          setEditingName(true)
+        }}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <Pencil size={17} aria-hidden="true" />
       </button>
       <button
         className="session-card__archive"
@@ -360,6 +466,11 @@ function ContextRegion({
               session={session}
               mutation={mutations[session.id]}
               onArchive={() => onArchive(session.id, context.id)}
+              onRename={(displayName) =>
+                client
+                  .setSessionDisplayName(session.id, displayName)
+                  .then(() => undefined)
+              }
               onRetryMutation={() => {
                 const mutation = mutations[session.id]
                 if (mutation?.kind === "transfer" && mutation.toContextId !== undefined) {
@@ -495,9 +606,15 @@ export function TendApp({
 
   useEffect(() => {
     if (snapshot === undefined) return
-    const activeAttachmentContexts = new Map(
+    const activeAttachments = new Map(
       snapshot.contexts.flatMap((context) =>
-        context.sessions.map((session) => [session.attachmentId, context.title]),
+        context.sessions.map((session) => [
+          session.attachmentId,
+          {
+            contextTitle: context.title,
+            title: session.displayName ?? session.id,
+          },
+        ] as const),
       ),
     )
     setAttachmentWindows((current) => {
@@ -506,16 +623,23 @@ export function TendApp({
         if (contextBuilderAttachmentIds.current.has(sessionWindow.attachmentId)) {
           return [sessionWindow]
         }
-        const contextTitle = activeAttachmentContexts.get(
+        const active = activeAttachments.get(
           sessionWindow.attachmentId,
         )
-        if (contextTitle === undefined) {
+        if (active === undefined) {
           changed = true
           return []
         }
-        if (contextTitle === sessionWindow.contextTitle) return [sessionWindow]
+        if (
+          active.contextTitle === sessionWindow.contextTitle &&
+          active.title === sessionWindow.title
+        ) return [sessionWindow]
         changed = true
-        return [{ ...sessionWindow, contextTitle }]
+        return [{
+          ...sessionWindow,
+          contextTitle: active.contextTitle,
+          title: active.title,
+        }]
       })
       return changed ? next : current
     })
@@ -800,7 +924,7 @@ export function TendApp({
       pointerId: event.pointerId,
       sessionId: session.id,
       attachmentId: session.attachmentId,
-      title: session.id,
+      title: session.displayName ?? session.id,
       sourceContextId: contextId,
       startX: event.clientX,
       startY: event.clientY,
@@ -893,7 +1017,7 @@ export function TendApp({
     if (suppressedSessionOpen.current.delete(session.attachmentId)) return
     openAttachmentWindow({
       attachmentId: session.attachmentId,
-      title: session.id,
+      title: session.displayName ?? session.id,
       contextTitle,
     })
   }

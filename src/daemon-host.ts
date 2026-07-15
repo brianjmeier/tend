@@ -26,9 +26,11 @@ import {
   CreateSessionInputSchema,
   SendSessionInputSchema,
   SessionActivitySchema,
+  SessionDisplayNameSchema,
   SessionIdSchema,
   SessionMutationInputSchema,
   SessionOperationError,
+  SetSessionDisplayNameInputSchema,
   TransferSessionInputSchema,
 } from "./session"
 import {
@@ -321,6 +323,11 @@ const AgentManageSessionRequestSchema = Schema.Union(
   Schema.Struct({
     action: Schema.Literal("archive"),
     targetSessionId: SessionIdSchema,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("set-display-name"),
+    targetSessionId: SessionIdSchema,
+    displayName: Schema.Union(SessionDisplayNameSchema, Schema.Null),
   }),
 )
 
@@ -906,6 +913,22 @@ export const serveTendApi = ({
                   )
                   return Exit.isSuccess(input)
                     ? execute(sessions.sendInput(input.value))
+                    : rpcFailure(
+                        new SessionOperationError(
+                          "invalid-session-input",
+                          "The session request is invalid.",
+                        ),
+                      )
+                }
+                if (url.pathname === "/v1/sessions/display-name") {
+                  const input = await runPromiseExit(
+                    decodeRequest(
+                      request,
+                      SetSessionDisplayNameInputSchema,
+                    ),
+                  )
+                  return Exit.isSuccess(input)
+                    ? execute(sessions.setDisplayName(input.value))
                     : rpcFailure(
                         new SessionOperationError(
                           "invalid-session-input",

@@ -116,6 +116,26 @@ export const SessionMutationInputSchema = Schema.Struct({
 
 export type SessionMutationInput = typeof SessionMutationInputSchema.Type
 
+export const SessionDisplayNameSchema = trimmedNonEmptyString.pipe(
+  Schema.filter(
+    (value) =>
+      value.length <= 80 &&
+      !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value),
+    {
+      message: () =>
+        "must be bounded single-line text without control characters",
+    },
+  ),
+)
+
+export const SetSessionDisplayNameInputSchema = Schema.Struct({
+  sessionId: SessionIdSchema,
+  displayName: Schema.Union(SessionDisplayNameSchema, Schema.Null),
+})
+
+export type SetSessionDisplayNameInput =
+  typeof SetSessionDisplayNameInputSchema.Type
+
 const sessionInputEncoder = new TextEncoder()
 const maximumSessionInputBytes = 4 * 1024
 
@@ -174,6 +194,7 @@ export interface SessionView {
   readonly attachmentId: string
   readonly contextId: string
   readonly archived: boolean
+  readonly displayName?: string
   readonly activity?: SessionActivity
   readonly lifecycle?: SessionLifecycle
   readonly issue?: SessionIssue
@@ -184,6 +205,7 @@ export const SessionViewSchema = Schema.Struct({
   attachmentId: SessionAttachmentIdSchema,
   contextId: ContextIdSchema,
   archived: Schema.Boolean,
+  displayName: Schema.optional(SessionDisplayNameSchema),
   activity: Schema.optional(SessionActivitySchema),
   lifecycle: Schema.optional(SessionLifecycleSchema),
   issue: Schema.optional(SessionIssueSchema),
@@ -240,6 +262,9 @@ export interface SessionApi {
   readonly sendInput: (
     input: SendSessionInput,
   ) => Effect.Effect<void, SessionOperationError>
+  readonly setDisplayName: (
+    input: SetSessionDisplayNameInput,
+  ) => Effect.Effect<SessionView, SessionOperationError>
   readonly transfer: (
     input: TransferSessionInput,
   ) => Effect.Effect<SessionView, SessionOperationError>

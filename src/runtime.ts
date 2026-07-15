@@ -280,6 +280,7 @@ export interface AgentTeamContext {
 export interface AgentTeamSession {
   readonly id: string
   readonly contextId: string
+  readonly displayName?: string
   readonly activity?: SessionActivity
   readonly lifecycle?: "starting" | "alive" | "missing"
 }
@@ -329,6 +330,10 @@ export type AgentManageSessionRequest = AgentManageSessionTarget &
       }
     | {
         readonly action: "archive"
+      }
+    | {
+        readonly action: "set-display-name"
+        readonly displayName: string | null
       }
   )
 
@@ -879,6 +884,9 @@ export const startTendRuntime = ({
       return Object.freeze({
         id: session.id,
         contextId: session.contextId,
+        ...(session.displayName === undefined
+          ? {}
+          : { displayName: session.displayName }),
         ...(session.lifecycle === undefined
           ? {}
           : { lifecycle: session.lifecycle }),
@@ -952,6 +960,10 @@ export const startTendRuntime = ({
           Effect.ensuring(publishModel),
         ),
       sendInput: (input) => sessionService.sendInput(input),
+      setDisplayName: (input) =>
+        sessionService.setDisplayName(input).pipe(
+          Effect.ensuring(publishModel),
+        ),
       transfer: (input) =>
         sessionService.transfer(input).pipe(
           Effect.ensuring(publishModel),
@@ -1457,6 +1469,14 @@ export const startTendRuntime = ({
         if (request.action === "archive") {
           return projectAgentSession(
             yield* sessionApi.archive({ sessionId: target.id }),
+          )
+        }
+        if (request.action === "set-display-name") {
+          return projectAgentSession(
+            yield* sessionApi.setDisplayName({
+              sessionId: target.id,
+              displayName: request.displayName,
+            }),
           )
         }
         const transferred = yield* sessionApi.transfer({

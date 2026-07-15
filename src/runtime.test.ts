@@ -316,6 +316,69 @@ test("adding a valid context publishes one revisioned canvas region", async () =
   }
 })
 
+test("changing a session display name publishes the normal canvas snapshot", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "transport-1",
+              store: makeJsonSessionRegistryStore(
+                join(contextsDirectory, "sessions.json"),
+              ),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 1,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "worker-1",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          const namedSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.displayName ===
+              "Refine session metadata",
+          ).pipe(Effect.forkScoped)
+          const renamed = yield* runtime.toolkit.sessions.setDisplayName({
+            sessionId: "worker-1",
+            displayName: "Refine session metadata",
+          })
+          return { renamed, snapshot: yield* namedSnapshot }
+        }),
+      ),
+    )
+
+    expect(result.renamed).toMatchObject({
+      id: "worker-1",
+      displayName: "Refine session metadata",
+    })
+    expect(result.snapshot.contexts[0]?.sessions[0]).toEqual({
+      id: "worker-1",
+      displayName: "Refine session metadata",
+      attachmentId: "tend-transport-1",
+      lifecycle: "alive",
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
 test("agents inspect the Tend team and invoke generic context commands with current caller identity", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-agent-team-"))
   const contextsDirectory = join(root, "contexts")
@@ -408,6 +471,31 @@ test("agents inspect the Tend team and invoke generic context commands with curr
             targetSessionId: "agent-2",
             input: "Please review the current changes.",
           })
+          const renamedSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts
+                .flatMap(({ sessions }) => sessions)
+                .some(
+                  ({ id, displayName }) =>
+                    id === "agent-2" &&
+                    displayName === "Review session metadata",
+                ),
+          ).pipe(Effect.forkScoped)
+          const renamed = yield* runtime.manageAgentSession({
+            action: "set-display-name",
+            callerSessionId: "agent-1",
+            targetSessionId: "agent-2",
+            displayName: "Review session metadata",
+          })
+          yield* renamedSnapshot
+          const selfRenamed = yield* runtime.manageAgentSession({
+            action: "set-display-name",
+            callerSessionId: "agent-1",
+            targetSessionId: "agent-1",
+            displayName: "Primary worker",
+          })
+          const afterRename = yield* runtime.inspectAgentTeam("agent-1")
           const firstContextPage = yield* runtime.inspectAgentTeam(
             "agent-1",
             { contextLimit: 1 },
@@ -448,6 +536,7 @@ test("agents inspect the Tend team and invoke generic context commands with curr
           })
           return {
             archived,
+            afterRename,
             afterTransferSnapshot,
             beforeTransfer,
             firstContextPage,
@@ -455,8 +544,10 @@ test("agents inspect the Tend team and invoke generic context commands with curr
             messaged,
             reported,
             renewed,
+            renamed,
             runningSnapshot,
             secondContextPage,
+            selfRenamed,
             targetMessaged,
             transferred,
           }
@@ -499,6 +590,30 @@ test("agents inspect the Tend team and invoke generic context commands with curr
       ],
       truncated: false,
     })
+    expect(result.renamed).toMatchObject({
+      id: "agent-2",
+      contextId: "workers",
+      displayName: "Review session metadata",
+    })
+    expect(result.selfRenamed).toMatchObject({
+      id: "agent-1",
+      contextId: "workers",
+      displayName: "Primary worker",
+    })
+    expect(
+      result.afterRename.sessions.find(({ id }) => id === "agent-2"),
+    ).toMatchObject({
+      id: "agent-2",
+      contextId: "workers",
+      displayName: "Review session metadata",
+    })
+    expect(
+      result.afterRename.sessions.find(({ id }) => id === "agent-1"),
+    ).toMatchObject({
+      id: "agent-1",
+      contextId: "workers",
+      displayName: "Primary worker",
+    })
     expect(JSON.stringify(result.beforeTransfer)).not.toContain(
       "tend-agent-transport",
     )
@@ -508,9 +623,12 @@ test("agents inspect the Tend team and invoke generic context commands with curr
       lifecycle: "alive",
       activity: "running",
     })
-    expect(result.renewed).toEqual(result.reported)
+    expect(result.renewed).toEqual({
+      ...result.reported,
+      displayName: "Primary worker",
+    })
     expect(result.afterTransferSnapshot.revision).toBe(
-      result.runningSnapshot.revision + 1,
+      result.runningSnapshot.revision + 3,
     )
     expect(
       result.runningSnapshot.contexts
@@ -554,6 +672,7 @@ test("agents inspect the Tend team and invoke generic context commands with curr
     expect(result.transferred).toEqual({
       id: "agent-1",
       contextId: "reviewers",
+      displayName: "Primary worker",
       lifecycle: "alive",
       activity: "running",
     })
@@ -566,6 +685,7 @@ test("agents inspect the Tend team and invoke generic context commands with curr
     expect(result.archived).toEqual({
       id: "agent-1",
       contextId: "reviewers",
+      displayName: "Primary worker",
       lifecycle: "missing",
     })
   } finally {
