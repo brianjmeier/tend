@@ -87,9 +87,22 @@ fn zellij_attach_command_for_user(
     let mut command = portable_pty::CommandBuilder::new("zellij");
     command.arg("attach");
     command.arg(attachment_id);
-    command.arg("options");
-    command.arg("--pane-frames");
-    command.arg("false");
+    command.env("PATH", DAEMON_PATH);
+    command.env("ZELLIJ_SOCKET_DIR", format!("/tmp/tend-zellij-{user_id}"));
+    command
+}
+
+fn zellij_borderless_command_for_user(attachment_id: &str, user_id: u32) -> std::process::Command {
+    let mut command = std::process::Command::new("zellij");
+    command.args([
+        "--session",
+        attachment_id,
+        "action",
+        "set-pane-borderless",
+        "--pane-id",
+        "terminal_0",
+        "--borderless",
+    ]);
     command.env("PATH", DAEMON_PATH);
     command.env("ZELLIJ_SOCKET_DIR", format!("/tmp/tend-zellij-{user_id}"));
     command
@@ -135,7 +148,14 @@ fn zellij_attach_command(attachment_id: &str) -> Result<portable_pty::CommandBui
         return Err(());
     }
     let listing = std::str::from_utf8(&output.stdout).map_err(|_| ())?;
-    zellij_attach_command_from_listing(listing, attachment_id, user_id)
+    let command = zellij_attach_command_from_listing(listing, attachment_id, user_id)?;
+    let borderless = zellij_borderless_command_for_user(attachment_id, user_id)
+        .status()
+        .map_err(|_| ())?;
+    if !borderless.success() {
+        return Err(());
+    }
+    Ok(command)
 }
 
 #[derive(Debug, Default)]
@@ -553,7 +573,8 @@ mod tests {
     use super::{
         AttachmentBackend, AttachmentIssue, AttachmentManager, AttachmentProcess,
         AttachmentSpawnRequest, NativeAttachmentEvent, OUTPUT_CHUNK_BYTES, SpawnedAttachment,
-        zellij_attach_command_from_listing, zellij_list_command_for_user,
+        zellij_attach_command_from_listing, zellij_borderless_command_for_user,
+        zellij_list_command_for_user,
     };
 
     #[derive(Debug, Default)]
@@ -1220,9 +1241,6 @@ mod tests {
                 std::ffi::OsString::from("zellij"),
                 std::ffi::OsString::from("attach"),
                 std::ffi::OsString::from("opaque-attachment-id"),
-                std::ffi::OsString::from("options"),
-                std::ffi::OsString::from("--pane-frames"),
-                std::ffi::OsString::from("false"),
             ]
         );
         assert_eq!(
@@ -1231,6 +1249,39 @@ mod tests {
         );
         assert_eq!(
             command.get_env("ZELLIJ_SOCKET_DIR"),
+            Some(std::ffi::OsStr::new("/tmp/tend-zellij-501"))
+        );
+    }
+
+    #[test]
+    fn the_initial_tend_pane_is_made_borderless_before_attach() {
+        let command = zellij_borderless_command_for_user("opaque-attachment-id", 501);
+
+        assert_eq!(command.get_program(), std::ffi::OsStr::new("zellij"));
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            [
+                std::ffi::OsStr::new("--session"),
+                std::ffi::OsStr::new("opaque-attachment-id"),
+                std::ffi::OsStr::new("action"),
+                std::ffi::OsStr::new("set-pane-borderless"),
+                std::ffi::OsStr::new("--pane-id"),
+                std::ffi::OsStr::new("terminal_0"),
+                std::ffi::OsStr::new("--borderless"),
+            ]
+        );
+        assert_eq!(
+            command
+                .get_envs()
+                .find(|(name, _)| *name == std::ffi::OsStr::new("PATH"))
+                .and_then(|(_, value)| value),
+            Some(std::ffi::OsStr::new(crate::daemon::DAEMON_PATH))
+        );
+        assert_eq!(
+            command
+                .get_envs()
+                .find(|(name, _)| *name == std::ffi::OsStr::new("ZELLIJ_SOCKET_DIR"))
+                .and_then(|(_, value)| value),
             Some(std::ffi::OsStr::new("/tmp/tend-zellij-501"))
         );
     }
