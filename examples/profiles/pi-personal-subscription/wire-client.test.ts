@@ -207,6 +207,59 @@ describe("Tend wire client", () => {
 		]);
 	});
 
+	test("renders and inspects only the authenticated session's artifact namespace", async () => {
+		const requests: unknown[] = [];
+		const client = createTendWireClient({
+			getCapabilityFilePath: () => "/run/tend/capability.json",
+			readCapabilityFile: async () =>
+				JSON.stringify({ version: 1, socketPath: "/run/tend/agent.sock", token: TEST_TOKEN }),
+			request: async (request) => {
+				requests.push(request);
+				return {
+					status: 200,
+					body: JSON.stringify({
+						protocolVersion: 1,
+						ok: true,
+						result: { artifactId: "plan", sessionId: "agent-1", revision: 1 },
+					}),
+				};
+			},
+		});
+		const command = {
+			action: "create" as const,
+			artifactId: "plan",
+			title: "Implementation plan",
+			document: {
+				version: 1 as const,
+				rootComponentId: "root",
+				components: [{ id: "root", type: "prose", properties: { text: "Plan" } }],
+				data: {},
+			},
+		};
+
+		await client.manageArtifact(command);
+		await client.inspectArtifacts();
+
+		expect(requests.map((request) => ({
+			method: (request as { method: string }).method,
+			path: (request as { path: string }).path,
+			body: (request as { body: string | undefined }).body,
+		}))).toEqual([
+			{
+				method: "POST",
+				path: "/v1/agent/artifacts",
+				body: JSON.stringify(command),
+			},
+			{
+				method: "GET",
+				path: "/v1/agent/artifacts",
+				body: undefined,
+			},
+		]);
+		expect(JSON.stringify(requests)).not.toContain("callerSessionId");
+		expect(JSON.stringify(requests)).not.toContain("sessionId\":\"agent-1");
+	});
+
 	test("reports only the authenticated caller's derived activity", async () => {
 		const requests: unknown[] = [];
 		const client = createTendWireClient({

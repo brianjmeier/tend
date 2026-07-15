@@ -27,7 +27,9 @@ describe("Tend Pi extension", () => {
 		const handlers = new Map<string, PiSessionStartHandler>();
 		const extension = createTendPiExtension({
 			inspect: async () => ({}),
+			inspectArtifacts: async () => ({}),
 			invokeContextCommand: async () => ({}),
+			manageArtifact: async () => ({}),
 			manageSession: async () => ({}),
 			reportActivity: async () => ({}),
 		});
@@ -37,9 +39,38 @@ describe("Tend Pi extension", () => {
 		expect(tools.map((tool) => tool.name)).toEqual([
 			"tend_inspect",
 			"tend_invoke_context_command",
+			"tend_render_artifact",
 			"tend_manage_session",
 		]);
 		expect(tools[2]?.parameters).toMatchObject({
+			oneOf: [
+				{ required: ["action"], additionalProperties: false },
+				{ required: ["action", "artifactId", "title", "document"], additionalProperties: false },
+				{ required: ["action", "artifactId", "expectedRevision"], additionalProperties: false },
+				{ required: ["action", "artifactId", "expectedRevision"], additionalProperties: false },
+			],
+		});
+		expect(JSON.stringify(tools[2]?.parameters)).not.toContain("sessionId");
+		const artifactVariants = (tools[2]?.parameters as {
+			oneOf: Array<{
+				properties: {
+					expectedRevision?: { type?: string; maximum?: number };
+				};
+			}>;
+		}).oneOf;
+		for (const variant of artifactVariants.slice(2)) {
+			expect(variant.properties.expectedRevision).toMatchObject({
+				type: "integer",
+				maximum: Number.MAX_SAFE_INTEGER,
+			});
+		}
+		const artifactTitleSchema = (tools[2]?.parameters as {
+			oneOf: Array<{ properties: { title?: { pattern?: string } } }>;
+		}).oneOf[1]!.properties.title!;
+		const artifactTitlePattern = new RegExp(artifactTitleSchema.pattern!);
+		expect(artifactTitlePattern.test("Implementation plan")).toBe(true);
+		expect([" padded", "padded ", "   "].some((value) => artifactTitlePattern.test(value))).toBe(false);
+		expect(tools[3]?.parameters).toMatchObject({
 			oneOf: [
 				{ required: ["action", "targetSessionId", "input"], additionalProperties: false },
 				{ required: ["action", "targetSessionId", "toContextId"], additionalProperties: false },
@@ -47,7 +78,7 @@ describe("Tend Pi extension", () => {
 				{ required: ["action", "targetSessionId", "displayName"], additionalProperties: false },
 			],
 		});
-		const renameSchema = (tools[2]?.parameters as {
+		const renameSchema = (tools[3]?.parameters as {
 			oneOf: Array<{
 				properties: {
 					displayName?: { oneOf: Array<{ pattern?: string }> };
@@ -66,7 +97,9 @@ describe("Tend Pi extension", () => {
 		const handlers = new Map<string, PiSessionStartHandler>();
 		const extension = createTendPiExtension({
 			inspect: async () => ({}),
+			inspectArtifacts: async () => ({}),
 			invokeContextCommand: async () => ({}),
+			manageArtifact: async () => ({}),
 			manageSession: async () => ({}),
 			reportActivity: async () => ({}),
 		}, { appearance: { read: () => "light" } });
@@ -97,7 +130,9 @@ describe("Tend Pi extension", () => {
 		const extension = createTendPiExtension(
 			{
 				inspect: async () => ({}),
+				inspectArtifacts: async () => ({}),
 				invokeContextCommand: async () => ({}),
+				manageArtifact: async () => ({}),
 				manageSession: async () => ({}),
 				reportActivity: async () => ({}),
 			},
@@ -129,7 +164,9 @@ describe("Tend Pi extension", () => {
 		const handlers = new Map<string, PiSessionStartHandler>();
 		const extension = createTendPiExtension({
 			inspect: async () => ({}),
+			inspectArtifacts: async () => ({}),
 			invokeContextCommand: async () => ({}),
+			manageArtifact: async () => ({}),
 			manageSession: async () => ({}),
 			reportActivity: async () => ({}),
 		}, { appearance: { read: () => "light" } });
@@ -166,9 +203,17 @@ describe("Tend Pi extension", () => {
 		const handlers = new Map<string, PiSessionStartHandler>();
 		const extension = createTendPiExtension({
 			inspect: async () => ({ contexts: ["working"] }),
+			inspectArtifacts: async () => {
+				calls.push({ action: "inspect" });
+				return [];
+			},
 			invokeContextCommand: async (command) => {
 				calls.push(command);
 				return { accepted: true };
+			},
+			manageArtifact: async (command) => {
+				calls.push(command);
+				return { artifactId: "plan", revision: 1 };
 			},
 			manageSession: async (command) => {
 				calls.push(command);
@@ -195,9 +240,28 @@ describe("Tend Pi extension", () => {
 		expect(calls).toEqual([
 			{ contextId: "working", commandId: "move", input: { sessionId: "s1" }, invocationId: "invoke" },
 		]);
+		const artifact = {
+			action: "create",
+			artifactId: "plan",
+			title: "Plan",
+			document: {
+				version: 1,
+				rootComponentId: "root",
+				components: [{ id: "root", type: "prose", properties: { text: "Plan" } }],
+				data: {},
+			},
+		};
+		await expect(
+			tools[2]!.execute("inspect-artifacts", { action: "inspect" }, undefined),
+		).resolves.toMatchObject({ details: [] });
+		await expect(
+			tools[2]!.execute("render", artifact, undefined),
+		).resolves.toMatchObject({ details: { artifactId: "plan", revision: 1 } });
+		expect(calls[1]).toEqual({ action: "inspect" });
+		expect(calls[2]).toEqual(artifact);
 
 		await expect(
-			tools[2]!.execute(
+			tools[3]!.execute(
 				"manage",
 				{ action: "transfer", targetSessionId: "s2", toContextId: "reviewers" },
 				undefined,
@@ -206,13 +270,13 @@ describe("Tend Pi extension", () => {
 			content: [{ type: "text", text: JSON.stringify({ id: "s2", contextId: "reviewers" }) }],
 			details: { id: "s2", contextId: "reviewers" },
 		});
-		expect(calls[1]).toEqual({
+		expect(calls[3]).toEqual({
 			action: "transfer",
 			targetSessionId: "s2",
 			toContextId: "reviewers",
 		});
 		await expect(
-			tools[2]!.execute(
+			tools[3]!.execute(
 				"rename",
 				{
 					action: "set-display-name",
@@ -225,7 +289,7 @@ describe("Tend Pi extension", () => {
 			content: [{ type: "text", text: JSON.stringify({ id: "s2", contextId: "reviewers" }) }],
 			details: { id: "s2", contextId: "reviewers" },
 		});
-		expect(calls[2]).toEqual({
+		expect(calls[4]).toEqual({
 			action: "set-display-name",
 			targetSessionId: "s2",
 			displayName: "Review session metadata",
@@ -241,7 +305,9 @@ describe("Tend Pi extension", () => {
 		const extension = createTendPiExtension(
 			{
 				inspect: async () => ({}),
+				inspectArtifacts: async () => ([]),
 				invokeContextCommand: async () => ({}),
+				manageArtifact: async () => ({}),
 				manageSession: async () => ({}),
 				reportActivity: async (activity, signal) => {
 					reports.push({ activity, signal });
@@ -306,7 +372,9 @@ describe("Tend Pi extension", () => {
 		const extension = createTendPiExtension(
 			{
 				inspect: async () => ({}),
+				inspectArtifacts: async () => ([]),
 				invokeContextCommand: async () => ({}),
+				manageArtifact: async () => ({}),
 				manageSession: async () => ({}),
 				reportActivity: async (activity) => {
 					reports.push(activity);
@@ -384,7 +452,9 @@ describe("Tend Pi extension", () => {
 		const extension = createTendPiExtension(
 			{
 				inspect: async () => ({}),
+				inspectArtifacts: async () => ([]),
 				invokeContextCommand: async () => ({}),
+				manageArtifact: async () => ({}),
 				manageSession: async () => ({}),
 				reportActivity: async () => ({}),
 			},

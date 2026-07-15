@@ -13,6 +13,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Deferred, Duration, Effect, Fiber, Option, Stream } from "effect"
 import {
+  makeJsonArtifactStore,
   makeJsonSessionRegistryStore,
   makeZellijSessionTransport,
   SessionProgramCloseError,
@@ -28,6 +29,7 @@ import {
   type SessionRegistryStore,
   type TendRuntime,
 } from "./index"
+import type { ArtifactDocument } from "./artifact"
 
 const writeRawContext = async (
   contextsDirectory: string,
@@ -313,6 +315,129 @@ test("adding a valid context publishes one revisioned canvas region", async () =
     ]).toEqual([true, true, true, true])
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("agents can mutate only their own durable artifact namespace", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-agent-artifacts-"))
+  const contextsDirectory = join(root, "contexts")
+  const liveAttachments = new Set<string>()
+  const generatedIds = ["attachment-a", "attachment-b"]
+  const artifactDocument: ArtifactDocument = {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      {
+        id: "root",
+        type: "prose",
+        properties: { text: "Owned by the caller" },
+      },
+    ],
+    data: {},
+  }
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const runtime = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const active = yield* startTendRuntime({
+            contextsDirectory,
+            artifacts: {
+              store: makeJsonArtifactStore(join(root, "artifacts.json")),
+            },
+            sessions: {
+              generateId: () => generatedIds.shift() ?? "unused",
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                close: (attachmentId) =>
+                  Effect.sync(() => {
+                    liveAttachments.delete(attachmentId)
+                  }),
+                create: ({ zellijSessionId }) =>
+                  Effect.sync(() => {
+                    liveAttachments.add(zellijSessionId)
+                  }),
+                list: Effect.sync(() => new Set(liveAttachments)),
+                sendInput: () => Effect.void,
+              },
+            },
+          })
+          yield* active.toolkit.sessions.create({
+            id: "agent-a",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          yield* active.toolkit.sessions.create({
+            id: "agent-b",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          const created = yield* active.manageAgentArtifact({
+            callerSessionId: "agent-a",
+            action: "create",
+            artifactId: "plan",
+            title: "Agent A plan",
+            document: artifactDocument,
+          })
+          const otherNamespace = yield* active
+            .manageAgentArtifact({
+              callerSessionId: "agent-b",
+              action: "update",
+              artifactId: "plan",
+              expectedRevision: 1,
+              title: "Forged update",
+            })
+            .pipe(Effect.either)
+          const own = yield* active.inspectAgentArtifacts("agent-a")
+          const other = yield* active.inspectAgentArtifacts("agent-b")
+          yield* active.toolkit.sessions.archive({ sessionId: "agent-a" })
+          const retainedAfterSessionArchive = yield* active.inspectArtifacts(
+            "agent-a",
+          )
+          const archivedOwnerMutation = yield* active
+            .manageAgentArtifact({
+              callerSessionId: "agent-a",
+              action: "update",
+              artifactId: "plan",
+              expectedRevision: 1,
+              title: "Must stay read only",
+            })
+            .pipe(Effect.either)
+          return {
+            archivedOwnerMutation,
+            created,
+            otherNamespace,
+            own,
+            other,
+            retainedAfterSessionArchive,
+          }
+        }),
+      ),
+    )
+
+    expect(runtime.created).toMatchObject({
+      sessionId: "agent-a",
+      artifactId: "plan",
+      revision: 1,
+    })
+    expect(runtime.otherNamespace).toMatchObject({
+      _tag: "Left",
+      left: { code: "artifact-not-found" },
+    })
+    expect(runtime.own).toEqual([runtime.created])
+    expect(runtime.other).toEqual([])
+    expect(runtime.retainedAfterSessionArchive).toEqual([runtime.created])
+    expect(runtime.archivedOwnerMutation).toMatchObject({
+      _tag: "Left",
+      left: { code: "agent-session-unavailable" },
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })
 

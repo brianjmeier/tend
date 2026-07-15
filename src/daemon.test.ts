@@ -31,6 +31,7 @@ import {
   type SessionTransport,
   type TendCanvasState,
 } from "./index"
+import { artifactStorePathForRegistry } from "./daemon"
 import {
   makeAgentCapabilityManager,
   readAgentCapability,
@@ -87,6 +88,15 @@ const nextCanvasStateMatching = (
     ),
     Effect.timeout("2 seconds"),
   )
+
+test("each session registry owns a distinct sibling artifact store", () => {
+  expect(artifactStorePathForRegistry("/tmp/tend/sessions.json")).toBe(
+    "/tmp/tend/sessions.json.artifacts.json",
+  )
+  expect(artifactStorePathForRegistry("/tmp/tend/artifacts.json")).toBe(
+    "/tmp/tend/artifacts.json.artifacts.json",
+  )
+})
 
 test("one persistent Unix-socket client uses the daemon session API and receives live snapshots", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
@@ -721,11 +731,68 @@ test("agent routes authenticate exact sessions and expose only generic team comm
               body: JSON.stringify({ activity: "running" }),
             },
           )
+          const unauthorizedArtifacts = yield* request(
+            "/v1/agent/artifacts",
+          )
           const headers = {
             authorization: `Bearer ${capability.token}`,
             "content-type": "application/json",
           }
           const inspected = yield* request("/v1/agent/inspect", { headers })
+          const createdArtifact = yield* request(
+            "/v1/agent/artifacts",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "create",
+                artifactId: "plan",
+                title: "Implementation plan",
+                document: {
+                  version: 1,
+                  rootComponentId: "root",
+                  components: [
+                    {
+                      id: "root",
+                      type: "prose",
+                      properties: { text: "Owned by the authenticated agent" },
+                    },
+                  ],
+                  data: {},
+                },
+              }),
+            },
+          )
+          const inspectedArtifacts = yield* request(
+            "/v1/agent/artifacts",
+            { headers },
+          )
+          const forgedArtifactOwner = yield* request(
+            "/v1/agent/artifacts",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "archive",
+                artifactId: "plan",
+                expectedRevision: 1,
+                sessionId: "other-agent",
+              }),
+            },
+          )
+          const conflictingArtifact = yield* request(
+            "/v1/agent/artifacts",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "update",
+                artifactId: "plan",
+                expectedRevision: 2,
+                title: "Stale replacement",
+              }),
+            },
+          )
           const reportedActivity = yield* request(
             "/v1/agent/activity",
             {
@@ -901,11 +968,15 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             archived,
             activityInspected,
             badOutput,
+            conflictingArtifact,
+            createdArtifact,
             crossVariant,
             forged,
             forgedActivity,
+            forgedArtifactOwner,
             forgedManagement,
             inspected,
+            inspectedArtifacts,
             invalidDisplayName,
             invoked,
             invalidActivity,
@@ -917,6 +988,7 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             transferred,
             unauthorized,
             unauthorizedActivity,
+            unauthorizedArtifacts,
             unauthorizedManage,
           }
         }),
@@ -925,6 +997,7 @@ test("agent routes authenticate exact sessions and expose only generic team comm
 
     expect(result.unauthorized.status).toBe(401)
     expect(result.unauthorizedActivity.status).toBe(401)
+    expect(result.unauthorizedArtifacts.status).toBe(401)
     expect(result.unauthorizedManage.status).toBe(401)
     expect(result.inspected).toMatchObject({
       status: 200,
@@ -937,6 +1010,47 @@ test("agent routes authenticate exact sessions and expose only generic team comm
       },
     })
     expect(JSON.stringify(result.inspected)).not.toContain("agent-zellij")
+    expect(result.createdArtifact).toMatchObject({
+      status: 200,
+      body: {
+        result: {
+          sessionId: "agent-1",
+          artifactId: "plan",
+          revision: 1,
+          lifecycle: "active",
+        },
+      },
+    })
+    expect(result.inspectedArtifacts).toMatchObject({
+      status: 200,
+      body: {
+        result: [
+          {
+            sessionId: "agent-1",
+            artifactId: "plan",
+            title: "Implementation plan",
+          },
+        ],
+      },
+    })
+    expect(result.forgedArtifactOwner).toMatchObject({
+      status: 400,
+      body: {
+        error: {
+          code: "agent-request-invalid",
+          message: "The Tend agent request is invalid.",
+        },
+      },
+    })
+    expect(result.conflictingArtifact).toMatchObject({
+      status: 409,
+      body: {
+        error: {
+          code: "artifact-revision-conflict",
+          message: "The Tend artifact revision has changed.",
+        },
+      },
+    })
     expect(result.reportedActivity).toMatchObject({
       status: 200,
       body: {

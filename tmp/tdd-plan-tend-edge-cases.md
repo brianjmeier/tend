@@ -16,8 +16,25 @@ Preserve the proven Context Builder → isolated Workers → PR Babysitters → 
 - [✓] 7. Agent team management and communication — agents can send input to, transfer, archive, and inspect teammates through generic Tend tools, with exact-session routing, observable UI state, and no special PR/question/diff product types. [AFK]
 - [✓] 8. Harness-derived session activity — Tend shows `running`, `idle`, and `requires attention` from the active program adapter without conflating those signals with later agent-authored task/status fields. [AFK]
 - [✓] 9. Mutable session display names — users and authenticated agents can change bounded durable presentation metadata while every stable session/transport/capability/workspace identity remains immutable. [AFK]
+- [✓] 10. Durable agent artifact protocol — agents own isolated versioned artifacts with strict declarative documents, expected-revision writes, restart-safe private persistence, archived read-only retention, and no cross-session selection or executable render surface. [AFK]
 
 ## Latest completed slice
+
+**10. Durable agent artifact protocol**
+
+Acceptance criteria:
+
+- [✓] Persist strict version-one session-owned artifacts keyed by `(sessionId, artifactId)` with bounded JSON-only documents, flat stable component IDs, complete root/child references, and no raw HTML or JavaScript.
+- [✓] Serialize create/update/archive, reject stale `expectedRevision`, retain the final artifact as read-only history after archive, and reject mutation through an archived session capability.
+- [✓] Use one private atomic JSON store per session registry. Existing files must be regular `0600`; restart validates the complete registry and its per-session Pi inspection budget; uncertain post-rename failures reload and adopt the observed disk state.
+- [✓] Expose one strict authenticated daemon/Pi seam whose caller session is capability-derived. Agent requests contain no `sessionId`, cross-session selection is impossible, and the Pi integer revision schema matches core safe-integer validation.
+- [✓] TDD covered composite namespace isolation, conflicts, archive retention, restart, invalid/executable JSON, graph integrity, private file loading, uncertain commits, cumulative wire bounds, runtime ownership, daemon authentication, exact wire bodies, and Pi schema/tool behavior.
+- [✓] Full gates passed: 333 Bun tests / 1,188 expectations, core/UI TypeScript, production UI build, sidecar build, and diff check. This non-visible foundation requires no Computer Use proof.
+- [✓] Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High `019f6809-466a-70b0-8df2-1f23002c668b` reviewed the slice. All persistence, payload, reference, path, permission, and schema findings were fixed; both re-verifications returned PASS.
+
+Test files: `src/artifact.test.ts`, `src/runtime.test.ts`, `src/daemon.test.ts`, `examples/profiles/pi-personal-subscription/wire-client.test.ts`, and `pi-extension.test.ts`.
+
+## Previous completed slice
 
 **9. Mutable session display names**
 
@@ -33,7 +50,7 @@ Acceptance criteria:
 
 Test files: `src/session-registry.test.ts`, `src/session-service.test.ts`, `src/model.test.ts`, `src/runtime.test.ts`, `src/daemon.test.ts`, `examples/profiles/pi-personal-subscription/wire-client.test.ts`, `pi-extension.test.ts`, `ui/src/tauri-client.test.ts`, and `ui/src/App.test.tsx`.
 
-## Previous completed slice
+## Earlier completed slice
 
 **8. Harness-derived session activity**
 

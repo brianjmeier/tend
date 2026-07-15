@@ -22,6 +22,14 @@ import {
   SubscriptionRef,
 } from "effect"
 import {
+  ArtifactError,
+  makeJsonArtifactStore,
+  startArtifactService,
+  type AgentArtifactCommand,
+  type ArtifactStore,
+  type ArtifactView,
+} from "./artifact"
+import {
   decodeContextPresentation,
   defineContext,
   decodeContextDefinition,
@@ -220,6 +228,9 @@ const contextRuntimeFailedIssue: CanvasIssue = Object.freeze({
 })
 
 export interface StartTendRuntimeOptions {
+  readonly artifacts?: {
+    readonly store: ArtifactStore
+  }
   readonly cleanupTimeout?: Duration.DurationInput
   readonly contextBuilderAdapter?: ProgramLaunchAdapter
   readonly contextsDirectory: string
@@ -238,6 +249,12 @@ export interface StartTendRuntimeOptions {
 }
 
 export interface TendRuntime {
+  readonly inspectArtifacts: (
+    sessionId: string,
+  ) => Effect.Effect<readonly ArtifactView[], ArtifactError>
+  readonly inspectAgentArtifacts: (
+    callerSessionId: string,
+  ) => Effect.Effect<readonly ArtifactView[], AgentOrchestrationError | ArtifactError>
   /**
    * Invokes one action owned by the currently active trusted context. This
    * boundary resolves the handler in memory; callers never receive it.
@@ -258,6 +275,12 @@ export interface TendRuntime {
   ) => Effect.Effect<
     AgentTeamSession,
     AgentOrchestrationError | SessionOperationError
+  >
+  readonly manageAgentArtifact: (
+    request: AgentArtifactRequest,
+  ) => Effect.Effect<
+    ArtifactView,
+    AgentOrchestrationError | ArtifactError
   >
   readonly reportProgramActivity: (
     callerSessionId: string,
@@ -312,6 +335,10 @@ export interface AgentContextCommandRequest {
   readonly input: unknown
   readonly invocationId: string
 }
+
+export type AgentArtifactRequest = {
+  readonly callerSessionId: string
+} & AgentArtifactCommand
 
 interface AgentManageSessionTarget {
   readonly callerSessionId: string
@@ -764,6 +791,7 @@ const activateContext = (
   })
 
 export const startTendRuntime = ({
+  artifacts: artifactOptions,
   cleanupTimeout = "5 seconds",
   contextBuilderAdapter,
   contextsDirectory,
@@ -771,10 +799,13 @@ export const startTendRuntime = ({
   sessions: sessionOptions,
 }: StartTendRuntimeOptions): Effect.Effect<
   TendRuntime,
-  ContextDiscoveryError | SessionOperationError,
+  ArtifactError | ContextDiscoveryError | SessionOperationError,
   Scope.Scope
 > =>
   Effect.gen(function* () {
+    const artifactService = yield* startArtifactService({
+      store: artifactOptions?.store ?? makeJsonArtifactStore(),
+    })
     const model = createTendModel()
     const snapshots = yield* SubscriptionRef.make(model.snapshot)
     const parentScope = yield* Effect.scope
@@ -1409,6 +1440,16 @@ export const startTendRuntime = ({
         }),
       )
 
+    const inspectAgentArtifacts = (callerSessionId: string) =>
+      resolveActiveAgentSession(callerSessionId).pipe(
+        Effect.flatMap(({ caller }) =>
+          artifactService.inspectSession(caller.id),
+        ),
+      )
+
+    const inspectArtifacts = (sessionId: string) =>
+      artifactService.inspectSession(sessionId)
+
     const invokeContextCommand = (
       request: AgentContextCommandRequest,
     ): Effect.Effect<
@@ -1486,6 +1527,44 @@ export const startTendRuntime = ({
         return projectAgentSession(transferred)
       })
 
+    const manageAgentArtifact = (
+      request: AgentArtifactRequest,
+    ): Effect.Effect<
+      ArtifactView,
+      AgentOrchestrationError | ArtifactError
+    > =>
+      Effect.gen(function* () {
+        const { caller } = yield* resolveActiveAgentSession(
+          request.callerSessionId,
+        )
+        if (request.action === "create") {
+          return yield* artifactService.create({
+            sessionId: caller.id,
+            artifactId: request.artifactId,
+            title: request.title,
+            document: request.document,
+          })
+        }
+        if (request.action === "update") {
+          return yield* artifactService.update({
+            sessionId: caller.id,
+            artifactId: request.artifactId,
+            expectedRevision: request.expectedRevision,
+            ...(request.title === undefined
+              ? {}
+              : { title: request.title }),
+            ...(request.document === undefined
+              ? {}
+              : { document: request.document }),
+          })
+        }
+        return yield* artifactService.archive({
+          sessionId: caller.id,
+          artifactId: request.artifactId,
+          expectedRevision: request.expectedRevision,
+        })
+      })
+
     const reportProgramActivity = (
       callerSessionId: string,
       activity: SessionActivity,
@@ -1501,10 +1580,13 @@ export const startTendRuntime = ({
       })
 
     return {
+      inspectArtifacts,
+      inspectAgentArtifacts,
       inspectAgentTeam,
       invokeContextCommand,
       invokePresentationAction,
       manageAgentSession,
+      manageAgentArtifact,
       reportProgramActivity,
       snapshots: snapshots.changes,
       startContextBuilder,

@@ -1,5 +1,30 @@
 export { defineContext } from "./context"
 export {
+  AgentArtifactCommandSchema,
+  ArtifactComponentIdSchema,
+  ArtifactComponentTypeSchema,
+  ArtifactDocumentSchema,
+  ArtifactError,
+  ArtifactIdSchema,
+  ArtifactTitleSchema,
+  makeJsonArtifactStore,
+  startArtifactService,
+} from "./artifact"
+export type {
+  AgentArtifactCommand,
+  ArchiveArtifactInput,
+  ArtifactComponent,
+  ArtifactDocument,
+  ArtifactErrorCode,
+  ArtifactJsonValue,
+  ArtifactLifecycle,
+  ArtifactService,
+  ArtifactStore,
+  ArtifactView,
+  CreateArtifactInput,
+  UpdateArtifactInput,
+} from "./artifact"
+export {
   applyAgentCapabilityEnvironment,
   makeAgentCapabilityManager,
   readAgentCapability,

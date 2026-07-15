@@ -8,6 +8,12 @@ const MAX_CAPABILITY_BYTES = 4 * 1024;
 const SAFE_FAILURES = {
 	"agent-request-invalid": "The Tend agent request is invalid.",
 	"agent-unauthorized": "The Tend agent capability is unavailable.",
+	"artifact-already-exists": "The Tend artifact already exists.",
+	"artifact-archived": "The Tend artifact is archived.",
+	"artifact-not-found": "The Tend artifact is unavailable.",
+	"artifact-request-invalid": "The Tend artifact request is invalid.",
+	"artifact-revision-conflict": "The Tend artifact revision has changed.",
+	"artifact-store-unavailable": "The Tend artifact store is unavailable.",
 	"context-unavailable": "The context is unavailable.",
 	"context-command-unavailable": "The context command is unavailable.",
 	"context-command-input-invalid": "The context command input is invalid.",
@@ -58,6 +64,7 @@ export interface TendWireClientDependencies {
 }
 
 export interface TendWireClient {
+	inspectArtifacts(signal?: AbortSignal): Promise<unknown>;
 	inspect(
 		page?: {
 			readonly contextCursor?: string;
@@ -80,11 +87,47 @@ export interface TendWireClient {
 		command: TendManageSessionCommand,
 		signal?: AbortSignal,
 	): Promise<unknown>;
+	manageArtifact(
+		command: TendArtifactCommand,
+		signal?: AbortSignal,
+	): Promise<unknown>;
 	reportActivity(
 		activity: "running" | "idle" | "requires-attention",
 		signal?: AbortSignal,
 	): Promise<unknown>;
 }
+
+export interface TendArtifactDocument {
+	readonly version: 1;
+	readonly rootComponentId: string;
+	readonly components: readonly {
+		readonly id: string;
+		readonly type: string;
+		readonly properties?: Readonly<Record<string, unknown>>;
+		readonly children?: readonly string[];
+	}[];
+	readonly data: Readonly<Record<string, unknown>>;
+}
+
+export type TendArtifactCommand =
+	| {
+			readonly action: "create";
+			readonly artifactId: string;
+			readonly title: string;
+			readonly document: TendArtifactDocument;
+	  }
+	| {
+			readonly action: "update";
+			readonly artifactId: string;
+			readonly expectedRevision: number;
+			readonly title?: string;
+			readonly document?: TendArtifactDocument;
+	  }
+	| {
+			readonly action: "archive";
+			readonly artifactId: string;
+			readonly expectedRevision: number;
+	  };
 
 export type TendManageSessionCommand =
 	| {
@@ -184,6 +227,9 @@ export function createTendWireClient(dependencies: TendWireClientDependencies): 
 	}
 
 	return {
+		inspectArtifacts(signal) {
+			return call("GET", "/v1/agent/artifacts", undefined, signal);
+		},
 		inspect(page = {}, signal) {
 			const query = new URLSearchParams();
 			if (page.contextCursor !== undefined) query.set("contextCursor", page.contextCursor);
@@ -205,6 +251,14 @@ export function createTendWireClient(dependencies: TendWireClientDependencies): 
 			return call(
 				"POST",
 				"/v1/agent/sessions/manage",
+				JSON.stringify(command),
+				signal,
+			);
+		},
+		manageArtifact(command, signal) {
+			return call(
+				"POST",
+				"/v1/agent/artifacts",
 				JSON.stringify(command),
 				signal,
 			);

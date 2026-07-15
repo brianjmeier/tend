@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import {
 	createDefaultTendWireClient,
+	type TendArtifactCommand,
 	type TendManageSessionCommand,
 	type TendWireClient,
 } from "./wire-client";
@@ -19,12 +20,42 @@ interface JsonSchema {
 	readonly minLength?: number;
 	readonly maxLength?: number;
 	readonly pattern?: string;
-	readonly const?: string;
+	readonly const?: string | number;
 	readonly oneOf?: readonly JsonSchema[];
+	readonly items?: JsonSchema;
 }
 
 const sessionDisplayNamePattern =
 	"^(?:[^\\s\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]|[^\\s\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029][^\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]*[^\\s\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029])$";
+
+const artifactIdentityPattern = "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$";
+const componentTypePattern = "^[a-z][a-z0-9-]{0,63}$";
+const artifactTitlePattern = sessionDisplayNamePattern;
+
+const artifactDocumentSchema: JsonSchema = {
+	type: "object",
+	properties: {
+		version: { const: 1 },
+		rootComponentId: { type: "string", pattern: artifactIdentityPattern },
+		components: {
+			type: "array",
+			items: {
+				type: "object",
+				properties: {
+					id: { type: "string", pattern: artifactIdentityPattern },
+					type: { type: "string", pattern: componentTypePattern },
+					properties: { type: "object", additionalProperties: true },
+					children: { type: "array", items: { type: "string", pattern: artifactIdentityPattern } },
+				},
+				required: ["id", "type"],
+				additionalProperties: false,
+			},
+		},
+		data: { type: "object", additionalProperties: true },
+	},
+	required: ["version", "rootComponentId", "components", "data"],
+	additionalProperties: false,
+};
 
 interface PiTextContent {
 	readonly type: "text";
@@ -315,6 +346,66 @@ export function createTendPiExtension(
 						},
 						signal,
 					),
+				),
+		});
+
+		pi.registerTool({
+			name: "tend_render_artifact",
+			label: "Render Tend Artifact",
+			description: "Create, revise, or archive one durable generic UI artifact owned by this exact Tend session. Use the returned revision for later updates.",
+			parameters: {
+				oneOf: [
+					{
+						type: "object",
+						properties: {
+							action: { type: "string", const: "inspect" },
+						},
+						required: ["action"],
+						additionalProperties: false,
+					},
+					{
+						type: "object",
+						properties: {
+							action: { type: "string", const: "create" },
+							artifactId: { type: "string", pattern: artifactIdentityPattern },
+							title: { type: "string", minLength: 1, maxLength: 120, pattern: artifactTitlePattern },
+							document: artifactDocumentSchema,
+						},
+						required: ["action", "artifactId", "title", "document"],
+						additionalProperties: false,
+					},
+					{
+						type: "object",
+						properties: {
+							action: { type: "string", const: "update" },
+							artifactId: { type: "string", pattern: artifactIdentityPattern },
+							expectedRevision: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+							title: { type: "string", minLength: 1, maxLength: 120, pattern: artifactTitlePattern },
+							document: artifactDocumentSchema,
+						},
+						required: ["action", "artifactId", "expectedRevision"],
+						additionalProperties: false,
+					},
+					{
+						type: "object",
+						properties: {
+							action: { type: "string", const: "archive" },
+							artifactId: { type: "string", pattern: artifactIdentityPattern },
+							expectedRevision: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
+						},
+						required: ["action", "artifactId", "expectedRevision"],
+						additionalProperties: false,
+					},
+				],
+			},
+			execute: async (_toolCallId, parameters, signal) =>
+				jsonResult(
+					parameters.action === "inspect"
+						? await client.inspectArtifacts(signal)
+						: await client.manageArtifact(
+							parameters as unknown as TendArtifactCommand,
+							signal,
+						),
 				),
 		});
 

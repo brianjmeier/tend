@@ -9,6 +9,7 @@ import {
 } from "effect"
 import { dirname, join } from "node:path"
 import { makeAgentCapabilityManager } from "./agent-bridge"
+import { makeJsonArtifactStore } from "./artifact"
 import type { ProgramLaunchAdapter } from "./context-builder"
 import type { TendDaemonState } from "./daemon-state"
 import {
@@ -44,6 +45,9 @@ export interface StartTendDaemonOptions {
   }
   readonly socketPath: string
 }
+
+export const artifactStorePathForRegistry = (registryPath: string): string =>
+  `${registryPath}.artifacts.json`
 
 const unavailableIssue = (
   cause: Cause.Cause<unknown>,
@@ -124,6 +128,11 @@ export const startTendDaemon = ({
                 ? {}
                 : { cleanupTimeout }),
               contextsDirectory,
+              artifacts: {
+                store: makeJsonArtifactStore(
+                  artifactStorePathForRegistry(registryPath),
+                ),
+              },
               ...(contextBuilderAdapter === undefined
                 ? {}
                 : { contextBuilderAdapter }),

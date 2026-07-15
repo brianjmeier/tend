@@ -20,6 +20,10 @@ import {
 } from "effect"
 import type { TendDaemonStateSource } from "./daemon-state"
 import type { AgentCapabilityManager } from "./agent-bridge"
+import {
+  AgentArtifactCommandSchema,
+  ArtifactError,
+} from "./artifact"
 import { ContextCommandError } from "./context-command"
 import {
   ContextIdSchema,
@@ -36,6 +40,7 @@ import {
 import {
   AgentOrchestrationError,
   ContextPresentationActionError,
+  type AgentArtifactRequest,
   type TendRuntime,
 } from "./runtime"
 import { encodeNdjson, protocolVersion } from "./protocol"
@@ -482,6 +487,7 @@ export const serveTendApi = ({
       operation: Effect.Effect<
         unknown,
         | AgentOrchestrationError
+        | ArtifactError
         | ContextCommandError
         | SessionOperationError
       >,
@@ -494,6 +500,17 @@ export const serveTendApi = ({
           return failure.value.code === "agent-session-unavailable"
             ? agentUnauthorized()
             : rpcFailure(failure.value, 400)
+        }
+        if (failure.value instanceof ArtifactError) {
+          const conflict =
+            failure.value.code === "artifact-already-exists" ||
+            failure.value.code === "artifact-revision-conflict"
+          const unavailable =
+            failure.value.code === "artifact-store-unavailable"
+          return rpcFailure(
+            failure.value,
+            unavailable ? 503 : conflict ? 409 : 400,
+          )
         }
         if (failure.value instanceof ContextCommandError) {
           return rpcFailure(
@@ -766,6 +783,29 @@ export const serveTendApi = ({
                   ),
                 )
               }
+              if (
+                request.method === "GET" &&
+                url.pathname === "/v1/agent/artifacts"
+              ) {
+                const callerSessionId = await authenticateAgent(request)
+                if (callerSessionId === undefined) {
+                  return agentUnauthorized()
+                }
+                const daemonState = await runPromiseExit(
+                  stateSource.current,
+                )
+                if (
+                  Exit.isFailure(daemonState) ||
+                  daemonState.value.status !== "ready"
+                ) {
+                  return rpcFailure(safeProtocolFailure(), 503)
+                }
+                return executeAgent(
+                  daemonState.value.runtime.inspectAgentArtifacts(
+                    callerSessionId,
+                  ),
+                )
+              }
 
               if (request.method === "POST") {
                 const daemonState = await runPromiseExit(
@@ -837,6 +877,30 @@ export const serveTendApi = ({
                       callerSessionId,
                       ...input.value,
                     }),
+                  )
+                }
+                if (url.pathname === "/v1/agent/artifacts") {
+                  const callerSessionId = await authenticateAgent(request)
+                  if (callerSessionId === undefined) {
+                    return agentUnauthorized()
+                  }
+                  const input = await runPromiseExit(
+                    decodeRequest(request, AgentArtifactCommandSchema),
+                  )
+                  if (Exit.isFailure(input)) {
+                    return rpcFailure(
+                      {
+                        code: "agent-request-invalid",
+                        message: "The Tend agent request is invalid.",
+                      },
+                      400,
+                    )
+                  }
+                  return executeAgent(
+                    daemonState.value.runtime.manageAgentArtifact({
+                      callerSessionId,
+                      ...input.value,
+                    } as AgentArtifactRequest),
                   )
                 }
                 if (agentCommand !== undefined) {
