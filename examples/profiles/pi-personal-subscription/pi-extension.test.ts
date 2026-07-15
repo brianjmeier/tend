@@ -77,6 +77,40 @@ describe("Tend Pi extension", () => {
 		expect(selected).toEqual([paperTheme]);
 	});
 
+	test("reapplies Tend's in-memory theme after Pi finishes a reload", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const extension = createTendPiExtension({
+			inspect: async () => ({}),
+			invokeContextCommand: async () => ({}),
+			manageSession: async () => ({}),
+			reportActivity: async () => ({}),
+		});
+		extension(testPiApi(tools, handlers));
+		const paperTheme = { name: "tend-paper" };
+		const userTheme = { name: "user-theme" };
+		const selected: unknown[] = [];
+		const context = {
+			ui: {
+				getTheme: (name: string) => (name === "tend-paper" ? paperTheme : undefined),
+				setTheme: (theme: unknown) => {
+					selected.push(theme);
+					return { success: true };
+				},
+			},
+		};
+
+		handlers.get("session_start")?.(
+			{ type: "session_start", reason: "reload" },
+			context,
+		);
+		// Pi 0.65.2 restores its configured user theme after session_start.
+		context.ui.setTheme(userTheme);
+		await new Promise((resolve) => setTimeout(resolve, 5));
+
+		expect(selected).toEqual([paperTheme, userTheme, paperTheme]);
+	});
+
 	test("forwards tool calls to the persistent client and returns JSON text", async () => {
 		const calls: unknown[] = [];
 		const tools: PiToolDefinition[] = [];

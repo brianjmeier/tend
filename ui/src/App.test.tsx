@@ -1916,16 +1916,32 @@ describe("Tend application bootstrap", () => {
         },
       },
     )
+    const stylesheet = document.createElement("style")
+    stylesheet.textContent = await readFile(
+      new URL("./styles.css", import.meta.url),
+      "utf8",
+    )
+    document.head.append(stylesheet)
     const view = render(<TendApp client={client} />)
 
     fireEvent.click(view.getByRole("button", { name: "Open session fix-login" }))
     const sessionWindow = view.getByRole("dialog", { name: "Session fix-login" })
     fireEvent.click(view.getByRole("button", { name: "Maximize fix-login" }))
     expect(sessionWindow.classList.contains("session-window--maximized")).toBe(true)
+    const terminalPanel = sessionWindow.querySelector<HTMLElement>(".terminal-panel")!
+    const terminalScreen = sessionWindow.querySelector<HTMLElement>(".terminal-panel__screen")!
+    const panelStyle = window.getComputedStyle(terminalPanel)
+    const screenStyle = window.getComputedStyle(terminalScreen)
+    expect(panelStyle.marginBottom).toBe("0px")
+    expect(panelStyle.borderTopWidth).toBe("0px")
+    expect(panelStyle.borderTopLeftRadius).toBe("0px")
+    expect(screenStyle.paddingTop).toBe("0px")
+    expect(screenStyle.paddingLeft).toBe("0px")
 
     fireEvent.click(view.getByRole("button", { name: "Archive fix-login" }))
     await waitFor(() => expect(view.queryByRole("dialog", { name: "Session fix-login" })).toBeNull())
     await waitFor(() => expect(detaches).toEqual(["attachment-fix-login"]))
+    stylesheet.remove()
   })
 
   test("closes and detaches a local window when its native attachment ends", async () => {
