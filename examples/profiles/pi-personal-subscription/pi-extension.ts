@@ -1,0 +1,348 @@
+import {
+	createDefaultTendWireClient,
+	type TendManageSessionCommand,
+	type TendWireClient,
+} from "./wire-client";
+
+interface JsonSchema {
+	readonly type?: string;
+	readonly description?: string;
+	readonly properties?: Readonly<Record<string, JsonSchema>>;
+	readonly required?: readonly string[];
+	readonly additionalProperties?: boolean;
+	readonly minimum?: number;
+	readonly maximum?: number;
+	readonly minLength?: number;
+	readonly maxLength?: number;
+	readonly pattern?: string;
+	readonly const?: string;
+	readonly oneOf?: readonly JsonSchema[];
+}
+
+interface PiTextContent {
+	readonly type: "text";
+	readonly text: string;
+}
+
+interface PiToolResult {
+	readonly content: readonly PiTextContent[];
+	readonly details: unknown;
+}
+
+export interface PiToolDefinition {
+	readonly name: string;
+	readonly label: string;
+	readonly description: string;
+	readonly parameters: JsonSchema;
+	readonly execute: (
+		toolCallId: string,
+		parameters: Record<string, unknown>,
+		signal: AbortSignal | undefined,
+	) => Promise<PiToolResult>;
+}
+
+export interface PiExtensionApi {
+	registerTool(tool: PiToolDefinition): void;
+	on(
+		event: "session_start" | "session_shutdown" | "agent_start" | "agent_end",
+		handler: PiSessionStartHandler,
+	): void;
+}
+
+interface PiThemeContext {
+	readonly isIdle?: () => boolean;
+	readonly ui: {
+		getTheme(name: string): unknown | undefined;
+		setTheme(theme: unknown): { readonly success: boolean; readonly error?: string };
+		select?: (...args: unknown[]) => Promise<unknown>;
+		confirm?: (...args: unknown[]) => Promise<unknown>;
+		input?: (...args: unknown[]) => Promise<unknown>;
+		editor?: (...args: unknown[]) => Promise<unknown>;
+		custom?: (...args: unknown[]) => Promise<unknown>;
+	};
+}
+
+export type PiSessionStartHandler = (
+	event: unknown,
+	context: PiThemeContext,
+) => void | Promise<void>;
+
+export interface TendPiActivityRuntime {
+	readonly startHeartbeat: (callback: () => void) => () => void;
+	readonly timeoutSignal: () => AbortSignal;
+}
+
+export interface TendPiExtensionOptions {
+	readonly activity?: TendPiActivityRuntime;
+}
+
+const defaultActivityRuntime: TendPiActivityRuntime = {
+	startHeartbeat: (callback) => {
+		const timer = setInterval(callback, 5_000);
+		timer.unref?.();
+		return () => clearInterval(timer);
+	},
+	timeoutSignal: () => AbortSignal.timeout(1_500),
+};
+
+const activityOwner = Symbol.for("dev.michiadas.tend.pi-activity-owner");
+const attentionMethods = ["select", "confirm", "input", "editor", "custom"] as const;
+
+type Activity = "running" | "idle" | "requires-attention";
+type AttentionMethod = (typeof attentionMethods)[number];
+type AsyncUiMethod = (this: unknown, ...args: unknown[]) => Promise<unknown>;
+type ActivityOwner = { readonly dispose: () => void };
+type ActivityUi = PiThemeContext["ui"] & { [activityOwner]?: ActivityOwner };
+
+function bindActivity(
+	client: TendWireClient,
+	context: PiThemeContext,
+	runtime: TendPiActivityRuntime,
+): {
+	readonly setBase: (activity: "running" | "idle") => void;
+	readonly dispose: () => void;
+} {
+	const ui = context.ui as ActivityUi;
+	ui[activityOwner]?.dispose();
+	let active = true;
+	let baseActivity: "running" | "idle" = context.isIdle?.() === false ? "running" : "idle";
+	let attentionDepth = 0;
+	let inFlight = false;
+	let pending = false;
+	let lastEffective: Activity | undefined;
+
+	const effectiveActivity = (): Activity =>
+		attentionDepth > 0 ? "requires-attention" : baseActivity;
+	const dispatch = (activity: Activity) => {
+		if (!active) return;
+		inFlight = true;
+		void Promise.resolve()
+			.then(() => client.reportActivity(activity, runtime.timeoutSignal()))
+			.catch(() => undefined)
+			.finally(() => {
+				inFlight = false;
+				if (!active || !pending) return;
+				pending = false;
+				dispatch(effectiveActivity());
+			});
+	};
+	const report = (force = false) => {
+		if (!active) return;
+		const activity = effectiveActivity();
+		if (!force && activity === lastEffective) return;
+		lastEffective = activity;
+		if (inFlight) {
+			pending = true;
+			return;
+		}
+		dispatch(activity);
+	};
+
+	const originals = new Map<AttentionMethod, AsyncUiMethod>();
+	const wrappers = new Map<AttentionMethod, AsyncUiMethod>();
+	for (const name of attentionMethods) {
+		const original = ui[name] as AsyncUiMethod | undefined;
+		if (original === undefined) continue;
+		const wrapper: AsyncUiMethod = async function (...args) {
+			attentionDepth += 1;
+			report();
+			try {
+				return await Reflect.apply(original, this, args);
+			} finally {
+				attentionDepth = Math.max(0, attentionDepth - 1);
+				report();
+			}
+		};
+		originals.set(name, original);
+		wrappers.set(name, wrapper);
+		(ui as unknown as Record<AttentionMethod, AsyncUiMethod>)[name] = wrapper;
+	}
+
+	const stopHeartbeat = runtime.startHeartbeat(() => report(true));
+	const owner: ActivityOwner = {
+		dispose: () => {
+			if (!active) return;
+			active = false;
+			pending = false;
+			stopHeartbeat();
+			for (const [name, original] of originals) {
+				if (ui[name] === wrappers.get(name)) {
+					(ui as unknown as Record<AttentionMethod, AsyncUiMethod>)[name] = original;
+				}
+			}
+			if (ui[activityOwner] === owner) delete ui[activityOwner];
+		},
+	};
+	ui[activityOwner] = owner;
+	report(true);
+
+	return {
+		setBase: (activity) => {
+			baseActivity = activity;
+			report();
+		},
+		dispose: owner.dispose,
+	};
+}
+
+function jsonResult(details: unknown): PiToolResult {
+	return {
+		content: [{ type: "text", text: JSON.stringify(details) }],
+		details,
+	};
+}
+
+export function createTendPiExtension(
+	client: TendWireClient,
+	options: TendPiExtensionOptions = {},
+) {
+	return (pi: PiExtensionApi): void => {
+		const activityRuntime = options.activity ?? defaultActivityRuntime;
+		let activityBinding: ReturnType<typeof bindActivity> | undefined;
+		pi.on("session_start", (_event, context) => {
+			activityBinding?.dispose();
+			activityBinding = bindActivity(client, context, activityRuntime);
+			const theme = context.ui.getTheme("tend-paper");
+			if (theme !== undefined) context.ui.setTheme(theme);
+		});
+		pi.on("agent_start", () => activityBinding?.setBase("running"));
+		pi.on("agent_end", () => activityBinding?.setBase("idle"));
+		pi.on("session_shutdown", () => {
+			activityBinding?.dispose();
+			activityBinding = undefined;
+		});
+
+		pi.registerTool({
+			name: "tend_inspect",
+			label: "Inspect Tend",
+			description: "Inspect the current Tend team, contexts, sessions, and available context commands.",
+			parameters: {
+				type: "object",
+				properties: {
+					contextCursor: { type: "string", description: "Context cursor returned by a previous inspection." },
+					contextLimit: { type: "integer", description: "Context page size from 1 through 4.", minimum: 1, maximum: 4 },
+					cursor: { type: "string", description: "Opaque cursor returned by a previous inspection." },
+					limit: { type: "integer", description: "Session page size from 1 through 64.", minimum: 1, maximum: 64 },
+				},
+				additionalProperties: false,
+			},
+			execute: async (_toolCallId, parameters, signal) =>
+				jsonResult(
+					await client.inspect(
+						{
+							...(parameters.contextCursor === undefined ? {} : { contextCursor: parameters.contextCursor as string }),
+							...(parameters.contextLimit === undefined ? {} : { contextLimit: parameters.contextLimit as number }),
+							...(parameters.cursor === undefined ? {} : { cursor: parameters.cursor as string }),
+							...(parameters.limit === undefined ? {} : { limit: parameters.limit as number }),
+						},
+						signal,
+					),
+				),
+		});
+
+		pi.registerTool({
+			name: "tend_invoke_context_command",
+			label: "Invoke Tend Context Command",
+			description: "Invoke a command exposed by a Tend context using JSON input.",
+			parameters: {
+				type: "object",
+				properties: {
+					contextId: { type: "string", description: "Target Tend context ID." },
+					commandId: { type: "string", description: "Command ID returned by tend_inspect." },
+					input: { description: "JSON input accepted by the context command." },
+				},
+				required: ["contextId", "commandId", "input"],
+				additionalProperties: false,
+			},
+			execute: async (toolCallId, parameters, signal) =>
+				jsonResult(
+					await client.invokeContextCommand(
+						{
+							contextId: parameters.contextId as string,
+							commandId: parameters.commandId as string,
+							input: parameters.input,
+							invocationId: toolCallId,
+						},
+						signal,
+					),
+				),
+		});
+
+		pi.registerTool({
+			name: "tend_manage_session",
+			label: "Manage Tend Session",
+			description: "Send input to, transfer, or archive an exact Tend session. Input delivery is best effort and does not imply acknowledgment.",
+			parameters: {
+				oneOf: [
+					{
+						type: "object",
+						properties: {
+							action: { type: "string", const: "send-input" },
+							targetSessionId: { type: "string", description: "Exact stable Tend session ID." },
+							input: {
+								type: "string",
+								description: "One non-empty line of input to submit to the target session.",
+								minLength: 1,
+								maxLength: 3000,
+								pattern: "^[^\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]*$",
+							},
+						},
+						required: ["action", "targetSessionId", "input"],
+						additionalProperties: false,
+					},
+					{
+						type: "object",
+						properties: {
+							action: { type: "string", const: "transfer" },
+							targetSessionId: { type: "string", description: "Exact stable Tend session ID." },
+							toContextId: { type: "string", description: "Exact destination Tend context ID." },
+						},
+						required: ["action", "targetSessionId", "toContextId"],
+						additionalProperties: false,
+					},
+					{
+						type: "object",
+						properties: {
+							action: { type: "string", const: "archive" },
+							targetSessionId: { type: "string", description: "Exact stable Tend session ID." },
+						},
+						required: ["action", "targetSessionId"],
+						additionalProperties: false,
+					},
+				],
+			},
+			execute: async (_toolCallId, parameters, signal) => {
+				let command: TendManageSessionCommand;
+				switch (parameters.action) {
+					case "send-input":
+						command = {
+							action: "send-input",
+							targetSessionId: parameters.targetSessionId as string,
+							input: parameters.input as string,
+						};
+						break;
+					case "transfer":
+						command = {
+							action: "transfer",
+							targetSessionId: parameters.targetSessionId as string,
+							toContextId: parameters.toContextId as string,
+						};
+						break;
+					case "archive":
+						command = {
+							action: "archive",
+							targetSessionId: parameters.targetSessionId as string,
+						};
+						break;
+					default:
+						throw new Error("Invalid Tend session action.");
+				}
+				return jsonResult(await client.manageSession(command, signal));
+			},
+		});
+	};
+}
+
+const extension = createTendPiExtension(createDefaultTendWireClient());
+
+export default extension;

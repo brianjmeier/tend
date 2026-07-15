@@ -1,0 +1,105 @@
+import { expect, test } from "bun:test"
+import { createTendModel } from "./model"
+
+test("replacing contexts with the same semantic state is a no-op", () => {
+  const model = createTendModel()
+  const first = model.replaceContexts([{ id: "workers", title: "Workers" }])
+  const unchanged = model.replaceContexts([
+    { id: "workers", title: "Workers" },
+  ])
+
+  expect(unchanged).toBe(first)
+  expect(unchanged.revision).toBe(1)
+})
+
+test("canvas snapshots deeply freeze context failures", () => {
+  const model = createTendModel()
+  const snapshot = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    new Map([
+      [
+        "workers",
+        {
+          code: "context-discovery-failed" as const,
+          message: "The contexts directory could not be read.",
+        },
+      ],
+    ]),
+    new Set(["workers"]),
+  )
+
+  expect(Object.isFrozen(snapshot.contexts[0]?.issue)).toBe(true)
+})
+
+test("canvas snapshots carry only immutable context presentation metadata", () => {
+  const model = createTendModel()
+  const snapshot = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    undefined,
+    undefined,
+    [],
+    new Map([
+      [
+        "workers",
+        {
+          revision: 1,
+          status: { text: "Ready", tone: "positive" as const },
+          text: ["Review incoming pull requests."],
+          actions: [{ id: "review-next", label: "Review next" }],
+        },
+      ],
+    ]),
+  )
+
+  expect(snapshot.contexts[0]).toEqual({
+    id: "workers",
+    title: "Workers",
+    availability: "active",
+    sessions: [],
+    presentation: {
+      revision: 1,
+      status: { text: "Ready", tone: "positive" },
+      text: ["Review incoming pull requests."],
+      actions: [{ id: "review-next", label: "Review next" }],
+    },
+  })
+  expect(Object.isFrozen(snapshot.contexts[0]?.presentation)).toBe(true)
+  expect(Object.isFrozen(snapshot.contexts[0]?.presentation?.status)).toBe(
+    true,
+  )
+  expect(Object.isFrozen(snapshot.contexts[0]?.presentation?.text)).toBe(true)
+  expect(Object.isFrozen(snapshot.contexts[0]?.presentation?.actions)).toBe(
+    true,
+  )
+  expect(
+    Object.isFrozen(snapshot.contexts[0]?.presentation?.actions[0]),
+  ).toBe(true)
+})
+
+test("canvas snapshots carry generic program activity separately from lifecycle", () => {
+  const model = createTendModel()
+  const snapshot = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    undefined,
+    undefined,
+    [
+      {
+        id: "worker-1",
+        attachmentId: "zellij-worker-1",
+        contextId: "workers",
+        archived: false,
+        lifecycle: "alive",
+        activity: "running",
+      },
+    ],
+  )
+
+  expect(snapshot.contexts[0]?.sessions).toEqual([
+    {
+      id: "worker-1",
+      attachmentId: "zellij-worker-1",
+      lifecycle: "alive",
+      activity: "running",
+    },
+  ])
+})

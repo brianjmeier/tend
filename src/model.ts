@@ -1,0 +1,366 @@
+import { Schema } from "effect"
+import {
+  ContextPresentationActionMetadataSchema,
+  ContextPresentationStatusSchema,
+  ContextPresentationTextBlockSchema,
+  type ContextDefinition,
+} from "./context"
+import type {
+  SessionActivity,
+  SessionIssue,
+  SessionLifecycle,
+  SessionView,
+} from "./session"
+import {
+  SessionAttachmentIdSchema,
+  SessionActivitySchema,
+  SessionIssueSchema,
+  SessionLifecycleSchema,
+} from "./session"
+
+export interface CanvasSession {
+  readonly id: string
+  readonly attachmentId: string
+  readonly activity?: SessionActivity
+  readonly lifecycle?: SessionLifecycle
+  readonly issue?: SessionIssue
+}
+
+/**
+ * The serializable, UI-safe subset of a context's presentation. In
+ * particular, action handlers remain inside the trusted context runtime.
+ */
+export interface CanvasContextPresentation {
+  readonly revision: number
+  readonly status?: {
+    readonly text: string
+    readonly tone: "neutral" | "positive" | "warning" | "critical"
+  }
+  readonly text: readonly string[]
+  readonly actions: readonly {
+    readonly id: string
+    readonly label: string
+  }[]
+}
+
+export interface CanvasContext {
+  readonly id: string
+  readonly title: string
+  readonly availability: "active" | "unavailable"
+  readonly sessions: readonly CanvasSession[]
+  readonly presentation?: CanvasContextPresentation
+  readonly issue?: CanvasIssue
+}
+
+export type CanvasIssue =
+  | {
+      readonly code: "duplicate-context-id"
+      readonly message: "Multiple contexts declare the same identity."
+    }
+  | {
+      readonly code: "context-discovery-failed"
+      readonly message: "The contexts directory could not be read."
+    }
+  | {
+      readonly code: "context-reload-failed"
+      readonly message: "The latest context version could not start."
+    }
+  | {
+      readonly code: "context-runtime-failed"
+      readonly message: "Context behavior stopped unexpectedly."
+    }
+
+export interface CanvasSnapshot {
+  readonly revision: number
+  readonly contexts: readonly CanvasContext[]
+}
+
+export const CanvasIssueSchema = Schema.Union(
+  Schema.Struct({
+    code: Schema.Literal("duplicate-context-id"),
+    message: Schema.Literal(
+      "Multiple contexts declare the same identity.",
+    ),
+  }),
+  Schema.Struct({
+    code: Schema.Literal("context-discovery-failed"),
+    message: Schema.Literal("The contexts directory could not be read."),
+  }),
+  Schema.Struct({
+    code: Schema.Literal("context-reload-failed"),
+    message: Schema.Literal(
+      "The latest context version could not start.",
+    ),
+  }),
+  Schema.Struct({
+    code: Schema.Literal("context-runtime-failed"),
+    message: Schema.Literal("Context behavior stopped unexpectedly."),
+  }),
+)
+
+export const CanvasSessionSchema = Schema.Struct({
+  id: Schema.String,
+  attachmentId: SessionAttachmentIdSchema,
+  activity: Schema.optional(SessionActivitySchema),
+  lifecycle: Schema.optional(SessionLifecycleSchema),
+  issue: Schema.optional(SessionIssueSchema),
+})
+
+export const CanvasContextPresentationSchema = Schema.Struct({
+  revision: Schema.Number.pipe(
+    Schema.filter(
+      (value) => Number.isSafeInteger(value) && value > 0,
+      { message: () => "must be a positive safe integer" },
+    ),
+  ),
+  status: Schema.optional(ContextPresentationStatusSchema),
+  text: Schema.Array(ContextPresentationTextBlockSchema).pipe(
+    Schema.filter((blocks) => blocks.length <= 8, {
+      message: () => "must include at most 8 text blocks",
+    }),
+  ),
+  actions: Schema.Array(ContextPresentationActionMetadataSchema).pipe(
+    Schema.filter(
+      (actions) =>
+        actions.length <= 8 &&
+        new Set(actions.map(({ id }) => id)).size === actions.length,
+      {
+        message: () =>
+          "must include at most 8 actions with distinct identities",
+      },
+    ),
+  ),
+})
+
+export const CanvasContextSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  availability: Schema.Literal("active", "unavailable"),
+  sessions: Schema.Array(CanvasSessionSchema),
+  presentation: Schema.optional(CanvasContextPresentationSchema),
+  issue: Schema.optional(CanvasIssueSchema),
+})
+
+export const CanvasSnapshotSchema = Schema.Struct({
+  revision: Schema.Number.pipe(
+    Schema.filter(
+      (value) => Number.isSafeInteger(value) && value >= 0,
+      { message: () => "must be a non-negative safe integer" },
+    ),
+  ),
+  contexts: Schema.Array(CanvasContextSchema),
+})
+
+export interface TendModel {
+  readonly snapshot: CanvasSnapshot
+  readonly replaceContexts: (
+    definitions: readonly ContextDefinition[],
+    issues?: ReadonlyMap<string, CanvasIssue>,
+    unavailableContextIds?: ReadonlySet<string>,
+    sessions?: readonly SessionView[],
+    presentations?: ReadonlyMap<string, CanvasContextPresentation>,
+  ) => CanvasSnapshot
+}
+
+const canvasPresentationsEqual = (
+  left: CanvasContextPresentation | undefined,
+  right: CanvasContextPresentation | undefined,
+): boolean =>
+  left === right ||
+  (left !== undefined &&
+    right !== undefined &&
+    left.revision === right.revision &&
+    left.status?.text === right.status?.text &&
+    left.status?.tone === right.status?.tone &&
+    left.text.length === right.text.length &&
+    left.text.every((text, index) => text === right.text[index]) &&
+    left.actions.length === right.actions.length &&
+    left.actions.every(
+      (action, index) =>
+        action.id === right.actions[index]?.id &&
+        action.label === right.actions[index]?.label,
+    ))
+
+const canvasContextsEqual = (
+  left: readonly CanvasContext[],
+  right: readonly CanvasContext[],
+): boolean =>
+  left.length === right.length &&
+  left.every(
+    (context, index) =>
+      context.id === right[index]?.id &&
+      context.title === right[index]?.title &&
+      context.availability === right[index]?.availability &&
+      canvasPresentationsEqual(
+        context.presentation,
+        right[index]?.presentation,
+      ) &&
+      context.issue?.code === right[index]?.issue?.code &&
+      context.issue?.message === right[index]?.issue?.message &&
+      context.sessions.length === right[index]?.sessions.length &&
+      context.sessions.every(
+        (session, sessionIndex) =>
+          session.id === right[index]?.sessions[sessionIndex]?.id &&
+          session.attachmentId ===
+            right[index]?.sessions[sessionIndex]?.attachmentId &&
+          session.activity ===
+            right[index]?.sessions[sessionIndex]?.activity &&
+          session.lifecycle ===
+            right[index]?.sessions[sessionIndex]?.lifecycle &&
+          session.issue?.code ===
+            right[index]?.sessions[sessionIndex]?.issue?.code &&
+          session.issue?.message ===
+            right[index]?.sessions[sessionIndex]?.issue?.message,
+      ),
+  )
+
+const freezePresentation = (
+  presentation: CanvasContextPresentation,
+): CanvasContextPresentation =>
+  Object.freeze({
+    revision: presentation.revision,
+    ...(presentation.status === undefined
+      ? {}
+      : {
+          status: Object.freeze({
+            text: presentation.status.text,
+            tone: presentation.status.tone,
+          }),
+        }),
+    text: Object.freeze([...presentation.text]),
+    actions: Object.freeze(
+      presentation.actions.map((action) =>
+        Object.freeze({ id: action.id, label: action.label }),
+      ),
+    ),
+  })
+
+const duplicateIdentityIssue: CanvasIssue = Object.freeze({
+  code: "duplicate-context-id",
+  message: "Multiple contexts declare the same identity.",
+})
+
+export const createTendModel = (): TendModel => {
+  let snapshot: CanvasSnapshot = Object.freeze({
+    revision: 0,
+    contexts: Object.freeze([]),
+  })
+
+  return {
+    get snapshot() {
+      return snapshot
+    },
+    replaceContexts(
+      definitions,
+      issues,
+      unavailableContextIds,
+      sessions = [],
+      presentations,
+    ) {
+      const definitionsById = new Map<string, ContextDefinition[]>()
+      for (const definition of definitions) {
+        const candidates = definitionsById.get(definition.id) ?? []
+        candidates.push(definition)
+        definitionsById.set(definition.id, candidates)
+      }
+      const previousContextsById = new Map(
+        snapshot.contexts.map((context) => [context.id, context]),
+      )
+      const sessionsByContextId = new Map<string, SessionView[]>()
+      for (const session of sessions) {
+        if (session.archived) {
+          continue
+        }
+        const controlled =
+          sessionsByContextId.get(session.contextId) ?? []
+        controlled.push(session)
+        sessionsByContextId.set(session.contextId, controlled)
+        if (!definitionsById.has(session.contextId)) {
+          definitionsById.set(session.contextId, [])
+        }
+      }
+      const contexts = Object.freeze(
+        Array.from(definitionsById, ([id, candidates]) => {
+          const controlledSessions = Object.freeze(
+            (sessionsByContextId.get(id) ?? [])
+              .map((session) =>
+                Object.freeze({
+                  id: session.id,
+                  attachmentId: session.attachmentId,
+                  ...(session.activity === undefined
+                    ? {}
+                    : { activity: session.activity }),
+                  ...(session.lifecycle === undefined
+                    ? {}
+                    : { lifecycle: session.lifecycle }),
+                  ...(session.issue === undefined
+                    ? {}
+                    : { issue: Object.freeze(session.issue) }),
+                }),
+              )
+              .sort((left, right) => left.id.localeCompare(right.id)),
+          )
+          if (candidates.length === 1) {
+            const issue = issues?.get(id)
+            const presentation = presentations?.get(id)
+            return Object.freeze({
+              id,
+              title: candidates[0]!.title,
+              availability: unavailableContextIds?.has(id)
+                ? "unavailable"
+                : "active",
+              sessions: controlledSessions,
+              ...(presentation === undefined
+                ? {}
+                : { presentation: freezePresentation(presentation) }),
+              ...(issue === undefined
+                ? {}
+                : { issue: Object.freeze({ ...issue }) }),
+            }) satisfies CanvasContext
+          }
+
+          const previous = previousContextsById.get(id)
+          if (candidates.length === 0) {
+            const issue = issues?.get(id)
+            const presentation =
+              presentations?.get(id) ?? previous?.presentation
+            return Object.freeze({
+              id,
+              title: previous?.title ?? id,
+              availability: "unavailable",
+              sessions: controlledSessions,
+              ...(presentation === undefined
+                ? {}
+                : { presentation: freezePresentation(presentation) }),
+              ...(issue === undefined
+                ? {}
+                : { issue: Object.freeze({ ...issue }) }),
+            }) satisfies CanvasContext
+          }
+          return Object.freeze({
+            id,
+            title:
+              previous?.availability === "active" ? previous.title : id,
+            availability:
+              unavailableContextIds?.has(id) ||
+              previous?.availability !== "active"
+                ? "unavailable"
+                : "active",
+            sessions: controlledSessions,
+            issue: duplicateIdentityIssue,
+          }) satisfies CanvasContext
+        }).sort((left, right) => left.id.localeCompare(right.id)),
+      )
+
+      if (canvasContextsEqual(snapshot.contexts, contexts)) {
+        return snapshot
+      }
+
+      snapshot = Object.freeze({
+        revision: snapshot.revision + 1,
+        contexts,
+      })
+      return snapshot
+    },
+  }
+}

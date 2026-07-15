@@ -1,0 +1,258 @@
+import { Cause, Effect, Exit } from "effect"
+import type {
+  SessionTransport,
+  SessionTransportLaunch,
+} from "./session"
+import {
+  isSessionAttachmentId,
+  SessionTransportCloseError,
+  SessionTransportCreateError,
+  SessionTransportInputError,
+} from "./session"
+
+export interface CommandResult {
+  readonly exitCode: number
+  readonly stderr: string
+  readonly stdout: string
+}
+
+export interface CommandRunner {
+  readonly run: (
+    args: readonly [string, ...string[]],
+  ) => Effect.Effect<CommandResult, unknown>
+}
+
+class ZellijTransportError {
+  readonly _tag = "ZellijTransportError"
+  readonly message = "Zellij is unavailable."
+}
+
+export const makeBunCommandRunner = ({
+  environment = process.env,
+  userId = process.getuid?.() ?? 0,
+}: {
+  readonly environment?: Readonly<Record<string, string | undefined>>
+  readonly userId?: number
+} = {}): CommandRunner => {
+  const spawnEnvironment = {
+    ...environment,
+    ZELLIJ_SOCKET_DIR: `/tmp/tend-zellij-${userId}`,
+  }
+
+  return {
+    run: (args) =>
+      Effect.acquireUseRelease(
+        Effect.try({
+          try: () =>
+            Bun.spawn([...args], {
+              env: spawnEnvironment,
+              stdin: "ignore",
+              stdout: "pipe",
+              stderr: "pipe",
+            }),
+          catch: () => new ZellijTransportError(),
+        }),
+        (process) =>
+          Effect.tryPromise({
+            try: async () => {
+              const [exitCode, stdout, stderr] = await Promise.all([
+                process.exited,
+                new Response(process.stdout).text(),
+                new Response(process.stderr).text(),
+              ])
+              return { exitCode, stdout, stderr }
+            },
+            catch: () => new ZellijTransportError(),
+          }),
+        (process) =>
+          Effect.sync(() => {
+            if (process.exitCode === null) {
+              process.kill()
+            }
+          }),
+      ),
+  }
+}
+
+const bunCommandRunner = makeBunCommandRunner()
+
+const runChecked = (
+  runner: CommandRunner,
+  args: readonly [string, ...string[]],
+) =>
+  runner.run(args).pipe(
+    Effect.mapError(() => new ZellijTransportError()),
+    Effect.flatMap((result) =>
+      result.exitCode === 0
+        ? Effect.succeed(result)
+        : Effect.fail(new ZellijTransportError()),
+    ),
+  )
+
+const kdlString = (value: string): string => JSON.stringify(value)
+
+const launchLayout = (launch: SessionTransportLaunch): string => {
+  const [executable, ...args] = launch.args
+  const environment = Object.entries(launch.env ?? {})
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([name, value]) => `${name}=${value}`)
+  const command =
+    environment.length === 0 ? executable : "/usr/bin/env"
+  const commandArgs =
+    environment.length === 0
+      ? args
+      : [...environment, executable, ...args]
+  const attributes = [
+    "borderless=true",
+    `command=${kdlString(command)}`,
+    ...(launch.cwd === undefined
+      ? []
+      : [`cwd=${kdlString(launch.cwd)}`]),
+  ].join(" ")
+  if (commandArgs.length === 0) {
+    return [
+      "layout {",
+      `  pane ${attributes}`,
+      "}",
+      "show_startup_tips false",
+      "show_release_notes false",
+      "",
+    ].join("\n")
+  }
+  return [
+    "layout {",
+    `  pane ${attributes} {`,
+    `    args ${commandArgs.map(kdlString).join(" ")}`,
+    "  }",
+    "}",
+    "show_startup_tips false",
+    "show_release_notes false",
+    "",
+  ].join("\n")
+}
+
+const cleanupFailedCreate = (
+  runner: CommandRunner,
+  zellijSessionId: string,
+) =>
+  Effect.exit(
+    runner.run([
+      "zellij",
+      "kill-session",
+      zellijSessionId,
+    ]),
+  ).pipe(
+    Effect.flatMap((cleanup) =>
+      Effect.fail(
+        new SessionTransportCreateError(
+          Exit.isSuccess(cleanup) && cleanup.value.exitCode === 0
+            ? "discard"
+            : "retain",
+        ),
+      ),
+    ),
+  )
+
+const runInputAction = (
+  runner: CommandRunner,
+  zellijSessionId: string,
+  action: readonly [string, ...string[]],
+) =>
+  runChecked(runner, [
+    "zellij",
+    "--session",
+    zellijSessionId,
+    "action",
+    ...action,
+  ]).pipe(
+    Effect.flatMap((result) =>
+      result.stdout.startsWith(
+        `Session '${zellijSessionId}' not found.`,
+      )
+        ? Effect.fail(new ZellijTransportError())
+        : Effect.succeed(result),
+    ),
+  )
+
+const createWithLayout = (
+  runner: CommandRunner,
+  launch: SessionTransportLaunch,
+) =>
+  Effect.gen(function* () {
+    const created = yield* Effect.exit(
+      runner.run([
+        "zellij",
+        "--layout-string",
+        launchLayout(launch),
+        "attach",
+        "--create-background",
+        launch.zellijSessionId,
+      ]),
+    )
+    if (Exit.isSuccess(created) && created.value.exitCode === 0) {
+      return
+    }
+    if (
+      Exit.isFailure(created) &&
+      Cause.isInterruptedOnly(created.cause)
+    ) {
+      return yield* Effect.interrupt
+    }
+    return yield* cleanupFailedCreate(
+      runner,
+      launch.zellijSessionId,
+    )
+  })
+
+export const makeZellijSessionTransport = ({
+  runner = bunCommandRunner,
+}: {
+  readonly runner?: CommandRunner
+} = {}) => ({
+  close: (zellijSessionId) =>
+    runChecked(runner, [
+      "zellij",
+      "kill-session",
+      zellijSessionId,
+    ]).pipe(
+      Effect.asVoid,
+      Effect.mapError(() => new SessionTransportCloseError()),
+    ),
+  create: (launch) => createWithLayout(runner, launch),
+  list: runChecked(runner, [
+    "zellij",
+    "list-sessions",
+    "--no-formatting",
+  ]).pipe(
+    Effect.map(
+      ({ stdout }) =>
+        new Set(
+          stdout
+            .split("\n")
+            .map((line) => line.trim())
+            .flatMap((line) => {
+              if (line.includes("(EXITED - attach to resurrect)")) return []
+              const [sessionId] = line.split(/\s+/, 1)
+              return sessionId !== undefined &&
+                isSessionAttachmentId(sessionId)
+                ? [sessionId]
+                : []
+            }),
+      ),
+    ),
+  ),
+  sendInput: (zellijSessionId, input) =>
+    runInputAction(runner, zellijSessionId, [
+      "write-chars",
+      input,
+    ]).pipe(
+      Effect.zipRight(
+        runInputAction(runner, zellijSessionId, [
+          "write",
+          "13",
+        ]),
+      ),
+      Effect.asVoid,
+      Effect.mapError(() => new SessionTransportInputError()),
+    ),
+}) satisfies SessionTransport

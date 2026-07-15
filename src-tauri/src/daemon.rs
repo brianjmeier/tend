@@ -1,0 +1,447 @@
+use std::{
+    path::Path,
+    process::{Command as StdCommand, Stdio},
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    settings::TendSettings,
+    uds::{DaemonMethod, DaemonRequest, RoundTripFailure, round_trip_classified},
+};
+
+const DAEMON_UNAVAILABLE_MESSAGE: &str = "The Tend daemon is unavailable.";
+const STARTUP_GRACE: Duration = Duration::from_secs(3);
+pub(crate) const DAEMON_PATH: &str =
+    "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum SocketProbe {
+    Connected,
+    Refused,
+    Ambiguous,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum EnsureAction {
+    Join,
+    Spawn,
+    WaitForSpawn,
+    Fail,
+}
+
+fn ensure_action(probe: SocketProbe, elapsed_since_spawn: Option<Duration>) -> EnsureAction {
+    match probe {
+        SocketProbe::Connected => EnsureAction::Join,
+        SocketProbe::Refused
+            if elapsed_since_spawn.is_some_and(|elapsed| elapsed < STARTUP_GRACE) =>
+        {
+            EnsureAction::WaitForSpawn
+        }
+        SocketProbe::Refused => EnsureAction::Spawn,
+        SocketProbe::Ambiguous => EnsureAction::Fail,
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DaemonIssue {
+    pub code: &'static str,
+    pub message: &'static str,
+}
+
+impl DaemonIssue {
+    fn unavailable() -> Self {
+        Self {
+            code: "daemon-unavailable",
+            message: DAEMON_UNAVAILABLE_MESSAGE,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DaemonStatus {
+    Joined,
+    Spawned,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DaemonBootstrap {
+    pub status: DaemonStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub issue: Option<DaemonIssue>,
+}
+
+impl DaemonBootstrap {
+    fn joined() -> Self {
+        Self {
+            status: DaemonStatus::Joined,
+            issue: None,
+        }
+    }
+
+    fn spawned() -> Self {
+        Self {
+            status: DaemonStatus::Spawned,
+            issue: None,
+        }
+    }
+
+    fn unavailable() -> Self {
+        Self {
+            status: DaemonStatus::Unavailable,
+            issue: Some(DaemonIssue::unavailable()),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct DaemonCoordinator {
+    last_spawn_attempt: Mutex<Option<Instant>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct AvailableHealth {
+    protocol_version: u8,
+    daemon_instance_id: String,
+    status: AvailableHealthStatus,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum AvailableHealthStatus {
+    Starting,
+    Ready,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct UnavailableHealth {
+    protocol_version: u8,
+    daemon_instance_id: String,
+    status: UnavailableHealthStatus,
+    issue: HealthIssue,
+}
+
+#[derive(Debug, Deserialize)]
+enum UnavailableHealthStatus {
+    #[serde(rename = "unavailable")]
+    Unavailable,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HealthIssue {
+    code: HealthIssueCode,
+    message: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum HealthIssueCode {
+    ContextsUnavailable,
+    DaemonUnavailable,
+    RegistryUnavailable,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum HealthResponse {
+    Available(AvailableHealth),
+    Unavailable(UnavailableHealth),
+}
+
+fn has_valid_health_identity(response: &HealthResponse) -> bool {
+    let (protocol_version, daemon_instance_id, issue_is_valid) = match response {
+        HealthResponse::Available(health) => {
+            let _ = &health.status;
+            (
+                health.protocol_version,
+                health.daemon_instance_id.as_str(),
+                true,
+            )
+        }
+        HealthResponse::Unavailable(health) => {
+            let _ = &health.status;
+            let issue_is_valid = matches!(
+                (&health.issue.code, health.issue.message.as_str()),
+                (
+                    HealthIssueCode::ContextsUnavailable,
+                    "The contexts directory is unavailable."
+                ) | (
+                    HealthIssueCode::DaemonUnavailable,
+                    "The Tend daemon is unavailable."
+                ) | (
+                    HealthIssueCode::RegistryUnavailable,
+                    "The session registry is unavailable."
+                )
+            );
+            (
+                health.protocol_version,
+                health.daemon_instance_id.as_str(),
+                issue_is_valid,
+            )
+        }
+    };
+    protocol_version == 1
+        && issue_is_valid
+        && !daemon_instance_id.is_empty()
+        && daemon_instance_id.trim() == daemon_instance_id
+}
+
+fn probe_tend_health(path: &Path) -> SocketProbe {
+    let request = DaemonRequest {
+        method: DaemonMethod::Get,
+        path: "/v1/health".into(),
+        body: None,
+    };
+    match round_trip_classified(path, &request, Duration::from_millis(250)) {
+        Ok(response)
+            if response.status == 200
+                && response
+                    .content_type
+                    .as_deref()
+                    .is_some_and(|content_type| {
+                        content_type
+                            .split(';')
+                            .next()
+                            .is_some_and(|value| value.trim() == "application/json")
+                    })
+                && serde_json::from_slice::<HealthResponse>(&response.body)
+                    .is_ok_and(|health| has_valid_health_identity(&health)) =>
+        {
+            SocketProbe::Connected
+        }
+        Ok(_) => SocketProbe::Ambiguous,
+        Err(RoundTripFailure::Refused) => SocketProbe::Refused,
+        Err(RoundTripFailure::InvalidRequest | RoundTripFailure::Unavailable) => {
+            SocketProbe::Ambiguous
+        }
+    }
+}
+
+pub fn daemon_arguments(
+    socket_path: &Path,
+    registry_path: &Path,
+    settings: &TendSettings,
+) -> Vec<String> {
+    vec![
+        "--socket-path".into(),
+        socket_path.to_string_lossy().into_owned(),
+        "--contexts-directory".into(),
+        settings.contexts_directory.clone(),
+        "--repository-path".into(),
+        settings.repository_path.clone(),
+        "--registry-path".into(),
+        registry_path.to_string_lossy().into_owned(),
+    ]
+}
+
+pub fn sidecar_path() -> Result<std::path::PathBuf, ()> {
+    std::env::current_exe()
+        .map_err(|_| ())?
+        .parent()
+        .map(|directory| directory.join("tend-daemon"))
+        .ok_or(())
+}
+
+fn daemon_command(program: &Path, arguments: Vec<String>) -> StdCommand {
+    // Tauri places an `externalBin` beside the application executable and
+    // strips its target-triple suffix. Resolve exactly that packaged location
+    // in Rust so no shell command is ever exposed to the webview.
+    let mut command = StdCommand::new(program);
+    command.args(arguments).env("PATH", DAEMON_PATH);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+
+        command.process_group(0);
+    }
+    command
+}
+
+fn spawn_daemon(arguments: Vec<String>) -> Result<(), ()> {
+    let mut command = daemon_command(&sidecar_path()?, arguments);
+    // `std::process::Child` has no kill-on-drop behavior. Dropping this handle
+    // deliberately leaves the daemon in its own process group with no webview
+    // or Tauri-owned pipes, so application exit cannot end its lifetime.
+    command.spawn().map_err(|_| ())?;
+    Ok(())
+}
+
+impl DaemonCoordinator {
+    pub fn ensure(
+        &self,
+        socket_path: &Path,
+        registry_path: &Path,
+        settings: &TendSettings,
+    ) -> DaemonBootstrap {
+        let mut last_spawn_attempt = match self.last_spawn_attempt.lock() {
+            Ok(guard) => guard,
+            Err(_) => return DaemonBootstrap::unavailable(),
+        };
+        let elapsed = last_spawn_attempt.as_ref().map(Instant::elapsed);
+        match ensure_action(probe_tend_health(socket_path), elapsed) {
+            EnsureAction::Join => {
+                *last_spawn_attempt = None;
+                DaemonBootstrap::joined()
+            }
+            EnsureAction::WaitForSpawn => DaemonBootstrap::spawned(),
+            EnsureAction::Spawn => {
+                let arguments = daemon_arguments(socket_path, registry_path, settings);
+                if spawn_daemon(arguments).is_err() {
+                    return DaemonBootstrap::unavailable();
+                }
+                *last_spawn_attempt = Some(Instant::now());
+                DaemonBootstrap::spawned()
+            }
+            EnsureAction::Fail => DaemonBootstrap::unavailable(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        io::{Read, Write},
+        os::unix::net::UnixListener,
+        path::Path,
+        time::Duration,
+    };
+
+    use super::{
+        DAEMON_PATH, EnsureAction, SocketProbe, daemon_arguments, daemon_command, ensure_action,
+        probe_tend_health,
+    };
+    use crate::settings::TendSettings;
+
+    #[test]
+    fn a_second_bootstrap_does_not_spawn_during_the_startup_grace_period() {
+        assert_eq!(
+            ensure_action(SocketProbe::Refused, Some(Duration::from_millis(20))),
+            EnsureAction::WaitForSpawn
+        );
+        assert_eq!(
+            ensure_action(SocketProbe::Connected, Some(Duration::from_millis(20))),
+            EnsureAction::Join
+        );
+    }
+
+    #[test]
+    fn only_refused_or_missing_sockets_are_safe_to_replace() {
+        assert_eq!(
+            ensure_action(SocketProbe::Refused, None),
+            EnsureAction::Spawn
+        );
+        assert_eq!(
+            ensure_action(SocketProbe::Ambiguous, None),
+            EnsureAction::Fail
+        );
+    }
+
+    #[test]
+    fn a_connectable_non_tend_socket_is_ambiguous() {
+        let directory =
+            std::env::temp_dir().join(format!("tend-native-wrong-health-{}", std::process::id(),));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).expect("create socket fixture");
+        let socket_path = directory.join("tend.sock");
+        let listener = UnixListener::bind(&socket_path).expect("bind socket fixture");
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept health probe");
+            let mut request = [0_u8; 1024];
+            let _ = stream.read(&mut request).expect("read health probe");
+            let body = br#"{"protocolVersion":1,"daemonInstanceId":"not-tend","status":"ready","extra":true}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len(),
+            )
+            .expect("write health headers");
+            stream.write_all(body).expect("write health body");
+        });
+
+        assert_eq!(probe_tend_health(&socket_path), SocketProbe::Ambiguous);
+
+        server.join().expect("join health fixture");
+        std::fs::remove_dir_all(directory).expect("remove health fixture");
+    }
+
+    #[test]
+    fn health_identity_requires_protocol_one_and_a_trimmed_nonempty_daemon_id() {
+        for body in [
+            r#"{"protocolVersion":2,"daemonInstanceId":"daemon-1","status":"ready"}"#,
+            r#"{"protocolVersion":1,"daemonInstanceId":"","status":"ready"}"#,
+            r#"{"protocolVersion":1,"daemonInstanceId":" daemon-1","status":"ready"}"#,
+        ] {
+            let health = serde_json::from_str(body).expect("decode health shape");
+            assert!(
+                !super::has_valid_health_identity(&health),
+                "accepted {body}"
+            );
+        }
+        let valid = serde_json::from_str(
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","status":"starting"}"#,
+        )
+        .expect("decode valid health");
+        assert!(super::has_valid_health_identity(&valid));
+        let contexts_unavailable = serde_json::from_str(
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","status":"unavailable","issue":{"code":"contexts-unavailable","message":"The contexts directory is unavailable."}}"#,
+        )
+        .expect("decode contexts-unavailable health");
+        assert!(super::has_valid_health_identity(&contexts_unavailable));
+        let mismatched_safe_message = serde_json::from_str(
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","status":"unavailable","issue":{"code":"contexts-unavailable","message":"The Tend daemon is unavailable."}}"#,
+        )
+        .expect("decode structurally valid mismatched health");
+        assert!(!super::has_valid_health_identity(&mismatched_safe_message));
+    }
+
+    #[test]
+    fn sidecar_receives_the_complete_configured_runtime_contract() {
+        let settings = TendSettings {
+            contexts_directory: "/contexts".into(),
+            repository_path: "/repository".into(),
+        };
+
+        assert_eq!(
+            daemon_arguments(
+                Path::new("/runtime/tend.sock"),
+                Path::new("/data/session-registry.json"),
+                &settings,
+            ),
+            vec![
+                "--socket-path",
+                "/runtime/tend.sock",
+                "--contexts-directory",
+                "/contexts",
+                "--repository-path",
+                "/repository",
+                "--registry-path",
+                "/data/session-registry.json",
+            ]
+        );
+    }
+
+    #[test]
+    fn direct_daemon_spawn_has_a_deterministic_tool_path() {
+        let command = daemon_command(Path::new("/Applications/Tend/tend-daemon"), Vec::new());
+        let path = command
+            .get_envs()
+            .find(|(key, _)| *key == "PATH")
+            .and_then(|(_, value)| value)
+            .expect("daemon PATH");
+
+        assert_eq!(path, DAEMON_PATH);
+    }
+}

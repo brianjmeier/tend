@@ -1,0 +1,215 @@
+import { Terminal } from "@xterm/xterm"
+import "@xterm/xterm/css/xterm.css"
+import { useEffect, useRef, useState } from "react"
+
+import type { TendClientPort } from "./client"
+import {
+  createTerminalAttachmentController,
+  type TerminalAttachmentController,
+  type TerminalAttachmentState,
+  type TerminalSize,
+} from "./terminal-attachment"
+
+export const terminalSizeFor = (element: HTMLElement): TerminalSize => {
+  const style =
+    element.ownerDocument.defaultView?.getComputedStyle(element) ??
+    element.style
+  const pixels = (value: string) => Number.parseFloat(value) || 0
+  const horizontalPadding =
+    pixels(style.paddingLeft) + pixels(style.paddingRight)
+  const verticalPadding =
+    pixels(style.paddingTop) + pixels(style.paddingBottom)
+  return {
+    cols: Math.max(
+      20,
+      Math.min(240, Math.floor((element.clientWidth - horizontalPadding) / 8.5)),
+    ),
+    rows: Math.max(
+      4,
+      Math.min(100, Math.floor((element.clientHeight - verticalPadding) / 19)),
+    ),
+  }
+}
+
+const supportsTerminalCanvas = () => {
+  try {
+    const canvas = document.createElement("canvas")
+    return canvas.getContext("2d") !== null
+  } catch {
+    return false
+  }
+}
+
+const stateMessage = (state: TerminalAttachmentState) => {
+  if (state.status === "connecting") return "Opening session…"
+  if (state.status === "closed") return "This attachment has closed."
+  if (state.status === "failed") return state.message
+  return undefined
+}
+
+export const createAttachmentTerminal = () =>
+  new Terminal({
+    cursorBlink: true,
+    cursorStyle: "bar",
+    fontFamily:
+      'ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
+    fontSize: 14,
+    lineHeight: 1.25,
+    minimumContrastRatio: 4.5,
+    theme: {
+      background: "#fffaf2",
+      foreground: "#202022",
+      black: "#202022",
+      red: "#8b2f2a",
+      green: "#24643d",
+      yellow: "#6f5500",
+      blue: "#2653c5",
+      magenta: "#7d327c",
+      cyan: "#11646e",
+      white: "#676460",
+      brightBlack: "#4b4946",
+      brightRed: "#a33e35",
+      brightGreen: "#34744d",
+      brightYellow: "#795d00",
+      brightBlue: "#315fc8",
+      brightMagenta: "#91458e",
+      brightCyan: "#1d7480",
+      brightWhite: "#202022",
+      cursor: "#2653c5",
+      selectionBackground: "#2653c533",
+    },
+  })
+
+export function TerminalAttachmentPanel({
+  client,
+  attachmentId,
+  visible,
+  onTerminated,
+}: {
+  readonly client: TendClientPort
+  readonly attachmentId: string
+  readonly visible: boolean
+  readonly onTerminated: () => void
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  const controller = useRef<TerminalAttachmentController | null>(null)
+  const requestActive = useRef<(active: boolean) => void>(() => {})
+  const visibleRef = useRef(visible)
+  visibleRef.current = visible
+  const onTerminatedRef = useRef(onTerminated)
+  onTerminatedRef.current = onTerminated
+  const [state, setState] = useState<TerminalAttachmentState>({
+    status: "connecting",
+  })
+
+  useEffect(() => {
+    const element = host.current
+    if (element === null) return
+    let disposed = false
+    let requestedActive = false
+    let attachmentStarted = false
+    let detachScheduled = false
+    let terminationSuppressed = false
+    let lifecycle: Promise<void> | undefined
+    const terminal = supportsTerminalCanvas()
+      ? createAttachmentTerminal()
+      : null
+    terminal?.open(element)
+    const nextController = createTerminalAttachmentController({
+      attachment: client.attachment,
+      output: { write: (value) => terminal?.write(value) },
+      onStateChange: (nextState) => {
+        if (disposed) return
+        setState(nextState)
+        if (
+          !terminationSuppressed &&
+          (nextState.status === "closed" || nextState.status === "failed")
+        ) {
+          onTerminatedRef.current()
+        }
+      },
+    })
+    controller.current = nextController
+    const enqueue = (operation: () => Promise<void>) => {
+      lifecycle =
+        lifecycle === undefined ? operation() : lifecycle.then(operation)
+    }
+    const setActive = (active: boolean) => {
+      if (disposed || requestedActive === active) return
+      requestedActive = active
+      if (!active) {
+        terminationSuppressed = true
+        if (!attachmentStarted || detachScheduled) return
+        detachScheduled = true
+        enqueue(async () => {
+          await nextController.detach()
+          attachmentStarted = false
+          detachScheduled = false
+        })
+        return
+      }
+      enqueue(async () => {
+        if (disposed || !requestedActive || attachmentStarted) return
+        terminationSuppressed = false
+        attachmentStarted = true
+        await nextController.start(attachmentId, terminalSizeFor(element))
+      })
+    }
+    requestActive.current = setActive
+    const resize = () => {
+      if (!requestedActive) return
+      const size = terminalSizeFor(element)
+      terminal?.resize(size.cols, size.rows)
+      void nextController.resize(size)
+    }
+    const dataSubscription = terminal?.onData((input) => {
+      void nextController.sendInput(input)
+    })
+    const resizeObserver =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(resize)
+    resizeObserver?.observe(element)
+    setActive(visibleRef.current)
+    return () => {
+      disposed = true
+      requestActive.current = () => {}
+      terminationSuppressed = true
+      resizeObserver?.disconnect()
+      dataSubscription?.dispose()
+      terminal?.dispose()
+      controller.current = null
+      enqueue(() => nextController.detach())
+    }
+  }, [attachmentId, client.attachment])
+
+  useEffect(() => {
+    requestActive.current(visible)
+    if (!visible) return
+    const element = host.current
+    if (element === null) return
+    const size = terminalSizeFor(element)
+    void controller.current?.resize(size)
+  }, [visible])
+
+  const message = stateMessage(state)
+  return (
+    <div className="terminal-panel">
+      <div
+        ref={host}
+        className="terminal-panel__screen"
+        role="log"
+        aria-label="Live session terminal"
+        aria-live="off"
+      />
+      {message === undefined ? null : (
+        <p
+          className={`terminal-panel__state terminal-panel__state--${state.status}`}
+          role={state.status === "failed" ? "alert" : "status"}
+        >
+          {message}
+        </p>
+      )}
+    </div>
+  )
+}

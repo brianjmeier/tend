@@ -1,0 +1,324 @@
+export interface TendSettings {
+  readonly contextsDirectory: string
+  readonly repositoryPath: string
+}
+
+export type TendAttachmentEvent =
+  | {
+      readonly kind: "chunk"
+      readonly bytes: readonly number[]
+    }
+  | {
+      readonly kind: "closed"
+    }
+  | {
+      readonly kind: "failed"
+      readonly issue: {
+        readonly code: "attachment-unavailable"
+        readonly message: "The Tend session attachment is unavailable."
+      }
+    }
+
+export interface TendAttachmentPort {
+  readonly attach: (request: {
+    readonly attachmentId: string
+    readonly rows: number
+    readonly cols: number
+    readonly onEvent: (event: TendAttachmentEvent) => void
+  }) => Promise<void>
+  readonly write: (
+    attachmentId: string,
+    bytes: readonly number[],
+  ) => Promise<void>
+  readonly resize: (
+    attachmentId: string,
+    rows: number,
+    cols: number,
+  ) => Promise<void>
+  readonly detach: (attachmentId: string) => Promise<void>
+}
+
+export interface TendCanvasSession {
+  readonly id: string
+  readonly attachmentId: string
+  readonly lifecycle?: "starting" | "alive" | "missing"
+  readonly activity?: "running" | "idle" | "requires-attention"
+  readonly issue?: {
+    readonly code: "zellij-unavailable"
+    readonly message: string
+  }
+}
+
+export interface TendCanvasIssue {
+  readonly code:
+    | "duplicate-context-id"
+    | "context-discovery-failed"
+    | "context-reload-failed"
+    | "context-runtime-failed"
+  readonly message: string
+}
+
+export interface TendCanvasPresentation {
+  readonly revision: number
+  readonly status?: {
+    readonly text: string
+    readonly tone: "neutral" | "positive" | "warning" | "critical"
+  }
+  readonly text: readonly string[]
+  readonly actions: readonly {
+    readonly id: string
+    readonly label: string
+  }[]
+}
+
+export interface TendCanvasContext {
+  readonly id: string
+  readonly title: string
+  readonly availability: "active" | "unavailable"
+  readonly sessions: readonly TendCanvasSession[]
+  readonly presentation?: TendCanvasPresentation
+  readonly issue?: TendCanvasIssue
+}
+
+export interface TendCanvasSnapshot {
+  readonly revision: number
+  readonly contexts: readonly TendCanvasContext[]
+}
+
+export interface TendSessionView {
+  readonly id: string
+  readonly attachmentId: string
+  readonly contextId: string
+  readonly archived: boolean
+  readonly lifecycle?: "starting" | "alive" | "missing"
+  readonly activity?: "running" | "idle" | "requires-attention"
+  readonly issue?: {
+    readonly code: "zellij-unavailable"
+    readonly message: string
+  }
+}
+
+export interface TendContextBuilderSession {
+  readonly id: string
+  readonly name: string
+  readonly attachmentId: string
+}
+
+export type TendMutationErrorCode =
+  | "invalid-session-input"
+  | "context-unavailable"
+  | "session-not-found"
+  | "session-preparation-failed"
+  | "program-close-failed"
+  | "registry-unavailable"
+  | "zellij-unavailable"
+  | "context-action-unavailable"
+  | "context-action-failed"
+  | "daemon-unavailable"
+  | "protocol-unavailable"
+
+export class TendMutationError extends Error {
+  readonly code: TendMutationErrorCode
+
+  constructor(code: TendMutationErrorCode, message: string) {
+    super(message)
+    this.name = "TendMutationError"
+    this.code = code
+  }
+}
+
+export type TendClientState =
+  | {
+      readonly status: "connecting"
+      readonly settings?: TendSettings
+      readonly snapshot?: TendCanvasSnapshot
+    }
+  | {
+      readonly status: "ready"
+      readonly snapshot: TendCanvasSnapshot
+      readonly settings: TendSettings
+    }
+  | {
+      readonly status: "unavailable"
+      readonly issue: {
+        readonly code:
+          | "daemon-unavailable"
+          | "protocol-unavailable"
+          | "registry-unavailable"
+          | "contexts-unavailable"
+        readonly message: string
+      }
+      readonly snapshot?: TendCanvasSnapshot
+      readonly settings?: TendSettings
+    }
+
+export interface TendClientPort {
+  readonly getState: () => TendClientState
+  readonly subscribe: (listener: () => void) => () => void
+  readonly start: () => Promise<void>
+  readonly retry: () => Promise<void>
+  readonly openContextSource: (contextId: string) => Promise<void>
+  readonly transferSession: (
+    sessionId: string,
+    toContextId: string,
+  ) => Promise<TendSessionView>
+  readonly archiveSession: (sessionId: string) => Promise<TendSessionView>
+  readonly startContextBuilder: () => Promise<TendContextBuilderSession>
+  readonly invokeContextAction: (
+    contextId: string,
+    actionId: string,
+  ) => Promise<void>
+  readonly updateSettings: (settings: TendSettings) => Promise<void>
+  readonly attachment: TendAttachmentPort
+}
+
+export interface FakeTendClientOptions {
+  readonly start?: () => Promise<void>
+  readonly retry?: () => Promise<void>
+  readonly openContextSource?: (contextId: string) => Promise<void>
+  readonly transferSession?: (
+    sessionId: string,
+    toContextId: string,
+  ) => Promise<TendSessionView>
+  readonly archiveSession?: (sessionId: string) => Promise<TendSessionView>
+  readonly startContextBuilder?: () => Promise<TendContextBuilderSession>
+  readonly invokeContextAction?: (
+    contextId: string,
+    actionId: string,
+  ) => Promise<void>
+  readonly updateSettings?: (settings: TendSettings) => Promise<void>
+  readonly attachment?: TendAttachmentPort
+}
+
+export const createFakeTendClient = (
+  initialState: TendClientState,
+  options: FakeTendClientOptions = {},
+): TendClientPort => {
+  let state = initialState
+  const listeners = new Set<() => void>()
+
+  const publishSnapshot = (snapshot: TendCanvasSnapshot) => {
+    if (state.snapshot === undefined) return
+    state = { ...state, snapshot }
+    for (const listener of listeners) listener()
+  }
+
+  const findSession = (sessionId: string) => {
+    const snapshot = state.snapshot
+    if (snapshot === undefined) return undefined
+    for (const context of snapshot.contexts) {
+      const session = context.sessions.find((candidate) =>
+        candidate.id === sessionId,
+      )
+      if (session !== undefined) return { context, session }
+    }
+    return undefined
+  }
+
+  const transferSession = async (sessionId: string, toContextId: string) => {
+    const found = findSession(sessionId)
+    const snapshot = state.snapshot
+    if (found !== undefined && snapshot !== undefined) {
+      publishSnapshot({
+        revision: snapshot.revision + 1,
+        contexts: snapshot.contexts.map((context) => {
+          if (context.id === found.context.id) {
+            return {
+              ...context,
+              sessions: context.sessions.filter(
+                (session) => session.id !== sessionId,
+              ),
+            }
+          }
+          if (context.id === toContextId) {
+            return {
+              ...context,
+              sessions: [...context.sessions, found.session],
+            }
+          }
+          return context
+        }),
+      })
+    }
+    return {
+      id: sessionId,
+      attachmentId: found?.session.attachmentId ?? "fake-attachment",
+      contextId: toContextId,
+      archived: false,
+      ...(found?.session.lifecycle === undefined
+        ? {}
+        : { lifecycle: found.session.lifecycle }),
+      ...(found?.session.activity === undefined
+        ? {}
+        : { activity: found.session.activity }),
+      ...(found?.session.issue === undefined
+        ? {}
+        : { issue: found.session.issue }),
+    }
+  }
+
+  const archiveSession = async (sessionId: string) => {
+    const found = findSession(sessionId)
+    const snapshot = state.snapshot
+    if (found !== undefined && snapshot !== undefined) {
+      publishSnapshot({
+        revision: snapshot.revision + 1,
+        contexts: snapshot.contexts.map((context) =>
+          context.id !== found.context.id
+            ? context
+            : {
+                ...context,
+                sessions: context.sessions.filter(
+                  (session) => session.id !== sessionId,
+                ),
+              },
+        ),
+      })
+    }
+    return {
+      id: sessionId,
+      attachmentId: found?.session.attachmentId ?? "fake-attachment",
+      contextId: found?.context.id ?? "fake-context",
+      archived: true,
+      ...(found?.session.lifecycle === undefined
+        ? {}
+        : { lifecycle: found.session.lifecycle }),
+      ...(found?.session.activity === undefined
+        ? {}
+        : { activity: found.session.activity }),
+      ...(found?.session.issue === undefined
+        ? {}
+        : { issue: found.session.issue }),
+    }
+  }
+
+  return {
+    getState: () => state,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    start: options.start ?? (async () => undefined),
+    retry: options.retry ?? (async () => undefined),
+    openContextSource: options.openContextSource ?? (async () => undefined),
+    transferSession: options.transferSession ?? transferSession,
+    archiveSession: options.archiveSession ?? archiveSession,
+    startContextBuilder:
+      options.startContextBuilder ??
+      (async () => ({
+        id: "context-builder",
+        name: "Context Builder",
+        attachmentId: "fake-context-builder-attachment",
+      })),
+    invokeContextAction: options.invokeContextAction ?? (async () => undefined),
+    updateSettings: options.updateSettings ?? (async () => undefined),
+    attachment:
+      options.attachment ??
+      {
+        attach: async () => undefined,
+        write: async () => undefined,
+        resize: async () => undefined,
+        detach: async () => undefined,
+      },
+  }
+}

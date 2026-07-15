@@ -97,13 +97,51 @@ toolkit and any libraries or program adapters the user chooses.
   and detach. An adapter may independently report whether the program is
   idle, working, waiting, complete, or in error. Program activity is absent
   until an adapter reports it; `unknown` is not an activity state. Adapters may
-  also provide optional display text and progress without adding tool-specific
-  states to Tend core.
+  also provide optional display text without adding tool-specific states or a
+  generic session-progress concept to Tend core.
 - Opening a session attaches without interrupting or restarting it.
 - Closing or hiding the attachment surface detaches without stopping the
   program.
 - Stop and exit pass through to stock program/Zellij behavior.
 - Tmux and remote transports may be added later.
+- Tend has one configured repository path. It is the default session working
+  directory and is supplied to an active context's session-creation callback as
+  the source repository.
+- An active trusted context may resolve each genuinely new session launch before
+  Tend persists or starts it. The callback receives the stable session identity,
+  configured repository path, and requested program-agnostic launch, and may
+  return a validated executable, arguments, environment, and absolute working
+  directory. Idempotent retries of an existing session identity do not rerun the
+  callback.
+- Tend core does not create, select, track, or clean up workspaces. Trusted
+  context code may provision and track shared or isolated workspaces as policy.
+  Automatic deletion remains context-owned and must not be inferred from a
+  missing session or context reload.
+- Archiving removes the session from the active canvas and ends its current
+  runtime. Tend asks an available program adapter to close while retaining
+  resumable history, then closes the Zellij session. For Pi this means close,
+  not delete, without adding Pi behavior to Tend core. Archive is not merely a
+  hidden flag on a still-running process.
+
+## Agent orchestration
+
+- Every active session receives a stable private capability-file path. Tend
+  rotates the file's bearer token when the daemon restarts, and adapters reread
+  the file for each call so a running agent reconnects without receiving a new
+  launch or credential in argv.
+- The capability attributes a request to one exact non-archived Tend session.
+  It prevents accidental identity spoofing; it is not an isolation boundary
+  against malicious programs running as the same operating-system user, which
+  Tend intentionally treats as trusted local code.
+- The harness-neutral agent API inspects a bounded, paginated team/catalog and
+  invokes typed static commands owned by active contexts. Caller identity and
+  current context are derived from durable server state on every invocation.
+- Tend core does not know what a worker, reviewer, pull request, or Pi task is.
+  Context commands own those policies and create or manage sessions through the
+  same generic toolkit available to presentation actions and setup behavior.
+- Capability contents and attachment/Zellij identities never enter canvas
+  snapshots or the webview. The native frontend bridge does not expose agent
+  endpoints.
 
 ## UI
 
@@ -112,8 +150,18 @@ toolkit and any libraries or program adapters the user chooses.
 - Each discovered context automatically receives one top-level canvas region.
   Tend renders that context's controlled sessions there without requiring the
   context to rebuild its session list after lifecycle changes or transfers.
-- Context code supplies its title, status, actions, and optional additional
-  content through the toolkit.
+- Context code may supply bounded presentation through the toolkit: one named
+  status, short text blocks, and explicit labelled actions. There is no
+  universal session-progress model.
+- Canvas snapshots contain immutable presentation metadata only. Action
+  handlers remain inside the active trusted context runtime and are invoked
+  only through an opaque context/action identity; neither source paths nor
+  runtime objects cross into the webview.
+- The canvas plus control starts a special Tend-aware agent session. That agent
+  interviews the user and writes the trusted TypeScript context; Tend does not
+  expose context creation as a conventional scaffold form.
+- In v1, the Context Builder launches a Pi agent behind the generic program
+  adapter. Pi is not surfaced as a canvas concept or UI implementation detail.
 - The initial agent-controlled vocabulary is contexts, their controlled session
   cards, text/status, toolkit-backed actions, and a session attachment surface.
 - This vocabulary stays minimal and flexible because agents will later receive

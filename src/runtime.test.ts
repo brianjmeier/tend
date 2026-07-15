@@ -1,0 +1,6018 @@
+import { expect, test } from "bun:test"
+import {
+  mkdtemp,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  unlink,
+  writeFile,
+} from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Deferred, Duration, Effect, Fiber, Option, Stream } from "effect"
+import {
+  makeJsonSessionRegistryStore,
+  makeZellijSessionTransport,
+  SessionProgramCloseError,
+  SessionRegistryError,
+  SessionTransportCloseError,
+  SessionTransportCreateError,
+  startTendRuntime,
+  type CanvasSnapshot,
+  type CommandRunner,
+  type SessionTransport,
+  type SessionProgramAdapter,
+  type SessionRegistry,
+  type SessionRegistryStore,
+  type TendRuntime,
+} from "./index"
+
+const writeRawContext = async (
+  contextsDirectory: string,
+  directoryName: string,
+  source: string,
+) => {
+  const contextDirectory = join(contextsDirectory, directoryName)
+  await mkdir(contextDirectory)
+  await writeFile(join(contextDirectory, "tend.context.ts"), source)
+}
+
+const replaceRawContext = (
+  contextsDirectory: string,
+  directoryName: string,
+  source: string,
+) =>
+  writeFile(
+    join(contextsDirectory, directoryName, "tend.context.ts"),
+    source,
+  )
+
+const lifecycleContextSource = ({
+  id,
+  title,
+  version,
+  evidenceFile,
+}: {
+  readonly id: string
+  readonly title: string
+  readonly version: string
+  readonly evidenceFile: string
+}) =>
+  [
+    `import { appendFile } from "node:fs/promises"`,
+    `import { Effect } from "effect"`,
+    `import { defineContext } from "tend"`,
+    "export default defineContext({",
+    `  id: ${JSON.stringify(id)}, title: ${JSON.stringify(title)},`,
+    "  setup: () => Effect.gen(function* () {",
+    `    yield* Effect.promise(() => appendFile(${JSON.stringify(evidenceFile)}, ${JSON.stringify(`setup ${version}\n`)}))`,
+    "    return () => Effect.promise(() =>",
+    `      appendFile(${JSON.stringify(evidenceFile)}, ${JSON.stringify(`cleanup ${version}\n`)}),`,
+    "    )",
+    "  }),",
+    "})",
+  ].join("\n")
+
+const writeContext = async (
+  contextsDirectory: string,
+  directoryName: string,
+  definition: { readonly id: string; readonly title: string },
+) => {
+  await writeRawContext(
+    contextsDirectory,
+    directoryName,
+    [
+      `import { defineContext } from "tend"`,
+      `export default defineContext(${JSON.stringify(definition)})`,
+    ].join("\n"),
+  )
+}
+
+const nextSnapshotAfter = (
+  runtime: TendRuntime,
+  revision: number,
+): Effect.Effect<CanvasSnapshot, unknown> =>
+  nextSnapshotMatching(runtime, (snapshot) => snapshot.revision > revision)
+
+const nextSnapshotMatching = (
+  runtime: TendRuntime,
+  predicate: (snapshot: CanvasSnapshot) => boolean,
+): Effect.Effect<CanvasSnapshot, unknown> =>
+  runtime.snapshots.pipe(
+    Stream.filter(predicate),
+    Stream.runHead,
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.dieMessage("snapshot stream ended"),
+        onSome: Effect.succeed,
+      }),
+    ),
+    Effect.timeout("2 seconds"),
+  )
+
+const listContextBuildDirectories = async (): Promise<Set<string>> =>
+  new Set(
+    (await readdir(tmpdir(), { withFileTypes: true }))
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          entry.name.startsWith("tend-context-builds-"),
+      )
+      .map((entry) => join(tmpdir(), entry.name)),
+  )
+
+type ArchiveCloseMode = "failure" | "success" | "timeout"
+
+const runArchiveScenario = async ({
+  archivePersistence = "success",
+  archiveTimeout = "20 millis",
+  program,
+  zellij,
+}: {
+  readonly archivePersistence?: "failure" | "success"
+  readonly archiveTimeout?: Duration.DurationInput
+  readonly program?: ArchiveCloseMode
+  readonly zellij: ArchiveCloseMode
+}) => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const events: string[] = []
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const durableStore = makeJsonSessionRegistryStore(registryPath)
+    await Effect.runPromise(
+      durableStore.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "session-1",
+            zellijSessionId: "tend-zellij-1",
+            contextId: "workers",
+            archived: false,
+          },
+        ],
+      }),
+    )
+    const store: SessionRegistryStore = {
+      load: durableStore.load,
+      replace: (registry) =>
+        Effect.sync(() => {
+          const session = registry.sessions[0]
+          events.push(
+            `persist:${session?.archived ?? "empty"}:${session?.archivePhase ?? "none"}`,
+          )
+        }).pipe(
+          Effect.zipRight(
+            archivePersistence === "failure" &&
+              registry.sessions.some((session) => session.archived)
+              ? Effect.fail(new SessionRegistryError())
+              : durableStore.replace(registry),
+          ),
+        ),
+    }
+    const closeForProgram = (
+      mode: ArchiveCloseMode,
+    ): ReturnType<SessionProgramAdapter["close"]> =>
+      Effect.sync(() => {
+        events.push("program")
+      }).pipe(
+        Effect.zipRight(
+          mode === "success"
+            ? Effect.void
+            : mode === "failure"
+              ? Effect.fail(new SessionProgramCloseError())
+              : Effect.never,
+        ),
+      )
+    const closeForZellij = (
+      mode: ArchiveCloseMode,
+    ): ReturnType<NonNullable<SessionTransport["close"]>> =>
+      Effect.sync(() => {
+        events.push("zellij")
+      }).pipe(
+        Effect.zipRight(
+          mode === "success"
+            ? Effect.void
+            : mode === "failure"
+              ? Effect.fail(new SessionTransportCloseError())
+              : Effect.never,
+        ),
+      )
+
+    return await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              archiveTimeout,
+              generateId: () => "unused",
+              ...(program === undefined
+                ? {}
+                : {
+                    programAdapter: {
+                      close: () => closeForProgram(program),
+                    },
+                  }),
+              store,
+              transport: {
+                close: () => closeForZellij(zellij),
+                create: () => Effect.dieMessage("must not create"),
+                list: Effect.succeed(new Set(["tend-zellij-1"])),
+              },
+            },
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const missingSnapshot =
+            archivePersistence === "failure" && zellij === "success"
+              ? yield* nextSnapshotMatching(
+                  runtime,
+                  (snapshot) =>
+                    snapshot.contexts[0]?.sessions[0]?.lifecycle ===
+                    "missing",
+                ).pipe(Effect.forkScoped)
+              : undefined
+          const archived = yield* runtime.toolkit.sessions
+            .archive({ sessionId: "session-1" })
+            .pipe(Effect.either)
+          return {
+            archived,
+            durable: yield* durableStore.load,
+            events,
+            initial,
+            inventory: yield* runtime.toolkit.sessions.inspect(),
+            ...(missingSnapshot === undefined
+              ? {}
+              : { missingSnapshot: yield* missingSnapshot }),
+          }
+        }),
+      ),
+    )
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+}
+
+const countBuildArtifacts = async (buildDirectory: string): Promise<number> =>
+  (await readdir(buildDirectory, { withFileTypes: true })).filter((entry) =>
+    entry.isDirectory(),
+  ).length
+
+const directoryExists = async (directory: string): Promise<boolean> =>
+  readdir(directory).then(
+    () => true,
+    () => false,
+  )
+
+test("adding a valid context publishes one revisioned canvas region", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const nextSnapshot = yield* nextSnapshotAfter(runtime, 0).pipe(
+            Effect.forkScoped,
+          )
+
+          yield* Effect.promise(() =>
+            writeContext(contextsDirectory, "my-workers", {
+              id: "workers",
+              title: "Workers",
+            }),
+          )
+
+          return yield* nextSnapshot
+        }),
+      ),
+    )
+
+    expect(snapshot).toEqual({
+      revision: 1,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          availability: "active",
+          sessions: [],
+        },
+      ],
+    })
+    expect([
+      Object.isFrozen(snapshot),
+      Object.isFrozen(snapshot.contexts),
+      Object.isFrozen(snapshot.contexts[0]),
+      Object.isFrozen(snapshot.contexts[0]?.sessions),
+    ]).toEqual([true, true, true, true])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("agents inspect the Tend team and invoke generic context commands with current caller identity", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-agent-team-"))
+  const contextsDirectory = join(root, "contexts")
+  const sentInputs: Array<readonly [string, string]> = []
+  const transportIds = ["agent-transport", "target-transport"]
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect, Schema } from "effect"`,
+        `import { defineContext, defineContextCommand } from "tend"`,
+        `export default defineContext({`,
+        `  id: "workers", title: "Workers",`,
+        `  commands: [defineContextCommand({`,
+        `    id: "echo-caller",`,
+        `    description: "Return the current Tend caller identity.",`,
+        `    input: Schema.Struct({ value: Schema.String }),`,
+        `    output: Schema.Struct({ value: Schema.String, sessionId: Schema.String, currentContextId: Schema.String, invocationId: Schema.String }),`,
+        `    run: ({ input, caller, invocationId }) => Effect.succeed({ ...input, ...caller, invocationId }),`,
+        `  })],`,
+        `})`,
+      ].join("\n"),
+    )
+    await writeContext(contextsDirectory, "reviewers", {
+      id: "reviewers",
+      title: "Reviewers",
+    })
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => transportIds.shift()!,
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                close: () => Effect.void,
+                create: () => Effect.void,
+                list: Effect.succeed(new Set()),
+                sendInput: (transportSessionId, input) =>
+                  Effect.sync(() => {
+                    sentInputs.push([transportSessionId, input])
+                  }),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 2,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "agent-1",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          yield* runtime.toolkit.sessions.create({
+            id: "agent-2",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          const activitySnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts
+                .flatMap(({ sessions }) => sessions)
+                .some(
+                  ({ id, activity }) =>
+                    id === "agent-1" && activity === "running",
+                ),
+          ).pipe(Effect.forkScoped)
+          const reported = yield* runtime.reportProgramActivity(
+            "agent-1",
+            "running",
+          )
+          const runningSnapshot = yield* activitySnapshot
+          const beforeTransfer = yield* runtime.inspectAgentTeam("agent-1")
+          const messaged = yield* runtime.manageAgentSession({
+            action: "send-input",
+            callerSessionId: "agent-1",
+            targetSessionId: "agent-1",
+            input: "Please report your status.",
+          })
+          const targetMessaged = yield* runtime.manageAgentSession({
+            action: "send-input",
+            callerSessionId: "agent-1",
+            targetSessionId: "agent-2",
+            input: "Please review the current changes.",
+          })
+          const firstContextPage = yield* runtime.inspectAgentTeam(
+            "agent-1",
+            { contextLimit: 1 },
+          )
+          const renewed = yield* runtime.reportProgramActivity(
+            "agent-1",
+            "running",
+          )
+          const movedSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts
+                .find(({ id }) => id === "reviewers")
+                ?.sessions.some(({ id }) => id === "agent-1") === true,
+          ).pipe(Effect.forkScoped)
+          const transferred = yield* runtime.manageAgentSession({
+            action: "transfer",
+            callerSessionId: "agent-1",
+            targetSessionId: "agent-1",
+            toContextId: "reviewers",
+          })
+          const afterTransferSnapshot = yield* movedSnapshot
+          const secondContextPage = yield* runtime.inspectAgentTeam(
+            "agent-1",
+            { contextCursor: "1", contextLimit: 1 },
+          )
+          const invoked = yield* runtime.invokeContextCommand({
+            callerSessionId: "agent-1",
+            contextId: "workers",
+            commandId: "echo-caller",
+            input: { value: "hello" },
+            invocationId: "pi-tool-call-1",
+          })
+          const archived = yield* runtime.manageAgentSession({
+            action: "archive",
+            callerSessionId: "agent-1",
+            targetSessionId: "agent-1",
+          })
+          return {
+            archived,
+            afterTransferSnapshot,
+            beforeTransfer,
+            firstContextPage,
+            invoked,
+            messaged,
+            reported,
+            renewed,
+            runningSnapshot,
+            secondContextPage,
+            targetMessaged,
+            transferred,
+          }
+        }),
+      ),
+    )
+
+    expect(result.beforeTransfer).toMatchObject({
+      self: { sessionId: "agent-1", currentContextId: "workers" },
+      currentContext: {
+        id: "workers",
+        title: "Workers",
+        commands: [
+          {
+            id: "echo-caller",
+            description: "Return the current Tend caller identity.",
+          },
+        ],
+      },
+      contexts: [
+        { id: "reviewers", title: "Reviewers", commands: [] },
+        {
+          id: "workers",
+          title: "Workers",
+          commands: [
+            {
+              id: "echo-caller",
+              description: "Return the current Tend caller identity.",
+            },
+          ],
+        },
+      ],
+      sessions: [
+        {
+          id: "agent-1",
+          contextId: "workers",
+          activity: "running",
+        },
+        { id: "agent-2", contextId: "workers" },
+      ],
+      truncated: false,
+    })
+    expect(JSON.stringify(result.beforeTransfer)).not.toContain(
+      "tend-agent-transport",
+    )
+    expect(result.reported).toEqual({
+      id: "agent-1",
+      contextId: "workers",
+      lifecycle: "alive",
+      activity: "running",
+    })
+    expect(result.renewed).toEqual(result.reported)
+    expect(result.afterTransferSnapshot.revision).toBe(
+      result.runningSnapshot.revision + 1,
+    )
+    expect(
+      result.runningSnapshot.contexts
+        .flatMap(({ sessions }) => sessions)
+        .find(({ id }) => id === "agent-1"),
+    ).toMatchObject({ activity: "running", lifecycle: "alive" })
+    expect(result.messaged).toEqual({
+      id: "agent-1",
+      contextId: "workers",
+      lifecycle: "alive",
+      activity: "running",
+    })
+    expect(JSON.stringify(result.messaged)).not.toContain("attachmentId")
+    expect(result.targetMessaged).toEqual({
+      id: "agent-2",
+      contextId: "workers",
+      lifecycle: "alive",
+    })
+    expect(sentInputs).toEqual([
+      [
+        "tend-agent-transport",
+        "[Tend teammate agent-1]: Please report your status.",
+      ],
+      [
+        "tend-target-transport",
+        "[Tend teammate agent-1]: Please review the current changes.",
+      ],
+    ])
+    expect(result.firstContextPage).toMatchObject({
+      currentContext: { id: "workers" },
+      contexts: [{ id: "reviewers" }],
+      nextContextCursor: "1",
+      truncated: true,
+    })
+    expect(result.secondContextPage).toMatchObject({
+      self: { currentContextId: "reviewers" },
+      currentContext: { id: "reviewers" },
+      contexts: [{ id: "workers" }],
+      truncated: false,
+    })
+    expect(result.transferred).toEqual({
+      id: "agent-1",
+      contextId: "reviewers",
+      lifecycle: "alive",
+      activity: "running",
+    })
+    expect(result.invoked).toEqual({
+      value: "hello",
+      sessionId: "agent-1",
+      currentContextId: "reviewers",
+      invocationId: "pi-tool-call-1",
+    })
+    expect(result.archived).toEqual({
+      id: "agent-1",
+      contextId: "reviewers",
+      lifecycle: "missing",
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("program activity leases expire through reconciliation and archive clears them", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-activity-lease-"))
+  const contextsDirectory = join(root, "contexts")
+  const live = new Set<string>()
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              activityLeaseDuration: "30 millis",
+              generateId: () => "activity-zellij",
+              reconcileInterval: "5 millis",
+              store: makeJsonSessionRegistryStore(
+                join(root, "sessions.json"),
+              ),
+              transport: {
+                close: (id) =>
+                  Effect.sync(() => {
+                    live.delete(id)
+                  }),
+                create: ({ zellijSessionId }) =>
+                  Effect.sync(() => {
+                    live.add(zellijSessionId)
+                  }),
+                list: Effect.sync(() => new Set(live)),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 1,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "agent-1",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          const active = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.activity === "idle",
+          ).pipe(Effect.forkScoped)
+          yield* runtime.reportProgramActivity("agent-1", "idle")
+          const activeSnapshot = yield* active
+          const expiredSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.revision > activeSnapshot.revision &&
+              snapshot.contexts[0]?.sessions[0]?.activity === undefined,
+          )
+          yield* runtime.reportProgramActivity(
+            "agent-1",
+            "requires-attention",
+          )
+          const archived = yield* runtime.toolkit.sessions.archive({
+            sessionId: "agent-1",
+          })
+          yield* runtime.toolkit.sessions.restore({ sessionId: "agent-1" })
+          const restored = yield* runtime.inspectAgentTeam("agent-1")
+          return { activeSnapshot, archived, expiredSnapshot, restored }
+        }),
+      ),
+    )
+
+    expect(result.expiredSnapshot.revision).toBe(
+      result.activeSnapshot.revision + 1,
+    )
+    expect(result.archived.activity).toBeUndefined()
+    expect(result.restored.sessions[0]).toMatchObject({
+      id: "agent-1",
+      contextId: "workers",
+    })
+    expect(result.restored.sessions[0]).not.toHaveProperty("activity")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a missing harness cannot lend its activity lease to a replacement", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-missing-activity-"))
+  const contextsDirectory = join(root, "contexts")
+  const live = new Set(["replacement-zellij"])
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const store = makeJsonSessionRegistryStore(join(root, "sessions.json"))
+    await Effect.runPromise(
+      store.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "agent-1",
+            zellijSessionId: "replacement-zellij",
+            contextId: "workers",
+            archived: false,
+          },
+        ],
+      }),
+    )
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              activityLeaseDuration: "5 seconds",
+              generateId: () => "unused",
+              reconcileInterval: "5 millis",
+              store,
+              transport: {
+                create: () => Effect.dieMessage("must not create"),
+                list: Effect.sync(() => new Set(live)),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 1,
+          )
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.lifecycle === "alive",
+          )
+          yield* runtime.reportProgramActivity(
+            "agent-1",
+            "requires-attention",
+          )
+          live.clear()
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.lifecycle === "missing",
+          )
+          live.add("replacement-zellij")
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.lifecycle === "alive",
+          )
+          return yield* runtime.inspectAgentTeam("agent-1")
+        }),
+      ),
+    )
+
+    expect(result.sessions[0]).toMatchObject({
+      id: "agent-1",
+      contextId: "workers",
+      lifecycle: "alive",
+    })
+    expect(result.sessions[0]).not.toHaveProperty("activity")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("an invalid command hot reload keeps the last staged command active", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-command-reload-"))
+  const contextsDirectory = join(root, "contexts")
+  const source = (duplicate: boolean) =>
+    [
+      `import { Effect, Schema } from "effect"`,
+      `import { defineContext, defineContextCommand } from "tend"`,
+      `const command = defineContextCommand({`,
+      `  id: "version", description: "Return the staged version.",`,
+      `  input: Schema.Struct({}), output: Schema.String,`,
+      `  run: () => Effect.succeed("v1"),`,
+      `})`,
+      `export default defineContext({`,
+      `  id: "workers", title: "Workers",`,
+      `  commands: ${duplicate ? "[command, command]" : "[command]"},`,
+      `})`,
+    ].join("\n")
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      source(false),
+    )
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "reload-agent-zellij",
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts[0]?.id === "workers",
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "reload-agent",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              source(true),
+            ),
+          )
+          const failedReload = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.issue?.code ===
+              "context-reload-failed",
+          )
+          const invoked = yield* runtime.invokeContextCommand({
+            callerSessionId: "reload-agent",
+            contextId: "workers",
+            commandId: "version",
+            input: {},
+            invocationId: "reload-check",
+          })
+          return { failedReload, invoked }
+        }),
+      ),
+    )
+
+    expect(result.failedReload.contexts[0]).toMatchObject({
+      id: "workers",
+      availability: "active",
+      issue: {
+        code: "context-reload-failed",
+      },
+    })
+    expect(result.invoked).toBe("v1")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("starting the Context Builder launches one clearly named session and reuses it while active", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-context-builder-"))
+  const contextsDirectory = join(root, "contexts")
+  const repositoryPath = join(root, "repository")
+  const launches: unknown[] = []
+  let zellijUnavailable = false
+  let listFailureObserved = false
+
+  try {
+    await mkdir(contextsDirectory)
+    await mkdir(repositoryPath)
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextBuilderAdapter: {
+              launch: ({ initialPrompt }) => ({
+                executable: "profile-harness",
+                args: ["--profile", "personal", initialPrompt],
+              }),
+            },
+            contextsDirectory,
+            repositoryPath,
+            sessions: {
+              generateId: () => "builder-transport",
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                create: (launch) =>
+                  Effect.sync(() => {
+                    launches.push(launch)
+                  }),
+                list: Effect.suspend(() =>
+                  zellijUnavailable
+                    ? Effect.sync(() => {
+                        listFailureObserved = true
+                      }).pipe(
+                        Effect.zipRight(
+                          Effect.fail(new Error("Zellij is unavailable")),
+                        ),
+                      )
+                    : Effect.succeed(new Set(["tend-builder-transport"])),
+                ),
+              },
+            },
+          })
+
+          const first = yield* runtime.startContextBuilder()
+          const second = yield* runtime.startContextBuilder()
+          zellijUnavailable = true
+          const duringFailure = yield* runtime.startContextBuilder()
+          return { duringFailure, first, second }
+        }),
+      ),
+    )
+
+    expect(result.first).toEqual({
+      id: "context-builder",
+      name: "Context Builder",
+      attachmentId: "tend-builder-transport",
+    })
+    expect(result.second).toEqual(result.first)
+    expect(result.duringFailure).toEqual(result.first)
+    expect(listFailureObserved).toBe(true)
+    expect(launches).toHaveLength(1)
+    expect(launches[0]).toMatchObject({ cwd: repositoryPath })
+    expect(
+      (launches[0] as { readonly args: readonly string[] }).args[0],
+    ).toBe("profile-harness")
+    expect(
+      (launches[0] as { readonly args: readonly string[] }).args[3],
+    ).toContain(JSON.stringify(contextsDirectory))
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("starting the Context Builder replaces a session that disappeared from Zellij", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-context-builder-missing-"))
+  const contextsDirectory = join(root, "contexts")
+  const repositoryPath = join(root, "repository")
+  const launches: string[] = []
+  let listedSessions = ""
+  let generatedId = 0
+  const runner: CommandRunner = {
+    run: (args) =>
+      Effect.sync(() => {
+        if (args[1] === "list-sessions") {
+          return { exitCode: 0, stdout: listedSessions, stderr: "" }
+        }
+        if (args.includes("attach")) {
+          launches.push(args.at(-1)!)
+        }
+        return { exitCode: 0, stdout: "", stderr: "" }
+      }),
+  }
+
+  try {
+    await mkdir(contextsDirectory)
+    await mkdir(repositoryPath)
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            repositoryPath,
+            sessions: {
+              generateId: () => `builder-transport-${++generatedId}`,
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: makeZellijSessionTransport({ runner }),
+            },
+          })
+
+          const first = yield* runtime.startContextBuilder()
+          listedSessions = `${first.attachmentId} [Created now] (EXITED - attach to resurrect)\n`
+          const second = yield* runtime.startContextBuilder()
+          listedSessions += `${second.attachmentId} [Created now] \n`
+          const reused = yield* runtime.startContextBuilder()
+          return { first, reused, second }
+        }),
+      ),
+    )
+
+    expect(result.first.id).toBe("context-builder")
+    expect(result.second.id).toBe("context-builder-2")
+    expect(result.second.attachmentId).not.toBe(result.first.attachmentId)
+    expect(result.reused).toEqual(result.second)
+    expect(launches).toHaveLength(2)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("creating a session starts it in the one configured repository path", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const repositoryPath = join(contextsDirectory, "configured-repository")
+  const launches: Array<{
+    readonly args: readonly string[]
+    readonly cwd?: string
+    readonly env?: Readonly<Record<string, string>>
+    readonly zellijSessionId: string
+  }> = []
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    const sessionTransport: SessionTransport = {
+      create: (launch) =>
+        Effect.gen(function* () {
+          const durableRegistry = yield* sessionStore.load.pipe(
+            Effect.orDie,
+          )
+          if (
+            !durableRegistry.sessions.some(
+              (session) =>
+                session.zellijSessionId === launch.zellijSessionId,
+            )
+          ) {
+            return yield* Effect.dieMessage(
+              "session was launched before its identity was durable",
+            )
+          }
+          launches.push(launch)
+        }),
+      list: Effect.succeed(new Set<string>()),
+    }
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            repositoryPath,
+            sessions: {
+              generateId: () => "generated-zellij-id",
+              store: sessionStore,
+              transport: sessionTransport,
+            },
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const createdSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+
+          const created = yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: {
+              executable: "codex",
+              args: ["--model", "gpt-5.6-sol"],
+              env: { TEND_TEST: "enabled" },
+            },
+          })
+
+          return {
+            created,
+            snapshot: yield* createdSnapshot,
+          }
+        }),
+      ),
+    )
+
+    expect(result.created).toEqual({
+      id: "session-1",
+      attachmentId: "tend-generated-zellij-id",
+      contextId: "workers",
+      archived: false,
+      lifecycle: "alive",
+    })
+    expect(result.snapshot.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "active",
+        sessions: [
+          {
+            id: "session-1",
+            attachmentId: "tend-generated-zellij-id",
+            lifecycle: "alive",
+          },
+        ],
+      },
+    ])
+    expect(launches).toEqual([
+      {
+        zellijSessionId: "tend-generated-zellij-id",
+        args: ["codex", "--model", "gpt-5.6-sol"],
+        cwd: repositoryPath,
+        env: { TEND_TEST: "enabled" },
+      },
+    ])
+    expect(
+      JSON.parse(await readFile(registryPath, "utf8")),
+    ).toEqual({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-generated-zellij-id",
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    })
+    expect([
+      Object.isFrozen(result.snapshot.contexts[0]?.sessions),
+      Object.isFrozen(result.snapshot.contexts[0]?.sessions[0]),
+    ]).toEqual([true, true])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a context prepares a session created while that context is activating", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const repositoryPath = join(contextsDirectory, "configured-repository")
+  const preparedCwd = join(repositoryPath, "prepared-session")
+  const launches: Parameters<SessionTransport["create"]>[0][] = []
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        `export default defineContext({`,
+        `  id: "workers", title: "Workers",`,
+        `  onSessionCreate: ({ sessionId, contextId, repositoryPath, requestedLaunch }) =>`,
+        `    Effect.succeed({`,
+        `      executable: "pi",`,
+        `      args: [sessionId, contextId, repositoryPath, ...requestedLaunch.args],`,
+        `      cwd: ${JSON.stringify(preparedCwd)},`,
+        `      env: { ...requestedLaunch.env, FROM_CONTEXT: "yes" },`,
+        `    }),`,
+        `  setup: ({ sessions }) => sessions.create({`,
+        `    id: "session-1",`,
+        `    contextId: "workers",`,
+        `    launch: { executable: "requested", args: ["requested-arg"], env: { FROM_REQUEST: "yes" } },`,
+        `  }).pipe(Effect.asVoid),`,
+        `})`,
+      ].join("\n"),
+    )
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            repositoryPath,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(registryPath),
+              transport: {
+                create: (launch) =>
+                  Effect.sync(() => {
+                    launches.push(launch)
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts[0]?.sessions.length === 1,
+          )
+        }),
+      ),
+    )
+
+    expect(launches).toEqual([
+      {
+        zellijSessionId: "tend-zellij-1",
+        args: [
+          "pi",
+          "session-1",
+          "workers",
+          repositoryPath,
+          "requested-arg",
+        ],
+        cwd: preparedCwd,
+        env: { FROM_REQUEST: "yes", FROM_CONTEXT: "yes" },
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("session creation outside context setup still routes through the active context callback", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const repositoryPath = join(contextsDirectory, "configured-repository")
+  const launches: Parameters<SessionTransport["create"]>[0][] = []
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        `export default defineContext({`,
+        `  id: "workers", title: "Workers",`,
+        `  onSessionCreate: ({ sessionId, contextId, repositoryPath, requestedLaunch }) =>`,
+        `    Effect.succeed({`,
+        `      executable: "prepared",`,
+        `      args: [sessionId, contextId, repositoryPath, requestedLaunch.executable],`,
+        `      env: { CALLER: "shared-toolkit" },`,
+        `    }),`,
+        `})`,
+      ].join("\n"),
+    )
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            repositoryPath,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(
+                join(contextsDirectory, "session-registry.json"),
+              ),
+              transport: {
+                create: (launch) =>
+                  Effect.sync(() => {
+                    launches.push(launch)
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts[0]?.availability === "active",
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "requested", args: [] },
+          })
+        }),
+      ),
+    )
+
+    expect(launches).toEqual([
+      {
+        zellijSessionId: "tend-zellij-1",
+        args: [
+          "prepared",
+          "session-1",
+          "workers",
+          repositoryPath,
+          "requested",
+        ],
+        cwd: repositoryPath,
+        env: { CALLER: "shared-toolkit" },
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("failed or malformed context preparation creates no session and never reaches transport", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const launches: Parameters<SessionTransport["create"]>[0][] = []
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        `export default defineContext({`,
+        `  id: "workers", title: "Workers",`,
+        `  onSessionCreate: () => Effect.fail("preparation failed"),`,
+        `})`,
+      ].join("\n"),
+    )
+    await writeRawContext(
+      contextsDirectory,
+      "reviewers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        `export default defineContext({`,
+        `  id: "reviewers", title: "Reviewers",`,
+        `  onSessionCreate: () => Effect.succeed({`,
+        `    executable: "pi", args: [], cwd: "relative/path",`,
+        `  }),`,
+        `})`,
+      ].join("\n"),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "must-not-generate-zellij-id",
+              store: makeJsonSessionRegistryStore(
+                join(contextsDirectory, "session-registry.json"),
+              ),
+              transport: {
+                create: (launch) =>
+                  Effect.sync(() => {
+                    launches.push(launch)
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts.length === 2 &&
+              snapshot.contexts.every(
+                (context) => context.availability === "active",
+              ),
+          )
+          const failed = yield* runtime.toolkit.sessions.create({
+            id: "failed-session",
+            contextId: "workers",
+            launch: { executable: "requested", args: [] },
+          }).pipe(Effect.either)
+          const malformed = yield* runtime.toolkit.sessions.create({
+            id: "malformed-session",
+            contextId: "reviewers",
+            launch: { executable: "requested", args: [] },
+          }).pipe(Effect.either)
+          return {
+            failed,
+            malformed,
+            inventory: yield* runtime.toolkit.sessions.inspect(),
+          }
+        }),
+      ),
+    )
+
+    for (const attempt of [result.failed, result.malformed]) {
+      expect(attempt).toMatchObject({
+        _tag: "Left",
+        left: {
+          code: "session-preparation-failed",
+          message: "The session could not be prepared.",
+        },
+      })
+    }
+    expect(result.inventory.sessions).toEqual([])
+    expect(launches).toEqual([])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("repeating a stable session identity returns the existing session without invoking preparation again", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const launches: Parameters<SessionTransport["create"]>[0][] = []
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        `let preparationCount = 0`,
+        `export default defineContext({`,
+        `  id: "workers", title: "Workers",`,
+        `  onSessionCreate: ({ requestedLaunch }) => Effect.sync(() => {`,
+        `    preparationCount += 1`,
+        `    if (preparationCount > 1) throw new Error("prepared twice")`,
+        `    return requestedLaunch`,
+        `  }),`,
+        `})`,
+      ].join("\n"),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(
+                join(contextsDirectory, "session-registry.json"),
+              ),
+              transport: {
+                create: (launch) =>
+                  Effect.sync(() => {
+                    launches.push(launch)
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts[0]?.availability === "active",
+          )
+          const first = yield* runtime.toolkit.sessions.create({
+            id: "stable-session",
+            contextId: "workers",
+            launch: { executable: "first", args: [] },
+          })
+          const second = yield* runtime.toolkit.sessions.create({
+            id: "stable-session",
+            contextId: "workers",
+            launch: { executable: "must-not-prepare", args: [] },
+          })
+          return { first, second }
+        }),
+      ),
+    )
+
+    expect(result.second).toEqual(result.first)
+    expect(launches).toHaveLength(1)
+    expect(launches[0]?.args).toEqual(["first"])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a failed hot reload keeps the last-good session creation callback", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const launches: Parameters<SessionTransport["create"]>[0][] = []
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        `export default defineContext({`,
+        `  id: "workers", title: "Workers v1",`,
+        `  onSessionCreate: ({ requestedLaunch }) => Effect.succeed({`,
+        `    ...requestedLaunch, executable: "last-good",`,
+        `  }),`,
+        `})`,
+      ].join("\n"),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(
+                join(contextsDirectory, "session-registry.json"),
+              ),
+              transport: {
+                create: (launch) =>
+                  Effect.sync(() => {
+                    launches.push(launch)
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          const initial = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts[0]?.availability === "active",
+          )
+          const failedReload = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { Effect } from "effect"`,
+                `import { defineContext } from "tend"`,
+                `export default defineContext({`,
+                `  id: "workers", title: "Workers v2",`,
+                `  onSessionCreate: ({ requestedLaunch }) => Effect.succeed({`,
+                `    ...requestedLaunch, executable: "candidate",`,
+                `  }),`,
+                `  setup: () => Effect.fail("candidate setup failed"),`,
+                `})`,
+              ].join("\n"),
+            ),
+          )
+          const snapshot = yield* failedReload
+          yield* runtime.toolkit.sessions.create({
+            id: "session-after-failure",
+            contextId: "workers",
+            launch: { executable: "requested", args: [] },
+          })
+          return snapshot
+        }),
+      ),
+    )
+
+    expect(result.contexts[0]).toMatchObject({
+      id: "workers",
+      title: "Workers v1",
+      availability: "active",
+      issue: {
+        code: "context-reload-failed",
+        message: "The latest context version could not start.",
+      },
+    })
+    expect(launches).toHaveLength(1)
+    expect(launches[0]?.args).toEqual(["last-good"])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("session creation rejects malformed or unsafe process input before persistence or launch", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  let launches = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    const invalidRequests: readonly unknown[] = [
+      {
+        id: "bad-executable",
+        contextId: "workers",
+        launch: { executable: "codex\0hidden", args: [] },
+      },
+      {
+        id: "bad-cwd",
+        contextId: "workers",
+        launch: { executable: "codex", args: [], cwd: "relative/path" },
+      },
+      {
+        id: "nul-cwd",
+        contextId: "workers",
+        launch: { executable: "codex", args: [], cwd: "/tmp/work\0hidden" },
+      },
+      {
+        id: "bad-env",
+        contextId: "workers",
+        launch: {
+          executable: "codex",
+          args: [],
+          env: { "NOT-A-NAME": "value" },
+        },
+      },
+      {
+        id: "extra-field",
+        contextId: "workers",
+        launch: { executable: "codex", args: [] },
+        unexpected: true,
+      },
+    ]
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "unused",
+              store: sessionStore,
+              transport: {
+                create: () =>
+                  Effect.sync(() => {
+                    launches += 1
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+
+          const failures = []
+          for (const request of invalidRequests) {
+            failures.push(
+              yield* runtime.toolkit.sessions
+                .create(request as never)
+                .pipe(Effect.either),
+            )
+          }
+          return {
+            failures,
+            inventory: yield* runtime.toolkit.sessions.inspect(),
+          }
+        }),
+      ),
+    )
+
+    expect(result.failures).toHaveLength(invalidRequests.length)
+    for (const failure of result.failures) {
+      expect(failure).toMatchObject({
+        _tag: "Left",
+        left: {
+          _tag: "SessionOperationError",
+          code: "invalid-session-input",
+          message: "The session request is invalid.",
+        },
+      })
+    }
+    expect(result.inventory.sessions).toEqual([])
+    expect(launches).toBe(0)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("inspection cannot observe a half-completed session creation", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const launchEntered = await Effect.runPromise(Deferred.make<void>())
+  const releaseLaunch = await Effect.runPromise(Deferred.make<void>())
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(registryPath),
+              transport: {
+                create: () =>
+                  Deferred.succeed(launchEntered, undefined).pipe(
+                    Effect.zipRight(Deferred.await(releaseLaunch)),
+                  ),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          const creating = yield* runtime.toolkit.sessions
+            .create({
+              id: "session-1",
+              contextId: "workers",
+              launch: { executable: "codex", args: [] },
+            })
+            .pipe(Effect.forkScoped)
+          yield* Deferred.await(launchEntered)
+
+          const inspecting = yield* runtime.toolkit.sessions
+            .inspect()
+            .pipe(Effect.forkScoped)
+          yield* Effect.yieldNow()
+          const whileCreating = yield* Fiber.poll(inspecting)
+
+          yield* Deferred.succeed(releaseLaunch, undefined)
+          yield* Fiber.join(creating)
+          return {
+            inventory: yield* Fiber.join(inspecting),
+            whileCreating,
+          }
+        }),
+      ),
+    )
+
+    expect(Option.isNone(result.whileCreating)).toBe(true)
+    expect(result.inventory).toEqual({
+      revision: 1,
+      sessions: [
+        {
+          id: "session-1",
+          attachmentId: "tend-zellij-1",
+          contextId: "workers",
+          archived: false,
+          lifecycle: "alive",
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("context setup can create its first session through the shared toolkit while activating", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const launches: string[] = []
+  const liveZellijIds = new Set<string>()
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        `export default defineContext({`,
+        `  id: "workers", title: "Workers",`,
+        `  setup: ({ sessions }) => sessions.create({`,
+        `    id: "session-1",`,
+        `    contextId: "workers",`,
+        `    launch: { executable: "codex", args: [] },`,
+        `  }).pipe(Effect.asVoid),`,
+        `})`,
+      ].join("\n"),
+    )
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: sessionStore,
+              transport: {
+                create: ({ zellijSessionId }) =>
+                  Effect.sync(() => {
+                    launches.push(zellijSessionId)
+                    liveZellijIds.add(zellijSessionId)
+                  }),
+                list: Effect.sync(() => new Set(liveZellijIds)),
+              },
+            },
+          })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (next) =>
+              next.contexts[0]?.availability === "active" &&
+              next.contexts[0].sessions.length === 1,
+          )
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "active",
+        sessions: [
+          {
+            id: "session-1",
+            attachmentId: "tend-zellij-1",
+            lifecycle: "alive",
+          },
+        ],
+      },
+    ])
+    expect(launches).toEqual(["tend-zellij-1"])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("transferring a session durably moves its card in one revision without restarting Zellij", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const launches: string[] = []
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await writeContext(contextsDirectory, "reviewers", {
+      id: "reviewers",
+      title: "Reviewers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    const sessionTransport: SessionTransport = {
+      create: ({ zellijSessionId }) =>
+        Effect.sync(() => {
+          launches.push(zellijSessionId)
+        }),
+      list: Effect.succeed(new Set<string>()),
+    }
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: sessionStore,
+              transport: sessionTransport,
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          const createdSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts.some(
+                (context) => context.sessions.length === 1,
+              ),
+          ).pipe(Effect.forkScoped)
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          const created = yield* createdSnapshot
+
+          const transferredSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            created.revision,
+          ).pipe(Effect.forkScoped)
+          const transferred = yield* runtime.toolkit.sessions.transfer({
+            sessionId: "session-1",
+            toContextId: "reviewers",
+          })
+
+          return {
+            created,
+            snapshot: yield* transferredSnapshot,
+            transferred,
+          }
+        }),
+      ),
+    )
+
+    expect(result.transferred).toEqual({
+      id: "session-1",
+      attachmentId: "tend-zellij-1",
+      contextId: "reviewers",
+      archived: false,
+      lifecycle: "alive",
+    })
+    expect(result.snapshot.revision).toBe(result.created.revision + 1)
+    expect(result.snapshot.contexts).toEqual([
+      {
+        id: "reviewers",
+        title: "Reviewers",
+        availability: "active",
+        sessions: [
+          {
+            id: "session-1",
+            attachmentId: "tend-zellij-1",
+            lifecycle: "alive",
+          },
+        ],
+      },
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "active",
+        sessions: [],
+      },
+    ])
+    expect(launches).toEqual(["tend-zellij-1"])
+    expect(
+      JSON.parse(await readFile(registryPath, "utf8")),
+    ).toEqual({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-zellij-1",
+          contextId: "reviewers",
+          archived: false,
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("transfer succeeds when readback proves an uncertain registry write committed", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  let registry: SessionRegistry = {
+    version: 1,
+    sessions: [
+      {
+        id: "session-1",
+        zellijSessionId: "tend-zellij-1",
+        contextId: "workers",
+        archived: false,
+      },
+    ],
+  }
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await writeContext(contextsDirectory, "reviewers", {
+      id: "reviewers",
+      title: "Reviewers",
+    })
+    const store: SessionRegistryStore = {
+      load: Effect.sync(() => registry),
+      replace: (replacement) =>
+        Effect.suspend(() => {
+          registry = replacement
+          return Effect.fail(new SessionRegistryError())
+        }),
+    }
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              store,
+              transport: {
+                create: () => Effect.dieMessage("must not create"),
+                list: Effect.succeed(new Set(["tend-zellij-1"])),
+              },
+            },
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const moved = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+          const transferred = yield* runtime.toolkit.sessions.transfer({
+            sessionId: "session-1",
+            toContextId: "reviewers",
+          })
+          return { moved: yield* moved, transferred }
+        }),
+      ),
+    )
+
+    expect(result.transferred).toMatchObject({
+      attachmentId: "tend-zellij-1",
+      contextId: "reviewers",
+      lifecycle: "alive",
+    })
+    expect(result.moved.contexts).toEqual([
+      {
+        id: "reviewers",
+        title: "Reviewers",
+        availability: "active",
+        sessions: [
+          {
+            id: "session-1",
+            attachmentId: "tend-zellij-1",
+            lifecycle: "alive",
+          },
+        ],
+      },
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "active",
+        sessions: [],
+      },
+    ])
+    expect(registry.sessions[0]?.contextId).toBe("reviewers")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("transfer accepts a sorted readback of a committed unsorted registry", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  let registry: SessionRegistry = {
+    version: 1,
+    sessions: [
+      {
+        id: "session-z",
+        zellijSessionId: "tend-zellij-z",
+        contextId: "workers",
+        archived: false,
+      },
+      {
+        id: "session-a",
+        zellijSessionId: "tend-zellij-a",
+        contextId: "workers",
+        archived: false,
+      },
+    ],
+  }
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await writeContext(contextsDirectory, "reviewers", {
+      id: "reviewers",
+      title: "Reviewers",
+    })
+    const store: SessionRegistryStore = {
+      load: Effect.sync(() => registry),
+      replace: (replacement) =>
+        Effect.suspend(() => {
+          registry = {
+            ...replacement,
+            sessions: [...replacement.sessions].sort((left, right) =>
+              left.id.localeCompare(right.id),
+            ),
+          }
+          return Effect.fail(new SessionRegistryError())
+        }),
+    }
+
+    const transferred = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              store,
+              transport: {
+                create: () => Effect.dieMessage("must not create"),
+                list: Effect.succeed(
+                  new Set(["tend-zellij-z", "tend-zellij-a"]),
+                ),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          return yield* runtime.toolkit.sessions.transfer({
+            sessionId: "session-z",
+            toContextId: "reviewers",
+          })
+        }),
+      ),
+    )
+
+    expect(transferred).toMatchObject({
+      id: "session-z",
+      contextId: "reviewers",
+      lifecycle: "alive",
+    })
+    expect(registry.sessions).toEqual([
+      {
+        id: "session-a",
+        zellijSessionId: "tend-zellij-a",
+        contextId: "workers",
+        archived: false,
+      },
+      {
+        id: "session-z",
+        zellijSessionId: "tend-zellij-z",
+        contextId: "reviewers",
+        archived: false,
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("concurrent context and session publishers never emit a regressing canvas revision", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await writeContext(contextsDirectory, "reviewers", {
+      id: "reviewers",
+      title: "Reviewers",
+    })
+
+    const revisions = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(registryPath),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+
+          const observed: number[] = []
+          const observing = yield* runtime.snapshots.pipe(
+            Stream.runForEach((snapshot) =>
+              Effect.sync(() => {
+                observed.push(snapshot.revision)
+              }),
+            ),
+            Effect.forkScoped,
+          )
+          const finalSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts.some(
+                (context) =>
+                  context.id === "workers" &&
+                  context.title === "Updated Workers",
+              ) &&
+              snapshot.contexts.some(
+                (context) =>
+                  context.id === "reviewers" &&
+                  context.sessions[0]?.id === "session-1",
+              ),
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.all(
+            [
+              runtime.toolkit.sessions.transfer({
+                sessionId: "session-1",
+                toContextId: "reviewers",
+              }),
+              Effect.promise(() =>
+                replaceRawContext(
+                  contextsDirectory,
+                  "workers",
+                  [
+                    `import { defineContext } from "tend"`,
+                    `export default defineContext({ id: "workers", title: "Updated Workers" })`,
+                  ].join("\n"),
+                ),
+              ),
+            ],
+            { concurrency: "unbounded" },
+          )
+          yield* finalSnapshot
+          yield* Fiber.interrupt(observing)
+          return observed
+        }),
+      ),
+    )
+
+    expect(revisions.length).toBeGreaterThan(0)
+    expect(
+      revisions.every(
+        (revision, index) =>
+          index === 0 || revision > revisions[index - 1]!,
+      ),
+    ).toBe(true)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a caller-supplied session ID is an idempotency key and never relaunches or transfers the existing session", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  let launches = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await writeContext(contextsDirectory, "reviewers", {
+      id: "reviewers",
+      title: "Reviewers",
+    })
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(registryPath),
+              transport: {
+                close: () => Effect.void,
+                create: () =>
+                  Effect.sync(() => {
+                    launches += 1
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          yield* runtime.toolkit.sessions.transfer({
+            sessionId: "session-1",
+            toContextId: "reviewers",
+          })
+          yield* runtime.toolkit.sessions.archive({
+            sessionId: "session-1",
+          })
+
+          return yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: {
+              executable: "another-program",
+              args: ["must-not-run"],
+            },
+          })
+        }),
+      ),
+    )
+
+    expect(result).toEqual({
+      id: "session-1",
+      attachmentId: "tend-zellij-1",
+      contextId: "reviewers",
+      archived: true,
+      lifecycle: "missing",
+    })
+    expect(launches).toBe(1)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("generated identity collisions fail safely before persistence or Zellij launch", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  let launches = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    await Effect.runPromise(
+      sessionStore.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "session-1",
+            zellijSessionId: "tend-collision",
+            contextId: "workers",
+            archived: false,
+          },
+        ],
+      }),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "collision",
+              store: sessionStore,
+              transport: {
+                create: () =>
+                  Effect.sync(() => {
+                    launches += 1
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          const failure = yield* runtime.toolkit.sessions
+            .create({
+              id: "session-2",
+              contextId: "workers",
+              launch: { executable: "codex", args: [] },
+            })
+            .pipe(Effect.either)
+          return {
+            failure,
+            inventory: yield* runtime.toolkit.sessions.inspect(),
+          }
+        }),
+      ),
+    )
+
+    expect(result.failure).toMatchObject({
+      _tag: "Left",
+      left: {
+        _tag: "SessionOperationError",
+        code: "identity-unavailable",
+        message: "A unique session identity is unavailable.",
+      },
+    })
+    expect(result.inventory.sessions.map((session) => session.id)).toEqual([
+      "session-1",
+    ])
+    expect(launches).toBe(0)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("session creation and transfer reject unavailable destination contexts without mutation", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  let launches = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: sessionStore,
+              transport: {
+                create: () =>
+                  Effect.sync(() => {
+                    launches += 1
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+
+          const createFailure = yield* runtime.toolkit.sessions
+            .create({
+              id: "session-2",
+              contextId: "missing-context",
+              launch: { executable: "codex", args: [] },
+            })
+            .pipe(Effect.either)
+          const transferFailure = yield* runtime.toolkit.sessions
+            .transfer({
+              sessionId: "session-1",
+              toContextId: "missing-context",
+            })
+            .pipe(Effect.either)
+
+          return {
+            createFailure,
+            inventory: yield* runtime.toolkit.sessions.inspect(),
+            transferFailure,
+          }
+        }),
+      ),
+    )
+
+    for (const failure of [
+      result.createFailure,
+      result.transferFailure,
+    ]) {
+      expect(failure).toMatchObject({
+        _tag: "Left",
+        left: {
+          _tag: "SessionOperationError",
+          code: "context-unavailable",
+          message: "The destination context is unavailable.",
+        },
+      })
+    }
+    expect(result.inventory.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        contextId: "workers",
+        archived: false,
+        lifecycle: "alive",
+      },
+    ])
+    expect(launches).toBe(1)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("archiving closes the program and Zellij before hiding the durable session", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const events: string[] = []
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const durableStore = makeJsonSessionRegistryStore(registryPath)
+    const sessionStore: SessionRegistryStore = {
+      load: durableStore.load,
+      replace: (registry) =>
+        Effect.sync(() => {
+          const session = registry.sessions[0]
+          events.push(
+            `persist:${session?.archived ?? "empty"}:${session?.archivePhase ?? "none"}`,
+          )
+        }).pipe(Effect.zipRight(durableStore.replace(registry))),
+    }
+    const sessionTransport: SessionTransport = {
+      close: (zellijSessionId) =>
+        Effect.sync(() => {
+          events.push(`zellij:${zellijSessionId}`)
+        }),
+      create: ({ zellijSessionId }) =>
+        Effect.sync(() => {
+          events.push(`create:${zellijSessionId}`)
+        }),
+      list: Effect.succeed(new Set<string>()),
+    }
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              programAdapter: {
+                close: ({
+                  retainHistory,
+                  sessionId,
+                  zellijSessionId,
+                }) =>
+                  Effect.sync(() => {
+                    events.push(
+                      `program:${sessionId}:${zellijSessionId}:${retainHistory}`,
+                    )
+                  }),
+              },
+              store: sessionStore,
+              transport: sessionTransport,
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          const createdSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions.length === 1,
+          ).pipe(Effect.forkScoped)
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          const created = yield* createdSnapshot
+          events.length = 0
+
+          const archivedSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            created.revision,
+          ).pipe(Effect.forkScoped)
+          const archivedView = yield* runtime.toolkit.sessions.archive({
+            sessionId: "session-1",
+          })
+          const archived = yield* archivedSnapshot
+          const archivedInventory = yield* runtime.toolkit.sessions.inspect()
+          const archivedAgain = yield* runtime.toolkit.sessions.archive({
+            sessionId: "session-1",
+          })
+
+          return {
+            archived,
+            archivedAgain,
+            archivedInventory,
+            archivedView,
+          }
+        }),
+      ),
+    )
+
+    expect(result.archived.contexts[0]?.sessions).toEqual([])
+    expect(result.archivedInventory.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        contextId: "workers",
+        archived: true,
+        lifecycle: "missing",
+      },
+    ])
+    expect(result.archivedView).toEqual(
+      result.archivedInventory.sessions[0],
+    )
+    expect(result.archivedAgain).toEqual(
+      result.archivedInventory.sessions[0],
+    )
+    expect(events).toEqual([
+      "program:session-1:tend-zellij-1:true",
+      "persist:false:program-closed",
+      "zellij:tend-zellij-1",
+      "persist:false:transport-closed",
+      "persist:true:none",
+    ])
+    expect(
+      JSON.parse(await readFile(registryPath, "utf8")),
+    ).toEqual({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-zellij-1",
+          contextId: "workers",
+          archived: true,
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("external Zellij disappearance and reappearance update lifecycle without rewriting the registry", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const liveZellijIds = new Set(["tend-zellij-1"])
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    await Effect.runPromise(
+      sessionStore.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "session-1",
+            zellijSessionId: "tend-zellij-1",
+            contextId: "workers",
+            archived: false,
+          },
+        ],
+      }),
+    )
+    const durableBefore = await readFile(registryPath, "utf8")
+    const sessionTransport: SessionTransport = {
+      create: () => Effect.dieMessage("reconciliation must not create"),
+      list: Effect.sync(() => new Set(liveZellijIds)),
+    }
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "unused",
+              reconcileInterval: "20 millis",
+              store: sessionStore,
+              transport: sessionTransport,
+            },
+          })
+          const alive = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.lifecycle === "alive",
+          )
+
+          const missingSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            alive.revision,
+          ).pipe(Effect.forkScoped)
+          liveZellijIds.clear()
+          const missing = yield* missingSnapshot
+
+          const recoveredSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            missing.revision,
+          ).pipe(Effect.forkScoped)
+          liveZellijIds.add("tend-zellij-1")
+
+          return {
+            alive,
+            missing,
+            recovered: yield* recoveredSnapshot,
+          }
+        }),
+      ),
+    )
+
+    expect(result.alive.contexts[0]?.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        lifecycle: "alive",
+      },
+    ])
+    expect(result.missing.contexts[0]?.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        lifecycle: "missing",
+      },
+    ])
+    expect(result.recovered.contexts[0]?.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        lifecycle: "alive",
+      },
+    ])
+    expect(await readFile(registryPath, "utf8")).toBe(durableBefore)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("an unreadable Zellij inventory keeps sessions visible with a display-safe issue", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    await Effect.runPromise(
+      sessionStore.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "session-1",
+            zellijSessionId: "tend-zellij-1",
+            contextId: "workers",
+            archived: false,
+          },
+        ],
+      }),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "unused",
+              store: sessionStore,
+              transport: {
+                create: () => Effect.dieMessage("must not create"),
+                list: Effect.dieMessage(
+                  "/private/raw/zellij/socket failed",
+                ),
+              },
+            },
+          })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (next) => next.contexts[0]?.sessions.length === 1,
+          )
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts[0]?.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        issue: {
+          code: "zellij-unavailable",
+          message: "Zellij state is unavailable.",
+        },
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a later Zellij inventory failure preserves the last lifecycle until observation recovers", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  let inventoryAvailable = true
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    await Effect.runPromise(
+      sessionStore.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "session-1",
+            zellijSessionId: "tend-zellij-1",
+            contextId: "workers",
+            archived: false,
+          },
+        ],
+      }),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "unused",
+              reconcileInterval: "20 millis",
+              store: sessionStore,
+              transport: {
+                create: () => Effect.dieMessage("must not create"),
+                list: Effect.suspend(() =>
+                  inventoryAvailable
+                    ? Effect.succeed(new Set(["tend-zellij-1"]))
+                    : Effect.dieMessage("private Zellij failure"),
+                ),
+              },
+            },
+          })
+          const alive = yield* nextSnapshotMatching(
+            runtime,
+            (next) =>
+              next.contexts[0]?.sessions[0]?.lifecycle === "alive",
+          )
+
+          const unavailableSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (next) =>
+              next.contexts[0]?.sessions[0]?.issue?.code ===
+              "zellij-unavailable",
+          ).pipe(Effect.forkScoped)
+          inventoryAvailable = false
+          const unavailable = yield* unavailableSnapshot
+
+          const recoveredSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            unavailable.revision,
+          ).pipe(Effect.forkScoped)
+          inventoryAvailable = true
+          return {
+            alive,
+            recovered: yield* recoveredSnapshot,
+            unavailable,
+          }
+        }),
+      ),
+    )
+
+    expect(result.unavailable.contexts[0]?.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        lifecycle: "alive",
+        issue: {
+          code: "zellij-unavailable",
+          message: "Zellij state is unavailable.",
+        },
+      },
+    ])
+    expect(result.recovered.contexts[0]?.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        lifecycle: "alive",
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a program close failure keeps the session active and does not touch Zellij or persistence", async () => {
+  const result = await runArchiveScenario({
+    program: "failure",
+    zellij: "success",
+  })
+
+  expect(result.archived).toMatchObject({
+    _tag: "Left",
+    left: {
+      _tag: "SessionOperationError",
+      code: "program-close-failed",
+      message: "The session program could not close.",
+    },
+  })
+  expect(result.events).toEqual(["program"])
+  expect(result.inventory.sessions).toEqual([
+    {
+      id: "session-1",
+      attachmentId: "tend-zellij-1",
+      contextId: "workers",
+      archived: false,
+      lifecycle: "alive",
+    },
+  ])
+  expect(result.initial.contexts[0]?.sessions).toEqual([
+    {
+      id: "session-1",
+      attachmentId: "tend-zellij-1",
+      lifecycle: "alive",
+    },
+  ])
+  expect(result.durable.sessions[0]?.archived).toBe(false)
+})
+
+test("a program close timeout returns the same safe error and leaves the session active", async () => {
+  const result = await runArchiveScenario({
+    program: "timeout",
+    zellij: "success",
+  })
+
+  expect(result.archived).toMatchObject({
+    _tag: "Left",
+    left: {
+      _tag: "SessionOperationError",
+      code: "program-close-failed",
+      message: "The session program could not close.",
+    },
+  })
+  expect(result.events).toEqual(["program"])
+  expect(result.inventory.sessions[0]).toMatchObject({
+    archived: false,
+    lifecycle: "alive",
+  })
+  expect(result.durable.sessions[0]?.archived).toBe(false)
+})
+
+test("a Zellij close failure after program close keeps the session active and unarchived", async () => {
+  const result = await runArchiveScenario({
+    program: "success",
+    zellij: "failure",
+  })
+
+  expect(result.archived).toMatchObject({
+    _tag: "Left",
+    left: {
+      _tag: "SessionOperationError",
+      code: "zellij-unavailable",
+      message: "Zellij is unavailable.",
+    },
+  })
+  expect(result.events).toEqual([
+    "program",
+    "persist:false:program-closed",
+    "zellij",
+  ])
+  expect(result.inventory.sessions[0]).toMatchObject({
+    archived: false,
+    lifecycle: "alive",
+  })
+  expect(result.durable.sessions[0]?.archived).toBe(false)
+})
+
+test("a Zellij close timeout returns the same safe error and leaves the session active", async () => {
+  const result = await runArchiveScenario({
+    program: "success",
+    zellij: "timeout",
+  })
+
+  expect(result.archived).toMatchObject({
+    _tag: "Left",
+    left: {
+      _tag: "SessionOperationError",
+      code: "zellij-unavailable",
+      message: "Zellij is unavailable.",
+    },
+  })
+  expect(result.events).toEqual([
+    "program",
+    "persist:false:program-closed",
+    "zellij",
+  ])
+  expect(result.inventory.sessions[0]).toMatchObject({
+    archived: false,
+    lifecycle: "alive",
+  })
+  expect(result.durable.sessions[0]?.archived).toBe(false)
+})
+
+test("retrying after a Zellij close failure does not repeat a completed program close", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  let programCloses = 0
+  let zellijCloses = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const store = makeJsonSessionRegistryStore(registryPath)
+    await Effect.runPromise(
+      store.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "session-1",
+            zellijSessionId: "tend-zellij-1",
+            contextId: "workers",
+            archived: false,
+          },
+        ],
+      }),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              programAdapter: {
+                close: () =>
+                  Effect.sync(() => {
+                    programCloses += 1
+                  }),
+              },
+              store,
+              transport: {
+                close: () =>
+                  Effect.suspend(() => {
+                    zellijCloses += 1
+                    return zellijCloses === 1
+                      ? Effect.fail(new SessionTransportCloseError())
+                      : Effect.void
+                  }),
+                create: () => Effect.dieMessage("must not create"),
+                list: Effect.succeed(new Set(["tend-zellij-1"])),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          const first = yield* runtime.toolkit.sessions
+            .archive({ sessionId: "session-1" })
+            .pipe(Effect.either)
+          const second = yield* runtime.toolkit.sessions.archive({
+            sessionId: "session-1",
+          })
+          return { first, second }
+        }),
+      ),
+    )
+
+    expect(result.first).toMatchObject({
+      _tag: "Left",
+      left: { code: "zellij-unavailable" },
+    })
+    expect(result.second).toMatchObject({
+      attachmentId: "tend-zellij-1",
+      archived: true,
+      lifecycle: "missing",
+    })
+    expect([programCloses, zellijCloses]).toEqual([1, 2])
+    expect(
+      JSON.parse(await readFile(registryPath, "utf8")),
+    ).toEqual({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-zellij-1",
+          contextId: "workers",
+          archived: true,
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("archive retries carry one idempotent program-close operation after its checkpoint fails", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  let failProgramCheckpoint = true
+  let zellijCloses = 0
+  const closeOperationIds: string[] = []
+  const completedOperationIds = new Set<string>()
+  let programCloseEffects = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const durableStore = makeJsonSessionRegistryStore(registryPath)
+    await Effect.runPromise(
+      durableStore.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "session-1",
+            zellijSessionId: "tend-zellij-1",
+            contextId: "workers",
+            archived: false,
+          },
+        ],
+      }),
+    )
+    const store: SessionRegistryStore = {
+      load: durableStore.load,
+      replace: (replacement) =>
+        failProgramCheckpoint &&
+        replacement.sessions[0]?.archivePhase === "program-closed"
+          ? Effect.fail(new SessionRegistryError())
+          : durableStore.replace(replacement),
+    }
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              programAdapter: {
+                close: ({ archiveOperationId }) =>
+                  Effect.sync(() => {
+                    closeOperationIds.push(archiveOperationId)
+                    if (!completedOperationIds.has(archiveOperationId)) {
+                      completedOperationIds.add(archiveOperationId)
+                      programCloseEffects += 1
+                    }
+                  }),
+              },
+              store,
+              transport: {
+                close: () =>
+                  Effect.sync(() => {
+                    zellijCloses += 1
+                  }),
+                create: () => Effect.dieMessage("must not create"),
+                list: Effect.succeed(new Set(["tend-zellij-1"])),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          const first = yield* runtime.toolkit.sessions
+            .archive({ sessionId: "session-1" })
+            .pipe(Effect.either)
+          failProgramCheckpoint = false
+          const second = yield* runtime.toolkit.sessions.archive({
+            sessionId: "session-1",
+          })
+          return { first, second }
+        }),
+      ),
+    )
+
+    expect(result.first).toMatchObject({
+      _tag: "Left",
+      left: { code: "registry-unavailable" },
+    })
+    expect(result.second).toMatchObject({
+      archived: true,
+      lifecycle: "missing",
+    })
+    expect(closeOperationIds).toEqual([
+      "archive-tend-zellij-1",
+      "archive-tend-zellij-1",
+    ])
+    expect([programCloseEffects, zellijCloses]).toEqual([1, 1])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a daemon restart resumes final archive persistence without repeating completed closes", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  let failFinalArchive = true
+  let programCloses = 0
+  let zellijCloses = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const durableStore = makeJsonSessionRegistryStore(registryPath)
+    await Effect.runPromise(
+      durableStore.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "session-1",
+            zellijSessionId: "tend-zellij-1",
+            contextId: "workers",
+            archived: false,
+          },
+        ],
+      }),
+    )
+    const store: SessionRegistryStore = {
+      load: durableStore.load,
+      replace: (registry) =>
+        failFinalArchive &&
+        registry.sessions.some((session) => session.archived)
+          ? Effect.fail(new SessionRegistryError())
+          : durableStore.replace(registry),
+    }
+    const start = () =>
+      startTendRuntime({
+        contextsDirectory,
+        sessions: {
+          programAdapter: {
+            close: () =>
+              Effect.sync(() => {
+                programCloses += 1
+              }),
+          },
+          store,
+          transport: {
+            close: () =>
+              Effect.sync(() => {
+                zellijCloses += 1
+              }),
+            create: () => Effect.dieMessage("must not create"),
+            list: Effect.sync(() =>
+              zellijCloses === 0
+                ? new Set(["tend-zellij-1"])
+                : new Set<string>(),
+            ),
+          },
+        },
+      })
+
+    const first = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* start()
+          yield* nextSnapshotAfter(runtime, -1)
+          return yield* runtime.toolkit.sessions
+            .archive({ sessionId: "session-1" })
+            .pipe(Effect.either)
+        }),
+      ),
+    )
+    failFinalArchive = false
+    const second = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* start()
+          yield* nextSnapshotAfter(runtime, -1)
+          return yield* runtime.toolkit.sessions.archive({
+            sessionId: "session-1",
+          })
+        }),
+      ),
+    )
+
+    expect(first).toMatchObject({
+      _tag: "Left",
+      left: { code: "registry-unavailable" },
+    })
+    expect(second).toMatchObject({
+      attachmentId: "tend-zellij-1",
+      archived: true,
+      lifecycle: "missing",
+    })
+    expect([programCloses, zellijCloses]).toEqual([1, 1])
+    expect(
+      JSON.parse(await readFile(registryPath, "utf8")),
+    ).toEqual({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-zellij-1",
+          contextId: "workers",
+          archived: true,
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("archive succeeds when readback proves every uncertain phase write committed", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  let registry: SessionRegistry = {
+    version: 1,
+    sessions: [
+      {
+        id: "session-1",
+        zellijSessionId: "tend-zellij-1",
+        contextId: "workers",
+        archived: false,
+      },
+    ],
+  }
+  let programCloses = 0
+  let zellijCloses = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const store: SessionRegistryStore = {
+      load: Effect.sync(() => registry),
+      replace: (replacement) =>
+        Effect.suspend(() => {
+          registry = replacement
+          return Effect.fail(new SessionRegistryError())
+        }),
+    }
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              programAdapter: {
+                close: () =>
+                  Effect.sync(() => {
+                    programCloses += 1
+                  }),
+              },
+              store,
+              transport: {
+                close: () =>
+                  Effect.sync(() => {
+                    zellijCloses += 1
+                  }),
+                create: () => Effect.dieMessage("must not create"),
+                list: Effect.succeed(new Set(["tend-zellij-1"])),
+              },
+            },
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const hidden = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+          const archived = yield* runtime.toolkit.sessions.archive({
+            sessionId: "session-1",
+          })
+          return { archived, hidden: yield* hidden }
+        }),
+      ),
+    )
+
+    expect(result.archived).toMatchObject({
+      attachmentId: "tend-zellij-1",
+      archived: true,
+      lifecycle: "missing",
+    })
+    expect(result.hidden.contexts[0]?.sessions).toEqual([])
+    expect([programCloses, zellijCloses]).toEqual([1, 1])
+    expect(registry.sessions).toEqual([
+      {
+        id: "session-1",
+        zellijSessionId: "tend-zellij-1",
+        contextId: "workers",
+        archived: true,
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("an archive persistence failure retains the card without claiming the closed session is alive", async () => {
+  const result = await runArchiveScenario({
+    archivePersistence: "failure",
+    program: "success",
+    zellij: "success",
+  })
+
+  expect(result.archived).toMatchObject({
+    _tag: "Left",
+    left: {
+      _tag: "SessionOperationError",
+      code: "registry-unavailable",
+      message: "The session registry is unavailable.",
+    },
+  })
+  expect(result.events).toEqual([
+    "program",
+    "persist:false:program-closed",
+    "zellij",
+    "persist:false:transport-closed",
+    "persist:true:none",
+  ])
+  expect(result.inventory.sessions[0]).toMatchObject({
+    archived: false,
+    lifecycle: "missing",
+  })
+  expect(result.missingSnapshot?.contexts[0]?.sessions).toEqual([
+    {
+      id: "session-1",
+      attachmentId: "tend-zellij-1",
+      lifecycle: "missing",
+    },
+  ])
+  expect(result.durable.sessions[0]?.archived).toBe(false)
+})
+
+test("archiving without a program adapter still closes Zellij before persistence", async () => {
+  const result = await runArchiveScenario({ zellij: "success" })
+
+  expect(result.archived).toMatchObject({
+    _tag: "Right",
+    right: {
+      id: "session-1",
+      archived: true,
+      lifecycle: "missing",
+    },
+  })
+  expect(result.events).toEqual([
+    "zellij",
+    "persist:false:transport-closed",
+    "persist:true:none",
+  ])
+  expect(result.inventory.sessions[0]).toMatchObject({
+    archived: true,
+    lifecycle: "missing",
+  })
+  expect(result.durable.sessions[0]?.archived).toBe(true)
+})
+
+test("a stalled Zellij inventory times out and cannot freeze session mutations", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const stalledListEntered = await Effect.runPromise(Deferred.make<void>())
+  let listCalls = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    await Effect.runPromise(
+      sessionStore.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "session-1",
+            zellijSessionId: "tend-zellij-1",
+            contextId: "workers",
+            archived: false,
+          },
+        ],
+      }),
+    )
+
+    const archived = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "unused",
+              reconcileInterval: "20 millis",
+              store: sessionStore,
+              transport: {
+                close: () => Effect.void,
+                create: () => Effect.dieMessage("must not create"),
+                list: Effect.suspend(() => {
+                  listCalls += 1
+                  return listCalls === 1
+                    ? Effect.succeed(new Set(["tend-zellij-1"]))
+                    : Deferred.succeed(
+                        stalledListEntered,
+                        undefined,
+                      ).pipe(Effect.zipRight(Effect.never))
+                }),
+              },
+              transportTimeout: "20 millis",
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          yield* Deferred.await(stalledListEntered)
+          return yield* runtime.toolkit.sessions
+            .archive({ sessionId: "session-1" })
+            .pipe(Effect.timeout("500 millis"))
+        }),
+      ),
+    )
+
+    expect(archived).toEqual({
+      id: "session-1",
+      attachmentId: "tend-zellij-1",
+      contextId: "workers",
+      archived: true,
+      lifecycle: "missing",
+      issue: {
+        code: "zellij-unavailable",
+        message: "Zellij state is unavailable.",
+      },
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("an uncertain registry commit is read back and exposed without starting Zellij", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  let registry: SessionRegistry = { version: 1, sessions: [] }
+  let launches = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore: SessionRegistryStore = {
+      load: Effect.sync(() => registry),
+      replace: (replacement) =>
+        Effect.suspend(() => {
+          registry = replacement
+          return Effect.fail(new SessionRegistryError())
+        }),
+    }
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: sessionStore,
+              transport: {
+                create: () =>
+                  Effect.sync(() => {
+                    launches += 1
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          const failure = yield* runtime.toolkit.sessions
+            .create({
+              id: "session-1",
+              contextId: "workers",
+              launch: { executable: "codex", args: [] },
+            })
+            .pipe(Effect.either)
+
+          return {
+            failure,
+            inventory: yield* runtime.toolkit.sessions.inspect(),
+          }
+        }),
+      ),
+    )
+
+    expect(result.failure).toMatchObject({
+      _tag: "Left",
+      left: {
+        _tag: "SessionOperationError",
+        code: "registry-unavailable",
+        message: "The session registry is unavailable.",
+      },
+    })
+    expect(result.inventory.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        contextId: "workers",
+        archived: false,
+        lifecycle: "missing",
+      },
+    ])
+    expect(launches).toBe(0)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a possibly-created Zellij failure retains the durable session for recovery", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: sessionStore,
+              transport: {
+                create: () =>
+                  Effect.fail(
+                    new SessionTransportCreateError("retain"),
+                  ),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          const failure = yield* runtime.toolkit.sessions
+            .create({
+              id: "session-1",
+              contextId: "workers",
+              launch: { executable: "codex", args: [] },
+            })
+            .pipe(Effect.either)
+
+          return {
+            failure,
+            inventory: yield* runtime.toolkit.sessions.inspect(),
+          }
+        }),
+      ),
+    )
+
+    expect(result.failure).toMatchObject({
+      _tag: "Left",
+      left: {
+        _tag: "SessionOperationError",
+        code: "zellij-unavailable",
+        message: "Zellij is unavailable.",
+      },
+    })
+    expect(result.inventory.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        contextId: "workers",
+        archived: false,
+        lifecycle: "missing",
+      },
+    ])
+    expect(
+      JSON.parse(await readFile(registryPath, "utf8")),
+    ).toMatchObject({ sessions: [{ id: "session-1" }] })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a failed Zellij start with failed registry compensation stays visible as recoverable missing state", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  let registry: SessionRegistry = { version: 1, sessions: [] }
+  let replacements = 0
+  let launches = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore: SessionRegistryStore = {
+      load: Effect.sync(() => registry),
+      replace: (replacement) =>
+        Effect.suspend(() => {
+          replacements += 1
+          if (replacements === 2) {
+            return Effect.fail(new SessionRegistryError())
+          }
+          registry = replacement
+          return Effect.void
+        }),
+    }
+    const sessionTransport: SessionTransport = {
+      create: () =>
+        Effect.suspend(() => {
+          launches += 1
+          return Effect.fail(
+            new SessionTransportCreateError("discard"),
+          )
+        }),
+      list: Effect.succeed(new Set<string>()),
+    }
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: sessionStore,
+              transport: sessionTransport,
+            },
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const missingSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+          const failure = yield* runtime.toolkit.sessions
+            .create({
+              id: "session-1",
+              contextId: "workers",
+              launch: { executable: "codex", args: [] },
+            })
+            .pipe(Effect.either)
+
+          return {
+            failure,
+            inventory: yield* runtime.toolkit.sessions.inspect(),
+            snapshot: yield* missingSnapshot,
+          }
+        }),
+      ),
+    )
+
+    expect(result.failure).toMatchObject({
+      _tag: "Left",
+      left: {
+        _tag: "SessionOperationError",
+        code: "registry-unavailable",
+        message: "The session registry is unavailable.",
+      },
+    })
+    expect(result.inventory.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        contextId: "workers",
+        archived: false,
+        lifecycle: "missing",
+      },
+    ])
+    expect(result.snapshot.contexts[0]?.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        lifecycle: "missing",
+      },
+    ])
+    expect(registry.sessions).toHaveLength(1)
+    expect([launches, replacements]).toEqual([1, 2])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a defective Zellij start is contained and keeps its durable reservation recoverable", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: sessionStore,
+              transport: {
+                create: () => Effect.dieMessage("transport defect"),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const failure = yield* runtime.toolkit.sessions
+            .create({
+              id: "session-1",
+              contextId: "workers",
+              launch: { executable: "codex", args: [] },
+            })
+            .pipe(Effect.either)
+          const current = yield* nextSnapshotMatching(
+            runtime,
+            () => true,
+          )
+          return {
+            current,
+            failure,
+            initial,
+            inventory: yield* runtime.toolkit.sessions.inspect(),
+          }
+        }),
+      ),
+    )
+
+    expect(result.failure).toMatchObject({
+      _tag: "Left",
+      left: {
+        _tag: "SessionOperationError",
+        code: "zellij-unavailable",
+        message: "Zellij is unavailable.",
+      },
+    })
+    expect(result.current.revision).toBe(result.initial.revision + 1)
+    expect(result.inventory.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        contextId: "workers",
+        archived: false,
+        lifecycle: "missing",
+      },
+    ])
+    expect(
+      JSON.parse(await readFile(registryPath, "utf8")),
+    ).toMatchObject({ sessions: [{ id: "session-1" }] })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a crash after durable reservation leaves one missing session and never reruns its command", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const launchEntered = await Effect.runPromise(Deferred.make<void>())
+  let restartLaunches = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: sessionStore,
+              transport: {
+                create: () =>
+                  Deferred.succeed(launchEntered, undefined).pipe(
+                    Effect.zipRight(Effect.never),
+                  ),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          yield* runtime.toolkit.sessions
+            .create({
+              id: "session-1",
+              contextId: "workers",
+              launch: { executable: "codex", args: [] },
+            })
+            .pipe(Effect.forkScoped)
+          yield* Deferred.await(launchEntered)
+        }),
+      ),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "must-not-be-used",
+              store: sessionStore,
+              transport: {
+                create: () =>
+                  Effect.sync(() => {
+                    restartLaunches += 1
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (next) =>
+              next.contexts[0]?.sessions[0]?.lifecycle === "missing",
+          )
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts[0]?.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        lifecycle: "missing",
+      },
+    ])
+    expect(restartLaunches).toBe(0)
+    expect(
+      JSON.parse(await readFile(registryPath, "utf8")),
+    ).toEqual({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-zellij-1",
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a crash after Zellij starts but before create returns reconciles the live session without duplication", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const launchEntered = await Effect.runPromise(Deferred.make<void>())
+  const liveZellijIds = new Set<string>()
+  let restartLaunches = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: sessionStore,
+              transport: {
+                create: ({ zellijSessionId }) =>
+                  Effect.sync(() => {
+                    liveZellijIds.add(zellijSessionId)
+                  }).pipe(
+                    Effect.zipRight(
+                      Deferred.succeed(launchEntered, undefined),
+                    ),
+                    Effect.zipRight(Effect.never),
+                  ),
+                list: Effect.sync(() => new Set(liveZellijIds)),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          yield* runtime.toolkit.sessions
+            .create({
+              id: "session-1",
+              contextId: "workers",
+              launch: { executable: "codex", args: [] },
+            })
+            .pipe(Effect.forkScoped)
+          yield* Deferred.await(launchEntered)
+        }),
+      ),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "must-not-be-used",
+              store: sessionStore,
+              transport: {
+                create: () =>
+                  Effect.sync(() => {
+                    restartLaunches += 1
+                  }),
+                list: Effect.sync(() => new Set(liveZellijIds)),
+              },
+            },
+          })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (next) =>
+              next.contexts[0]?.sessions[0]?.lifecycle === "alive",
+          )
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts[0]?.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        lifecycle: "alive",
+      },
+    ])
+    expect(restartLaunches).toBe(0)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("removing and restoring context code keeps its live session recoverable without restarting it", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const removedContextDirectory = `${contextsDirectory}-removed-workers`
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  let launches = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: sessionStore,
+              transport: {
+                create: () =>
+                  Effect.sync(() => {
+                    launches += 1
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          const createdSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions.length === 1,
+          ).pipe(Effect.forkScoped)
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          const created = yield* createdSnapshot
+
+          const unavailableSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            created.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            rename(
+              join(contextsDirectory, "workers"),
+              removedContextDirectory,
+            ),
+          )
+          const unavailable = yield* unavailableSnapshot
+
+          const restoredSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            unavailable.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            rename(
+              removedContextDirectory,
+              join(contextsDirectory, "workers"),
+            ),
+          )
+
+          return {
+            unavailable,
+            restored: yield* restoredSnapshot,
+          }
+        }),
+      ),
+    )
+
+    expect(result.unavailable.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "unavailable",
+        sessions: [
+          {
+            id: "session-1",
+            attachmentId: "tend-zellij-1",
+            lifecycle: "alive",
+          },
+        ],
+      },
+    ])
+    expect(result.restored.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "active",
+        sessions: [
+          {
+            id: "session-1",
+            attachmentId: "tend-zellij-1",
+            lifecycle: "alive",
+          },
+        ],
+      },
+    ])
+    expect(launches).toBe(1)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+    await rm(removedContextDirectory, { recursive: true, force: true })
+  }
+})
+
+test("changing a declared context identity leaves its session under the unavailable old identity", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  let launches = 0
+
+  try {
+    await writeContext(contextsDirectory, "work", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionStore = makeJsonSessionRegistryStore(registryPath)
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: sessionStore,
+              transport: {
+                create: () =>
+                  Effect.sync(() => {
+                    launches += 1
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (next) => next.contexts[0]?.sessions.length === 1,
+          )
+
+          const changed = yield* nextSnapshotMatching(
+            runtime,
+            (next) =>
+              next.contexts.some(
+                (context) => context.id === "reviewers",
+              ) &&
+              next.contexts.some(
+                (context) =>
+                  context.id === "workers" &&
+                  context.availability === "unavailable",
+              ),
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "work",
+              [
+                `import { defineContext } from "tend"`,
+                `export default defineContext({ id: "reviewers", title: "Reviewers" })`,
+              ].join("\n"),
+            ),
+          )
+          return yield* changed
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "reviewers",
+        title: "Reviewers",
+        availability: "active",
+        sessions: [],
+      },
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "unavailable",
+        sessions: [
+          {
+            id: "session-1",
+            attachmentId: "tend-zellij-1",
+            lifecycle: "alive",
+          },
+        ],
+      },
+    ])
+    expect(launches).toBe(1)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a context setup completes before its region becomes active", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const setupEvidence = join(contextsDirectory, "setup.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: () => Effect.promise(() =>",
+        `    appendFile(${JSON.stringify(setupEvidence)}, "setup complete\\n"),`,
+        "  ),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "active",
+        sessions: [],
+      },
+    ])
+    expect(await readFile(setupEvidence, "utf8")).toBe("setup complete\n")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("closing Tend invokes a context cleanup callback exactly once", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => Effect.gen(function* () {",
+        `    yield* Effect.promise(() => appendFile(${JSON.stringify(lifecycleEvidence)}, "setup\\n"))`,
+        "    return () => Effect.promise(() =>",
+        `      appendFile(${JSON.stringify(lifecycleEvidence)}, "cleanup\\n"),`,
+        "    )",
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(await readFile(lifecycleEvidence, "utf8")).toBe(
+      "setup\ncleanup\n",
+    )
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("hot reload activates the new context before cleaning up the old version", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      lifecycleContextSource({
+        id: "workers",
+        title: "Workers v1",
+        version: "v1",
+        evidenceFile: lifecycleEvidence,
+      }),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const reloadedSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              lifecycleContextSource({
+                id: "workers",
+                title: "Workers v2",
+                version: "v2",
+                evidenceFile: lifecycleEvidence,
+              }),
+            ),
+          )
+
+          const reloaded = yield* reloadedSnapshot
+          const evidence = yield* Effect.promise(() =>
+            readFile(lifecycleEvidence, "utf8"),
+          )
+          return { reloaded, evidence }
+        }),
+      ),
+    )
+
+    expect(result).toEqual({
+      reloaded: {
+        revision: 2,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers v2",
+            availability: "active",
+            sessions: [],
+          },
+        ],
+      },
+      evidence: "setup v1\nsetup v2\ncleanup v1\n",
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a context publishes bounded presentation metadata without exposing action handlers", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.setPresentation({",
+        `    status: { text: "Ready", tone: "positive" },`,
+        `    text: ["Review incoming pull requests."],`,
+        "    actions: [{",
+        `      id: "review-next", label: "Review next",`,
+        "      run: () => Effect.void,",
+        "    }],",
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts[0]).toEqual({
+      id: "workers",
+      title: "Workers",
+      availability: "active",
+      sessions: [],
+      presentation: {
+        revision: 1,
+        status: { text: "Ready", tone: "positive" },
+        text: ["Review incoming pull requests."],
+        actions: [{ id: "review-next", label: "Review next" }],
+      },
+    })
+    expect(JSON.stringify(snapshot)).not.toContain("run")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("presentation actions resolve only active handlers and return safe failures", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const evidenceFile = join(contextsDirectory, "action.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.setPresentation({",
+        "    actions: [",
+        "      {",
+        `        id: "review-next", label: "Review next",`,
+        `        run: () => Effect.promise(() => appendFile(${JSON.stringify(evidenceFile)}, "reviewed\\n")),`,
+        "      },",
+        "      {",
+        `        id: "fail", label: "Fail",`,
+        `        run: () => Effect.fail(new Error("private action details")),`,
+        "      },",
+        "    ],",
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          yield* nextSnapshotAfter(runtime, -1)
+          yield* runtime.invokePresentationAction("workers", "review-next")
+          const missingAction = yield* Effect.either(
+            runtime.invokePresentationAction("workers", "missing"),
+          )
+          const failedAction = yield* Effect.either(
+            runtime.invokePresentationAction("workers", "fail"),
+          )
+          const unavailableContext = yield* Effect.either(
+            runtime.invokePresentationAction("missing", "review-next"),
+          )
+          return { missingAction, failedAction, unavailableContext }
+        }),
+      ),
+    )
+
+    expect(await readFile(evidenceFile, "utf8")).toBe("reviewed\n")
+    const failureDetails = (
+      outcome: typeof result.missingAction,
+    ) => {
+      expect(outcome._tag).toBe("Left")
+      if (outcome._tag !== "Left") {
+        throw new Error("expected a presentation action failure")
+      }
+      return {
+        _tag: outcome.left._tag,
+        code: outcome.left.code,
+        message: outcome.left.message,
+      }
+    }
+    expect(failureDetails(result.missingAction)).toEqual({
+      _tag: "ContextPresentationActionError",
+      code: "context-action-unavailable",
+      message: "The requested context action is unavailable.",
+    })
+    expect(failureDetails(result.failedAction)).toEqual({
+      _tag: "ContextPresentationActionError",
+      code: "context-action-failed",
+      message: "The context action could not complete.",
+    })
+    expect(failureDetails(result.unavailableContext)).toEqual({
+      _tag: "ContextPresentationActionError",
+      code: "context-unavailable",
+      message: "The context is unavailable.",
+    })
+    expect(JSON.stringify(result)).not.toContain("private action details")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("repeated hot reloads clean every retired scope and the final scope exactly once", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      lifecycleContextSource({
+        id: "workers",
+        title: "Workers v0",
+        version: "v0",
+        evidenceFile: lifecycleEvidence,
+      }),
+    )
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          let snapshot = yield* nextSnapshotAfter(runtime, -1)
+
+          for (let version = 1; version <= 5; version += 1) {
+            const next = yield* nextSnapshotAfter(
+              runtime,
+              snapshot.revision,
+            ).pipe(Effect.forkScoped)
+            yield* Effect.promise(() =>
+              replaceRawContext(
+                contextsDirectory,
+                "workers",
+                lifecycleContextSource({
+                  id: "workers",
+                  title: `Workers v${version}`,
+                  version: `v${version}`,
+                  evidenceFile: lifecycleEvidence,
+                }),
+              ),
+            )
+            snapshot = yield* next
+          }
+        }),
+      ),
+    )
+
+    expect(await readFile(lifecycleEvidence, "utf8")).toBe(
+      [
+        "setup v0",
+        "setup v1",
+        "cleanup v0",
+        "setup v2",
+        "cleanup v1",
+        "setup v3",
+        "cleanup v2",
+        "setup v4",
+        "cleanup v3",
+        "setup v5",
+        "cleanup v4",
+        "cleanup v5",
+        "",
+      ].join("\n"),
+    )
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a failed context setup keeps the last working version active", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      lifecycleContextSource({
+        id: "workers",
+        title: "Workers v1",
+        version: "v1",
+        evidenceFile: lifecycleEvidence,
+      }),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const failedReload = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { Effect } from "effect"`,
+                `import { defineContext } from "tend"`,
+                "export default defineContext({",
+                `  id: "workers", title: "Workers v2",`,
+                "  setup: () => Effect.fail(new Error(\"private startup details\")),",
+                "})",
+              ].join("\n"),
+            ),
+          )
+
+          return yield* failedReload
+        }),
+      ),
+    )
+
+    expect(snapshot).toEqual({
+      revision: 2,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers v1",
+          availability: "active",
+          sessions: [],
+          issue: {
+            code: "context-reload-failed",
+            message: "The latest context version could not start.",
+          },
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("an invalid candidate presentation leaves the last-good presentation active", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers v1",`,
+        "  setup: (toolkit) => toolkit.setPresentation({",
+        `    status: { text: "Ready", tone: "positive" },`,
+        `    actions: [{ id: "review-next", label: "Review next", run: () => ({}) }],`,
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const failedReload = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { defineContext } from "tend"`,
+                "export default defineContext({",
+                `  id: "workers", title: "Workers v2",`,
+                "  setup: (toolkit) => toolkit.setPresentation({",
+                `    status: { text: ${JSON.stringify("x".repeat(81))}, tone: "positive" },`,
+                "  }),",
+                "})",
+              ].join("\n"),
+            ),
+          )
+          return yield* failedReload
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts[0]).toEqual({
+      id: "workers",
+      title: "Workers v1",
+      availability: "active",
+      sessions: [],
+      presentation: {
+        revision: 1,
+        status: { text: "Ready", tone: "positive" },
+        text: [],
+        actions: [{ id: "review-next", label: "Review next" }],
+      },
+      issue: {
+        code: "context-reload-failed",
+        message: "The latest context version could not start.",
+      },
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a staged candidate presentation is not visible when setup fails", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers v1",`,
+        "  setup: (toolkit) => toolkit.setPresentation({",
+        `    status: { text: "Ready", tone: "positive" },`,
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const failedReload = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { Effect } from "effect"`,
+                `import { defineContext } from "tend"`,
+                "export default defineContext({",
+                `  id: "workers", title: "Workers v2",`,
+                "  setup: (toolkit) => toolkit.setPresentation({",
+                `    status: { text: "Rebuilding", tone: "warning" },`,
+                `  }).pipe(Effect.zipRight(Effect.fail(new Error("private setup details")))),`,
+                "})",
+              ].join("\n"),
+            ),
+          )
+          return yield* failedReload
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts[0]).toEqual({
+      id: "workers",
+      title: "Workers v1",
+      availability: "active",
+      sessions: [],
+      presentation: {
+        revision: 1,
+        status: { text: "Ready", tone: "positive" },
+        text: [],
+        actions: [],
+      },
+      issue: {
+        code: "context-reload-failed",
+        message: "The latest context version could not start.",
+      },
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a defective context setup keeps the last working version active", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers v1",
+    })
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const failedReload = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { Effect } from "effect"`,
+                `import { defineContext } from "tend"`,
+                "export default defineContext({",
+                `  id: "workers", title: "Workers v2",`,
+                "  setup: () => Effect.die(new Error(\"private defect details\")),",
+                "})",
+              ].join("\n"),
+            ),
+          )
+
+          return yield* failedReload
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers v1",
+        availability: "active",
+        sessions: [],
+        issue: {
+          code: "context-reload-failed",
+          message: "The latest context version could not start.",
+        },
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a synchronous setup throw is contained and a later edit recovers", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers v1",
+    })
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const failedReload = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { defineContext } from "tend"`,
+                "export default defineContext({",
+                `  id: "workers", title: "Workers v2",`,
+                "  setup: () => { throw new Error(\"private synchronous details\") },",
+                "})",
+              ].join("\n"),
+            ),
+          )
+          const failed = yield* failedReload
+
+          const recoveredReload = yield* nextSnapshotAfter(
+            runtime,
+            failed.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { defineContext } from "tend"`,
+                `export default defineContext({ id: "workers", title: "Workers v3" })`,
+              ].join("\n"),
+            ),
+          )
+
+          return yield* recoveredReload
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers v3",
+        availability: "active",
+        sessions: [],
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a context that cannot start has an unavailable region", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: () => Effect.fail(new Error(\"private startup details\")),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(snapshot).toEqual({
+      revision: 1,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          availability: "unavailable",
+          sessions: [],
+          issue: {
+            code: "context-reload-failed",
+            message: "The latest context version could not start.",
+          },
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("an unchanged failing setup is attempted only once", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const attemptsFile = join(contextsDirectory, "attempts.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: () => Effect.gen(function* () {",
+        `    yield* Effect.promise(() => appendFile(${JSON.stringify(attemptsFile)}, "attempt\\n"))`,
+        "    return yield* Effect.fail(new Error(\"private startup details\"))",
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const attempts = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          yield* nextSnapshotAfter(runtime, -1)
+          yield* Effect.sleep("180 millis")
+          return yield* Effect.promise(() => readFile(attemptsFile, "utf8"))
+        }),
+      ),
+    )
+
+    expect(attempts).toBe("attempt\n")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a context build failure keeps the last working version active", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers v1",
+    })
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const failedReload = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              "export default {",
+            ),
+          )
+
+          return yield* failedReload
+        }),
+      ),
+    )
+
+    expect(snapshot).toEqual({
+      revision: 2,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers v1",
+          availability: "active",
+          sessions: [],
+          issue: {
+            code: "context-reload-failed",
+            message: "The latest context version could not start.",
+          },
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("removing context code closes its scope and invokes cleanup", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const removedContextDirectory = `${contextsDirectory}-removed-workers`
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      lifecycleContextSource({
+        id: "workers",
+        title: "Workers",
+        version: "v1",
+        evidenceFile: lifecycleEvidence,
+      }),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const removedSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.revision > initial.revision &&
+              snapshot.contexts.length === 0,
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.promise(() =>
+            rename(
+              join(contextsDirectory, "workers"),
+              removedContextDirectory,
+            ),
+          )
+
+          const removed = yield* removedSnapshot
+          const evidence = yield* Effect.promise(() =>
+            readFile(lifecycleEvidence, "utf8"),
+          )
+          return { removed, evidence }
+        }),
+      ),
+    )
+
+    expect(result.removed.contexts).toEqual([])
+    expect(result.removed.revision).toBeGreaterThan(1)
+    expect(result.evidence).toBe("setup v1\ncleanup v1\n")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+    await rm(removedContextDirectory, { recursive: true, force: true })
+  }
+})
+
+test("removing only the conventional entry closes the context", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      lifecycleContextSource({
+        id: "workers",
+        title: "Workers",
+        version: "v1",
+        evidenceFile: lifecycleEvidence,
+      }),
+    )
+    await writeFile(
+      join(contextsDirectory, "workers", "support.ts"),
+      "export const support = true",
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const removedSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.revision > initial.revision &&
+              snapshot.contexts.length === 0,
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.promise(() =>
+            unlink(
+              join(contextsDirectory, "workers", "tend.context.ts"),
+            ),
+          )
+
+          const removed = yield* removedSnapshot
+          const evidence = yield* Effect.promise(() =>
+            readFile(lifecycleEvidence, "utf8"),
+          )
+          return { removed, evidence }
+        }),
+      ),
+    )
+
+    expect(result.removed.contexts).toEqual([])
+    expect(result.evidence).toBe("setup v1\ncleanup v1\n")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a post-start context failure closes its scope without retrying", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => Effect.gen(function* () {",
+        `    yield* Effect.promise(() => appendFile(${JSON.stringify(lifecycleEvidence)}, "setup\\n"))`,
+        "    yield* toolkit.run(",
+        "      Effect.fail(new Error(\"private runtime details\")).pipe(",
+        "        Effect.delay(\"150 millis\"),",
+        "      ),",
+        "    )",
+        "    return () => Effect.promise(() =>",
+        `      appendFile(${JSON.stringify(lifecycleEvidence)}, "cleanup\\n"),`,
+        "    )",
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const failed = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          )
+          yield* Effect.sleep("120 millis")
+          const current = yield* nextSnapshotAfter(runtime, -1)
+          const evidence = yield* Effect.promise(() =>
+            readFile(lifecycleEvidence, "utf8"),
+          )
+          return { failed, current, evidence }
+        }),
+      ),
+    )
+
+    const expectedContext = {
+      id: "workers",
+      title: "Workers",
+      availability: "unavailable",
+      sessions: [],
+      issue: {
+        code: "context-runtime-failed",
+        message: "Context behavior stopped unexpectedly.",
+      },
+    } as const
+    expect(result.failed).toEqual({
+      revision: 2,
+      contexts: [expectedContext],
+    })
+    expect(result.current).toEqual(result.failed)
+    expect(result.evidence).toBe("setup\ncleanup\n")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a runtime-failed context is unavailable while a duplicate conflict remains", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.run(",
+        "    Effect.fail(new Error(\"private runtime details\")).pipe(",
+        "      Effect.delay(\"300 millis\"),",
+        "    ),",
+        "  ),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const active = yield* nextSnapshotAfter(runtime, -1)
+          const conflictSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            active.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            writeContext(contextsDirectory, "duplicate-workers", {
+              id: "workers",
+              title: "Duplicate Workers",
+            }),
+          )
+          const conflict = yield* conflictSnapshot
+
+          return yield* nextSnapshotMatching(
+            runtime,
+            (next) =>
+              next.revision > conflict.revision &&
+              next.contexts[0]?.availability === "unavailable",
+          )
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "unavailable",
+        sessions: [],
+        issue: {
+          code: "duplicate-context-id",
+          message: "Multiple contexts declare the same identity.",
+        },
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("editing context support code hot-reloads the context", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const contextDirectory = join(contextsDirectory, "workers")
+
+  try {
+    await mkdir(contextDirectory)
+    await writeFile(
+      join(contextDirectory, "title.ts"),
+      `export const title = "Workers v1"`,
+    )
+    await writeFile(
+      join(contextDirectory, "tend.context.ts"),
+      [
+        `import { defineContext } from "tend"`,
+        `import { title } from "./title"`,
+        `export default defineContext({ id: "workers", title })`,
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const reloaded = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.promise(() =>
+            writeFile(
+              join(contextDirectory, "title.ts"),
+              `export const title = "Workers v2"`,
+            ),
+          )
+
+          return yield* reloaded
+        }),
+      ),
+    )
+
+    expect(snapshot).toEqual({
+      revision: 2,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers v2",
+          availability: "active",
+          sessions: [],
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("an unresponsive cleanup cannot block context removal", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const removedContextDirectory = `${contextsDirectory}-removed-workers`
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: () => Effect.succeed(() => Effect.gen(function* () {",
+        `    yield* Effect.promise(() => appendFile(${JSON.stringify(lifecycleEvidence)}, "cleanup started\\n"))`,
+        "    yield* Effect.never",
+        "  })),",
+        "})",
+      ].join("\n"),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            cleanupTimeout: "20 millis",
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const removedSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.revision > initial.revision &&
+              snapshot.contexts.length === 0,
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.promise(() =>
+            rename(
+              join(contextsDirectory, "workers"),
+              removedContextDirectory,
+            ),
+          )
+
+          const removed = yield* removedSnapshot
+          const evidence = yield* Effect.promise(() =>
+            readFile(lifecycleEvidence, "utf8"),
+          )
+          return { removed, evidence }
+        }),
+      ),
+    )
+
+    expect(result.removed.contexts).toEqual([])
+    expect(result.evidence).toBe("cleanup started\n")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+    await rm(removedContextDirectory, { recursive: true, force: true })
+  }
+})
+
+test("an unresponsive scoped finalizer cannot block context removal", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const removedContextDirectory = `${contextsDirectory}-removed-workers`
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: () => Effect.addFinalizer(() => Effect.never),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            cleanupTimeout: "20 millis",
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const removed = yield* nextSnapshotMatching(
+            runtime,
+            (next) =>
+              next.revision > initial.revision &&
+              next.contexts.length === 0,
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.promise(() =>
+            rename(
+              join(contextsDirectory, "workers"),
+              removedContextDirectory,
+            ),
+          )
+
+          return yield* removed
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+    await rm(removedContextDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a duplicate context identity preserves the active context and shows a conflict", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const firstSnapshot = yield* nextSnapshotAfter(runtime, 0).pipe(
+            Effect.forkScoped,
+          )
+          yield* Effect.promise(() =>
+            writeContext(contextsDirectory, "workers", {
+              id: "workers",
+              title: "Workers",
+            }),
+          )
+          const active = yield* firstSnapshot
+
+          const conflictSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            active.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            writeContext(contextsDirectory, "duplicate-workers", {
+              id: "workers",
+              title: "Not the active context",
+            }),
+          )
+
+          return yield* conflictSnapshot
+        }),
+      ),
+    )
+
+    expect(snapshot).toEqual({
+      revision: 2,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          availability: "active",
+          sessions: [],
+          issue: {
+            code: "duplicate-context-id",
+            message: "Multiple contexts declare the same identity.",
+          },
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a broken edit after a context identity change preserves the new last-good context", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* Effect.promise(() =>
+            writeContext(contextsDirectory, "workers", {
+              id: "workers",
+              title: "Workers",
+            }),
+          )
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+
+          const identityChangedSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { defineContext } from "tend"`,
+                `export default defineContext({ id: "reviewers", title: "Reviewers" })`,
+              ].join("\n"),
+            ),
+          )
+          const identityChanged = yield* identityChangedSnapshot
+
+          const brokenSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            identityChanged.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              "export default {",
+            ),
+          )
+
+          return yield* brokenSnapshot
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "reviewers",
+        title: "Reviewers",
+        availability: "active",
+        sessions: [],
+        issue: {
+          code: "context-reload-failed",
+          message: "The latest context version could not start.",
+        },
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("repeated edits during a duplicate conflict activate only the latest candidate", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+  const existingBuildDirectories = await listContextBuildDirectories()
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      lifecycleContextSource({
+        id: "workers",
+        title: "Workers v1",
+        version: "v1",
+        evidenceFile: lifecycleEvidence,
+      }),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          const buildDirectories = yield* Effect.promise(() =>
+            listContextBuildDirectories(),
+          )
+          const buildDirectory = Array.from(buildDirectories).find(
+            (directory) => !existingBuildDirectories.has(directory),
+          )
+          if (buildDirectory === undefined) {
+            return yield* Effect.dieMessage(
+              "runtime build directory was not created",
+            )
+          }
+
+          const conflictSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            initial.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            writeContext(contextsDirectory, "duplicate-workers", {
+              id: "workers",
+              title: "Duplicate Workers",
+            }),
+          )
+          const conflict = yield* conflictSnapshot
+
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              lifecycleContextSource({
+                id: "workers",
+                title: "Workers v2",
+                version: "v2",
+                evidenceFile: lifecycleEvidence,
+              }),
+            ),
+          )
+          yield* Effect.sleep("120 millis")
+          const artifactsAfterFirstEdit = yield* Effect.promise(() =>
+            countBuildArtifacts(buildDirectory),
+          )
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              lifecycleContextSource({
+                id: "workers",
+                title: "Workers v3",
+                version: "v3",
+                evidenceFile: lifecycleEvidence,
+              }),
+            ),
+          )
+          yield* Effect.sleep("120 millis")
+          const artifactsAfterSecondEdit = yield* Effect.promise(() =>
+            countBuildArtifacts(buildDirectory),
+          )
+
+          const recoveredSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            conflict.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            rm(join(contextsDirectory, "duplicate-workers"), {
+              recursive: true,
+              force: true,
+            }),
+          )
+
+          const recovered = yield* recoveredSnapshot
+          const evidence = yield* Effect.promise(() =>
+            readFile(lifecycleEvidence, "utf8"),
+          )
+          const artifactsAfterRecovery = yield* Effect.promise(() =>
+            countBuildArtifacts(buildDirectory),
+          )
+          return {
+            artifactsAfterFirstEdit,
+            artifactsAfterRecovery,
+            artifactsAfterSecondEdit,
+            buildDirectory,
+            evidence,
+            recovered,
+          }
+        }),
+      ),
+    )
+
+    expect(result.recovered.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers v3",
+        availability: "active",
+        sessions: [],
+      },
+    ])
+    expect(result.evidence).toBe(
+      "setup v1\nsetup v3\ncleanup v1\n",
+    )
+    expect([
+      result.artifactsAfterFirstEdit,
+      result.artifactsAfterSecondEdit,
+    ]).toEqual([3, 3])
+    expect(result.artifactsAfterRecovery).toBe(1)
+    expect(await directoryExists(result.buildDirectory)).toBe(false)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("moving an unchanged context preserves ownership through its next edit and removal", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const removedContextDirectory = await mkdtemp(
+    join(tmpdir(), "tend-removed-context-"),
+  )
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      lifecycleContextSource({
+        id: "workers",
+        title: "Workers v1",
+        version: "v1",
+        evidenceFile: lifecycleEvidence,
+      }),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+
+          yield* Effect.promise(() =>
+            rename(
+              join(contextsDirectory, "workers"),
+              join(contextsDirectory, "renamed-workers"),
+            ),
+          )
+          yield* Effect.sleep("120 millis")
+          const moved = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.title === "Workers v1",
+          )
+
+          const editedSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            moved.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "renamed-workers",
+              lifecycleContextSource({
+                id: "workers",
+                title: "Workers v2",
+                version: "v2",
+                evidenceFile: lifecycleEvidence,
+              }),
+            ),
+          )
+          const edited = yield* editedSnapshot
+
+          const removedSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            edited.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            rename(
+              join(contextsDirectory, "renamed-workers"),
+              join(removedContextDirectory, "renamed-workers"),
+            ),
+          )
+          const removed = yield* removedSnapshot
+          const evidence = yield* Effect.promise(() =>
+            readFile(lifecycleEvidence, "utf8"),
+          )
+          return { edited, removed, evidence }
+        }),
+      ),
+    )
+
+    expect(result.edited.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers v2",
+        availability: "active",
+        sessions: [],
+      },
+    ])
+    expect(result.removed.contexts).toEqual([])
+    expect(result.evidence).toBe(
+      "setup v1\nsetup v2\ncleanup v1\ncleanup v2\n",
+    )
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+    await rm(removedContextDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a broken never-active duplicate no longer pins the conflict", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const activeSnapshot = yield* nextSnapshotAfter(runtime, 0).pipe(
+            Effect.forkScoped,
+          )
+          yield* Effect.promise(() =>
+            writeContext(contextsDirectory, "workers", {
+              id: "workers",
+              title: "Workers",
+            }),
+          )
+          const active = yield* activeSnapshot
+
+          const conflictSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            active.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            writeContext(contextsDirectory, "duplicate-workers", {
+              id: "workers",
+              title: "Duplicate Workers",
+            }),
+          )
+          const conflict = yield* conflictSnapshot
+
+          const recoveredSnapshot = yield* nextSnapshotAfter(
+            runtime,
+            conflict.revision,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "duplicate-workers",
+              "export default {",
+            ),
+          )
+
+          return yield* recoveredSnapshot
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "active",
+        sessions: [],
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("ambiguous contexts at cold start activate neither candidate", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "first-workers", {
+      id: "workers",
+      title: "First Workers",
+    })
+    await writeContext(contextsDirectory, "second-workers", {
+      id: "workers",
+      title: "Second Workers",
+    })
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(snapshot).toEqual({
+      revision: 1,
+      contexts: [
+        {
+          id: "workers",
+          title: "workers",
+          availability: "unavailable",
+          sessions: [],
+          issue: {
+            code: "duplicate-context-id",
+            message: "Multiple contexts declare the same identity.",
+          },
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("cold ambiguity clears when one duplicate becomes invalid", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "first-workers", {
+      id: "workers",
+      title: "First Workers",
+    })
+    await writeContext(contextsDirectory, "second-workers", {
+      id: "workers",
+      title: "Second Workers",
+    })
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const conflict = yield* nextSnapshotAfter(runtime, -1)
+          const recovered = yield* nextSnapshotAfter(
+            runtime,
+            conflict.revision,
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "second-workers",
+              "export default {",
+            ),
+          )
+
+          return yield* recovered
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "workers",
+        title: "First Workers",
+        availability: "active",
+        sessions: [],
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("context identities are case-sensitive", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "upper-workers", {
+      id: "Workers",
+      title: "Upper Workers",
+    })
+    await writeContext(contextsDirectory, "lower-workers", {
+      id: "workers",
+      title: "Lower Workers",
+    })
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(new Set(snapshot.contexts.map(({ id }) => id))).toEqual(
+      new Set(["Workers", "workers"]),
+    )
+    expect(snapshot.contexts.every(({ availability }) => availability === "active"))
+      .toBe(true)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a context definition with excess properties is not activated", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "invalid-workers",
+      "export default { id: \"workers\", title: \"Workers\", hidden: true }",
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(snapshot).toEqual({ revision: 0, contexts: [] })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("context identities and titles must be non-empty and trimmed", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    const invalidDefinitions = [
+      { id: "", title: "Workers" },
+      { id: " workers", title: "Workers" },
+      { id: "workers ", title: "Workers" },
+      { id: "workers", title: "" },
+      { id: "workers", title: " Workers" },
+      { id: "workers", title: "Workers " },
+    ]
+    for (const [index, definition] of invalidDefinitions.entries()) {
+      await writeRawContext(
+        contextsDirectory,
+        `invalid-${index}`,
+        `export default ${JSON.stringify(definition)}`,
+      )
+    }
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(snapshot).toEqual({ revision: 0, contexts: [] })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a lost contexts directory makes retained regions safely unavailable until discovery resumes", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const unavailableDirectory = `${contextsDirectory}-unavailable`
+  const registryPath = `${contextsDirectory}-sessions.json`
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(registryPath),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          const createdSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts[0]?.sessions.length === 1,
+          ).pipe(Effect.forkScoped)
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          const created = yield* createdSnapshot
+
+          const unavailableSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.revision > created.revision &&
+              snapshot.contexts[0]?.issue?.code ===
+                "context-discovery-failed",
+          ).pipe(Effect.forkScoped)
+
+          yield* Effect.promise(() =>
+            rename(contextsDirectory, unavailableDirectory),
+          )
+          const unavailable = yield* unavailableSnapshot
+          yield* Effect.promise(() =>
+            rename(unavailableDirectory, contextsDirectory),
+          )
+
+          const recoveredSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.revision > unavailable.revision &&
+              snapshot.contexts.some(({ id }) => id === "reviewers"),
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            writeContext(contextsDirectory, "reviewers", {
+              id: "reviewers",
+              title: "Reviewers",
+            }),
+          )
+
+          return {
+            recovered: yield* recoveredSnapshot,
+            unavailable,
+          }
+        }),
+      ),
+    )
+
+    expect(snapshot.unavailable.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "unavailable",
+        sessions: [
+          {
+            id: "session-1",
+            attachmentId: "tend-zellij-1",
+            lifecycle: "alive",
+          },
+        ],
+        issue: {
+          code: "context-discovery-failed",
+          message: "The contexts directory could not be read.",
+        },
+      },
+    ])
+    expect(snapshot.recovered.revision).toBeGreaterThan(
+      snapshot.unavailable.revision,
+    )
+    expect(snapshot.recovered.contexts).toEqual([
+        {
+          id: "reviewers",
+          title: "Reviewers",
+          availability: "active",
+          sessions: [],
+        },
+        {
+          id: "workers",
+          title: "Workers",
+          availability: "active",
+          sessions: [
+            {
+              id: "session-1",
+              attachmentId: "tend-zellij-1",
+              lifecycle: "alive",
+            },
+          ],
+        },
+      ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+    await rm(unavailableDirectory, { recursive: true, force: true })
+    await rm(registryPath, { force: true })
+  }
+})

@@ -1,0 +1,1711 @@
+import { expect, test } from "bun:test"
+import {
+  mkdir,
+  mkdtemp,
+  lstat,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import {
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Option,
+  Scope,
+  Stream,
+} from "effect"
+import {
+  makeJsonSessionRegistryStore,
+  makeTendClient,
+  serveTendApi,
+  startTendDaemon,
+  startTendClient,
+  startTendRuntime,
+  type CanvasSnapshot,
+  type SessionTransport,
+  type TendCanvasState,
+} from "./index"
+import {
+  makeAgentCapabilityManager,
+  readAgentCapability,
+} from "./agent-bridge"
+import {
+  createDefaultTendWireClient,
+  TendWireError,
+} from "../examples/profiles/pi-personal-subscription/wire-client"
+
+const writeContext = async (
+  contextsDirectory: string,
+  directoryName: string,
+  definition: { readonly id: string; readonly title: string },
+) => {
+  const directory = join(contextsDirectory, directoryName)
+  await mkdir(directory)
+  await writeFile(
+    join(directory, "tend.context.ts"),
+    [
+      `import { defineContext } from "tend"`,
+      `export default defineContext(${JSON.stringify(definition)})`,
+    ].join("\n"),
+  )
+}
+
+const nextSnapshotMatching = (
+  snapshots: Stream.Stream<CanvasSnapshot, unknown>,
+  predicate: (snapshot: CanvasSnapshot) => boolean,
+) =>
+  snapshots.pipe(
+    Stream.filter(predicate),
+    Stream.runHead,
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.dieMessage("snapshot stream ended"),
+        onSome: Effect.succeed,
+      }),
+    ),
+    Effect.timeout("2 seconds"),
+  )
+
+const nextCanvasStateMatching = (
+  states: Stream.Stream<TendCanvasState, unknown>,
+  predicate: (state: TendCanvasState) => boolean,
+) =>
+  states.pipe(
+    Stream.filter(predicate),
+    Stream.runHead,
+    Effect.flatMap(
+      Option.match({
+        onNone: () => Effect.dieMessage("canvas state stream ended"),
+        onSome: Effect.succeed,
+      }),
+    ),
+    Effect.timeout("2 seconds"),
+  )
+
+test("one persistent Unix-socket client uses the daemon session API and receives live snapshots", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const registryPath = join(root, "sessions.json")
+  const socketPath = join(root, "tend.sock")
+  const liveZellijIds = new Set<string>()
+  const sentInputs: Array<readonly [string, string]> = []
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const sessionTransport: SessionTransport = {
+      close: (zellijSessionId) =>
+        Effect.sync(() => {
+          liveZellijIds.delete(zellijSessionId)
+        }),
+      create: ({ zellijSessionId }) =>
+        Effect.sync(() => {
+          liveZellijIds.add(zellijSessionId)
+        }),
+      list: Effect.sync(() => new Set(liveZellijIds)),
+      sendInput: (zellijSessionId, input) =>
+        Effect.sync(() => {
+          sentInputs.push([zellijSessionId, input])
+        }),
+    }
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(registryPath),
+              transport: sessionTransport,
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime.snapshots,
+            (snapshot) =>
+              snapshot.contexts[0]?.availability === "active",
+          )
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-1",
+            runtime,
+            socketPath,
+          })
+          const client = makeTendClient({
+            generateId: () => "client-session-1",
+            socketPath,
+          })
+          const createdSnapshot = yield* nextSnapshotMatching(
+            client.snapshots,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.id ===
+              "client-session-1",
+          ).pipe(Effect.forkScoped)
+
+          const created = yield* client.toolkit.sessions.create({
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          const inputResponse = yield* Effect.promise(() =>
+            fetch("http://localhost/v1/sessions/input", {
+              unix: socketPath,
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                sessionId: "client-session-1",
+                input: "Please continue.",
+              }),
+            }),
+          )
+          const snapshot = yield* createdSnapshot
+          const reviewerSnapshot = yield* nextSnapshotMatching(
+            client.snapshots,
+            (next) =>
+              next.contexts.some(
+                (context) => context.id === "reviewers",
+              ),
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            writeContext(contextsDirectory, "reviewers", {
+              id: "reviewers",
+              title: "Reviewers",
+            }),
+          )
+          yield* reviewerSnapshot
+          const transferred = yield* client.toolkit.sessions.transfer({
+            sessionId: "client-session-1",
+            toContextId: "reviewers",
+          })
+          const archived = yield* client.toolkit.sessions.archive({
+            sessionId: "client-session-1",
+          })
+          const inventory = yield* client.toolkit.sessions.inspect()
+          const restored = yield* client.toolkit.sessions.restore({
+            sessionId: "client-session-1",
+          })
+          return {
+            archived,
+            created,
+            inventory,
+            inputStatus: inputResponse.status,
+            restored,
+            snapshot,
+            transferred,
+            directoryMode: (yield* Effect.promise(() => stat(root)))
+              .mode & 0o777,
+            lockMode: (yield* Effect.promise(() =>
+              stat(`${socketPath}.lock`),
+            )).mode & 0o777,
+            socketMode: (yield* Effect.promise(() => stat(socketPath)))
+              .mode & 0o777,
+          }
+        }),
+      ),
+    )
+
+    expect(result.created).toEqual({
+      id: "client-session-1",
+      attachmentId: "tend-zellij-1",
+      contextId: "workers",
+      archived: false,
+      lifecycle: "alive",
+    })
+    expect(result.inputStatus).toBe(200)
+    expect(sentInputs).toEqual([
+      ["tend-zellij-1", "Please continue."],
+    ])
+    expect(result.snapshot.contexts[0]?.sessions).toEqual([
+      {
+        id: "client-session-1",
+        attachmentId: "tend-zellij-1",
+        lifecycle: "alive",
+      },
+    ])
+    expect(result.transferred.contextId).toBe("reviewers")
+    expect(result.archived.archived).toBe(true)
+    expect(result.inventory.sessions).toEqual([
+      {
+        id: "client-session-1",
+        attachmentId: "tend-zellij-1",
+        contextId: "reviewers",
+        archived: true,
+        lifecycle: "missing",
+      },
+    ])
+    expect(result.restored).toMatchObject({
+      id: "client-session-1",
+      contextId: "reviewers",
+      archived: false,
+    })
+    expect([
+      result.created.attachmentId,
+      result.snapshot.contexts[0]?.sessions[0]?.attachmentId,
+      result.transferred.attachmentId,
+      result.archived.attachmentId,
+      result.inventory.sessions[0]?.attachmentId,
+      result.restored.attachmentId,
+    ]).toEqual(Array(6).fill("tend-zellij-1"))
+    expect(result.socketMode).toBe(0o600)
+    expect(result.directoryMode).toBe(0o700)
+    expect(result.lockMode).toBe(0o600)
+    expect([
+      Object.isFrozen(result.created),
+      Object.isFrozen(result.snapshot),
+      Object.isFrozen(result.snapshot.contexts),
+      Object.isFrozen(result.snapshot.contexts[0]),
+      Object.isFrozen(result.snapshot.contexts[0]?.sessions),
+    ]).toEqual([true, true, true, true, true])
+    expect(
+      JSON.parse(await readFile(registryPath, "utf8")),
+    ).toMatchObject({
+      sessions: [
+        {
+          id: "client-session-1",
+          contextId: "reviewers",
+          archived: false,
+        },
+      ],
+    })
+    await expect(stat(socketPath)).rejects.toThrow()
+    await expect(stat(`${socketPath}.lock`)).rejects.toThrow()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("the daemon starts one Context Builder through a safe dedicated endpoint", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-builder-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+  let launches = 0
+  const liveSessions = new Set<string>()
+
+  try {
+    await mkdir(contextsDirectory)
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            repositoryPath: root,
+            sessions: {
+              generateId: () => "builder-transport",
+              store: makeJsonSessionRegistryStore(
+                join(root, "sessions.json"),
+              ),
+              transport: {
+                create: ({ zellijSessionId }) =>
+                  Effect.sync(() => {
+                    launches += 1
+                    liveSessions.add(zellijSessionId)
+                  }),
+                list: Effect.sync(() => new Set(liveSessions)),
+              },
+            },
+          })
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-builder",
+            runtime,
+            socketPath,
+          })
+
+          const start = () =>
+            Effect.promise(() =>
+              fetch("http://localhost/v1/context-builder/start", {
+                method: "POST",
+                unix: socketPath,
+              }),
+            )
+          const firstResponse = yield* start()
+          const firstBody = yield* Effect.promise(
+            () => firstResponse.json() as Promise<unknown>,
+          )
+          const client = makeTendClient({ socketPath })
+          const second = yield* client.startContextBuilder()
+          const inventory = yield* client.toolkit.sessions.inspect()
+          return {
+            firstBody,
+            firstStatus: firstResponse.status,
+            inventory,
+            second,
+          }
+        }),
+      ),
+    )
+
+    expect(result.firstStatus).toBe(200)
+    expect(result.firstBody).toEqual({
+      protocolVersion: 1,
+      ok: true,
+      result: {
+        id: "context-builder",
+        name: "Context Builder",
+        attachmentId: "tend-builder-transport",
+      },
+    })
+    expect(result.second).toEqual({
+      id: "context-builder",
+      name: "Context Builder",
+      attachmentId: "tend-builder-transport",
+    })
+    expect(result.inventory.sessions).toEqual([])
+    expect(launches).toBe(1)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("the Unix socket has one owner-checked daemon identity", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+
+  try {
+    await mkdir(contextsDirectory)
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-1",
+            runtime,
+            socketPath,
+          })
+          const second = yield* serveTendApi({
+            daemonInstanceId: "daemon-2",
+            runtime,
+            socketPath,
+          }).pipe(Effect.either)
+          const inventory = yield* makeTendClient({ socketPath }).toolkit
+            .sessions.inspect()
+          return { inventory, second }
+        }),
+      ),
+    )
+
+    expect(result.second).toMatchObject({
+      _tag: "Left",
+      left: {
+        _tag: "TendApiHostError",
+        message: "The Tend daemon is unavailable.",
+      },
+    })
+    expect(result.inventory.sessions).toEqual([])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("the daemon rejects malformed RPC input with an exact display-safe failure", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+  let launches = 0
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(
+                join(root, "sessions.json"),
+              ),
+              transport: {
+                create: () =>
+                  Effect.sync(() => {
+                    launches += 1
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime.snapshots,
+            (snapshot) =>
+              snapshot.contexts[0]?.availability === "active",
+          )
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-1",
+            runtime,
+            socketPath,
+          })
+
+          const response = yield* Effect.promise(() =>
+            fetch("http://localhost/v1/sessions/create", {
+              unix: socketPath,
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                id: "session-1",
+                contextId: "workers",
+                launch: { executable: "codex", args: [] },
+                extra: "/private/raw/path",
+              }),
+            }),
+          )
+          const body = yield* Effect.promise(() => response.text())
+          const inventory = yield* makeTendClient({ socketPath }).toolkit
+            .sessions.inspect()
+          return { body, inventory, status: response.status }
+        }),
+      ),
+    )
+
+    expect(result.status).toBe(400)
+    expect(JSON.parse(result.body)).toEqual({
+      protocolVersion: 1,
+      ok: false,
+      error: {
+        code: "invalid-session-input",
+        message: "The session request is invalid.",
+      },
+    })
+    expect(result.body).not.toContain("/private/raw/path")
+    expect(result.inventory.sessions).toEqual([])
+    expect(launches).toBe(0)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("the daemon invokes only active context actions through opaque identities", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+  const evidencePath = join(root, "action-ran")
+
+  try {
+    await mkdir(contextsDirectory)
+    const workersDirectory = join(contextsDirectory, "workers")
+    await mkdir(workersDirectory)
+    await writeFile(
+      join(workersDirectory, "tend.context.ts"),
+      [
+        `import { writeFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.setPresentation({",
+        "    actions: [",
+        "      {",
+        `        id: "record", label: "Record",`,
+        `        run: () => Effect.promise(() => writeFile(${JSON.stringify(evidencePath)}, "ran")),`,
+        "      },",
+        "      {",
+        `        id: "fail", label: "Fail",`,
+        `        run: () => Effect.fail(new Error("private context failure")),`,
+        "      },",
+        "    ],",
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          yield* nextSnapshotMatching(
+            runtime.snapshots,
+            (snapshot) =>
+              snapshot.contexts[0]?.presentation?.actions[0]?.id === "record",
+          )
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-actions",
+            runtime,
+            socketPath,
+          })
+          const invoke = (actionId: string) =>
+            Effect.promise(() =>
+              fetch(
+                `http://localhost/v1/contexts/workers/actions/${actionId}`,
+                { unix: socketPath, method: "POST" },
+              ).then(async (response) => ({
+                body: await response.json(),
+                status: response.status,
+              })),
+            )
+          const success = yield* invoke("record")
+          const missing = yield* invoke("missing")
+          const failure = yield* invoke("fail")
+          return {
+            evidence: yield* Effect.promise(() => readFile(evidencePath, "utf8")),
+            failure,
+            missing,
+            success,
+          }
+        }),
+      ),
+    )
+
+    expect(result.success).toEqual({
+      status: 200,
+      body: { protocolVersion: 1, ok: true, result: { ok: true } },
+    })
+    expect(result.evidence).toBe("ran")
+    expect(result.missing).toEqual({
+      status: 400,
+      body: {
+        protocolVersion: 1,
+        ok: false,
+        error: {
+          code: "context-action-unavailable",
+          message: "The requested context action is unavailable.",
+        },
+      },
+    })
+    expect(result.failure).toEqual({
+      status: 503,
+      body: {
+        protocolVersion: 1,
+        ok: false,
+        error: {
+          code: "context-action-failed",
+          message: "The context action could not complete.",
+        },
+      },
+    })
+    expect(JSON.stringify(result.failure)).not.toContain("private context failure")
+    expect(JSON.stringify(result.failure)).not.toContain(root)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("agent routes authenticate exact sessions and expose only generic team commands", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-agent-api-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+  let capabilityFilePath: string | undefined
+  const sentInputs: Array<readonly [string, string]> = []
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "reviewers", {
+      id: "reviewers",
+      title: "Reviewers",
+    })
+    const workersDirectory = join(contextsDirectory, "workers")
+    await mkdir(workersDirectory)
+    await writeFile(
+      join(workersDirectory, "tend.context.ts"),
+      [
+        `import { Effect, Schema } from "effect"`,
+        `import { defineContext, defineContextCommand } from "tend"`,
+        `export default defineContext({`,
+        `  id: "workers", title: "Workers",`,
+        `  commands: [defineContextCommand({`,
+        `    id: "echo", description: "Echo caller attribution.",`,
+        `    input: Schema.Struct({ value: Schema.String }),`,
+        `    output: Schema.Struct({ value: Schema.String, sessionId: Schema.String, invocationId: Schema.String }),`,
+        `    run: ({ input, caller, invocationId }) => Effect.succeed({ ...input, sessionId: caller.sessionId, invocationId }),`,
+        `  }), defineContextCommand({`,
+        `    id: "bad-output", description: "Return an invalid output.",`,
+        `    input: Schema.Struct({}), output: Schema.String,`,
+        `    run: () => Effect.succeed(42),`,
+        `  })],`,
+        `})`,
+      ].join("\n"),
+    )
+    const agentCapabilities = makeAgentCapabilityManager({
+      directoryPath: join(root, "agent-capabilities"),
+      socketPath,
+    })
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              agentCapabilities,
+              generateId: () => "agent-zellij",
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                close: () => Effect.void,
+                create: (launch) =>
+                  Effect.sync(() => {
+                    capabilityFilePath =
+                      launch.env?.TEND_AGENT_CAPABILITY_FILE
+                  }),
+                list: Effect.succeed(new Set()),
+                sendInput: (transportSessionId, input) =>
+                  Effect.sync(() => {
+                    sentInputs.push([transportSessionId, input])
+                  }),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime.snapshots,
+            (snapshot) => snapshot.contexts.length === 2,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "agent-1",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          yield* serveTendApi({
+            agentCapabilities,
+            daemonInstanceId: "daemon-agent-api",
+            runtime,
+            socketPath,
+          })
+          const capability = yield* readAgentCapability(capabilityFilePath!)
+          const request = (path: string, init?: RequestInit) =>
+            Effect.promise(() =>
+              fetch(`http://localhost${path}`, {
+                unix: socketPath,
+                ...init,
+              }).then(async (response) => ({
+                body: await response.json(),
+                status: response.status,
+              })),
+            )
+          const unauthorized = yield* request("/v1/agent/inspect")
+          const unauthorizedManage = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              body: JSON.stringify({
+                action: "archive",
+                targetSessionId: "agent-1",
+              }),
+            },
+          )
+          const unauthorizedActivity = yield* request(
+            "/v1/agent/activity",
+            {
+              method: "POST",
+              body: JSON.stringify({ activity: "running" }),
+            },
+          )
+          const headers = {
+            authorization: `Bearer ${capability.token}`,
+            "content-type": "application/json",
+          }
+          const inspected = yield* request("/v1/agent/inspect", { headers })
+          const reportedActivity = yield* request(
+            "/v1/agent/activity",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({ activity: "running" }),
+            },
+          )
+          const activityInspected = yield* request("/v1/agent/inspect", {
+            headers,
+          })
+          const forgedActivity = yield* request(
+            "/v1/agent/activity",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                activity: "idle",
+                callerSessionId: "other-agent",
+              }),
+            },
+          )
+          const invalidActivity = yield* request(
+            "/v1/agent/activity",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({ activity: "working" }),
+            },
+          )
+          const messaged = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "send-input",
+                targetSessionId: "agent-1",
+                input: "Please report your status.",
+              }),
+            },
+          )
+          const invoked = yield* request(
+            "/v1/agent/contexts/workers/commands/echo",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                input: { value: "hello" },
+                invocationId: "pi-call-1",
+              }),
+            },
+          )
+          const forged = yield* request(
+            "/v1/agent/contexts/workers/commands/echo",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                input: { value: "hello" },
+                invocationId: "pi-call-2",
+                callerSessionId: "other-agent",
+              }),
+            },
+          )
+          const forgedManagement = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "archive",
+                targetSessionId: "agent-1",
+                callerSessionId: "other-agent",
+              }),
+            },
+          )
+          const crossVariant = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "archive",
+                targetSessionId: "agent-1",
+                input: "must not be accepted",
+              }),
+            },
+          )
+          const multilineInput = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "send-input",
+                targetSessionId: "agent-1",
+                input: "first line\u2028second line",
+              }),
+            },
+          )
+          const oversizedInput = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "send-input",
+                targetSessionId: "agent-1",
+                input: "a".repeat(3001),
+              }),
+            },
+          )
+          const badOutput = yield* request(
+            "/v1/agent/contexts/workers/commands/bad-output",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                input: {},
+                invocationId: "pi-call-bad-output",
+              }),
+            },
+          )
+          const transferred = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "transfer",
+                targetSessionId: "agent-1",
+                toContextId: "reviewers",
+              }),
+            },
+          )
+          const archived = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "archive",
+                targetSessionId: "agent-1",
+              }),
+            },
+          )
+          return {
+            archived,
+            activityInspected,
+            badOutput,
+            crossVariant,
+            forged,
+            forgedActivity,
+            forgedManagement,
+            inspected,
+            invoked,
+            invalidActivity,
+            messaged,
+            multilineInput,
+            oversizedInput,
+            reportedActivity,
+            transferred,
+            unauthorized,
+            unauthorizedActivity,
+            unauthorizedManage,
+          }
+        }),
+      ),
+    )
+
+    expect(result.unauthorized.status).toBe(401)
+    expect(result.unauthorizedActivity.status).toBe(401)
+    expect(result.unauthorizedManage.status).toBe(401)
+    expect(result.inspected).toMatchObject({
+      status: 200,
+      body: {
+        ok: true,
+        result: {
+          self: { sessionId: "agent-1", currentContextId: "workers" },
+          sessions: [{ id: "agent-1", contextId: "workers" }],
+        },
+      },
+    })
+    expect(JSON.stringify(result.inspected)).not.toContain("agent-zellij")
+    expect(result.reportedActivity).toMatchObject({
+      status: 200,
+      body: {
+        result: {
+          id: "agent-1",
+          contextId: "workers",
+          lifecycle: "alive",
+          activity: "running",
+        },
+      },
+    })
+    expect(result.activityInspected).toMatchObject({
+      status: 200,
+      body: {
+        result: {
+          sessions: [
+            {
+              id: "agent-1",
+              contextId: "workers",
+              activity: "running",
+            },
+          ],
+        },
+      },
+    })
+    expect(result.forgedActivity).toMatchObject({
+      status: 400,
+      body: {
+        error: {
+          code: "agent-request-invalid",
+          message: "The Tend agent request is invalid.",
+        },
+      },
+    })
+    expect(result.invalidActivity).toMatchObject({
+      status: 400,
+      body: {
+        error: {
+          code: "agent-request-invalid",
+          message: "The Tend agent request is invalid.",
+        },
+      },
+    })
+    expect(result.messaged).toMatchObject({
+      status: 200,
+      body: {
+        ok: true,
+        result: {
+          id: "agent-1",
+          contextId: "workers",
+          lifecycle: "alive",
+        },
+      },
+    })
+    expect(JSON.stringify(result.messaged)).not.toContain("attachmentId")
+    expect(sentInputs).toEqual([
+      [
+        "tend-agent-zellij",
+        "[Tend teammate agent-1]: Please report your status.",
+      ],
+    ])
+    expect(result.invoked).toMatchObject({
+      status: 200,
+      body: {
+        ok: true,
+        result: {
+          value: "hello",
+          sessionId: "agent-1",
+          invocationId: "pi-call-1",
+        },
+      },
+    })
+    expect(result.forged.status).toBe(400)
+    expect(result.forgedManagement).toMatchObject({
+      status: 400,
+      body: {
+        error: {
+          code: "agent-request-invalid",
+          message: "The Tend agent request is invalid.",
+        },
+      },
+    })
+    expect(result.crossVariant.status).toBe(400)
+    expect(result.multilineInput).toMatchObject({
+      status: 400,
+      body: {
+        error: {
+          code: "agent-request-invalid",
+          message: "The Tend agent request is invalid.",
+        },
+      },
+    })
+    expect(result.oversizedInput).toMatchObject({
+      status: 400,
+      body: {
+        error: {
+          code: "agent-request-invalid",
+          message: "The Tend agent request is invalid.",
+        },
+      },
+    })
+    expect(result.badOutput).toMatchObject({
+      status: 503,
+      body: {
+        error: {
+          code: "context-command-output-invalid",
+          message: "The context command output is invalid.",
+        },
+      },
+    })
+    expect(result.transferred).toMatchObject({
+      status: 200,
+      body: {
+        result: {
+          id: "agent-1",
+          contextId: "reviewers",
+          lifecycle: "alive",
+        },
+      },
+    })
+    expect(result.archived).toMatchObject({
+      status: 200,
+      body: {
+        result: {
+          id: "agent-1",
+          contextId: "reviewers",
+          lifecycle: "missing",
+        },
+      },
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("the production daemon composes capability identity into every session launch", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-agent-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+  let capabilityFilePath: string | undefined
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const inspected = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* startTendDaemon({
+            contextsDirectory,
+            daemonInstanceId: "daemon-agent-composition",
+            registryPath: join(root, "sessions.json"),
+            repositoryPath: root,
+            sessions: {
+              generateId: () => "composed-zellij",
+              transport: {
+                create: (launch) =>
+                  Effect.sync(() => {
+                    capabilityFilePath =
+                      launch.env?.TEND_AGENT_CAPABILITY_FILE
+                  }),
+                list: Effect.succeed(new Set()),
+              },
+            },
+            socketPath,
+          })
+          const client = makeTendClient({
+            generateId: () => "composed-agent",
+            socketPath,
+          })
+          yield* nextSnapshotMatching(
+            client.snapshots,
+            (snapshot) => snapshot.contexts[0]?.id === "workers",
+          )
+          yield* client.toolkit.sessions.create({
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          const capability = yield* readAgentCapability(capabilityFilePath!)
+          return yield* Effect.promise(() =>
+            fetch("http://localhost/v1/agent/inspect", {
+              unix: socketPath,
+              headers: {
+                authorization: `Bearer ${capability.token}`,
+              },
+            }).then((response) => response.json()),
+          )
+        }),
+      ),
+    )
+
+    expect(inspected).toMatchObject({
+      protocolVersion: 1,
+      ok: true,
+      result: {
+        self: {
+          sessionId: "composed-agent",
+          currentContextId: "workers",
+        },
+      },
+    })
+    expect(capabilityFilePath).toContain("/agent-capabilities/session-")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a running agent survives token rotation and fails closed after archive", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-agent-rotation-"))
+  const contextsDirectory = join(root, "contexts")
+  const registryPath = join(root, "sessions.json")
+  const socketPath = join(root, "tend.sock")
+  const liveZellijIds = new Set<string>()
+  let capabilityFilePath: string | undefined
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const daemonOptions = {
+      contextsDirectory,
+      registryPath,
+      repositoryPath: root,
+      sessions: {
+        generateId: () => "rotation-zellij",
+        transport: {
+          close: (zellijSessionId: string) =>
+            Effect.sync(() => {
+              liveZellijIds.delete(zellijSessionId)
+            }),
+          create: (launch: {
+            readonly zellijSessionId: string
+            readonly env?: Readonly<Record<string, string>>
+          }) =>
+            Effect.sync(() => {
+              liveZellijIds.add(launch.zellijSessionId)
+              capabilityFilePath =
+                launch.env?.TEND_AGENT_CAPABILITY_FILE
+            }),
+          list: Effect.sync(() => new Set(liveZellijIds)),
+        },
+      },
+      socketPath,
+    } as const
+
+    const first = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* startTendDaemon({
+            ...daemonOptions,
+            daemonInstanceId: "rotation-1",
+          })
+          const admin = makeTendClient({
+            generateId: () => "rotation-agent",
+            socketPath,
+          })
+          yield* nextSnapshotMatching(
+            admin.snapshots,
+            (snapshot) => snapshot.contexts[0]?.id === "workers",
+          )
+          yield* admin.toolkit.sessions.create({
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          const capability = yield* readAgentCapability(
+            capabilityFilePath!,
+          )
+          const agent = createDefaultTendWireClient({
+            TEND_AGENT_CAPABILITY_FILE: capabilityFilePath!,
+          })
+          return {
+            agent,
+            capabilityFilePath: capabilityFilePath!,
+            firstInspection: yield* Effect.promise(() => agent.inspect()),
+            oldToken: capability.token,
+          }
+        }),
+      ),
+    )
+
+    const second = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* startTendDaemon({
+            ...daemonOptions,
+            daemonInstanceId: "rotation-2",
+          })
+          const admin = makeTendClient({ socketPath })
+          yield* nextSnapshotMatching(
+            admin.snapshots,
+            (snapshot) => snapshot.contexts[0]?.id === "workers",
+          )
+          const rotated = yield* readAgentCapability(
+            first.capabilityFilePath,
+          )
+          const afterRotation = yield* Effect.promise(() =>
+            first.agent.inspect(),
+          )
+          const oldTokenStatus = yield* Effect.promise(() =>
+            fetch("http://localhost/v1/agent/inspect", {
+              unix: socketPath,
+              headers: {
+                authorization: `Bearer ${first.oldToken}`,
+              },
+            }).then((response) => response.status),
+          )
+          yield* admin.toolkit.sessions.archive({
+            sessionId: "rotation-agent",
+          })
+          const afterArchive = yield* Effect.promise(() =>
+            first.agent.inspect().then(
+              () => "unexpected-success" as const,
+              (error) => error,
+            ),
+          )
+          const rotatedTokenStatus = yield* Effect.promise(() =>
+            fetch("http://localhost/v1/agent/inspect", {
+              unix: socketPath,
+              headers: {
+                authorization: `Bearer ${rotated.token}`,
+              },
+            }).then((response) => response.status),
+          )
+          return {
+            afterArchive,
+            afterRotation,
+            oldTokenStatus,
+            rotated,
+            rotatedTokenStatus,
+          }
+        }),
+      ),
+    )
+
+    expect(first.firstInspection).toMatchObject({
+      self: { sessionId: "rotation-agent" },
+    })
+    expect(second.afterRotation).toMatchObject({
+      self: { sessionId: "rotation-agent" },
+    })
+    expect(second.rotated.token).not.toBe(first.oldToken)
+    expect(second.oldTokenStatus).toBe(401)
+    expect(second.rotatedTokenStatus).toBe(401)
+    expect(second.afterArchive).toBeInstanceOf(TendWireError)
+    await expect(readFile(first.capabilityFilePath, "utf8")).rejects.toThrow()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("the production daemon binds before initialization and recovers in place", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const registryPath = join(root, "sessions.json")
+  const socketPath = join(root, "tend.sock")
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeFile(registryPath, "/private/corrupt-registry")
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* startTendDaemon({
+            contextsDirectory,
+            daemonInstanceId: "daemon-recovery",
+            registryPath,
+            repositoryPath: root,
+            retryDelay: "20 millis",
+            sessions: {
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+            socketPath,
+          })
+
+          const starting = yield* Effect.promise(() =>
+            fetch("http://localhost/v1/health", { unix: socketPath }).then(
+              (response) => response.json(),
+            ),
+          )
+          const unavailable = yield* Effect.gen(function* () {
+            for (let attempt = 0; attempt < 50; attempt += 1) {
+              const health = yield* Effect.promise(() =>
+                fetch("http://localhost/v1/health", {
+                  unix: socketPath,
+                }).then((response) => response.json()),
+              )
+              if (
+                typeof health === "object" &&
+                health !== null &&
+                "status" in health &&
+                health.status === "unavailable"
+              ) {
+                return health
+              }
+              yield* Effect.sleep("10 millis")
+            }
+            return yield* Effect.dieMessage(
+              "daemon did not report unavailable",
+            )
+          })
+          yield* Effect.promise(() =>
+            writeFile(
+              registryPath,
+              `${JSON.stringify({ version: 1, sessions: [] })}\n`,
+            ),
+          )
+          const ready = yield* Effect.gen(function* () {
+            for (let attempt = 0; attempt < 50; attempt += 1) {
+              const health = yield* Effect.promise(() =>
+                fetch("http://localhost/v1/health", {
+                  unix: socketPath,
+                }).then((response) => response.json()),
+              )
+              if (
+                typeof health === "object" &&
+                health !== null &&
+                "status" in health &&
+                health.status === "ready"
+              ) {
+                return health
+              }
+              yield* Effect.sleep("10 millis")
+            }
+            return yield* Effect.dieMessage("daemon did not recover")
+          })
+          const inventory = yield* makeTendClient({ socketPath }).toolkit
+            .sessions.inspect()
+
+          return { inventory, ready, starting, unavailable }
+        }),
+      ),
+    )
+
+    expect(result.starting).toEqual({
+      protocolVersion: 1,
+      daemonInstanceId: "daemon-recovery",
+      status: "starting",
+    })
+    expect(result.unavailable).toEqual({
+      protocolVersion: 1,
+      daemonInstanceId: "daemon-recovery",
+      status: "unavailable",
+      issue: {
+        code: "registry-unavailable",
+        message: "The session registry is unavailable.",
+      },
+    })
+    expect(result.ready).toEqual({
+      protocolVersion: 1,
+      daemonInstanceId: "daemon-recovery",
+      status: "ready",
+    })
+    expect(result.inventory.sessions).toEqual([])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a missing contexts directory has a precise safe daemon status and recovers in place", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "missing-contexts")
+  const registryPath = join(root, "sessions.json")
+  const socketPath = join(root, "tend.sock")
+
+  try {
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* startTendDaemon({
+            contextsDirectory,
+            daemonInstanceId: "daemon-context-recovery",
+            registryPath,
+            repositoryPath: root,
+            retryDelay: "20 millis",
+            sessions: {
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+            socketPath,
+          })
+
+          const unavailable = yield* Effect.gen(function* () {
+            for (let attempt = 0; attempt < 50; attempt += 1) {
+              const health = yield* Effect.promise(() =>
+                fetch("http://localhost/v1/health", {
+                  unix: socketPath,
+                }).then((response) => response.json()),
+              )
+              if (
+                typeof health === "object" &&
+                health !== null &&
+                "status" in health &&
+                health.status === "unavailable"
+              ) {
+                return health
+              }
+              yield* Effect.sleep("10 millis")
+            }
+            return yield* Effect.dieMessage(
+              "daemon did not report context discovery failure",
+            )
+          })
+
+          yield* Effect.promise(() => mkdir(contextsDirectory))
+          const ready = yield* Effect.gen(function* () {
+            for (let attempt = 0; attempt < 50; attempt += 1) {
+              const health = yield* Effect.promise(() =>
+                fetch("http://localhost/v1/health", {
+                  unix: socketPath,
+                }).then((response) => response.json()),
+              )
+              if (
+                typeof health === "object" &&
+                health !== null &&
+                "status" in health &&
+                health.status === "ready"
+              ) {
+                return health
+              }
+              yield* Effect.sleep("10 millis")
+            }
+            return yield* Effect.dieMessage("daemon did not recover")
+          })
+
+          return { ready, unavailable }
+        }),
+      ),
+    )
+
+    expect(result.unavailable).toEqual({
+      protocolVersion: 1,
+      daemonInstanceId: "daemon-context-recovery",
+      status: "unavailable",
+      issue: {
+        code: "contexts-unavailable",
+        message: "The contexts directory is unavailable.",
+      },
+    })
+    expect(JSON.stringify(result.unavailable)).not.toContain(root)
+    expect(result.ready).toEqual({
+      protocolVersion: 1,
+      daemonInstanceId: "daemon-context-recovery",
+      status: "ready",
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("the managed client retains a stale canvas across daemon loss and reconnect", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const firstScope = yield* Scope.make()
+          const firstRuntime = yield* Scope.extend(
+            startTendRuntime({ contextsDirectory }),
+            firstScope,
+          )
+          yield* Scope.extend(
+            serveTendApi({
+              daemonInstanceId: "daemon-1",
+              runtime: firstRuntime,
+              socketPath,
+            }),
+            firstScope,
+          )
+          const client = yield* startTendClient({
+            reconnectDelay: "10 millis",
+            socketPath,
+          })
+          const firstReady = yield* nextCanvasStateMatching(
+            client.canvas,
+            (state) => state.status === "ready",
+          )
+
+          yield* Scope.close(firstScope, Exit.succeed(undefined))
+          const unavailable = yield* nextCanvasStateMatching(
+            client.canvas,
+            (state) => state.status === "unavailable",
+          )
+
+          const secondScope = yield* Scope.make()
+          const secondRuntime = yield* Scope.extend(
+            startTendRuntime({ contextsDirectory }),
+            secondScope,
+          )
+          yield* Scope.extend(
+            serveTendApi({
+              daemonInstanceId: "daemon-2",
+              runtime: secondRuntime,
+              socketPath,
+            }),
+            secondScope,
+          )
+          const secondReady = yield* nextCanvasStateMatching(
+            client.canvas,
+            (state) =>
+              state.status === "ready" &&
+              state.daemonInstanceId === "daemon-2",
+          )
+          yield* Scope.close(secondScope, Exit.succeed(undefined))
+
+          return { firstReady, secondReady, unavailable }
+        }),
+      ),
+    )
+
+    expect(result.firstReady).toMatchObject({
+      status: "ready",
+      stale: false,
+      daemonInstanceId: "daemon-1",
+    })
+    expect(result.unavailable).toMatchObject({
+      status: "unavailable",
+      stale: true,
+      issue: {
+        code: "daemon-unavailable",
+        message: "The Tend daemon is unavailable.",
+      },
+    })
+    expect(result.unavailable.snapshot).toBe(result.firstReady.snapshot)
+    expect(result.secondReady).toMatchObject({
+      status: "ready",
+      stale: false,
+      daemonInstanceId: "daemon-2",
+    })
+    expect(Object.isFrozen(result.unavailable)).toBe(true)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("concurrent client recovery joins one daemon start", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+  let starts = 0
+
+  try {
+    await mkdir(contextsDirectory)
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const daemonScope = yield* Scope.make()
+          const runtime = yield* Scope.extend(
+            startTendRuntime({ contextsDirectory }),
+            daemonScope,
+          )
+          const ensureStarted = yield* Deferred.make<void>()
+          const allowStart = yield* Deferred.make<void>()
+          const client = yield* startTendClient({
+            ensureDaemon: () =>
+              Effect.gen(function* () {
+                starts += 1
+                yield* Deferred.succeed(ensureStarted, undefined)
+                yield* Deferred.await(allowStart)
+                yield* Scope.extend(
+                  serveTendApi({
+                    daemonInstanceId: "daemon-recovered",
+                    runtime,
+                    socketPath,
+                  }),
+                  daemonScope,
+                )
+              }).pipe(Effect.asVoid),
+            reconnectDelay: "10 millis",
+            socketPath,
+          })
+          const first = yield* client.toolkit.sessions
+            .inspect()
+            .pipe(Effect.fork)
+          const second = yield* client.toolkit.sessions
+            .inspect()
+            .pipe(Effect.fork)
+          yield* Deferred.await(ensureStarted)
+          const startsWhileBlocked = starts
+          yield* Deferred.succeed(allowStart, undefined)
+          const [firstInventory, secondInventory] = yield* Effect.all([
+            Fiber.join(first),
+            Fiber.join(second),
+          ])
+          yield* Scope.close(daemonScope, Exit.succeed(undefined))
+          return {
+            firstInventory,
+            secondInventory,
+            startsWhileBlocked,
+          }
+        }),
+      ),
+    )
+
+    expect(result.startsWhileBlocked).toBe(1)
+    expect(starts).toBe(1)
+    expect(result.firstInventory.sessions).toEqual([])
+    expect(result.secondInventory.sessions).toEqual([])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a dead same-user daemon lock and refused socket are reclaimed once", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+  const lockPath = `${socketPath}.lock`
+
+  try {
+    await mkdir(contextsDirectory)
+    const staleServer = Bun.serve({
+      unix: socketPath,
+      fetch: () => new Response("stale"),
+    })
+    await staleServer.stop(true)
+    await writeFile(
+      lockPath,
+      `${JSON.stringify({
+        version: 1,
+        pid: 2_147_483_647,
+        uid: process.getuid?.() ?? -1,
+      })}\n`,
+      { mode: 0o600 },
+    )
+
+    const inventory = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-recovered",
+            runtime,
+            socketPath,
+          })
+          return yield* makeTendClient({ socketPath }).toolkit.sessions
+            .inspect()
+        }),
+      ),
+    )
+
+    expect(inventory.sessions).toEqual([])
+    await expect(stat(socketPath)).rejects.toThrow()
+    await expect(stat(lockPath)).rejects.toThrow()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("daemon startup never removes a regular file or symlink at the socket path", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const regularPath = join(root, "regular.sock")
+  const symlinkPath = join(root, "symlink.sock")
+  const symlinkTarget = join(root, "target.txt")
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeFile(regularPath, "regular sentinel")
+    await writeFile(symlinkTarget, "symlink sentinel")
+    await symlink(symlinkTarget, symlinkPath)
+
+    const failures = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const regular = yield* serveTendApi({
+            daemonInstanceId: "daemon-regular",
+            runtime,
+            socketPath: regularPath,
+          }).pipe(Effect.either)
+          const symbolic = yield* serveTendApi({
+            daemonInstanceId: "daemon-symlink",
+            runtime,
+            socketPath: symlinkPath,
+          }).pipe(Effect.either)
+          return { regular, symbolic }
+        }),
+      ),
+    )
+
+    for (const failure of [failures.regular, failures.symbolic]) {
+      expect(failure).toMatchObject({
+        _tag: "Left",
+        left: {
+          _tag: "TendApiHostError",
+          message: "The Tend daemon is unavailable.",
+        },
+      })
+    }
+    expect(await readFile(regularPath, "utf8")).toBe(
+      "regular sentinel",
+    )
+    expect(await readFile(symlinkTarget, "utf8")).toBe(
+      "symlink sentinel",
+    )
+    expect((await lstat(symlinkPath)).isSymbolicLink()).toBe(true)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

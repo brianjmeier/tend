@@ -1,0 +1,60 @@
+import { describe, expect, test } from "bun:test"
+
+import { getVisualState } from "./visual-fixtures"
+
+describe("Tend visual fixtures", () => {
+  test("uses the approved prototype contexts and session labels", () => {
+    const populated = getVisualState("populated")
+
+    expect(populated.status).toBe("ready")
+    expect(populated.snapshot?.contexts.map((context) => context.title)).toEqual([
+      "PR Babysitters",
+      "PR Reviewers",
+      "Workers",
+    ])
+    expect(
+      populated.snapshot?.contexts.map((context) =>
+        context.sessions.map((session) => session.id),
+      ),
+    ).toEqual([
+      ["PR #123 · Fix login button", "PR #124 · Add buy screen"],
+      ["PR #123 · Fix login button", "PR #131 · Review checkout"],
+      [
+        "Add buy endpoint",
+        "Add cancel button",
+        "Add cancel endpoint",
+        "Add buy screen",
+      ],
+    ])
+  })
+
+  test("extends the approved canvas for the dense fixture", () => {
+    const dense = getVisualState("dense")
+
+    expect(dense.snapshot?.contexts.map((context) => context.title)).toEqual([
+      "PR Babysitters",
+      "PR Reviewers",
+      "Workers",
+      "Release notes",
+      "Support queue with a deliberately long title",
+    ])
+    expect(dense.snapshot?.contexts[3]?.sessions.map((session) => session.id)).toEqual([
+      "Prepare release note 1",
+      "Prepare release note 2",
+      "Prepare release note 3",
+      "Prepare release note 4",
+      "Prepare release note 5",
+    ])
+  })
+
+  test("offers a bounded context-authored presentation fixture", () => {
+    const presented = getVisualState("presented")
+
+    expect(presented.snapshot?.contexts[0]?.presentation).toEqual({
+      revision: 1,
+      status: { text: "Ready for review", tone: "positive" },
+      text: ["Two implementation sessions are ready for review."],
+      actions: [{ id: "review-next", label: "Review next" }],
+    })
+  })
+})

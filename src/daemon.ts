@@ -1,0 +1,183 @@
+import {
+  Cause,
+  Duration,
+  Effect,
+  Exit,
+  Option,
+  Scope,
+  SubscriptionRef,
+} from "effect"
+import { dirname, join } from "node:path"
+import { makeAgentCapabilityManager } from "./agent-bridge"
+import type { ProgramLaunchAdapter } from "./context-builder"
+import type { TendDaemonState } from "./daemon-state"
+import {
+  serveTendApi,
+  type TendApiHostError,
+  type TendApiServer,
+} from "./daemon-host"
+import type { DaemonStatusIssue } from "./protocol"
+import { ContextDiscoveryError, startTendRuntime } from "./runtime"
+import { makeJsonSessionRegistryStore } from "./session-registry"
+import {
+  SessionOperationError,
+  type SessionProgramAdapter,
+  type SessionTransport,
+} from "./session"
+import { makeZellijSessionTransport } from "./zellij"
+
+export interface StartTendDaemonOptions {
+  readonly cleanupTimeout?: Duration.DurationInput
+  readonly contextsDirectory: string
+  readonly contextBuilderAdapter?: ProgramLaunchAdapter
+  readonly daemonInstanceId?: string
+  readonly registryPath: string
+  readonly repositoryPath: string
+  readonly retryDelay?: Duration.DurationInput
+  readonly sessions?: {
+    readonly archiveTimeout?: Duration.DurationInput
+    readonly generateId?: () => string
+    readonly programAdapter?: SessionProgramAdapter
+    readonly reconcileInterval?: Duration.DurationInput
+    readonly transport?: SessionTransport
+    readonly transportTimeout?: Duration.DurationInput
+  }
+  readonly socketPath: string
+}
+
+const unavailableIssue = (
+  cause: Cause.Cause<unknown>,
+): DaemonStatusIssue => {
+  const failure = Cause.failureOption(cause)
+  if (
+    Option.isSome(failure) &&
+    failure.value instanceof SessionOperationError &&
+    failure.value.code === "registry-unavailable"
+  ) {
+    return Object.freeze({
+      code: "registry-unavailable" as const,
+      message: "The session registry is unavailable.",
+    })
+  }
+  if (
+    Option.isSome(failure) &&
+    failure.value instanceof ContextDiscoveryError &&
+    failure.value.source === "contexts-directory"
+  ) {
+    return Object.freeze({
+      code: "contexts-unavailable" as const,
+      message: "The contexts directory is unavailable.",
+    })
+  }
+  return Object.freeze({
+    code: "daemon-unavailable" as const,
+    message: "The Tend daemon is unavailable.",
+  })
+}
+
+export const startTendDaemon = ({
+  cleanupTimeout,
+  contextBuilderAdapter,
+  contextsDirectory,
+  daemonInstanceId = crypto.randomUUID(),
+  registryPath,
+  repositoryPath,
+  retryDelay = "1 second",
+  sessions,
+  socketPath,
+}: StartTendDaemonOptions): Effect.Effect<
+  TendApiServer,
+  TendApiHostError,
+  Scope.Scope
+> =>
+  Effect.gen(function* () {
+    const agentCapabilities = makeAgentCapabilityManager({
+      directoryPath: join(dirname(registryPath), "agent-capabilities"),
+      socketPath,
+    })
+    const parentScope = yield* Effect.scope
+    const state = yield* SubscriptionRef.make<TendDaemonState>({
+      status: "starting",
+    })
+    const server = yield* serveTendApi({
+      agentCapabilities,
+      daemonInstanceId,
+      socketPath,
+      state: {
+        current: SubscriptionRef.get(state),
+        changes: state.changes,
+      },
+    })
+
+    const supervise = Effect.gen(function* () {
+      let firstAttempt = true
+      while (true) {
+        if (!firstAttempt) {
+          yield* SubscriptionRef.set(state, { status: "starting" })
+        }
+        firstAttempt = false
+        const runtimeScope = yield* Scope.make()
+        const started = yield* Effect.exit(
+          Scope.extend(
+            startTendRuntime({
+              ...(cleanupTimeout === undefined
+                ? {}
+                : { cleanupTimeout }),
+              contextsDirectory,
+              ...(contextBuilderAdapter === undefined
+                ? {}
+                : { contextBuilderAdapter }),
+              repositoryPath,
+              sessions: {
+                agentCapabilities,
+                ...(sessions?.archiveTimeout === undefined
+                  ? {}
+                  : { archiveTimeout: sessions.archiveTimeout }),
+                generateId:
+                  sessions?.generateId ?? (() => crypto.randomUUID()),
+                ...(sessions?.programAdapter === undefined
+                  ? {}
+                  : { programAdapter: sessions.programAdapter }),
+                ...(sessions?.reconcileInterval === undefined
+                  ? {}
+                  : {
+                      reconcileInterval: sessions.reconcileInterval,
+                    }),
+                store: makeJsonSessionRegistryStore(registryPath),
+                transport:
+                  sessions?.transport ?? makeZellijSessionTransport(),
+                ...(sessions?.transportTimeout === undefined
+                  ? {}
+                  : { transportTimeout: sessions.transportTimeout }),
+              },
+            }),
+            runtimeScope,
+          ),
+        )
+
+        if (Exit.isSuccess(started)) {
+          yield* Scope.addFinalizer(
+            parentScope,
+            Scope.close(runtimeScope, Exit.succeed(undefined)),
+          )
+          yield* SubscriptionRef.set(state, {
+            status: "ready",
+            runtime: started.value,
+          })
+          return
+        }
+        yield* Scope.close(runtimeScope, started)
+        if (Cause.isInterruptedOnly(started.cause)) {
+          return yield* Effect.interrupt
+        }
+        yield* SubscriptionRef.set(state, {
+          status: "unavailable",
+          issue: unavailableIssue(started.cause),
+        })
+        yield* Effect.sleep(retryDelay)
+      }
+    })
+
+    yield* supervise.pipe(Effect.forkScoped)
+    return server
+  })

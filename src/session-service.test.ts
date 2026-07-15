@@ -1,0 +1,630 @@
+import { expect, test } from "bun:test"
+import { Deferred, Effect, Fiber } from "effect"
+import type { AgentCapabilityManager } from "./agent-bridge"
+import {
+  makeMemorySessionRegistryStore,
+  type SessionRegistryStore,
+} from "./session-registry"
+import { startSessionService } from "./session-service"
+import {
+  SessionTransportInputError,
+  type SessionLaunchResolver,
+  type SessionTransport,
+} from "./session"
+
+const startService = ({
+  generateId = () => "zellij-1",
+  agentCapabilities,
+  resolveLaunch,
+  store = makeMemorySessionRegistryStore(),
+  transport,
+}: {
+  readonly generateId?: () => string
+  readonly agentCapabilities?: AgentCapabilityManager
+  readonly resolveLaunch?: SessionLaunchResolver
+  readonly store?: SessionRegistryStore
+  readonly transport: SessionTransport
+}) =>
+  startSessionService({
+    ...(agentCapabilities === undefined ? {} : { agentCapabilities }),
+    archiveTimeout: "1 second",
+    generateId,
+    isContextActive: () => true,
+    repositoryPath: "/configured/repository",
+    ...(resolveLaunch === undefined ? {} : { resolveLaunch }),
+    store,
+    transport,
+    transportTimeout: "1 second",
+  })
+
+test("sendInput targets one exact active session without exposing transport identity", async () => {
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-1",
+          zellijSessionId: "tend-private-transport-1",
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    }),
+  )
+  const accepted: unknown[] = []
+  const service = await Effect.runPromise(
+    startService({
+      store,
+      transport: {
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-private-transport-1"])),
+        sendInput: (zellijSessionId, input) =>
+          Effect.sync(() => {
+            accepted.push({ zellijSessionId, input })
+          }),
+      },
+    }),
+  )
+
+  const result = await Effect.runPromise(
+    service.sendInput({
+      sessionId: "worker-1",
+      input: "Please review the latest change.",
+    }),
+  )
+
+  expect(result).toBeUndefined()
+  expect(accepted).toEqual([
+    {
+      zellijSessionId: "tend-private-transport-1",
+      input: "Please review the latest change.",
+    },
+  ])
+})
+
+test("sendInput rejects empty, oversized, or control-bearing input before transport", async () => {
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-1",
+          zellijSessionId: "tend-worker-1",
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    }),
+  )
+  let accepted = 0
+  const service = await Effect.runPromise(
+    startService({
+      store,
+      transport: {
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-worker-1"])),
+        sendInput: () =>
+          Effect.sync(() => {
+            accepted += 1
+          }),
+      },
+    }),
+  )
+  const controls = [
+    ...Array.from({ length: 32 }, (_, code) => String.fromCharCode(code)),
+    String.fromCharCode(127),
+  ]
+  const invalidInputs = [
+    "",
+    "é".repeat(2_049),
+    "before\u0085after",
+    "before\u2028after",
+    "before\u2029after",
+    ...controls.map((control) => `before${control}after`),
+  ]
+
+  for (const input of invalidInputs) {
+    const result = await Effect.runPromise(
+      service
+        .sendInput({ sessionId: "worker-1", input })
+        .pipe(Effect.either),
+    )
+    expect(result).toMatchObject({
+      _tag: "Left",
+      left: {
+        code: "invalid-session-input",
+        message: "The session request is invalid.",
+      },
+    })
+  }
+  expect(accepted).toBe(0)
+})
+
+test("sendInput fails safely without retry unless the exact target is active", async () => {
+  const cases = [
+    { name: "unknown", requestedId: "other", archived: false, live: true, supported: true, transportFails: false },
+    { name: "archived", requestedId: "worker-1", archived: true, live: true, supported: true, transportFails: false },
+    { name: "missing", requestedId: "worker-1", archived: false, live: false, supported: true, transportFails: false },
+    { name: "unsupported", requestedId: "worker-1", archived: false, live: true, supported: false, transportFails: false },
+    { name: "rejected", requestedId: "worker-1", archived: false, live: true, supported: true, transportFails: true },
+  ] as const
+
+  for (const testCase of cases) {
+    const store = makeMemorySessionRegistryStore()
+    await Effect.runPromise(
+      store.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "worker-1",
+            zellijSessionId: "tend-worker-1",
+            contextId: "workers",
+            archived: testCase.archived,
+          },
+        ],
+      }),
+    )
+    let attempts = 0
+    const transport: SessionTransport = {
+      create: () => Effect.die("not used"),
+      list: Effect.succeed(
+        testCase.live ? new Set(["tend-worker-1"]) : new Set(),
+      ),
+      ...(testCase.supported
+        ? {
+            sendInput: () => {
+              attempts += 1
+              return testCase.transportFails
+                ? Effect.fail(new SessionTransportInputError())
+                : Effect.void
+            },
+          }
+        : {}),
+    }
+    const service = await Effect.runPromise(
+      startService({ store, transport }),
+    )
+
+    const result = await Effect.runPromise(
+      service
+        .sendInput({
+          sessionId: testCase.requestedId,
+          input: `case ${testCase.name}`,
+        })
+        .pipe(Effect.either),
+    )
+
+    expect(result).toMatchObject({
+      _tag: "Left",
+      left: {
+        code: "program-input-failed",
+        message: "The session program could not accept input.",
+      },
+    })
+    expect(attempts).toBe(testCase.transportFails ? 1 : 0)
+  }
+})
+
+test("sendInput holds session mutation serialization until transport acceptance finishes", async () => {
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-1",
+          zellijSessionId: "tend-worker-1",
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    }),
+  )
+  const events: string[] = []
+
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const service = yield* startService({
+        store,
+        transport: {
+          close: () => Effect.sync(() => events.push("archive:close")),
+          create: () => Effect.die("not used"),
+          list: Effect.succeed(new Set(["tend-worker-1"])),
+          sendInput: () =>
+            Effect.sync(() => events.push("input:start")).pipe(
+              Effect.zipRight(Deferred.succeed(started, undefined)),
+              Effect.zipRight(Deferred.await(release)),
+              Effect.zipRight(
+                Effect.sync(() => events.push("input:accepted")),
+              ),
+              Effect.asVoid,
+            ),
+        },
+      })
+      const inputFiber = yield* Effect.fork(
+        service.sendInput({ sessionId: "worker-1", input: "finish first" }),
+      )
+      yield* Deferred.await(started)
+      const archiveFiber = yield* Effect.fork(
+        service.archive({ sessionId: "worker-1" }),
+      )
+      yield* Effect.yieldNow()
+      expect(events).toEqual(["input:start"])
+      yield* Deferred.succeed(release, undefined)
+      yield* Fiber.join(inputFiber)
+      yield* Fiber.join(archiveFiber)
+    }),
+  )
+
+  expect(events).toEqual([
+    "input:start",
+    "input:accepted",
+    "archive:close",
+  ])
+})
+
+test("agent capability identity is refreshed and applied after context launch preparation", async () => {
+  const events: string[] = []
+  const launches: unknown[] = []
+  const agentCapabilities: AgentCapabilityManager = {
+    refresh: (sessionIds) =>
+      Effect.sync(() => {
+        events.push(`refresh:${sessionIds.join(",")}`)
+      }),
+    prepare: (sessionId) =>
+      Effect.sync(() => {
+        events.push(`prepare:${sessionId}`)
+        return {
+          capabilityFilePath: `/private/capabilities/${sessionId}.json`,
+        }
+      }),
+    revoke: (sessionId) =>
+      Effect.sync(() => {
+        events.push(`revoke:${sessionId}`)
+      }),
+    resolveSessionId: () => Effect.die("not used"),
+  }
+  const service = await Effect.runPromise(
+    startService({
+      agentCapabilities,
+      resolveLaunch: () =>
+        Effect.succeed({
+          executable: "generic-harness",
+          args: [],
+          env: {
+            CONTEXT_VALUE: "kept",
+            TEND_AGENT_CAPABILITY_FILE: "/forged/by-context",
+          },
+        }),
+      transport: {
+        create: (launch) =>
+          Effect.sync(() => {
+            events.push("transport")
+            launches.push(launch)
+          }),
+        list: Effect.succeed(new Set()),
+      },
+    }),
+  )
+
+  await Effect.runPromise(
+    service.create({
+      id: "worker-1",
+      contextId: "workers",
+      launch: { executable: "requested", args: [] },
+    }),
+  )
+  await Effect.runPromise(
+    service.create({
+      id: "worker-1",
+      contextId: "workers",
+      launch: { executable: "not-relaunched", args: [] },
+    }),
+  )
+
+  expect(events).toEqual([
+    "refresh:",
+    "prepare:worker-1",
+    "transport",
+  ])
+  expect(launches).toEqual([
+    {
+      zellijSessionId: "tend-zellij-1",
+      args: ["generic-harness"],
+      cwd: "/configured/repository",
+      env: {
+        CONTEXT_VALUE: "kept",
+        TEND_AGENT_CAPABILITY_FILE:
+          "/private/capabilities/worker-1.json",
+      },
+    },
+  ])
+})
+
+test("agent capabilities follow durable session restore and archive lifecycle", async () => {
+  const events: string[] = []
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "archived-worker",
+          zellijSessionId: "tend-archived-worker",
+          contextId: "workers",
+          archived: true,
+        },
+        {
+          id: "active-reviewer",
+          zellijSessionId: "tend-active-reviewer",
+          contextId: "reviewers",
+          archived: false,
+        },
+      ],
+    }),
+  )
+  const agentCapabilities: AgentCapabilityManager = {
+    refresh: (sessionIds) =>
+      Effect.sync(() => {
+        events.push(`refresh:${sessionIds.join(",")}`)
+      }),
+    prepare: (sessionId) =>
+      Effect.sync(() => {
+        events.push(`prepare:${sessionId}`)
+        return {
+          capabilityFilePath: `/private/capabilities/${sessionId}.json`,
+        }
+      }),
+    revoke: (sessionId) =>
+      Effect.sync(() => {
+        events.push(`revoke:${sessionId}`)
+      }),
+    resolveSessionId: () => Effect.die("not used"),
+  }
+  const service = await Effect.runPromise(
+    startService({
+      agentCapabilities,
+      store,
+      transport: {
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set()),
+      },
+    }),
+  )
+
+  await Effect.runPromise(
+    service.restore({ sessionId: "archived-worker" }),
+  )
+  await Effect.runPromise(
+    service.archive({ sessionId: "archived-worker" }),
+  )
+
+  expect(events).toEqual([
+    "refresh:active-reviewer",
+    "prepare:archived-worker",
+    "revoke:archived-worker",
+  ])
+})
+
+test("a fresh session resolves and validates its launch before reservation and transport", async () => {
+  const store = makeMemorySessionRegistryStore()
+  const events: string[] = []
+  const requests: unknown[] = []
+  const launches: unknown[] = []
+  const resolveLaunch: SessionLaunchResolver = (request) =>
+    Effect.gen(function* () {
+      requests.push(request)
+      const registry = yield* store.load
+      events.push(`resolve:${registry.sessions.length}`)
+      return {
+        executable: "generic-harness",
+        args: ["--mode", "worker"],
+        cwd: "/workspaces/random-worker",
+        env: { HARNESS_CONFIG: "generic" },
+      }
+    })
+  const transport: SessionTransport = {
+    create: (launch) =>
+      Effect.gen(function* () {
+        launches.push(launch)
+        const registry = yield* store.load.pipe(Effect.orDie)
+        events.push(`transport:${registry.sessions.length}`)
+      }),
+    list: Effect.succeed(new Set()),
+  }
+  const service = await Effect.runPromise(
+    startService({ resolveLaunch, store, transport }),
+  )
+
+  const first = await Effect.runPromise(
+    service.create({
+      id: "worker-1",
+      contextId: "workers",
+      launch: {
+        executable: "requested-program",
+        args: ["--requested"],
+      },
+    }),
+  )
+  const second = await Effect.runPromise(
+    service.create({
+      id: "worker-1",
+      contextId: "workers",
+      launch: { executable: "must-not-resolve", args: [] },
+    }),
+  )
+
+  expect(first).toEqual(second)
+  expect(requests).toEqual([
+    {
+      sessionId: "worker-1",
+      contextId: "workers",
+      repositoryPath: "/configured/repository",
+      requestedLaunch: {
+        executable: "requested-program",
+        args: ["--requested"],
+      },
+    },
+  ])
+  expect(events).toEqual(["resolve:0", "transport:1"])
+  expect(launches).toEqual([
+    {
+      zellijSessionId: "tend-zellij-1",
+      args: ["generic-harness", "--mode", "worker"],
+      cwd: "/workspaces/random-worker",
+      env: { HARNESS_CONFIG: "generic" },
+    },
+  ])
+})
+
+test("a requested working directory must be absolute and reaches transport through the identity resolver", async () => {
+  const launches: unknown[] = []
+  const service = await Effect.runPromise(
+    startService({
+      transport: {
+        create: (launch) =>
+          Effect.sync(() => {
+            launches.push(launch)
+          }),
+        list: Effect.succeed(new Set()),
+      },
+    }),
+  )
+
+  await Effect.runPromise(
+    service.create({
+      id: "worker-1",
+      contextId: "workers",
+      launch: {
+        executable: "generic-harness",
+        args: [],
+        cwd: "/workspaces/random-worker",
+      },
+    }),
+  )
+
+  expect(launches).toEqual([
+    {
+      zellijSessionId: "tend-zellij-1",
+      args: ["generic-harness"],
+      cwd: "/workspaces/random-worker",
+    },
+  ])
+
+  for (const cwd of [
+    "relative/workspace",
+    " /workspaces/worker",
+    "/workspaces/worker\0hidden",
+  ]) {
+    const invalidStore = makeMemorySessionRegistryStore()
+    let invalidLaunches = 0
+    const invalidService = await Effect.runPromise(
+      startService({
+        store: invalidStore,
+        transport: {
+          create: () =>
+            Effect.sync(() => {
+              invalidLaunches += 1
+            }),
+          list: Effect.succeed(new Set()),
+        },
+      }),
+    )
+    const result = await Effect.runPromise(
+      invalidService
+        .create({
+          id: "invalid-worker",
+          contextId: "workers",
+          launch: {
+            executable: "generic-harness",
+            args: [],
+            cwd,
+          },
+        })
+        .pipe(Effect.either),
+    )
+
+    expect(result).toMatchObject({
+      _tag: "Left",
+      left: { code: "invalid-session-input" },
+    })
+    expect((await Effect.runPromise(invalidStore.load)).sessions).toEqual([])
+    expect(invalidLaunches).toBe(0)
+  }
+})
+
+test("resolver throws, failures, and malformed launches fail before reservation or transport", async () => {
+  const resolvers: readonly SessionLaunchResolver[] = [
+    () => {
+      throw new Error("private resolver throw")
+    },
+    () => Effect.fail(new Error("private resolver failure")),
+    () =>
+      Effect.succeed({
+        executable: "generic-harness",
+        args: [],
+        cwd: "/workspaces/random-worker",
+        privateExtra: true,
+      } as never),
+    () =>
+      Effect.succeed({
+        executable: "generic-harness",
+        args: [],
+        cwd: "relative/workspace",
+      } as never),
+  ]
+
+  for (const resolveLaunch of resolvers) {
+    const durableStore = makeMemorySessionRegistryStore()
+    let replacements = 0
+    let launches = 0
+    const store: SessionRegistryStore = {
+      load: durableStore.load,
+      replace: (registry) =>
+        Effect.sync(() => {
+          replacements += 1
+        }).pipe(Effect.zipRight(durableStore.replace(registry))),
+    }
+    const service = await Effect.runPromise(
+      startService({
+        resolveLaunch,
+        store,
+        transport: {
+          create: () =>
+            Effect.sync(() => {
+              launches += 1
+            }),
+          list: Effect.succeed(new Set()),
+        },
+      }),
+    )
+
+    const result = await Effect.runPromise(
+      service
+        .create({
+          id: "worker-1",
+          contextId: "workers",
+          launch: { executable: "requested-program", args: [] },
+        })
+        .pipe(Effect.either),
+    )
+
+    expect(result).toMatchObject({
+      _tag: "Left",
+      left: {
+        _tag: "SessionOperationError",
+        code: "session-preparation-failed",
+        message: "The session could not be prepared.",
+      },
+    })
+    expect((await Effect.runPromise(store.load)).sessions).toEqual([])
+    expect({ launches, replacements }).toEqual({
+      launches: 0,
+      replacements: 0,
+    })
+  }
+})

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Interactive design prototype for Tend's context canvas and session windows."
+    />
+    <title>Tend canvas prototype</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div class="app-shell" id="appShell">
+      <header class="app-header">
+        <a class="brand" href="./" aria-label="Tend canvas">Tend</a>
+
+        <div class="connection connection--error" id="connectionStatus" role="status" hidden>
+          <span class="connection__dot" aria-hidden="true"></span>
+          <span id="connectionLabel">Connection lost</span>
+          <button class="icon-button icon-button--compact" id="retryConnectionButton" type="button" aria-label="Retry connection" title="Retry connection">
+            <img src="./assets/rotate-ccw.svg" alt="" />
+          </button>
+        </div>
+
+        <div class="app-header__actions" aria-label="Canvas actions">
+          <button class="icon-button" id="reviewStatesButton" type="button" aria-label="Settings" title="Settings">
+            <img src="./assets/settings.svg" alt="" />
+          </button>
+        </div>
+      </header>
+
+      <main class="canvas-scroll" aria-label="Tend canvas">
+        <button class="icon-button canvas-create-button" id="createContextButton" type="button" aria-label="Create context" title="Create context">
+          <img src="./assets/plus.svg" alt="" />
+        </button>
+        <div class="context-canvas" id="contextCanvas"></div>
+      </main>
+
+      <div class="window-layer" id="windowLayer" aria-live="polite"></div>
+      <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <dialog class="paper-dialog" id="createContextDialog" aria-labelledby="createContextTitle">
+      <form method="dialog" id="createContextForm">
+        <header class="paper-dialog__header">
+          <div>
+            <p class="eyebrow">Prototype canvas</p>
+            <h2 id="createContextTitle">Create a context</h2>
+          </div>
+          <button class="text-button" value="cancel" formnovalidate>Cancel</button>
+        </header>
+        <p class="dialog-copy">
+          This adds a temporary context so you can judge the canvas layout. It does
+          not create files or save anything.
+        </p>
+        <label class="field">
+          <span>Context title</span>
+          <input name="contextTitle" required maxlength="48" value="Release notes" />
+        </label>
+        <div class="dialog-actions">
+          <button class="paper-button paper-button--accent" value="default">
+            Add to canvas
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="paper-dialog" id="newSessionDialog" aria-labelledby="newSessionTitle">
+      <form method="dialog" id="newSessionForm">
+        <header class="paper-dialog__header">
+          <div>
+            <p class="eyebrow" id="newSessionContextLabel"></p>
+            <h2 id="newSessionTitle">New session</h2>
+          </div>
+          <button class="text-button" value="cancel" formnovalidate>Cancel</button>
+        </header>
+        <label class="field">
+          <span>Session title</span>
+          <input
+            name="sessionTitle"
+            required
+            maxlength="64"
+            value="Investigate checkout"
+          />
+        </label>
+        <label class="field">
+          <span>Purpose</span>
+          <input
+            name="sessionPurpose"
+            required
+            maxlength="100"
+            value="Understand the checkout failure and propose a fix"
+          />
+        </label>
+        <div class="dialog-actions">
+          <button class="paper-button paper-button--accent" value="default">
+            Start session
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="paper-dialog paper-dialog--compact" id="reviewStatesDialog" aria-labelledby="reviewStatesTitle">
+      <form method="dialog">
+        <header class="paper-dialog__header">
+          <div>
+            <p class="eyebrow">Prototype controls</p>
+            <h2 id="reviewStatesTitle">Review another state</h2>
+          </div>
+          <button class="text-button" value="cancel">Close</button>
+        </header>
+        <nav class="state-links" aria-label="Prototype states">
+          <a href="./">Living canvas</a>
+          <a href="./?state=multi">Multiple session windows</a>
+          <a href="./?state=focused">Focused session</a>
+          <a href="./?state=stale">Disconnected, retained canvas</a>
+          <a href="./?state=errors">Actionable context load errors</a>
+          <a href="./?state=dense">Many contexts and sessions</a>
+        </nav>
+      </form>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,39 @@
+import { homedir } from "node:os"
+import { join } from "node:path"
+import {
+  buildPiPersonalSubscriptionLaunch,
+  defaultPiPersonalSubscriptionExtensions,
+  type PiProfileExtensions,
+} from "../../profiles/pi-personal-subscription/profile"
+import type { WorkerHarnessAdapter } from "./worker-session"
+
+const workerPrompt = (sessionId: string, task?: string): string => `
+You are ${sessionId}, a Tend worker. Work from the dedicated workspace Tend
+prepared for this session. Inspect the repository before changing it, keep
+changes focused, and report the verification you ran.
+${task === undefined ? "" : `\nYour assigned task:\n${task}`}
+`.trim()
+
+const workerPiSessionRoot = (): string =>
+  join(
+    homedir(),
+    "Library",
+    "Application Support",
+    "dev.michiadas.tend",
+    "sessions",
+    "workers",
+  )
+
+export const createPiWorkerHarnessAdapter = (
+  extensions: PiProfileExtensions = defaultPiPersonalSubscriptionExtensions(),
+): WorkerHarnessAdapter => ({
+  launch: ({ sessionId, task }) =>
+    buildPiPersonalSubscriptionLaunch({
+      sessionId,
+      sessionRoot: workerPiSessionRoot(),
+      initialPrompt: workerPrompt(sessionId, task),
+      extensions,
+    }),
+})
+
+export const piWorkerHarnessAdapter = createPiWorkerHarnessAdapter()

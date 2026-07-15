@@ -27,10 +27,11 @@ related stories together when that is the simplest coherent change.
 
 ## Contexts
 
-- [ ] **US-05 — Add a context from code.** As a context author, I can add a
-  directory with the conventional TypeScript entry file and a declared stable
-  context identity under the configured contexts directory and have that
-  context appear automatically on the canvas.
+- [ ] **US-05 — Create a context with Tend's guide.** As a local user, I can use
+  the canvas plus control to start a special Tend-aware agent session that
+  interviews me, writes a context with a declared stable identity under the
+  configured contexts directory, and lets the normal discovery flow add it to
+  the canvas.
 - [ ] **US-06 — Hot-reload a context.** As a context author, I can edit any code
   used by a context and have a successfully built version replace the running
   version without restarting Tend.
@@ -59,52 +60,65 @@ related stories together when that is the simplest coherent change.
 - [ ] **US-13 — Use stock stop and exit behavior.** As a local user, I can stop
   or exit through the normal program and Zellij controls without a second Tend
   lifecycle layered on top.
-- [ ] **US-14 — Archive without stopping.** As a local user or toolkit client, I
-  can archive a session to hide it from the active canvas and later restore it
-  while its Zellij session continues running.
+- [ ] **US-14 — Archive and close cleanly.** As a local user or toolkit client,
+  I can archive a session to remove it from the active canvas, ask its program
+  adapter to close while retaining resumable history when supported, and close
+  its Zellij session.
 - [ ] **US-15 — Reconcile external lifecycle changes.** As a local user, I see
   the canvas update when a Tend-managed Zellij session is stopped or disappears
   outside Tend, without requiring a UI refresh.
 - [ ] **US-16 — Show program activity without coupling.** As a context author, I
   can use an adapter to report optional `idle`, `working`, `waiting`, `complete`,
-  or `error` activity plus display text or progress for the program inside a
+  or `error` activity plus display text for the program inside a
   session, without Tend core depending on Pi, Codex CLI, or another program.
+  Tend does not invent a generic session-progress model.
 
 ## Canvas
 
 - [ ] **US-17 — Render contexts consistently.** As a local user, every discovered
   context receives one top-level canvas region and Tend automatically renders
   the sessions controlled by it.
-- [ ] **US-18 — Let context code add meaning.** As a context author, I can supply
+- [x] **US-18 — Let context code add meaning.** As a context author, I can supply
   the context title, status, toolkit-backed actions, and additional supported
   content without rebuilding its session list myself.
 - [ ] **US-19 — See changes immediately.** As a local user, context reloads,
   toolkit commands, Zellij observations, and adapter reports update the canvas
   through revisioned immutable snapshots without UI rendering querying files
   or external programs.
-- [ ] **US-20 — Keep live sessions recoverable.** As a local user, a missing or
+- [x] **US-20 — Choose a paper canvas direction.** As Brian, I can explore and
+  compare visual treatments inspired by the low-fidelity Excalidraw flow, then
+  approve a paper-like visual language before production canvas styling is
+  locked.
+- [ ] **US-21 — Let the canvas draw itself.** As a local user, newly created or
+  meaningfully changed contexts, sessions, and actions can reveal themselves
+  with restrained paper-and-ink drawing motion. Animation is driven by model
+  changes rather than React rerenders, never blocks interaction, and respects
+  reduced-motion preferences.
+- [ ] **US-22 — Keep live sessions recoverable.** As a local user, a missing or
   broken context never makes its controlled live sessions disappear from the
   canvas.
 
 ## Shared Tend API
 
-- [ ] **US-21 — Use one behavior boundary.** As a context author, agent, or UI
+- [ ] **US-23 — Use one behavior boundary.** As a context author, agent, or UI
   client, I use the same typed Tend behavior for inspecting, creating,
   transferring, archiving, attaching to, and observing sessions.
-- [ ] **US-22 — Call the API efficiently.** As a program running outside the
+- [ ] **US-24 — Call the API efficiently.** As a program running outside the
   daemon, I can use a persistent adapter to the Tend API without spawning a new
   Bun or Node runtime for every call.
-- [ ] **US-23 — Change storage without changing Tend.** As a Tend maintainer, I
+- [ ] **US-25 — Change storage without changing Tend.** As a Tend maintainer, I
   can replace the versioned atomic JSON registry with SQLite behind the storage
   interface without changing the centralized model API, toolkit, contexts, or
   canvas contracts.
 
 ## Personal configuration validation
 
-- [ ] **US-24 — Build Brian's setup without product special cases.** As Brian, I
+- [ ] **US-26 — Build Brian's setup without product special cases.** As Brian, I
   can implement Workers, PR Babysitters, and PR Reviewers as three user-owned
   contexts, including any GitHub reads or mutations I choose, and transfer a
-  worker session to PR Babysitters using only the generic Tend API.
+  worker session to PR Babysitters using only the generic Tend API. Archiving a
+  Pi-backed session closes it without deleting Pi history and closes Zellij
+  through the same adapter-neutral lifecycle.
 
 This story validates genericity. It does not make GitHub, pull requests,
 Workers, Babysitters, or Reviewers into Tend product concepts.
@@ -122,6 +136,11 @@ Workers, Babysitters, or Reviewers into Tend product concepts.
   context identity, and archive state.
 - Context definitions come from disk. Zellij owns lifecycle truth. Optional
   program adapters own program activity and progress. Canvas state is derived.
+- Tend has one configured repository path and uses it as the default session
+  working directory. An active trusted context may resolve a genuinely new
+  session's generic executable, arguments, environment, and absolute working
+  directory before Tend persists and starts it. Tend core does not create,
+  track, or clean up the workspace selected by that context policy.
 - A context's declared identity is stable across directory renames or moves.
   Changing the identity creates a different context and leaves sessions under
   the unavailable old identity recoverable until explicitly transferred.
@@ -140,5 +159,8 @@ Workers, Babysitters, or Reviewers into Tend product concepts.
 
 - Richer or arbitrary agent-drawn canvas content.
 - Tmux and remote session transports.
+- Tend-managed workspace inventory and crash-safe post-archive cleanup. Contexts
+  may already implement their own repository and workspace isolation policy.
+- User-authored setup and cleanup callbacks with Tend-guaranteed execution.
 - Attention-first ordering in Brian's configuration.
 - Additional program adapters beyond those needed by the accepted local setup.

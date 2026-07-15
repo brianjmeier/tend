@@ -20,6 +20,10 @@ For why the production tree is intentionally empty, see the optional
 Brian's PR workflow is an optional configuration example:
 [docs/examples/brian-pr-setup.md](docs/examples/brian-pr-setup.md).
 
+An opt-in Workers context demonstrates context-owned session preparation,
+generic harness selection, and tracked isolated shallow clones:
+[examples/contexts/workers/README.md](examples/contexts/workers/README.md).
+
 ## Execution policy
 
 - Codex implementation/review agents: `gpt-5.6-sol`, `xhigh`, ChatGPT

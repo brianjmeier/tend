@@ -1,0 +1,292 @@
+import { expect, test } from "bun:test"
+import {
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Effect } from "effect"
+import { makeJsonSessionRegistryStore } from "./index"
+import {
+  nodeSessionRegistryFileSystem,
+  type SessionRegistryFileSystem,
+} from "./session-registry"
+
+const registryWithContext = (contextId: string) => ({
+  version: 1 as const,
+  sessions: [
+    {
+      id: "session-1",
+      zellijSessionId: "tend-1",
+      contextId,
+      archived: false,
+    },
+  ],
+})
+
+const fileSystemFailingSyncFor = (
+  shouldFail: (path: string) => boolean,
+): SessionRegistryFileSystem => ({
+  ...nodeSessionRegistryFileSystem,
+  open: async (path, flags, mode) => {
+    const handle = await nodeSessionRegistryFileSystem.open(
+      path,
+      flags,
+      mode,
+    )
+    return {
+      close: () => handle.close(),
+      sync: async () => {
+        if (shouldFail(path)) {
+          throw new Error("injected sync failure")
+        }
+        await handle.sync()
+      },
+      writeFile: (data) => handle.writeFile(data),
+    }
+  },
+})
+
+test("the JSON registry atomically writes a private deterministic versioned document", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-registry-"))
+  const path = join(directory, "sessions.json")
+
+  try {
+    const store = makeJsonSessionRegistryStore(path)
+    await Effect.runPromise(
+      store.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "session-z",
+            zellijSessionId: "tend-z",
+            contextId: "workers",
+            archived: false,
+            archivePhase: "program-closed",
+          },
+          {
+            id: "session-a",
+            zellijSessionId: "tend-a",
+            contextId: "reviewers",
+            archived: true,
+          },
+        ],
+      }),
+    )
+
+    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({
+      version: 1,
+      sessions: [
+        {
+          id: "session-a",
+          zellijSessionId: "tend-a",
+          contextId: "reviewers",
+          archived: true,
+        },
+        {
+          id: "session-z",
+          zellijSessionId: "tend-z",
+          contextId: "workers",
+          archived: false,
+          archivePhase: "program-closed",
+        },
+      ],
+    })
+    expect((await stat(path)).mode & 0o777).toBe(0o600)
+    expect(await readdir(directory)).toEqual(["sessions.json"])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("the JSON registry rejects corrupt, unsupported, or ambiguous documents with one safe error", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-registry-"))
+  const path = join(directory, "sessions.json")
+  const store = makeJsonSessionRegistryStore(path)
+  const invalidDocuments = [
+    "/private/raw/registry/path is not JSON",
+    JSON.stringify({ version: 2, sessions: [] }),
+    JSON.stringify({ version: 1, sessions: [], extra: true }),
+    JSON.stringify({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "unsafe/attachment",
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    }),
+    JSON.stringify({
+      version: 1,
+      sessions: [
+        {
+          id: "s".repeat(257),
+          zellijSessionId: "tend-1",
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    }),
+    JSON.stringify({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-1",
+          contextId: "workers\nforged",
+          archived: false,
+        },
+      ],
+    }),
+    JSON.stringify({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "a".repeat(129),
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    }),
+    JSON.stringify({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-1",
+          contextId: "workers",
+          archived: false,
+          archivePhase: "program-closing",
+        },
+      ],
+    }),
+    JSON.stringify({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-1",
+          contextId: "workers",
+          archived: true,
+          archivePhase: "transport-closed",
+        },
+      ],
+    }),
+    JSON.stringify({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-1",
+          contextId: "workers",
+          archived: false,
+        },
+        {
+          id: "session-1",
+          zellijSessionId: "tend-2",
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    }),
+  ]
+
+  try {
+    for (const document of invalidDocuments) {
+      await writeFile(path, document)
+      const result = await Effect.runPromise(store.load.pipe(Effect.either))
+      expect(result).toMatchObject({
+        _tag: "Left",
+        left: {
+          _tag: "SessionRegistryError",
+          message: "The session registry is unavailable.",
+        },
+      })
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("a registry failure before rename preserves the complete previous document and removes its temporary file", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-registry-"))
+  const path = join(directory, "sessions.json")
+  const durableStore = makeJsonSessionRegistryStore(path)
+
+  try {
+    await Effect.runPromise(
+      durableStore.replace(registryWithContext("workers")),
+    )
+    const failingStore = makeJsonSessionRegistryStore(
+      path,
+      fileSystemFailingSyncFor((openedPath) =>
+        openedPath.endsWith(".tmp"),
+      ),
+    )
+
+    const result = await Effect.runPromise(
+      failingStore
+        .replace(registryWithContext("reviewers"))
+        .pipe(Effect.either),
+    )
+
+    expect(result).toMatchObject({
+      _tag: "Left",
+      left: {
+        _tag: "SessionRegistryError",
+        message: "The session registry is unavailable.",
+      },
+    })
+    expect(await Effect.runPromise(durableStore.load)).toEqual(
+      registryWithContext("workers"),
+    )
+    expect(await readdir(directory)).toEqual(["sessions.json"])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("a registry failure after rename leaves the complete replacement readable", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-registry-"))
+  const path = join(directory, "sessions.json")
+  const durableStore = makeJsonSessionRegistryStore(path)
+
+  try {
+    await Effect.runPromise(
+      durableStore.replace(registryWithContext("workers")),
+    )
+    const failingStore = makeJsonSessionRegistryStore(
+      path,
+      fileSystemFailingSyncFor(
+        (openedPath) => openedPath === directory,
+      ),
+    )
+
+    const result = await Effect.runPromise(
+      failingStore
+        .replace(registryWithContext("reviewers"))
+        .pipe(Effect.either),
+    )
+
+    expect(result).toMatchObject({
+      _tag: "Left",
+      left: {
+        _tag: "SessionRegistryError",
+        message: "The session registry is unavailable.",
+      },
+    })
+    expect(await Effect.runPromise(durableStore.load)).toEqual(
+      registryWithContext("reviewers"),
+    )
+    expect(await readdir(directory)).toEqual(["sessions.json"])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})

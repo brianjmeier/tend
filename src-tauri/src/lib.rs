@@ -1,0 +1,442 @@
+mod attachment;
+mod canvas_stream;
+mod daemon;
+mod launch_agent;
+mod settings;
+mod uds;
+
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use daemon::{DaemonBootstrap, DaemonCoordinator};
+use launch_agent::LaunchAgent;
+use serde::Serialize;
+use settings::{SettingsIssue, SettingsStore, TendSettings};
+use tauri::{Emitter, Manager, Runtime, State};
+use uds::{BridgeIssue, DaemonRequest, DaemonResponse};
+
+use crate::attachment::{AttachmentIssue, AttachmentManager, NativeAttachmentEvent};
+
+const NATIVE_PROTOCOL_VERSION: u8 = 1;
+const MAIN_WINDOW_VISIBILITY_EVENT: &str = "tend://main-window-visibility";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+struct MainWindowVisibility {
+    visible: bool,
+}
+
+fn main_window_visibility_event(visible: bool) -> (&'static str, MainWindowVisibility) {
+    (
+        MAIN_WINDOW_VISIBILITY_EVENT,
+        MainWindowVisibility { visible },
+    )
+}
+
+fn emit_main_window_visibility<R: Runtime>(app: &tauri::AppHandle<R>, visible: bool) {
+    let (event, payload) = main_window_visibility_event(visible);
+    let _ = app.emit(event, payload);
+}
+
+fn hide_main_window_with_visibility(
+    mut emit_visibility: impl FnMut(bool),
+    hide: impl FnOnce() -> bool,
+) {
+    emit_visibility(false);
+    if !hide() {
+        emit_visibility(true);
+    }
+}
+
+fn replace_canvas_stream_cancellation(
+    current: &Mutex<Option<Arc<AtomicBool>>>,
+) -> Result<Arc<AtomicBool>, BridgeIssue> {
+    let cancellation = Arc::new(AtomicBool::new(false));
+    let mut current = current.lock().map_err(|_| BridgeIssue::unavailable())?;
+    if let Some(previous) = current.replace(cancellation.clone()) {
+        previous.store(true, Ordering::Release);
+    }
+    Ok(cancellation)
+}
+
+struct NativeState {
+    settings: SettingsStore,
+    socket_path: PathBuf,
+    registry_path: PathBuf,
+    daemon: DaemonCoordinator,
+    launch_agent: LaunchAgent,
+    attachments: AttachmentManager,
+    canvas_stream_cancellation: Mutex<Option<Arc<AtomicBool>>>,
+}
+
+impl NativeState {
+    fn from_app<R: Runtime>(app: &tauri::App<R>) -> Result<Self, ()> {
+        let home_directory = app.path().home_dir().map_err(|_| ())?;
+        let config_directory = app.path().app_config_dir().map_err(|_| ())?;
+        let data_directory = app.path().app_local_data_dir().map_err(|_| ())?;
+        Ok(Self {
+            settings: SettingsStore::new(
+                config_directory.join("settings.json"),
+                TendSettings::defaults(&home_directory),
+            ),
+            socket_path: data_directory.join("tend.sock"),
+            registry_path: data_directory.join("session-registry.json"),
+            daemon: DaemonCoordinator::default(),
+            launch_agent: LaunchAgent::new(&home_directory),
+            attachments: AttachmentManager::new(),
+            canvas_stream_cancellation: Mutex::new(None),
+        })
+    }
+
+    fn begin_canvas_stream(&self) -> Result<Arc<AtomicBool>, BridgeIssue> {
+        replace_canvas_stream_cancellation(&self.canvas_stream_cancellation)
+    }
+
+    fn cancel_canvas_stream(&self) {
+        if let Ok(mut current) = self.canvas_stream_cancellation.lock()
+            && let Some(cancellation) = current.take()
+        {
+            cancellation.store(true, Ordering::Release);
+        }
+    }
+
+    fn refresh_launch_agent(&self, settings: &TendSettings) -> bool {
+        if cfg!(debug_assertions) {
+            return false;
+        }
+        let arguments = daemon::daemon_arguments(&self.socket_path, &self.registry_path, settings);
+        daemon::sidecar_path()
+            .and_then(|program| self.launch_agent.install(&program, &arguments))
+            .is_ok()
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NativeBootstrap {
+    protocol_version: u8,
+    socket_path: String,
+    settings: TendSettings,
+    daemon: DaemonBootstrap,
+    login_autostart_enabled: bool,
+}
+
+#[tauri::command]
+fn native_bootstrap(state: State<'_, NativeState>) -> Result<NativeBootstrap, SettingsIssue> {
+    let settings = state.settings.load_or_create()?;
+    let login_autostart_enabled = state.refresh_launch_agent(&settings);
+    let daemon = state
+        .daemon
+        .ensure(&state.socket_path, &state.registry_path, &settings);
+    Ok(NativeBootstrap {
+        protocol_version: NATIVE_PROTOCOL_VERSION,
+        socket_path: state.socket_path.to_string_lossy().into_owned(),
+        settings,
+        daemon,
+        login_autostart_enabled,
+    })
+}
+
+#[tauri::command]
+fn native_settings_get(state: State<'_, NativeState>) -> Result<TendSettings, SettingsIssue> {
+    state.settings.load_or_create()
+}
+
+#[tauri::command]
+fn native_settings_update(
+    settings: TendSettings,
+    state: State<'_, NativeState>,
+) -> Result<TendSettings, SettingsIssue> {
+    state.settings.save(&settings)?;
+    state.refresh_launch_agent(&settings);
+    Ok(settings)
+}
+
+#[tauri::command]
+async fn native_daemon_request(
+    request: DaemonRequest,
+    state: State<'_, NativeState>,
+) -> Result<DaemonResponse, BridgeIssue> {
+    let socket_path = state.socket_path.clone();
+    tauri::async_runtime::spawn_blocking(move || uds::round_trip(&socket_path, &request))
+        .await
+        .map_err(|_| BridgeIssue::unavailable())?
+}
+
+#[tauri::command]
+async fn native_canvas_stream(
+    channel: tauri::ipc::Channel<canvas_stream::NativeCanvasTransportEvent>,
+    state: State<'_, NativeState>,
+) -> Result<(), BridgeIssue> {
+    let socket_path = state.socket_path.clone();
+    let cancellation = state.begin_canvas_stream()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        canvas_stream::stream_canvas(&socket_path, channel, cancellation)
+    })
+    .await
+    .map_err(|_| BridgeIssue::unavailable())?
+}
+
+#[tauri::command]
+async fn native_attachment_attach(
+    attachment_id: String,
+    rows: u16,
+    cols: u16,
+    channel: tauri::ipc::Channel<NativeAttachmentEvent>,
+    state: State<'_, NativeState>,
+) -> Result<(), AttachmentIssue> {
+    let attachments = state.attachments.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        attachments.attach(&attachment_id, rows, cols, move |event| {
+            channel.send(event).map_err(|_| ())
+        })
+    })
+    .await
+    .map_err(|_| AttachmentIssue::unavailable())?
+}
+
+#[tauri::command]
+async fn native_attachment_write(
+    attachment_id: String,
+    bytes: Vec<u8>,
+    state: State<'_, NativeState>,
+) -> Result<(), AttachmentIssue> {
+    let attachments = state.attachments.clone();
+    tauri::async_runtime::spawn_blocking(move || attachments.write(&attachment_id, &bytes))
+        .await
+        .map_err(|_| AttachmentIssue::unavailable())?
+}
+
+#[tauri::command]
+async fn native_attachment_resize(
+    attachment_id: String,
+    rows: u16,
+    cols: u16,
+    state: State<'_, NativeState>,
+) -> Result<(), AttachmentIssue> {
+    let attachments = state.attachments.clone();
+    tauri::async_runtime::spawn_blocking(move || attachments.resize(&attachment_id, rows, cols))
+        .await
+        .map_err(|_| AttachmentIssue::unavailable())?
+}
+
+#[tauri::command]
+async fn native_attachment_detach(
+    attachment_id: String,
+    state: State<'_, NativeState>,
+) -> Result<(), AttachmentIssue> {
+    let attachments = state.attachments.clone();
+    tauri::async_runtime::spawn_blocking(move || attachments.detach(&attachment_id))
+        .await
+        .map_err(|_| AttachmentIssue::unavailable())?
+}
+
+fn begin_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(state) = app.try_state::<NativeState>() {
+        state.cancel_canvas_stream();
+        state.attachments.shutdown();
+    }
+}
+
+fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let shown = window.show().is_ok();
+        let unminimized = window.unminimize().is_ok();
+        if shown && unminimized {
+            emit_main_window_visibility(app, true);
+        }
+        let _ = window.set_focus();
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app = tauri::Builder::default()
+        // Tauri requires single-instance to be the first registered plugin.
+        .plugin(tauri_plugin_single_instance::init(
+            |app, _arguments, _cwd| {
+                show_main_window(app);
+            },
+        ))
+        .invoke_handler(tauri::generate_handler![
+            native_bootstrap,
+            native_settings_get,
+            native_settings_update,
+            native_daemon_request,
+            native_canvas_stream,
+            native_attachment_attach,
+            native_attachment_write,
+            native_attachment_resize,
+            native_attachment_detach
+        ])
+        .setup(|app| {
+            let native_state = NativeState::from_app(app)
+                .map_err(|()| std::io::Error::other("Tend native state is unavailable."))?;
+            app.manage(native_state);
+            show_main_window(app.handle());
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Tend native application could not start");
+
+    app.run(|app, event| match event {
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == "main" => {
+            api.prevent_close();
+            if let Some(window) = app.get_webview_window("main") {
+                hide_main_window_with_visibility(
+                    |visible| emit_main_window_visibility(app, visible),
+                    || window.hide().is_ok(),
+                );
+            }
+        }
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } if label == "main" => begin_shutdown(app),
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => show_main_window(app),
+        tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => begin_shutdown(app),
+        _ => {}
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    };
+
+    use serde_json::json;
+
+    use super::{
+        MAIN_WINDOW_VISIBILITY_EVENT, NativeBootstrap, TendSettings,
+        hide_main_window_with_visibility, main_window_visibility_event,
+        replace_canvas_stream_cancellation,
+    };
+    use crate::daemon::{DaemonBootstrap, DaemonStatus};
+
+    #[test]
+    fn bootstrap_serialization_includes_the_login_autostart_contract() {
+        let bootstrap = NativeBootstrap {
+            protocol_version: 1,
+            socket_path: "/runtime/tend.sock".into(),
+            settings: TendSettings {
+                contexts_directory: "/contexts".into(),
+                repository_path: "/repository".into(),
+            },
+            daemon: DaemonBootstrap {
+                status: DaemonStatus::Joined,
+                issue: None,
+            },
+            login_autostart_enabled: false,
+        };
+
+        assert_eq!(
+            serde_json::to_value(bootstrap).expect("serialize bootstrap"),
+            json!({
+                "protocolVersion": 1,
+                "socketPath": "/runtime/tend.sock",
+                "settings": {
+                    "contextsDirectory": "/contexts",
+                    "repositoryPath": "/repository",
+                },
+                "daemon": { "status": "joined" },
+                "loginAutostartEnabled": false,
+            }),
+        );
+    }
+
+    #[test]
+    fn replacing_a_canvas_stream_cancels_the_previous_reader() {
+        let streams = Mutex::new(Some(Arc::new(AtomicBool::new(false))));
+        let previous = streams
+            .lock()
+            .expect("stream lock")
+            .as_ref()
+            .expect("previous stream")
+            .clone();
+
+        let replacement =
+            replace_canvas_stream_cancellation(&streams).expect("replace stream cancellation");
+
+        assert!(previous.load(Ordering::Acquire));
+        assert!(!replacement.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn main_window_visibility_event_has_the_exact_frontend_contract() {
+        assert_eq!(
+            MAIN_WINDOW_VISIBILITY_EVENT,
+            "tend://main-window-visibility"
+        );
+        for visible in [false, true] {
+            let (event, payload) = main_window_visibility_event(visible);
+            assert_eq!(event, "tend://main-window-visibility");
+            assert_eq!(
+                serde_json::to_value(payload).expect("serialize visibility"),
+                json!({ "visible": visible })
+            );
+        }
+    }
+
+    #[test]
+    fn main_window_close_emits_hidden_before_hiding() {
+        let actions = Mutex::new(Vec::new());
+
+        hide_main_window_with_visibility(
+            |visible| {
+                actions.lock().expect("actions lock").push(if visible {
+                    "emit-visible"
+                } else {
+                    "emit-hidden"
+                })
+            },
+            || {
+                actions.lock().expect("actions lock").push("hide");
+                true
+            },
+        );
+
+        assert_eq!(
+            *actions.lock().expect("actions lock"),
+            ["emit-hidden", "hide"]
+        );
+    }
+
+    #[test]
+    fn main_window_close_rolls_visibility_back_when_hide_fails() {
+        let actions = Mutex::new(Vec::new());
+
+        hide_main_window_with_visibility(
+            |visible| {
+                actions.lock().expect("actions lock").push(if visible {
+                    "emit-visible"
+                } else {
+                    "emit-hidden"
+                })
+            },
+            || {
+                actions.lock().expect("actions lock").push("hide");
+                false
+            },
+        );
+
+        assert_eq!(
+            *actions.lock().expect("actions lock"),
+            ["emit-hidden", "hide", "emit-visible"]
+        );
+    }
+}

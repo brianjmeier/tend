@@ -1,0 +1,160 @@
+import { expect, test } from "bun:test"
+import { Effect } from "effect"
+import { prepareContextCommands } from "../../../src/index"
+import type {
+  ContextPresentation,
+  ContextToolkit,
+  CreateSessionInput,
+} from "../../../src/index"
+import { createWorkersContextDefinition } from "./worker-context"
+import type { WorkerHarnessAdapter } from "./worker-session"
+
+test("Workers presents Ready and its action creates one caller-identified generic session", async () => {
+  const creates: CreateSessionInput[] = []
+  const presentations: ContextPresentation[] = []
+  const adapter: WorkerHarnessAdapter = {
+    launch: ({ sessionId }) => ({
+      executable: "test-harness",
+      args: [sessionId],
+    }),
+  }
+  const definition = createWorkersContextDefinition({
+    adapter,
+    createId: () => "stable-id",
+    provisionWorkspace: async () => "/unused/in-this-test",
+  })
+  const toolkit: ContextToolkit = {
+    sessions: {
+      archive: () => Effect.dieMessage("archive is unused in this test"),
+      create: (input) =>
+        Effect.sync(() => {
+          creates.push(input)
+          return {
+            id: input.id ?? "unexpected-generated-id",
+            attachmentId: "test-attachment",
+            contextId: input.contextId,
+            archived: false,
+          }
+        }),
+      inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
+      restore: () => Effect.dieMessage("restore is unused in this test"),
+      transfer: () => Effect.dieMessage("transfer is unused in this test"),
+    },
+    run: (effect) => Effect.forkScoped(effect).pipe(Effect.asVoid),
+    setPresentation: (presentation) =>
+      Effect.sync(() => {
+        presentations.push(presentation)
+      }),
+  }
+
+  await Effect.runPromise(Effect.scoped(definition.setup!(toolkit)))
+
+  expect(definition.id).toBe("workers")
+  expect(definition.title).toBe("Workers")
+  expect(presentations).toHaveLength(1)
+  const presentation = presentations[0]
+  if (presentation === undefined) throw new Error("presentation was not set")
+  expect(presentation.status).toEqual({
+    text: "Ready",
+    tone: "positive",
+  })
+  expect(presentation.actions).toHaveLength(1)
+  const action = presentation.actions?.[0]
+  if (action === undefined) throw new Error("start action was not set")
+  expect(action).toMatchObject({
+    id: "start-worker",
+    label: "Start worker",
+  })
+
+  await Effect.runPromise(action.run())
+  expect(creates).toEqual([
+    {
+      id: "worker-stable-id",
+      contextId: "workers",
+      launch: {
+        executable: "test-harness",
+        args: ["worker-stable-id"],
+      },
+    },
+  ])
+})
+
+test("Workers exposes a generic create-task command with invocation-stable identity", async () => {
+  const creates: CreateSessionInput[] = []
+  const launches: unknown[] = []
+  const adapter: WorkerHarnessAdapter = {
+    launch: (request) => {
+      launches.push(request)
+      return {
+        executable: "test-harness",
+        args: [request.sessionId, request.task ?? ""],
+      }
+    },
+  }
+  const definition = createWorkersContextDefinition({
+    adapter,
+    provisionWorkspace: async () => "/unused/in-this-test",
+  })
+  const prepared = await Effect.runPromise(
+    prepareContextCommands(definition.commands ?? []),
+  )
+  const sessions: ContextToolkit["sessions"] = {
+    archive: () => Effect.dieMessage("archive is unused in this test"),
+    create: (input) =>
+      Effect.sync(() => {
+        creates.push(input)
+        return {
+          id: input.id!,
+          attachmentId: "hidden-transport-id",
+          contextId:
+            creates.length === 1 ? input.contextId : "pr-babysitters",
+          archived: false,
+        }
+      }),
+    inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
+    restore: () => Effect.dieMessage("restore is unused in this test"),
+    transfer: () => Effect.dieMessage("transfer is unused in this test"),
+  }
+  const invoke = (callerSessionId = "orchestrator-1") =>
+    prepared.invoke({
+      commandId: "create-task",
+      input: { task: "Fix the flaky bridge test." },
+      caller: {
+        sessionId: callerSessionId,
+        currentContextId: "planning",
+      },
+      invocationId: "pi/tool-call/42",
+      toolkit: { sessions },
+    })
+
+  const first = await Effect.runPromise(invoke())
+  const second = await Effect.runPromise(invoke())
+  const otherCaller = await Effect.runPromise(invoke("orchestrator-2"))
+
+  expect(prepared.descriptors).toHaveLength(1)
+  expect(prepared.descriptors[0]).toMatchObject({
+    id: "create-task",
+    description: "Delegate a task to a new isolated Workers session.",
+  })
+  expect(first).toEqual(second)
+  expect(otherCaller.sessionId).not.toBe(first.sessionId)
+  expect(first).toEqual({
+    sessionId: expect.stringMatching(/^worker-[a-f0-9]{24}$/),
+  })
+  expect(Object.keys(first as Record<string, unknown>)).toEqual(["sessionId"])
+  expect(creates[0]).toEqual(creates[1])
+  expect(launches).toEqual([
+    {
+      sessionId: creates[0]!.id,
+      task: "Fix the flaky bridge test.",
+    },
+    {
+      sessionId: creates[0]!.id,
+      task: "Fix the flaky bridge test.",
+    },
+    {
+      sessionId: creates[2]!.id,
+      task: "Fix the flaky bridge test.",
+    },
+  ])
+})

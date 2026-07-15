@@ -1,0 +1,1978 @@
+import "./test-dom"
+
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { afterEach, describe, expect, test } from "bun:test"
+import { readFile } from "node:fs/promises"
+
+import { TendApp } from "./App"
+import {
+  createFakeTendClient,
+  type FakeTendClientOptions,
+  TendMutationError,
+  type TendCanvasSnapshot,
+  type TendClientState,
+} from "./client"
+import type { MainWindowVisibilityPort } from "./main-window-visibility"
+
+const createSnapshotPublishingClient = (
+  initialState: TendClientState,
+  options: FakeTendClientOptions = {},
+) => {
+  let state = initialState
+  const listeners = new Set<() => void>()
+  const baseClient = createFakeTendClient(initialState, options)
+
+  return {
+    client: {
+      ...baseClient,
+      getState: () => state,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
+    publishSnapshot: (snapshot: TendCanvasSnapshot) => {
+      state = { ...state, snapshot }
+      for (const listener of listeners) listener()
+    },
+  }
+}
+
+afterEach(cleanup)
+
+describe("Tend application bootstrap", () => {
+  test("starts its injected client when the shell mounts", () => {
+    let starts = 0
+    const client = createFakeTendClient(
+      { status: "connecting" },
+      {
+        start: async () => {
+          starts++
+        },
+      },
+    )
+
+    render(<TendApp client={client} />)
+
+    expect(starts).toBe(1)
+  })
+
+  test("does not let the startup visibility query overwrite a newer native event", async () => {
+    const attachments: string[] = []
+    const detaches: string[] = []
+    let publishVisibility: (visible: boolean) => void = () => {}
+    let finishVisibilityQuery: (visible: boolean) => void = () => {}
+    let queryStarted = false
+    const visibilityCalls: string[] = []
+    const queriedVisibility = new Promise<boolean>((resolve) => {
+      finishVisibilityQuery = resolve
+    })
+    const mainWindowVisibility: MainWindowVisibilityPort = {
+      subscribe: async (listener) => {
+        visibilityCalls.push("subscribe")
+        publishVisibility = listener
+        return () => {}
+      },
+      getVisible: () => {
+        visibilityCalls.push("query")
+        queryStarted = true
+        return queriedVisibility
+      },
+    }
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "fix-login",
+                  attachmentId: "attachment-fix-login",
+                  lifecycle: "alive",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        attachment: {
+          attach: async ({ attachmentId }) => {
+            attachments.push(attachmentId)
+          },
+          write: async () => {},
+          resize: async () => {},
+          detach: async (attachmentId) => {
+            detaches.push(attachmentId)
+          },
+        },
+      },
+    )
+    const view = render(
+      <TendApp
+        client={client}
+        mainWindowVisibility={mainWindowVisibility}
+      />,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Open session fix-login" }))
+    await waitFor(() => expect(attachments).toEqual(["attachment-fix-login"]))
+    await waitFor(() => expect(queryStarted).toBe(true))
+    expect(visibilityCalls).toEqual(["subscribe", "query"])
+
+    act(() => publishVisibility(false))
+    await waitFor(() => expect(detaches).toEqual(["attachment-fix-login"]))
+
+    await act(async () => finishVisibilityQuery(true))
+    expect(attachments).toEqual(["attachment-fix-login"])
+  })
+
+  test("shows a calm opening state until the first canvas state arrives", () => {
+    const client = createFakeTendClient({ status: "connecting" })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByRole("status").textContent).toContain("Opening Tend")
+  })
+
+  test("opens Settings after native bootstrap while the canvas is connecting", () => {
+    const client = createFakeTendClient({
+      status: "connecting",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+
+    expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
+  })
+
+  test("renders a healthy canvas quietly with the Tend leaf brand", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByLabelText("Tend").querySelector("svg")).not.toBeNull()
+    expect(view.getByRole("main", { name: "Tend canvas" })).toBeTruthy()
+    expect(view.queryByText("Connected")).toBeNull()
+  })
+
+  test("offers an actionable retry when Tend cannot reach the daemon", () => {
+    let retries = 0
+    const client = createFakeTendClient(
+      {
+        status: "unavailable",
+        issue: {
+          code: "daemon-unavailable",
+          message: "Tend could not reach its daemon. Your last canvas is still here.",
+        },
+        snapshot: { revision: 3, contexts: [] },
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+      },
+      {
+        retry: async () => {
+          retries++
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByRole("alert").textContent).toContain(
+      "Tend could not reach its daemon",
+    )
+    fireEvent.click(view.getByRole("button", { name: "Retry connection" }))
+    expect(retries).toBe(1)
+  })
+
+  test("edits only the contexts directory and repository path in Settings", async () => {
+    const savedSettings: {
+      current: {
+        contextsDirectory: string
+        repositoryPath: string
+      } | null
+    } = { current: null }
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        snapshot: { revision: 1, contexts: [] },
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+      },
+      {
+        updateSettings: async (settings) => {
+          savedSettings.current = settings
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    const dialog = view.getByRole("dialog", { name: "Settings" })
+    expect(dialog.querySelectorAll("input")).toHaveLength(2)
+    fireEvent.input(view.getByLabelText("Repository path"), {
+      target: { value: "/Users/brian/dev/tend-work" },
+    })
+    fireEvent.click(view.getByRole("button", { name: "Save settings" }))
+
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    expect(savedSettings.current).toEqual({
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/tend-work",
+    })
+  })
+
+  test("renders contexts and their sessions as spatial canvas regions", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 7,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [
+              { id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" },
+              { id: "review-checkout", attachmentId: "attachment-review-checkout", lifecycle: "starting" },
+            ],
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByRole("region", { name: "Workers" })).toBeTruthy()
+    expect(view.getByText("fix-login")).toBeTruthy()
+    expect(view.getByText("review-checkout")).toBeTruthy()
+    expect(view.queryByText("attachment-fix-login")).toBeNull()
+    expect(view.queryByText("attachment-review-checkout")).toBeNull()
+    expect(view.getByRole("button", { name: "Create context" })).toBeTruthy()
+  })
+
+  test("shows harness-derived activity without overriding lifecycle state", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 1,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [
+              { id: "session-a", attachmentId: "attachment-a", lifecycle: "alive", activity: "running" },
+              { id: "session-b", attachmentId: "attachment-b", lifecycle: "alive", activity: "idle" },
+              { id: "session-c", attachmentId: "attachment-c", lifecycle: "alive", activity: "requires-attention" },
+              { id: "session-d", attachmentId: "attachment-d", lifecycle: "starting", activity: "running" },
+              { id: "session-e", attachmentId: "attachment-e", lifecycle: "missing", activity: "running" },
+            ],
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+    const card = (id: string) => view.getByText(id).closest("article")!
+
+    expect(card("session-a").textContent).toContain("running")
+    expect(card("session-b").textContent).toContain("idle")
+    expect(card("session-c").textContent).toContain("requires attention")
+    expect(card("session-d").textContent).toContain("starting")
+    expect(card("session-d").textContent).not.toContain("running")
+    expect(card("session-e").textContent).toContain("not running")
+  })
+
+  test("keeps a missing session visible but disables only its open control", async () => {
+    const attachments: string[] = []
+    const archives: string[] = []
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 8,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "stopped-worker",
+                  attachmentId: "attachment-stopped-worker",
+                  lifecycle: "missing",
+                },
+              ],
+            },
+            {
+              id: "reviewers",
+              title: "Reviewers",
+              availability: "active",
+              sessions: [],
+            },
+          ],
+        },
+      },
+      {
+        archiveSession: async (sessionId) => {
+          archives.push(sessionId)
+          return {
+            id: sessionId,
+            attachmentId: "attachment-stopped-worker",
+            contextId: "workers",
+            archived: true,
+          }
+        },
+        transferSession: async (sessionId, toContextId) => {
+          transfers.push({ sessionId, toContextId })
+          throw new Error("keep the missing-session fixture in its source context")
+        },
+        attachment: {
+          attach: async ({ attachmentId }) => {
+            attachments.push(attachmentId)
+          },
+          write: async () => undefined,
+          resize: async () => undefined,
+          detach: async () => undefined,
+        },
+      },
+    )
+    const stylesheet = document.createElement("style")
+    stylesheet.textContent = await readFile(
+      new URL("./styles.css", import.meta.url),
+      "utf8",
+    )
+    document.head.append(stylesheet)
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByText("stopped-worker")).toBeTruthy()
+    expect(view.getByText("not running")).toBeTruthy()
+    const open = view.getByRole("button", {
+      name: "Open session stopped-worker",
+    }) as HTMLButtonElement
+    expect(open.disabled).toBe(true)
+    expect(window.getComputedStyle(open).pointerEvents).toBe("none")
+    fireEvent.click(open)
+    expect(view.queryByRole("dialog", { name: "Session stopped-worker" })).toBeNull()
+    expect(attachments).toEqual([])
+
+    const card = open.closest("article")!
+    const destination = view.getByRole("region", { name: "Reviewers" })
+    const elementFromPoint = document.elementFromPoint
+    document.elementFromPoint = () => destination
+    try {
+      // JSDOM does not hit-test. Targeting the article models the browser hit
+      // that pointer-events:none on the disabled child produces.
+      fireEvent.pointerDown(card, {
+        pointerId: 23,
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+      })
+      fireEvent.pointerMove(window, {
+        pointerId: 23,
+        clientX: 130,
+        clientY: 130,
+      })
+      fireEvent.pointerUp(window, {
+        pointerId: 23,
+        clientX: 140,
+        clientY: 140,
+      })
+    } finally {
+      document.elementFromPoint = elementFromPoint
+    }
+    await waitFor(() =>
+      expect(transfers).toEqual([
+        { sessionId: "stopped-worker", toContextId: "reviewers" },
+      ]),
+    )
+
+    const archive = view.getByRole("button", {
+      name: "Archive stopped-worker",
+    }) as HTMLButtonElement
+    expect(archive.disabled).toBe(false)
+    fireEvent.click(archive)
+    await waitFor(() => expect(archives).toEqual(["stopped-worker"]))
+    stylesheet.remove()
+  })
+
+  test("starts one named Context Builder attachment and keeps it independent of canvas snapshots", async () => {
+    let starts = 0
+    let finishBuilder:
+      | ((session: {
+          id: string
+          name: string
+          attachmentId: string
+        }) => void)
+      | undefined
+    const builderResult = new Promise<{
+      id: string
+      name: string
+      attachmentId: string
+    }>((resolve) => {
+      finishBuilder = resolve
+    })
+    const attachments: string[] = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 8,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "fix-login",
+                  attachmentId: "attachment-fix-login",
+                  lifecycle: "alive",
+                },
+              ],
+            },
+            {
+              id: "reviewers",
+              title: "Reviewers",
+              availability: "active",
+              sessions: [],
+            },
+          ],
+        },
+      },
+      {
+        startContextBuilder: async () => {
+          starts++
+          return builderResult
+        },
+        attachment: {
+          attach: async ({ attachmentId }) => {
+            attachments.push(attachmentId)
+          },
+          write: async () => undefined,
+          resize: async () => undefined,
+          detach: async () => undefined,
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    const create = view.getByRole("button", { name: "Create context" })
+    fireEvent.click(create)
+    fireEvent.click(create)
+
+    expect(starts).toBe(1)
+    expect((create as HTMLButtonElement).disabled).toBe(true)
+
+    await act(async () => {
+      finishBuilder?.({
+        id: "context-builder",
+        name: "Context Builder",
+        attachmentId: "attachment-context-builder",
+      })
+    })
+
+    await waitFor(() =>
+      expect(attachments).toEqual(["attachment-context-builder"]),
+    )
+    expect(
+      view.getByRole("dialog", { name: "Session Context Builder" }),
+    ).toBeTruthy()
+    expect(
+      view.getByRole("heading", { name: "Context Builder" }),
+    ).toBeTruthy()
+
+    await act(async () => {
+      await client.transferSession("fix-login", "reviewers")
+    })
+    expect(
+      view.getByRole("dialog", { name: "Session Context Builder" }),
+    ).toBeTruthy()
+  })
+
+  test("keeps the canvas plus and offers a safe retry when the Context Builder cannot start", async () => {
+    let starts = 0
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: { revision: 9, contexts: [] },
+      },
+      {
+        startContextBuilder: async () => {
+          starts++
+          if (starts === 1) {
+            throw new TendMutationError(
+              "zellij-unavailable",
+              "The local session engine could not be reached. Check that Tend’s session dependency is available, then retry.",
+            )
+          }
+          return {
+            id: "context-builder",
+            name: "Context Builder",
+            attachmentId: "attachment-context-builder",
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Create context" }))
+
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toContain(
+        "The local session engine could not be reached",
+      ),
+    )
+    expect(view.queryByText(/private/i)).toBeNull()
+    expect(view.getByRole("button", { name: "Create context" })).toBeTruthy()
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Retry Context Builder" }),
+    )
+
+    await waitFor(() => expect(starts).toBe(2))
+    expect(
+      view.getByRole("dialog", { name: "Session Context Builder" }),
+    ).toBeTruthy()
+    expect(view.queryByRole("alert")).toBeNull()
+  })
+
+  test("renders only context-authored status, text, and actions", async () => {
+    let invocations = 0
+    let finishAction: (() => void) | undefined
+    const action = new Promise<void>((resolve) => {
+      finishAction = resolve
+    })
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 8,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [],
+              presentation: {
+                revision: 2,
+                status: { text: "Ready for review", tone: "positive" },
+                text: ["Review the next incoming pull request."],
+                actions: [{ id: "review-next", label: "Review next" }],
+              },
+            },
+          ],
+        },
+      },
+      {
+        invokeContextAction: async (contextId, actionId) => {
+          expect({ contextId, actionId }).toEqual({
+            contextId: "workers",
+            actionId: "review-next",
+          })
+          invocations++
+          await action
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByText("Ready for review")).toBeTruthy()
+    expect(view.getByText("Review the next incoming pull request.")).toBeTruthy()
+    const reviewNext = view.getByRole("button", { name: "Review next" })
+    fireEvent.click(reviewNext)
+    fireEvent.click(reviewNext)
+
+    expect(invocations).toBe(1)
+    expect((reviewNext as HTMLButtonElement).disabled).toBe(true)
+    finishAction?.()
+    await waitFor(() =>
+      expect(
+        (view.getByRole("button", { name: "Review next" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    )
+  })
+
+  test("keeps authored presentation behind a source recovery state", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 8,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            issue: {
+              code: "context-reload-failed",
+              message:
+                "The latest context update could not be loaded. The last working version is still active.",
+            },
+            sessions: [],
+            presentation: {
+              revision: 2,
+              status: { text: "Ready for review", tone: "positive" },
+              text: ["This must not mask the recovery guidance."],
+              actions: [{ id: "review-next", label: "Review next" }],
+            },
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByRole("alert").textContent).toContain(
+      "last working version is still active",
+    )
+    expect(view.queryByText("Ready for review")).toBeNull()
+    expect(view.queryByRole("button", { name: "Review next" })).toBeNull()
+  })
+
+  test("marks only the final context wide when an odd context remains", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 8,
+        contexts: ["PR Babysitters", "PR Reviewers", "Workers"].map(
+          (title, index) => ({
+            id: `context-${index}`,
+            title,
+            availability: "active" as const,
+            sessions: [{ id: `Session ${index + 1}`, attachmentId: `attachment-${index + 1}`, lifecycle: "alive" as const }],
+          }),
+        ),
+      },
+    })
+    const view = render(<TendApp client={client} />)
+    const regions = ["PR Babysitters", "PR Reviewers", "Workers"].map((name) =>
+      view.getByRole("region", { name }),
+    )
+
+    expect(regions[0]?.classList.contains("context-region--wide")).toBe(false)
+    expect(regions[1]?.classList.contains("context-region--wide")).toBe(false)
+    expect(regions[2]?.classList.contains("context-region--wide")).toBe(true)
+  })
+
+  test("explains a context failure and exposes Retry and Open source actions", () => {
+    let retries = 0
+    const openedSources: string[] = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 8,
+          contexts: [
+            {
+              id: "reviewers",
+              title: "Reviewers",
+              availability: "unavailable",
+              issue: {
+                code: "context-reload-failed",
+                message:
+                  "The latest context update could not be loaded. The last working version is still active.",
+              },
+              sessions: [{ id: "review-login", attachmentId: "attachment-review-login", lifecycle: "alive" }],
+            },
+          ],
+        },
+      },
+      {
+        retry: async () => {
+          retries++
+        },
+        openContextSource: async (contextId) => {
+          openedSources.push(contextId)
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByRole("alert").textContent).toContain(
+      "last working version is still active",
+    )
+    fireEvent.click(view.getByRole("button", { name: "Retry Reviewers" }))
+    fireEvent.click(
+      view.getByRole("button", { name: "Open source for Reviewers" }),
+    )
+
+    expect(retries).toBe(1)
+    expect(openedSources).toEqual(["reviewers"])
+    expect(view.getByText("review-login")).toBeTruthy()
+  })
+
+  test("explains a session-engine failure without transport-specific language", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 9,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [
+              {
+                id: "fix-login",
+                attachmentId: "attachment-fix-login",
+                issue: {
+                  code: "zellij-unavailable",
+                  message:
+                    "The local session engine could not be reached. Check that Tend’s session dependency is available, then retry.",
+                },
+              },
+            ],
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(
+      view.getByText(/local session engine could not be reached/i),
+    ).toBeTruthy()
+  })
+
+  test("keeps the last canvas visible behind an actionable stream error", () => {
+    const client = createFakeTendClient({
+      status: "unavailable",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      issue: {
+        code: "daemon-unavailable",
+        message: "Tend lost its local service connection. Retry to reconnect.",
+      },
+      snapshot: {
+        revision: 10,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByRole("alert").textContent).toContain("Retry to reconnect")
+    expect(view.getByRole("region", { name: "Workers" })).toBeTruthy()
+    expect(view.getByText("fix-login")).toBeTruthy()
+  })
+
+  test("keeps a session visible and prevents duplicate archive requests while pending", async () => {
+    let archives = 0
+    let finishArchive: (() => void) | undefined
+    const archiveResult = new Promise<void>((resolve) => {
+      finishArchive = resolve
+    })
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 11,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+            },
+          ],
+        },
+      },
+      {
+        archiveSession: async (sessionId) => {
+          archives++
+          await archiveResult
+          return {
+            id: sessionId,
+            attachmentId: "attachment-1",
+            contextId: "workers",
+            archived: true,
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    const archive = view.getByRole("button", { name: "Archive fix-login" })
+    expect(archive.querySelector("svg")).not.toBeNull()
+    fireEvent.click(archive)
+    fireEvent.click(archive)
+
+    expect(archives).toBe(1)
+    expect((archive as HTMLButtonElement).disabled).toBe(true)
+    expect(view.getByText("fix-login")).toBeTruthy()
+
+    finishArchive?.()
+    await waitFor(() =>
+      expect(
+        (view.getByRole("button", {
+          name: "Waiting to remove fix-login from the canvas",
+        }) as HTMLButtonElement).disabled,
+      ).toBe(true),
+    )
+    expect(view.getByText("fix-login")).toBeTruthy()
+  })
+
+  test("keeps a failed archive visible with safe copy and an accessible retry", async () => {
+    let archives = 0
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 12,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+            },
+          ],
+        },
+      },
+      {
+        archiveSession: async (sessionId) => {
+          archives++
+          if (archives === 1) {
+            throw new TendMutationError(
+              "program-close-failed",
+              "Tend could not close the session program. Retry to try again.",
+            )
+          }
+          return {
+            id: sessionId,
+            attachmentId: "attachment-1",
+            contextId: "workers",
+            archived: true,
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Archive fix-login" }))
+
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toContain(
+        "Tend could not close the session program",
+      ),
+    )
+    expect(view.getByText("fix-login")).toBeTruthy()
+    expect(view.queryByText(/private/i)).toBeNull()
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Retry archive fix-login" }),
+    )
+    await waitFor(() => expect(archives).toBe(2))
+    expect(
+      (view.getByRole("button", {
+        name: "Waiting to remove fix-login from the canvas",
+      }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  test("removes an archived session after the default client publishes its next canvas", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 13,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [
+              {
+                id: "fix-login",
+                attachmentId: "attachment-fix-login",
+                lifecycle: "alive",
+              },
+            ],
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Archive fix-login" }))
+
+    await waitFor(() => expect(view.queryByText("fix-login")).toBeNull())
+  })
+
+  test("rejects a release when the candidate attachment no longer belongs to its source", () => {
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const initialState: TendClientState = {
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 13,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+          },
+          {
+            id: "reviewers",
+            title: "Reviewers",
+            availability: "active",
+            sessions: [],
+          },
+        ],
+      },
+    }
+    const { client, publishSnapshot } = createSnapshotPublishingClient(
+      initialState,
+      {
+        transferSession: async (sessionId, toContextId) => {
+          transfers.push({ sessionId, toContextId })
+          return {
+            id: sessionId,
+            attachmentId: "attachment-fix-login",
+            contextId: toContextId,
+            archived: false,
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    const card = view.getByText("fix-login").closest("article")!
+    const destination = view.getByRole("region", { name: "Reviewers" })
+    const elementFromPoint = document.elementFromPoint
+    document.elementFromPoint = () => destination
+
+    try {
+      fireEvent.pointerDown(card, {
+        pointerId: 6,
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+      })
+      fireEvent.pointerMove(window, {
+        pointerId: 6,
+        clientX: 130,
+        clientY: 130,
+      })
+      act(() => {
+        publishSnapshot({
+          revision: 14,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [{ id: "fix-login", attachmentId: "replacement-attachment", lifecycle: "alive" }],
+            },
+            {
+              id: "reviewers",
+              title: "Reviewers",
+              availability: "active",
+              sessions: [],
+            },
+          ],
+        })
+      })
+      fireEvent.pointerUp(window, {
+        pointerId: 6,
+        clientX: 140,
+        clientY: 140,
+      })
+    } finally {
+      document.elementFromPoint = elementFromPoint
+    }
+
+    expect(transfers).toEqual([])
+  })
+
+  test("validates and transfers a drag through a replacement client", async () => {
+    const initialState: TendClientState = {
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 14,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+          },
+          {
+            id: "reviewers",
+            title: "Reviewers",
+            availability: "active",
+            sessions: [],
+          },
+        ],
+      },
+    }
+    const { client: originalClient, publishSnapshot } =
+      createSnapshotPublishingClient(initialState)
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const replacementClient = createFakeTendClient(initialState, {
+      transferSession: async (sessionId, toContextId) => {
+        transfers.push({ sessionId, toContextId })
+        return {
+          id: sessionId,
+          attachmentId: "attachment-fix-login",
+          contextId: toContextId,
+          archived: false,
+        }
+      },
+    })
+    const view = render(<TendApp client={originalClient} />)
+    const card = view.getByText("fix-login").closest("article")!
+
+    fireEvent.pointerDown(card, {
+      pointerId: 21,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerMove(window, {
+      pointerId: 21,
+      clientX: 130,
+      clientY: 130,
+    })
+    act(() => {
+      publishSnapshot({
+        ...initialState.snapshot,
+        revision: 15,
+        contexts: [
+          {
+            ...initialState.snapshot.contexts[0]!,
+            sessions: [{ id: "fix-login", attachmentId: "replacement-attachment", lifecycle: "alive" }],
+          },
+          initialState.snapshot.contexts[1]!,
+        ],
+      })
+    })
+    view.rerender(<TendApp client={replacementClient} />)
+    const destination = view.getByRole("region", { name: "Reviewers" })
+    const elementFromPoint = document.elementFromPoint
+    document.elementFromPoint = () => destination
+
+    try {
+      fireEvent.pointerUp(window, {
+        pointerId: 21,
+        clientX: 140,
+        clientY: 140,
+      })
+    } finally {
+      document.elementFromPoint = elementFromPoint
+    }
+
+    await waitFor(() =>
+      expect(transfers).toEqual([
+        { sessionId: "fix-login", toContextId: "reviewers" },
+      ]),
+    )
+  })
+
+  test("rejects source, unavailable, and issue-bearing release destinations", () => {
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 14,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+            },
+            {
+              id: "unavailable",
+              title: "Unavailable",
+              availability: "unavailable",
+              sessions: [],
+            },
+            {
+              id: "needs-attention",
+              title: "Needs attention",
+              availability: "active",
+              issue: {
+                code: "context-reload-failed",
+                message: "The latest context update could not be loaded.",
+              },
+              sessions: [],
+            },
+          ],
+        },
+      },
+      {
+        transferSession: async (sessionId, toContextId) => {
+          transfers.push({ sessionId, toContextId })
+          return {
+            id: sessionId,
+            attachmentId: "attachment-fix-login",
+            contextId: toContextId,
+            archived: false,
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    const card = view.getByText("fix-login").closest("article")!
+    const elementFromPoint = document.elementFromPoint
+
+    try {
+      for (const [pointerId, destinationName] of [
+        [15, "Workers"],
+        [16, "Unavailable"],
+        [17, "Needs attention"],
+      ] as const) {
+        document.elementFromPoint = () =>
+          view.getByRole("region", { name: destinationName })
+        fireEvent.pointerDown(card, {
+          pointerId,
+          button: 0,
+          clientX: 100,
+          clientY: 100,
+        })
+        fireEvent.pointerMove(window, {
+          pointerId,
+          clientX: 130,
+          clientY: 130,
+        })
+        fireEvent.pointerUp(window, {
+          pointerId,
+          clientX: 140,
+          clientY: 140,
+        })
+      }
+    } finally {
+      document.elementFromPoint = elementFromPoint
+    }
+
+    expect(transfers).toEqual([])
+  })
+
+  test("removes a drop highlight when its destination becomes ineligible", () => {
+    const initialState: TendClientState = {
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 15,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+          },
+          {
+            id: "reviewers",
+            title: "Reviewers",
+            availability: "active",
+            sessions: [],
+          },
+        ],
+      },
+    }
+    const { client, publishSnapshot } = createSnapshotPublishingClient(initialState)
+    const view = render(<TendApp client={client} />)
+    const card = view.getByText("fix-login").closest("article")!
+    const destination = view.getByRole("region", { name: "Reviewers" })
+
+    fireEvent.pointerDown(card, {
+      pointerId: 18,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerMove(window, {
+      pointerId: 18,
+      clientX: 130,
+      clientY: 130,
+    })
+    fireEvent.pointerEnter(destination, { pointerId: 18 })
+    expect(destination.classList.contains("context-region--drop-target")).toBe(
+      true,
+    )
+
+    act(() => {
+      publishSnapshot({
+        revision: 16,
+        contexts: [
+          initialState.snapshot.contexts[0]!,
+          {
+            ...initialState.snapshot.contexts[1]!,
+            issue: {
+              code: "context-reload-failed",
+              message: "The latest context update could not be loaded.",
+            },
+          },
+        ],
+      })
+    })
+
+    expect(destination.classList.contains("context-region--drop-target")).toBe(
+      false,
+    )
+  })
+
+  test("keeps a drag for a mismatched cancellation and clears matching cancellation suppression", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 16,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+          },
+          {
+            id: "reviewers",
+            title: "Reviewers",
+            availability: "active",
+            sessions: [],
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+    const card = view.getByText("fix-login").closest("article")!
+    const destination = view.getByRole("region", { name: "Reviewers" })
+
+    fireEvent.pointerDown(card, {
+      pointerId: 19,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerMove(window, {
+      pointerId: 19,
+      clientX: 130,
+      clientY: 130,
+    })
+    fireEvent.pointerDown(card, {
+      pointerId: 20,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerEnter(destination, { pointerId: 20 })
+    expect(destination.classList.contains("context-region--drop-target")).toBe(false)
+    fireEvent.pointerEnter(destination, { pointerId: 19 })
+    expect(destination.classList.contains("context-region--drop-target")).toBe(true)
+    fireEvent.pointerLeave(destination, { pointerId: 20 })
+    expect(destination.classList.contains("context-region--drop-target")).toBe(true)
+    fireEvent.pointerLeave(destination, { pointerId: 19 })
+    expect(destination.classList.contains("context-region--drop-target")).toBe(false)
+    fireEvent.pointerCancel(window, { pointerId: 20 })
+    expect(view.getByRole("status", { name: "Moving fix-login" })).toBeTruthy()
+
+    fireEvent.pointerCancel(window, { pointerId: 19 })
+    expect(view.queryByRole("status", { name: "Moving fix-login" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Open session fix-login" }))
+    await waitFor(() =>
+      expect(view.getByRole("dialog", { name: "Session fix-login" })).toBeTruthy(),
+    )
+  })
+
+  test("starts a visible session drag only after the movement threshold", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 13,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+          },
+          {
+            id: "reviewers",
+            title: "Reviewers",
+            availability: "active",
+            sessions: [],
+          },
+          {
+            id: "broken",
+            title: "Broken context",
+            availability: "unavailable",
+            sessions: [],
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+    const card = view.getByText("fix-login").closest("article")!
+
+    fireEvent.pointerDown(card, {
+      pointerId: 7,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerMove(window, {
+      pointerId: 7,
+      clientX: 103,
+      clientY: 103,
+    })
+    expect(view.queryByRole("status", { name: "Moving fix-login" })).toBeNull()
+
+    fireEvent.pointerMove(window, {
+      pointerId: 7,
+      clientX: 114,
+      clientY: 116,
+    })
+
+    expect(view.getByRole("status", { name: "Moving fix-login" })).toBeTruthy()
+    expect(card.classList.contains("session-card--dragging")).toBe(true)
+    expect(
+      view
+        .getByRole("region", { name: "Reviewers" })
+        .classList.contains("context-region--drop-eligible"),
+    ).toBe(true)
+    expect(
+      view
+        .getByRole("region", { name: "Workers" })
+        .classList.contains("context-region--drop-eligible"),
+    ).toBe(false)
+    expect(
+      view
+        .getByRole("region", { name: "Broken context" })
+        .classList.contains("context-region--drop-eligible"),
+    ).toBe(false)
+
+    fireEvent.pointerCancel(window, { pointerId: 7 })
+    expect(view.queryByRole("status", { name: "Moving fix-login" })).toBeNull()
+    expect(card.classList.contains("session-card--dragging")).toBe(false)
+  })
+
+  test("drops on one eligible context exactly once and clears drag affordances", async () => {
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 14,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+            },
+            {
+              id: "reviewers",
+              title: "Reviewers",
+              availability: "active",
+              sessions: [],
+            },
+          ],
+        },
+      },
+      {
+        transferSession: async (sessionId, toContextId) => {
+          transfers.push({ sessionId, toContextId })
+          return {
+            id: sessionId,
+            attachmentId: "attachment-1",
+            contextId: toContextId,
+            archived: false,
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    const card = view.getByText("fix-login").closest("article")!
+    const destination = view.getByRole("region", { name: "Reviewers" })
+
+    fireEvent.pointerDown(card, {
+      pointerId: 9,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerMove(window, {
+      pointerId: 9,
+      clientX: 130,
+      clientY: 130,
+    })
+    fireEvent.pointerEnter(destination, { pointerId: 9 })
+    expect(destination.classList.contains("context-region--drop-target")).toBe(
+      true,
+    )
+    fireEvent.pointerUp(destination, {
+      pointerId: 9,
+      clientX: 140,
+      clientY: 140,
+    })
+    fireEvent.pointerUp(window, { pointerId: 9 })
+
+    await waitFor(() =>
+      expect(transfers).toEqual([
+        { sessionId: "fix-login", toContextId: "reviewers" },
+      ]),
+    )
+    expect(view.queryByRole("status", { name: "Moving fix-login" })).toBeNull()
+    expect(destination.classList.contains("context-region--drop-target")).toBe(
+      false,
+    )
+    expect(view.getByText("fix-login")).toBeTruthy()
+    expect(
+      (view.getByRole("button", {
+        name: "Session move in progress for fix-login",
+      }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  test("drops on an eligible context when it is identified only at release", async () => {
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 15,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+            },
+            {
+              id: "reviewers",
+              title: "Reviewers",
+              availability: "active",
+              sessions: [],
+            },
+          ],
+        },
+      },
+      {
+        transferSession: async (sessionId, toContextId) => {
+          transfers.push({ sessionId, toContextId })
+          return {
+            id: sessionId,
+            attachmentId: "attachment-1",
+            contextId: toContextId,
+            archived: false,
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    const card = view.getByText("fix-login").closest("article")!
+    const destination = view.getByRole("region", { name: "Reviewers" })
+
+    const elementFromPoint = document.elementFromPoint
+    document.elementFromPoint = () => destination
+    try {
+      fireEvent.pointerDown(card, {
+        pointerId: 10,
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+      })
+      fireEvent.pointerMove(window, {
+        pointerId: 10,
+        clientX: 130,
+        clientY: 130,
+      })
+      fireEvent.pointerUp(window, {
+        pointerId: 10,
+        clientX: 140,
+        clientY: 140,
+      })
+
+      await waitFor(() =>
+        expect(transfers).toEqual([
+          { sessionId: "fix-login", toContextId: "reviewers" },
+        ]),
+      )
+    } finally {
+      document.elementFromPoint = elementFromPoint
+    }
+  })
+
+  test("does nothing when a session drag ends off target", () => {
+    let transfers = 0
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 15,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+            },
+            {
+              id: "reviewers",
+              title: "Reviewers",
+              availability: "active",
+              sessions: [],
+            },
+          ],
+        },
+      },
+      {
+        transferSession: async (sessionId, toContextId) => {
+          transfers++
+          return {
+            id: sessionId,
+            attachmentId: "attachment-1",
+            contextId: toContextId,
+            archived: false,
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    const card = view.getByText("fix-login").closest("article")!
+
+    fireEvent.pointerDown(card, {
+      pointerId: 11,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerMove(window, {
+      pointerId: 11,
+      clientX: 130,
+      clientY: 130,
+    })
+    fireEvent.pointerUp(window, {
+      pointerId: 11,
+      clientX: 600,
+      clientY: 60,
+    })
+
+    expect(transfers).toBe(0)
+    expect(view.queryByRole("status", { name: "Moving fix-login" })).toBeNull()
+    expect(card.classList.contains("session-card--dragging")).toBe(false)
+  })
+
+  test("keeps local attachment windows aligned with app and user visibility", async () => {
+    const attachments: string[] = []
+    const detaches: string[] = []
+    let archives = 0
+    let subscriptions = 0
+    let unsubscriptions = 0
+    let publishVisibility: (visible: boolean) => void = () => {}
+    const mainWindowVisibility: MainWindowVisibilityPort = {
+      subscribe: async (listener) => {
+        subscriptions += 1
+        publishVisibility = listener
+        return () => {
+          unsubscriptions += 1
+        }
+      },
+      getVisible: async () => true,
+    }
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 16,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                { id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" },
+                { id: "review-checkout", attachmentId: "attachment-review-checkout", lifecycle: "alive" },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        archiveSession: async (sessionId) => {
+          archives += 1
+          return {
+            id: sessionId,
+            attachmentId: `attachment-${sessionId}`,
+            contextId: "workers",
+            archived: true,
+          }
+        },
+        attachment: {
+          attach: async ({ attachmentId }) => {
+            attachments.push(attachmentId)
+          },
+          write: async () => undefined,
+          resize: async () => undefined,
+          detach: async (attachmentId) => {
+            detaches.push(attachmentId)
+          },
+        },
+      },
+    )
+    const view = render(
+      <TendApp
+        client={client}
+        mainWindowVisibility={mainWindowVisibility}
+      />,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Open session fix-login" }))
+    fireEvent.click(
+      view.getByRole("button", { name: "Open session review-checkout" }),
+    )
+
+    await waitFor(() => expect(attachments).toEqual([
+      "attachment-fix-login",
+      "attachment-review-checkout",
+    ]))
+    expect(view.getByRole("dialog", { name: "Session fix-login" })).toBeTruthy()
+    expect(view.getByRole("dialog", { name: "Session review-checkout" })).toBeTruthy()
+    expect(view.getByRole("heading", { name: "Workers / fix-login" })).toBeTruthy()
+
+    const windowActions = Array.from(
+      view
+        .getByRole("dialog", { name: "Session fix-login" })
+        .querySelectorAll<HTMLButtonElement>(".session-window__actions button"),
+    )
+    expect(windowActions.map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Return to canvas from fix-login",
+      "Maximize fix-login",
+      "Close fix-login window; the session keeps running",
+    ])
+    expect(
+      windowActions.map((button) =>
+        button.querySelector("svg")?.getAttribute("class"),
+      ),
+    ).toEqual([
+      expect.stringContaining("lucide-minus"),
+      expect.stringContaining("lucide-maximize-2"),
+      expect.stringContaining("lucide-x"),
+    ])
+
+    await waitFor(() => expect(subscriptions).toBe(1))
+    act(() => publishVisibility(false))
+    await waitFor(() =>
+      expect(detaches).toEqual([
+        "attachment-fix-login",
+        "attachment-review-checkout",
+      ]),
+    )
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Return to canvas from fix-login" }),
+    )
+    expect(view.queryByRole("dialog", { name: "Session fix-login" })).toBeNull()
+
+    act(() => publishVisibility(true))
+    await waitFor(() =>
+      expect(attachments).toEqual([
+        "attachment-fix-login",
+        "attachment-review-checkout",
+        "attachment-review-checkout",
+      ]),
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Open session fix-login" }))
+    expect(view.getByRole("dialog", { name: "Session fix-login" })).toBeTruthy()
+    await waitFor(() =>
+      expect(attachments).toEqual([
+        "attachment-fix-login",
+        "attachment-review-checkout",
+        "attachment-review-checkout",
+        "attachment-fix-login",
+      ]),
+    )
+
+    fireEvent.click(
+      view.getByRole("button", {
+        name: "Close fix-login window; the session keeps running",
+      }),
+    )
+    await waitFor(() =>
+      expect(detaches).toEqual([
+        "attachment-fix-login",
+        "attachment-review-checkout",
+        "attachment-fix-login",
+      ]),
+    )
+    expect(view.queryByRole("dialog", { name: "Session fix-login" })).toBeNull()
+    expect(view.getByRole("dialog", { name: "Session review-checkout" })).toBeTruthy()
+    expect(archives).toBe(0)
+    view.unmount()
+    expect(unsubscriptions).toBe(1)
+  })
+
+  test("updates an open session window when its canvas context changes", async () => {
+    const initialState: TendClientState = {
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 1,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [
+              {
+                id: "fix-login",
+                attachmentId: "attachment-fix-login",
+                lifecycle: "alive",
+              },
+            ],
+          },
+          {
+            id: "reviewers",
+            title: "Reviewers",
+            availability: "active",
+            sessions: [],
+          },
+        ],
+      },
+    }
+    const { client, publishSnapshot } =
+      createSnapshotPublishingClient(initialState)
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Open session fix-login" }))
+    await waitFor(() =>
+      expect(view.getByRole("heading", { name: "Workers / fix-login" })).toBeTruthy(),
+    )
+
+    act(() => {
+      publishSnapshot({
+        revision: 2,
+        contexts: [
+          { ...initialState.snapshot!.contexts[0]!, sessions: [] },
+          {
+            ...initialState.snapshot!.contexts[1]!,
+            sessions: [
+              {
+                id: "fix-login",
+                attachmentId: "attachment-fix-login",
+                lifecycle: "alive",
+              },
+            ],
+          },
+        ],
+      })
+    })
+
+    expect(view.getByRole("heading", { name: "Reviewers / fix-login" })).toBeTruthy()
+  })
+
+  test("maximizes locally and closes an attachment when its session leaves the canvas", async () => {
+    const detaches: string[] = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 17,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+            },
+          ],
+        },
+      },
+      {
+        attachment: {
+          attach: async () => undefined,
+          write: async () => undefined,
+          resize: async () => undefined,
+          detach: async (attachmentId) => {
+            detaches.push(attachmentId)
+          },
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Open session fix-login" }))
+    const sessionWindow = view.getByRole("dialog", { name: "Session fix-login" })
+    fireEvent.click(view.getByRole("button", { name: "Maximize fix-login" }))
+    expect(sessionWindow.classList.contains("session-window--maximized")).toBe(true)
+
+    fireEvent.click(view.getByRole("button", { name: "Archive fix-login" }))
+    await waitFor(() => expect(view.queryByRole("dialog", { name: "Session fix-login" })).toBeNull())
+    await waitFor(() => expect(detaches).toEqual(["attachment-fix-login"]))
+  })
+
+  test("closes and detaches a local window when its native attachment ends", async () => {
+    let onEvent: ((event: import("./client").TendAttachmentEvent) => void) | undefined
+    const detaches: string[] = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 18,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+            },
+          ],
+        },
+      },
+      {
+        attachment: {
+          attach: async (request) => {
+            onEvent = request.onEvent
+          },
+          write: async () => undefined,
+          resize: async () => undefined,
+          detach: async (attachmentId) => {
+            detaches.push(attachmentId)
+          },
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Open session fix-login" }))
+    expect(view.getByRole("dialog", { name: "Session fix-login" })).toBeTruthy()
+    await act(async () => {
+      onEvent?.({ kind: "closed" })
+    })
+
+    await waitFor(() => expect(view.queryByRole("dialog", { name: "Session fix-login" })).toBeNull())
+    await waitFor(() => expect(detaches).toEqual(["attachment-fix-login"]))
+    expect(view.getByText("fix-login")).toBeTruthy()
+  })
+})

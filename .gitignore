@@ -1,5 +1,7 @@
 node_modules/
 dist/
 src-tauri/target/
+src-tauri/binaries/tend-daemon-*
+.*.bun-build
 *.log
 .DS_Store

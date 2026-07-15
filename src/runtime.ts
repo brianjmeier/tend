@@ -1,0 +1,1493 @@
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+} from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { dirname, extname, join, relative } from "node:path"
+import { pathToFileURL } from "node:url"
+import * as EffectModule from "effect"
+import {
+  Cause,
+  Duration,
+  Effect,
+  ExecutionStrategy,
+  Exit,
+  Queue,
+  Schedule,
+  Scope,
+  Stream,
+  SubscriptionRef,
+} from "effect"
+import {
+  decodeContextPresentation,
+  defineContext,
+  decodeContextDefinition,
+  type ContextDefinition,
+  type ContextPresentation,
+  type ContextPresentationAction,
+  type ContextToolkit,
+} from "./context"
+import {
+  ContextCommandError,
+  defineContextCommand,
+  prepareContextCommands,
+  type ContextCommandDescriptor,
+  type PreparedContextCommands,
+} from "./context-command"
+import type { AgentCapabilityManager } from "./agent-bridge"
+import {
+  CONTEXT_BUILDER_SESSION_ID,
+  CONTEXT_BUILDER_SESSION_NAME,
+  createContextBuilderSessionLaunch,
+  type ContextBuilderSessionView,
+  type ProgramLaunchAdapter,
+} from "./context-builder"
+import {
+  createTendModel,
+  type CanvasIssue,
+  type CanvasContextPresentation,
+  type CanvasSnapshot,
+} from "./model"
+import {
+  makeMemorySessionRegistryStore,
+  type SessionRegistryStore,
+} from "./session-registry"
+import { startSessionService } from "./session-service"
+import {
+  SessionTransportCloseError,
+  SessionTransportCreateError,
+} from "./session"
+import type {
+  SessionApi,
+  SessionActivity,
+  SessionInventory,
+  SessionOperationError,
+  SessionProgramAdapter,
+  SessionLaunchResolver,
+  SessionTransport,
+  SessionView,
+  TendToolkit,
+} from "./session"
+
+const contextEntryFilename = "tend.context.ts"
+const contextBuilderControlId = "__tend_context_builder__"
+const contextSourceExtensions = new Set([
+  ".cjs",
+  ".js",
+  ".json",
+  ".jsx",
+  ".mjs",
+  ".ts",
+  ".tsx",
+])
+
+const effectRuntimeSymbol = Symbol.for("tend.context.effect-runtime")
+const tendRuntimeSymbol = Symbol.for("tend.context.tend-runtime")
+Reflect.set(globalThis, effectRuntimeSymbol, EffectModule)
+Reflect.set(globalThis, tendRuntimeSymbol, {
+  defineContext,
+  defineContextCommand,
+})
+
+const runtimeModuleSource = (
+  symbolKey: string,
+  runtime: Readonly<Record<string, unknown>>,
+) => [
+  `const runtime = globalThis[globalThis.Symbol.for(${JSON.stringify(symbolKey)})]`,
+  `if (runtime === undefined) throw new Error("Tend context runtime is unavailable.")`,
+  ...Object.keys(runtime)
+    .filter((name) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name))
+    .map(
+      (name) =>
+        `export const ${name} = runtime[${JSON.stringify(name)}]`,
+    ),
+].join("\n")
+
+const contextRuntimeModules = new Map([
+  [
+    "effect",
+    runtimeModuleSource(
+      "tend.context.effect-runtime",
+      EffectModule,
+    ),
+  ],
+  [
+    "tend",
+    runtimeModuleSource(
+      "tend.context.tend-runtime",
+      { defineContext, defineContextCommand },
+    ),
+  ],
+])
+
+const contextBuildPlugin: Bun.BunPlugin = {
+  name: "tend-context-runtime",
+  setup(build) {
+    build.onResolve({ filter: /^(effect|tend)$/ }, ({ path }) => ({
+      namespace: "tend-context-runtime",
+      path,
+    }))
+    build.onLoad(
+      { filter: /.*/, namespace: "tend-context-runtime" },
+      ({ path }) => ({
+        contents: contextRuntimeModules.get(path) ?? "",
+        loader: "js",
+      }),
+    )
+  },
+}
+
+interface LoadedContext {
+  readonly artifactDirectory: string
+  readonly definition: ContextDefinition
+  readonly entryPath: string
+  readonly fingerprint: string
+}
+
+interface DiscoveredContext extends LoadedContext {
+  readonly loadFailed: boolean
+}
+
+interface ActiveContextVersion {
+  readonly artifactDirectory: string
+  readonly definition: ContextDefinition
+  readonly entryPath: string
+  readonly fingerprint: string
+  readonly commands: PreparedContextCommands
+  readonly presentation: ContextPresentationState
+  readonly runtimeFailures: Queue.Queue<void>
+  readonly scope: Scope.CloseableScope
+}
+
+interface ContextPresentationState {
+  readonly action: (
+    id: string,
+  ) => ContextPresentationAction | undefined
+  readonly replace: (presentation: ContextPresentation) => void
+  readonly snapshot: () => CanvasContextPresentation | undefined
+}
+
+const createContextPresentationState = (): ContextPresentationState => {
+  let actions = new Map<string, ContextPresentationAction>()
+  let snapshot: CanvasContextPresentation | undefined
+  let revision = 0
+
+  return {
+    action: (id) => actions.get(id),
+    replace: (presentation) => {
+      revision += 1
+      actions = new Map(
+        (presentation.actions ?? []).map((action) => [action.id, action]),
+      )
+      snapshot = Object.freeze({
+        revision,
+        ...(presentation.status === undefined
+          ? {}
+          : {
+              status: Object.freeze({
+                text: presentation.status.text,
+                tone: presentation.status.tone,
+              }),
+            }),
+        text: Object.freeze([...(presentation.text ?? [])]),
+        actions: Object.freeze(
+          (presentation.actions ?? []).map((action) =>
+            Object.freeze({ id: action.id, label: action.label }),
+          ),
+        ),
+      })
+    },
+    snapshot: () => snapshot,
+  }
+}
+
+const contextReloadFailedIssue: CanvasIssue = Object.freeze({
+  code: "context-reload-failed",
+  message: "The latest context version could not start.",
+})
+
+const contextDiscoveryFailedIssue: CanvasIssue = Object.freeze({
+  code: "context-discovery-failed",
+  message: "The contexts directory could not be read.",
+})
+
+const contextRuntimeFailedIssue: CanvasIssue = Object.freeze({
+  code: "context-runtime-failed",
+  message: "Context behavior stopped unexpectedly.",
+})
+
+export interface StartTendRuntimeOptions {
+  readonly cleanupTimeout?: Duration.DurationInput
+  readonly contextBuilderAdapter?: ProgramLaunchAdapter
+  readonly contextsDirectory: string
+  readonly repositoryPath?: string
+  readonly sessions?: {
+    readonly activityLeaseDuration?: Duration.DurationInput
+    readonly agentCapabilities?: AgentCapabilityManager
+    readonly archiveTimeout?: Duration.DurationInput
+    readonly generateId?: () => string
+    readonly programAdapter?: SessionProgramAdapter
+    readonly reconcileInterval?: Duration.DurationInput
+    readonly store: SessionRegistryStore
+    readonly transport: SessionTransport
+    readonly transportTimeout?: Duration.DurationInput
+  }
+}
+
+export interface TendRuntime {
+  /**
+   * Invokes one action owned by the currently active trusted context. This
+   * boundary resolves the handler in memory; callers never receive it.
+   */
+  readonly invokePresentationAction: (
+    contextId: string,
+    actionId: string,
+  ) => Effect.Effect<void, ContextPresentationActionError>
+  readonly inspectAgentTeam: (
+    callerSessionId: string,
+    page?: AgentTeamPage,
+  ) => Effect.Effect<AgentTeamSnapshot, AgentOrchestrationError>
+  readonly invokeContextCommand: (
+    request: AgentContextCommandRequest,
+  ) => Effect.Effect<unknown, AgentOrchestrationError | ContextCommandError>
+  readonly manageAgentSession: (
+    request: AgentManageSessionRequest,
+  ) => Effect.Effect<
+    AgentTeamSession,
+    AgentOrchestrationError | SessionOperationError
+  >
+  readonly reportProgramActivity: (
+    callerSessionId: string,
+    activity: SessionActivity,
+  ) => Effect.Effect<AgentTeamSession, AgentOrchestrationError>
+  readonly snapshots: Stream.Stream<CanvasSnapshot>
+  readonly startContextBuilder: () => Effect.Effect<
+    ContextBuilderSessionView,
+    SessionOperationError
+  >
+  readonly toolkit: TendToolkit
+}
+
+export interface AgentTeamContext {
+  readonly id: string
+  readonly title: string
+  readonly commands: readonly ContextCommandDescriptor[]
+}
+
+export interface AgentTeamSession {
+  readonly id: string
+  readonly contextId: string
+  readonly activity?: SessionActivity
+  readonly lifecycle?: "starting" | "alive" | "missing"
+}
+
+export interface AgentTeamSnapshot {
+  readonly self: {
+    readonly sessionId: string
+    readonly currentContextId: string
+  }
+  readonly currentContext?: AgentTeamContext
+  readonly contexts: readonly AgentTeamContext[]
+  readonly sessions: readonly AgentTeamSession[]
+  readonly nextContextCursor?: string
+  readonly nextCursor?: string
+  readonly truncated: boolean
+}
+
+export interface AgentTeamPage {
+  readonly contextCursor?: string
+  readonly contextLimit?: number
+  readonly cursor?: string
+  readonly limit?: number
+}
+
+export interface AgentContextCommandRequest {
+  readonly callerSessionId: string
+  readonly contextId: string
+  readonly commandId: string
+  readonly input: unknown
+  readonly invocationId: string
+}
+
+interface AgentManageSessionTarget {
+  readonly callerSessionId: string
+  readonly targetSessionId: string
+}
+
+export type AgentManageSessionRequest = AgentManageSessionTarget &
+  (
+    | {
+        readonly action: "send-input"
+        readonly input: string
+      }
+    | {
+        readonly action: "transfer"
+        readonly toContextId: string
+      }
+    | {
+        readonly action: "archive"
+      }
+  )
+
+export type AgentOrchestrationErrorCode =
+  | "agent-request-invalid"
+  | "agent-session-unavailable"
+  | "context-unavailable"
+  | "session-unavailable"
+
+export class AgentOrchestrationError {
+  readonly _tag = "AgentOrchestrationError"
+  readonly message: string
+
+  constructor(readonly code: AgentOrchestrationErrorCode) {
+    this.message =
+      code === "agent-request-invalid"
+        ? "The Tend agent request is invalid."
+        : code === "agent-session-unavailable"
+        ? "The Tend agent session is unavailable."
+        : code === "context-unavailable"
+        ? "The context is unavailable."
+        : "The Tend session is unavailable."
+  }
+}
+
+export type ContextPresentationActionErrorCode =
+  | "context-unavailable"
+  | "context-action-unavailable"
+  | "context-action-failed"
+
+const presentationActionErrorMessage: Record<
+  ContextPresentationActionErrorCode,
+  string
+> = {
+  "context-unavailable": "The context is unavailable.",
+  "context-action-unavailable": "The requested context action is unavailable.",
+  "context-action-failed": "The context action could not complete.",
+}
+
+export class ContextPresentationActionError {
+  readonly _tag = "ContextPresentationActionError"
+  readonly message: string
+
+  constructor(readonly code: ContextPresentationActionErrorCode) {
+    this.message = presentationActionErrorMessage[code]
+  }
+}
+
+export class ContextDiscoveryError {
+  readonly _tag = "ContextDiscoveryError"
+
+  constructor(
+    readonly message: string,
+    readonly fingerprint?: string,
+    readonly source: "context" | "contexts-directory" = "context",
+  ) {}
+}
+
+const fingerprintContextSources = async (
+  contextDirectory: string,
+): Promise<string> => {
+  const sources: Array<readonly [string, string]> = []
+
+  const visit = async (directory: string): Promise<void> => {
+    const entries = await readdir(directory, { withFileTypes: true })
+    entries.sort((left, right) => left.name.localeCompare(right.name))
+    for (const entry of entries) {
+      const path = join(directory, entry.name)
+      if (entry.isDirectory()) {
+        await visit(path)
+      } else if (
+        entry.isFile() &&
+        contextSourceExtensions.has(extname(entry.name))
+      ) {
+        sources.push([
+          relative(contextDirectory, path),
+          await readFile(path, "utf8"),
+        ])
+      }
+    }
+  }
+
+  await visit(contextDirectory)
+  return String(Bun.hash(JSON.stringify(sources)))
+}
+
+const removeArtifactDirectory = (directory: string) =>
+  Effect.promise(() =>
+    rm(directory, { recursive: true, force: true }),
+  ).pipe(Effect.catchAllCause(() => Effect.void))
+
+const sweepBuildArtifacts = (
+  buildDirectory: string,
+  retainedDirectories: ReadonlySet<string>,
+) =>
+  Effect.promise(async () => {
+    const entries = await readdir(buildDirectory, { withFileTypes: true })
+    await Promise.all(
+      entries
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => join(buildDirectory, entry.name))
+        .filter((directory) => !retainedDirectories.has(directory))
+        .map((directory) =>
+          rm(directory, { recursive: true, force: true }),
+        ),
+    )
+  }).pipe(Effect.catchAllCause(() => Effect.void))
+
+const loadContext = (
+  entryPath: string,
+  buildDirectory: string,
+  previous: LoadedContext | undefined,
+  failedFingerprint: string | undefined,
+) =>
+  Effect.gen(function* () {
+    const fingerprint = yield* Effect.tryPromise({
+      try: () => fingerprintContextSources(dirname(entryPath)),
+      catch: () => new ContextDiscoveryError("context entry could not be read"),
+    })
+    if (previous?.fingerprint === fingerprint) {
+      return previous
+    }
+    if (failedFingerprint === fingerprint) {
+      return yield* Effect.fail(
+        new ContextDiscoveryError("context build failed", fingerprint),
+      )
+    }
+    const artifactDirectory = join(
+      buildDirectory,
+      crypto.randomUUID(),
+    )
+    yield* Effect.tryPromise({
+      try: () => mkdir(artifactDirectory),
+      catch: () =>
+        new ContextDiscoveryError(
+          "context build could not start",
+          fingerprint,
+        ),
+    })
+    return yield* Effect.gen(function* () {
+      const build = yield* Effect.tryPromise({
+        try: () =>
+          Bun.build({
+            entrypoints: [entryPath],
+            format: "esm",
+            packages: "bundle",
+            plugins: [contextBuildPlugin],
+            splitting: false,
+            sourcemap: "none",
+            target: "bun",
+          }),
+        catch: () =>
+          new ContextDiscoveryError("context build failed", fingerprint),
+      })
+      const output = build.outputs[0]
+      if (!build.success || output === undefined) {
+        return yield* Effect.fail(
+          new ContextDiscoveryError("context build failed", fingerprint),
+        )
+      }
+      const artifactPath = join(artifactDirectory, "context.mjs")
+      yield* Effect.tryPromise({
+        try: () => Bun.write(artifactPath, output),
+        catch: () =>
+          new ContextDiscoveryError(
+            "context build could not be stored",
+            fingerprint,
+          ),
+      })
+      const module = yield* Effect.tryPromise({
+        try: () =>
+          import(pathToFileURL(artifactPath).href) as Promise<{
+            readonly default?: unknown
+          }>,
+        catch: () =>
+          new ContextDiscoveryError(
+            "context entry could not be loaded",
+            fingerprint,
+          ),
+      })
+
+      const definition = yield* decodeContextDefinition(module.default, {
+        onExcessProperty: "error",
+      }).pipe(
+        Effect.mapError(
+          () =>
+            new ContextDiscoveryError(
+              "context definition is invalid",
+              fingerprint,
+            ),
+        ),
+      )
+
+      return {
+        artifactDirectory,
+        definition,
+        entryPath,
+        fingerprint,
+      } satisfies LoadedContext
+    }).pipe(
+      Effect.onError(() => removeArtifactDirectory(artifactDirectory)),
+    )
+  })
+
+const discoverContexts = (
+  contextsDirectory: string,
+  buildDirectory: string,
+  loadedContexts: Map<string, LoadedContext>,
+  loadFailures: Map<string, string>,
+  activeEntryPaths: ReadonlySet<string>,
+) =>
+  Effect.gen(function* () {
+    const entries = yield* Effect.tryPromise({
+      try: () => readdir(contextsDirectory, { withFileTypes: true }),
+      catch: () =>
+        new ContextDiscoveryError(
+          "contexts directory is unavailable",
+          undefined,
+          "contexts-directory",
+        ),
+    })
+    const contextDirectories = entries
+      .filter((entry) => entry.isDirectory())
+      .sort((left, right) => left.name.localeCompare(right.name))
+
+    const contexts: DiscoveredContext[] = []
+    const discoveredEntryPaths = new Set<string>()
+    for (const directory of contextDirectories) {
+      const entryPath = join(
+        contextsDirectory,
+        directory.name,
+        contextEntryFilename,
+      )
+      const entryExists = yield* Effect.promise(() =>
+        Bun.file(entryPath).exists(),
+      )
+      if (!entryExists) {
+        continue
+      }
+      discoveredEntryPaths.add(entryPath)
+      const previous = loadedContexts.get(entryPath)
+      const result = yield* loadContext(
+        entryPath,
+        buildDirectory,
+        previous,
+        loadFailures.get(entryPath),
+      ).pipe(
+        Effect.either,
+      )
+      if (result._tag === "Right") {
+        loadFailures.delete(entryPath)
+        loadedContexts.set(entryPath, result.right)
+        contexts.push({ ...result.right, loadFailed: false })
+      } else {
+        if (result.left.fingerprint !== undefined) {
+          loadFailures.set(entryPath, result.left.fingerprint)
+        }
+        if (
+          previous !== undefined &&
+          activeEntryPaths.has(entryPath)
+        ) {
+          contexts.push({ ...previous, loadFailed: true })
+        } else if (previous !== undefined) {
+          loadedContexts.delete(entryPath)
+        }
+      }
+    }
+    for (const entryPath of loadedContexts.keys()) {
+      if (!discoveredEntryPaths.has(entryPath)) {
+        loadedContexts.delete(entryPath)
+        loadFailures.delete(entryPath)
+      }
+    }
+
+    return contexts
+  })
+
+const closeContextScope = (
+  scope: Scope.CloseableScope,
+  exit: Exit.Exit<unknown, unknown>,
+  timeout: Duration.DurationInput,
+) =>
+  Scope.close(scope, exit).pipe(
+    Effect.disconnect,
+    Effect.timeout(timeout),
+    Effect.catchAllCause(() => Effect.void),
+  )
+
+const closeOwnedContextScope = (
+  ownedScopes: Set<Scope.CloseableScope>,
+  scope: Scope.CloseableScope,
+  exit: Exit.Exit<unknown, unknown>,
+  timeout: Duration.DurationInput,
+) =>
+  closeContextScope(scope, exit, timeout).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        ownedScopes.delete(scope)
+      }),
+    ),
+  )
+
+const activateContext = (
+  context: LoadedContext,
+  ownedScopes: Set<Scope.CloseableScope>,
+  sessions: SessionApi,
+  cleanupTimeout: Duration.DurationInput,
+  publishPresentation: () => Effect.Effect<void>,
+) =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.make(ExecutionStrategy.sequential)
+    ownedScopes.add(scope)
+    const runtimeFailures = yield* Queue.unbounded<void>()
+    const presentation = createContextPresentationState()
+    let presentationIsActive = false
+    const contextToolkit: ContextToolkit = Object.freeze({
+      sessions,
+      run: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.onExit((exit) =>
+            Exit.isFailure(exit) &&
+            !Cause.isInterruptedOnly(exit.cause)
+              ? Effect.sync(() => {
+                  runtimeFailures.unsafeOffer(undefined)
+                })
+              : Effect.void,
+          ),
+          Effect.forkScoped,
+          Effect.asVoid,
+        ),
+      setPresentation: (nextPresentation: ContextPresentation) =>
+        decodeContextPresentation(nextPresentation, {
+          onExcessProperty: "error",
+        }).pipe(
+          Effect.mapError(
+            () =>
+              new ContextDiscoveryError(
+                "context presentation is invalid",
+              ),
+          ),
+          Effect.tap((decoded) =>
+            Effect.sync(() => {
+              presentation.replace(decoded)
+            }),
+          ),
+          Effect.zipRight(
+            Effect.suspend(() =>
+              presentationIsActive ? publishPresentation() : Effect.void,
+            ),
+          ),
+        ),
+    })
+    const prepare = Effect.gen(function* () {
+      const commands = yield* prepareContextCommands(
+        context.definition.commands ?? [],
+      ).pipe(
+        Effect.mapError(
+          () => new ContextDiscoveryError("context commands are invalid"),
+        ),
+      )
+      const setup = context.definition.setup
+      if (setup !== undefined) {
+        const setupEffect = yield* Effect.try({
+          try: () => setup(contextToolkit),
+          catch: () => new ContextDiscoveryError("context setup failed"),
+        })
+        if (!Effect.isEffect(setupEffect)) {
+          return yield* Effect.fail(
+            new ContextDiscoveryError("context setup is invalid"),
+          )
+        }
+        const cleanup = yield* Scope.extend(setupEffect, scope)
+        if (cleanup !== undefined) {
+          if (typeof cleanup !== "function") {
+            return yield* Effect.fail(
+              new ContextDiscoveryError("context cleanup is invalid"),
+            )
+          }
+          yield* Scope.addFinalizer(
+            scope,
+            Effect.try({
+              try: cleanup,
+              catch: () => new ContextDiscoveryError("context cleanup failed"),
+            }).pipe(
+              Effect.flatMap((cleanupEffect) =>
+                Effect.isEffect(cleanupEffect)
+                  ? cleanupEffect
+                  : Effect.fail(
+                      new ContextDiscoveryError("context cleanup is invalid"),
+                    ),
+              ),
+              Effect.timeout(cleanupTimeout),
+              Effect.catchAllCause(() => Effect.void),
+            ),
+          )
+        }
+      }
+
+      return {
+        activatePresentation: () => {
+          presentationIsActive = true
+        },
+        commands,
+        presentation,
+        runtimeFailures,
+        scope,
+      }
+    })
+
+    return yield* prepare.pipe(
+      Effect.catchAllCause((cause) =>
+        closeOwnedContextScope(
+          ownedScopes,
+          scope,
+          Exit.failCause(cause),
+          cleanupTimeout,
+        ).pipe(
+          Effect.zipRight(
+            Cause.isInterruptedOnly(cause)
+              ? Effect.failCause(cause)
+              : Effect.fail(
+                  new ContextDiscoveryError("context setup failed"),
+                ),
+          ),
+        ),
+      ),
+    )
+  })
+
+export const startTendRuntime = ({
+  cleanupTimeout = "5 seconds",
+  contextBuilderAdapter,
+  contextsDirectory,
+  repositoryPath = process.cwd(),
+  sessions: sessionOptions,
+}: StartTendRuntimeOptions): Effect.Effect<
+  TendRuntime,
+  ContextDiscoveryError | SessionOperationError,
+  Scope.Scope
+> =>
+  Effect.gen(function* () {
+    const model = createTendModel()
+    const snapshots = yield* SubscriptionRef.make(model.snapshot)
+    const parentScope = yield* Effect.scope
+    const activeVersions = new Map<string, ActiveContextVersion>()
+    const activatingContexts = new Map<string, ContextDefinition>()
+    const ownedScopes = new Set<Scope.CloseableScope>()
+    const failedFingerprints = new Map<string, string>()
+    const runtimeFailedIds = new Set<string>()
+    const loadedContexts = new Map<string, LoadedContext>()
+    const loadFailures = new Map<string, string>()
+    let currentDefinitions: ContextDefinition[] = []
+    let currentIssues = new Map<string, CanvasIssue>()
+    let currentUnavailableContextIds = new Set<string>()
+    let startingContextBuilder = false
+    const sessionTransport: SessionTransport =
+      sessionOptions?.transport ?? {
+        close: () => Effect.fail(new SessionTransportCloseError()),
+        create: () =>
+          Effect.fail(new SessionTransportCreateError("discard")),
+        list: Effect.succeed(new Set()),
+      }
+    const sessionService = yield* startSessionService({
+      ...(sessionOptions?.agentCapabilities === undefined
+        ? {}
+        : { agentCapabilities: sessionOptions.agentCapabilities }),
+      archiveTimeout: sessionOptions?.archiveTimeout ?? "5 seconds",
+      generateId: sessionOptions?.generateId ?? (() => crypto.randomUUID()),
+      isContextActive: (contextId) =>
+        (contextId === contextBuilderControlId &&
+          startingContextBuilder) ||
+        activatingContexts.has(contextId) ||
+        (activeVersions.has(contextId) &&
+          !runtimeFailedIds.has(contextId)),
+      repositoryPath,
+      resolveLaunch: ((request) =>
+        Effect.suspend(() => {
+          if (request.contextId === contextBuilderControlId) {
+            return Effect.succeed(request.requestedLaunch)
+          }
+          const definition =
+            activatingContexts.get(request.contextId) ??
+            activeVersions.get(request.contextId)?.definition
+          const onSessionCreate = definition?.onSessionCreate
+          if (onSessionCreate === undefined) {
+            return Effect.succeed(request.requestedLaunch)
+          }
+          return Effect.try({
+            try: () => onSessionCreate(request),
+            catch: (error) => error,
+          }).pipe(
+            Effect.flatMap((effect) =>
+              Effect.isEffect(effect)
+                ? effect
+                : Effect.fail(
+                    new TypeError(
+                      "Context session creation must return an Effect.",
+                    ),
+                  ),
+            ),
+          )
+        })) satisfies SessionLaunchResolver,
+      ...(sessionOptions?.programAdapter === undefined
+        ? {}
+        : { programAdapter: sessionOptions.programAdapter }),
+      store: sessionOptions?.store ?? makeMemorySessionRegistryStore(),
+      transport: sessionTransport,
+      transportTimeout: sessionOptions?.transportTimeout ?? "5 seconds",
+    })
+    const publicationSemaphore = yield* Effect.makeSemaphore(1)
+    const contextBuilderSemaphore = yield* Effect.makeSemaphore(1)
+    const activityLeaseDurationMillis = Duration.toMillis(
+      Duration.decode(
+        sessionOptions?.activityLeaseDuration ?? "15 seconds",
+      ),
+    )
+    const programActivities = new Map<
+      string,
+      { readonly activity: SessionActivity; readonly expiresAt: number }
+    >()
+    const activityFor = (
+      session: SessionView,
+    ): SessionActivity | undefined => {
+      const reported = programActivities.get(session.id)
+      if (reported === undefined) return undefined
+      if (
+        session.archived ||
+        session.lifecycle === "missing" ||
+        reported.expiresAt <= Date.now()
+      ) {
+        programActivities.delete(session.id)
+        return undefined
+      }
+      return reported.activity
+    }
+    const withActivity = (
+      session: SessionView,
+    ): SessionView => {
+      const activity = activityFor(session)
+      return activity === undefined
+        ? session
+        : Object.freeze({ ...session, activity })
+    }
+    const projectAgentSession = (
+      session: SessionView,
+    ): AgentTeamSession => {
+      const activity = activityFor(session)
+      return Object.freeze({
+        id: session.id,
+        contextId: session.contextId,
+        ...(session.lifecycle === undefined
+          ? {}
+          : { lifecycle: session.lifecycle }),
+        ...(activity === undefined ? {} : { activity }),
+      })
+    }
+
+    const inspectVisibleSessions = () =>
+      sessionService.inspect().pipe(
+        Effect.map(
+          (inventory): SessionInventory =>
+            Object.freeze({
+              revision: inventory.revision,
+              sessions: Object.freeze(
+                inventory.sessions
+                  .map(withActivity)
+                  .filter(
+                    ({ contextId }) =>
+                      contextId !== contextBuilderControlId,
+                  ),
+              ),
+            }),
+        ),
+      )
+
+    const publishModel = publicationSemaphore.withPermits(1)(
+      Effect.gen(function* () {
+        const inventory = yield* inspectVisibleSessions()
+        const previousRevision = model.snapshot.revision
+        const snapshot = model.replaceContexts(
+          currentDefinitions,
+          currentIssues,
+          currentUnavailableContextIds,
+          inventory.sessions,
+          new Map(
+            Array.from(activeVersions).flatMap(([id, active]) => {
+              const presentation = active.presentation.snapshot()
+              return presentation === undefined ? [] : [[id, presentation]]
+            }),
+          ),
+        )
+        if (snapshot.revision !== previousRevision) {
+          yield* SubscriptionRef.set(snapshots, snapshot)
+        }
+      }),
+    )
+    const publishContextDiscoveryFailure = Effect.sync(() => {
+      const contextIds = model.snapshot.contexts.map(({ id }) => id)
+      currentIssues = new Map(
+        contextIds.map((id) => [id, contextDiscoveryFailedIssue]),
+      )
+      currentUnavailableContextIds = new Set(contextIds)
+    }).pipe(Effect.zipRight(publishModel))
+    const sessionApi: SessionApi = {
+      archive: (input) =>
+        sessionService.archive(input).pipe(
+          Effect.tap((session) =>
+            Effect.sync(() => {
+              programActivities.delete(session.id)
+            }),
+          ),
+          Effect.ensuring(publishModel),
+        ),
+      create: (input) =>
+        sessionService.create(input).pipe(
+          Effect.ensuring(publishModel),
+        ),
+      inspect: inspectVisibleSessions,
+      restore: (input) =>
+        sessionService.restore(input).pipe(
+          Effect.ensuring(publishModel),
+        ),
+      sendInput: (input) => sessionService.sendInput(input),
+      transfer: (input) =>
+        sessionService.transfer(input).pipe(
+          Effect.ensuring(publishModel),
+        ),
+    }
+    const buildDirectory = yield* Effect.acquireRelease(
+      Effect.tryPromise({
+        try: () => mkdtemp(join(tmpdir(), "tend-context-builds-")),
+        catch: () =>
+          new ContextDiscoveryError("context build directory is unavailable"),
+      }),
+      (directory) =>
+        Effect.promise(() =>
+          rm(directory, { recursive: true, force: true }),
+        ).pipe(Effect.catchAllCause(() => Effect.void)),
+    )
+
+    yield* Scope.addFinalizer(
+      parentScope,
+      Effect.suspend(() =>
+        Effect.forEach(
+          Array.from(ownedScopes),
+          (scope) =>
+            closeOwnedContextScope(
+              ownedScopes,
+              scope,
+              Exit.succeed(undefined),
+              cleanupTimeout,
+            ),
+          { concurrency: "unbounded", discard: true },
+        ),
+      ),
+    )
+
+    const reload = Effect.suspend(() =>
+      discoverContexts(
+        contextsDirectory,
+        buildDirectory,
+        loadedContexts,
+        loadFailures,
+        new Set(
+          Array.from(activeVersions.values(), ({ entryPath }) => entryPath),
+        ),
+      ),
+    ).pipe(
+      Effect.flatMap((contexts) =>
+        Effect.gen(function* () {
+          for (const [id, active] of activeVersions) {
+            if (runtimeFailedIds.has(id)) {
+              continue
+            }
+            const failure = yield* Queue.poll(active.runtimeFailures)
+            if (failure._tag === "Some") {
+              runtimeFailedIds.add(id)
+              yield* closeOwnedContextScope(
+                ownedScopes,
+                active.scope,
+                Exit.fail(new ContextDiscoveryError("context runtime failed")),
+                cleanupTimeout,
+              )
+              yield* removeArtifactDirectory(active.artifactDirectory)
+            }
+          }
+
+          const contextsById = new Map<string, DiscoveredContext[]>()
+          for (const context of contexts) {
+            const candidates =
+              contextsById.get(context.definition.id) ?? []
+            candidates.push(context)
+            contextsById.set(context.definition.id, candidates)
+          }
+
+          for (const [id, candidates] of contextsById) {
+            if (candidates.length !== 1) {
+              continue
+            }
+            const candidate = candidates[0]!
+            if (candidate.loadFailed) {
+              continue
+            }
+            const current = activeVersions.get(id)
+            if (current?.fingerprint === candidate.fingerprint) {
+              if (current.entryPath !== candidate.entryPath) {
+                activeVersions.set(id, {
+                  ...current,
+                  entryPath: candidate.entryPath,
+                })
+                loadedContexts.set(candidate.entryPath, {
+                  artifactDirectory: current.artifactDirectory,
+                  definition: current.definition,
+                  entryPath: candidate.entryPath,
+                  fingerprint: current.fingerprint,
+                })
+              }
+              failedFingerprints.delete(id)
+              continue
+            }
+            if (failedFingerprints.get(id) === candidate.fingerprint) {
+              continue
+            }
+            const previous = activeVersions.get(id)
+            const previousRuntimeFailed = runtimeFailedIds.has(id)
+            const activation = yield* Effect.sync(() => {
+              activatingContexts.set(id, candidate.definition)
+            }).pipe(
+              Effect.zipRight(
+                activateContext(
+                  candidate,
+                  ownedScopes,
+                  sessionApi,
+                  cleanupTimeout,
+                  () => publishModel,
+                ),
+              ),
+              Effect.ensuring(
+                Effect.sync(() => {
+                  activatingContexts.delete(id)
+                }),
+              ),
+              Effect.either,
+            )
+            if (activation._tag === "Left") {
+              failedFingerprints.set(id, candidate.fingerprint)
+              yield* removeArtifactDirectory(candidate.artifactDirectory)
+              continue
+            }
+            failedFingerprints.delete(id)
+            runtimeFailedIds.delete(id)
+            activeVersions.set(id, {
+              artifactDirectory: candidate.artifactDirectory,
+              commands: activation.right.commands,
+              definition: candidate.definition,
+              entryPath: candidate.entryPath,
+              fingerprint: candidate.fingerprint,
+              presentation: activation.right.presentation,
+              runtimeFailures: activation.right.runtimeFailures,
+              scope: activation.right.scope,
+            })
+            activation.right.activatePresentation()
+            if (previous !== undefined) {
+              if (!previousRuntimeFailed) {
+                yield* closeOwnedContextScope(
+                  ownedScopes,
+                  previous.scope,
+                  Exit.succeed(undefined),
+                  cleanupTimeout,
+                )
+              }
+            }
+          }
+
+          for (const [id, active] of activeVersions) {
+            if (contextsById.has(id)) {
+              continue
+            }
+            activeVersions.delete(id)
+            failedFingerprints.delete(id)
+            const runtimeFailed = runtimeFailedIds.delete(id)
+            if (!runtimeFailed) {
+              yield* closeOwnedContextScope(
+                ownedScopes,
+                active.scope,
+                Exit.succeed(undefined),
+                cleanupTimeout,
+              )
+            }
+          }
+
+          yield* sweepBuildArtifacts(
+            buildDirectory,
+            new Set([
+              ...Array.from(
+                loadedContexts.values(),
+                ({ artifactDirectory }) => artifactDirectory,
+              ),
+              ...Array.from(
+                activeVersions.values(),
+                ({ artifactDirectory }) => artifactDirectory,
+              ),
+            ]),
+          )
+
+          const definitions: ContextDefinition[] = []
+          const issues = new Map<string, CanvasIssue>()
+          const unavailableContextIds = new Set<string>()
+          for (const [id, candidates] of contextsById) {
+            if (candidates.length !== 1) {
+              definitions.push(
+                ...candidates.map(({ definition }) => definition),
+              )
+              if (runtimeFailedIds.has(id)) {
+                unavailableContextIds.add(id)
+              }
+              continue
+            }
+            const candidate = candidates[0]!
+            definitions.push(
+              activeVersions.get(id)?.definition ?? candidate.definition,
+            )
+            if (runtimeFailedIds.has(id)) {
+              issues.set(id, contextRuntimeFailedIssue)
+              unavailableContextIds.add(id)
+            } else if (
+              candidate.loadFailed ||
+              failedFingerprints.get(id) === candidate.fingerprint
+            ) {
+              issues.set(id, contextReloadFailedIssue)
+              if (!activeVersions.has(id)) {
+                unavailableContextIds.add(id)
+              }
+            }
+          }
+
+          currentDefinitions = definitions
+          currentIssues = issues
+          currentUnavailableContextIds = unavailableContextIds
+        }),
+      ),
+      Effect.zipRight(publishModel),
+    )
+
+    yield* reload
+    yield* reload.pipe(
+      Effect.catchAll(() => publishContextDiscoveryFailure),
+      Effect.repeat(Schedule.spaced("50 millis")),
+      Effect.forkScoped,
+    )
+    yield* sessionService.reconcile.pipe(
+      Effect.tap(() => publishModel),
+      Effect.repeat(
+        Schedule.spaced(
+          sessionOptions?.reconcileInterval ?? "1 second",
+        ),
+      ),
+      Effect.forkScoped,
+    )
+
+    const startContextBuilder = () =>
+      contextBuilderSemaphore.withPermits(1)(
+        Effect.gen(function* () {
+          yield* sessionService.reconcile
+          const inventory = yield* sessionService.inspect()
+          const active = inventory.sessions.find(
+            ({ archived, contextId, lifecycle }) =>
+              !archived &&
+              contextId === contextBuilderControlId &&
+              lifecycle !== "missing",
+          )
+          if (active !== undefined) {
+            return Object.freeze({
+              id: active.id,
+              name: CONTEXT_BUILDER_SESSION_NAME,
+              attachmentId: active.attachmentId,
+            }) satisfies ContextBuilderSessionView
+          }
+
+          const builder = createContextBuilderSessionLaunch({
+            ...(contextBuilderAdapter === undefined
+              ? {}
+              : { adapter: contextBuilderAdapter }),
+            contextsDirectory,
+            repositoryPath,
+          })
+          const usedIds = new Set(
+            inventory.sessions.map(({ id }) => id),
+          )
+          let id = builder.id as string
+          for (let sequence = 2; usedIds.has(id); sequence += 1) {
+            id = `${CONTEXT_BUILDER_SESSION_ID}-${sequence}`
+          }
+
+          const created = yield* Effect.sync(() => {
+            startingContextBuilder = true
+          }).pipe(
+            Effect.zipRight(
+              sessionApi.create({
+                id,
+                contextId: contextBuilderControlId,
+                launch: builder.launch,
+              }),
+            ),
+            Effect.ensuring(
+              Effect.sync(() => {
+                startingContextBuilder = false
+              }),
+            ),
+          )
+          return Object.freeze({
+            id: created.id,
+            name: builder.name,
+            attachmentId: created.attachmentId,
+          }) satisfies ContextBuilderSessionView
+        }),
+      )
+
+    const invokePresentationAction = (
+      contextId: string,
+      actionId: string,
+    ): Effect.Effect<void, ContextPresentationActionError> =>
+      Effect.suspend(() => {
+        const active = activeVersions.get(contextId)
+        if (active === undefined || runtimeFailedIds.has(contextId)) {
+          return Effect.fail(
+            new ContextPresentationActionError("context-unavailable"),
+          )
+        }
+        const action = active.presentation.action(actionId)
+        if (action === undefined) {
+          return Effect.fail(
+            new ContextPresentationActionError(
+              "context-action-unavailable",
+            ),
+          )
+        }
+        return Effect.try({
+          try: action.run,
+          catch: () =>
+            new ContextPresentationActionError("context-action-failed"),
+        }).pipe(
+          Effect.flatMap((effect) =>
+            Effect.isEffect(effect)
+              ? effect.pipe(Effect.asVoid)
+              : Effect.fail(
+                  new ContextPresentationActionError(
+                    "context-action-failed",
+                  ),
+                ),
+          ),
+          Effect.catchAllCause(() =>
+            Effect.fail(
+              new ContextPresentationActionError(
+                "context-action-failed",
+              ),
+            ),
+          ),
+        )
+      })
+
+    const resolveActiveAgentSession = (callerSessionId: string) =>
+      sessionService.inspect().pipe(
+        Effect.mapError(
+          () =>
+            new AgentOrchestrationError("agent-session-unavailable"),
+        ),
+        Effect.flatMap((inventory) => {
+          const caller = inventory.sessions.find(
+            ({ id, archived }) => id === callerSessionId && !archived,
+          )
+          return caller === undefined
+            ? Effect.fail(
+                new AgentOrchestrationError(
+                  "agent-session-unavailable",
+                ),
+              )
+            : Effect.succeed({ caller, inventory })
+        }),
+      )
+
+    const inspectAgentTeam = (
+      callerSessionId: string,
+      page: AgentTeamPage = {},
+    ): Effect.Effect<AgentTeamSnapshot, AgentOrchestrationError> =>
+      resolveActiveAgentSession(callerSessionId).pipe(
+        Effect.flatMap(({ caller, inventory }) => {
+          const offset =
+            page.cursor === undefined ? 0 : Number(page.cursor)
+          const limit = page.limit ?? 64
+          const contextOffset =
+            page.contextCursor === undefined
+              ? 0
+              : Number(page.contextCursor)
+          const contextLimit = page.contextLimit ?? 4
+          if (
+            !Number.isSafeInteger(offset) ||
+            offset < 0 ||
+            !Number.isSafeInteger(limit) ||
+            limit < 1 ||
+            limit > 64 ||
+            !Number.isSafeInteger(contextOffset) ||
+            contextOffset < 0 ||
+            !Number.isSafeInteger(contextLimit) ||
+            contextLimit < 1 ||
+            contextLimit > 4
+          ) {
+            return Effect.fail(
+              new AgentOrchestrationError("agent-request-invalid"),
+            )
+          }
+          const allContexts = Array.from(activeVersions)
+            .filter(([id]) => !runtimeFailedIds.has(id))
+            .sort(([left], [right]) => left.localeCompare(right))
+          const allSessions = inventory.sessions
+            .filter(({ archived }) => !archived)
+            .sort((left, right) => left.id.localeCompare(right.id))
+          const describeContext = ([id, active]: readonly [
+            string,
+            ActiveContextVersion,
+          ]) =>
+            Object.freeze({
+              id,
+              title: active.definition.title,
+              commands: active.commands.descriptors,
+            })
+          const contexts = allContexts
+            .slice(contextOffset, contextOffset + contextLimit)
+            .map(describeContext)
+          const currentContext = allContexts.find(
+            ([id]) => id === caller.contextId,
+          )
+          const sessions = allSessions
+            .slice(offset, offset + limit)
+            .map(projectAgentSession)
+          const nextOffset = offset + sessions.length
+          const nextCursor =
+            nextOffset < allSessions.length
+              ? String(nextOffset)
+              : undefined
+          const nextContextOffset = contextOffset + contexts.length
+          const nextContextCursor =
+            nextContextOffset < allContexts.length
+              ? String(nextContextOffset)
+              : undefined
+          return Effect.succeed(
+            Object.freeze({
+              self: Object.freeze({
+                sessionId: caller.id,
+                currentContextId: caller.contextId,
+              }),
+              ...(currentContext === undefined
+                ? {}
+                : { currentContext: describeContext(currentContext) }),
+              contexts: Object.freeze(contexts),
+              sessions: Object.freeze(sessions),
+              ...(nextContextCursor === undefined
+                ? {}
+                : { nextContextCursor }),
+              ...(nextCursor === undefined ? {} : { nextCursor }),
+              truncated:
+                nextContextCursor !== undefined ||
+                nextCursor !== undefined,
+            }),
+          )
+        }),
+      )
+
+    const invokeContextCommand = (
+      request: AgentContextCommandRequest,
+    ): Effect.Effect<
+      unknown,
+      AgentOrchestrationError | ContextCommandError
+    > =>
+      Effect.gen(function* () {
+        const { caller } = yield* resolveActiveAgentSession(
+          request.callerSessionId,
+        )
+        const active = activeVersions.get(request.contextId)
+        if (
+          active === undefined ||
+          runtimeFailedIds.has(request.contextId)
+        ) {
+          return yield* Effect.fail(
+            new AgentOrchestrationError("context-unavailable"),
+          )
+        }
+        return yield* active.commands.invoke({
+          commandId: request.commandId,
+          input: request.input,
+          caller: {
+            sessionId: caller.id,
+            currentContextId: caller.contextId,
+          },
+          invocationId: request.invocationId,
+          toolkit: { sessions: sessionApi },
+        })
+      })
+
+    const manageAgentSession = (
+      request: AgentManageSessionRequest,
+    ): Effect.Effect<
+      AgentTeamSession,
+      AgentOrchestrationError | SessionOperationError
+    > =>
+      Effect.gen(function* () {
+        const { inventory } = yield* resolveActiveAgentSession(
+          request.callerSessionId,
+        )
+        const target = inventory.sessions.find(
+          ({ id, archived }) =>
+            id === request.targetSessionId && !archived,
+        )
+        if (target === undefined) {
+          return yield* Effect.fail(
+            new AgentOrchestrationError("session-unavailable"),
+          )
+        }
+        if (request.action === "send-input") {
+          yield* sessionApi.sendInput({
+            sessionId: target.id,
+            input: `[Tend teammate ${request.callerSessionId}]: ${request.input}`,
+          })
+          return projectAgentSession(target)
+        }
+        if (request.action === "archive") {
+          return projectAgentSession(
+            yield* sessionApi.archive({ sessionId: target.id }),
+          )
+        }
+        const transferred = yield* sessionApi.transfer({
+          sessionId: target.id,
+          toContextId: request.toContextId,
+        })
+        return projectAgentSession(transferred)
+      })
+
+    const reportProgramActivity = (
+      callerSessionId: string,
+      activity: SessionActivity,
+    ): Effect.Effect<AgentTeamSession, AgentOrchestrationError> =>
+      Effect.gen(function* () {
+        const { caller } = yield* resolveActiveAgentSession(callerSessionId)
+        programActivities.set(caller.id, {
+          activity,
+          expiresAt: Date.now() + activityLeaseDurationMillis,
+        })
+        yield* publishModel
+        return projectAgentSession(caller)
+      })
+
+    return {
+      inspectAgentTeam,
+      invokeContextCommand,
+      invokePresentationAction,
+      manageAgentSession,
+      reportProgramActivity,
+      snapshots: snapshots.changes,
+      startContextBuilder,
+      toolkit: { sessions: sessionApi },
+    }
+  })

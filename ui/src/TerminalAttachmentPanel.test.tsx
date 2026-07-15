@@ -1,0 +1,228 @@
+import "./test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, render, waitFor } from "@testing-library/react"
+
+import { createFakeTendClient } from "./client"
+import {
+  createAttachmentTerminal,
+  terminalSizeFor,
+  TerminalAttachmentPanel,
+} from "./TerminalAttachmentPanel"
+
+afterEach(cleanup)
+
+describe("live terminal rendering", () => {
+  test("keeps the warm paper theme while enforcing WCAG AA dynamic text contrast", () => {
+    const terminal = createAttachmentTerminal()
+
+    try {
+      expect(terminal.options.theme).toMatchObject({
+        background: "#fffaf2",
+        foreground: "#202022",
+        black: "#202022",
+        red: "#8b2f2a",
+        green: "#24643d",
+        yellow: "#6f5500",
+        blue: "#2653c5",
+        magenta: "#7d327c",
+        cyan: "#11646e",
+        white: "#676460",
+        brightBlack: "#4b4946",
+        brightRed: "#a33e35",
+        brightGreen: "#34744d",
+        brightYellow: "#795d00",
+        brightBlue: "#315fc8",
+        brightMagenta: "#91458e",
+        brightCyan: "#1d7480",
+        brightWhite: "#202022",
+      })
+      expect(terminal.options.minimumContrastRatio).toBe(4.5)
+    } finally {
+      terminal.dispose()
+    }
+  })
+
+  test("fits rows and columns inside the terminal padding", () => {
+    const element = document.createElement("div")
+    element.style.padding = "18px 20px"
+    Object.defineProperties(element, {
+      clientWidth: { value: 680 },
+      clientHeight: { value: 434 },
+    })
+    document.body.append(element)
+
+    expect(terminalSizeFor(element)).toEqual({
+      cols: 75,
+      rows: 20,
+    })
+
+    element.remove()
+  })
+
+  test("waits for an intentional detach before attaching once after reopening", async () => {
+    const events: string[] = []
+    const channels: Array<(event: { kind: "closed" }) => void> = []
+    let finishDetach: (() => void) | undefined
+    const detachFinished = new Promise<void>((resolve) => {
+      finishDetach = resolve
+    })
+    const client = createFakeTendClient(
+      { status: "connecting" },
+      {
+        attachment: {
+          attach: async ({ onEvent }) => {
+            events.push("attach")
+            channels.push(onEvent)
+          },
+          detach: async () => {
+            events.push("detach:start")
+            await detachFinished
+            events.push("detach:finish")
+          },
+          write: async () => {},
+          resize: async () => {},
+        },
+      },
+    )
+    let terminations = 0
+    const view = render(
+      <TerminalAttachmentPanel
+        client={client}
+        attachmentId="attachment-1"
+        visible
+        onTerminated={() => {
+          terminations += 1
+        }}
+      />,
+    )
+
+    await waitFor(() => expect(events).toEqual(["attach"]))
+    view.rerender(
+      <TerminalAttachmentPanel
+        client={client}
+        attachmentId="attachment-1"
+        visible={false}
+        onTerminated={() => {
+          terminations += 1
+        }}
+      />,
+    )
+    await waitFor(() =>
+      expect(events).toEqual(["attach", "detach:start"]),
+    )
+
+    view.rerender(
+      <TerminalAttachmentPanel
+        client={client}
+        attachmentId="attachment-1"
+        visible
+        onTerminated={() => {
+          terminations += 1
+        }}
+      />,
+    )
+    view.rerender(
+      <TerminalAttachmentPanel
+        client={client}
+        attachmentId="attachment-1"
+        visible
+        onTerminated={() => {
+          terminations += 1
+        }}
+      />,
+    )
+    await act(async () => {})
+    expect(events).toEqual(["attach", "detach:start"])
+
+    await act(async () => finishDetach?.())
+    await waitFor(() =>
+      expect(events).toEqual([
+        "attach",
+        "detach:start",
+        "detach:finish",
+        "attach",
+      ]),
+    )
+    expect(terminations).toBe(0)
+
+    act(() => channels[0]?.({ kind: "closed" }))
+    expect(terminations).toBe(0)
+    act(() => channels[1]?.({ kind: "closed" }))
+    expect(terminations).toBe(1)
+  })
+
+  test("does not replay an obsolete show after hide wins during detach", async () => {
+    const events: string[] = []
+    let finishDetach: (() => void) | undefined
+    const detachFinished = new Promise<void>((resolve) => {
+      finishDetach = resolve
+    })
+    const client = createFakeTendClient(
+      { status: "connecting" },
+      {
+        attachment: {
+          attach: async () => {
+            events.push("attach")
+          },
+          detach: async () => {
+            events.push("detach:start")
+            await detachFinished
+            events.push("detach:finish")
+          },
+          write: async () => {},
+          resize: async () => {},
+        },
+      },
+    )
+    let terminations = 0
+    const onTerminated = () => {
+      terminations += 1
+    }
+    const view = render(
+      <TerminalAttachmentPanel
+        client={client}
+        attachmentId="attachment-1"
+        visible
+        onTerminated={onTerminated}
+      />,
+    )
+
+    await waitFor(() => expect(events).toEqual(["attach"]))
+    view.rerender(
+      <TerminalAttachmentPanel
+        client={client}
+        attachmentId="attachment-1"
+        visible={false}
+        onTerminated={onTerminated}
+      />,
+    )
+    await waitFor(() =>
+      expect(events).toEqual(["attach", "detach:start"]),
+    )
+    view.rerender(
+      <TerminalAttachmentPanel
+        client={client}
+        attachmentId="attachment-1"
+        visible
+        onTerminated={onTerminated}
+      />,
+    )
+    view.rerender(
+      <TerminalAttachmentPanel
+        client={client}
+        attachmentId="attachment-1"
+        visible={false}
+        onTerminated={onTerminated}
+      />,
+    )
+
+    await act(async () => finishDetach?.())
+    await waitFor(() =>
+      expect(events).toEqual(["attach", "detach:start", "detach:finish"]),
+    )
+    await act(async () => {})
+    expect(events).toEqual(["attach", "detach:start", "detach:finish"])
+    expect(terminations).toBe(0)
+  })
+})

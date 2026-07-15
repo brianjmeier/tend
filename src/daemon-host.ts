@@ -1,0 +1,978 @@
+import {
+  chmod,
+  lstat,
+  mkdir,
+  open,
+  readFile,
+  unlink,
+} from "node:fs/promises"
+import { createConnection } from "node:net"
+import { dirname } from "node:path"
+import {
+  Cause,
+  Effect,
+  Exit,
+  Fiber,
+  Option,
+  Runtime,
+  Schema,
+  Stream,
+} from "effect"
+import type { TendDaemonStateSource } from "./daemon-state"
+import type { AgentCapabilityManager } from "./agent-bridge"
+import { ContextCommandError } from "./context-command"
+import {
+  ContextIdSchema,
+  CreateSessionInputSchema,
+  SendSessionInputSchema,
+  SessionActivitySchema,
+  SessionIdSchema,
+  SessionMutationInputSchema,
+  SessionOperationError,
+  TransferSessionInputSchema,
+} from "./session"
+import {
+  AgentOrchestrationError,
+  ContextPresentationActionError,
+  type TendRuntime,
+} from "./runtime"
+import { encodeNdjson, protocolVersion } from "./protocol"
+
+export interface ServeTendApiOptions {
+  readonly agentCapabilities?: AgentCapabilityManager
+  readonly daemonInstanceId: string
+  readonly runtime?: TendRuntime
+  readonly socketPath: string
+  readonly state?: TendDaemonStateSource
+}
+
+export interface TendApiServer {
+  readonly daemonInstanceId: string
+  readonly socketPath: string
+}
+
+export class TendApiHostError {
+  readonly _tag = "TendApiHostError"
+  readonly message = "The Tend daemon is unavailable."
+}
+
+interface OwnedNode {
+  readonly dev: number
+  readonly ino: number
+}
+
+const errorCode = (error: unknown): string | undefined =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  typeof error.code === "string"
+    ? error.code
+    : undefined
+
+const processIsAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return errorCode(error) !== "ESRCH"
+  }
+}
+
+const ownedNode = async (path: string): Promise<OwnedNode> => {
+  const metadata = await lstat(path)
+  return { dev: metadata.dev, ino: metadata.ino }
+}
+
+const unlinkIfOwned = async (
+  path: string,
+  expected: OwnedNode,
+): Promise<void> => {
+  try {
+    const current = await lstat(path)
+    if (current.dev === expected.dev && current.ino === expected.ino) {
+      await unlink(path)
+    }
+  } catch {
+    // The node is already gone or no longer ours.
+  }
+}
+
+const currentUid = (): number => process.getuid?.() ?? -1
+
+const lockDocument = (input: unknown): { pid: number; uid: number } | undefined => {
+  if (
+    typeof input !== "object" ||
+    input === null ||
+    Array.isArray(input) ||
+    Object.keys(input).sort().join(",") !== "pid,uid,version"
+  ) {
+    return undefined
+  }
+  const candidate = input as Record<string, unknown>
+  return candidate.version === 1 &&
+    Number.isSafeInteger(candidate.pid) &&
+    (candidate.pid as number) > 0 &&
+    Number.isSafeInteger(candidate.uid) &&
+    (candidate.uid as number) >= 0
+    ? { pid: candidate.pid as number, uid: candidate.uid as number }
+    : undefined
+}
+
+const claimDaemonLock = async (path: string): Promise<OwnedNode> => {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const handle = await open(path, "wx", 0o600)
+      try {
+        await handle.writeFile(
+          `${JSON.stringify({
+            version: 1,
+            pid: process.pid,
+            uid: currentUid(),
+          })}\n`,
+        )
+        await handle.sync()
+      } finally {
+        await handle.close()
+      }
+      return await ownedNode(path)
+    } catch (error) {
+      if (errorCode(error) !== "EEXIST") {
+        throw error
+      }
+      const metadata = await lstat(path)
+      if (!metadata.isFile() || metadata.uid !== currentUid()) {
+        throw error
+      }
+      const document = lockDocument(
+        JSON.parse(await readFile(path, "utf8")) as unknown,
+      )
+      if (
+        document === undefined ||
+        document.uid !== currentUid() ||
+        processIsAlive(document.pid)
+      ) {
+        throw error
+      }
+      await unlink(path)
+    }
+  }
+  throw new Error("daemon lock is unavailable")
+}
+
+const probeSocket = (
+  socketPath: string,
+): Promise<"connectable" | "refused" | "ambiguous"> =>
+  new Promise((resolve) => {
+    const socket = createConnection({ path: socketPath })
+    let settled = false
+    const finish = (
+      outcome: "connectable" | "refused" | "ambiguous",
+    ) => {
+      if (settled) {
+        return
+      }
+      settled = true
+      socket.destroy()
+      resolve(outcome)
+    }
+    socket.once("connect", () => finish("connectable"))
+    socket.once("error", (error) =>
+      finish(
+        errorCode(error) === "ECONNREFUSED" ||
+          errorCode(error) === "ENOENT"
+          ? "refused"
+          : "ambiguous",
+      ),
+    )
+    socket.setTimeout(250, () => finish("ambiguous"))
+  })
+
+const prepareSocketPath = async (socketPath: string): Promise<void> => {
+  let metadata: Awaited<ReturnType<typeof lstat>>
+  try {
+    metadata = await lstat(socketPath)
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") {
+      return
+    }
+    throw error
+  }
+  if (!metadata.isSocket() || metadata.uid !== currentUid()) {
+    throw new Error("socket path is not reclaimable")
+  }
+  const probe = await probeSocket(socketPath)
+  if (probe !== "refused") {
+    throw new Error("socket path is occupied")
+  }
+  await unlink(socketPath)
+}
+
+const jsonHeaders = {
+  "content-type": "application/json; charset=utf-8",
+}
+
+const rpcSuccess = (result: unknown) =>
+  Response.json(
+    { protocolVersion, ok: true, result },
+    { headers: jsonHeaders },
+  )
+
+interface RpcError {
+  readonly code: string
+  readonly message: string
+}
+
+const rpcFailure = (error: RpcError, status = 400) =>
+  Response.json(
+    {
+      protocolVersion,
+      ok: false,
+      error: { code: error.code, message: error.message },
+    },
+    { headers: jsonHeaders, status },
+  )
+
+const safeProtocolFailure = () =>
+  new SessionOperationError(
+    "protocol-unavailable",
+    "The Tend protocol is unavailable.",
+  )
+
+const isNormalizedOpaqueIdentity = (
+  value: string,
+  maximumLength: number,
+): boolean =>
+  value.length > 0 &&
+  value.length <= maximumLength &&
+  value.trim() === value &&
+  !value.includes("\0")
+
+const decodeContextActionPath = (
+  pathname: string,
+): { readonly contextId: string; readonly actionId: string } | undefined => {
+  const match = /^\/v1\/contexts\/([^/]+)\/actions\/([^/]+)$/.exec(pathname)
+  if (match === null) return undefined
+  try {
+    const contextId = decodeURIComponent(match[1]!)
+    const actionId = decodeURIComponent(match[2]!)
+    return isNormalizedOpaqueIdentity(contextId, 256) &&
+      isNormalizedOpaqueIdentity(actionId, 64)
+      ? { contextId, actionId }
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const decodeAgentCommandPath = (
+  pathname: string,
+): { readonly contextId: string; readonly commandId: string } | undefined => {
+  const match =
+    /^\/v1\/agent\/contexts\/([^/]+)\/commands\/([^/]+)$/.exec(pathname)
+  if (match === null) return undefined
+  try {
+    const contextId = decodeURIComponent(match[1]!)
+    const commandId = decodeURIComponent(match[2]!)
+    return isNormalizedOpaqueIdentity(contextId, 256) &&
+      isNormalizedOpaqueIdentity(commandId, 64)
+      ? { contextId, commandId }
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const AgentCommandRequestSchema = Schema.Struct({
+  input: Schema.Unknown,
+  invocationId: Schema.String.pipe(
+    Schema.filter(
+      (value) => isNormalizedOpaqueIdentity(value, 128),
+      { message: () => "must be a safe bounded invocation identity" },
+    ),
+  ),
+})
+
+const agentInputEncoder = new TextEncoder()
+// Leaves room inside the session API's 4 KiB limit for Tend's attribution
+// prefix and the maximum 256-character caller identity.
+const maximumAgentInputBytes = 3_000
+const AgentInputTextSchema = Schema.String.pipe(
+  Schema.filter(
+    (value) =>
+      value.length > 0 &&
+      agentInputEncoder.encode(value).byteLength <=
+        maximumAgentInputBytes &&
+      !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value),
+    { message: () => "must be bounded single-line text" },
+  ),
+)
+
+const AgentManageSessionRequestSchema = Schema.Union(
+  Schema.Struct({
+    action: Schema.Literal("send-input"),
+    targetSessionId: SessionIdSchema,
+    input: AgentInputTextSchema,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("transfer"),
+    targetSessionId: SessionIdSchema,
+    toContextId: ContextIdSchema,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("archive"),
+    targetSessionId: SessionIdSchema,
+  }),
+)
+
+const AgentActivityRequestSchema = Schema.Struct({
+  activity: SessionActivitySchema,
+})
+
+const decodeRequest = <A, I, R>(
+  request: Request,
+  schema: Schema.Schema<A, I, R>,
+) =>
+  Effect.tryPromise({
+    try: () => request.json() as Promise<unknown>,
+    catch: () =>
+      new SessionOperationError(
+        "invalid-session-input",
+        "The session request is invalid.",
+      ),
+  }).pipe(
+    Effect.flatMap((input) =>
+      Schema.decodeUnknown(schema)(input, {
+        onExcessProperty: "error",
+      }).pipe(
+        Effect.mapError(
+          () =>
+            new SessionOperationError(
+              "invalid-session-input",
+              "The session request is invalid.",
+            ),
+        ),
+      ),
+    ),
+  )
+
+const closeController = (
+  controller: ReadableStreamDefaultController<Uint8Array>,
+) => {
+  try {
+    controller.close()
+  } catch {
+    // The HTTP client may already have detached.
+  }
+}
+
+export const serveTendApi = ({
+  agentCapabilities,
+  daemonInstanceId,
+  runtime,
+  socketPath,
+  state,
+}: ServeTendApiOptions): Effect.Effect<
+  TendApiServer,
+  TendApiHostError,
+  import("effect").Scope.Scope
+> =>
+  Effect.gen(function* () {
+    const stateSource: TendDaemonStateSource =
+      state ?? {
+        current: Effect.succeed({
+          status: "ready" as const,
+          runtime: runtime!,
+        }),
+        changes: Stream.succeed({
+          status: "ready" as const,
+          runtime: runtime!,
+        }),
+      }
+    if (runtime === undefined && state === undefined) {
+      return yield* Effect.fail(new TendApiHostError())
+    }
+    const effectRuntime = yield* Effect.runtime<never>()
+    const runPromiseExit = Runtime.runPromiseExit(effectRuntime)
+    const runFork = Runtime.runFork(effectRuntime)
+    const streamFibers = new Set<Fiber.RuntimeFiber<void, unknown>>()
+
+    const execute = async <A>(
+      operation: Effect.Effect<A, SessionOperationError>,
+    ): Promise<Response> => {
+      const result = await runPromiseExit(operation)
+      if (Exit.isSuccess(result)) {
+        return rpcSuccess(result.value)
+      }
+      const failure = Cause.failureOption(result.cause)
+      return rpcFailure(
+        Option.isSome(failure) &&
+          failure.value instanceof SessionOperationError
+          ? failure.value
+          : safeProtocolFailure(),
+        503,
+      )
+    }
+
+    const executeContextAction = async (
+      operation: Effect.Effect<void, ContextPresentationActionError>,
+    ): Promise<Response> => {
+      const result = await runPromiseExit(operation)
+      if (Exit.isSuccess(result)) {
+        return rpcSuccess({ ok: true })
+      }
+      const failure = Cause.failureOption(result.cause)
+      if (
+        Option.isSome(failure) &&
+        failure.value instanceof ContextPresentationActionError
+      ) {
+        const unavailable =
+          failure.value.code === "context-unavailable" ||
+          failure.value.code === "context-action-unavailable"
+        return rpcFailure(
+          unavailable
+            ? {
+                code: "context-action-unavailable",
+                message: "The requested context action is unavailable.",
+              }
+            : {
+                code: "context-action-failed",
+                message: "The context action could not complete.",
+              },
+          unavailable ? 400 : 503,
+        )
+      }
+      return rpcFailure(safeProtocolFailure(), 503)
+    }
+
+    const authenticateAgent = async (
+      request: Request,
+    ): Promise<string | undefined> => {
+      if (agentCapabilities === undefined) return undefined
+      const authorization = request.headers.get("authorization")
+      if (
+        authorization === null ||
+        !authorization.startsWith("Bearer ") ||
+        authorization.length > 512
+      ) {
+        return undefined
+      }
+      const resolved = await runPromiseExit(
+        agentCapabilities.resolveSessionId(authorization.slice(7)),
+      )
+      return Exit.isSuccess(resolved) ? resolved.value : undefined
+    }
+
+    const agentUnauthorized = () =>
+      rpcFailure(
+        {
+          code: "agent-unauthorized",
+          message: "The Tend agent capability is unavailable.",
+        },
+        401,
+      )
+
+    const executeAgent = async (
+      operation: Effect.Effect<
+        unknown,
+        | AgentOrchestrationError
+        | ContextCommandError
+        | SessionOperationError
+      >,
+    ): Promise<Response> => {
+      const result = await runPromiseExit(operation)
+      if (Exit.isSuccess(result)) return rpcSuccess(result.value)
+      const failure = Cause.failureOption(result.cause)
+      if (Option.isSome(failure)) {
+        if (failure.value instanceof AgentOrchestrationError) {
+          return failure.value.code === "agent-session-unavailable"
+            ? agentUnauthorized()
+            : rpcFailure(failure.value, 400)
+        }
+        if (failure.value instanceof ContextCommandError) {
+          return rpcFailure(
+            failure.value,
+            failure.value.code === "context-command-failed" ||
+              failure.value.code === "context-command-output-invalid"
+              ? 503
+              : 400,
+          )
+        }
+        if (failure.value instanceof SessionOperationError) {
+          return rpcFailure(
+            failure.value,
+            failure.value.code === "invalid-session-input" ||
+              failure.value.code === "context-unavailable" ||
+              failure.value.code === "session-not-found"
+              ? 400
+              : 503,
+          )
+        }
+      }
+      return rpcFailure(safeProtocolFailure(), 503)
+    }
+
+    const makeCanvasStream = (): ReadableStream<Uint8Array> => {
+      let streamFiber: Fiber.RuntimeFiber<void, unknown> | undefined
+      let sequence = 0
+      const streamId = crypto.randomUUID()
+
+      return new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(
+            encodeNdjson({
+              protocolVersion,
+              type: "hello",
+              daemonInstanceId,
+              streamId,
+              sequence,
+            }),
+          )
+          const streaming = stateSource.changes.pipe(
+            Stream.flatMap(
+              (daemonState) => {
+                const status = Stream.succeed(
+                  daemonState.status === "unavailable"
+                    ? {
+                        protocolVersion,
+                        type: "status" as const,
+                        daemonInstanceId,
+                        streamId,
+                        status: daemonState.status,
+                        issue: daemonState.issue,
+                      }
+                    : {
+                        protocolVersion,
+                        type: "status" as const,
+                        daemonInstanceId,
+                        streamId,
+                        status: daemonState.status,
+                      },
+                )
+                return daemonState.status === "ready"
+                  ? Stream.concat(
+                      status,
+                      daemonState.runtime.snapshots.pipe(
+                        Stream.map((snapshot) => ({
+                          protocolVersion,
+                          type: "snapshot" as const,
+                          daemonInstanceId,
+                          streamId,
+                          snapshot,
+                        })),
+                      ),
+                    )
+                  : status
+              },
+              { concurrency: "unbounded", switch: true },
+            ),
+            Stream.runForEach((event) =>
+              Effect.sync(() => {
+                sequence += 1
+                controller.enqueue(
+                  encodeNdjson({
+                    ...event,
+                    sequence,
+                  }),
+                )
+              }),
+            ),
+            Effect.ensuring(
+              Effect.sync(() => {
+                if (streamFiber !== undefined) {
+                  streamFibers.delete(streamFiber)
+                }
+                closeController(controller)
+              }),
+            ),
+          )
+          streamFiber = runFork(streaming)
+          streamFibers.add(streamFiber)
+        },
+        cancel() {
+          if (streamFiber !== undefined) {
+            runFork(Fiber.interrupt(streamFiber).pipe(Effect.asVoid))
+          }
+        },
+      })
+    }
+
+    yield* Effect.tryPromise({
+      try: async () => {
+        const directory = dirname(socketPath)
+        await mkdir(directory, { recursive: true, mode: 0o700 })
+        await chmod(directory, 0o700)
+      },
+      catch: () => new TendApiHostError(),
+    })
+
+    const lockPath = `${socketPath}.lock`
+    yield* Effect.acquireRelease(
+      Effect.tryPromise({
+        try: () => claimDaemonLock(lockPath),
+        catch: () => new TendApiHostError(),
+      }),
+      (lock) =>
+        Effect.promise(() => unlinkIfOwned(lockPath, lock)).pipe(
+          Effect.catchAllCause(() => Effect.void),
+        ),
+    )
+    yield* Effect.tryPromise({
+      try: () => prepareSocketPath(socketPath),
+      catch: () => new TendApiHostError(),
+    })
+
+    let ownedSocket:
+      | { readonly dev: number; readonly ino: number }
+      | undefined
+    const server = yield* Effect.acquireRelease(
+      Effect.try({
+        try: () =>
+          Bun.serve({
+            unix: socketPath,
+            development: false,
+            maxRequestBodySize: 64 * 1024,
+            async fetch(request, bunServer) {
+              const url = new URL(request.url)
+              if (
+                request.method === "GET" &&
+                url.pathname === "/v1/health"
+              ) {
+                const daemonState = await runPromiseExit(
+                  stateSource.current,
+                )
+                if (Exit.isFailure(daemonState)) {
+                  return rpcFailure(safeProtocolFailure(), 503)
+                }
+                return Response.json(
+                  daemonState.value.status === "unavailable"
+                    ? {
+                        protocolVersion,
+                        daemonInstanceId,
+                        status: daemonState.value.status,
+                        issue: daemonState.value.issue,
+                      }
+                    : {
+                        protocolVersion,
+                        daemonInstanceId,
+                        status: daemonState.value.status,
+                      },
+                  { headers: jsonHeaders },
+                )
+              }
+              if (
+                request.method === "GET" &&
+                url.pathname === "/v1/canvas/stream"
+              ) {
+                bunServer.timeout(request, 0)
+                return new Response(makeCanvasStream(), {
+                  headers: {
+                    "cache-control": "no-store",
+                    "content-type": "application/x-ndjson",
+                  },
+                })
+              }
+              if (
+                request.method === "GET" &&
+                url.pathname === "/v1/sessions"
+              ) {
+                const daemonState = await runPromiseExit(
+                  stateSource.current,
+                )
+                if (
+                  Exit.isFailure(daemonState) ||
+                  daemonState.value.status !== "ready"
+                ) {
+                  return rpcFailure(
+                    new SessionOperationError(
+                      "daemon-unavailable",
+                      "The Tend daemon is unavailable.",
+                    ),
+                    503,
+                  )
+                }
+                const inventory = await runPromiseExit(
+                  daemonState.value.runtime.toolkit.sessions.inspect(),
+                )
+                return Exit.isSuccess(inventory)
+                  ? rpcSuccess(inventory.value)
+                  : rpcFailure(safeProtocolFailure(), 503)
+              }
+              if (
+                request.method === "GET" &&
+                url.pathname === "/v1/agent/inspect"
+              ) {
+                const callerSessionId = await authenticateAgent(request)
+                if (callerSessionId === undefined) {
+                  return agentUnauthorized()
+                }
+                if (
+                  url.searchParams.getAll("cursor").length > 1 ||
+                  url.searchParams.getAll("limit").length > 1 ||
+                  url.searchParams.getAll("contextCursor").length > 1 ||
+                  url.searchParams.getAll("contextLimit").length > 1 ||
+                  Array.from(url.searchParams.keys()).some(
+                    (key) =>
+                      key !== "cursor" &&
+                      key !== "limit" &&
+                      key !== "contextCursor" &&
+                      key !== "contextLimit",
+                  )
+                ) {
+                  return rpcFailure(
+                    {
+                      code: "agent-request-invalid",
+                      message: "The Tend agent request is invalid.",
+                    },
+                    400,
+                  )
+                }
+                const cursor = url.searchParams.get("cursor") ?? undefined
+                const rawLimit = url.searchParams.get("limit")
+                const contextCursor =
+                  url.searchParams.get("contextCursor") ?? undefined
+                const rawContextLimit =
+                  url.searchParams.get("contextLimit")
+                const daemonState = await runPromiseExit(
+                  stateSource.current,
+                )
+                if (
+                  Exit.isFailure(daemonState) ||
+                  daemonState.value.status !== "ready"
+                ) {
+                  return rpcFailure(safeProtocolFailure(), 503)
+                }
+                return executeAgent(
+                  daemonState.value.runtime.inspectAgentTeam(
+                    callerSessionId,
+                    {
+                      ...(cursor === undefined ? {} : { cursor }),
+                      ...(rawLimit === null
+                        ? {}
+                        : { limit: Number(rawLimit) }),
+                      ...(contextCursor === undefined
+                        ? {}
+                        : { contextCursor }),
+                      ...(rawContextLimit === null
+                        ? {}
+                        : { contextLimit: Number(rawContextLimit) }),
+                    },
+                  ),
+                )
+              }
+
+              if (request.method === "POST") {
+                const daemonState = await runPromiseExit(
+                  stateSource.current,
+                )
+                if (
+                  Exit.isFailure(daemonState) ||
+                  daemonState.value.status !== "ready"
+                ) {
+                  return rpcFailure(
+                    new SessionOperationError(
+                      "daemon-unavailable",
+                      "The Tend daemon is unavailable.",
+                    ),
+                    503,
+                  )
+                }
+                const agentCommand = decodeAgentCommandPath(url.pathname)
+                if (
+                  url.pathname === "/v1/agent/activity"
+                ) {
+                  const callerSessionId = await authenticateAgent(request)
+                  if (callerSessionId === undefined) {
+                    return agentUnauthorized()
+                  }
+                  const input = await runPromiseExit(
+                    decodeRequest(request, AgentActivityRequestSchema),
+                  )
+                  if (Exit.isFailure(input)) {
+                    return rpcFailure(
+                      {
+                        code: "agent-request-invalid",
+                        message: "The Tend agent request is invalid.",
+                      },
+                      400,
+                    )
+                  }
+                  return executeAgent(
+                    daemonState.value.runtime.reportProgramActivity(
+                      callerSessionId,
+                      input.value.activity,
+                    ),
+                  )
+                }
+                if (
+                  url.pathname === "/v1/agent/sessions/manage"
+                ) {
+                  const callerSessionId = await authenticateAgent(request)
+                  if (callerSessionId === undefined) {
+                    return agentUnauthorized()
+                  }
+                  const input = await runPromiseExit(
+                    decodeRequest(
+                      request,
+                      AgentManageSessionRequestSchema,
+                    ),
+                  )
+                  if (Exit.isFailure(input)) {
+                    return rpcFailure(
+                      {
+                        code: "agent-request-invalid",
+                        message: "The Tend agent request is invalid.",
+                      },
+                      400,
+                    )
+                  }
+                  return executeAgent(
+                    daemonState.value.runtime.manageAgentSession({
+                      callerSessionId,
+                      ...input.value,
+                    }),
+                  )
+                }
+                if (agentCommand !== undefined) {
+                  const callerSessionId = await authenticateAgent(request)
+                  if (callerSessionId === undefined) {
+                    return agentUnauthorized()
+                  }
+                  const input = await runPromiseExit(
+                    decodeRequest(request, AgentCommandRequestSchema),
+                  )
+                  if (Exit.isFailure(input)) {
+                    return rpcFailure(
+                      {
+                        code: "context-command-input-invalid",
+                        message: "The context command input is invalid.",
+                      },
+                      400,
+                    )
+                  }
+                  return executeAgent(
+                    daemonState.value.runtime.invokeContextCommand({
+                      callerSessionId,
+                      contextId: agentCommand.contextId,
+                      commandId: agentCommand.commandId,
+                      input: input.value.input,
+                      invocationId: input.value.invocationId,
+                    }),
+                  )
+                }
+                const sessions = daemonState.value.runtime.toolkit.sessions
+                const contextAction = decodeContextActionPath(url.pathname)
+                if (contextAction !== undefined) {
+                  return executeContextAction(
+                    daemonState.value.runtime.invokePresentationAction(
+                      contextAction.contextId,
+                      contextAction.actionId,
+                    ),
+                  )
+                }
+                if (url.pathname === "/v1/context-builder/start") {
+                  return execute(
+                    daemonState.value.runtime.startContextBuilder(),
+                  )
+                }
+                if (url.pathname === "/v1/sessions/create") {
+                  const input = await runPromiseExit(
+                    decodeRequest(request, CreateSessionInputSchema),
+                  )
+                  return Exit.isSuccess(input)
+                    ? execute(sessions.create(input.value))
+                    : rpcFailure(
+                        new SessionOperationError(
+                          "invalid-session-input",
+                          "The session request is invalid.",
+                        ),
+                      )
+                }
+                if (url.pathname === "/v1/sessions/transfer") {
+                  const input = await runPromiseExit(
+                    decodeRequest(request, TransferSessionInputSchema),
+                  )
+                  return Exit.isSuccess(input)
+                    ? execute(sessions.transfer(input.value))
+                    : rpcFailure(
+                        new SessionOperationError(
+                          "invalid-session-input",
+                          "The session request is invalid.",
+                        ),
+                      )
+                }
+                if (url.pathname === "/v1/sessions/input") {
+                  const input = await runPromiseExit(
+                    decodeRequest(request, SendSessionInputSchema),
+                  )
+                  return Exit.isSuccess(input)
+                    ? execute(sessions.sendInput(input.value))
+                    : rpcFailure(
+                        new SessionOperationError(
+                          "invalid-session-input",
+                          "The session request is invalid.",
+                        ),
+                      )
+                }
+                if (
+                  url.pathname === "/v1/sessions/archive" ||
+                  url.pathname === "/v1/sessions/restore"
+                ) {
+                  const input = await runPromiseExit(
+                    decodeRequest(request, SessionMutationInputSchema),
+                  )
+                  if (Exit.isFailure(input)) {
+                    return rpcFailure(
+                      new SessionOperationError(
+                        "invalid-session-input",
+                        "The session request is invalid.",
+                      ),
+                    )
+                  }
+                  return execute(
+                    url.pathname.endsWith("archive")
+                      ? sessions.archive(input.value)
+                      : sessions.restore(input.value),
+                  )
+                }
+              }
+              return rpcFailure(safeProtocolFailure(), 404)
+            },
+            error() {
+              return rpcFailure(safeProtocolFailure(), 500)
+            },
+          }),
+        catch: () => new TendApiHostError(),
+      }),
+      (ownedServer) =>
+        Effect.gen(function* () {
+          yield* Effect.forEach(
+            Array.from(streamFibers),
+            (fiber) => Fiber.interrupt(fiber),
+            { concurrency: "unbounded", discard: true },
+          )
+          yield* Effect.promise(() => ownedServer.stop(true)).pipe(
+            Effect.catchAllCause(() => Effect.void),
+          )
+          if (ownedSocket !== undefined) {
+            const socketToRemove = ownedSocket
+            yield* Effect.tryPromise({
+              try: async () => {
+                await unlinkIfOwned(socketPath, socketToRemove)
+              },
+              catch: () => undefined,
+            }).pipe(Effect.catchAll(() => Effect.void))
+          }
+        }),
+    )
+
+    ownedSocket = yield* Effect.tryPromise({
+      try: async () => {
+        await chmod(socketPath, 0o600)
+        const socket = await lstat(socketPath)
+        return { dev: socket.dev, ino: socket.ino }
+      },
+      catch: () => new TendApiHostError(),
+    })
+
+    return { daemonInstanceId, socketPath }
+  })

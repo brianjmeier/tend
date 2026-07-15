@@ -1,0 +1,168 @@
+# TDD Plan: Tend controlled edge cases
+
+## Goal
+
+Preserve the proven Context Builder → isolated Workers → PR Babysitters → comment reaction → merge/archive flow while closing the smallest concrete reliability gaps found by the final Sol High and Terra High audit. Keep workflow policy in trusted contexts and preserve generic context/UI power.
+
+## Slices
+
+- [✓] 1. Durable PR comment cursor — a hot reload or daemon restart cannot silently baseline a new human comment; the checkpoint remains context-owned and atomic. [AFK]
+- [✓] 2. Cold-start reconnect deadline — the frontend stays recoverable for the native daemon's supported startup grace window without showing a premature connection error. [AFK]
+- [✓] 3. Missing sessions never resurrect — a missing/EXITED session cannot be opened from the canvas and the native bridge fails closed if liveness changes before attach. [AFK]
+- [✓] 4. Hidden attachments release native resources — returning to canvas or hiding the app detaches the PTY, and reopening safely reattaches without restarting the session. [AFK]
+- [✓] 5. Generic agent orchestration bridge — every session receives typed, identity-aware Tend tools to inspect contexts/sessions and invoke context-owned parametric commands without exposing credentials or hard-coding Workers/Reviewers concepts. [AFK]
+- [✓] 6. Context-owned team creation — Workers can create a task session for X and Reviewers can create a review session for PR X through the generic bridge, with the chosen context owning launch, prompt, workspace, and harness policy. [AFK]
+- [✓] A. Accessible Pi session rendering — Tend sessions use readable paper colors and padding without Zellij overlays, pane frames, green tool backgrounds, or global Pi/Zellij configuration changes. [AFK]
+- [✓] 7. Agent team management and communication — agents can send input to, transfer, archive, and inspect teammates through generic Tend tools, with exact-session routing, observable UI state, and no special PR/question/diff product types. [AFK]
+- [✓] 8. Harness-derived session activity — Tend shows `running`, `idle`, and `requires attention` from the active program adapter without conflating those signals with later agent-authored task/status fields. [AFK]
+
+## Latest completed slice
+
+**8. Harness-derived session activity**
+
+Acceptance criteria:
+
+- [✓] Add one optional harness-neutral activity value (`running`, `idle`, or `requires-attention`) to active session views and canvas snapshots; lifecycle (`starting`, `alive`, `missing`) remains independent and takes precedence when the program is unavailable.
+- [✓] Add one authenticated self-report endpoint whose caller session ID comes only from the capability. Reports are ephemeral, reject excess fields, cannot mutate another session, and publish a canvas revision only when the derived state actually changes.
+- [✓] The Tend-local Pi adapter maps `session_start`/`agent_start`/`agent_end` to a separate idle/running base signal and periodically repeats the effective signal so daemon restart or a transient local connection failure self-heals. One coalescing reporter owns one unref'd heartbeat timer, replaces it on repeated start, clears it on shutdown, and uses caught time-bounded fire-and-forget requests so Pi turns and timers cannot hang or accumulate.
+- [✓] `requires-attention` is limited to structured Pi extension UI waits (`select`, `confirm`, `input`, `editor`, and `custom`). A separate wait depth makes attention override the base signal until the last concurrent/nested wait finishes; `try/finally` then restores the latest base state. Heartbeats always repeat this effective state. Do not infer attention from assistant prose, generic tool errors, terminal parsing, or built-in Pi dialogs that do not cross the extension UI API.
+- [✓] The adapter wraps the shared Pi extension UI surface transparently with `Reflect.apply`: exact arguments, generic `custom` results, and rejections are preserved; wrapping is idempotent across reloads; one shutdown removes its timer; and user extensions remain enabled and unchanged outside Tend.
+- [✓] Activity lives in one runtime-owned ephemeral lease map. A heartbeat renews a short server-timestamped lease without publishing a canvas revision; the existing one-second reconciliation loop removes expired entries. Archive, missing-harness replacement, and hidden-session pruning clear stale entries before another harness can inherit them. This slice adds no registry persistence, second poller, separate TTL/history subsystem, or terminal parsing.
+- [✓] Session cards show all three derived states with accessible paper/ink styling. Issue, missing, and starting states retain their current precedence; this slice adds no agent-authored task names, progress copy, durable presence history, MDX, or generic UI artifact model.
+- [✓] Focused tests were red first at model/runtime, authenticated daemon/wire, Pi event/UI mapping, and React rendering seams. They prove strict self-only bodies, archived capability rejection, revision deduplication, heartbeat healing and lease expiry, concurrent/nested waits, rejection restoration, reload idempotence/timer cleanup, transparent generic results, and missing-harness lease isolation; full gates plus native Computer Use proved running → idle and a structured attention wait on a disposable session.
+- [✓] Sol High and Terra High independently approved correctness, simplification, honest Pi limitations, additive user configuration, and separation from the later generic UI/artifact work.
+
+Proposed test files: `src/model.test.ts`, `src/runtime.test.ts`, `src/daemon.test.ts`, `examples/profiles/pi-personal-subscription/wire-client.test.ts`, `pi-extension.test.ts`, and `ui/src/App.test.tsx`.
+
+## Previous completed slice
+
+**7. Agent team management and communication**
+
+Acceptance criteria:
+
+- [✓] Add one best-effort `sendInput` operation to the existing session API and transport seam; it accepts bounded single-line text without control characters, targets an exact active session under session mutation serialization, and reports a generic safe failure when input cannot be accepted.
+- [✓] Zellij implements `sendInput` as one serialized, shell-free write-chars + Enter operation through the private Tend socket directory; success requires both actions, no automatic retry is allowed, and no attachment/transport identity enters the agent protocol.
+- [✓] One authenticated agent manage-session operation supports exactly `send-input`, `transfer`, and `archive`, derives caller identity from its capability, prefixes sender attribution outside the transport, accepts an exact target session ID, and returns only agent-safe session state.
+- [✓] The Pi adapter adds one generic `tend_manage_session` tool while keeping normal user extension/theme discovery and the personal subscription credential boundary unchanged.
+- [✓] Existing context commands retain the same generic session toolkit. PR Babysitters adopts `sessions.sendInput` and deletes its direct Zellij wake implementation, proving contexts can control Tend without transport knowledge.
+- [✓] Transfer/archive publish through the existing canvas snapshot path; send-input honestly promises neither durability nor acknowledgment and adds no parallel inbox, queue, store, UI model, or Pi-specific core concept.
+- [✓] Focused tests were red first at the session, runtime/daemon, wire, Pi extension, PR Babysitters, and live window-title seams; full types/builds and native Computer Use proved one agent can message, transfer, and archive a disposable teammate.
+- [✓] Sol High and Terra High independently approved correctness, simplification, permission boundaries, preservation of generic context/UI power, and the Computer Use-discovered live title reconciliation.
+
+Test files: `src/session-service.test.ts`, `src/zellij.test.ts`, `src/runtime.test.ts`, `src/daemon.test.ts`, `examples/profiles/pi-personal-subscription/wire-client.test.ts`, `pi-extension.test.ts`, and `examples/contexts/pr-babysitters/pr-babysitters.test.ts`.
+
+## Planned acceptance criteria
+
+### 2. Cold-start reconnect deadline
+
+- Delayed daemon readiness inside the native three-second startup allowance never surfaces the connection-lost state.
+- Exhaustion remains bounded and actionable.
+- Manual retry joins, rather than duplicates, automatic recovery.
+- Existing post-snapshot retry-budget behavior remains unchanged.
+- Focused test is red first; focused/adjacent UI tests and UI types pass; Sol/Terra approve.
+
+### 3. Missing sessions never resurrect
+
+- A missing canvas session is visibly non-openable while card management remains available.
+- A stale canvas race is rechecked by the native attachment bridge immediately before Zellij attach.
+- Sessions already absent/EXITED at preflight cannot reach the attach command; unknown inventory fails closed.
+- The unavoidable stock-Zellij list→attach TOCTOU is recorded honestly; this slice does not disable serialization or delete resurrection history.
+- Archive and already-open window behavior remain unchanged.
+- Focused UI/native tests are red first; adjacent UI/Rust tests pass; Sol/Terra approve.
+
+### 4. Hidden attachments release native resources
+
+- Return to canvas detaches the native attachment but keeps the Tend session alive.
+- Reopening creates one fresh attachment without duplicate-attachment races.
+- Closing/hiding the main app releases active attachment children and later showing the app reattaches only user-open surfaces.
+- Explicit close still removes the local surface and never archives the Tend session.
+- Focused UI/native tests are red first; adjacent UI/Rust tests pass; Sol/Terra approve.
+
+### 5. Generic agent orchestration bridge
+
+- Agent identity is the stable Tend session ID. The capability authenticates the new agent endpoint and prevents accidental spoofing; it is not an isolation boundary against a malicious same-UID process, because Tend intentionally trusts local user programs and existing administrator UDS routes remain locally reachable.
+- The bridge owns a stable per-session capability-file path under a `0700` directory and atomically writes a `0600` `{ version, socketPath, token }` file. The adapter rereads it for every call, so a daemon restart can rotate tokens without stranding a running agent.
+- Context commands are static on `ContextDefinition`, separate from canvas presentation actions. Handlers receive `{ input, caller, invocationId, toolkit }`; metadata is staged and validated with the candidate hot-reload version.
+- The agent surface has two fixed operations: inspect the current Tend team/catalog and invoke one context-owned command. Workers/Reviewers routing and direct teammate mutations remain later slices.
+- Context Builder must resolve identity against the internal unfiltered session inventory and use the same Pi bridge/profile; its hidden canvas control context must not exclude it from agent authentication.
+- Mutation-like command calls are never automatically retried after an unknown transport outcome. Context commands own semantic idempotency using `invocationId`; Slice 6 derives deterministic session IDs from it.
+- Default command concurrency is concurrent. Context code owns any required serialization.
+- Do not add MCP daemons, per-session proxies, workflow endpoints, a second orchestration store, dynamic per-command Pi tools, MDX, roles/ACLs, or messaging in this slice.
+
+## Completed
+
+### ✓ 6. Context-owned team creation and explicit delegation
+
+Tests: 303 Bun tests; core/UI TypeScript passing; installed context/profile copies byte-identical to source.
+
+- Existing capability-authenticated `tend_inspect` plus generic context-command invocation remains the only creation seam; Tend core gained no Worker-, Reviewer-, or harness-specific endpoint.
+- Workers delegates tasks and Reviewers delegates pull-request reviews through context-owned commands, deterministic invocation-stable session IDs, isolated workspace callbacks, and profile-owned launches.
+- The shared Pi prompt tells assigned agents to do their own work and use a context's session-creation command only for an explicit user request to create/start/delegate another session.
+- Command results expose only the stable `{ sessionId }` management handle, so an idempotent retry after transfer cannot report a stale destination.
+- Native Computer Use proved Worker → Worker, Worker → Reviewer, no automatic Reviewer fan-out, and explicit Reviewer → Reviewer delegation; all disposable sessions were archived.
+- Sol High and Terra High independently approved the final behavior and simplification with no remaining findings.
+
+### ✓ 7. Agent team management and communication
+
+Tests: 291 Bun tests, 46 native Rust tests, core/UI TypeScript, production UI/sidecar/Tauri builds passing.
+
+- The generic session API accepts one bounded best-effort input and Zellij delivers it with exact shell-free `write-chars` then Enter actions and no retry.
+- Authenticated agents receive one strict `tend_manage_session` operation for attributed teammate input, transfer, and archive; context and transport identities stay behind their existing seams.
+- PR Babysitters now wakes sessions through the generic session API and contains no Zellij knowledge.
+- Native Computer Use proved an attributed teammate prompt and reply, a canvas transfer with the already-open window title updating live, and archive removing both the card and window.
+- Fresh Tend Pi sessions use the paper theme and padding with transparent tool-call backgrounds; installed Tend-local resources remain additive to user Pi configuration.
+- Sol High and Terra High independently approved the implementation and final UI reconciliation with no actionable findings.
+
+### ✓ 1. Durable PR comment cursor
+
+Tests: examples/contexts/pr-babysitters/pr-babysitters.test.ts — 19 passing; core TypeScript passing.
+
+- Context-owned versioned cursor file keyed by Tend session and PR.
+- Same-directory atomic replacement with failed-temp cleanup.
+- Replacement pollers retain comments across hot reload/restart.
+- Branch switching, missing cursor IDs, wake/archive/write failures, eventual archived cleanup, body exclusion, and live-test isolation are covered.
+- Absent-owner cleanup, restorable archived ownership, corrupt/transient read failure, and cleanup-write failure isolation are covered.
+- Two independent post-fix reviewers approved; the reviewed source hot-refreshed live and pruned the stale owner to `{}` without manual state editing.
+
+### ✓ 2. Cold-start reconnect deadline
+
+Tests: ui/src/tauri-client.test.ts — 48 passing; UI TypeScript passing.
+
+- Spawned daemons retry against a monotonic three-second readiness deadline; joined daemons retain three attempts.
+- A retry scheduled before the deadline receives one final probe even when its wait crosses the boundary, then stops if that probe fails.
+- Existing post-snapshot recovery and manual-retry joining remain unchanged.
+- Two independent post-fix reviewers approved correctness and simplification.
+
+### ✓ 3. Missing sessions never resurrect
+
+Tests: ui/src/App.test.tsx — 31 passing; native Rust — 41 passing; UI TypeScript, Rust check, and formatting passing.
+
+- Missing cards remain visible as `not running`; native-disabled Open plus a defensive guard prevents new attachment surfaces.
+- A scoped pointer hit-testing rule preserves drag/transfer from the visible card body, and Archive remains independent.
+- Native preflight accepts only an exact active Zellij inventory shape; absent, prefix, EXITED, unknown, malformed, command-failed, nonzero, and invalid UTF-8 inputs fail closed before an attach command is built.
+- Spawn failure returns only Tend's fixed issue and releases the local attachment reservation for retry.
+- Stock Zellij's list→attach TOCTOU remains explicitly outside the guarantee; resurrection serialization/history was preserved.
+- Native Computer Use created a disposable worker, stopped its transport, proved disabled Open/no dialog, dragged the missing card across contexts, and verified cleanup; two independent post-fix review tracks approved correctness and simplification.
+
+### ✓ 4. Hidden attachments release native resources
+
+Tests: 42 focused UI tests; 46 native Rust tests; UI TypeScript, Rust check/formatting, and production UI/Tauri builds passing.
+
+- Hidden and minimized surfaces intentionally detach their local PTY client while leaving the Tend session and harness alive; a still-open visible surface reattaches exactly once.
+- A serialized, coalescing panel lifecycle prevents obsolete `false → true → false` visibility transitions from briefly reattaching or misreporting termination.
+- Native same-ID detach/reattach reservations use checked monotonic tokens so late success/failure cannot consume a replacement reservation.
+- Main-window visibility is an explicit narrow native event: close emits hidden before hide, failed hide rolls visibility back, and show emits visible only after show/unminimize succeeds.
+- The production frontend capability grants exactly event listen/unlisten and window visibility query—no emit, window mutation, or credential access.
+- Native Computer Use proved one child on open, zero after Return while Zellij stayed active, one fresh child on reopen, zero after macOS close while Tend/Zellij stayed alive, one fresh child on show, and zero after explicit surface Close without archive.
+- Three independent post-fix review tracks approved correctness, races, simplification, and feature preservation.
+
+## Notes
+
+- Happy-path evidence already proved two exact session wakes, isolated pushes, two real merges, native UI transition from two PR Babysitters sessions to zero, archived persistence, and EXITED Zellij transports.
+- Full pre-edge baseline: 215 Bun tests, core/UI TypeScript, and 38 Rust tests pass.
+- Do not move Workers or PR Babysitters policy into Tend core.
+- Do not add PR-, question-, diff-, or Pi-specific concepts to the canvas/UI model.
+- Use Pi Codex subscription only; Terra builds, Sol High and Terra High review.
+- The user delegated reasonable product defaults, so AFK slices proceed without pausing for non-material choices.
+- Built-in Codex subagents/threads are preferred for routine parallel review and implementation; use Pi when exact model/profile routing is itself required.
+- The distributed-orchestrator slices must expose generic identity-aware Tend capabilities. Workers-for-task and Reviewers-for-PR are context policies built on those capabilities, not Tend-core concepts.

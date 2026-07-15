@@ -1,0 +1,1565 @@
+import { describe, expect, test } from "bun:test"
+
+import {
+  createTauriTendClient,
+  type NativeInvoke,
+  type TauriTendClientOptions,
+} from "./tauri-client"
+
+const makeCanvasHarness = (
+  options: Pick<TauriTendClientOptions, "waitBeforeConnectionRecovery"> = {},
+) => {
+  const channel: { onmessage: (event: unknown) => void } = {
+    onmessage: () => undefined,
+  }
+  const invoke: NativeInvoke = async (command) => {
+    if (command === "native_bootstrap") {
+      return {
+        protocolVersion: 1,
+        socketPath: "/private/tmp/tend.sock",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        daemon: { status: "joined" },
+        loginAutostartEnabled: false,
+      }
+    }
+    return new Promise(() => undefined)
+  }
+  const client = createTauriTendClient(invoke, {
+    createChannel: () => channel,
+    ...options,
+  })
+  const emit = (...events: readonly unknown[]) => {
+    const bytes = new TextEncoder().encode(
+      `${events.map((event) => JSON.stringify(event)).join("\n")}\n`,
+    )
+    channel.onmessage({ kind: "chunk", bytes: Array.from(bytes) })
+  }
+  return { channel, client, emit }
+}
+
+const helloEvent = {
+  protocolVersion: 1,
+  type: "hello",
+  daemonInstanceId: "daemon-1",
+  streamId: "stream-1",
+  sequence: 0,
+} as const
+
+const readyEvent = {
+  protocolVersion: 1,
+  type: "status",
+  daemonInstanceId: "daemon-1",
+  streamId: "stream-1",
+  sequence: 1,
+  status: "ready",
+} as const
+
+const exactIssueMessages = {
+  "daemon-unavailable": "The Tend daemon is unavailable.",
+  "registry-unavailable": "The session registry is unavailable.",
+  "contexts-unavailable": "The contexts directory is unavailable.",
+  "duplicate-context-id": "Multiple contexts declare the same identity.",
+  "context-discovery-failed": "The contexts directory could not be read.",
+  "context-reload-failed": "The latest context version could not start.",
+  "context-runtime-failed": "Context behavior stopped unexpectedly.",
+  "zellij-unavailable": "Zellij state is unavailable.",
+} as const
+
+const snapshotEvent = (revision: number, sequence: number, title = "Workers") => ({
+  protocolVersion: 1,
+  type: "snapshot",
+  daemonInstanceId: "daemon-1",
+  streamId: "stream-1",
+  sequence,
+  snapshot: {
+    revision,
+    contexts: [
+      {
+        id: "workers",
+        title,
+        availability: "active",
+        sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+      },
+    ],
+  },
+})
+
+describe("Tauri Tend client adapter", () => {
+  test("attaches a terminal through only the native attachment bridge", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
+    const channel: { onmessage: (event: unknown) => void } = {
+      onmessage: () => undefined,
+    }
+    const events: unknown[] = []
+    const client = createTauriTendClient(
+      async (command, args) => {
+        calls.push({ command, args })
+        return undefined
+      },
+      { createAttachmentChannel: () => channel },
+    )
+
+    await client.attachment.attach({
+      attachmentId: "review-attachment",
+      rows: 30,
+      cols: 100,
+      onEvent: (event) => events.push(event),
+    })
+    channel.onmessage({ kind: "chunk", bytes: [104, 105] })
+    await client.attachment.write("review-attachment", [104, 101, 108, 112])
+    await client.attachment.resize("review-attachment", 32, 112)
+    await client.attachment.detach("review-attachment")
+
+    expect(events).toEqual([{ kind: "chunk", bytes: [104, 105] }])
+    expect(calls).toEqual([
+      {
+        command: "native_attachment_attach",
+        args: {
+          attachmentId: "review-attachment",
+          rows: 30,
+          cols: 100,
+          channel,
+        },
+      },
+      {
+        command: "native_attachment_write",
+        args: { attachmentId: "review-attachment", bytes: [104, 101, 108, 112] },
+      },
+      {
+        command: "native_attachment_resize",
+        args: { attachmentId: "review-attachment", rows: 32, cols: 112 },
+      },
+      {
+        command: "native_attachment_detach",
+        args: { attachmentId: "review-attachment" },
+      },
+    ])
+  })
+
+  test("transfers a session through the exact native daemon request", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
+    const invoke: NativeInvoke = async (command, args) => {
+      calls.push({ command, args })
+      return {
+        status: 200,
+        contentType: "application/json; charset=utf-8",
+        body: Array.from(
+          new TextEncoder().encode(
+            JSON.stringify({
+              protocolVersion: 1,
+              ok: true,
+              result: {
+                id: "review-login",
+                attachmentId: "attachment-7",
+                contextId: "workers",
+                archived: false,
+                lifecycle: "alive",
+                activity: "running",
+              },
+            }),
+          ),
+        ),
+      }
+    }
+    const client = createTauriTendClient(invoke)
+
+    const result = await client.transferSession("review-login", "workers")
+
+    expect(calls).toEqual([
+      {
+        command: "native_daemon_request",
+        args: {
+          request: {
+            method: "POST",
+            path: "/v1/sessions/transfer",
+            body: Array.from(
+              new TextEncoder().encode(
+                '{"sessionId":"review-login","toContextId":"workers"}',
+              ),
+            ),
+          },
+        },
+      },
+    ])
+    expect(result).toEqual({
+      id: "review-login",
+      attachmentId: "attachment-7",
+      contextId: "workers",
+      archived: false,
+      lifecycle: "alive",
+      activity: "running",
+    })
+  })
+
+  test("starts the Context Builder through the exact daemon request", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
+    const invoke: NativeInvoke = async (command, args) => {
+      calls.push({ command, args })
+      return {
+        status: 200,
+        contentType: "application/json; charset=utf-8",
+        body: Array.from(
+          new TextEncoder().encode(
+            JSON.stringify({
+              protocolVersion: 1,
+              ok: true,
+              result: {
+                id: "context-builder",
+                name: "Context Builder",
+                attachmentId: "attachment-context-builder",
+              },
+            }),
+          ),
+        ),
+      }
+    }
+    const client = createTauriTendClient(invoke)
+
+    const result = await client.startContextBuilder()
+
+    expect(calls).toEqual([
+      {
+        command: "native_daemon_request",
+        args: {
+          request: {
+            method: "POST",
+            path: "/v1/context-builder/start",
+            body: [],
+          },
+        },
+      },
+    ])
+    expect(result).toEqual({
+      id: "context-builder",
+      name: "Context Builder",
+      attachmentId: "attachment-context-builder",
+    })
+  })
+
+  test("accepts only safe Context Builder attachment metadata", async () => {
+    for (const result of [
+      {
+        id: "context-builder",
+        name: "Context Builder",
+        attachmentId: "attachment-context-builder",
+        contextId: "private-builder-context",
+      },
+      {
+        id: "context-builder",
+        name: "Pi Builder",
+        attachmentId: "attachment-context-builder",
+      },
+      {
+        id: "context-builder",
+        name: "Context Builder",
+        attachmentId: "unsafe/attachment",
+      },
+    ]) {
+      const client = createTauriTendClient(async () => ({
+        status: 200,
+        contentType: "application/json; charset=utf-8",
+        body: Array.from(
+          new TextEncoder().encode(
+            JSON.stringify({
+              protocolVersion: 1,
+              ok: true,
+              result,
+            }),
+          ),
+        ),
+      }))
+
+      await expect(client.startContextBuilder()).rejects.toThrow(
+        "Tend received an invalid session response. Retry to reconnect.",
+      )
+    }
+  })
+
+  test("invokes a context action through opaque identities only", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
+    const invoke: NativeInvoke = async (command, args) => {
+      calls.push({ command, args })
+      return {
+        status: 200,
+        contentType: "application/json; charset=utf-8",
+        body: Array.from(
+          new TextEncoder().encode(
+            JSON.stringify({
+              protocolVersion: 1,
+              ok: true,
+              result: { ok: true },
+            }),
+          ),
+        ),
+      }
+    }
+    const client = createTauriTendClient(invoke)
+
+    await client.invokeContextAction("workers", "review-next")
+
+    expect(calls).toEqual([
+      {
+        command: "native_daemon_request",
+        args: {
+          request: {
+            method: "POST",
+            path: "/v1/contexts/workers/actions/review-next",
+            body: [],
+          },
+        },
+      },
+    ])
+  })
+
+  test("maps an exact context action failure to fixed safe copy", async () => {
+    const client = createTauriTendClient(async () => ({
+      status: 400,
+      contentType: "application/json; charset=utf-8",
+      body: Array.from(
+        new TextEncoder().encode(
+          JSON.stringify({
+            protocolVersion: 1,
+            ok: false,
+            error: {
+              code: "context-action-unavailable",
+              message: "The requested context action is unavailable.",
+            },
+          }),
+        ),
+      ),
+    }))
+
+    await expect(
+      client.invokeContextAction("workers", "review-next"),
+    ).rejects.toThrow(
+      "That context action is no longer available. Refresh the canvas, then try again.",
+    )
+  })
+
+  test("archives a session through the exact native daemon request", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
+    const invoke: NativeInvoke = async (command, args) => {
+      calls.push({ command, args })
+      return {
+        status: 200,
+        contentType: "application/json; charset=utf-8",
+        body: Array.from(
+          new TextEncoder().encode(
+            JSON.stringify({
+              protocolVersion: 1,
+              ok: true,
+              result: {
+                id: "review-login",
+                attachmentId: "attachment-7",
+                contextId: "reviewers",
+                archived: true,
+              },
+            }),
+          ),
+        ),
+      }
+    }
+    const client = createTauriTendClient(invoke)
+
+    const result = await client.archiveSession("review-login")
+
+    expect(calls).toEqual([
+      {
+        command: "native_daemon_request",
+        args: {
+          request: {
+            method: "POST",
+            path: "/v1/sessions/archive",
+            body: Array.from(
+              new TextEncoder().encode('{"sessionId":"review-login"}'),
+            ),
+          },
+        },
+      },
+    ])
+    expect(result.archived).toBe(true)
+  })
+
+  test("maps an exact daemon mutation failure to fixed safe copy", async () => {
+    const client = createTauriTendClient(async () => ({
+      status: 503,
+      contentType: "application/json; charset=utf-8",
+      body: Array.from(
+        new TextEncoder().encode(
+          JSON.stringify({
+            protocolVersion: 1,
+            ok: false,
+            error: {
+              code: "program-close-failed",
+              message: "The session program could not close.",
+            },
+          }),
+        ),
+      ),
+    }))
+
+    await expect(client.archiveSession("review-login")).rejects.toThrow(
+      "Tend could not close the session program. Retry to try again.",
+    )
+  })
+
+  test.each([
+    ["invalid-session-input", "The session request is invalid.", "Tend could not use that session request."],
+    ["context-unavailable", "The destination context is unavailable.", "That context is not available."],
+    ["session-not-found", "The session does not exist.", "That session is no longer available."],
+    ["session-preparation-failed", "The session could not be prepared.", "That context could not prepare the session."],
+    ["registry-unavailable", "The session registry is unavailable.", "Tend could not update its saved session state."],
+    ["zellij-unavailable", "Zellij is unavailable.", "The local session engine could not be reached."],
+    ["daemon-unavailable", "The Tend daemon is unavailable.", "Tend’s local service could not be reached."],
+    ["protocol-unavailable", "The Tend protocol is unavailable.", "Tend received an invalid session response."],
+  ])("accepts only the exact %s mutation issue pair", async (code, message, safeCopy) => {
+    const client = createTauriTendClient(async () => ({
+      status: 400,
+      contentType: "application/json; charset=utf-8",
+      body: Array.from(
+        new TextEncoder().encode(
+          JSON.stringify({
+            protocolVersion: 1,
+            ok: false,
+            error: { code, message },
+          }),
+        ),
+      ),
+    }))
+
+    await expect(client.archiveSession("review-login")).rejects.toThrow(safeCopy)
+  })
+
+  test("rejects mismatched mutation issue text as a protocol failure", async () => {
+    const client = createTauriTendClient(async () => ({
+      status: 400,
+      contentType: "application/json; charset=utf-8",
+      body: Array.from(
+        new TextEncoder().encode(
+          JSON.stringify({
+            protocolVersion: 1,
+            ok: false,
+            error: {
+              code: "session-not-found",
+              message: "private session path",
+            },
+          }),
+        ),
+      ),
+    }))
+
+    await expect(client.archiveSession("review-login")).rejects.toThrow(
+      "Tend received an invalid session response. Retry to reconnect.",
+    )
+  })
+
+  test("maps a rejected native mutation bridge to fixed safe copy", async () => {
+    const client = createTauriTendClient(async () => {
+      throw new Error("private bridge failure")
+    })
+
+    await expect(client.archiveSession("review-login")).rejects.toThrow(
+      "Tend’s local service could not be reached. Retry to reconnect.",
+    )
+  })
+
+  test("bootstraps through the narrow native command and retains settings", async () => {
+    const commands: string[] = []
+    const invoke: NativeInvoke = async (command) => {
+      commands.push(command)
+      if (command === "native_canvas_stream") {
+        return new Promise(() => undefined)
+      }
+      return {
+        protocolVersion: 1,
+        socketPath: "/tmp/tend.sock",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        daemon: { status: "joined" },
+        loginAutostartEnabled: false,
+      }
+    }
+    const client = createTauriTendClient(invoke, {
+      createChannel: () => ({ onmessage: () => undefined }),
+    })
+
+    await client.start()
+
+    expect(commands).toEqual(["native_bootstrap", "native_canvas_stream"])
+    expect(client.getState()).toEqual({
+      status: "connecting",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    })
+  })
+
+  test("writes both configured paths through native_settings_update", async () => {
+    const calls: Array<{
+      command: string
+      args?: Record<string, unknown>
+    }> = []
+    const invoke: NativeInvoke = async (command, args) => {
+      calls.push({ command, args })
+      return args?.settings
+    }
+    const client = createTauriTendClient(invoke)
+
+    await client.updateSettings({
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/tend-work",
+    })
+
+    expect(calls).toEqual([
+      {
+        command: "native_settings_update",
+        args: {
+          settings: {
+            contextsDirectory: "/Users/brian/.config/tend/contexts",
+            repositoryPath: "/Users/brian/dev/tend-work",
+          },
+        },
+      },
+    ])
+  })
+
+  test("turns a rejected native bootstrap into a safe retryable state", async () => {
+    const invoke: NativeInvoke = async () => {
+      throw new Error("private native diagnostic")
+    }
+    const client = createTauriTendClient(invoke)
+
+    await client.start()
+
+    expect(client.getState()).toEqual({
+      status: "unavailable",
+      issue: {
+        code: "daemon-unavailable",
+        message: "Tend could not start its local service. Retry to try again.",
+      },
+    })
+  })
+
+  test("starts only once when the React shell mounts more than once", async () => {
+    let bootstraps = 0
+    const invoke: NativeInvoke = async (command) => {
+      if (command === "native_canvas_stream") {
+        return new Promise(() => undefined)
+      }
+      bootstraps++
+      return {
+        protocolVersion: 1,
+        socketPath: "/tmp/tend.sock",
+        settings: {
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        daemon: { status: "joined" },
+        loginAutostartEnabled: false,
+      }
+    }
+    const client = createTauriTendClient(invoke, {
+      createChannel: () => ({ onmessage: () => undefined }),
+    })
+
+    await client.start()
+    await client.start()
+
+    expect(bootstraps).toBe(1)
+  })
+
+  test("reads the two paths through native_settings_get", async () => {
+    const invoke: NativeInvoke = async (command) => {
+      expect(command).toBe("native_settings_get")
+      return {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      }
+    }
+    const client = createTauriTendClient(invoke)
+
+    const settings = await client.refreshSettings()
+
+    expect(settings).toEqual({
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+    })
+  })
+
+  test("turns a mismatched native protocol into a safe unavailable state", async () => {
+    const invoke: NativeInvoke = async () => ({
+      protocolVersion: 2,
+      socketPath: "/private/tmp/tend-secret.sock",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      daemon: { status: "joined" },
+      loginAutostartEnabled: false,
+    })
+    const client = createTauriTendClient(invoke)
+
+    await client.start()
+
+    expect(client.getState()).toEqual({
+      status: "unavailable",
+      issue: {
+        code: "protocol-unavailable",
+        message: "Tend received an invalid response from its native service.",
+      },
+    })
+  })
+
+  test("rejects excess native bootstrap fields instead of exposing them", async () => {
+    const invoke: NativeInvoke = async () => ({
+      protocolVersion: 1,
+      socketPath: "/private/tmp/tend.sock",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      daemon: { status: "joined" },
+      loginAutostartEnabled: true,
+      privateDiagnostic: "do not expose this",
+    })
+    const client = createTauriTendClient(invoke)
+
+    await client.start()
+
+    expect(client.getState()).toEqual({
+      status: "unavailable",
+      issue: {
+        code: "protocol-unavailable",
+        message: "Tend received an invalid response from its native service.",
+      },
+    })
+  })
+
+  test("rejects excess fields returned by native_settings_get", async () => {
+    const invoke: NativeInvoke = async () => ({
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+      privateDiagnostic: "do not expose this",
+    })
+    const client = createTauriTendClient(invoke)
+
+    await expect(client.refreshSettings()).rejects.toThrow(
+      "Tend received an invalid response from its native settings service.",
+    )
+  })
+
+  test("rejects malformed fields returned by native_settings_update", async () => {
+    const invoke: NativeInvoke = async () => ({
+      contextsDirectory: 42,
+      repositoryPath: "/Users/brian/dev/project",
+    })
+    const client = createTauriTendClient(invoke)
+
+    await expect(
+      client.updateSettings({
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      }),
+    ).rejects.toThrow(
+      "Tend received an invalid response from its native settings service.",
+    )
+    expect(client.getState()).toEqual({ status: "connecting" })
+  })
+
+  test("rejects settings paths that are ambiguous or unsafe", async () => {
+    const invalidPaths = [
+      "relative/repository",
+      " /Users/brian/dev/project",
+      "/Users/brian/dev/project ",
+      "/Users/brian/dev/\0project",
+      "/Users/brian/dev/./project",
+      "/Users/brian/dev/../project",
+    ]
+
+    for (const repositoryPath of invalidPaths) {
+      const client = createTauriTendClient(async () => ({
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath,
+      }))
+
+      await expect(client.refreshSettings()).rejects.toThrow(
+        "Tend received an invalid response from its native settings service.",
+      )
+    }
+  })
+
+  test("replaces daemon-provided issue text with Tend's safe copy", async () => {
+    const client = createTauriTendClient(async () => ({
+      protocolVersion: 1,
+      socketPath: "/private/tmp/tend.sock",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      daemon: {
+        status: "unavailable",
+        issue: {
+          code: "daemon-unavailable",
+          message: "private path: /Users/brian/secret",
+        },
+      },
+      loginAutostartEnabled: false,
+    }))
+
+    await client.start()
+
+    expect(client.getState()).toEqual({
+      status: "unavailable",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      issue: {
+        code: "daemon-unavailable",
+        message: "The Tend daemon is unavailable.",
+      },
+    })
+  })
+
+  test("publishes the first ordered canvas snapshot as ready", async () => {
+    const channel: { onmessage: (event: unknown) => void } = {
+      onmessage: () => undefined,
+    }
+    const invoke: NativeInvoke = async (command) => {
+      if (command === "native_bootstrap") {
+        return {
+          protocolVersion: 1,
+          socketPath: "/private/tmp/tend.sock",
+          settings: {
+            contextsDirectory: "/Users/brian/.config/tend/contexts",
+            repositoryPath: "/Users/brian/dev/project",
+          },
+          daemon: { status: "joined" },
+          loginAutostartEnabled: false,
+        }
+      }
+      return new Promise(() => undefined)
+    }
+    const client = createTauriTendClient(invoke, {
+      createChannel: () => channel,
+    })
+
+    await client.start()
+    const events = [
+      {
+        protocolVersion: 1,
+        type: "hello",
+        daemonInstanceId: "daemon-1",
+        streamId: "stream-1",
+        sequence: 0,
+      },
+      {
+        protocolVersion: 1,
+        type: "status",
+        daemonInstanceId: "daemon-1",
+        streamId: "stream-1",
+        sequence: 1,
+        status: "ready",
+      },
+      {
+        protocolVersion: 1,
+        type: "snapshot",
+        daemonInstanceId: "daemon-1",
+        streamId: "stream-1",
+        sequence: 2,
+        snapshot: {
+          revision: 4,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+            },
+          ],
+        },
+      },
+    ]
+    const bytes = new TextEncoder().encode(
+      `${events.map((event) => JSON.stringify(event)).join("\n")}\n`,
+    )
+    channel.onmessage({ kind: "chunk", bytes: Array.from(bytes) })
+
+    expect(client.getState()).toEqual({
+      status: "ready",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 4,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [{ id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" }],
+          },
+        ],
+      },
+    })
+  })
+
+  test("rejects a canvas session without its attachment identity", async () => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    emit(helloEvent, readyEvent, {
+      protocolVersion: 1,
+      type: "snapshot",
+      daemonInstanceId: "daemon-1",
+      streamId: "stream-1",
+      sequence: 2,
+      snapshot: {
+        revision: 4,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [{ id: "fix-login", lifecycle: "alive" }],
+          },
+        ],
+      },
+    })
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
+  })
+
+  test("ignores a stale snapshot revision while preserving stream order", async () => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    emit(helloEvent, readyEvent, snapshotEvent(4, 2))
+    emit(snapshotEvent(3, 3, "Stale workers"))
+
+    expect(client.getState().snapshot?.revision).toBe(4)
+    expect(client.getState().snapshot?.contexts[0]?.title).toBe("Workers")
+  })
+
+  test("retains the last good snapshot while silently recovering a closed native stream", async () => {
+    const { channel, client, emit } = makeCanvasHarness({
+      waitBeforeConnectionRecovery: () => new Promise(() => undefined),
+    })
+
+    await client.start()
+    emit(helloEvent, readyEvent, snapshotEvent(4, 2))
+    channel.onmessage({ kind: "closed" })
+
+    expect(client.getState().status).not.toBe("unavailable")
+    expect(client.getState().snapshot?.revision).toBe(4)
+  })
+
+  test("silently exhausts two post-snapshot recovery cycles before showing connection loss", async () => {
+    const calls: string[] = []
+    const channels: Array<{ onmessage: (event: unknown) => void }> = []
+    const recoveryWaits: Array<{
+      readonly attempt: number
+      readonly continue: () => void
+    }> = []
+    const bootstrapResult = {
+      protocolVersion: 1,
+      socketPath: "/private/tmp/tend.sock",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      daemon: { status: "joined" },
+      loginAutostartEnabled: false,
+    } as const
+    const client = createTauriTendClient(
+      async (command) => {
+        calls.push(command)
+        if (command === "native_bootstrap") return bootstrapResult
+        if (command === "native_canvas_stream") {
+          return new Promise(() => undefined)
+        }
+        throw new Error(`unexpected native command: ${command}`)
+      },
+      {
+        createChannel: () => {
+          const channel = { onmessage: (_event: unknown) => undefined }
+          channels.push(channel)
+          return channel
+        },
+        waitBeforeConnectionRecovery: (attempt) =>
+          new Promise<void>((resolve) => {
+            recoveryWaits.push({ attempt, continue: resolve })
+          }),
+      },
+    )
+    const settle = async () => {
+      for (let index = 0; index < 6; index++) await Promise.resolve()
+    }
+
+    await client.start()
+    const initialChannel = channels[0]
+    if (initialChannel === undefined) throw new Error("initial stream did not start")
+    const initialBytes = new TextEncoder().encode(
+      `${[helloEvent, readyEvent, snapshotEvent(4, 2)]
+        .map((event) => JSON.stringify(event))
+        .join("\n")}\n`,
+    )
+    initialChannel.onmessage({ kind: "chunk", bytes: Array.from(initialBytes) })
+    initialChannel.onmessage({ kind: "closed" })
+
+    expect(recoveryWaits.map(({ attempt }) => attempt)).toEqual([1])
+    expect(client.getState().status).not.toBe("unavailable")
+    expect(client.getState().snapshot?.revision).toBe(4)
+
+    recoveryWaits[0]?.continue()
+    await settle()
+    expect(calls.filter((command) => command === "native_bootstrap")).toHaveLength(2)
+    const firstRecoveryChannel = channels[1]
+    if (firstRecoveryChannel === undefined) {
+      throw new Error("first recovery stream did not start")
+    }
+    firstRecoveryChannel.onmessage({ kind: "closed" })
+    expect(recoveryWaits.map(({ attempt }) => attempt)).toEqual([1, 2])
+    expect(client.getState().status).not.toBe("unavailable")
+
+    recoveryWaits[1]?.continue()
+    await settle()
+    expect(calls.filter((command) => command === "native_bootstrap")).toHaveLength(3)
+    const secondRecoveryChannel = channels[2]
+    if (secondRecoveryChannel === undefined) {
+      throw new Error("second recovery stream did not start")
+    }
+    secondRecoveryChannel.onmessage({ kind: "closed" })
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: {
+        code: "daemon-unavailable",
+        message: "Tend lost its local service connection. Retry to reconnect.",
+      },
+      snapshot: { revision: 4 },
+    })
+  })
+
+  test("a recovered snapshot resets the budget and manual retry joins automatic recovery", async () => {
+    const calls: string[] = []
+    const channels: Array<{ onmessage: (event: unknown) => void }> = []
+    const recoveryWaits: Array<{
+      readonly attempt: number
+      readonly continue: () => void
+    }> = []
+    const bootstrapResult = {
+      protocolVersion: 1,
+      socketPath: "/private/tmp/tend.sock",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      daemon: { status: "joined" },
+      loginAutostartEnabled: false,
+    } as const
+    const invoke: NativeInvoke = async (command) => {
+      calls.push(command)
+      if (command === "native_bootstrap") return bootstrapResult
+      if (command === "native_canvas_stream") {
+        return new Promise(() => undefined)
+      }
+      throw new Error(`unexpected native command: ${command}`)
+    }
+    const client = createTauriTendClient(invoke, {
+      createChannel: () => {
+        const channel = { onmessage: (_event: unknown) => undefined }
+        channels.push(channel)
+        return channel
+      },
+      waitBeforeConnectionRecovery: (attempt) =>
+        new Promise<void>((resolve) => {
+          recoveryWaits.push({ attempt, continue: resolve })
+        }),
+    })
+    const settle = async () => {
+      for (let index = 0; index < 6; index++) await Promise.resolve()
+    }
+
+    await client.start()
+    const firstChannel = channels[0]
+    if (firstChannel === undefined) throw new Error("initial stream did not start")
+    const initialBytes = new TextEncoder().encode(
+      `${[helloEvent, readyEvent, snapshotEvent(4, 2)]
+        .map((event) => JSON.stringify(event))
+        .join("\n")}\n`,
+    )
+    firstChannel.onmessage({ kind: "chunk", bytes: Array.from(initialBytes) })
+    firstChannel.onmessage({ kind: "closed" })
+
+    const firstRetry = client.retry()
+    const joinedRetry = client.retry()
+    expect(recoveryWaits.map(({ attempt }) => attempt)).toEqual([1])
+    expect(calls.filter((command) => command === "native_bootstrap")).toHaveLength(1)
+    expect(client.getState().status).not.toBe("unavailable")
+    expect(client.getState().snapshot?.revision).toBe(4)
+
+    recoveryWaits[0]?.continue()
+    await settle()
+    const recoveredChannel = channels[1]
+    if (recoveredChannel === undefined) {
+      throw new Error("recovery stream did not start")
+    }
+    const recoveredBytes = new TextEncoder().encode(
+      `${[helloEvent, readyEvent, snapshotEvent(5, 2)]
+        .map((event) => JSON.stringify(event))
+        .join("\n")}\n`,
+    )
+    recoveredChannel.onmessage({
+      kind: "chunk",
+      bytes: Array.from(recoveredBytes),
+    })
+    await Promise.all([firstRetry, joinedRetry])
+    expect(client.getState()).toMatchObject({
+      status: "ready",
+      snapshot: { revision: 5 },
+    })
+
+    recoveredChannel.onmessage({ kind: "closed" })
+    expect(recoveryWaits.map(({ attempt }) => attempt)).toEqual([1, 1])
+    recoveryWaits[1]?.continue()
+    await settle()
+    const resetFirstChannel = channels[2]
+    if (resetFirstChannel === undefined) {
+      throw new Error("reset recovery stream did not start")
+    }
+    resetFirstChannel.onmessage({ kind: "closed" })
+    expect(recoveryWaits.map(({ attempt }) => attempt)).toEqual([1, 1, 2])
+
+    recoveryWaits[2]?.continue()
+    await settle()
+    const resetSecondChannel = channels[3]
+    if (resetSecondChannel === undefined) {
+      throw new Error("second reset recovery stream did not start")
+    }
+    resetSecondChannel.onmessage({ kind: "closed" })
+
+    expect(calls.filter((command) => command === "native_bootstrap")).toHaveLength(4)
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      snapshot: { revision: 5 },
+    })
+  })
+
+  test("automatic recovery contains bootstrap failures until its budget is exhausted", async () => {
+    const channels: Array<{ onmessage: (event: unknown) => void }> = []
+    const recoveryWaits: Array<{
+      readonly attempt: number
+      readonly continue: () => void
+    }> = []
+    let bootstrapCount = 0
+    const availableBootstrap = {
+      protocolVersion: 1,
+      socketPath: "/private/tmp/tend.sock",
+      settings: {
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      daemon: { status: "joined" },
+      loginAutostartEnabled: false,
+    } as const
+    const client = createTauriTendClient(
+      async (command) => {
+        if (command === "native_bootstrap") {
+          bootstrapCount++
+          if (bootstrapCount === 1) return availableBootstrap
+          if (bootstrapCount === 2) throw new Error("daemon disappeared")
+          return {
+            ...availableBootstrap,
+            daemon: {
+              status: "unavailable",
+              issue: {
+                code: "daemon-unavailable",
+                message: "The Tend daemon is unavailable.",
+              },
+            },
+          }
+        }
+        if (command === "native_canvas_stream") {
+          return new Promise(() => undefined)
+        }
+        throw new Error(`unexpected native command: ${command}`)
+      },
+      {
+        createChannel: () => {
+          const channel = { onmessage: (_event: unknown) => undefined }
+          channels.push(channel)
+          return channel
+        },
+        waitBeforeConnectionRecovery: (attempt) =>
+          new Promise<void>((resolve) => {
+            recoveryWaits.push({ attempt, continue: resolve })
+          }),
+      },
+    )
+    const settle = async () => {
+      for (let index = 0; index < 6; index++) await Promise.resolve()
+    }
+
+    await client.start()
+    const initialChannel = channels[0]
+    if (initialChannel === undefined) throw new Error("initial stream did not start")
+    const initialBytes = new TextEncoder().encode(
+      `${[helloEvent, readyEvent, snapshotEvent(4, 2)]
+        .map((event) => JSON.stringify(event))
+        .join("\n")}\n`,
+    )
+    initialChannel.onmessage({ kind: "chunk", bytes: Array.from(initialBytes) })
+    initialChannel.onmessage({ kind: "closed" })
+
+    recoveryWaits[0]?.continue()
+    await settle()
+    expect(recoveryWaits.map(({ attempt }) => attempt)).toEqual([1, 2])
+    expect(client.getState().status).not.toBe("unavailable")
+    expect(client.getState().snapshot?.revision).toBe(4)
+
+    recoveryWaits[1]?.continue()
+    await settle()
+    expect(bootstrapCount).toBe(3)
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: {
+        code: "daemon-unavailable",
+        message: "Tend lost its local service connection. Retry to reconnect.",
+      },
+      snapshot: { revision: 4 },
+    })
+  })
+
+  test.each([
+    ["partial JSON", Array.from(new TextEncoder().encode('{"protocolVersion":1'))],
+    ["partial UTF-8", [0xe2]],
+  ])("treats close after %s as a protocol failure", async (_name, bytes) => {
+    const { channel, client } = makeCanvasHarness()
+
+    await client.start()
+    channel.onmessage({ kind: "chunk", bytes })
+    channel.onmessage({ kind: "closed" })
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: {
+        code: "protocol-unavailable",
+        message: "Tend received invalid canvas data. Retry to reconnect.",
+      },
+    })
+  })
+
+  test("makes a final spawned-daemon probe when its scheduled retry wait crosses the startup deadline", async () => {
+    let elapsed = 0
+    let streamStarts = 0
+    const retries: number[] = []
+    const channels: Array<{ onmessage: (event: unknown) => void }> = []
+    const invoke: NativeInvoke = async (command) => {
+      if (command === "native_bootstrap") {
+        return {
+          protocolVersion: 1,
+          socketPath: "/private/tmp/tend.sock",
+          settings: {
+            contextsDirectory: "/Users/brian/.config/tend/contexts",
+            repositoryPath: "/Users/brian/dev/project",
+          },
+          daemon: { status: "spawned" },
+          loginAutostartEnabled: false,
+        }
+      }
+      streamStarts++
+      if (streamStarts === 1) {
+        elapsed = 2_900
+        throw new Error("socket not ready")
+      }
+      return new Promise(() => undefined)
+    }
+    const client = createTauriTendClient(invoke, {
+      createChannel: () => {
+        const channel = { onmessage: (_event: unknown) => undefined }
+        channels.push(channel)
+        return channel
+      },
+      now: () => elapsed,
+      waitBeforeStreamRetry: async (retry) => {
+        retries.push(retry)
+        elapsed = 3_010
+      },
+    })
+
+    await client.start()
+    for (let index = 0; index < 32; index++) await Promise.resolve()
+
+    expect(streamStarts).toBe(2)
+    expect(retries).toEqual([1])
+    expect(client.getState().status).toBe("connecting")
+
+    const readyChannel = channels[1]
+    if (readyChannel === undefined) throw new Error("ready stream did not start")
+    const bytes = new TextEncoder().encode(
+      `${[helloEvent, readyEvent, snapshotEvent(1, 2)]
+        .map((event) => JSON.stringify(event))
+        .join("\n")}\n`,
+    )
+    readyChannel.onmessage({ kind: "chunk", bytes: Array.from(bytes) })
+
+    expect(client.getState()).toMatchObject({
+      status: "ready",
+      snapshot: { revision: 1 },
+    })
+  })
+
+  test("stops after a failed final spawned-daemon probe beyond the startup deadline", async () => {
+    let elapsed = 0
+    let streamStarts = 0
+    const retries: number[] = []
+    const invoke: NativeInvoke = async (command) => {
+      if (command === "native_bootstrap") {
+        return {
+          protocolVersion: 1,
+          socketPath: "/private/tmp/tend.sock",
+          settings: {
+            contextsDirectory: "/Users/brian/.config/tend/contexts",
+            repositoryPath: "/Users/brian/dev/project",
+          },
+          daemon: { status: "spawned" },
+          loginAutostartEnabled: false,
+        }
+      }
+      streamStarts++
+      if (streamStarts === 1) elapsed = 2_900
+      throw new Error("socket not ready")
+    }
+    const client = createTauriTendClient(invoke, {
+      createChannel: () => ({ onmessage: () => undefined }),
+      now: () => elapsed,
+      waitBeforeStreamRetry: async (retry) => {
+        retries.push(retry)
+        elapsed = 3_010
+      },
+    })
+
+    await client.start()
+    for (let index = 0; index < 32; index++) await Promise.resolve()
+
+    expect(streamStarts).toBe(2)
+    expect(retries).toEqual([1])
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: {
+        code: "daemon-unavailable",
+        message: "Tend lost its local service connection. Retry to reconnect.",
+      },
+    })
+  })
+
+  test("keeps joined-daemon startup retries at the short bounded limit", async () => {
+    let streamStarts = 0
+    let markExhausted: (() => void) | undefined
+    const exhausted = new Promise<void>((resolve) => {
+      markExhausted = resolve
+    })
+    const invoke: NativeInvoke = async (command) => {
+      if (command === "native_bootstrap") {
+        return {
+          protocolVersion: 1,
+          socketPath: "/private/tmp/tend.sock",
+          settings: {
+            contextsDirectory: "/Users/brian/.config/tend/contexts",
+            repositoryPath: "/Users/brian/dev/project",
+          },
+          daemon: { status: "joined" },
+          loginAutostartEnabled: false,
+        }
+      }
+      streamStarts++
+      if (streamStarts === 3) markExhausted?.()
+      throw new Error("socket not ready")
+    }
+    const client = createTauriTendClient(invoke, {
+      createChannel: () => ({ onmessage: () => undefined }),
+      waitBeforeStreamRetry: async () => undefined,
+    })
+
+    await client.start()
+    await exhausted
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(streamStarts).toBe(3)
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "daemon-unavailable" },
+    })
+  })
+
+  test("maps a contexts-folder status failure to fixed safe copy", async () => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    emit(helloEvent, {
+      protocolVersion: 1,
+      type: "status",
+      daemonInstanceId: "daemon-1",
+      streamId: "stream-1",
+      sequence: 1,
+      status: "unavailable",
+      issue: {
+        code: "contexts-unavailable",
+        message: exactIssueMessages["contexts-unavailable"],
+      },
+    })
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: {
+        code: "contexts-unavailable",
+        message: "Tend could not read the contexts folder. Check Settings, then retry.",
+      },
+    })
+  })
+
+  test("maps exact context and session wire issues to product-safe copy", async () => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    emit(helloEvent, readyEvent, {
+      protocolVersion: 1,
+      type: "snapshot",
+      daemonInstanceId: "daemon-1",
+      streamId: "stream-1",
+      sequence: 2,
+      snapshot: {
+        revision: 5,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "unavailable",
+            issue: {
+              code: "context-runtime-failed",
+              message: exactIssueMessages["context-runtime-failed"],
+            },
+            sessions: [
+              {
+                id: "fix-login",
+                attachmentId: "attachment-fix-login",
+                issue: {
+                  code: "zellij-unavailable",
+                  message: exactIssueMessages["zellij-unavailable"],
+                },
+              },
+            ],
+          },
+        ],
+      },
+    })
+
+    expect(client.getState().snapshot?.contexts[0]).toEqual({
+      id: "workers",
+      title: "Workers",
+      availability: "unavailable",
+      issue: {
+        code: "context-runtime-failed",
+        message: "This context could not start. Its known sessions remain visible.",
+      },
+      sessions: [
+        {
+          id: "fix-login",
+          attachmentId: "attachment-fix-login",
+          issue: {
+            code: "zellij-unavailable",
+            message:
+              "The local session engine could not be reached. Check that Tend’s session dependency is available, then retry.",
+          },
+        },
+      ],
+    })
+  })
+
+  test.each(["running", "idle", "requires-attention"] as const)(
+    "accepts the %s harness-derived session activity",
+    async (activity) => {
+      const { client, emit } = makeCanvasHarness()
+
+      await client.start()
+      const event = snapshotEvent(5, 2)
+      event.snapshot.contexts[0]!.sessions[0] = {
+        ...event.snapshot.contexts[0]!.sessions[0]!,
+        activity,
+      } as (typeof event.snapshot.contexts)[number]["sessions"][number] & {
+        activity: typeof activity
+      }
+      emit(helloEvent, readyEvent, event)
+
+      expect(client.getState().snapshot?.contexts[0]?.sessions[0]?.activity).toBe(
+        activity,
+      )
+    },
+  )
+
+  test("rejects an unknown harness-derived session activity", async () => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    const event = snapshotEvent(5, 2) as ReturnType<typeof snapshotEvent> & {
+      snapshot: {
+        contexts: Array<{
+          sessions: Array<Record<string, unknown>>
+        }>
+      }
+    }
+    event.snapshot.contexts[0]!.sessions[0]!.activity = "waiting"
+    emit(helloEvent, readyEvent, event)
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
+  })
+
+  test.each([
+    [
+      "status",
+      {
+        protocolVersion: 1,
+        type: "status",
+        daemonInstanceId: "daemon-1",
+        streamId: "stream-1",
+        sequence: 1,
+        status: "unavailable",
+        issue: {
+          code: "contexts-unavailable",
+          message: "The wrong contexts message.",
+        },
+      },
+    ],
+    [
+      "context",
+      {
+        protocolVersion: 1,
+        type: "snapshot",
+        daemonInstanceId: "daemon-1",
+        streamId: "stream-1",
+        sequence: 2,
+        snapshot: {
+          revision: 5,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "unavailable",
+              issue: {
+                code: "context-runtime-failed",
+                message: "The wrong context message.",
+              },
+              sessions: [],
+            },
+          ],
+        },
+      },
+    ],
+    [
+      "session",
+      {
+        protocolVersion: 1,
+        type: "snapshot",
+        daemonInstanceId: "daemon-1",
+        streamId: "stream-1",
+        sequence: 2,
+        snapshot: {
+          revision: 5,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "fix-login",
+                  attachmentId: "attachment-fix-login",
+                  issue: {
+                    code: "zellij-unavailable",
+                    message: "The wrong session message.",
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  ])("rejects a mismatched %s issue message", async (kind, event) => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    if (kind === "status") emit(helloEvent, event)
+    else emit(helloEvent, readyEvent, event)
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
+  })
+
+  test("accepts the context discovery wire issue", async () => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    emit(helloEvent, readyEvent, {
+      protocolVersion: 1,
+      type: "snapshot",
+      daemonInstanceId: "daemon-1",
+      streamId: "stream-1",
+      sequence: 2,
+      snapshot: {
+        revision: 5,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "unavailable",
+            issue: {
+              code: "context-discovery-failed",
+              message: exactIssueMessages["context-discovery-failed"],
+            },
+            sessions: [],
+          },
+        ],
+      },
+    })
+
+    expect(client.getState().snapshot?.contexts[0]?.issue).toEqual({
+      code: "context-discovery-failed",
+      message:
+        "Tend could not read this context source. Check Settings or open its source, then retry.",
+    })
+  })
+
+  test("rejects excess canvas event fields and retains the last snapshot", async () => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    emit(helloEvent, readyEvent, snapshotEvent(4, 2))
+    emit({ ...snapshotEvent(5, 3), privateDiagnostic: "do not expose this" })
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: {
+        code: "protocol-unavailable",
+        message: "Tend received invalid canvas data. Retry to reconnect.",
+      },
+      snapshot: { revision: 4 },
+    })
+  })
+})

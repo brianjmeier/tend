@@ -11,6 +11,10 @@ Brian installs three contexts:
 - **PR Babysitters** for GitHub PRs under Brian's authority.
 - **PR Reviewers** for other people's PRs that Brian may review.
 
+The repository includes optional, explicitly installed Workers and Reviewers
+starters at `examples/contexts/workers` and `examples/contexts/reviewers`.
+They are examples of this personal configuration, not product defaults.
+
 When a worker opens a PR, Brian's context code uses the generic Tend toolkit to
 transfer that session entirely from Workers to PR Babysitters. A session is
 controlled by only one context at a time. Worker, babysitter, and reviewer rows

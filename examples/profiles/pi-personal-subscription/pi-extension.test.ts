@@ -1,0 +1,327 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+	createTendPiExtension,
+	type PiExtensionApi,
+	type PiSessionStartHandler,
+	type PiToolDefinition,
+} from "./pi-extension";
+
+function testPiApi(
+	tools: PiToolDefinition[],
+	handlers: Map<string, PiSessionStartHandler>,
+): PiExtensionApi {
+	return {
+		registerTool: (tool) => tools.push(tool),
+		on: (event, handler) => handlers.set(event, handler),
+	};
+}
+
+const flushReports = async () => {
+	for (let index = 0; index < 8; index += 1) await Promise.resolve();
+};
+
+describe("Tend Pi extension", () => {
+	test("registers one generic session-management tool beside inspection and context commands", () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const extension = createTendPiExtension({
+			inspect: async () => ({}),
+			invokeContextCommand: async () => ({}),
+			manageSession: async () => ({}),
+			reportActivity: async () => ({}),
+		});
+
+		extension(testPiApi(tools, handlers));
+
+		expect(tools.map((tool) => tool.name)).toEqual([
+			"tend_inspect",
+			"tend_invoke_context_command",
+			"tend_manage_session",
+		]);
+		expect(tools[2]?.parameters).toMatchObject({
+			oneOf: [
+				{ required: ["action", "targetSessionId", "input"], additionalProperties: false },
+				{ required: ["action", "targetSessionId", "toContextId"], additionalProperties: false },
+				{ required: ["action", "targetSessionId"], additionalProperties: false },
+			],
+		});
+	});
+
+	test("applies Tend's loaded paper theme by object without persisting over the user's theme", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const extension = createTendPiExtension({
+			inspect: async () => ({}),
+			invokeContextCommand: async () => ({}),
+			manageSession: async () => ({}),
+			reportActivity: async () => ({}),
+		});
+		extension(testPiApi(tools, handlers));
+		const paperTheme = { name: "tend-paper" };
+		const selected: unknown[] = [];
+
+		await handlers.get("session_start")?.(
+			{ type: "session_start", reason: "startup" },
+			{
+				ui: {
+					getTheme: (name: string) => (name === "tend-paper" ? paperTheme : undefined),
+					setTheme: (theme: unknown) => {
+						selected.push(theme);
+						return { success: true };
+					},
+				},
+			},
+		);
+
+		expect(selected).toEqual([paperTheme]);
+	});
+
+	test("forwards tool calls to the persistent client and returns JSON text", async () => {
+		const calls: unknown[] = [];
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const extension = createTendPiExtension({
+			inspect: async () => ({ contexts: ["working"] }),
+			invokeContextCommand: async (command) => {
+				calls.push(command);
+				return { accepted: true };
+			},
+			manageSession: async (command) => {
+				calls.push(command);
+				return { id: "s2", contextId: "reviewers" };
+			},
+			reportActivity: async () => ({}),
+		});
+		extension(testPiApi(tools, handlers));
+
+		await expect(tools[0]!.execute("inspect", {}, undefined)).resolves.toEqual({
+			content: [{ type: "text", text: JSON.stringify({ contexts: ["working"] }) }],
+			details: { contexts: ["working"] },
+		});
+		await expect(
+			tools[1]!.execute(
+				"invoke",
+				{ contextId: "working", commandId: "move", input: { sessionId: "s1" } },
+				undefined,
+			),
+		).resolves.toEqual({
+			content: [{ type: "text", text: JSON.stringify({ accepted: true }) }],
+			details: { accepted: true },
+		});
+		expect(calls).toEqual([
+			{ contextId: "working", commandId: "move", input: { sessionId: "s1" }, invocationId: "invoke" },
+		]);
+
+		await expect(
+			tools[2]!.execute(
+				"manage",
+				{ action: "transfer", targetSessionId: "s2", toContextId: "reviewers" },
+				undefined,
+			),
+		).resolves.toEqual({
+			content: [{ type: "text", text: JSON.stringify({ id: "s2", contextId: "reviewers" }) }],
+			details: { id: "s2", contextId: "reviewers" },
+		});
+		expect(calls[1]).toEqual({
+			action: "transfer",
+			targetSessionId: "s2",
+			toContextId: "reviewers",
+		});
+	});
+
+	test("reports running and idle without blocking and heals a failed report on heartbeat", async () => {
+		const reports: Array<{ activity: string; signal: AbortSignal | undefined }> = [];
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		let heartbeat = () => undefined;
+		let heartbeatStops = 0;
+		const extension = createTendPiExtension(
+			{
+				inspect: async () => ({}),
+				invokeContextCommand: async () => ({}),
+				manageSession: async () => ({}),
+				reportActivity: async (activity, signal) => {
+					reports.push({ activity, signal });
+					if (reports.length === 1) throw new Error("transient local failure");
+					return {};
+				},
+			},
+			{
+				activity: {
+					startHeartbeat: (callback) => {
+						heartbeat = callback;
+						return () => {
+							heartbeatStops += 1;
+						};
+					},
+					timeoutSignal: () => new AbortController().signal,
+				},
+			},
+		);
+		extension(testPiApi(tools, handlers));
+		let idle = true;
+		const context = {
+			isIdle: () => idle,
+			ui: {
+				getTheme: () => undefined,
+				setTheme: () => ({ success: true }),
+				select: async () => undefined,
+				confirm: async () => false,
+				input: async () => undefined,
+				editor: async () => undefined,
+				custom: async () => undefined,
+			},
+		};
+
+		expect(
+			handlers.get("session_start")?.({}, context as never),
+		).toBeUndefined();
+		await flushReports();
+		heartbeat();
+		await flushReports();
+		idle = false;
+		handlers.get("agent_start")?.({}, context as never);
+		await flushReports();
+		idle = true;
+		handlers.get("agent_end")?.({}, context as never);
+		await flushReports();
+
+		expect(reports.map(({ activity }) => activity)).toEqual([
+			"idle",
+			"idle",
+			"running",
+			"idle",
+		]);
+		expect(reports.every(({ signal }) => signal instanceof AbortSignal)).toBe(true);
+		expect(heartbeatStops).toBe(0);
+	});
+
+	test("keeps structured UI attention above the latest base state and preserves results and rejections", async () => {
+		const reports: string[] = [];
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const extension = createTendPiExtension(
+			{
+				inspect: async () => ({}),
+				invokeContextCommand: async () => ({}),
+				manageSession: async () => ({}),
+				reportActivity: async (activity) => {
+					reports.push(activity);
+					return {};
+				},
+			},
+			{
+				activity: {
+					startHeartbeat: () => () => undefined,
+					timeoutSignal: () => new AbortController().signal,
+				},
+			},
+		);
+		extension(testPiApi(tools, handlers));
+		let finishSelect: (value: string) => void = () => undefined;
+		let finishCustom: (value: { answer: number }) => void = () => undefined;
+		const inputFailure = new Error("same rejection");
+		let idle = true;
+		const ui = {
+			getTheme: () => undefined,
+			setTheme: () => ({ success: true }),
+			select(this: unknown) {
+				expect(this).toBe(ui);
+				return new Promise<string>((resolve) => {
+					finishSelect = resolve;
+				});
+			},
+			confirm: async () => false,
+			input: async () => {
+				throw inputFailure;
+			},
+			editor: async () => undefined,
+			custom(this: unknown) {
+				expect(this).toBe(ui);
+				return new Promise<{ answer: number }>((resolve) => {
+					finishCustom = resolve;
+				});
+			},
+		};
+		const context = { isIdle: () => idle, ui };
+
+		handlers.get("session_start")?.({}, context as never);
+		idle = false;
+		handlers.get("agent_start")?.({}, context as never);
+		await flushReports();
+		const selected = ui.select();
+		const custom = ui.custom();
+		await flushReports();
+		idle = true;
+		handlers.get("agent_end")?.({}, context as never);
+		finishSelect("A");
+		await expect(selected).resolves.toBe("A");
+		await flushReports();
+		finishCustom({ answer: 42 });
+		await expect(custom).resolves.toEqual({ answer: 42 });
+		await flushReports();
+		await expect(ui.input()).rejects.toBe(inputFailure);
+		await flushReports();
+
+		expect(reports).toEqual([
+			"idle",
+			"running",
+			"requires-attention",
+			"idle",
+			"requires-attention",
+			"idle",
+		]);
+	});
+
+	test("replaces one heartbeat and restores exact UI methods on repeated start and shutdown", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		let heartbeatStarts = 0;
+		let heartbeatStops = 0;
+		const extension = createTendPiExtension(
+			{
+				inspect: async () => ({}),
+				invokeContextCommand: async () => ({}),
+				manageSession: async () => ({}),
+				reportActivity: async () => ({}),
+			},
+			{
+				activity: {
+					startHeartbeat: () => {
+						heartbeatStarts += 1;
+						return () => {
+							heartbeatStops += 1;
+						};
+					},
+					timeoutSignal: () => new AbortController().signal,
+				},
+			},
+		);
+		extension(testPiApi(tools, handlers));
+		const originalSelect = async () => "chosen";
+		const ui = {
+			getTheme: () => undefined,
+			setTheme: () => ({ success: true }),
+			select: originalSelect,
+			confirm: async () => false,
+			input: async () => undefined,
+			editor: async () => undefined,
+			custom: async () => undefined,
+		};
+		const context = { isIdle: () => true, ui };
+
+		handlers.get("session_start")?.({}, context as never);
+		const firstWrapper = ui.select;
+		handlers.get("session_start")?.({}, context as never);
+		expect(ui.select).not.toBe(firstWrapper);
+		expect(ui.select).not.toBe(originalSelect);
+		expect(heartbeatStarts).toBe(2);
+		expect(heartbeatStops).toBe(1);
+		await expect(ui.select()).resolves.toBe("chosen");
+		handlers.get("session_shutdown")?.({}, context as never);
+
+		expect(heartbeatStops).toBe(2);
+		expect(ui.select).toBe(originalSelect);
+	});
+});
