@@ -3,17 +3,21 @@
 ## Objective
 
 Continue Tend from verified current behavior without deleting capabilities in the
-name of simplification. The next concrete gap is mutable session naming, followed
-by the larger generic agent-rendered UI surface. Keep the product centered on
-contexts, sessions, and the canvas, with the UI acting as an expressive surface
-through which agents can communicate with the user.
+name of simplification. Mutable session naming, agent-authored status, the durable
+artifact protocol, its trusted renderer, and typed interactions are complete. The
+next product work is to deepen the fixed artifact kit and authoring ergonomics
+without replacing that generic seam with feature-specific UI. Keep the product
+centered on contexts, sessions, and the canvas, with the UI acting as an expressive
+surface through which agents can communicate with the user.
 
 ## Canonical checkout
 
 - Repository: `/Users/brianmeier/dev/michiadas/tend`
 - Branch: `main`
-- Current head before the interaction tracer: `f890153f feat(tend): render trusted agent artifacts`
-- This ledger records the completed typed-interaction tracer in the same commit.
+- Current committed head before the terminal-background fix:
+  `f7f53992 docs(tend): reconcile capability ledger`.
+- The only current implementation diff is the terminal ANSI background sanitizer
+  and its focused tests; do not resurrect older worktree binaries during QA.
 - Recent rendering work:
   - `aea856ad fix(tend): fit and retheme live sessions`
   - `fe0e9235 feat(tend): add persisted dark appearance`
@@ -63,7 +67,7 @@ There is intentionally no optimistic client snapshot or separate syncing state.
 | Pi personal subscription profile | Complete for current build policy | Uses Pi's Codex subscription path. Do not use Vertex or API keys while building this personal setup. |
 | Alternate harness architecture | Complete for one proven second adapter | The `minimal-line` adapter proves launch, input, activity, exact adapter close, durable restore, and archive after transfer without making Pi a canvas concept. |
 | Context-authored canvas presentation | Limited but complete as designed | One status, short text blocks, and labelled actions. This is deliberately bounded and is not the requested arbitrary agent rendering system. |
-| Session rendering accessibility | Complete for reported issues | Light/dark paper themes, natural fit, padding, no persisted Zellij frames, and no green tool-call background. Computer Use proof lives under `~/.codex/visualizations/.../tend-session-rendering/`. |
+| Session rendering accessibility | Complete for reported issues | Light/dark paper themes, natural fit, padding, no persisted Zellij frames, and a stateful attachment-seam sanitizer that removes background SGR while preserving foreground and other terminal behavior. The parser owns its state behind a small `reset`/`write` module seam; the attachment controller remains lifecycle-only. The exact Builder replay contains indexed green `48;5;22`; the sanitizer removes every background sequence from it. Final proof lives under `~/.codex/visualizations/.../tend-final-acceptance-2026-07-16/`. |
 | Top-bar plus and Settings cleanup | Complete | Both actions are grouped in the top bar and share the same color/treatment. |
 | Session display name | Complete | Optional bounded durable metadata crosses registry/model/daemon/native/UI/agent seams without mutating stable identity; authoritative snapshots reconcile cards and open windows. |
 | Agent-authored task/progress/status | Complete | Authenticated agents can author or clear one bounded self-owned ephemeral `agentStatus`. It is published separately from durable display names and harness activity, resets on missing/archive/restart, and has no enum or history. |
@@ -72,6 +76,28 @@ There is intentionally no optimistic client snapshot or separate syncing state.
 | Archived-session restore and Context Builder recovery | Complete | The UI reads the existing archived inventory only on request, restores through the strict existing endpoint, and keeps the canvas snapshot-authoritative. A deliberately closed Context Builder attachment can be resumed through its idempotent start endpoint. |
 | Canvas search | Complete | An accessible local search projects the current authoritative snapshot over generic context titles/IDs and active session display names/IDs; it has no daemon, persistence, or agent-specific contract. |
 | Built-in stock contexts | Intentionally absent | Workers, Reviewers, and PR Babysitters are optional installable examples/personal configuration, not hard-coded defaults. |
+
+## Final acceptance — 2026-07-16
+
+- Terminal background neutralization passes 17 focused tests / 22 expectations;
+  the full repository passes 393 tests / 1,396 expectations plus core/UI
+  typechecks, production sidecar/Tauri build, and `git diff --check`.
+- The exact 63,834-byte Context Builder replay contains indexed green
+  `ESC[48;5;22m`; the production sanitizer emits 58,714 bytes with zero
+  background SGR sequences. Split chunks, malformed input, overflow, resync,
+  and attachment-generation reset are covered.
+- The stateful ANSI parser lives in `ui/src/ansi-background-sanitizer.ts` behind
+  `reset`/`write`. `terminal-attachment.ts` now owns only attachment lifecycle.
+- Clean canonical-process Computer Use proof in both appearances:
+  `/Users/brianmeier/.codex/visualizations/2026/07/14/019f6287-b4d6-7cf1-bd92-d6ba5afa4c98/tend-final-acceptance-2026-07-16/builder-recovered-dark.png`
+  and `builder-recovered-light.png`. Both show readable padding, no green
+  background, no terminal frame, and full-screen scaling. Workers remains at 8;
+  the saved user appearance is Light.
+- Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
+  `019f6809-466a-70b0-8df2-1f23002c668b` returned final code/simplification
+  PASS after the malformed-overflow fix and approved the parser extraction as a
+  genuine locality improvement. Their final screenshot verdict is recorded in
+  their same persistent review threads.
 
 ## Remaining product work, ordered
 
@@ -94,11 +120,12 @@ Evidence:
   (`display-name-light.png`, `display-name-edit-light.png`,
   `display-name-dark.png`, `display-name-edit-dark.png`).
 
-### 2. Generic agent-rendered UI architecture
+### 2. Generic agent-rendered UI architecture — foundation complete
 
-This is the largest unfulfilled product request and a central Tend capability,
-not optional polish. Research Builder.io Agent Native and the referenced
-`explain-diff` work before locking the design.
+This remains a central Tend capability, not optional polish. The generic durable
+protocol, isolated ownership, trusted fixed React catalog, discovery/chooser UX,
+and typed interaction return path are complete. The remaining work is depth and
+authoring ergonomics, not a second architecture or feature-specific endpoint.
 
 The desired direction is a fixed, reliable, rich component kit—potentially MDX
 with a shadcn-like vocabulary—rather than agents writing arbitrary HTML. The
@@ -106,14 +133,14 @@ mechanism must remain generic: questions, options, diffs, plans, demos, progress
 and novel artifacts should all be expressions of the same rendering primitive,
 not separate Tend product concepts.
 
-Open design questions to resolve with reasonable defaults and adversarial review:
+Open product questions to resolve with reasonable defaults and adversarial review:
 
 - one isolated render/document stream per session;
 - how the canvas indicates a new render without overwhelming the user;
 - how the user chooses which session artifact to open;
 - concurrency and replacement/version rules when agents render simultaneously;
-- persistence, history, and ownership of rendered artifacts;
-- reliable component validation and failure fallback;
+- richer fixed-kit composition and an agent-friendly MDX-like authoring layer;
+- how much artifact history the user should see beyond retained revisions;
 - keeping credentials and privileged native APIs unavailable to rendered UI;
 - allowing contexts and agents to influence the UI without coupling the core to
   PRs, questions, diffs, or any one harness.
@@ -270,11 +297,9 @@ Evidence:
 - Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
   `019f6809-466a-70b0-8df2-1f23002c668b` returned final PASS after the
   interruption-revision correction.
-- Computer Use is not proven for this non-visual tracer: the required initial
-  `sky.list_apps` call failed because the Mac is locked and automatic unlock
-  could not unlock it. No Tend app identity or archive-flow screenshot was
-  available. The canonical dev app will be launched and Computer Use retried
-  once as final visual proof.
+- The final acceptance directory contains the archive/restore evidence gathered
+  through the canonical app:
+  `/Users/brianmeier/.codex/visualizations/2026/07/14/019f6287-b4d6-7cf1-bd92-d6ba5afa4c98/tend-final-acceptance-2026-07-16/`.
 - **Restore/recovery and search — complete.** Archived inventory is explicitly
   requested and strictly decoded, restore is explicit, and the drawer's single
   request generation rejects late inventory/restore continuations after close
@@ -294,21 +319,18 @@ Evidence:
   core/UI typechecks, production Vite build, Rust formatting, and clean diff.
   Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
   `019f6809-466a-70b0-8df2-1f23002c668b` returned PASS on the search diff.
-- No additional Computer Use attempt was made: the Mac remains locked. The
-  retained environment failure is exactly: “The Mac is locked and automatic
-  unlock could not unlock it. Ask the user to unlock the Mac manually before
-  continuing.” The canonical dev app was launched before the permitted retry;
-  no Tend identity or screenshot could be collected. Reserve light/dark restore
-  and search proof for one final unlocked retry.
+- Computer Use proof for archive inventory, restore, Builder recovery, and search
+  in both appearances is retained in the same final-acceptance directory.
 - Paper reveal motion remains unfinished. Reduced-motion work was explicitly
   deprioritized; do not let it displace functional agent/UI work.
 
-### 5. Documentation reconciliation
+### 5. Documentation reconciliation — complete for this goal
 
-Update `docs/ui-design-lock.md`, `docs/rebuild-backlog.md`, and the production
-plan after the next functional slice. Do not erase their historical intent, but
-stop using their stale checkboxes as the current source of truth. The edge-case
-plan is the best current ledger.
+This handoff and `tmp/tdd-plan-tend-edge-cases.md` are the current capability and
+acceptance ledgers. `docs/ui-design-lock.md`, `docs/rebuild-backlog.md`, and the
+older production plan remain historical inputs; their stale checkboxes were not
+rewritten because that would erase decision history. Future work should update
+this handoff and the edge-case ledger instead of inferring state from them.
 
 ## Execution and review constraints
 
@@ -332,8 +354,11 @@ plan is the best current ledger.
 ## Suggested next-session plan
 
 1. Load `resume`, `tdd`, `test-writing`, `frontend-design`, and
-   `computer-use`; use `research-workflow` for the later Agent Native study.
-2. Prove the generic program-adapter seam with a truthful second adapter and
-   design the guaranteed cleanup callback on the same exact-adapter lifecycle.
-3. Keep each slice independently tested, reviewed only by the same Sol High
+   `computer-use`; use `research-workflow` when revisiting Agent Native or an
+   MDX-like authoring layer.
+2. Deepen the trusted artifact kit and authoring ergonomics through the existing
+   protocol; do not add question-, diff-, PR-, or harness-specific UI APIs.
+3. Consider paper reveal motion only after the functional artifact slice; reduced
+   motion remains explicitly deprioritized.
+4. Keep each slice independently tested, reviewed only by the same Sol High
    and Terra High threads, and visually proven where visible.

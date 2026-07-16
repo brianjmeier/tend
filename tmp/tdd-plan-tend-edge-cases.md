@@ -27,8 +27,48 @@ Preserve the proven Context Builder → isolated Workers → PR Babysitters → 
   restore remain snapshot-authoritative through late async responses; a
   deliberately detached Context Builder can resume; accessible canvas search
   is a local generic projection over contexts and active sessions. [AFK]
+- [✓] 16. Terminal background neutralization — the attachment seam strips
+  standard, bright, indexed, and RGB background SGR across native chunk
+  boundaries while preserving foreground and unrelated terminal output; its
+  bounded oversized-CSI path cannot retain unbounded input. [AFK]
 
 ## Latest completed slice
+
+**16. Terminal background neutralization**
+
+Acceptance criteria:
+
+- [✓] Strip standard/bright backgrounds, `48;5;n`, `48;2;r;g;b`, and valid
+  colon variants before xterm receives them, while preserving foreground,
+  UTF-8, OSC, cursor controls, and malformed extended-color sequences.
+- [✓] Keep parsing state across native chunks, discard incomplete state across
+  attachment generations, resynchronize at a fresh escape, and bound buffered
+  CSI input to 4 KiB. Oversized streams preserve xterm's input and append only
+  a background reset when a background was detected.
+- [✓] TDD covers ordinary, split, malformed, oversized, resynchronization, and
+  generation-reset behavior. Focused gates pass 17 tests / 22 expectations;
+  full gates pass 393 tests / 1,396 expectations, core/UI typechecks, native
+  production build, and `git diff --check`.
+- [✓] The exact 63,834-byte Context Builder Zellij replay contains Pi's indexed
+  green `ESC[48;5;22m` blocks. Passing the full replay through the production
+  controller produces 58,714 bytes with zero background SGR sequences.
+- [✓] Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
+  `019f6809-466a-70b0-8df2-1f23002c668b` re-reviewed correctness and
+  simplification; Terra also verified the permission/credential boundary. Sol's
+  final malformed oversized-CSI finding was reproduced red, fixed with one
+  validity flag, and both reviewers returned final PASS.
+- [✓] The parser was then extracted unchanged into
+  `ui/src/ansi-background-sanitizer.ts` behind its existing `reset`/`write`
+  interface. Both reviewers applied the deletion test and approved it as a real
+  locality improvement: parser invariants no longer share a module with
+  attachment lifecycle, and no permission boundary changed.
+- [✓] Final clean-process Computer Use proof overwrote
+  `builder-recovered-dark.png` and `builder-recovered-light.png` in
+  `/Users/brianmeier/.codex/visualizations/2026/07/14/019f6287-b4d6-7cf1-bd92-d6ba5afa4c98/tend-final-acceptance-2026-07-16/`.
+  Both are from a clean canonical UI/daemon process and show full-screen Pi with
+  readable edge padding, no green/background block, no terminal border, and
+  unchanged Workers inventory (8). The saved user appearance is Light. Sol High
+  and Terra High inspected both exact files and returned final visual PASS.
 
 **15. Restore/recovery and canvas search**
 

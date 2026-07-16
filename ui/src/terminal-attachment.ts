@@ -1,4 +1,5 @@
 import type { TendAttachmentEvent, TendAttachmentPort } from "./client"
+import { createAnsiBackgroundSanitizer } from "./ansi-background-sanitizer"
 
 export type TerminalSize = {
   readonly rows: number
@@ -39,6 +40,7 @@ export const createTerminalAttachmentController = ({
   let attachmentId: string | undefined
   let detached = false
   let generation = 0
+  const sanitizer = createAnsiBackgroundSanitizer()
   let state: TerminalAttachmentState = { status: "connecting" }
   const updateState = (nextState: TerminalAttachmentState) => {
     state = nextState
@@ -48,7 +50,8 @@ export const createTerminalAttachmentController = ({
   const receive = (event: TendAttachmentEvent) => {
     if (event.kind === "chunk") {
       if (isValidByteSequence(event.bytes)) {
-        output.write(Uint8Array.from(event.bytes))
+        const bytes = sanitizer.write(event.bytes)
+        if (bytes.length > 0) output.write(bytes)
       }
       return
     }
@@ -62,6 +65,8 @@ export const createTerminalAttachmentController = ({
   return {
     start: async (nextAttachmentId, size) => {
       const currentGeneration = ++generation
+      const abort = sanitizer.reset()
+      if (abort.length > 0) output.write(abort)
       attachmentId = nextAttachmentId
       detached = false
       updateState({ status: "connecting" })
