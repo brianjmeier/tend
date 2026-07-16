@@ -7,6 +7,7 @@ import {
   type ContextDefinition,
 } from "./context"
 import type {
+  SessionAgentStatus,
   SessionActivity,
   SessionIssue,
   SessionLifecycle,
@@ -14,6 +15,7 @@ import type {
 } from "./session"
 import {
   SessionAttachmentIdSchema,
+  SessionAgentStatusSchema,
   SessionActivitySchema,
   SessionDisplayNameSchema,
   SessionIssueSchema,
@@ -23,6 +25,7 @@ import {
 export interface CanvasSession {
   readonly id: string
   readonly displayName?: string
+  readonly agentStatus?: SessionAgentStatus
   readonly attachmentId: string
   readonly activity?: SessionActivity
   readonly lifecycle?: SessionLifecycle
@@ -105,6 +108,7 @@ export const CanvasIssueSchema = Schema.Union(
 export const CanvasSessionSchema = Schema.Struct({
   id: Schema.String,
   displayName: Schema.optional(SessionDisplayNameSchema),
+  agentStatus: Schema.optional(SessionAgentStatusSchema),
   attachmentId: SessionAttachmentIdSchema,
   activity: Schema.optional(SessionActivitySchema),
   lifecycle: Schema.optional(SessionLifecycleSchema),
@@ -210,6 +214,8 @@ const canvasContextsEqual = (
           session.id === right[index]?.sessions[sessionIndex]?.id &&
           session.displayName ===
             right[index]?.sessions[sessionIndex]?.displayName &&
+          session.agentStatus ===
+            right[index]?.sessions[sessionIndex]?.agentStatus &&
           session.attachmentId ===
             right[index]?.sessions[sessionIndex]?.attachmentId &&
           session.activity ===
@@ -318,6 +324,9 @@ export const createTendModel = (): TendModel => {
                   ...(session.displayName === undefined
                     ? {}
                     : { displayName: session.displayName }),
+                  ...(session.agentStatus === undefined
+                    ? {}
+                    : { agentStatus: session.agentStatus }),
                   attachmentId: session.attachmentId,
                   ...(session.activity === undefined
                     ? {}

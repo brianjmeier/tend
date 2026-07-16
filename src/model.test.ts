@@ -104,6 +104,32 @@ test("canvas snapshots carry generic program activity separately from lifecycle"
   ])
 })
 
+test("canvas snapshots carry agent-authored status separately from derived activity", () => {
+  const model = createTendModel()
+  const snapshot = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    undefined,
+    undefined,
+    [{
+      id: "worker-1",
+      attachmentId: "zellij-worker-1",
+      contextId: "workers",
+      archived: false,
+      lifecycle: "alive",
+      activity: "running",
+      agentStatus: "Implementing the typed status tracer",
+    }],
+  )
+
+  expect(snapshot.contexts[0]?.sessions).toEqual([{
+    id: "worker-1",
+    attachmentId: "zellij-worker-1",
+    lifecycle: "alive",
+    activity: "running",
+    agentStatus: "Implementing the typed status tracer",
+  }])
+})
+
 test("canvas snapshots publish display-name changes without replacing stable identity", () => {
   const model = createTendModel()
   const session = {

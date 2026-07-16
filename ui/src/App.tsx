@@ -129,6 +129,7 @@ function SessionCard({
     session.displayName === undefined
       ? session.id
       : `${session.displayName} (${session.id})`
+  const agentStatusId = `session-agent-status-${session.attachmentId}`
   const archivePending =
     mutation !== undefined && mutation.phase !== "failed"
   const archiveLabel =
@@ -226,6 +227,9 @@ function SessionCard({
         className="session-card__open"
         type="button"
         aria-label={`Open session ${labelledIdentity}`}
+        aria-describedby={
+          session.agentStatus === undefined ? undefined : agentStatusId
+        }
         disabled={session.lifecycle === "missing"}
         onClick={onOpen}
       >
@@ -233,6 +237,11 @@ function SessionCard({
         <span className="session-card__title">{title}</span>
         {session.displayName === undefined ? null : (
           <span className="session-card__identity">{session.id}</span>
+        )}
+        {session.agentStatus === undefined ? null : (
+          <span id={agentStatusId} className="session-card__agent-status">
+            {session.agentStatus}
+          </span>
         )}
         {session.issue === undefined ? null : (
           <span className="session-card__issue">{session.issue.message}</span>

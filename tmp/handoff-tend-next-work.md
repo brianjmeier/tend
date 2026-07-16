@@ -66,7 +66,7 @@ There is intentionally no optimistic client snapshot or separate syncing state.
 | Session rendering accessibility | Complete for reported issues | Light/dark paper themes, natural fit, padding, no persisted Zellij frames, and no green tool-call background. Computer Use proof lives under `~/.codex/visualizations/.../tend-session-rendering/`. |
 | Top-bar plus and Settings cleanup | Complete | Both actions are grouped in the top bar and share the same color/treatment. |
 | Session display name | Complete | Optional bounded durable metadata crosses registry/model/daemon/native/UI/agent seams without mutating stable identity; authoritative snapshots reconcile cards and open windows. |
-| Agent-authored task/progress/status | Deferred | Only harness-derived activity exists. The user explicitly chose to focus on derived state first. |
+| Agent-authored task/progress/status | Complete | Authenticated agents can author or clear one bounded self-owned ephemeral `agentStatus`. It is published separately from durable display names and harness activity, resets on missing/archive/restart, and has no enum or history. |
 | Generic agent-rendered UI | Complete for the durable protocol, trusted renderer, and typed interaction return path | Versioned session-owned artifacts persist by `(sessionId, artifactId)`, enforce expected revisions, archive read-only, and expose only an authenticated own-session Pi capability. Bounded canvas summaries, lazy strict document fetches, per-session unseen/chooser state, the fixed React catalog, local form state, and explicit typed action dispatch to the owning session are complete. |
 | Guaranteed cleanup callback | Missing | Creation callback exists; a general guaranteed user-authored cleanup hook does not. |
 | Built-in stock contexts | Intentionally absent | Workers, Reviewers, and PR Babysitters are optional installable examples/personal configuration, not hard-coded defaults. |
@@ -220,12 +220,31 @@ Evidence:
   retained despite independent retries; the focused DOM/accessibility regression
   proves every form control and action is disabled while the dispatch is pending.
 
-### 3. Agent-authored session meaning
+### 3. Agent-authored session meaning — complete
 
-After the generic metadata/rendering seam is clear, add agent-authored task or
-progress state separately from derived activity. Expected future operations
-include changing a session label/status, moving it, checking peers, rendering a
-demo, and asking interactive questions. Avoid a universal workflow state machine.
+Authenticated agents can publish or clear one bounded trimmed single-line
+`agentStatus` for their own capability-derived session. It is runtime-only,
+never written to the durable registry, and resets on missing lifecycle,
+archive/restore, or daemon restart. Active transfers retain it. Canvas snapshots
+and team inspection expose it independently from durable `displayName` and
+harness-derived activity; there is no enum, percentage, workflow state machine,
+or history.
+
+The Pi tool cannot select a target session and locally mirrors the daemon's
+UTF-16 length, UTF-8 byte, trim, and control-character rules before dispatch.
+The paper session card displays the status without replacing lifecycle/activity
+truth, and references it as the open control's accessible description while
+keeping the stable labelled identity as the accessible name.
+
+Evidence:
+
+- Full gates: 362 Bun tests / 1,309 expectations; 49 Rust tests; core and UI
+  typechecks; production Vite build; Rust formatting; `git diff --check`.
+- Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
+  `019f6809-466a-70b0-8df2-1f23002c668b` both returned PASS after their
+  accessibility and Pi Unicode-parity findings were fixed by TDD.
+- Computer Use light/dark proof:
+  `/Users/brianmeier/.codex/visualizations/2026/07/15/019f67ec-fee0-7f70-a1c5-ebbb351f6c8d/tend-agent-status/`.
 
 ### 4. Adapter and lifecycle completeness
 
@@ -267,7 +286,7 @@ plan is the best current ledger.
 
 1. Load `resume`, `tdd`, `test-writing`, `frontend-design`, and
    `computer-use`; use `research-workflow` for the later Agent Native study.
-2. Begin agent-authored session meaning as a separate bounded presentation
-   field from derived harness activity; avoid a universal workflow state machine.
+2. Prove the generic program-adapter seam with a truthful second adapter and
+   design the guaranteed cleanup callback on the same exact-adapter lifecycle.
 3. Keep each slice independently tested, reviewed only by the same Sol High
    and Terra High threads, and visually proven where visible.

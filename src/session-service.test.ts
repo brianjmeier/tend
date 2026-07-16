@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { Deferred, Effect, Fiber } from "effect"
+import { Deferred, Effect, Fiber, Schema } from "effect"
 import type { AgentCapabilityManager } from "./agent-bridge"
 import {
   makeMemorySessionRegistryStore,
@@ -7,10 +7,28 @@ import {
 } from "./session-registry"
 import { startSessionService } from "./session-service"
 import {
+  SessionAgentStatusSchema,
   SessionTransportInputError,
   type SessionLaunchResolver,
   type SessionTransport,
 } from "./session"
+
+test("agent-authored status is bounded trimmed single-line text", () => {
+  const isAgentStatus = Schema.is(SessionAgentStatusSchema)
+
+  expect(isAgentStatus("x".repeat(160))).toBe(true)
+  for (const status of [
+    "",
+    " padded",
+    "padded ",
+    "first\nsecond",
+    "first\u0085second",
+    "first\u2028second",
+    "x".repeat(161),
+  ]) {
+    expect(isAgentStatus(status)).toBe(false)
+  }
+})
 
 const startService = ({
   generateId = () => "zellij-1",

@@ -42,6 +42,7 @@ export interface TendAttachmentPort {
 export interface TendCanvasSession {
   readonly id: string
   readonly displayName?: string
+  readonly agentStatus?: string
   readonly attachmentId: string
   readonly lifecycle?: "starting" | "alive" | "missing"
   readonly activity?: "running" | "idle" | "requires-attention"
@@ -102,6 +103,16 @@ export const isSessionDisplayName = (value: unknown): value is string =>
   value.trim() === value &&
   !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value)
 
+const agentStatusEncoder = new TextEncoder()
+
+export const isSessionAgentStatus = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 160 &&
+  value.trim() === value &&
+  agentStatusEncoder.encode(value).byteLength <= 512 &&
+  !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value)
+
 export interface TendCanvasIssue {
   readonly code:
     | "duplicate-context-id"
@@ -141,6 +152,7 @@ export interface TendCanvasSnapshot {
 export interface TendSessionView {
   readonly id: string
   readonly displayName?: string
+  readonly agentStatus?: string
   readonly attachmentId: string
   readonly contextId: string
   readonly archived: boolean

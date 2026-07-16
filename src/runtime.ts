@@ -72,6 +72,7 @@ import {
 } from "./session"
 import type {
   SessionApi,
+  SessionAgentStatus,
   SessionActivity,
   SessionInventory,
   SessionOperationError,
@@ -310,6 +311,7 @@ export interface AgentTeamSession {
   readonly id: string
   readonly contextId: string
   readonly displayName?: string
+  readonly agentStatus?: SessionAgentStatus
   readonly activity?: SessionActivity
   readonly lifecycle?: "starting" | "alive" | "missing"
 }
@@ -351,8 +353,8 @@ interface AgentManageSessionTarget {
   readonly targetSessionId: string
 }
 
-export type AgentManageSessionRequest = AgentManageSessionTarget &
-  (
+export type AgentManageSessionRequest =
+  | (AgentManageSessionTarget & (
     | {
         readonly action: "send-input"
         readonly input: string
@@ -368,7 +370,12 @@ export type AgentManageSessionRequest = AgentManageSessionTarget &
         readonly action: "set-display-name"
         readonly displayName: string | null
       }
-  )
+  ))
+  | {
+      readonly callerSessionId: string
+      readonly action: "set-status"
+      readonly status: SessionAgentStatus | null
+    }
 
 export type AgentOrchestrationErrorCode =
   | "agent-request-invalid"
@@ -891,6 +898,7 @@ export const startTendRuntime = ({
       string,
       { readonly activity: SessionActivity; readonly expiresAt: number }
     >()
+    const agentStatuses = new Map<string, SessionAgentStatus>()
     const activityFor = (
       session: SessionView,
     ): SessionActivity | undefined => {
@@ -906,18 +914,33 @@ export const startTendRuntime = ({
       }
       return reported.activity
     }
-    const withActivity = (
+    const agentStatusFor = (
+      session: SessionView,
+    ): SessionAgentStatus | undefined => {
+      if (session.archived || session.lifecycle === "missing") {
+        agentStatuses.delete(session.id)
+        return undefined
+      }
+      return agentStatuses.get(session.id)
+    }
+    const withRuntimeState = (
       session: SessionView,
     ): SessionView => {
       const activity = activityFor(session)
-      return activity === undefined
+      const agentStatus = agentStatusFor(session)
+      return activity === undefined && agentStatus === undefined
         ? session
-        : Object.freeze({ ...session, activity })
+        : Object.freeze({
+            ...session,
+            ...(activity === undefined ? {} : { activity }),
+            ...(agentStatus === undefined ? {} : { agentStatus }),
+          })
     }
     const projectAgentSession = (
       session: SessionView,
     ): AgentTeamSession => {
       const activity = activityFor(session)
+      const agentStatus = agentStatusFor(session)
       return Object.freeze({
         id: session.id,
         contextId: session.contextId,
@@ -928,6 +951,7 @@ export const startTendRuntime = ({
           ? {}
           : { lifecycle: session.lifecycle }),
         ...(activity === undefined ? {} : { activity }),
+        ...(agentStatus === undefined ? {} : { agentStatus }),
       })
     }
 
@@ -939,7 +963,7 @@ export const startTendRuntime = ({
               revision: inventory.revision,
               sessions: Object.freeze(
                 inventory.sessions
-                  .map(withActivity)
+                  .map(withRuntimeState)
                   .filter(
                     ({ contextId }) =>
                       contextId !== contextBuilderControlId,
@@ -995,6 +1019,7 @@ export const startTendRuntime = ({
           Effect.tap((session) =>
             Effect.sync(() => {
               programActivities.delete(session.id)
+              agentStatuses.delete(session.id)
             }),
           ),
           Effect.ensuring(publishModel),
@@ -1521,9 +1546,24 @@ export const startTendRuntime = ({
       AgentOrchestrationError | SessionOperationError
     > =>
       Effect.gen(function* () {
-        const { inventory } = yield* resolveActiveAgentSession(
+        const { caller, inventory } = yield* resolveActiveAgentSession(
           request.callerSessionId,
         )
+        if (request.action === "set-status") {
+          const current = agentStatuses.get(caller.id)
+          if (request.status === null) {
+            agentStatuses.delete(caller.id)
+          } else {
+            agentStatuses.set(caller.id, request.status)
+          }
+          if (
+            current !== request.status &&
+            !(current === undefined && request.status === null)
+          ) {
+            yield* publishModel
+          }
+          return projectAgentSession(caller)
+        }
         const target = inventory.sessions.find(
           ({ id, archived }) =>
             id === request.targetSessionId && !archived,

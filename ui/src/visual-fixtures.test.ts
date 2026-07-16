@@ -67,6 +67,26 @@ describe("Tend visual fixtures", () => {
     })
   })
 
+  test("shows agent-authored meaning separately from derived activity", () => {
+    const light = getVisualState("status")
+    const dark = getVisualState("status-dark")
+
+    expect(light.settings?.appearance).toBe("light")
+    expect(dark.settings?.appearance).toBe("dark")
+    expect(light.snapshot?.contexts[0]?.sessions).toEqual([
+      expect.objectContaining({
+        id: "checkout-agent",
+        agentStatus: "Reconciling the payment retry path",
+        activity: "running",
+      }),
+      expect.objectContaining({
+        id: "api-agent",
+        agentStatus: "Ready for review",
+        activity: "idle",
+      }),
+    ])
+  })
+
   test("offers isolated trusted artifact fixtures in both appearances", () => {
     const light = getVisualState("artifacts")
     const dark = getVisualState("artifacts-dark")

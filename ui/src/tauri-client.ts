@@ -1,6 +1,7 @@
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
 
 import {
+  isSessionAgentStatus,
   isSessionDisplayName,
   TendMutationError,
   type TendAttachmentEvent,
@@ -446,6 +447,7 @@ const decodeSessionView = (value: unknown): TendSessionView => {
   if (!isRecord(value)) throw new Error("invalid session response")
   const keys = ["id", "attachmentId", "contextId", "archived"]
   if (Object.hasOwn(value, "displayName")) keys.push("displayName")
+  if (Object.hasOwn(value, "agentStatus")) keys.push("agentStatus")
   if (Object.hasOwn(value, "lifecycle")) keys.push("lifecycle")
   if (Object.hasOwn(value, "activity")) keys.push("activity")
   if (Object.hasOwn(value, "issue")) keys.push("issue")
@@ -456,6 +458,8 @@ const decodeSessionView = (value: unknown): TendSessionView => {
     !isNonEmptyString(value.contextId) ||
     (value.displayName !== undefined &&
       !isSessionDisplayName(value.displayName)) ||
+    (value.agentStatus !== undefined &&
+      !isSessionAgentStatus(value.agentStatus)) ||
     typeof value.archived !== "boolean" ||
     (value.lifecycle !== undefined &&
       value.lifecycle !== "starting" &&
@@ -478,6 +482,9 @@ const decodeSessionView = (value: unknown): TendSessionView => {
     ...(value.displayName === undefined
       ? {}
       : { displayName: value.displayName }),
+    ...(value.agentStatus === undefined
+      ? {}
+      : { agentStatus: value.agentStatus }),
     attachmentId: value.attachmentId,
     contextId: value.contextId,
     archived: value.archived,

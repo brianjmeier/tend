@@ -557,6 +557,17 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+.session-card__agent-status {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--hand);
+  font-size: 13px;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .session-card__issue {
   color: var(--critical-text);
   font-size: 10px;

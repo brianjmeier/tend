@@ -31,6 +31,7 @@ import {
   ContextIdSchema,
   CreateSessionInputSchema,
   SendSessionInputSchema,
+  SessionAgentStatusSchema,
   SessionActivitySchema,
   SessionDisplayNameSchema,
   SessionIdSchema,
@@ -361,6 +362,10 @@ const AgentManageSessionRequestSchema = Schema.Union(
     action: Schema.Literal("set-display-name"),
     targetSessionId: SessionIdSchema,
     displayName: Schema.Union(SessionDisplayNameSchema, Schema.Null),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("set-status"),
+    status: Schema.Union(SessionAgentStatusSchema, Schema.Null),
   }),
 )
 

@@ -76,6 +76,7 @@ describe("Tend Pi extension", () => {
 				{ required: ["action", "targetSessionId", "toContextId"], additionalProperties: false },
 				{ required: ["action", "targetSessionId"], additionalProperties: false },
 				{ required: ["action", "targetSessionId", "displayName"], additionalProperties: false },
+				{ required: ["action", "status"], additionalProperties: false },
 			],
 		});
 		const renameSchema = (tools[3]?.parameters as {
@@ -90,6 +91,12 @@ describe("Tend Pi extension", () => {
 		);
 		expect(displayNamePattern.test("Review session metadata")).toBe(true);
 		expect([" padded", "padded ", "   "].some((value) => displayNamePattern.test(value))).toBe(false);
+		const statusSchema = (tools[3]?.parameters as {
+			oneOf: Array<{ properties: { status?: { oneOf: Array<{ pattern?: string }> } } }>;
+		}).oneOf[4]!;
+		const statusPattern = new RegExp(statusSchema.properties.status!.oneOf[0]!.pattern!);
+		expect(statusPattern.test("Implementing the status tracer")).toBe(true);
+		expect([" padded", "padded ", "   "].some((value) => statusPattern.test(value))).toBe(false);
 	});
 
 	test("applies Tend's loaded paper theme by object without persisting over the user's theme", async () => {
@@ -294,6 +301,31 @@ describe("Tend Pi extension", () => {
 			targetSessionId: "s2",
 			displayName: "Review session metadata",
 		});
+		await expect(
+			tools[3]!.execute(
+				"status",
+				{
+					action: "set-status",
+					status: "Implementing the status tracer",
+				},
+				undefined,
+			),
+		).resolves.toMatchObject({ details: { id: "s2", contextId: "reviewers" } });
+		expect(calls[5]).toEqual({
+			action: "set-status",
+			status: "Implementing the status tracer",
+		});
+		await expect(
+			tools[3]!.execute(
+				"status-astral",
+				{
+					action: "set-status",
+					status: "😀".repeat(81),
+				},
+				undefined,
+			),
+		).rejects.toThrow("Invalid Tend session status.");
+		expect(calls).toHaveLength(6);
 	});
 
 	test("reports running and idle without blocking and heals a failed report on heartbeat", async () => {

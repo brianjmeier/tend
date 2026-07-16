@@ -124,6 +124,32 @@ const namedContexts: readonly TendCanvasContext[] = [
   },
 ]
 
+const statusContexts: readonly TendCanvasContext[] = [
+  {
+    id: "workers",
+    title: "Workers",
+    availability: "active",
+    sessions: [
+      {
+        id: "checkout-agent",
+        displayName: "Checkout implementation",
+        agentStatus: "Reconciling the payment retry path",
+        attachmentId: "workers-checkout-agent",
+        lifecycle: "alive",
+        activity: "running",
+      },
+      {
+        id: "api-agent",
+        displayName: "API implementation",
+        agentStatus: "Ready for review",
+        attachmentId: "workers-api-agent",
+        lifecycle: "alive",
+        activity: "idle",
+      },
+    ],
+  },
+]
+
 const artifactContexts: readonly TendCanvasContext[] = [
   {
     id: "workers",
@@ -351,6 +377,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   presented: ready(presentedContexts),
   named: ready(namedContexts),
   "named-dark": ready(namedContexts, "dark"),
+  status: ready(statusContexts),
+  "status-dark": ready(statusContexts, "dark"),
   artifacts: ready(artifactContexts),
   "artifacts-dark": ready(artifactContexts, "dark"),
   dense: ready(denseContexts),

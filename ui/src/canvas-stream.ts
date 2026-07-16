@@ -6,7 +6,7 @@ import type {
   TendCanvasSnapshot,
   TendArtifactSummary,
 } from "./client"
-import { isSessionDisplayName } from "./client"
+import { isSessionAgentStatus, isSessionDisplayName } from "./client"
 
 const PROTOCOL_VERSION = 1
 const MAX_BUFFERED_TEXT = 1024 * 1024
@@ -175,6 +175,7 @@ const decodeSession = (value: unknown): TendCanvasSession => {
   if (!isRecord(value)) throw new Error("invalid session")
   const keys = ["id", "attachmentId"]
   if (Object.hasOwn(value, "displayName")) keys.push("displayName")
+  if (Object.hasOwn(value, "agentStatus")) keys.push("agentStatus")
   if (Object.hasOwn(value, "lifecycle")) keys.push("lifecycle")
   if (Object.hasOwn(value, "activity")) keys.push("activity")
   if (Object.hasOwn(value, "issue")) keys.push("issue")
@@ -184,6 +185,8 @@ const decodeSession = (value: unknown): TendCanvasSession => {
     !isString(value.id) ||
     (value.displayName !== undefined &&
       !isSessionDisplayName(value.displayName)) ||
+    (value.agentStatus !== undefined &&
+      !isSessionAgentStatus(value.agentStatus)) ||
     !isProtocolIdentity(value.attachmentId)
   ) {
     throw new Error("invalid session")
@@ -221,6 +224,9 @@ const decodeSession = (value: unknown): TendCanvasSession => {
     ...(value.displayName === undefined
       ? {}
       : { displayName: value.displayName }),
+    ...(value.agentStatus === undefined
+      ? {}
+      : { agentStatus: value.agentStatus }),
     attachmentId: value.attachmentId,
     ...(value.lifecycle === undefined ? {} : { lifecycle: value.lifecycle }),
     ...(value.activity === undefined ? {} : { activity: value.activity }),

@@ -673,6 +673,23 @@ test("agents inspect the Tend team and invoke generic context commands with curr
             targetSessionId: "agent-1",
             displayName: "Primary worker",
           })
+          const statusSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts
+                .flatMap(({ sessions }) => sessions)
+                .some(
+                  ({ id, agentStatus }) =>
+                    id === "agent-1" &&
+                    agentStatus === "Implementing the typed status tracer",
+                ),
+          ).pipe(Effect.forkScoped)
+          const statusSet = yield* runtime.manageAgentSession({
+            action: "set-status",
+            callerSessionId: "agent-1",
+            status: "Implementing the typed status tracer",
+          })
+          const statusCanvas = yield* statusSnapshot
           const afterRename = yield* runtime.inspectAgentTeam("agent-1")
           const firstContextPage = yield* runtime.inspectAgentTeam(
             "agent-1",
@@ -726,6 +743,8 @@ test("agents inspect the Tend team and invoke generic context commands with curr
             runningSnapshot,
             secondContextPage,
             selfRenamed,
+            statusCanvas,
+            statusSet,
             targetMessaged,
             transferred,
           }
@@ -778,6 +797,21 @@ test("agents inspect the Tend team and invoke generic context commands with curr
       contextId: "workers",
       displayName: "Primary worker",
     })
+    expect(result.statusSet).toMatchObject({
+      id: "agent-1",
+      contextId: "workers",
+      displayName: "Primary worker",
+      activity: "running",
+      agentStatus: "Implementing the typed status tracer",
+    })
+    expect(
+      result.statusCanvas.contexts
+        .flatMap(({ sessions }) => sessions)
+        .find(({ id }) => id === "agent-1"),
+    ).toMatchObject({
+      activity: "running",
+      agentStatus: "Implementing the typed status tracer",
+    })
     expect(
       result.afterRename.sessions.find(({ id }) => id === "agent-2"),
     ).toMatchObject({
@@ -804,9 +838,10 @@ test("agents inspect the Tend team and invoke generic context commands with curr
     expect(result.renewed).toEqual({
       ...result.reported,
       displayName: "Primary worker",
+      agentStatus: "Implementing the typed status tracer",
     })
     expect(result.afterTransferSnapshot.revision).toBe(
-      result.runningSnapshot.revision + 3,
+      result.runningSnapshot.revision + 4,
     )
     expect(
       result.runningSnapshot.contexts
@@ -853,6 +888,7 @@ test("agents inspect the Tend team and invoke generic context commands with curr
       displayName: "Primary worker",
       lifecycle: "alive",
       activity: "running",
+      agentStatus: "Implementing the typed status tracer",
     })
     expect(result.invoked).toEqual({
       value: "hello",
@@ -933,6 +969,11 @@ test("program activity leases expire through reconciliation and archive clears t
             "agent-1",
             "requires-attention",
           )
+          yield* runtime.manageAgentSession({
+            action: "set-status",
+            callerSessionId: "agent-1",
+            status: "Waiting for review",
+          })
           const archived = yield* runtime.toolkit.sessions.archive({
             sessionId: "agent-1",
           })
@@ -947,11 +988,116 @@ test("program activity leases expire through reconciliation and archive clears t
       result.activeSnapshot.revision + 1,
     )
     expect(result.archived.activity).toBeUndefined()
+    expect(result.archived.agentStatus).toBeUndefined()
     expect(result.restored.sessions[0]).toMatchObject({
       id: "agent-1",
       contextId: "workers",
     })
     expect(result.restored.sessions[0]).not.toHaveProperty("activity")
+    expect(result.restored.sessions[0]).not.toHaveProperty("agentStatus")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("agent-authored status clears explicitly and resets when the daemon restarts", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-agent-status-restart-"))
+  const contextsDirectory = join(root, "contexts")
+  const store = makeJsonSessionRegistryStore(join(root, "sessions.json"))
+  const live = new Set(["agent-zellij"])
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await Effect.runPromise(
+      store.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "agent-1",
+            zellijSessionId: "agent-zellij",
+            contextId: "workers",
+            archived: false,
+          },
+        ],
+      }),
+    )
+
+    const start = () =>
+      startTendRuntime({
+        contextsDirectory,
+        sessions: {
+          generateId: () => "unused",
+          reconcileInterval: "5 millis",
+          store,
+          transport: {
+            create: () => Effect.dieMessage("must not create"),
+            list: Effect.sync(() => new Set(live)),
+          },
+        },
+      })
+
+    const beforeRestart = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* start()
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.lifecycle === "alive",
+          )
+          yield* runtime.manageAgentSession({
+            action: "set-status",
+            callerSessionId: "agent-1",
+            status: "Implementing the status tracer",
+          })
+          const clearedSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.agentStatus === undefined,
+          ).pipe(Effect.forkScoped)
+          const cleared = yield* runtime.manageAgentSession({
+            action: "set-status",
+            callerSessionId: "agent-1",
+            status: null,
+          })
+          yield* clearedSnapshot
+          const authored = yield* runtime.manageAgentSession({
+            action: "set-status",
+            callerSessionId: "agent-1",
+            status: "Ready for restart",
+          })
+          return { authored, cleared }
+        }),
+      ),
+    )
+
+    expect(beforeRestart.cleared).not.toHaveProperty("agentStatus")
+    expect(beforeRestart.authored.agentStatus).toBe("Ready for restart")
+
+    const afterRestart = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* start()
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.lifecycle === "alive",
+          )
+          return yield* runtime.inspectAgentTeam("agent-1")
+        }),
+      ),
+    )
+
+    expect(afterRestart.sessions[0]).toMatchObject({
+      id: "agent-1",
+      contextId: "workers",
+      lifecycle: "alive",
+    })
+    expect(afterRestart.sessions[0]).not.toHaveProperty("agentStatus")
   } finally {
     await rm(root, { recursive: true, force: true })
   }

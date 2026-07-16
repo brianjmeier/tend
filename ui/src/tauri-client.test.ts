@@ -1681,6 +1681,28 @@ describe("Tauri Tend client adapter", () => {
     ).toBe("Review session metadata")
   })
 
+  test("accepts a bounded agent-authored status separately from activity", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    const event = snapshotEvent(5, 2) as ReturnType<typeof snapshotEvent> & {
+      snapshot: {
+        contexts: Array<{
+          sessions: Array<Record<string, unknown>>
+        }>
+      }
+    }
+    event.snapshot.contexts[0]!.sessions[0]!.agentStatus =
+      "Implementing the authenticated status tracer"
+    event.snapshot.contexts[0]!.sessions[0]!.activity = "running"
+
+    emit(helloEvent, readyEvent, event)
+
+    expect(client.getState().snapshot?.contexts[0]?.sessions[0]).toMatchObject({
+      activity: "running",
+      agentStatus: "Implementing the authenticated status tracer",
+    })
+  })
+
   test("accepts only bounded artifact summaries in canvas snapshots", async () => {
     const { client, emit } = makeCanvasHarness()
     await client.start()
@@ -1756,6 +1778,26 @@ describe("Tauri Tend client adapter", () => {
       }
     }
     event.snapshot.contexts[0]!.sessions[0]!.displayName = "forged\nname"
+
+    emit(helloEvent, readyEvent, event)
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
+  })
+
+  test("rejects an ambiguous agent-authored status in canvas snapshots", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    const event = snapshotEvent(5, 2) as ReturnType<typeof snapshotEvent> & {
+      snapshot: {
+        contexts: Array<{
+          sessions: Array<Record<string, unknown>>
+        }>
+      }
+    }
+    event.snapshot.contexts[0]!.sessions[0]!.agentStatus = " forged status "
 
     emit(helloEvent, readyEvent, event)
 

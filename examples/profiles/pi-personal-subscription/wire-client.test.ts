@@ -207,6 +207,36 @@ describe("Tend wire client", () => {
 		]);
 	});
 
+	test("authors only the authenticated caller's bounded status line", async () => {
+		const requests: unknown[] = [];
+		const client = createTendWireClient({
+			getCapabilityFilePath: () => "/run/tend/capability.json",
+			readCapabilityFile: async () =>
+				JSON.stringify({ version: 1, socketPath: "/run/tend/agent.sock", token: TEST_TOKEN }),
+			request: async (request) => {
+				requests.push(request);
+				return {
+					status: 200,
+					body: JSON.stringify({ protocolVersion: 1, ok: true, result: {} }),
+				};
+			},
+		});
+
+		await client.manageSession({
+			action: "set-status",
+			status: "Implementing the authenticated status tracer",
+		});
+
+		expect(requests).toMatchObject([{
+			path: "/v1/agent/sessions/manage",
+			body: JSON.stringify({
+				action: "set-status",
+				status: "Implementing the authenticated status tracer",
+			}),
+		}]);
+		expect(JSON.stringify(requests)).not.toContain("sessionId");
+	});
+
 	test("renders and inspects only the authenticated session's artifact namespace", async () => {
 		const requests: unknown[] = [];
 		const client = createTendWireClient({

@@ -623,7 +623,13 @@ describe("Tend application bootstrap", () => {
             title: "Workers",
             availability: "active",
             sessions: [
-              { id: "session-a", attachmentId: "attachment-a", lifecycle: "alive", activity: "running" },
+              {
+                id: "session-a",
+                attachmentId: "attachment-a",
+                lifecycle: "alive",
+                activity: "running",
+                agentStatus: "Implementing the authenticated status tracer",
+              },
               { id: "session-b", attachmentId: "attachment-b", lifecycle: "alive", activity: "idle" },
               { id: "session-c", attachmentId: "attachment-c", lifecycle: "alive", activity: "requires-attention" },
               { id: "session-d", attachmentId: "attachment-d", lifecycle: "starting", activity: "running" },
@@ -637,6 +643,15 @@ describe("Tend application bootstrap", () => {
     const card = (id: string) => view.getByText(id).closest("article")!
 
     expect(card("session-a").textContent).toContain("running")
+    expect(card("session-a").textContent).toContain(
+      "Implementing the authenticated status tracer",
+    )
+    expect(
+      view.getByRole("button", {
+        name: "Open session session-a",
+        description: "Implementing the authenticated status tracer",
+      }),
+    ).toBeTruthy()
     expect(card("session-b").textContent).toContain("idle")
     expect(card("session-c").textContent).toContain("requires attention")
     expect(card("session-d").textContent).toContain("starting")

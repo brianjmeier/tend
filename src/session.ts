@@ -179,6 +179,22 @@ export const SessionActivitySchema = Schema.Literal(
   "requires-attention",
 )
 
+const agentStatusEncoder = new TextEncoder()
+
+export const SessionAgentStatusSchema = Schema.String.pipe(
+  Schema.filter(
+    (value) =>
+      value.length > 0 &&
+      value.length <= 160 &&
+      value.trim() === value &&
+      agentStatusEncoder.encode(value).byteLength <= 512 &&
+      !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value),
+    { message: () => "must be bounded trimmed single-line text" },
+  ),
+)
+
+export type SessionAgentStatus = typeof SessionAgentStatusSchema.Type
+
 export interface SessionIssue {
   readonly code: "zellij-unavailable"
   readonly message: "Zellij state is unavailable."
@@ -195,6 +211,7 @@ export interface SessionView {
   readonly contextId: string
   readonly archived: boolean
   readonly displayName?: string
+  readonly agentStatus?: SessionAgentStatus
   readonly activity?: SessionActivity
   readonly lifecycle?: SessionLifecycle
   readonly issue?: SessionIssue
@@ -206,6 +223,7 @@ export const SessionViewSchema = Schema.Struct({
   contextId: ContextIdSchema,
   archived: Schema.Boolean,
   displayName: Schema.optional(SessionDisplayNameSchema),
+  agentStatus: Schema.optional(SessionAgentStatusSchema),
   activity: Schema.optional(SessionActivitySchema),
   lifecycle: Schema.optional(SessionLifecycleSchema),
   issue: Schema.optional(SessionIssueSchema),

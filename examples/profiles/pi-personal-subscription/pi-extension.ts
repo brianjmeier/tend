@@ -28,6 +28,15 @@ interface JsonSchema {
 const sessionDisplayNamePattern =
 	"^(?:[^\\s\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]|[^\\s\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029][^\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029]*[^\\s\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029])$";
 
+const agentStatusEncoder = new TextEncoder();
+const isSessionAgentStatus = (value: unknown): value is string =>
+	typeof value === "string" &&
+	value.length > 0 &&
+	value.length <= 160 &&
+	value.trim() === value &&
+	agentStatusEncoder.encode(value).byteLength <= 512 &&
+	!/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value);
+
 const artifactIdentityPattern = "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$";
 const componentTypePattern = "^[a-z][a-z0-9-]{0,63}$";
 const artifactTitlePattern = sessionDisplayNamePattern;
@@ -412,7 +421,7 @@ export function createTendPiExtension(
 		pi.registerTool({
 			name: "tend_manage_session",
 			label: "Manage Tend Session",
-			description: "Send input to, rename, transfer, or archive an exact Tend session. Input delivery is best effort and does not imply acknowledgment.",
+			description: "Set your own Tend status, or send input to, rename, transfer, or archive an exact Tend session. Input delivery is best effort and does not imply acknowledgment.",
 			parameters: {
 				oneOf: [
 					{
@@ -471,6 +480,26 @@ export function createTendPiExtension(
 						required: ["action", "targetSessionId", "displayName"],
 						additionalProperties: false,
 					},
+					{
+						type: "object",
+						properties: {
+							action: { type: "string", const: "set-status" },
+							status: {
+								oneOf: [
+									{
+										type: "string",
+										minLength: 1,
+										maxLength: 160,
+										pattern: sessionDisplayNamePattern,
+									},
+									{ type: "null" },
+								],
+								description: "Your current Tend status line, or null to clear it.",
+							},
+						},
+						required: ["action", "status"],
+						additionalProperties: false,
+					},
 				],
 			},
 			execute: async (_toolCallId, parameters, signal) => {
@@ -501,6 +530,18 @@ export function createTendPiExtension(
 							action: "set-display-name",
 							targetSessionId: parameters.targetSessionId as string,
 							displayName: parameters.displayName as string | null,
+						};
+						break;
+					case "set-status":
+						if (
+							parameters.status !== null &&
+							!isSessionAgentStatus(parameters.status)
+						) {
+							throw new Error("Invalid Tend session status.");
+						}
+						command = {
+							action: "set-status",
+							status: parameters.status as string | null,
 						};
 						break;
 					default:

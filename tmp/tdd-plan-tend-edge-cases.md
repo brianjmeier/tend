@@ -19,8 +19,26 @@ Preserve the proven Context Builder → isolated Workers → PR Babysitters → 
 - [✓] 10. Durable agent artifact protocol — agents own isolated versioned artifacts with strict declarative documents, expected-revision writes, restart-safe private persistence, archived read-only retention, and no cross-session selection or executable render surface. [AFK]
 - [✓] 11. Trusted artifact renderer — bounded summaries advertise isolated per-session artifacts without taking over the canvas; users explicitly choose strict lazily fetched documents rendered through a fixed React catalog with safe fallbacks in both themes. [AFK]
 - [✓] 12. Typed artifact interactions — fixed generic controls keep form state local until explicit dispatch, then send one bounded current-revision action to the exact owning session through the existing harness-neutral input seam. [AFK]
+- [✓] 13. Agent-authored session meaning — an authenticated agent can publish or clear one bounded ephemeral self-owned status line, separate from durable identity and harness-derived activity. [AFK]
 
 ## Latest completed slice
+
+**13. Agent-authored session meaning**
+
+Acceptance criteria:
+
+- [✓] Add one optional bounded trimmed single-line `agentStatus` to runtime, agent inspection, canvas snapshots, and strict clients while keeping it separate from durable `displayName`, lifecycle, and harness-derived activity.
+- [✓] Expose only a capability-derived self-owned `set-status` agent action with no target session identity; `null` clears and Pi rejects daemon-incompatible astral/control/padded/overlong input before its wire call.
+- [✓] Keep status entirely ephemeral: it is absent from registry persistence and resets on explicit clear, archive/restore, missing lifecycle, and daemon restart while surviving an active session transfer.
+- [✓] Render the authored line in Tend's existing paper card vocabulary without replacing the derived `running`/`idle` state or stable identity. The open control references the visible status as its accessible description.
+- [✓] TDD covered strict schema bounds, authenticated self-only routing and excess fields, canvas/inspect publication, clear/archive/restart/transfer behavior, strict client decoding, Pi Unicode parity, and computed accessibility semantics.
+- [✓] Full gates passed: 362 Bun tests / 1,309 expectations, 49 Rust tests, core/UI TypeScript, production UI build, Rust formatting, and diff check.
+- [✓] Computer Use proved readable, unclipped light/dark cards with authored status and independent activity under `/Users/brianmeier/.codex/visualizations/2026/07/15/019f67ec-fee0-7f70-a1c5-ebbb351f6c8d/tend-agent-status/`.
+- [✓] Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High `019f6809-466a-70b0-8df2-1f23002c668b` reviewed the slice. Their accessibility and Pi Unicode-parity findings were fixed by TDD, and both re-verifications returned PASS.
+
+Test files: `src/session-service.test.ts`, `src/model.test.ts`, `src/runtime.test.ts`, `src/daemon.test.ts`, `examples/profiles/pi-personal-subscription/wire-client.test.ts`, `pi-extension.test.ts`, `ui/src/tauri-client.test.ts`, `ui/src/App.test.tsx`, and `ui/src/visual-fixtures.test.ts`.
+
+## Previous completed slice
 
 **12. Typed artifact interactions**
 

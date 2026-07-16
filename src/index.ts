@@ -102,6 +102,7 @@ export type { TendSettings } from "./settings"
 export type {
   CreateSessionInput,
   SessionApi,
+  SessionAgentStatus,
   SessionActivity,
   SessionInventory,
   SessionIssue,
@@ -121,6 +122,7 @@ export type {
 } from "./session"
 export {
   ContextIdSchema,
+  SessionAgentStatusSchema,
   SessionIdSchema,
   SessionProgramCloseError,
   SessionTransportCloseError,

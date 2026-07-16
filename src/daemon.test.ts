@@ -982,6 +982,43 @@ test("agent routes authenticate exact sessions and expose only generic team comm
               }),
             },
           )
+          const statusSet = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "set-status",
+                status: "Implementing the authenticated status tracer",
+              }),
+            },
+          )
+          const statusInspected = yield* request("/v1/agent/inspect", {
+            headers,
+          })
+          const forgedStatusTarget = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "set-status",
+                targetSessionId: "other-agent",
+                status: "Forged",
+              }),
+            },
+          )
+          const invalidStatus = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                action: "set-status",
+                status: " padded status ",
+              }),
+            },
+          )
           const transferred = yield* request(
             "/v1/agent/sessions/manage",
             {
@@ -1021,6 +1058,7 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             inspectedArtifacts,
             userInspectedArtifacts,
             invalidDisplayName,
+            invalidStatus,
             invoked,
             invalidActivity,
             messaged,
@@ -1028,6 +1066,9 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             oversizedInput,
             reportedActivity,
             renamed,
+            statusInspected,
+            statusSet,
+            forgedStatusTarget,
             transferred,
             staleArtifactInteraction,
             unauthorized,
@@ -1253,6 +1294,38 @@ test("agent routes authenticate exact sessions and expose only generic team comm
         },
       },
     })
+    expect(result.statusSet).toMatchObject({
+      status: 200,
+      body: {
+        result: {
+          id: "agent-1",
+          contextId: "workers",
+          agentStatus: "Implementing the authenticated status tracer",
+        },
+      },
+    })
+    expect(result.statusInspected).toMatchObject({
+      status: 200,
+      body: {
+        result: {
+          sessions: [{
+            id: "agent-1",
+            agentStatus: "Implementing the authenticated status tracer",
+          }],
+        },
+      },
+    })
+    for (const rejected of [result.forgedStatusTarget, result.invalidStatus]) {
+      expect(rejected).toMatchObject({
+        status: 400,
+        body: {
+          error: {
+            code: "agent-request-invalid",
+            message: "The Tend agent request is invalid.",
+          },
+        },
+      })
+    }
     expect(result.transferred).toMatchObject({
       status: 200,
       body: {
@@ -1260,6 +1333,7 @@ test("agent routes authenticate exact sessions and expose only generic team comm
           id: "agent-1",
           contextId: "reviewers",
           lifecycle: "alive",
+          agentStatus: "Implementing the authenticated status tracer",
         },
       },
     })

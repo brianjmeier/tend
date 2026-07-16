@@ -148,6 +148,10 @@ export type TendManageSessionCommand =
 			readonly action: "set-display-name";
 			readonly targetSessionId: string;
 			readonly displayName: string | null;
+	  }
+	| {
+			readonly action: "set-status";
+			readonly status: string | null;
 	  };
 
 function parseCapability(source: string): TendCapability {
