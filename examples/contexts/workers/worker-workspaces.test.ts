@@ -59,6 +59,7 @@ test("provisioning atomically tracks preparing then ready around a shell-free sh
     expect(cloneRequests).toEqual([
       {
         executable: "git",
+        env: { GIT_LFS_SKIP_SMUDGE: "1" },
         args: [
           "clone",
           "--depth",

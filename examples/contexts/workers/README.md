@@ -48,15 +48,17 @@ Each start provisions a unique directory beneath:
 ~/Library/Application Support/dev.michiadas.tend/workspaces/workers/<random>
 ```
 
-Provisioning uses a shell-free invocation equivalent to:
+Provisioning skips automatic Git LFS downloads and uses a shell-free invocation
+equivalent to:
 
 ```text
-git clone --depth 1 --no-local --no-tags <repositoryPath> <workspace>
+GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --no-local --no-tags <repositoryPath> <workspace>
 ```
 
 The clone therefore contains the configured repository's committed `HEAD`
 only. Uncommitted changes, including untracked files, are not copied into a
-worker workspace.
+worker workspace. Git LFS pointer files remain available even when their remote
+objects cannot be downloaded; a worker can fetch the content explicitly later.
 
 An atomically replaced, schema-versioned `manifest.json` in the workers root is
 keyed by Tend session ID. It records the repository, workspace path, and the

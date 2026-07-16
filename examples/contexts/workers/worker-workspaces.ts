@@ -39,6 +39,7 @@ export interface WorkerWorkspaceFileSystem {
 export interface WorkerWorkspaceCommandRequest {
   readonly executable: string
   readonly args: readonly string[]
+  readonly env?: Readonly<Record<string, string>>
 }
 
 export interface WorkerWorkspaceCommandResult {
@@ -93,9 +94,10 @@ const defaultFileSystem: WorkerWorkspaceFileSystem = {
 }
 
 const defaultCommand: WorkerWorkspaceCommand = {
-  run: ({ executable, args }) =>
+  run: ({ executable, args, env }) =>
     new Promise((resolve, reject) => {
       const child = spawn(executable, [...args], {
+        env: { ...process.env, ...env },
         shell: false,
         stdio: ["ignore", "ignore", "pipe"],
       })
@@ -195,6 +197,7 @@ export const createWorkerWorkspaceProvisioner = ({
     try {
       const result = await command.run({
         executable: "git",
+        env: { GIT_LFS_SKIP_SMUDGE: "1" },
         args: [
           "clone",
           "--depth",
