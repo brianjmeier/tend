@@ -23,8 +23,43 @@ Preserve the proven Context Builder → isolated Workers → PR Babysitters → 
 - [✓] 14. Adapter and cleanup lifecycle — a durable exact adapter seam has a
   second minimal harness proof, and opted-in context cleanup resumes safely
   through archive checkpoints without repeating completed side effects. [AFK]
+- [✓] 15. Restore/recovery and canvas search — explicit archive inventory and
+  restore remain snapshot-authoritative through late async responses; a
+  deliberately detached Context Builder can resume; accessible canvas search
+  is a local generic projection over contexts and active sessions. [AFK]
 
 ## Latest completed slice
+
+**15. Restore/recovery and canvas search**
+
+Acceptance criteria:
+
+- [✓] Read strict archived inventory only after an explicit user request and
+  restore one session through the existing endpoint without manually patching
+  the canvas. One request generation rejects a response after drawer close,
+  an older inventory response after a newer request, and restore refresh after
+  close; the toolbar cannot supersede mandatory restore reconciliation.
+- [✓] A deliberately closed Context Builder attachment changes the existing
+  top-bar action into an explicit resume action backed by its idempotent start
+  endpoint, never by a parallel context/session mechanism.
+- [✓] Add one labelled `searchbox` that locally and case-insensitively filters
+  generic context titles/IDs and active-session display names/IDs. A context
+  match retains all active sessions; a session match retains its context with
+  only matching sessions; reset restores the unchanged snapshot projection;
+  an empty result announces a status.
+- [✓] TDD was red first for the search control, then green for session filtering
+  and reset; companion behavior regressions cover context matches and the empty
+  status. Restore regressions cover close-before-response, newer-request-wins,
+  and close-during-restore.
+- [✓] Full gates: 382 Bun tests / 1,385 expectations, 49 Rust tests, core/UI
+  typechecks, production UI build, Rust formatting, and `git diff --check`.
+- [✓] Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
+  `019f6809-466a-70b0-8df2-1f23002c668b` returned PASS for search.
+- [!] Visual proof is deferred by the locked Mac. The exact Computer Use error
+  remains: “The Mac is locked and automatic unlock could not unlock it. Ask the
+  user to unlock the Mac manually before continuing.” The canonical dev app
+  was launched before the one permitted retry; no app identity or screenshot
+  was available. Do not retry until a final unlocked light/dark pass.
 
 **14. Adapter and cleanup lifecycle**
 

@@ -216,6 +216,42 @@ select:focus-visible {
   gap: 8px;
 }
 
+.canvas-search {
+  display: flex;
+  width: min(290px, 28vw);
+  min-width: 160px;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  padding: 6px 9px;
+  border: 1px solid var(--hairline);
+  border-radius: 7px 9px 6px 8px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.canvas-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 1px 1px 0 var(--button-shadow);
+  color: var(--accent);
+}
+
+.canvas-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.canvas-search input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
 .app-bar__action {
   color: var(--accent);
 }

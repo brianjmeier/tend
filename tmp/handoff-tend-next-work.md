@@ -69,6 +69,8 @@ There is intentionally no optimistic client snapshot or separate syncing state.
 | Agent-authored task/progress/status | Complete | Authenticated agents can author or clear one bounded self-owned ephemeral `agentStatus`. It is published separately from durable display names and harness activity, resets on missing/archive/restart, and has no enum or history. |
 | Generic agent-rendered UI | Complete for the durable protocol, trusted renderer, and typed interaction return path | Versioned session-owned artifacts persist by `(sessionId, artifactId)`, enforce expected revisions, archive read-only, and expose only an authenticated own-session Pi capability. Bounded canvas summaries, lazy strict document fetches, per-session unseen/chooser state, the fixed React catalog, local form state, and explicit typed action dispatch to the owning session are complete. |
 | Guaranteed cleanup callback | Complete | Contexts may opt into durable `onSessionCleanup`; archive checkpoints exact program close, Zellij close, and cleanup so a restart resumes only unfinished work. |
+| Archived-session restore and Context Builder recovery | Complete | The UI reads the existing archived inventory only on request, restores through the strict existing endpoint, and keeps the canvas snapshot-authoritative. A deliberately closed Context Builder attachment can be resumed through its idempotent start endpoint. |
+| Canvas search | Complete | An accessible local search projects the current authoritative snapshot over generic context titles/IDs and active session display names/IDs; it has no daemon, persistence, or agent-specific contract. |
 | Built-in stock contexts | Intentionally absent | Workers, Reviewers, and PR Babysitters are optional installable examples/personal configuration, not hard-coded defaults. |
 
 ## Remaining product work, ordered
@@ -273,8 +275,31 @@ Evidence:
   could not unlock it. No Tend app identity or archive-flow screenshot was
   available. The canonical dev app will be launched and Computer Use retried
   once as final visual proof.
-- Restore UI, detached Context Builder recovery, and search remain deferred
-  usability work from the older production plan.
+- **Restore/recovery and search — complete.** Archived inventory is explicitly
+  requested and strictly decoded, restore is explicit, and the drawer's single
+  request generation rejects late inventory/restore continuations after close
+  or a newer request. The Context Builder's detached attachment recovery uses
+  its existing idempotent start seam. Canvas search is a local, case-insensitive
+  projection over context and active-session labels/IDs: a matching context
+  retains all its sessions, while a session match retains just that session's
+  context. Search leaves the daemon snapshot, lifecycle reconciliation,
+  attachments, mutations, and artifacts untouched; its empty result is a
+  labelled status.
+- TDD began with the missing accessible search control, then covered
+  case-insensitive session filtering and reset, context matches retaining their
+  active sessions, and the announced empty state. The preceding restore slice
+  has regressions for closing before inventory resolves, a newer inventory
+  response superseding an older response, and closing while restore is pending.
+- Full gates after search: 382 Bun tests / 1,385 expectations, 49 Rust tests,
+  core/UI typechecks, production Vite build, Rust formatting, and clean diff.
+  Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
+  `019f6809-466a-70b0-8df2-1f23002c668b` returned PASS on the search diff.
+- No additional Computer Use attempt was made: the Mac remains locked. The
+  retained environment failure is exactly: “The Mac is locked and automatic
+  unlock could not unlock it. Ask the user to unlock the Mac manually before
+  continuing.” The canonical dev app was launched before the permitted retry;
+  no Tend identity or screenshot could be collected. Reserve light/dark restore
+  and search proof for one final unlocked retry.
 - Paper reveal motion remains unfinished. Reduced-motion work was explicitly
   deprioritized; do not let it displace functional agent/UI work.
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { Archive, Check, FolderCode, PanelsTopLeft, Pencil, Plus, RotateCcw, Settings, Wheat, X } from "lucide-react"
+import { Archive, Check, FolderCode, PanelsTopLeft, Pencil, Plus, RotateCcw, Search, Settings, Wheat, X } from "lucide-react"
 
 import {
   TendMutationError,
@@ -75,6 +75,23 @@ const artifactSeenKey = (sessionId: string, artifactId: string) =>
 
 const contextActionKey = (contextId: string, actionId: string) =>
   `${contextId}:${actionId}`
+
+const filterCanvasContexts = (
+  contexts: readonly TendCanvasContext[],
+  query: string,
+) => {
+  const normalizedQuery = query.trim().toLowerCase()
+  if (normalizedQuery.length === 0) return contexts
+  const matches = (value: string) =>
+    value.toLowerCase().includes(normalizedQuery)
+  return contexts.flatMap((context) => {
+    if (matches(context.title) || matches(context.id)) return [context]
+    const sessions = context.sessions.filter(
+      (session) => matches(session.displayName ?? session.id) || matches(session.id),
+    )
+    return sessions.length === 0 ? [] : [{ ...context, sessions }]
+  })
+}
 
 type DragCandidate = {
   readonly pointerId: number
@@ -570,6 +587,7 @@ export function TendApp({
     client.getState,
   )
   const [settingsDraft, setSettingsDraft] = useState<TendSettings | null>(null)
+  const [canvasSearch, setCanvasSearch] = useState("")
   const [sessionMutations, setSessionMutations] = useState<
     Readonly<Record<string, SessionMutation>>
   >({})
@@ -645,6 +663,10 @@ export function TendApp({
 
   const availableSettings = state.settings
   const snapshot = state.snapshot
+  const visibleContexts = filterCanvasContexts(
+    snapshot?.contexts ?? [],
+    canvasSearch,
+  )
   const appearance = availableSettings?.appearance ?? "light"
   const artifactSession = artifactSurface === null
     ? undefined
@@ -1358,6 +1380,16 @@ export function TendApp({
             </button>
           </div>
         ) : null}
+        <label className="canvas-search">
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search canvas"
+            placeholder="Search canvas"
+            value={canvasSearch}
+            onInput={(event) => setCanvasSearch(event.currentTarget.value)}
+          />
+        </label>
         <div className="app-bar__actions">
           <button
             className="icon-button app-bar__action"
@@ -1432,17 +1464,21 @@ export function TendApp({
           </p>
         ) : snapshot.contexts.length === 0 ? (
           <p className="canvas-state">No contexts yet.</p>
+        ) : visibleContexts.length === 0 ? (
+          <p className="canvas-state" role="status">
+            No matching contexts or sessions.
+          </p>
         ) : (
           <div className="context-canvas">
-            {snapshot.contexts.map((context, index) => (
+            {visibleContexts.map((context, index) => (
               <ContextRegion
                 key={`${context.id}-${index}`}
                 client={client}
                 context={context}
                 index={index}
                 wide={
-                  snapshot.contexts.length % 2 === 1 &&
-                  index === snapshot.contexts.length - 1
+                  visibleContexts.length % 2 === 1 &&
+                  index === visibleContexts.length - 1
                 }
                 mutations={sessionMutations}
                 contextActionMutations={contextActionMutations}

@@ -59,6 +59,103 @@ describe("Tend application bootstrap", () => {
     expect(starts).toBe(1)
   })
 
+  test("filters the canvas by context and active session names without mutating its snapshot", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 1,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [
+              { id: "alpha", attachmentId: "attachment-alpha", lifecycle: "alive" },
+              {
+                id: "beta",
+                displayName: "Beta implementation",
+                attachmentId: "attachment-beta",
+                lifecycle: "alive",
+              },
+            ],
+          },
+          {
+            id: "reviewers",
+            title: "Reviewers",
+            availability: "active",
+            sessions: [
+              { id: "review", attachmentId: "attachment-review", lifecycle: "alive" },
+            ],
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.input(view.getByRole("searchbox", { name: "Search canvas" }), {
+      target: { value: "BETA" },
+    })
+
+    await waitFor(() => {
+      expect(view.getByRole("region", { name: "Workers" })).not.toBeNull()
+      expect(view.getByText("Beta implementation")).not.toBeNull()
+      expect(view.queryByText("alpha")).toBeNull()
+      expect(view.queryByRole("region", { name: "Reviewers" })).toBeNull()
+    })
+
+    fireEvent.input(view.getByRole("searchbox", { name: "Search canvas" }), {
+      target: { value: "" },
+    })
+
+    await waitFor(() => {
+      expect(view.getByText("alpha")).not.toBeNull()
+      expect(view.getByRole("region", { name: "Reviewers" })).not.toBeNull()
+    })
+  })
+
+  test("keeps a context's active sessions for a context match and announces an empty search", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 1,
+        contexts: [{
+          id: "workers",
+          title: "Workers",
+          availability: "active",
+          sessions: [
+            { id: "alpha", attachmentId: "attachment-alpha", lifecycle: "alive" },
+            { id: "beta", attachmentId: "attachment-beta", lifecycle: "alive" },
+          ],
+        }],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+    const search = view.getByRole("searchbox", { name: "Search canvas" })
+
+    fireEvent.input(search, { target: { value: "workers" } })
+    await waitFor(() => {
+      expect(view.getByText("alpha")).not.toBeNull()
+      expect(view.getByText("beta")).not.toBeNull()
+    })
+
+    fireEvent.input(search, { target: { value: "missing" } })
+    await waitFor(() =>
+      expect(view.getByRole("status").textContent).toBe(
+        "No matching contexts or sessions.",
+      ),
+    )
+  })
+
   test("keeps session artifacts unseen and isolated until the user chooses one", async () => {
     const inspected: string[] = []
     const base = createFakeTendClient({
