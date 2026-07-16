@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client"
 
 import { TendApp } from "./App"
 import { TendMutationError } from "./client"
-import { getVisualState } from "./visual-fixtures"
+import { getVisualArtifacts, getVisualState } from "./visual-fixtures"
 import { createVisualTendClient } from "./visual-client"
 
 const stateName = new URLSearchParams(window.location.search).get("state") ?? "populated"
@@ -18,7 +18,12 @@ const client = createVisualTendClient(
           )
         },
       }
-    : {},
+    : stateName.startsWith("artifacts")
+      ? {
+          inspectArtifacts: async (sessionId: string) =>
+            getVisualArtifacts(stateName, sessionId),
+        }
+      : {},
 )
 const rootElement = document.querySelector("#root")
 

@@ -88,7 +88,120 @@ const snapshotEvent = (revision: number, sequence: number, title = "Workers") =>
   },
 })
 
+const daemonResponse = (payload: unknown) => ({
+  status: 200,
+  contentType: "application/json; charset=utf-8",
+  body: Array.from(new TextEncoder().encode(JSON.stringify(payload))),
+})
+
 describe("Tauri Tend client adapter", () => {
+  test("fetches one session's artifacts lazily through an exact strict native request", async () => {
+    const requests: unknown[] = []
+    const artifact = {
+      sessionId: "agent-a",
+      artifactId: "plan",
+      title: "Implementation plan",
+      lifecycle: "active",
+      revision: 1,
+      updatedAt: "2026-07-15T12:00:00.000Z",
+      document: {
+        version: 1,
+        rootComponentId: "root",
+        components: [
+          { id: "root", type: "prose", properties: { text: "Plan" } },
+        ],
+        data: {},
+      },
+    } as const
+    const invoke: NativeInvoke = async (command, args) => {
+      expect(command).toBe("native_daemon_request")
+      requests.push(args)
+      return daemonResponse({
+        protocolVersion: 1,
+        ok: true,
+        result: [artifact],
+      })
+    }
+    const client = createTauriTendClient(invoke)
+
+    await expect(client.inspectArtifacts("agent-a")).resolves.toEqual([
+      artifact,
+    ])
+    expect(requests).toEqual([
+      {
+        request: {
+          method: "GET",
+          path: "/v1/sessions/agent-a/artifacts",
+        },
+      },
+    ])
+  })
+
+  test("rejects excess fields in an on-demand artifact document", async () => {
+    const client = createTauriTendClient(async () =>
+      daemonResponse({
+        protocolVersion: 1,
+        ok: true,
+        result: [
+          {
+            sessionId: "agent-a",
+            artifactId: "plan",
+            title: "Implementation plan",
+            lifecycle: "active",
+            revision: 1,
+            updatedAt: "2026-07-15T12:00:00.000Z",
+            document: {
+              version: 1,
+              rootComponentId: "root",
+              components: [{ id: "root", type: "prose", executable: true }],
+              data: {},
+            },
+          },
+        ],
+      }),
+    )
+
+    await expect(client.inspectArtifacts("agent-a")).rejects.toMatchObject({
+      code: "protocol-unavailable",
+    })
+  })
+
+  test("rejects artifact JSON record keys outside the durable protocol", async () => {
+    const invalidRecords = [
+      Object.fromEntries([["__proto__", "hidden"]]),
+      { ["x".repeat(129)]: "too long" },
+    ]
+
+    for (const data of invalidRecords) {
+      const client = createTauriTendClient(async () =>
+        daemonResponse({
+          protocolVersion: 1,
+          ok: true,
+          result: [
+            {
+              sessionId: "agent-a",
+              artifactId: "plan",
+              title: "Implementation plan",
+              lifecycle: "active",
+              revision: 1,
+              updatedAt: "2026-07-15T12:00:00.000Z",
+              document: {
+                version: 1,
+                rootComponentId: "root",
+                components: [{ id: "root", type: "prose" }],
+                data,
+              },
+            },
+          ],
+        }),
+      )
+
+      await expect(client.inspectArtifacts("agent-a")).rejects.toMatchObject({
+        code: "protocol-unavailable",
+      })
+    }
+  })
+
   test("attaches a terminal through only the native attachment bridge", async () => {
     const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
     const channel: { onmessage: (event: unknown) => void } = {
@@ -1504,6 +1617,70 @@ describe("Tauri Tend client adapter", () => {
     expect(
       client.getState().snapshot?.contexts[0]?.sessions[0]?.displayName,
     ).toBe("Review session metadata")
+  })
+
+  test("accepts only bounded artifact summaries in canvas snapshots", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    const event = snapshotEvent(5, 2) as ReturnType<typeof snapshotEvent> & {
+      snapshot: {
+        contexts: Array<{
+          sessions: Array<Record<string, unknown>>
+        }>
+      }
+    }
+    event.snapshot.contexts[0]!.sessions[0]!.artifacts = [
+      {
+        artifactId: "plan",
+        title: "Implementation plan",
+        lifecycle: "active",
+        revision: 2,
+        updatedAt: "2026-07-15T12:01:00.000Z",
+      },
+    ]
+
+    emit(helloEvent, readyEvent, event)
+
+    expect(
+      client.getState().snapshot?.contexts[0]?.sessions[0]?.artifacts,
+    ).toEqual([
+      {
+        artifactId: "plan",
+        title: "Implementation plan",
+        lifecycle: "active",
+        revision: 2,
+        updatedAt: "2026-07-15T12:01:00.000Z",
+      },
+    ])
+  })
+
+  test("rejects a full artifact document smuggled into a canvas summary", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    const event = snapshotEvent(5, 2) as ReturnType<typeof snapshotEvent> & {
+      snapshot: {
+        contexts: Array<{
+          sessions: Array<Record<string, unknown>>
+        }>
+      }
+    }
+    event.snapshot.contexts[0]!.sessions[0]!.artifacts = [
+      {
+        artifactId: "plan",
+        title: "Implementation plan",
+        lifecycle: "active",
+        revision: 2,
+        updatedAt: "2026-07-15T12:01:00.000Z",
+        document: { version: 1 },
+      },
+    ]
+
+    emit(helloEvent, readyEvent, event)
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
   })
 
   test("rejects an ambiguous session display name in canvas snapshots", async () => {

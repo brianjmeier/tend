@@ -17,8 +17,26 @@ Preserve the proven Context Builder → isolated Workers → PR Babysitters → 
 - [✓] 8. Harness-derived session activity — Tend shows `running`, `idle`, and `requires attention` from the active program adapter without conflating those signals with later agent-authored task/status fields. [AFK]
 - [✓] 9. Mutable session display names — users and authenticated agents can change bounded durable presentation metadata while every stable session/transport/capability/workspace identity remains immutable. [AFK]
 - [✓] 10. Durable agent artifact protocol — agents own isolated versioned artifacts with strict declarative documents, expected-revision writes, restart-safe private persistence, archived read-only retention, and no cross-session selection or executable render surface. [AFK]
+- [✓] 11. Trusted artifact renderer — bounded summaries advertise isolated per-session artifacts without taking over the canvas; users explicitly choose strict lazily fetched documents rendered through a fixed React catalog with safe fallbacks in both themes. [AFK]
 
 ## Latest completed slice
+
+**11. Trusted artifact renderer**
+
+Acceptance criteria:
+
+- [✓] Publish bounded artifact summaries with canvas revisions while keeping full documents out of snapshots; fetch and strictly decode full documents only after an explicit user selection.
+- [✓] Keep unseen counts and chooser state isolated by session and artifact revision. Agent renders never auto-open or replace the canvas, and authoritative session names drive open panel labels.
+- [✓] Render only a trusted fixed React catalog using Tend theme tokens. No raw HTML/JavaScript, credentials, or native API is available; unknown or malformed components receive a local accessible fallback.
+- [✓] Bound every renderer attempt across the full graph, including repeated shared children, cycles, depth fallbacks, and duplicated back-edges, and stop sibling traversal once the budget is exhausted.
+- [✓] TDD covered canvas publication, lazy strict fetch, decoder key parity, per-session unseen behavior, accessible labels, rename reconciliation, catalog/fallback behavior, and total expansion limits.
+- [✓] Full gates passed: 347 Bun tests / 1,234 expectations, 49 Rust tests, core/UI TypeScript, production UI build, and diff check.
+- [✓] Computer Use proved no-auto-open, chooser/catalog, safe unknown fallback, stable AX labels, and clean light/dark rendering under `/Users/brianmeier/.codex/visualizations/2026/07/15/019f67ec-fee0-7f70-a1c5-ebbb351f6c8d/tend-artifacts/`.
+- [✓] Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High `019f6809-466a-70b0-8df2-1f23002c668b` reviewed the slice. Their renderer-budget, authoritative-title, and strict-decoder findings were fixed; both re-verifications returned PASS.
+
+Test files: `src/artifact.test.ts`, `src/model.test.ts`, `src/runtime.test.ts`, `src/daemon.test.ts`, `ui/src/tauri-client.test.ts`, `ui/src/App.test.tsx`, `ui/src/ArtifactPanel.test.tsx`, and `ui/src/visual-fixtures.test.ts`.
+
+## Previous completed slice
 
 **10. Durable agent artifact protocol**
 

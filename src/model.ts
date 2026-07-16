@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { ArtifactSummarySchema, type ArtifactSummary } from "./artifact"
 import {
   ContextPresentationActionMetadataSchema,
   ContextPresentationStatusSchema,
@@ -26,6 +27,7 @@ export interface CanvasSession {
   readonly activity?: SessionActivity
   readonly lifecycle?: SessionLifecycle
   readonly issue?: SessionIssue
+  readonly artifacts?: readonly ArtifactSummary[]
 }
 
 /**
@@ -107,6 +109,7 @@ export const CanvasSessionSchema = Schema.Struct({
   activity: Schema.optional(SessionActivitySchema),
   lifecycle: Schema.optional(SessionLifecycleSchema),
   issue: Schema.optional(SessionIssueSchema),
+  artifacts: Schema.optional(Schema.Array(ArtifactSummarySchema)),
 })
 
 export const CanvasContextPresentationSchema = Schema.Struct({
@@ -162,6 +165,7 @@ export interface TendModel {
     unavailableContextIds?: ReadonlySet<string>,
     sessions?: readonly SessionView[],
     presentations?: ReadonlyMap<string, CanvasContextPresentation>,
+    artifacts?: ReadonlyMap<string, readonly ArtifactSummary[]>,
   ) => CanvasSnapshot
 }
 
@@ -215,7 +219,26 @@ const canvasContextsEqual = (
           session.issue?.code ===
             right[index]?.sessions[sessionIndex]?.issue?.code &&
           session.issue?.message ===
-            right[index]?.sessions[sessionIndex]?.issue?.message,
+            right[index]?.sessions[sessionIndex]?.issue?.message &&
+          (session.artifacts ===
+            right[index]?.sessions[sessionIndex]?.artifacts ||
+            (session.artifacts !== undefined &&
+              right[index]?.sessions[sessionIndex]?.artifacts !== undefined &&
+              session.artifacts.length ===
+                right[index]?.sessions[sessionIndex]?.artifacts?.length &&
+              session.artifacts.every((artifact, artifactIndex) => {
+                const other =
+                  right[index]?.sessions[sessionIndex]?.artifacts?.[
+                    artifactIndex
+                  ]
+                return (
+                  artifact.artifactId === other?.artifactId &&
+                  artifact.title === other.title &&
+                  artifact.lifecycle === other.lifecycle &&
+                  artifact.revision === other.revision &&
+                  artifact.updatedAt === other.updatedAt
+                )
+              }))),
       ),
   )
 
@@ -261,6 +284,7 @@ export const createTendModel = (): TendModel => {
       unavailableContextIds,
       sessions = [],
       presentations,
+      artifacts,
     ) {
       const definitionsById = new Map<string, ContextDefinition[]>()
       for (const definition of definitions) {
@@ -304,6 +328,15 @@ export const createTendModel = (): TendModel => {
                   ...(session.issue === undefined
                     ? {}
                     : { issue: Object.freeze(session.issue) }),
+                  ...((artifacts?.get(session.id)?.length ?? 0) === 0
+                    ? {}
+                    : {
+                        artifacts: Object.freeze(
+                          artifacts!.get(session.id)!.map((artifact) =>
+                            Object.freeze({ ...artifact }),
+                          ),
+                        ),
+                      }),
                 }),
               )
               .sort((left, right) => left.id.localeCompare(right.id)),

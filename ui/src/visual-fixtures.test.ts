@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { getVisualState } from "./visual-fixtures"
+import { getVisualArtifacts, getVisualState } from "./visual-fixtures"
 
 describe("Tend visual fixtures", () => {
   test("uses the approved prototype contexts and session labels", () => {
@@ -65,5 +65,17 @@ describe("Tend visual fixtures", () => {
       id: "review-login",
       displayName: "Review session metadata",
     })
+  })
+
+  test("offers isolated trusted artifact fixtures in both appearances", () => {
+    const light = getVisualState("artifacts")
+    const dark = getVisualState("artifacts-dark")
+    const session = light.snapshot?.contexts[0]?.sessions[0]
+
+    expect(light.settings?.appearance).toBe("light")
+    expect(dark.settings?.appearance).toBe("dark")
+    expect(session?.artifacts).toHaveLength(2)
+    expect(getVisualArtifacts("artifacts", "checkout-agent")).toHaveLength(2)
+    expect(getVisualArtifacts("artifacts", "api-agent")).toEqual([])
   })
 })

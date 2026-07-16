@@ -49,6 +49,42 @@ export interface TendCanvasSession {
     readonly code: "zellij-unavailable"
     readonly message: string
   }
+  readonly artifacts?: readonly TendArtifactSummary[]
+}
+
+export interface TendArtifactSummary {
+  readonly artifactId: string
+  readonly title: string
+  readonly lifecycle: "active" | "archived"
+  readonly revision: number
+  readonly updatedAt: string
+}
+
+export type TendArtifactJsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | readonly TendArtifactJsonValue[]
+  | { readonly [key: string]: TendArtifactJsonValue }
+
+export interface TendArtifactComponent {
+  readonly id: string
+  readonly type: string
+  readonly properties?: Readonly<Record<string, TendArtifactJsonValue>>
+  readonly children?: readonly string[]
+}
+
+export interface TendArtifactDocument {
+  readonly version: 1
+  readonly rootComponentId: string
+  readonly components: readonly TendArtifactComponent[]
+  readonly data: Readonly<Record<string, TendArtifactJsonValue>>
+}
+
+export interface TendArtifactView extends TendArtifactSummary {
+  readonly sessionId: string
+  readonly document: TendArtifactDocument
 }
 
 export const isSessionDisplayName = (value: unknown): value is string =>
@@ -177,6 +213,9 @@ export interface TendClientPort {
     sessionId: string,
     displayName: string | null,
   ) => Promise<TendSessionView>
+  readonly inspectArtifacts: (
+    sessionId: string,
+  ) => Promise<readonly TendArtifactView[]>
   readonly startContextBuilder: () => Promise<TendContextBuilderSession>
   readonly invokeContextAction: (
     contextId: string,
@@ -199,6 +238,9 @@ export interface FakeTendClientOptions {
     sessionId: string,
     displayName: string | null,
   ) => Promise<TendSessionView>
+  readonly inspectArtifacts?: (
+    sessionId: string,
+  ) => Promise<readonly TendArtifactView[]>
   readonly startContextBuilder?: () => Promise<TendContextBuilderSession>
   readonly invokeContextAction?: (
     contextId: string,
@@ -367,6 +409,7 @@ export const createFakeTendClient = (
     archiveSession: options.archiveSession ?? archiveSession,
     setSessionDisplayName:
       options.setSessionDisplayName ?? setSessionDisplayName,
+    inspectArtifacts: options.inspectArtifacts ?? (async () => []),
     startContextBuilder:
       options.startContextBuilder ??
       (async () => ({

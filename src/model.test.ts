@@ -143,3 +143,77 @@ test("canvas snapshots publish display-name changes without replacing stable ide
   ])
   expect(unchanged).toBe(named)
 })
+
+test("canvas snapshots publish bounded artifact summaries without documents", () => {
+  const model = createTendModel()
+  const session = {
+    id: "worker-1",
+    attachmentId: "zellij-worker-1",
+    contextId: "workers",
+    archived: false,
+    lifecycle: "alive" as const,
+  }
+  const first = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    undefined,
+    undefined,
+    [session],
+    undefined,
+    new Map([
+      [
+        "worker-1",
+        [
+          {
+            artifactId: "plan",
+            title: "Implementation plan",
+            lifecycle: "active" as const,
+            revision: 1,
+            updatedAt: "2026-07-15T12:00:00.000Z",
+          },
+        ],
+      ],
+    ]),
+  )
+  const revised = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    undefined,
+    undefined,
+    [session],
+    undefined,
+    new Map([
+      [
+        "worker-1",
+        [
+          {
+            artifactId: "plan",
+            title: "Implementation plan",
+            lifecycle: "active" as const,
+            revision: 2,
+            updatedAt: "2026-07-15T12:01:00.000Z",
+          },
+        ],
+      ],
+    ]),
+  )
+
+  expect(first.contexts[0]?.sessions[0]).toEqual({
+    id: "worker-1",
+    attachmentId: "zellij-worker-1",
+    lifecycle: "alive",
+    artifacts: [
+      {
+        artifactId: "plan",
+        title: "Implementation plan",
+        lifecycle: "active",
+        revision: 1,
+        updatedAt: "2026-07-15T12:00:00.000Z",
+      },
+    ],
+  })
+  expect(JSON.stringify(first)).not.toContain("document")
+  expect(revised.revision).toBe(first.revision + 1)
+  expect(revised.contexts[0]?.sessions[0]?.artifacts?.[0]?.revision).toBe(2)
+  expect(Object.isFrozen(revised.contexts[0]?.sessions[0]?.artifacts)).toBe(
+    true,
+  )
+})

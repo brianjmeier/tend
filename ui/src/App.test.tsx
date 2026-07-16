@@ -58,6 +58,209 @@ describe("Tend application bootstrap", () => {
     expect(starts).toBe(1)
   })
 
+  test("keeps session artifacts unseen and isolated until the user chooses one", async () => {
+    const inspected: string[] = []
+    const base = createFakeTendClient({
+      status: "ready",
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 2,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [
+              {
+                id: "agent-a",
+                displayName: "Implementation agent",
+                attachmentId: "attachment-a",
+                lifecycle: "alive",
+                artifacts: [
+                  {
+                    artifactId: "plan",
+                    title: "Implementation plan",
+                    lifecycle: "active",
+                    revision: 2,
+                    updatedAt: "2026-07-15T12:01:00.000Z",
+                  },
+                  {
+                    artifactId: "future",
+                    title: "Future surface",
+                    lifecycle: "active",
+                    revision: 1,
+                    updatedAt: "2026-07-15T12:00:00.000Z",
+                  },
+                ],
+              },
+              {
+                id: "agent-b",
+                attachmentId: "attachment-b",
+                lifecycle: "alive",
+                artifacts: [
+                  {
+                    artifactId: "private",
+                    title: "Agent B private artifact",
+                    lifecycle: "active",
+                    revision: 1,
+                    updatedAt: "2026-07-15T12:00:00.000Z",
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    })
+    const client = {
+      ...base,
+      inspectArtifacts: async (sessionId: string) => {
+        inspected.push(sessionId)
+        return [
+          {
+            sessionId: "agent-a",
+            artifactId: "plan",
+            title: "Implementation plan",
+            lifecycle: "active" as const,
+            revision: 2,
+            updatedAt: "2026-07-15T12:01:00.000Z",
+            document: {
+              version: 1 as const,
+              rootComponentId: "root",
+              components: [
+                {
+                  id: "root",
+                  type: "prose",
+                  properties: { text: "A bounded plan" },
+                },
+              ],
+              data: {},
+            },
+          },
+          {
+            sessionId: "agent-a",
+            artifactId: "future",
+            title: "Future surface",
+            lifecycle: "active" as const,
+            revision: 1,
+            updatedAt: "2026-07-15T12:00:00.000Z",
+            document: {
+              version: 1 as const,
+              rootComponentId: "root",
+              components: [
+                {
+                  id: "root",
+                  type: "future-widget",
+                  properties: { secret: "must not be exposed" },
+                },
+              ],
+              data: {},
+            },
+          },
+        ]
+      },
+    }
+    const view = render(<TendApp client={client} />)
+
+    expect(view.queryByRole("dialog", { name: /Artifacts for/ })).toBeNull()
+    const open = view.getByRole("button", {
+      name: "Open artifacts for Implementation agent (agent-a), 2 unseen",
+    })
+    fireEvent.click(open)
+
+    const chooser = view.getByRole("dialog", {
+      name: "Artifacts for Implementation agent",
+    })
+    expect(chooser.textContent).toContain("Implementation plan")
+    expect(chooser.textContent).toContain("Future surface")
+    expect(chooser.textContent).not.toContain("Agent B private artifact")
+    expect(inspected).toEqual([])
+
+    fireEvent.click(view.getByRole("button", { name: "Open Future surface" }))
+    await waitFor(() => expect(inspected).toEqual(["agent-a"]))
+    expect(view.getByText("Unsupported component: future-widget")).toBeTruthy()
+    expect(view.queryByText("must not be exposed")).toBeNull()
+    expect(
+      view.getByRole("button", {
+        name: "Open artifacts for Implementation agent (agent-a), 1 unseen",
+      }),
+    ).toBeTruthy()
+  })
+
+  test("keeps an open artifact panel aligned with authoritative session names", () => {
+    const snapshot: TendCanvasSnapshot = {
+      revision: 1,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          availability: "active",
+          sessions: [
+            {
+              id: "agent-a",
+              displayName: "Implementation agent",
+              attachmentId: "attachment-a",
+              lifecycle: "alive",
+              artifacts: [
+                {
+                  artifactId: "plan",
+                  title: "Implementation plan",
+                  lifecycle: "active",
+                  revision: 1,
+                  updatedAt: "2026-07-15T12:00:00.000Z",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const { client, publishSnapshot } = createSnapshotPublishingClient({
+      status: "ready",
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot,
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(
+      view.getByRole("button", {
+        name: "Open artifacts for Implementation agent (agent-a), 1 unseen",
+      }),
+    )
+    expect(
+      view.getByRole("dialog", { name: "Artifacts for Implementation agent" }),
+    ).toBeTruthy()
+
+    act(() => {
+      publishSnapshot({
+        ...snapshot,
+        revision: 2,
+        contexts: snapshot.contexts.map((context) => ({
+          ...context,
+          sessions: context.sessions.map((session) => ({
+            ...session,
+            displayName: "Migration agent",
+          })),
+        })),
+      })
+    })
+
+    expect(
+      view.getByRole("dialog", { name: "Artifacts for Migration agent" }),
+    ).toBeTruthy()
+    expect(
+      view.getByRole("button", { name: "Close artifacts for Migration agent" }),
+    ).toBeTruthy()
+  })
+
   test("does not let the startup visibility query overwrite a newer native event", async () => {
     const attachments: string[] = []
     const detaches: string[] = []

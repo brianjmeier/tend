@@ -1,4 +1,5 @@
 import type {
+  TendArtifactView,
   TendCanvasContext,
   TendClientState,
 } from "./client"
@@ -123,6 +124,178 @@ const namedContexts: readonly TendCanvasContext[] = [
   },
 ]
 
+const artifactContexts: readonly TendCanvasContext[] = [
+  {
+    id: "workers",
+    title: "Workers",
+    availability: "active",
+    sessions: [
+      {
+        id: "checkout-agent",
+        displayName: "Checkout implementation",
+        attachmentId: "workers-checkout-agent",
+        lifecycle: "alive",
+        activity: "idle",
+        artifacts: [
+          {
+            artifactId: "implementation-plan",
+            title: "Checkout implementation plan",
+            lifecycle: "active",
+            revision: 3,
+            updatedAt: "2026-07-15T12:03:00.000Z",
+          },
+          {
+            artifactId: "future-surface",
+            title: "Future component example",
+            lifecycle: "active",
+            revision: 1,
+            updatedAt: "2026-07-15T12:01:00.000Z",
+          },
+        ],
+      },
+      {
+        id: "api-agent",
+        displayName: "API implementation",
+        attachmentId: "workers-api-agent",
+        lifecycle: "alive",
+      },
+    ],
+  },
+]
+
+const artifactViews: readonly TendArtifactView[] = [
+  {
+    sessionId: "checkout-agent",
+    artifactId: "implementation-plan",
+    title: "Checkout implementation plan",
+    lifecycle: "active",
+    revision: 3,
+    updatedAt: "2026-07-15T12:03:00.000Z",
+    document: {
+      version: 1,
+      rootComponentId: "root",
+      components: [
+        {
+          id: "root",
+          type: "stack",
+          children: [
+            "heading",
+            "intro",
+            "metrics",
+            "callout",
+            "steps",
+            "code",
+            "table",
+            "chart",
+            "diagram",
+          ],
+        },
+        {
+          id: "heading",
+          type: "heading",
+          properties: { text: "A calm path to checkout", level: 1 },
+        },
+        {
+          id: "intro",
+          type: "prose",
+          properties: {
+            text: "Keep payment intent creation server-side, make retries idempotent, and let the client render one honest completion state.",
+          },
+        },
+        {
+          id: "metrics",
+          type: "row",
+          children: ["files", "tests", "risk"],
+        },
+        { id: "files", type: "metric", properties: { label: "Files", value: 6 } },
+        { id: "tests", type: "metric", properties: { label: "Tests", value: 14 } },
+        { id: "risk", type: "metric", properties: { label: "Risk", value: "Low" } },
+        {
+          id: "callout",
+          type: "callout",
+          properties: {
+            tone: "warning",
+            title: "Preserve idempotency",
+            text: "Reuse the cart identity when retrying payment intent creation.",
+          },
+        },
+        {
+          id: "steps",
+          type: "list",
+          properties: {
+            items: [
+              "Add the typed payment boundary",
+              "Persist the intent before redirect",
+              "Reconcile success from the server",
+            ],
+          },
+        },
+        {
+          id: "code",
+          type: "code",
+          properties: {
+            language: "ts",
+            code: "const intent = await payments.create({\n  cartId,\n  idempotencyKey: cartId,\n})",
+          },
+        },
+        {
+          id: "table",
+          type: "table",
+          properties: {
+            columns: ["Layer", "Change", "Owner"],
+            rows: [
+              ["API", "Create intent", "api-agent"],
+              ["UI", "Confirm payment", "checkout-agent"],
+              ["Tests", "Retry + recovery", "checkout-agent"],
+            ],
+          },
+        },
+        {
+          id: "chart",
+          type: "chart",
+          properties: {
+            label: "Implementation confidence",
+            items: [
+              { label: "API", value: 82 },
+              { label: "UI", value: 64 },
+              { label: "Tests", value: 48 },
+            ],
+          },
+        },
+        {
+          id: "diagram",
+          type: "diagram",
+          properties: {
+            label: "Checkout sequence",
+            nodes: ["Cart", "Payment intent", "Confirmation", "Receipt"],
+          },
+        },
+      ],
+      data: {},
+    },
+  },
+  {
+    sessionId: "checkout-agent",
+    artifactId: "future-surface",
+    title: "Future component example",
+    lifecycle: "active",
+    revision: 1,
+    updatedAt: "2026-07-15T12:01:00.000Z",
+    document: {
+      version: 1,
+      rootComponentId: "root",
+      components: [
+        {
+          id: "root",
+          type: "future-widget",
+          properties: { hidden: "untrusted properties stay hidden" },
+        },
+      ],
+      data: {},
+    },
+  },
+]
+
 const ready = (
   contexts: readonly TendCanvasContext[],
   appearance: "light" | "dark" = "light",
@@ -139,6 +312,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   presented: ready(presentedContexts),
   named: ready(namedContexts),
   "named-dark": ready(namedContexts, "dark"),
+  artifacts: ready(artifactContexts),
+  "artifacts-dark": ready(artifactContexts, "dark"),
   dense: ready(denseContexts),
   error: ready(errorContexts),
   stale: {
@@ -154,3 +329,11 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
 
 export const getVisualState = (name: string): TendClientState =>
   visualStates[name] ?? visualStates.populated!
+
+export const getVisualArtifacts = (
+  name: string,
+  sessionId: string,
+): readonly TendArtifactView[] =>
+  name.startsWith("artifacts") && sessionId === "checkout-agent"
+    ? artifactViews
+    : []

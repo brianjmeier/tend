@@ -44,6 +44,25 @@ export interface ArtifactView {
   readonly document: ArtifactDocument
 }
 
+export interface ArtifactSummary {
+  readonly artifactId: string
+  readonly title: string
+  readonly lifecycle: ArtifactLifecycle
+  readonly revision: number
+  readonly updatedAt: string
+}
+
+export const summarizeArtifact = (
+  artifact: ArtifactView,
+): ArtifactSummary =>
+  Object.freeze({
+    artifactId: artifact.artifactId,
+    title: artifact.title,
+    lifecycle: artifact.lifecycle,
+    revision: artifact.revision,
+    updatedAt: artifact.updatedAt,
+  })
+
 export interface CreateArtifactInput {
   readonly sessionId: string
   readonly artifactId: string
@@ -166,6 +185,22 @@ const ExpectedArtifactRevisionSchema = Schema.Number.pipe(
   ),
 )
 
+export const ArtifactSummarySchema = Schema.Struct({
+  artifactId: ArtifactIdSchema,
+  title: ArtifactTitleSchema,
+  lifecycle: Schema.Literal("active", "archived"),
+  revision: ExpectedArtifactRevisionSchema,
+  updatedAt: Schema.String.pipe(
+    Schema.filter(
+      (value) => {
+        const parsed = new Date(value)
+        return !Number.isNaN(parsed.valueOf()) && parsed.toISOString() === value
+      },
+      { message: () => "must be an ISO timestamp" },
+    ),
+  ),
+})
+
 export const AgentArtifactCommandSchema = Schema.Union(
   Schema.Struct({
     action: Schema.Literal("create"),
@@ -209,6 +244,7 @@ interface ArtifactRegistry {
 
 const maximumDocumentBytes = 256 * 1024
 const maximumSessionInspectionBytes = 384 * 1024
+const maximumArtifactsPerSession = 512
 const maximumComponents = 512
 const maximumChildren = 512
 const maximumJsonDepth = 32
@@ -217,12 +253,14 @@ const maximumJsonNodes = 10_000
 const sessionInspectionFits = (
   artifacts: readonly ArtifactView[],
   sessionId: string,
-): boolean =>
-  new TextEncoder().encode(
-    JSON.stringify(
-      artifacts.filter((artifact) => artifact.sessionId === sessionId),
-    ),
-  ).byteLength <= maximumSessionInspectionBytes
+): boolean => {
+  const sessionArtifacts = artifacts.filter(
+    (artifact) => artifact.sessionId === sessionId,
+  )
+  return sessionArtifacts.length <= maximumArtifactsPerSession &&
+    new TextEncoder().encode(JSON.stringify(sessionArtifacts)).byteLength <=
+      maximumSessionInspectionBytes
+}
 
 const isPlainRecord = (
   value: unknown,

@@ -4,6 +4,7 @@ import type {
   TendCanvasPresentation,
   TendCanvasSession,
   TendCanvasSnapshot,
+  TendArtifactSummary,
 } from "./client"
 import { isSessionDisplayName } from "./client"
 
@@ -139,6 +140,37 @@ const decodeSessionIssue = (
   }
 }
 
+const decodeArtifactSummary = (value: unknown): TendArtifactSummary => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, [
+      "artifactId",
+      "title",
+      "lifecycle",
+      "revision",
+      "updatedAt",
+    ]) ||
+    !isBoundedTrimmedString(value.artifactId, 128) ||
+    !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value.artifactId) ||
+    !isBoundedTrimmedString(value.title, 120) ||
+    /[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value.title) ||
+    (value.lifecycle !== "active" && value.lifecycle !== "archived") ||
+    !isSafeIntegerAtLeast(value.revision, 1) ||
+    !isString(value.updatedAt) ||
+    Number.isNaN(Date.parse(value.updatedAt)) ||
+    new Date(value.updatedAt).toISOString() !== value.updatedAt
+  ) {
+    throw new Error("invalid artifact summary")
+  }
+  return Object.freeze({
+    artifactId: value.artifactId,
+    title: value.title,
+    lifecycle: value.lifecycle,
+    revision: value.revision,
+    updatedAt: value.updatedAt,
+  })
+}
+
 const decodeSession = (value: unknown): TendCanvasSession => {
   if (!isRecord(value)) throw new Error("invalid session")
   const keys = ["id", "attachmentId"]
@@ -146,6 +178,7 @@ const decodeSession = (value: unknown): TendCanvasSession => {
   if (Object.hasOwn(value, "lifecycle")) keys.push("lifecycle")
   if (Object.hasOwn(value, "activity")) keys.push("activity")
   if (Object.hasOwn(value, "issue")) keys.push("issue")
+  if (Object.hasOwn(value, "artifacts")) keys.push("artifacts")
   if (
     !hasExactKeys(value, keys) ||
     !isString(value.id) ||
@@ -154,6 +187,23 @@ const decodeSession = (value: unknown): TendCanvasSession => {
     !isProtocolIdentity(value.attachmentId)
   ) {
     throw new Error("invalid session")
+  }
+  if (
+    value.artifacts !== undefined &&
+    (!Array.isArray(value.artifacts) || value.artifacts.length > 512)
+  ) {
+    throw new Error("invalid session artifacts")
+  }
+  const artifacts =
+    value.artifacts === undefined
+      ? undefined
+      : value.artifacts.map(decodeArtifactSummary)
+  if (
+    artifacts !== undefined &&
+    new Set(artifacts.map(({ artifactId }) => artifactId)).size !==
+      artifacts.length
+  ) {
+    throw new Error("invalid session artifacts")
   }
   if (
     value.lifecycle !== undefined &&
@@ -177,6 +227,9 @@ const decodeSession = (value: unknown): TendCanvasSession => {
     ...(value.issue === undefined
       ? {}
       : { issue: Object.freeze(decodeSessionIssue(value.issue)) }),
+    ...(artifacts === undefined
+      ? {}
+      : { artifacts: Object.freeze(artifacts) }),
   })
 }
 

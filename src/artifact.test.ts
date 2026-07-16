@@ -338,6 +338,42 @@ test("restart rejects a session whose persisted inspect response exceeds the wir
   }
 })
 
+test("restart rejects more artifact summaries than one canvas session can publish", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-artifacts-count-"))
+  const path = join(directory, "artifacts.json")
+
+  try {
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        artifacts: Array.from({ length: 513 }, (_, index) => ({
+          sessionId: "session-a",
+          artifactId: `artifact-${index}`,
+          title: `Artifact ${index}`,
+          lifecycle: "active",
+          revision: 1,
+          updatedAt: "2026-07-15T12:00:00.000Z",
+          document: document("Small"),
+        })),
+      }),
+      { mode: 0o600 },
+    )
+    const result = await Effect.runPromise(
+      startArtifactService({ store: makeJsonArtifactStore(path) }).pipe(
+        Effect.either,
+      ),
+    )
+
+    expect(result).toMatchObject({
+      _tag: "Left",
+      left: { code: "artifact-store-unavailable" },
+    })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test("artifact documents reject duplicate, missing, or executable component structure", async () => {
   const service = await Effect.runPromise(
     startArtifactService({ store: makeJsonArtifactStore() }),

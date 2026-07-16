@@ -12,8 +12,8 @@ through which agents can communicate with the user.
 
 - Repository: `/Users/brianmeier/dev/michiadas/tend`
 - Branch: `main`
-- Current head before the artifact-protocol slice: `de659b9a feat(tend): add mutable session display names`
-- This ledger records the completed artifact-protocol tracer in the same commit.
+- Current head before the trusted-renderer slice: `d435b692 feat(tend): add durable agent artifacts`
+- This ledger records the completed trusted-renderer tracer in the same commit.
 - Recent rendering work:
   - `aea856ad fix(tend): fit and retheme live sessions`
   - `fe0e9235 feat(tend): add persisted dark appearance`
@@ -67,7 +67,7 @@ There is intentionally no optimistic client snapshot or separate syncing state.
 | Top-bar plus and Settings cleanup | Complete | Both actions are grouped in the top bar and share the same color/treatment. |
 | Session display name | Complete | Optional bounded durable metadata crosses registry/model/daemon/native/UI/agent seams without mutating stable identity; authoritative snapshots reconcile cards and open windows. |
 | Agent-authored task/progress/status | Deferred | Only harness-derived activity exists. The user explicitly chose to focus on derived state first. |
-| Generic agent-rendered UI | Durable foundation complete; visible renderer and interactions remain | Versioned session-owned artifacts persist by `(sessionId, artifactId)`, enforce expected revisions, archive read-only, and expose only an authenticated own-session Pi capability. The trusted React catalog, chooser/unseen state, and typed interaction return path remain tracers B and C. |
+| Generic agent-rendered UI | Durable foundation and trusted renderer complete; interactions remain | Versioned session-owned artifacts persist by `(sessionId, artifactId)`, enforce expected revisions, archive read-only, and expose only an authenticated own-session Pi capability. Bounded canvas summaries, lazy strict document fetches, per-session unseen/chooser state, and the fixed React catalog are complete. The typed interaction return path remains tracer C. |
 | Guaranteed cleanup callback | Missing | Creation callback exists; a general guaranteed user-authored cleanup hook does not. |
 | Built-in stock contexts | Intentionally absent | Workers, Reviewers, and PR Babysitters are optional installable examples/personal configuration, not hard-coded defaults. |
 
@@ -148,6 +148,38 @@ Evidence:
 - No Computer Use proof is required for tracer A because it introduces no
   visible behavior. Tracer B is the first visible artifact slice.
 
+#### Tracer B — complete
+
+The visible surface publishes only bounded artifact summaries in canvas
+snapshots and fetches strict full documents on demand. Each session owns its
+own unseen count and chooser; Tend never opens or replaces the canvas on an
+agent's behalf. The trusted React catalog renders generic layout, prose,
+callout, code, table, list, metric, chart, image, and diagram primitives with
+theme tokens. Unknown or malformed kinds receive a local safe fallback; no raw
+HTML, JavaScript, credentials, or native capability enters the surface.
+
+The renderer bounds every render attempt across the whole document, including
+cycles, deep paths, repeated shared children, and duplicated back-edges. Panel
+selection stores only stable session/artifact identities and derives current
+titles and summaries from authoritative snapshots, so renames and removals
+reconcile without a client snapshot fork.
+
+Evidence:
+
+- TDD covered summary-only publication, strict lazy fetch, per-session unseen
+  isolation, no automatic opening, unknown-kind fallback, accessible labels,
+  rename reconciliation, strict nested JSON keys, shared-child expansion, and
+  duplicated back-edge exhaustion.
+- Full gates: 347 Bun tests / 1,234 expectations; 49 Rust tests; core and UI
+  typechecks; production Vite build; `git diff --check`.
+- Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
+  `019f6809-466a-70b0-8df2-1f23002c668b` both returned PASS after their render
+  budget, authoritative-title, and strict decoder findings were fixed.
+- Computer Use proved light/dark no-auto-open behavior, isolated unseen counts,
+  keyboard-addressable chooser/close controls, the trusted catalog, and the
+  unknown-kind fallback. Retained screenshots:
+  `/Users/brianmeier/.codex/visualizations/2026/07/15/019f67ec-fee0-7f70-a1c5-ebbb351f6c8d/tend-artifacts/`.
+
 ### 3. Agent-authored session meaning
 
 After the generic metadata/rendering seam is clear, add agent-authored task or
@@ -195,11 +227,8 @@ plan is the best current ledger.
 
 1. Load `resume`, `tdd`, `test-writing`, `frontend-design`, and
    `computer-use`; use `research-workflow` for the later Agent Native study.
-2. Begin tracer B: add the strict native/client read seam, trusted fixed React
-   catalog, per-session unseen indicator and artifact chooser, and graceful
-   unknown/invalid fallbacks in both themes. Never auto-take over the canvas.
-3. Follow with tracer C: one typed interaction envelope back to the owning
+2. Begin tracer C: add one typed interaction envelope back to the owning
    session, retaining form state locally until explicit dispatch, proved with a
    mixed plan/code/table/form artifact.
-4. Keep each tracer independently tested, reviewed only by the same Sol High
+3. Keep each tracer independently tested, reviewed only by the same Sol High
    and Terra High threads, and visually proven where visible.

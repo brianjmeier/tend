@@ -377,6 +377,13 @@ test("agents can mutate only their own durable artifact namespace", async () => 
             contextId: "workers",
             launch: { executable: "pi", args: [] },
           })
+          const artifactSnapshot = yield* nextSnapshotMatching(
+            active,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions.find(
+                ({ id }) => id === "agent-a",
+              )?.artifacts?.[0]?.revision === 1,
+          ).pipe(Effect.forkScoped)
           const created = yield* active.manageAgentArtifact({
             callerSessionId: "agent-a",
             action: "create",
@@ -410,6 +417,7 @@ test("agents can mutate only their own durable artifact namespace", async () => 
             .pipe(Effect.either)
           return {
             archivedOwnerMutation,
+            artifactSnapshot: yield* artifactSnapshot,
             created,
             otherNamespace,
             own,
@@ -425,6 +433,19 @@ test("agents can mutate only their own durable artifact namespace", async () => 
       artifactId: "plan",
       revision: 1,
     })
+    expect(
+      runtime.artifactSnapshot.contexts[0]?.sessions.find(
+        ({ id }) => id === "agent-a",
+      )?.artifacts,
+    ).toEqual([
+      {
+        artifactId: "plan",
+        title: "Agent A plan",
+        lifecycle: "active",
+        revision: 1,
+        updatedAt: runtime.created.updatedAt,
+      },
+    ])
     expect(runtime.otherNamespace).toMatchObject({
       _tag: "Left",
       left: { code: "artifact-not-found" },

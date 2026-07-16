@@ -25,6 +25,7 @@ import {
   ArtifactError,
   makeJsonArtifactStore,
   startArtifactService,
+  summarizeArtifact,
   type AgentArtifactCommand,
   type ArtifactStore,
   type ArtifactView,
@@ -946,6 +947,17 @@ export const startTendRuntime = ({
     const publishModel = publicationSemaphore.withPermits(1)(
       Effect.gen(function* () {
         const inventory = yield* inspectVisibleSessions()
+        const artifactSummaries = new Map(
+          yield* Effect.forEach(inventory.sessions, (session) =>
+            artifactService.inspectSession(session.id).pipe(
+              Effect.orDie,
+              Effect.map((artifacts) => [
+                session.id,
+                Object.freeze(artifacts.map(summarizeArtifact)),
+              ] as const),
+            ),
+          ),
+        )
         const previousRevision = model.snapshot.revision
         const snapshot = model.replaceContexts(
           currentDefinitions,
@@ -958,6 +970,7 @@ export const startTendRuntime = ({
               return presentation === undefined ? [] : [[id, presentation]]
             }),
           ),
+          artifactSummaries,
         )
         if (snapshot.revision !== previousRevision) {
           yield* SubscriptionRef.set(snapshots, snapshot)
@@ -1563,7 +1576,7 @@ export const startTendRuntime = ({
           artifactId: request.artifactId,
           expectedRevision: request.expectedRevision,
         })
-      })
+      }).pipe(Effect.tap(() => publishModel))
 
     const reportProgramActivity = (
       callerSessionId: string,

@@ -767,6 +767,9 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             "/v1/agent/artifacts",
             { headers },
           )
+          const userInspectedArtifacts = yield* request(
+            "/v1/sessions/agent-1/artifacts",
+          )
           const forgedArtifactOwner = yield* request(
             "/v1/agent/artifacts",
             {
@@ -977,6 +980,7 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             forgedManagement,
             inspected,
             inspectedArtifacts,
+            userInspectedArtifacts,
             invalidDisplayName,
             invoked,
             invalidActivity,
@@ -1029,6 +1033,21 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             sessionId: "agent-1",
             artifactId: "plan",
             title: "Implementation plan",
+          },
+        ],
+      },
+    })
+    expect(result.userInspectedArtifacts).toMatchObject({
+      status: 200,
+      body: {
+        protocolVersion: 1,
+        ok: true,
+        result: [
+          {
+            sessionId: "agent-1",
+            artifactId: "plan",
+            title: "Implementation plan",
+            revision: 1,
           },
         ],
       },

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { Archive, Check, FolderCode, Pencil, Plus, RotateCcw, Settings, Wheat, X } from "lucide-react"
+import { Archive, Check, FolderCode, PanelsTopLeft, Pencil, Plus, RotateCcw, Settings, Wheat, X } from "lucide-react"
 
 import {
   TendMutationError,
   type TendCanvasContext,
   type TendCanvasSession,
   type TendClientPort,
+  type TendArtifactView,
   type TendSettings,
 } from "./client"
+import { ArtifactPanel } from "./ArtifactPanel"
 import type { NativeAppearancePort } from "./appearance"
 import {
   SessionAttachmentWindow,
@@ -50,6 +52,17 @@ type ContextBuilderMutation = {
   readonly message?: string
 }
 
+type ArtifactSurfaceState = {
+  readonly sessionId: string
+  readonly selectedArtifactId?: string
+  readonly artifact?: TendArtifactView
+  readonly loading: boolean
+  readonly error?: string
+}
+
+const artifactSeenKey = (sessionId: string, artifactId: string) =>
+  `${sessionId}\0${artifactId}`
+
 const contextActionKey = (contextId: string, actionId: string) =>
   `${contextId}:${actionId}`
 
@@ -91,6 +104,8 @@ function SessionCard({
   onRetryMutation,
   onPointerDown,
   onOpen,
+  onOpenArtifacts,
+  unseenArtifactCount,
   isDragging,
 }: {
   readonly session: TendCanvasSession
@@ -100,6 +115,8 @@ function SessionCard({
   readonly onRetryMutation: () => void
   readonly onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
   readonly onOpen: () => void
+  readonly onOpenArtifacts: () => void
+  readonly unseenArtifactCount: number
   readonly isDragging: boolean
 }) {
   const [editingName, setEditingName] = useState(false)
@@ -235,6 +252,23 @@ function SessionCard({
         </span>
       )}
       </button>
+      {(session.artifacts?.length ?? 0) === 0 ? null : (
+        <button
+          className={`session-card__artifacts${unseenArtifactCount === 0 ? "" : " session-card__artifacts--unseen"}`}
+          type="button"
+          aria-label={`Open artifacts for ${labelledIdentity}, ${unseenArtifactCount} unseen`}
+          title={`${session.artifacts!.length} ${session.artifacts!.length === 1 ? "artifact" : "artifacts"}`}
+          onClick={onOpenArtifacts}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <PanelsTopLeft size={18} aria-hidden="true" />
+          {unseenArtifactCount === 0 ? null : (
+            <span className="session-card__artifact-badge" aria-hidden="true">
+              {unseenArtifactCount}
+            </span>
+          )}
+        </button>
+      )}
       <button
         className="session-card__rename"
         type="button"
@@ -295,6 +329,8 @@ function ContextRegion({
   onDragTargetChange,
   onSessionPointerDown,
   onSessionOpen,
+  onArtifactsOpen,
+  seenArtifactRevisions,
 }: {
   readonly client: TendClientPort
   readonly context: TendCanvasContext
@@ -326,6 +362,8 @@ function ContextRegion({
     session: TendCanvasSession,
     contextTitle: string,
   ) => void
+  readonly onArtifactsOpen: (session: TendCanvasSession) => void
+  readonly seenArtifactRevisions: Readonly<Record<string, number>>
 }) {
   const titleId = `context-title-${index}`
   const sessionCount = context.sessions.length
@@ -483,6 +521,13 @@ function ContextRegion({
                 onSessionPointerDown(event, session, context.id)
               }
               onOpen={() => onSessionOpen(session, context.title)}
+              onOpenArtifacts={() => onArtifactsOpen(session)}
+              unseenArtifactCount={(session.artifacts ?? []).filter(
+                (artifact) =>
+                  (seenArtifactRevisions[
+                    artifactSeenKey(session.id, artifact.artifactId)
+                  ] ?? 0) < artifact.revision,
+              ).length}
               isDragging={
                 dragVisual?.sessionId === session.id &&
                 dragVisual.sourceContextId === context.id
@@ -531,6 +576,12 @@ export function TendApp({
   const [contextBuilderMutation, setContextBuilderMutation] =
     useState<ContextBuilderMutation | null>(null)
   const [appVisible, setAppVisible] = useState(true)
+  const [artifactSurface, setArtifactSurface] =
+    useState<ArtifactSurfaceState | null>(null)
+  const [seenArtifactRevisions, setSeenArtifactRevisions] = useState<
+    Readonly<Record<string, number>>
+  >({})
+  const artifactRequestRevision = useRef(0)
 
   useEffect(() => {
     void client.start()
@@ -572,6 +623,11 @@ export function TendApp({
   const availableSettings = state.settings
   const snapshot = state.snapshot
   const appearance = availableSettings?.appearance ?? "light"
+  const artifactSession = artifactSurface === null
+    ? undefined
+    : snapshot?.contexts
+        .flatMap((context) => context.sessions)
+        .find((session) => session.id === artifactSurface.sessionId)
 
   useEffect(() => {
     document.documentElement.dataset.appearance = appearance
@@ -603,6 +659,16 @@ export function TendApp({
       return changed ? next : current
     })
   }, [snapshot])
+
+  useEffect(() => {
+    if (
+      snapshot === undefined ||
+      artifactSurface === null ||
+      artifactSession !== undefined
+    ) return
+    artifactRequestRevision.current += 1
+    setArtifactSurface(null)
+  }, [artifactSession, artifactSurface, snapshot])
 
   useEffect(() => {
     if (snapshot === undefined) return
@@ -1022,6 +1088,61 @@ export function TendApp({
     })
   }
 
+  const openArtifacts = (session: TendCanvasSession) => {
+    artifactRequestRevision.current += 1
+    setArtifactSurface({
+      sessionId: session.id,
+      loading: false,
+    })
+  }
+
+  const selectArtifact = (artifactId: string) => {
+    const surface = artifactSurface
+    if (surface === null) return
+    const requestRevision = ++artifactRequestRevision.current
+    setArtifactSurface({
+      sessionId: surface.sessionId,
+      selectedArtifactId: artifactId,
+      loading: true,
+    })
+    void client.inspectArtifacts(surface.sessionId).then(
+      (artifacts) => {
+        if (artifactRequestRevision.current !== requestRevision) return
+        const artifact = artifacts.find(
+          (candidate) => candidate.artifactId === artifactId,
+        )
+        if (artifact === undefined) {
+          setArtifactSurface({
+            sessionId: surface.sessionId,
+            selectedArtifactId: artifactId,
+            loading: false,
+            error: "That artifact is no longer available.",
+          })
+          return
+        }
+        setSeenArtifactRevisions((current) => ({
+          ...current,
+          [artifactSeenKey(surface.sessionId, artifactId)]: artifact.revision,
+        }))
+        setArtifactSurface({
+          sessionId: surface.sessionId,
+          selectedArtifactId: artifactId,
+          artifact,
+          loading: false,
+        })
+      },
+      () => {
+        if (artifactRequestRevision.current !== requestRevision) return
+        setArtifactSurface({
+          sessionId: surface.sessionId,
+          selectedArtifactId: artifactId,
+          loading: false,
+          error: "Tend could not open this artifact. Retry to try again.",
+        })
+      },
+    )
+  }
+
   const startContextBuilder = () => {
     if (contextBuilderLock.current) return
     contextBuilderLock.current = true
@@ -1232,6 +1353,8 @@ export function TendApp({
                 onDragTargetChange={changeDragTarget}
                 onSessionPointerDown={beginSessionDrag}
                 onSessionOpen={openSession}
+                onArtifactsOpen={openArtifacts}
+                seenArtifactRevisions={seenArtifactRevisions}
               />
             ))}
           </div>
@@ -1250,6 +1373,22 @@ export function TendApp({
         >
           {dragVisual.title}
         </div>
+      )}
+      {artifactSurface === null || artifactSession === undefined ? null : (
+        <ArtifactPanel
+          sessionId={artifactSurface.sessionId}
+          sessionTitle={artifactSession.displayName ?? artifactSession.id}
+          summaries={artifactSession.artifacts ?? []}
+          selectedArtifactId={artifactSurface.selectedArtifactId}
+          artifact={artifactSurface.artifact}
+          loading={artifactSurface.loading}
+          error={artifactSurface.error}
+          onSelect={selectArtifact}
+          onClose={() => {
+            artifactRequestRevision.current += 1
+            setArtifactSurface(null)
+          }}
+        />
       )}
       <div className="session-window-layer" aria-label="Open session windows">
         {attachmentWindows.map((sessionWindow) => (

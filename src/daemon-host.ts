@@ -289,6 +289,17 @@ const decodeAgentCommandPath = (
   }
 }
 
+const decodeSessionArtifactPath = (pathname: string): string | undefined => {
+  const match = /^\/v1\/sessions\/([^/]+)\/artifacts$/.exec(pathname)
+  if (match === null) return undefined
+  try {
+    const sessionId = decodeURIComponent(match[1]!)
+    return Schema.is(SessionIdSchema)(sessionId) ? sessionId : undefined
+  } catch {
+    return undefined
+  }
+}
+
 const AgentCommandRequestSchema = Schema.Struct({
   input: Schema.Unknown,
   invocationId: Schema.String.pipe(
@@ -805,6 +816,30 @@ export const serveTendApi = ({
                     callerSessionId,
                   ),
                 )
+              }
+              if (request.method === "GET") {
+                const artifactSessionId = decodeSessionArtifactPath(
+                  url.pathname,
+                )
+                if (artifactSessionId !== undefined) {
+                  const daemonState = await runPromiseExit(
+                    stateSource.current,
+                  )
+                  if (
+                    Exit.isFailure(daemonState) ||
+                    daemonState.value.status !== "ready"
+                  ) {
+                    return rpcFailure(safeProtocolFailure(), 503)
+                  }
+                  const inspected = await runPromiseExit(
+                    daemonState.value.runtime.inspectArtifacts(
+                      artifactSessionId,
+                    ),
+                  )
+                  return Exit.isSuccess(inspected)
+                    ? rpcSuccess(inspected.value)
+                    : rpcFailure(safeProtocolFailure(), 503)
+                }
               }
 
               if (request.method === "POST") {

@@ -7,8 +7,10 @@ export {
   ArtifactError,
   ArtifactIdSchema,
   ArtifactTitleSchema,
+  ArtifactSummarySchema,
   makeJsonArtifactStore,
   startArtifactService,
+  summarizeArtifact,
 } from "./artifact"
 export type {
   AgentArtifactCommand,
@@ -20,6 +22,7 @@ export type {
   ArtifactLifecycle,
   ArtifactService,
   ArtifactStore,
+  ArtifactSummary,
   ArtifactView,
   CreateArtifactInput,
   UpdateArtifactInput,
