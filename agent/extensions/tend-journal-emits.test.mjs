@@ -61,9 +61,12 @@ async function loadExtension(home, fixture) {
 	const previousHome = process.env.HOME;
 	process.env.HOME = home;
 	try {
-		const instanceFile = path.join(fixture.root, `tend.instance-${loadCounter++}.mjs`);
+		// Bun 1.3.14 only discovers later dynamic-import fixtures in a fresh directory.
+		const instanceDir = path.join(fixture.root, `instance-${loadCounter++}`);
+		mkdirSync(instanceDir);
+		const instanceFile = path.join(instanceDir, "tend.mjs");
 		copyFileSync(fixture.outFile, instanceFile);
-		const mod = await import(`${pathToFileURL(instanceFile).href}?home=${encodeURIComponent(home)}`);
+		const mod = await import(pathToFileURL(instanceFile).href);
 		const tools = new Map();
 		const handlers = new Map();
 		const pi = {
