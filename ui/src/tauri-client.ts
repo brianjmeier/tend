@@ -523,6 +523,21 @@ const decodeContextBuilderSession = (
   }
 }
 
+const decodeSessionInventory = (value: unknown): readonly TendSessionView[] =>
+  decodeMutationResult(value, (result) => {
+    if (
+      !isRecord(result) ||
+      !hasExactKeys(result, ["revision", "sessions"]) ||
+      typeof result.revision !== "number" ||
+      !Number.isSafeInteger(result.revision) ||
+      result.revision < 0 ||
+      !Array.isArray(result.sessions)
+    ) {
+      throw new Error("invalid session inventory response")
+    }
+    return Object.freeze(result.sessions.map(decodeSessionView))
+  })
+
 const isMutationErrorCode = (
   value: unknown,
 ): value is TendMutationErrorCode =>
@@ -942,6 +957,7 @@ export const createTauriTendClient = (
     path:
       | "/v1/sessions/transfer"
       | "/v1/sessions/archive"
+      | "/v1/sessions/restore"
       | "/v1/sessions/display-name",
     body: Record<string, string | null>,
   ) => {
@@ -1054,6 +1070,19 @@ export const createTauriTendClient = (
       mutateSession("/v1/sessions/transfer", { sessionId, toContextId }),
     archiveSession: (sessionId) =>
       mutateSession("/v1/sessions/archive", { sessionId }),
+    inspectArchivedSessions: async () => {
+      let response: unknown
+      try {
+        response = await invoke("native_daemon_request", {
+          request: { method: "GET", path: "/v1/sessions" },
+        })
+      } catch {
+        throw mutationError("daemon-unavailable")
+      }
+      return decodeSessionInventory(response).filter(({ archived }) => archived)
+    },
+    restoreSession: (sessionId) =>
+      mutateSession("/v1/sessions/restore", { sessionId }),
     setSessionDisplayName: (sessionId, displayName) =>
       mutateSession("/v1/sessions/display-name", {
         sessionId,

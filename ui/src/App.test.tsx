@@ -930,6 +930,233 @@ describe("Tend application bootstrap", () => {
     expect(view.queryByRole("alert")).toBeNull()
   })
 
+  test("recovers a deliberately detached Context Builder through the top-bar action", async () => {
+    let starts = 0
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: { revision: 10, contexts: [] },
+      },
+      {
+        startContextBuilder: async () => {
+          starts += 1
+          return {
+            id: "context-builder",
+            name: "Context Builder",
+            attachmentId: "attachment-context-builder",
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Create context" }))
+    await waitFor(() => expect(starts).toBe(1))
+    fireEvent.click(
+      view.getByRole("button", {
+        name: "Close Context Builder window; the session keeps running",
+      }),
+    )
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Resume Context Builder" }),
+    )
+    await waitFor(() => expect(starts).toBe(2))
+    expect(
+      view.getByRole("dialog", { name: "Session Context Builder" }),
+    ).toBeTruthy()
+  })
+
+  test("shows archived sessions only on request and restores one explicitly", async () => {
+    const restored: string[] = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: { revision: 11, contexts: [] },
+      },
+      {
+        inspectArchivedSessions: async () => [
+          {
+            id: "completed-worker",
+            displayName: "Completed worker",
+            attachmentId: "attachment-completed-worker",
+            contextId: "workers",
+            archived: true,
+          },
+        ],
+        restoreSession: async (sessionId) => {
+          restored.push(sessionId)
+          return {
+            id: sessionId,
+            attachmentId: "attachment-completed-worker",
+            contextId: "workers",
+            archived: false,
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    expect(view.queryByRole("dialog", { name: "Archived sessions" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
+
+    await waitFor(() =>
+      expect(
+        view.getByRole("dialog", { name: "Archived sessions" }),
+      ).toBeTruthy(),
+    )
+    expect(view.getByText("Completed worker")).toBeTruthy()
+    fireEvent.click(
+      view.getByRole("button", { name: "Restore Completed worker" }),
+    )
+    await waitFor(() => expect(restored).toEqual(["completed-worker"]))
+  })
+
+  test("ignores an archived inventory response after the drawer closes", async () => {
+    let resolveInventory: ((sessions: readonly never[]) => void) | undefined
+    const inventory = new Promise<readonly never[]>((resolve) => {
+      resolveInventory = resolve
+    })
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: { revision: 12, contexts: [] },
+      },
+      { inspectArchivedSessions: async () => inventory },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
+    fireEvent.click(
+      view.getByRole("button", { name: "Close archived sessions" }),
+    )
+    await act(async () => {
+      resolveInventory?.([])
+    })
+
+    expect(view.queryByRole("dialog", { name: "Archived sessions" })).toBeNull()
+  })
+
+  test("keeps the later archived inventory when an earlier request resolves last", async () => {
+    let resolveFirst: ((sessions: readonly { id: string; attachmentId: string; contextId: string; archived: true }[]) => void) | undefined
+    let resolveSecond: ((sessions: readonly { id: string; attachmentId: string; contextId: string; archived: true }[]) => void) | undefined
+    const first = new Promise<readonly { id: string; attachmentId: string; contextId: string; archived: true }[]>((resolve) => {
+      resolveFirst = resolve
+    })
+    const second = new Promise<readonly { id: string; attachmentId: string; contextId: string; archived: true }[]>((resolve) => {
+      resolveSecond = resolve
+    })
+    let requests = 0
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: { revision: 13, contexts: [] },
+      },
+      {
+        inspectArchivedSessions: async () => (requests++ === 0 ? first : second),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
+    fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
+    await act(async () => {
+      resolveSecond?.([
+        { id: "later", attachmentId: "attachment-later", contextId: "workers", archived: true },
+      ])
+    })
+    await act(async () => {
+      resolveFirst?.([
+        { id: "earlier", attachmentId: "attachment-earlier", contextId: "workers", archived: true },
+      ])
+    })
+
+    expect(view.getByText("later")).toBeTruthy()
+    expect(view.queryByText("earlier")).toBeNull()
+  })
+
+  test("does not refresh or reopen a closed drawer after a restore finishes", async () => {
+    let resolveRestore: (() => void) | undefined
+    const restore = new Promise<void>((resolve) => {
+      resolveRestore = resolve
+    })
+    let inventories = 0
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: { revision: 14, contexts: [] },
+      },
+      {
+        inspectArchivedSessions: async () => {
+          inventories += 1
+          return [
+            {
+              id: "completed-worker",
+              attachmentId: "attachment-completed-worker",
+              contextId: "workers",
+              archived: true,
+            },
+          ]
+        },
+        restoreSession: async () => {
+          await restore
+          return {
+            id: "completed-worker",
+            attachmentId: "attachment-completed-worker",
+            contextId: "workers",
+            archived: false,
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
+    await waitFor(() =>
+      expect(view.getByRole("button", { name: "Restore completed-worker" })).toBeTruthy(),
+    )
+    fireEvent.click(
+      view.getByRole("button", { name: "Restore completed-worker" }),
+    )
+    expect(
+      view.getByRole("button", { name: "Archived sessions" }),
+    ).toHaveProperty("disabled", true)
+    fireEvent.click(
+      view.getByRole("button", { name: "Close archived sessions" }),
+    )
+    await act(async () => {
+      resolveRestore?.()
+    })
+
+    expect(inventories).toBe(1)
+    expect(view.queryByRole("dialog", { name: "Archived sessions" })).toBeNull()
+  })
+
   test("renders only context-authored status, text, and actions", async () => {
     let invocations = 0
     let finishAction: (() => void) | undefined

@@ -236,6 +236,8 @@ export interface TendClientPort {
     toContextId: string,
   ) => Promise<TendSessionView>
   readonly archiveSession: (sessionId: string) => Promise<TendSessionView>
+  readonly inspectArchivedSessions: () => Promise<readonly TendSessionView[]>
+  readonly restoreSession: (sessionId: string) => Promise<TendSessionView>
   readonly setSessionDisplayName: (
     sessionId: string,
     displayName: string | null,
@@ -265,6 +267,10 @@ export interface FakeTendClientOptions {
     toContextId: string,
   ) => Promise<TendSessionView>
   readonly archiveSession?: (sessionId: string) => Promise<TendSessionView>
+  readonly inspectArchivedSessions?: () => Promise<
+    readonly TendSessionView[]
+  >
+  readonly restoreSession?: (sessionId: string) => Promise<TendSessionView>
   readonly setSessionDisplayName?: (
     sessionId: string,
     displayName: string | null,
@@ -431,6 +437,13 @@ export const createFakeTendClient = (
     }
   }
 
+  const restoreSession = async (sessionId: string) => ({
+    id: sessionId,
+    attachmentId: "fake-attachment",
+    contextId: "fake-context",
+    archived: false,
+  })
+
   return {
     getState: () => state,
     subscribe: (listener) => {
@@ -442,6 +455,8 @@ export const createFakeTendClient = (
     openContextSource: options.openContextSource ?? (async () => undefined),
     transferSession: options.transferSession ?? transferSession,
     archiveSession: options.archiveSession ?? archiveSession,
+    inspectArchivedSessions: options.inspectArchivedSessions ?? (async () => []),
+    restoreSession: options.restoreSession ?? restoreSession,
     setSessionDisplayName:
       options.setSessionDisplayName ?? setSessionDisplayName,
     inspectArtifacts: options.inspectArtifacts ?? (async () => []),

@@ -52,6 +52,16 @@ type ContextBuilderMutation = {
   readonly message?: string
 }
 
+type ArchivedSessionsSurface = {
+  readonly phase: "loading" | "ready" | "failed"
+  readonly sessions: readonly {
+    readonly id: string
+    readonly title: string
+  }[]
+  readonly restoringSessionId?: string
+  readonly message?: string
+}
+
 type ArtifactSurfaceState = {
   readonly sessionId: string
   readonly selectedArtifactId?: string
@@ -584,6 +594,10 @@ export function TendApp({
   >([])
   const [contextBuilderMutation, setContextBuilderMutation] =
     useState<ContextBuilderMutation | null>(null)
+  const [detachedContextBuilder, setDetachedContextBuilder] = useState(false)
+  const [archivedSessionsSurface, setArchivedSessionsSurface] =
+    useState<ArchivedSessionsSurface | null>(null)
+  const archivedSessionsRequest = useRef(0)
   const [appVisible, setAppVisible] = useState(true)
   const [artifactSurface, setArtifactSurface] =
     useState<ArtifactSurfaceState | null>(null)
@@ -1160,6 +1174,7 @@ export function TendApp({
       (builder) => {
         contextBuilderLock.current = false
         contextBuilderAttachmentIds.current.add(builder.attachmentId)
+        setDetachedContextBuilder(false)
         setContextBuilderMutation(null)
         openAttachmentWindow({
           attachmentId: builder.attachmentId,
@@ -1174,6 +1189,64 @@ export function TendApp({
             error instanceof TendMutationError
               ? error.message
               : "Tend could not start the Context Builder. Retry to try again.",
+        })
+      },
+    )
+  }
+
+  const openArchivedSessions = () => {
+    const request = ++archivedSessionsRequest.current
+    setArchivedSessionsSurface({ phase: "loading", sessions: [] })
+    void client.inspectArchivedSessions().then(
+      (sessions) => {
+        if (archivedSessionsRequest.current !== request) return
+        setArchivedSessionsSurface({
+          phase: "ready",
+          sessions: sessions.map((session) => ({
+            id: session.id,
+            title: session.displayName ?? session.id,
+          })),
+        })
+      },
+      (error) => {
+        if (archivedSessionsRequest.current !== request) return
+        setArchivedSessionsSurface({
+          phase: "failed",
+          sessions: [],
+          message:
+            error instanceof TendMutationError
+              ? error.message
+              : "Tend could not read archived sessions. Retry to try again.",
+        })
+      },
+    )
+  }
+
+  const restoreArchivedSession = (sessionId: string) => {
+    const surface = archivedSessionsSurface
+    if (surface === null || surface.restoringSessionId !== undefined) return
+    const request = ++archivedSessionsRequest.current
+    setArchivedSessionsSurface({
+      ...surface,
+      restoringSessionId: sessionId,
+    })
+    void client.restoreSession(sessionId).then(
+      () => {
+        // The canvas gains the session only from its later daemon snapshot.
+        // This drawer is refreshed from the durable inventory, never patched.
+        if (archivedSessionsRequest.current === request) {
+          openArchivedSessions()
+        }
+      },
+      (error) => {
+        if (archivedSessionsRequest.current !== request) return
+        setArchivedSessionsSurface({
+          ...surface,
+          phase: "failed",
+          message:
+            error instanceof TendMutationError
+              ? error.message
+              : "Tend could not restore this session. Retry to try again.",
         })
       },
     )
@@ -1241,7 +1314,9 @@ export function TendApp({
   }
 
   const closeWindow = (attachmentId: string) => {
-    contextBuilderAttachmentIds.current.delete(attachmentId)
+    if (contextBuilderAttachmentIds.current.delete(attachmentId)) {
+      setDetachedContextBuilder(true)
+    }
     setAttachmentWindows((current) =>
       current.filter((sessionWindow) => sessionWindow.attachmentId !== attachmentId),
     )
@@ -1290,9 +1365,13 @@ export function TendApp({
             aria-label={
               contextBuilderMutation?.phase === "pending"
                 ? "Starting Context Builder"
-                : "Create context"
+                : detachedContextBuilder
+                  ? "Resume Context Builder"
+                  : "Create context"
             }
-            title="Create context"
+            title={
+              detachedContextBuilder ? "Resume Context Builder" : "Create context"
+            }
             disabled={
               state.status !== "ready" ||
               contextBuilderMutation?.phase === "pending"
@@ -1300,6 +1379,19 @@ export function TendApp({
             onClick={startContextBuilder}
           >
             <Plus size={21} aria-hidden="true" />
+          </button>
+          <button
+            className="icon-button app-bar__action"
+            type="button"
+            aria-label="Archived sessions"
+            title="Archived sessions"
+            disabled={
+              state.status !== "ready" ||
+              archivedSessionsSurface?.restoringSessionId !== undefined
+            }
+            onClick={openArchivedSessions}
+          >
+            <Archive size={19} aria-hidden="true" />
           </button>
           <button
             className="icon-button app-bar__action"
@@ -1369,6 +1461,63 @@ export function TendApp({
           </div>
         )}
       </main>
+      {archivedSessionsSurface === null ? null : (
+        <section className="archived-sessions" role="dialog" aria-modal="false" aria-label="Archived sessions">
+          <header className="archived-sessions__header">
+            <div>
+              <span>Session history</span>
+              <h2>Archived sessions</h2>
+            </div>
+            <button
+              className="quiet-icon-button"
+              type="button"
+              aria-label="Close archived sessions"
+              onClick={() => {
+                archivedSessionsRequest.current += 1
+                setArchivedSessionsSurface(null)
+              }}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </header>
+          <div className="archived-sessions__body">
+            {archivedSessionsSurface.phase === "loading" ? (
+              <p>Reading archived sessions…</p>
+            ) : archivedSessionsSurface.phase === "failed" ? (
+              <div role="alert">
+                <p>{archivedSessionsSurface.message}</p>
+                <button className="compact-action" type="button" onClick={openArchivedSessions}>
+                  <RotateCcw size={14} aria-hidden="true" />
+                  Retry
+                </button>
+              </div>
+            ) : archivedSessionsSurface.sessions.length === 0 ? (
+              <p>No archived sessions.</p>
+            ) : (
+              <ul>
+                {archivedSessionsSurface.sessions.map((session) => (
+                  <li key={session.id}>
+                    <div>
+                      <strong>{session.title}</strong>
+                      {session.title === session.id ? null : <small>{session.id}</small>}
+                    </div>
+                    <button
+                      className="compact-action"
+                      type="button"
+                      aria-label={`Restore ${session.title}`}
+                      disabled={archivedSessionsSurface.restoringSessionId !== undefined}
+                      onClick={() => restoreArchivedSession(session.id)}
+                    >
+                      <RotateCcw size={14} aria-hidden="true" />
+                      {archivedSessionsSurface.restoringSessionId === session.id ? "Restoring…" : "Restore"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      )}
       {dragVisual === null ? null : (
         <div
           className="session-drag-preview"

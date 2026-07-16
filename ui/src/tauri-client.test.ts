@@ -469,6 +469,80 @@ describe("Tauri Tend client adapter", () => {
     })
   })
 
+  test("lists archived sessions and restores one through exact daemon requests", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
+    const invoke: NativeInvoke = async (command, args) => {
+      calls.push({ command, args })
+      const request = (args as { request?: { path?: string } }).request
+      return daemonResponse({
+        protocolVersion: 1,
+        ok: true,
+        result:
+          request?.path === "/v1/sessions"
+            ? {
+                revision: 4,
+                sessions: [
+                  {
+                    id: "archived-worker",
+                    displayName: "Completed worker",
+                    attachmentId: "attachment-archived-worker",
+                    contextId: "workers",
+                    archived: true,
+                  },
+                  {
+                    id: "live-worker",
+                    attachmentId: "attachment-live-worker",
+                    contextId: "workers",
+                    archived: false,
+                    lifecycle: "alive",
+                  },
+                ],
+              }
+            : {
+                id: "archived-worker",
+                displayName: "Completed worker",
+                attachmentId: "attachment-archived-worker",
+                contextId: "workers",
+                archived: false,
+                lifecycle: "starting",
+              },
+      })
+    }
+    const client = createTauriTendClient(invoke)
+
+    expect(await client.inspectArchivedSessions()).toEqual([
+      {
+        id: "archived-worker",
+        displayName: "Completed worker",
+        attachmentId: "attachment-archived-worker",
+        contextId: "workers",
+        archived: true,
+      },
+    ])
+    expect(await client.restoreSession("archived-worker")).toMatchObject({
+      id: "archived-worker",
+      archived: false,
+    })
+    expect(calls).toEqual([
+      {
+        command: "native_daemon_request",
+        args: { request: { method: "GET", path: "/v1/sessions" } },
+      },
+      {
+        command: "native_daemon_request",
+        args: {
+          request: {
+            method: "POST",
+            path: "/v1/sessions/restore",
+            body: Array.from(
+              new TextEncoder().encode(JSON.stringify({ sessionId: "archived-worker" })),
+            ),
+          },
+        },
+      },
+    ])
+  })
+
   test("accepts only safe Context Builder attachment metadata", async () => {
     for (const result of [
       {
