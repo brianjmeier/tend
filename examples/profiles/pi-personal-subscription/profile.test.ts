@@ -26,6 +26,8 @@ describe("Pi personal-subscription profile", () => {
 			LLM_CREDENTIAL_ENVIRONMENT_VARIABLES.flatMap((name) => ["-u", name]),
 		);
 		expect(launch.args).toContain("PI_MODEL_PROFILE=personal-subscription");
+		const systemPrompt = launch.args[launch.args.indexOf("--append-system-prompt") + 1];
+		expect(systemPrompt).toContain("Tend teammate");
 		expect(launch.args).toContain("openai-codex/gpt-5.4");
 		expect(launch.args).toContain("high");
 		expect(launch.args).not.toContain("--no-extensions");
@@ -41,14 +43,13 @@ describe("Pi personal-subscription profile", () => {
 				"/profiles/tend/tend-paper-dark.json",
 			]),
 		);
-		expect(launch.args.at(-1)).toContain("Tend teammate");
-		expect(launch.args.at(-1)).toContain(
+		expect(systemPrompt).toContain(
 			"Perform assigned work in this session",
 		);
-		expect(launch.args.at(-1)).toContain(
+		expect(systemPrompt).toContain(
 			"only when the user explicitly asks",
 		);
-		expect(launch.args.at(-1)).toContain(
+		expect(systemPrompt).toContain(
 			"a context's session-creation command",
 		);
 		expect(launch.args.at(-1)).toContain("Investigate the failing test.");
@@ -71,6 +72,21 @@ describe("Pi personal-subscription profile", () => {
 				"AWS_SESSION_TOKEN",
 			]),
 		);
+	});
+
+	test("does not inject an agent prompt when the caller requests an interactive session", () => {
+		const launch = buildPiPersonalSubscriptionLaunch({
+			sessionId: "manual-worker",
+			sessionRoot: "/var/tend/pi-sessions",
+			extensions: { tend: "/profiles/tend/pi-extension.ts" },
+		});
+		const sessionDirectoryIndex = launch.args.indexOf("--session-dir");
+		const systemPrompt = launch.args[launch.args.indexOf("--append-system-prompt") + 1];
+
+		expect(launch.args.slice(sessionDirectoryIndex + 1)).toEqual([
+			"/var/tend/pi-sessions/id-manual-worker",
+		]);
+		expect(systemPrompt).toContain("Tend teammate");
 	});
 
 	test("keeps dot session identities inside the configured history root", () => {

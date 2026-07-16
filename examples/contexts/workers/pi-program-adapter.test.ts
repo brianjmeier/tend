@@ -46,7 +46,9 @@ test("each Pi worker launches with the personal Codex profile, Tend tools, and i
   expect(second.args[second.args.indexOf("--session-dir") + 1]).toBe(
     join(sessionsRoot, "id-worker-456"),
   )
-  expect(second.args.at(-1)).toContain("worker-456")
+  expect(second.args.slice(second.args.indexOf("--session-dir") + 1)).toEqual([
+    join(sessionsRoot, "id-worker-456"),
+  ])
   expect(first.args[first.args.indexOf("--session-dir") + 1]).not.toBe(
     second.args[second.args.indexOf("--session-dir") + 1],
   )

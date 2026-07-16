@@ -7,11 +7,13 @@ import {
 } from "../../profiles/pi-personal-subscription/profile"
 import type { WorkerHarnessAdapter } from "./worker-session"
 
-const workerPrompt = (sessionId: string, task?: string): string => `
+const workerPrompt = (sessionId: string, task: string): string => `
 You are ${sessionId}, a Tend worker. Work from the dedicated workspace Tend
 prepared for this session. Inspect the repository before changing it, keep
 changes focused, and report the verification you ran.
-${task === undefined ? "" : `\nYour assigned task:\n${task}`}
+
+Your assigned task:
+${task}
 `.trim()
 
 const workerPiSessionRoot = (): string =>
@@ -31,7 +33,7 @@ export const createPiWorkerHarnessAdapter = (
     buildPiPersonalSubscriptionLaunch({
       sessionId,
       sessionRoot: workerPiSessionRoot(),
-      initialPrompt: workerPrompt(sessionId, task),
+      ...(task === undefined ? {} : { initialPrompt: workerPrompt(sessionId, task) }),
       extensions,
     }),
 })

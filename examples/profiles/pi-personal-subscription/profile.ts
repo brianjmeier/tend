@@ -111,9 +111,7 @@ export function buildPiPersonalSubscriptionLaunch(
 ): ProgramLaunch {
 	if (!options.sessionId) throw new Error("sessionId is required");
 
-	const prompt = options.initialPrompt?.trim()
-		? `${TEND_TEAM_PROMPT}\n\n${options.initialPrompt.trim()}`
-		: TEND_TEAM_PROMPT;
+	const prompt = options.initialPrompt?.trim() || undefined;
 	const sessionDirectory = join(options.sessionRoot, `id-${encodeURIComponent(options.sessionId)}`);
 	const themes = options.themes ?? defaultPiPersonalSubscriptionThemes();
 	return {
@@ -126,6 +124,8 @@ export function buildPiPersonalSubscriptionLaunch(
 			"openai-codex/gpt-5.4",
 			"--thinking",
 			"high",
+			"--append-system-prompt",
+			TEND_TEAM_PROMPT,
 			"--extension",
 			options.extensions.tend,
 			"--theme",
@@ -134,7 +134,7 @@ export function buildPiPersonalSubscriptionLaunch(
 			themes.dark,
 			"--session-dir",
 			sessionDirectory,
-			prompt,
+			...(prompt === undefined ? [] : [prompt]),
 		],
 	};
 }
