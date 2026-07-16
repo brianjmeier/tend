@@ -3,7 +3,6 @@ import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
 import {
   isSessionAgentStatus,
   isSessionDisplayName,
-  TendMutationError,
   type TendAttachmentEvent,
   type TendAttachmentPort,
   type TendArtifactComponent,
@@ -12,13 +11,13 @@ import {
   type TendArtifactInteraction,
   type TendArtifactView,
   type TendContextBuilderSession,
-  type TendMutationErrorCode,
   type TendSessionView,
   type TendClientPort,
   type TendClientState,
   type TendSettings,
 } from "./client"
 import { createCanvasStreamConsumer } from "./canvas-stream"
+import { createDaemonRpc } from "./daemon-rpc"
 
 const DAEMON_UNAVAILABLE_MESSAGE = "The Tend daemon is unavailable."
 const ATTACHMENT_UNAVAILABLE_MESSAGE =
@@ -28,64 +27,8 @@ const MAX_STREAM_START_ATTEMPTS = 3
 const MAX_CONNECTION_RECOVERY_ATTEMPTS = 2
 const STREAM_RETRY_DELAYS_MS = [75, 150] as const
 const CONNECTION_RECOVERY_DELAYS_MS = [250, 500] as const
-const MUTATION_WIRE_MESSAGES: Record<TendMutationErrorCode, string> = {
-  "invalid-session-input": "The session request is invalid.",
-  "context-unavailable": "The destination context is unavailable.",
-  "session-not-found": "The session does not exist.",
-  "session-preparation-failed": "The session could not be prepared.",
-  "program-input-failed": "The session program could not accept input.",
-  "program-close-failed": "The session program could not close.",
-  "session-cleanup-failed": "The session cleanup could not complete.",
-  "artifact-request-invalid": "The Tend artifact request is invalid.",
-  "artifact-not-found": "The Tend artifact is unavailable.",
-  "artifact-revision-conflict": "The Tend artifact revision has changed.",
-  "artifact-archived": "The Tend artifact is archived.",
-  "artifact-store-unavailable": "The Tend artifact store is unavailable.",
-  "registry-unavailable": "The session registry is unavailable.",
-  "zellij-unavailable": "Zellij is unavailable.",
-  "context-action-unavailable": "The requested context action is unavailable.",
-  "context-action-failed": "The context action could not complete.",
-  "daemon-unavailable": "The Tend daemon is unavailable.",
-  "protocol-unavailable": "The Tend protocol is unavailable.",
-}
-const MUTATION_SAFE_MESSAGES: Record<TendMutationErrorCode, string> = {
-  "invalid-session-input":
-    "Tend could not use that session request. Retry or refresh the canvas.",
-  "context-unavailable":
-    "That context is not available. Choose another context and retry.",
-  "session-not-found":
-    "That session is no longer available. Retry to refresh the canvas.",
-  "session-preparation-failed":
-    "That context could not prepare the session. Retry or inspect the context’s workspace state.",
-  "program-input-failed":
-    "The session could not receive this action. Retry to try again.",
-  "program-close-failed":
-    "Tend could not close the session program. Retry to try again.",
-  "session-cleanup-failed":
-    "Tend could not finish cleaning up the session. Retry to try again.",
-  "artifact-request-invalid":
-    "That artifact action is invalid. Refresh the artifact and try again.",
-  "artifact-not-found":
-    "That artifact is no longer available. Refresh the canvas and try again.",
-  "artifact-revision-conflict":
-    "That artifact changed. Reopen it before sending the action.",
-  "artifact-archived":
-    "That artifact is archived and cannot accept actions.",
-  "artifact-store-unavailable":
-    "Tend could not read the artifact. Retry to try again.",
-  "registry-unavailable":
-    "Tend could not update its saved session state. Retry to try again.",
-  "zellij-unavailable":
-    "The local session engine could not be reached. Check that Tend’s session dependency is available, then retry.",
-  "context-action-unavailable":
-    "That context action is no longer available. Refresh the canvas, then try again.",
-  "context-action-failed":
-    "Tend could not run this context action. Retry to try again.",
-  "daemon-unavailable":
-    "Tend’s local service could not be reached. Retry to reconnect.",
-  "protocol-unavailable":
-    "Tend received an invalid session response. Retry to reconnect.",
-}
+const GENERAL_DAEMON_ERROR_STATUSES = [400, 409, 503] as const
+const CONTEXT_ACTION_ERROR_STATUSES = [400, 503] as const
 
 export interface NativeBootstrapResult {
   readonly protocolVersion: 1
@@ -523,156 +466,48 @@ const decodeContextBuilderSession = (
   }
 }
 
-const decodeSessionInventory = (value: unknown): readonly TendSessionView[] =>
-  decodeMutationResult(value, (result) => {
-    if (
-      !isRecord(result) ||
-      !hasExactKeys(result, ["revision", "sessions"]) ||
-      typeof result.revision !== "number" ||
-      !Number.isSafeInteger(result.revision) ||
-      result.revision < 0 ||
-      !Array.isArray(result.sessions)
-    ) {
-      throw new Error("invalid session inventory response")
-    }
-    return Object.freeze(result.sessions.map(decodeSessionView))
-  })
-
-const isMutationErrorCode = (
-  value: unknown,
-): value is TendMutationErrorCode =>
-  typeof value === "string" && Object.hasOwn(MUTATION_WIRE_MESSAGES, value)
-
-const mutationError = (code: TendMutationErrorCode) =>
-  new TendMutationError(code, MUTATION_SAFE_MESSAGES[code])
-
-const decodeMutationResult = <Result = TendSessionView>(
-  value: unknown,
-  decodeResult: (value: unknown) => Result = decodeSessionView as (
-    value: unknown,
-  ) => Result,
-): Result => {
+const decodeSessionInventory = (value: unknown): readonly TendSessionView[] => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ["status", "contentType", "body"]) ||
-    (value.status !== 200 && value.status !== 400 && value.status !== 409 && value.status !== 503) ||
-    value.contentType !== "application/json; charset=utf-8" ||
-    !Array.isArray(value.body) ||
-    !value.body.every(
-      (byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255,
-    )
+    !hasExactKeys(value, ["revision", "sessions"]) ||
+    typeof value.revision !== "number" ||
+    !Number.isSafeInteger(value.revision) ||
+    value.revision < 0 ||
+    !Array.isArray(value.sessions)
   ) {
-    throw mutationError("protocol-unavailable")
+    throw new Error("invalid session inventory response")
   }
-  let payload: unknown
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(
-      Uint8Array.from(value.body),
-    )
-    payload = JSON.parse(text)
-  } catch {
-    throw mutationError("protocol-unavailable")
-  }
-  if (value.status === 200) {
-    if (
-      !isRecord(payload) ||
-      !hasExactKeys(payload, ["protocolVersion", "ok", "result"]) ||
-      payload.protocolVersion !== 1 ||
-      payload.ok !== true
-    ) {
-      throw mutationError("protocol-unavailable")
-    }
-    try {
-      return decodeResult(payload.result)
-    } catch {
-      throw mutationError("protocol-unavailable")
-    }
-  }
-  if (
-    !isRecord(payload) ||
-    !hasExactKeys(payload, ["protocolVersion", "ok", "error"]) ||
-    payload.protocolVersion !== 1 ||
-    payload.ok !== false ||
-    !isRecord(payload.error) ||
-    !hasExactKeys(payload.error, ["code", "message"]) ||
-    !isMutationErrorCode(payload.error.code) ||
-    payload.error.message !== MUTATION_WIRE_MESSAGES[payload.error.code]
-  ) {
-    throw mutationError("protocol-unavailable")
-  }
-  throw mutationError(payload.error.code)
+  return Object.freeze(value.sessions.map(decodeSessionView))
 }
 
 const decodeContextActionResult = (value: unknown): void => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ["status", "contentType", "body"]) ||
-    (value.status !== 200 && value.status !== 400 && value.status !== 503) ||
-    value.contentType !== "application/json; charset=utf-8" ||
-    !Array.isArray(value.body) ||
-    !value.body.every(
-      (byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255,
-    )
+    !hasExactKeys(value, ["ok"]) ||
+    value.ok !== true
   ) {
-    throw mutationError("protocol-unavailable")
+    throw new Error("invalid context action response")
   }
-  let payload: unknown
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(
-      Uint8Array.from(value.body),
-    )
-    payload = JSON.parse(text)
-  } catch {
-    throw mutationError("protocol-unavailable")
-  }
-  if (value.status === 200) {
-    if (
-      !isRecord(payload) ||
-      !hasExactKeys(payload, ["protocolVersion", "ok", "result"]) ||
-      payload.protocolVersion !== 1 ||
-      payload.ok !== true ||
-      !isRecord(payload.result) ||
-      !hasExactKeys(payload.result, ["ok"]) ||
-      payload.result.ok !== true
-    ) {
-      throw mutationError("protocol-unavailable")
-    }
-    return
-  }
-  if (
-    !isRecord(payload) ||
-    !hasExactKeys(payload, ["protocolVersion", "ok", "error"]) ||
-    payload.protocolVersion !== 1 ||
-    payload.ok !== false ||
-    !isRecord(payload.error) ||
-    !hasExactKeys(payload.error, ["code", "message"]) ||
-    !isMutationErrorCode(payload.error.code) ||
-    payload.error.message !== MUTATION_WIRE_MESSAGES[payload.error.code]
-  ) {
-    throw mutationError("protocol-unavailable")
-  }
-  throw mutationError(payload.error.code)
 }
 
 const decodeArtifactResult = (
   value: unknown,
   sessionId: string,
-): readonly TendArtifactView[] =>
-  decodeMutationResult(value, (result) => {
-    if (!Array.isArray(result) || result.length > 512) {
-      throw new Error("invalid artifact response")
-    }
-    const artifacts = result.map((artifact) =>
-      decodeArtifactView(artifact, sessionId),
-    )
-    if (
-      new Set(artifacts.map(({ artifactId }) => artifactId)).size !==
-      artifacts.length
-    ) {
-      throw new Error("invalid artifact response")
-    }
-    return Object.freeze(artifacts)
-  })
+): readonly TendArtifactView[] => {
+  if (!Array.isArray(value) || value.length > 512) {
+    throw new Error("invalid artifact response")
+  }
+  const artifacts = value.map((artifact) =>
+    decodeArtifactView(artifact, sessionId),
+  )
+  if (
+    new Set(artifacts.map(({ artifactId }) => artifactId)).size !==
+    artifacts.length
+  ) {
+    throw new Error("invalid artifact response")
+  }
+  return Object.freeze(artifacts)
+}
 
 const withSettings = (
   state: TendClientState,
@@ -691,6 +526,7 @@ export const createTauriTendClient = (
   }
 
   let state: TendClientState = { status: "connecting" }
+  const daemonRpc = createDaemonRpc(invoke)
   let initialStart: Promise<void> | undefined
   let retryAttempt: Promise<void> | undefined
   let automaticRecovery: AutomaticRecovery | undefined
@@ -953,78 +789,55 @@ export const createTauriTendClient = (
     return settings
   }
 
-  const mutateSession = async (
+  const mutateSession = (
     path:
       | "/v1/sessions/transfer"
       | "/v1/sessions/archive"
       | "/v1/sessions/restore"
       | "/v1/sessions/display-name",
     body: Record<string, string | null>,
-  ) => {
-    let response: unknown
-    try {
-      response = await invoke("native_daemon_request", {
-        request: {
-          method: "POST",
-          path,
-          body: Array.from(
-            new TextEncoder().encode(JSON.stringify(body)),
-          ),
-        },
-      })
-    } catch (error) {
-      if (error instanceof TendMutationError) throw error
-      throw mutationError("daemon-unavailable")
-    }
-    return decodeMutationResult(response)
-  }
+  ) =>
+    daemonRpc.request(
+      {
+        method: "POST",
+        path,
+        body,
+        allowedErrorStatuses: GENERAL_DAEMON_ERROR_STATUSES,
+      },
+      decodeSessionView,
+    )
 
-  const invokeContextAction = async (contextId: string, actionId: string) => {
-    let response: unknown
-    try {
-      response = await invoke("native_daemon_request", {
-        request: {
-          method: "POST",
-          path: `/v1/contexts/${encodeURIComponent(contextId)}/actions/${encodeURIComponent(actionId)}`,
-          body: [],
-        },
-      })
-    } catch (error) {
-      if (error instanceof TendMutationError) throw error
-      throw mutationError("daemon-unavailable")
-    }
-    decodeContextActionResult(response)
-  }
+  const invokeContextAction = (contextId: string, actionId: string) =>
+    daemonRpc.request(
+      {
+        method: "POST",
+        path: `/v1/contexts/${encodeURIComponent(contextId)}/actions/${encodeURIComponent(actionId)}`,
+        allowedErrorStatuses: CONTEXT_ACTION_ERROR_STATUSES,
+      },
+      decodeContextActionResult,
+    )
 
-  const dispatchArtifactInteraction = async (
+  const dispatchArtifactInteraction = (
     sessionId: string,
     interaction: TendArtifactInteraction,
-  ) => {
-    let response: unknown
-    try {
-      response = await invoke("native_daemon_request", {
-        request: {
-          method: "POST",
-          path: `/v1/sessions/${encodeURIComponent(sessionId)}/artifacts/interactions`,
-          body: Array.from(
-            new TextEncoder().encode(JSON.stringify(interaction)),
-          ),
-        },
-      })
-    } catch (error) {
-      if (error instanceof TendMutationError) throw error
-      throw mutationError("daemon-unavailable")
-    }
-    decodeMutationResult(response, (result) => {
-      if (
-        !isRecord(result) ||
-        !hasExactKeys(result, ["delivered"]) ||
-        result.delivered !== true
-      ) {
-        throw new Error("invalid artifact interaction response")
-      }
-    })
-  }
+  ) =>
+    daemonRpc.request(
+      {
+        method: "POST",
+        path: `/v1/sessions/${encodeURIComponent(sessionId)}/artifacts/interactions`,
+        body: interaction,
+        allowedErrorStatuses: GENERAL_DAEMON_ERROR_STATUSES,
+      },
+      (result) => {
+        if (
+          !isRecord(result) ||
+          !hasExactKeys(result, ["delivered"]) ||
+          result.delivered !== true
+        ) {
+          throw new Error("invalid artifact interaction response")
+        }
+      },
+    )
 
   const attachment: TendAttachmentPort = {
     attach: async ({ attachmentId, rows, cols, onEvent }) => {
@@ -1070,17 +883,17 @@ export const createTauriTendClient = (
       mutateSession("/v1/sessions/transfer", { sessionId, toContextId }),
     archiveSession: (sessionId) =>
       mutateSession("/v1/sessions/archive", { sessionId }),
-    inspectArchivedSessions: async () => {
-      let response: unknown
-      try {
-        response = await invoke("native_daemon_request", {
-          request: { method: "GET", path: "/v1/sessions" },
-        })
-      } catch {
-        throw mutationError("daemon-unavailable")
-      }
-      return decodeSessionInventory(response).filter(({ archived }) => archived)
-    },
+    inspectArchivedSessions: () =>
+      daemonRpc
+        .request(
+          {
+            method: "GET",
+            path: "/v1/sessions",
+            allowedErrorStatuses: GENERAL_DAEMON_ERROR_STATUSES,
+          },
+          decodeSessionInventory,
+        )
+        .then((sessions) => sessions.filter(({ archived }) => archived)),
     restoreSession: (sessionId) =>
       mutateSession("/v1/sessions/restore", { sessionId }),
     setSessionDisplayName: (sessionId, displayName) =>
@@ -1088,37 +901,25 @@ export const createTauriTendClient = (
         sessionId,
         displayName,
       }),
-    inspectArtifacts: async (sessionId) => {
-      let response: unknown
-      try {
-        response = await invoke("native_daemon_request", {
-          request: {
-            method: "GET",
-            path: `/v1/sessions/${encodeURIComponent(sessionId)}/artifacts`,
-          },
-        })
-      } catch {
-        throw mutationError("daemon-unavailable")
-      }
-      return decodeArtifactResult(response, sessionId)
-    },
+    inspectArtifacts: (sessionId) =>
+      daemonRpc.request(
+        {
+          method: "GET",
+          path: `/v1/sessions/${encodeURIComponent(sessionId)}/artifacts`,
+          allowedErrorStatuses: GENERAL_DAEMON_ERROR_STATUSES,
+        },
+        (result) => decodeArtifactResult(result, sessionId),
+      ),
     dispatchArtifactInteraction,
-    startContextBuilder: async () => {
-      let response: unknown
-      try {
-        response = await invoke("native_daemon_request", {
-          request: {
-            method: "POST",
-            path: "/v1/context-builder/start",
-            body: [],
-          },
-        })
-      } catch (error) {
-        if (error instanceof TendMutationError) throw error
-        throw mutationError("daemon-unavailable")
-      }
-      return decodeMutationResult(response, decodeContextBuilderSession)
-    },
+    startContextBuilder: () =>
+      daemonRpc.request(
+        {
+          method: "POST",
+          path: "/v1/context-builder/start",
+          allowedErrorStatuses: GENERAL_DAEMON_ERROR_STATUSES,
+        },
+        decodeContextBuilderSession,
+      ),
     invokeContextAction,
     refreshSettings,
     updateSettings: async (settings) => {

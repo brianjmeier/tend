@@ -1,0 +1,246 @@
+import "./test-dom"
+
+import {
+  act,
+  cleanup,
+  renderHook,
+  waitFor,
+} from "@testing-library/react"
+import { afterEach, describe, expect, test } from "bun:test"
+
+import {
+  TendMutationError,
+  type TendCanvasSnapshot,
+  type TendSessionView,
+} from "./client"
+import { useSessionMutationCoordinator } from "./session-mutation-coordinator"
+
+afterEach(cleanup)
+
+const sessionView = (
+  sessionId: string,
+  contextId: string,
+  archived: boolean,
+): TendSessionView => ({
+  id: sessionId,
+  attachmentId: `attachment-${sessionId}`,
+  contextId,
+  archived,
+})
+
+const snapshotWithSession = (
+  revision: number,
+  contextId: string | undefined,
+): TendCanvasSnapshot => ({
+  revision,
+  contexts: ["workers", "reviewers", "other"].map((id) => ({
+    id,
+    title: id,
+    availability: "active" as const,
+    sessions:
+      id === contextId
+        ? [
+            {
+              id: "fix-login",
+              attachmentId: "attachment-fix-login",
+              lifecycle: "alive" as const,
+            },
+          ]
+        : [],
+  })),
+})
+
+describe("session mutation coordinator", () => {
+  test("locks synchronously, ignores duplicate intents, and waits for archive confirmation", async () => {
+    const requests: string[] = []
+    let finishArchive: (() => void) | undefined
+    const archiveGate = new Promise<void>((resolve) => {
+      finishArchive = resolve
+    })
+    const client = {
+      archiveSession: async (sessionId: string) => {
+        requests.push(`archive:${sessionId}`)
+        await archiveGate
+        return sessionView(sessionId, "workers", true)
+      },
+      transferSession: async (sessionId: string, toContextId: string) => {
+        requests.push(`transfer:${sessionId}:${toContextId}`)
+        return sessionView(sessionId, toContextId, false)
+      },
+    }
+    const view = renderHook(
+      ({ snapshot }) => useSessionMutationCoordinator(client, snapshot),
+      { initialProps: { snapshot: snapshotWithSession(1, "workers") } },
+    )
+
+    act(() => {
+      view.result.current.archive({
+        sessionId: "fix-login",
+      })
+      view.result.current.archive({
+        sessionId: "fix-login",
+      })
+      view.result.current.transfer({
+        sessionId: "fix-login",
+        toContextId: "reviewers",
+      })
+    })
+
+    expect(requests).toEqual(["archive:fix-login"])
+    expect(view.result.current.isLocked("fix-login")).toBe(true)
+    expect(view.result.current.mutations["fix-login"]).toStrictEqual({
+      kind: "archive",
+      phase: "pending",
+    })
+
+    await act(async () => {
+      finishArchive?.()
+      await archiveGate
+    })
+    await waitFor(() =>
+      expect(view.result.current.mutations["fix-login"]?.phase).toBe(
+        "awaiting-snapshot",
+      ),
+    )
+    expect(view.result.current.isLocked("fix-login")).toBe(true)
+
+    view.rerender({ snapshot: snapshotWithSession(2, "workers") })
+    expect(view.result.current.mutations["fix-login"]?.phase).toBe(
+      "awaiting-snapshot",
+    )
+
+    view.rerender({ snapshot: snapshotWithSession(3, undefined) })
+    await waitFor(() =>
+      expect(view.result.current.mutations["fix-login"]).toBeUndefined(),
+    )
+    expect(view.result.current.isLocked("fix-login")).toBe(false)
+  })
+
+  test("confirms a transfer only when the exact destination owns the session", async () => {
+    const client = {
+      archiveSession: async (sessionId: string) =>
+        sessionView(sessionId, "workers", true),
+      transferSession: async (sessionId: string, toContextId: string) =>
+        sessionView(sessionId, toContextId, false),
+    }
+    const view = renderHook(
+      ({ snapshot }) => useSessionMutationCoordinator(client, snapshot),
+      { initialProps: { snapshot: snapshotWithSession(1, "workers") } },
+    )
+
+    act(() => {
+      view.result.current.transfer({
+        sessionId: "fix-login",
+        toContextId: "reviewers",
+      })
+    })
+    await waitFor(() =>
+      expect(view.result.current.mutations["fix-login"]?.phase).toBe(
+        "awaiting-snapshot",
+      ),
+    )
+
+    view.rerender({ snapshot: snapshotWithSession(2, "other") })
+    expect(view.result.current.mutations["fix-login"]?.phase).toBe(
+      "awaiting-snapshot",
+    )
+    expect(view.result.current.isLocked("fix-login")).toBe(true)
+
+    view.rerender({ snapshot: snapshotWithSession(3, "reviewers") })
+    await waitFor(() =>
+      expect(view.result.current.mutations["fix-login"]).toBeUndefined(),
+    )
+    expect(view.result.current.isLocked("fix-login")).toBe(false)
+  })
+
+  test("keeps typed failure copy and retries the exact transfer intent once", async () => {
+    const attempts: Array<{ sessionId: string; toContextId: string }> = []
+    let failRetry: ((error: Error) => void) | undefined
+    const client = {
+      archiveSession: async (sessionId: string) =>
+        sessionView(sessionId, "workers", true),
+      transferSession: async (sessionId: string, toContextId: string) => {
+        attempts.push({ sessionId, toContextId })
+        if (attempts.length === 1) {
+          throw new TendMutationError(
+            "context-unavailable",
+            "That context is unavailable. Retry after it recovers.",
+          )
+        }
+        return await new Promise<TendSessionView>((_resolve, reject) => {
+          failRetry = reject
+        })
+      },
+    }
+    const view = renderHook(() =>
+      useSessionMutationCoordinator(client, snapshotWithSession(1, "workers")),
+    )
+
+    act(() => {
+      view.result.current.transfer({
+        sessionId: "fix-login",
+        toContextId: "reviewers",
+      })
+    })
+    await waitFor(() =>
+      expect(view.result.current.mutations["fix-login"]).toStrictEqual({
+        kind: "transfer",
+        phase: "failed",
+        toContextId: "reviewers",
+        message: "That context is unavailable. Retry after it recovers.",
+      }),
+    )
+    expect(view.result.current.isLocked("fix-login")).toBe(false)
+
+    act(() => {
+      view.result.current.retry("fix-login")
+      view.result.current.retry("fix-login")
+    })
+    expect(attempts).toEqual([
+      { sessionId: "fix-login", toContextId: "reviewers" },
+      { sessionId: "fix-login", toContextId: "reviewers" },
+    ])
+    expect(view.result.current.isLocked("fix-login")).toBe(true)
+
+    await act(async () => {
+      failRetry?.(new Error("private native detail"))
+    })
+    await waitFor(() =>
+      expect(view.result.current.mutations["fix-login"]).toEqual({
+        kind: "transfer",
+        phase: "failed",
+        toContextId: "reviewers",
+        message: "Tend could not move this session. Retry to try again.",
+      }),
+    )
+    expect(view.result.current.isLocked("fix-login")).toBe(false)
+  })
+
+  test("uses fixed archive copy for an untyped failure", async () => {
+    const client = {
+      archiveSession: async (_sessionId: string): Promise<TendSessionView> => {
+        throw new Error("private native detail")
+      },
+      transferSession: async (sessionId: string, toContextId: string) =>
+        sessionView(sessionId, toContextId, false),
+    }
+    const view = renderHook(() =>
+      useSessionMutationCoordinator(client, snapshotWithSession(1, "workers")),
+    )
+
+    act(() => {
+      view.result.current.archive({
+        sessionId: "fix-login",
+      })
+    })
+
+    await waitFor(() =>
+      expect(view.result.current.mutations["fix-login"]).toEqual({
+        kind: "archive",
+        phase: "failed",
+        message: "Tend could not archive this session. Retry to try again.",
+      }),
+    )
+    expect(view.result.current.isLocked("fix-login")).toBe(false)
+  })
+})

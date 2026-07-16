@@ -101,9 +101,9 @@ Research anchors:
 | A6 | P2 | Render Tend tool calls with concise user-facing summaries while retaining exact JSON for the model. | **Defer for a dedicated product slice** | The screenshots are dominated by raw `tend_inspect` JSON. This is valuable, but it belongs to Pi presentation/tool rendering and needs its own exact-data/visible-summary contract. |
 | A7 | P3 | Replace the Wheat geometry with a distinct canonical leaf asset. | **Defer** | Current packaged SVG and Lucide mark share the same geometry and the visual identity is already recognizable. Do not spend a correctness slice inventing a new mark. |
 | A8 | P3 | Strengthen canvas-search focus treatment and modal focus containment after keyboard proof. | **Accept next** | The full overlay and disabled trigger make pointer behavior coherent. A dedicated keyboard slice should place initial focus, contain Tab, restore focus on close, and test the canvas-search exception without tangling this mutation fix. |
-| S1 | Medium | Extract one deep attachment-window controller owning geometry, z-order, pointer lifecycle, snapshot reconciliation, and teardown. | **Defer with acceptance criteria** | This can remove about 300 lines of real `App.tsx` complexity, but only if the hook/state machine exposes a narrow command surface and preserves all existing window props and tests. Stop if it creates callback/prop sprawl. |
-| S2 | Medium | Extract archive/transfer locks, pending → snapshot-confirmed → failed transitions, and retry policy into one session-mutation coordinator. | **Accept next architecture slice** | Sol/Terra both identified this cohesive state machine. It must retain the drag-lock invariant and expose intent/state, not a giant props bag. |
-| S3 | Medium | Deepen the Tauri daemon RPC adapter around body encoding, invoke containment, strict envelope decoding, safe errors, and typed result decoding. | **Accept after S2 or independently characterized** | Repetition is real, but this is a trust boundary. Preserve exact-key rejection, content type/status checks, and safe UI messages. Do not split decoders merely by LOC. |
+| S1 | Medium | Extract one deep attachment-window controller owning geometry, z-order, pointer lifecycle, snapshot reconciliation, and teardown. | **Applied with TDD** | `AttachmentWindowManager` owns the full invariant and exposes one `open(...)` handle plus one `onClosed` event. Generic retention preserves Context Builder independence without manager-specific product policy. `App.tsx` reached 1,347 lines without callback sprawl. |
+| S2 | Medium | Extract archive/transfer locks, pending → snapshot-confirmed → failed transitions, and retry policy into one session-mutation coordinator. | **Applied with TDD** | `useSessionMutationCoordinator` owns intent, locks, phases, confirmation, retries, and safe fallback copy. Its final surface removed the unused source-context field while preserving source identity in drag eligibility. |
+| S3 | Medium | Deepen the Tauri daemon RPC adapter around body encoding, invoke containment, strict envelope decoding, safe errors, and typed result decoding. | **Applied with TDD** | `createDaemonRpc(invoke).request(spec, decode)` centralizes the exact trust boundary while domain decoders remain typed and local. The extraction fixed typed GET error preservation and is net +2 production LOC. |
 | S4 | Medium/high | Centralize daemon readiness, agent authentication, request decoding, and typed Effect-to-HTTP mapping. | **Defer** | A cohesive policy helper may help, but a generic route table could blur public UI routes and bearer-authenticated agent routes. Characterize status/auth behavior first. |
 | S5 | Medium/high | Extract a cohesive agent-orchestration service. | **Defer** | Distributed orchestration is now substantial, but context versions, caller identity, publication, artifacts, and session control are tightly coupled. Proceed only with a narrow dependency object; never split by endpoint. |
 | S6 | Low/medium | Deduplicate persisted-record replacement in transfer/display-name/restore. | **Defer** | `session-service.ts` is a deep lifecycle module whose archive checkpoints and exact adapter/Zellij cleanup are justified. Characterize transactions before touching it. |
@@ -139,3 +139,42 @@ Research anchors:
 5. Focused tests, full UI tests, UI/core typechecks, full Bun/Rust/build gates,
    Computer Use screenshots, and the exact final Sol/Terra review are required
    before commit.
+
+## Deep refactor acceptance — 2026-07-16
+
+The previously accepted S1/S2/S3 slices are now complete. Their ownership and
+interfaces are intentionally narrow:
+
+- Session mutations: `mutations`, `archive({ sessionId })`,
+  `transfer({ sessionId, toContextId })`, `retry(sessionId)`, and
+  `isLocked(sessionId)`. The coordinator owns locks, phases, snapshot
+  confirmation, retry intent, and safe error fallback. The separate drag model
+  still owns `sourceContextId`, which is required for destination eligibility.
+- Daemon RPC: `createDaemonRpc(invoke).request(spec, decode)` owns exact request
+  encoding, invocation containment, strict response envelopes, typed safe
+  daemon errors, and domain decoding. The extraction fixed a real bug where a
+  typed GET failure was replaced with generic daemon-unavailable copy.
+- Attachment windows: one `open` handle and one `onClosed` event. The manager
+  owns models, placement/dedupe, z-order, pointer lifecycle and bounds,
+  geometry, maximize/minimize, teardown, and snapshot reconciliation. Explicit
+  `canvas`/`independent` retention remains generic. A same-tick duplicate-close
+  regression was found and fixed; authoritative snapshot removal does not
+  pretend to be an explicit close.
+
+Measured results: `App.tsx` 1,712 → 1,595 → 1,347 lines;
+`tauri-client.ts` 1,132 → 933 lines, with the RPC module producing a net +2
+production-line change. Final gates pass 420 Bun tests / 1,483 expectations,
+49 Rust tests, core/UI typechecks, Rust formatting, production sidecar/Tauri
+builds, and `git diff --check`.
+
+Canonical Computer Use proof:
+`/Users/brianmeier/.codex/visualizations/2026/07/14/019f6287-b4d6-7cf1-bd92-d6ba5afa4c98/tend-refactor-qc-2026-07-16/`, specifically
+`final-session-maximized-light.png` and
+`final-context-builder-close-resume-light.png`.
+
+Terra High returned PASS. Sol High returned PASS after the unused mutation
+`sourceContextId` field was removed from archive/transfer intents and retry.
+The preexisting snapshot-before-mutation-promise race is explicitly deferred:
+a confirmation snapshot can precede the promise transition and leave the local
+mutation awaiting another snapshot. It needs a separate product decision and
+TDD slice rather than an incidental refactor change.

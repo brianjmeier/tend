@@ -14,13 +14,14 @@ surface through which agents can communicate with the user.
 
 - Repository: `/Users/brianmeier/dev/michiadas/tend`
 - Branch: `main`
-- Current committed head before the post-goal reliability slice:
-  `af542cde fix(tend): sanitize terminal background styling`.
-- The current uncommitted diff serializes terminal fitting across attach,
-  generation-guards stale attachment failures, makes Settings save failure
-  visible/retryable, and makes Settings a full-viewport top layer. It also adds
-  the post-goal UI/architecture decision ledger. Do not resurrect older
-  worktree binaries during QA.
+- Current committed head before the deep UI refactor:
+  `08ac7c74 fix(tend): harden session fitting and settings recovery`.
+- The current uncommitted diff applies the three accepted deep refactors from
+  the UI/architecture audit: a session-mutation coordinator, a strict daemon
+  RPC adapter, and an attachment-window manager. It also contains their TDD
+  characterizations, two fixes discovered during extraction, the final
+  reviewer simplification, and this updated decision ledger. Do not resurrect
+  older worktree binaries during QA.
 - Recent rendering work:
   - `aea856ad fix(tend): fit and retheme live sessions`
   - `fe0e9235 feat(tend): add persisted dark appearance`
@@ -135,6 +136,50 @@ There is intentionally no optimistic client snapshot or separate syncing state.
   trust-boundary, and exact-screenshot PASS. Both identify modal initial focus,
   focus containment/restoration, and stronger behavioral stacking coverage as
   non-blocking follow-up work.
+
+### Deep UI refactor acceptance — 2026-07-16
+
+- Audit slices S1, S2, and S3 are applied. They are responsibility extractions,
+  not feature deletions:
+  - S2's `useSessionMutationCoordinator` owns archive/transfer locks, mutation
+    phases, authoritative snapshot confirmation, retry intent, and fixed error
+    fallback. Its narrow surface is `mutations`, `archive({ sessionId })`,
+    `transfer({ sessionId, toContextId })`, `retry(sessionId)`, and
+    `isLocked(sessionId)`. Drag candidates and visuals still retain their
+    distinct `sourceContextId` for destination eligibility.
+  - S3's `createDaemonRpc(invoke).request(spec, decode)` owns request encoding,
+    native invocation containment, strict response-envelope decoding, typed
+    daemon errors, and domain decoding. `tauri-client.ts` remains the typed
+    Tend-client policy adapter.
+  - S1's `AttachmentWindowManager` owns window models, placement and dedupe,
+    z-order, pointer movement and bounds, geometry, maximize/minimize, explicit
+    and native close, and snapshot reconciliation. The parent exposes one
+    `open({ attachmentId, title, contextTitle?, retention })` handle and one
+    `onClosed` event. Generic `canvas` versus `independent` retention keeps
+    Context Builder policy outside the manager.
+- `App.tsx` moved from 1,712 to 1,595 lines after the mutation coordinator and
+  then to 1,347 after the window manager. `tauri-client.ts` moved from 1,132 to
+  933 lines; the daemon RPC extraction is net +2 production lines because it
+  makes the trust boundary explicit rather than merely compressing it.
+- TDD found and fixed two correctness defects while preserving behavior: typed
+  `TendMutationError` failures from daemon GETs were being replaced with a
+  generic daemon-unavailable error, and two same-tick attachment close signals
+  could notify the parent twice. Snapshot-driven removal deliberately does not
+  emit an explicit-close event.
+- Final gates pass 420 Bun tests / 1,483 expectations, 49 Rust tests, core/UI
+  typechecks, Rust formatting, production sidecar and Tauri builds, and
+  `git diff --check`.
+- Canonical Computer Use proof is retained at
+  `/Users/brianmeier/.codex/visualizations/2026/07/14/019f6287-b4d6-7cf1-bd92-d6ba5afa4c98/tend-refactor-qc-2026-07-16/`.
+  The exact final package frames are `final-session-maximized-light.png` and
+  `final-context-builder-close-resume-light.png`.
+- Terra High returned PASS. Sol High returned PASS after its one non-blocking
+  simplification was applied: mutation intents no longer carry the unused
+  `sourceContextId`; retries need only the session ID and transfer destination.
+- One preexisting race remains deliberately deferred: an authoritative snapshot
+  can arrive before the mutation promise resolves, leaving the coordinator in
+  `awaiting-snapshot` until a later snapshot. It was not introduced by these
+  moves and needs a separate behavioral decision and TDD slice.
 
 ## Remaining product work, ordered
 

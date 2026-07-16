@@ -10,11 +10,17 @@ import {
   type TendSettings,
 } from "./client"
 import { ArtifactPanel } from "./ArtifactPanel"
+import {
+  AttachmentWindowManager,
+  type AttachmentWindowManagerHandle,
+} from "./AttachmentWindowManager"
 import type { NativeAppearancePort } from "./appearance"
 import {
-  SessionAttachmentWindow,
-  type SessionAttachmentWindowModel,
-} from "./SessionAttachmentWindow"
+  type ArchiveSessionMutationInput,
+  type SessionMutation,
+  type TransferSessionMutationInput,
+  useSessionMutationCoordinator,
+} from "./session-mutation-coordinator"
 import type { MainWindowVisibilityPort } from "./main-window-visibility"
 import "./styles.css"
 
@@ -32,14 +38,6 @@ const visibleSessionState = (session: TendCanvasSession) => {
   if (session.activity === "running") return "running"
   if (session.activity === "idle") return "idle"
   return undefined
-}
-
-type SessionMutation = {
-  readonly kind: "archive" | "transfer"
-  readonly phase: "pending" | "awaiting-snapshot" | "failed"
-  readonly sourceContextId: string
-  readonly toContextId?: string
-  readonly message?: string
 }
 
 type ContextActionMutation = {
@@ -116,15 +114,6 @@ type DragVisual = {
   readonly x: number
   readonly y: number
   readonly width: number
-}
-
-type WindowDragCandidate = {
-  readonly attachmentId: string
-  readonly pointerId: number
-  readonly startX: number
-  readonly startY: number
-  readonly originX: number
-  readonly originY: number
 }
 
 function SessionCard({
@@ -362,7 +351,7 @@ function ContextRegion({
   mutations,
   contextActionMutations,
   onArchive,
-  onTransfer,
+  onRetrySessionMutation,
   onContextAction,
   dragVisual,
   dragTargetId,
@@ -380,12 +369,8 @@ function ContextRegion({
   readonly contextActionMutations: Readonly<
     Record<string, ContextActionMutation>
   >
-  readonly onArchive: (sessionId: string, contextId: string) => void
-  readonly onTransfer: (
-    sessionId: string,
-    sourceContextId: string,
-    toContextId: string,
-  ) => void
+  readonly onArchive: (input: ArchiveSessionMutationInput) => void
+  readonly onRetrySessionMutation: (sessionId: string) => void
   readonly onContextAction: (contextId: string, actionId: string) => void
   readonly dragVisual: DragVisual | null
   readonly dragTargetId: string | null
@@ -543,20 +528,17 @@ function ContextRegion({
               key={`${session.id}-${sessionIndex}`}
               session={session}
               mutation={mutations[session.id]}
-              onArchive={() => onArchive(session.id, context.id)}
+              onArchive={() =>
+                onArchive({
+                  sessionId: session.id,
+                })
+              }
               onRename={(displayName) =>
                 client
                   .setSessionDisplayName(session.id, displayName)
                   .then(() => undefined)
               }
-              onRetryMutation={() => {
-                const mutation = mutations[session.id]
-                if (mutation?.kind === "transfer" && mutation.toContextId !== undefined) {
-                  onTransfer(session.id, context.id, mutation.toContextId)
-                } else {
-                  onArchive(session.id, context.id)
-                }
-              }}
+              onRetryMutation={() => onRetrySessionMutation(session.id)}
               onPointerDown={(event) =>
                 onSessionPointerDown(event, session, context.id)
               }
@@ -595,28 +577,21 @@ export function TendApp({
     phase: "idle",
   })
   const [canvasSearch, setCanvasSearch] = useState("")
-  const [sessionMutations, setSessionMutations] = useState<
-    Readonly<Record<string, SessionMutation>>
-  >({})
   const [contextActionMutations, setContextActionMutations] = useState<
     Readonly<Record<string, ContextActionMutation>>
   >({})
-  const mutationLocks = useRef(new Set<string>())
   const contextActionLocks = useRef(new Set<string>())
   const contextBuilderLock = useRef(false)
   const contextBuilderAttachmentIds = useRef(new Set<string>())
+  const attachmentWindowManager =
+    useRef<AttachmentWindowManagerHandle>(null)
   const dragCandidate = useRef<DragCandidate | null>(null)
   const suppressedSessionOpen = useRef(new Set<string>())
-  const windowDrag = useRef<WindowDragCandidate | null>(null)
-  const nextWindowZ = useRef(20)
-  const transferAction = useRef<
-    (sessionId: string, sourceContextId: string, toContextId: string) => void
-  >(() => undefined)
+  const transferAction = useRef<(input: TransferSessionMutationInput) => void>(
+    () => undefined,
+  )
   const [dragVisual, setDragVisual] = useState<DragVisual | null>(null)
   const [dragTargetId, setDragTargetId] = useState<string | null>(null)
-  const [attachmentWindows, setAttachmentWindows] = useState<
-    readonly SessionAttachmentWindowModel[]
-  >([])
   const [contextBuilderMutation, setContextBuilderMutation] =
     useState<ContextBuilderMutation | null>(null)
   const [detachedContextBuilder, setDetachedContextBuilder] = useState(false)
@@ -670,6 +645,11 @@ export function TendApp({
 
   const availableSettings = state.settings
   const snapshot = state.snapshot
+  const sessionMutationCoordinator = useSessionMutationCoordinator(
+    client,
+    snapshot,
+  )
+  const sessionMutations = sessionMutationCoordinator.mutations
   const visibleContexts = filterCanvasContexts(
     snapshot?.contexts ?? [],
     canvasSearch,
@@ -687,32 +667,6 @@ export function TendApp({
   }, [appearance, nativeAppearance])
 
   useEffect(() => {
-    if (snapshot === undefined) return
-    setSessionMutations((current) => {
-      let changed = false
-      const next = { ...current }
-      for (const [sessionId, mutation] of Object.entries(current)) {
-        if (mutation.phase !== "awaiting-snapshot") {
-          continue
-        }
-        const currentContext = snapshot.contexts.find((context) =>
-          context.sessions.some((session) => session.id === sessionId),
-        )
-        const mutationArrived =
-          mutation.kind === "archive"
-            ? currentContext === undefined
-            : currentContext?.id === mutation.toContextId
-        if (mutationArrived) {
-          delete next[sessionId]
-          mutationLocks.current.delete(sessionId)
-          changed = true
-        }
-      }
-      return changed ? next : current
-    })
-  }, [snapshot])
-
-  useEffect(() => {
     if (
       snapshot === undefined ||
       artifactSurface === null ||
@@ -722,132 +676,7 @@ export function TendApp({
     setArtifactSurface(null)
   }, [artifactSession, artifactSurface, snapshot])
 
-  useEffect(() => {
-    if (snapshot === undefined) return
-    const activeAttachments = new Map(
-      snapshot.contexts.flatMap((context) =>
-        context.sessions.map((session) => [
-          session.attachmentId,
-          {
-            contextTitle: context.title,
-            title: session.displayName ?? session.id,
-          },
-        ] as const),
-      ),
-    )
-    setAttachmentWindows((current) => {
-      let changed = false
-      const next = current.flatMap((sessionWindow) => {
-        if (contextBuilderAttachmentIds.current.has(sessionWindow.attachmentId)) {
-          return [sessionWindow]
-        }
-        const active = activeAttachments.get(
-          sessionWindow.attachmentId,
-        )
-        if (active === undefined) {
-          changed = true
-          return []
-        }
-        if (
-          active.contextTitle === sessionWindow.contextTitle &&
-          active.title === sessionWindow.title
-        ) return [sessionWindow]
-        changed = true
-        return [{
-          ...sessionWindow,
-          contextTitle: active.contextTitle,
-          title: active.title,
-        }]
-      })
-      return changed ? next : current
-    })
-  }, [snapshot])
-
-  const archiveSession = (sessionId: string, contextId: string) => {
-    if (mutationLocks.current.has(sessionId)) return
-    mutationLocks.current.add(sessionId)
-    setSessionMutations((current) => ({
-      ...current,
-      [sessionId]: {
-        kind: "archive",
-        phase: "pending",
-        sourceContextId: contextId,
-      },
-    }))
-    void client.archiveSession(sessionId).then(
-      () =>
-        setSessionMutations((current) => ({
-          ...current,
-          [sessionId]: {
-            kind: "archive",
-            phase: "awaiting-snapshot",
-            sourceContextId: contextId,
-          },
-        })),
-      (error) => {
-        mutationLocks.current.delete(sessionId)
-        setSessionMutations((current) => ({
-          ...current,
-          [sessionId]: {
-            kind: "archive",
-            phase: "failed",
-            sourceContextId: contextId,
-            message:
-              error instanceof TendMutationError
-                ? error.message
-                : "Tend could not archive this session. Retry to try again.",
-          },
-        }))
-      },
-    )
-  }
-
-  const transferSession = (
-    sessionId: string,
-    sourceContextId: string,
-    toContextId: string,
-  ) => {
-    if (mutationLocks.current.has(sessionId)) return
-    mutationLocks.current.add(sessionId)
-    setSessionMutations((current) => ({
-      ...current,
-      [sessionId]: {
-        kind: "transfer",
-        phase: "pending",
-        sourceContextId,
-        toContextId,
-      },
-    }))
-    void client.transferSession(sessionId, toContextId).then(
-      () =>
-        setSessionMutations((current) => ({
-          ...current,
-          [sessionId]: {
-            kind: "transfer",
-            phase: "awaiting-snapshot",
-            sourceContextId,
-            toContextId,
-          },
-        })),
-      (error) => {
-        mutationLocks.current.delete(sessionId)
-        setSessionMutations((current) => ({
-          ...current,
-          [sessionId]: {
-            kind: "transfer",
-            phase: "failed",
-            sourceContextId,
-            toContextId,
-            message:
-              error instanceof TendMutationError
-                ? error.message
-                : "Tend could not move this session. Retry to try again.",
-          },
-        }))
-      },
-    )
-  }
-  transferAction.current = transferSession
+  transferAction.current = sessionMutationCoordinator.transfer
 
   const invokeContextAction = (contextId: string, actionId: string) => {
     const key = contextActionKey(contextId, actionId)
@@ -947,11 +776,10 @@ export function TendApp({
         }, 0)
       }
       if (destination !== null) {
-        transferAction.current(
-          candidate.sessionId,
-          candidate.sourceContextId,
-          destination,
-        )
+        transferAction.current({
+          sessionId: candidate.sessionId,
+          toContextId: destination,
+        })
       }
     }
     const cancelDrag = (event: PointerEvent) => {
@@ -972,61 +800,6 @@ export function TendApp({
     }
   }, [client])
 
-  useEffect(() => {
-    const moveWindow = (event: PointerEvent) => {
-      const candidate = windowDrag.current
-      if (candidate === null || event.pointerId !== candidate.pointerId) return
-      event.preventDefault()
-      setAttachmentWindows((current) =>
-        current.map((sessionWindow) => {
-          if (sessionWindow.attachmentId !== candidate.attachmentId) {
-            return sessionWindow
-          }
-          const width = sessionWindow.geometry.width
-          const height = sessionWindow.geometry.height
-          return {
-            ...sessionWindow,
-            geometry: {
-              ...sessionWindow.geometry,
-              x: Math.max(
-                12,
-                Math.min(
-                  window.innerWidth - width - 12,
-                  candidate.originX + event.clientX - candidate.startX,
-                ),
-              ),
-              y: Math.max(
-                68,
-                Math.min(
-                  window.innerHeight - height - 12,
-                  candidate.originY + event.clientY - candidate.startY,
-                ),
-              ),
-            },
-          }
-        }),
-      )
-    }
-    const finishWindowMove = (event: PointerEvent) => {
-      if (windowDrag.current?.pointerId === event.pointerId) {
-        windowDrag.current = null
-      }
-    }
-    const clearWindowMove = () => {
-      windowDrag.current = null
-    }
-    window.addEventListener("pointermove", moveWindow, { passive: false })
-    window.addEventListener("pointerup", finishWindowMove)
-    window.addEventListener("pointercancel", finishWindowMove)
-    window.addEventListener("blur", clearWindowMove)
-    return () => {
-      window.removeEventListener("pointermove", moveWindow)
-      window.removeEventListener("pointerup", finishWindowMove)
-      window.removeEventListener("pointercancel", finishWindowMove)
-      window.removeEventListener("blur", clearWindowMove)
-    }
-  }, [])
-
   const beginSessionDrag = (
     event: React.PointerEvent<HTMLElement>,
     session: TendCanvasSession,
@@ -1035,7 +808,7 @@ export function TendApp({
     if (
       event.button !== 0 ||
       dragCandidate.current !== null ||
-      mutationLocks.current.has(session.id)
+      sessionMutationCoordinator.isLocked(session.id)
     ) return
     const bounds = event.currentTarget.getBoundingClientRect()
     dragCandidate.current = {
@@ -1060,83 +833,14 @@ export function TendApp({
     }
   }
 
-  const raiseWindow = (attachmentId: string) => {
-    const zIndex = ++nextWindowZ.current
-    setAttachmentWindows((current) =>
-      current.map((sessionWindow) =>
-        sessionWindow.attachmentId === attachmentId
-          ? { ...sessionWindow, zIndex }
-          : sessionWindow,
-      ),
-    )
-  }
-
-  const openAttachmentWindow = ({
-    attachmentId,
-    title,
-    contextTitle,
-  }: {
-    readonly attachmentId: string
-    readonly title: string
-    readonly contextTitle?: string
-  }) => {
-    const zIndex = ++nextWindowZ.current
-    setAttachmentWindows((current) => {
-      const existing = current.find(
-        (sessionWindow) => sessionWindow.attachmentId === attachmentId,
-      )
-      if (existing !== undefined) {
-        return current.map((sessionWindow) =>
-          sessionWindow.attachmentId === attachmentId
-            ? { ...sessionWindow, minimized: false, zIndex }
-            : sessionWindow,
-        )
-      }
-      const width = Math.min(
-        680,
-        window.innerWidth - 64,
-        Math.max(560, Math.round(window.innerWidth * 0.38)),
-      )
-      const height = Math.min(
-        490,
-        window.innerHeight - 138,
-        Math.max(380, Math.round(window.innerHeight * 0.49)),
-      )
-      const hasRoomForTwo = window.innerWidth >= width * 2 + 64
-      const secondWindow = current.length === 1 && hasRoomForTwo
-      const offset = current.length * 36
-      const canvasTop = 56
-      return [
-        ...current,
-        {
-          attachmentId,
-          title,
-          contextTitle,
-          minimized: false,
-          zIndex,
-          geometry: {
-            x: secondWindow
-              ? Math.max(24, window.innerWidth - width * 2 - 20)
-              : Math.max(24, window.innerWidth - width - 38 - offset),
-            y: secondWindow
-              ? canvasTop + Math.min(230, Math.max(24, window.innerHeight - 56 - height - 16))
-              : canvasTop + Math.max(24, 62 + offset),
-            width,
-            height,
-            maximized: false,
-          },
-        },
-      ]
-    })
-  }
-
   const openSession = (session: TendCanvasSession, contextTitle: string) => {
     if (session.lifecycle === "missing") return
     if (suppressedSessionOpen.current.delete(session.attachmentId)) return
-    openAttachmentWindow({
+    attachmentWindowManager.current?.open({
       attachmentId: session.attachmentId,
       title: session.displayName ?? session.id,
       contextTitle,
+      retention: "canvas",
     })
   }
 
@@ -1205,9 +909,10 @@ export function TendApp({
         contextBuilderAttachmentIds.current.add(builder.attachmentId)
         setDetachedContextBuilder(false)
         setContextBuilderMutation(null)
-        openAttachmentWindow({
+        attachmentWindowManager.current?.open({
           attachmentId: builder.attachmentId,
           title: builder.name,
+          retention: "independent",
         })
       },
       (error) => {
@@ -1278,76 +983,6 @@ export function TendApp({
               : "Tend could not restore this session. Retry to try again.",
         })
       },
-    )
-  }
-
-  const beginWindowMove = (
-    event: React.PointerEvent<HTMLElement>,
-    sessionWindow: SessionAttachmentWindowModel,
-  ) => {
-    if (event.button !== 0 || sessionWindow.geometry.maximized) return
-    event.preventDefault()
-    raiseWindow(sessionWindow.attachmentId)
-    windowDrag.current = {
-      attachmentId: sessionWindow.attachmentId,
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      originX: sessionWindow.geometry.x,
-      originY: sessionWindow.geometry.y,
-    }
-  }
-
-  const updateWindowGeometry = (
-    attachmentId: string,
-    nextGeometry: Pick<SessionAttachmentWindowModel["geometry"], "width" | "height">,
-  ) => {
-    setAttachmentWindows((current) =>
-      current.map((sessionWindow) =>
-        sessionWindow.attachmentId === attachmentId
-          ? {
-              ...sessionWindow,
-              geometry: { ...sessionWindow.geometry, ...nextGeometry },
-            }
-          : sessionWindow,
-      ),
-    )
-  }
-
-  const toggleWindowMaximize = (attachmentId: string) => {
-    setAttachmentWindows((current) =>
-      current.map((sessionWindow) =>
-        sessionWindow.attachmentId === attachmentId
-          ? {
-              ...sessionWindow,
-              minimized: false,
-              zIndex: ++nextWindowZ.current,
-              geometry: {
-                ...sessionWindow.geometry,
-                maximized: !sessionWindow.geometry.maximized,
-              },
-            }
-          : sessionWindow,
-      ),
-    )
-  }
-
-  const minimizeWindow = (attachmentId: string) => {
-    setAttachmentWindows((current) =>
-      current.map((sessionWindow) =>
-        sessionWindow.attachmentId === attachmentId
-          ? { ...sessionWindow, minimized: true }
-          : sessionWindow,
-      ),
-    )
-  }
-
-  const closeWindow = (attachmentId: string) => {
-    if (contextBuilderAttachmentIds.current.delete(attachmentId)) {
-      setDetachedContextBuilder(true)
-    }
-    setAttachmentWindows((current) =>
-      current.filter((sessionWindow) => sessionWindow.attachmentId !== attachmentId),
     )
   }
 
@@ -1501,8 +1136,8 @@ export function TendApp({
                 }
                 mutations={sessionMutations}
                 contextActionMutations={contextActionMutations}
-                onArchive={archiveSession}
-                onTransfer={transferSession}
+                onArchive={sessionMutationCoordinator.archive}
+                onRetrySessionMutation={sessionMutationCoordinator.retry}
                 onContextAction={invokeContextAction}
                 dragVisual={dragVisual}
                 dragTargetId={dragTargetId}
@@ -1609,23 +1244,21 @@ export function TendApp({
           }}
         />
       )}
-      <div className="session-window-layer" aria-label="Open session windows">
-        {attachmentWindows.map((sessionWindow) => (
-          <SessionAttachmentWindow
-            key={sessionWindow.attachmentId}
-            client={client}
-            appearance={appearance}
-            appVisible={appVisible}
-            sessionWindow={sessionWindow}
-            onRaise={raiseWindow}
-            onMoveStart={beginWindowMove}
-            onGeometryChange={updateWindowGeometry}
-            onMaximize={toggleWindowMaximize}
-            onMinimize={minimizeWindow}
-            onClose={closeWindow}
-          />
-        ))}
-      </div>
+      <AttachmentWindowManager
+        ref={attachmentWindowManager}
+        client={client}
+        appearance={appearance}
+        appVisible={appVisible}
+        snapshot={snapshot}
+        onClosed={({ attachmentId, retention }) => {
+          if (
+            retention === "independent" &&
+            contextBuilderAttachmentIds.current.delete(attachmentId)
+          ) {
+            setDetachedContextBuilder(true)
+          }
+        }}
+      />
       {settingsDraft === null ? null : (
         <div className="dialog-layer">
           <section

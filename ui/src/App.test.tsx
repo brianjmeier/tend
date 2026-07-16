@@ -1558,7 +1558,7 @@ describe("Tend application bootstrap", () => {
     expect(view.getByText("fix-login")).toBeTruthy()
   })
 
-  test("keeps a session visible and prevents duplicate archive requests while pending", async () => {
+  test("keeps a session visible and prevents duplicate archive requests or drags while pending", async () => {
     let archives = 0
     let finishArchive: (() => void) | undefined
     const archiveResult = new Promise<void>((resolve) => {
@@ -1607,6 +1607,20 @@ describe("Tend application bootstrap", () => {
     expect(archives).toBe(1)
     expect((archive as HTMLButtonElement).disabled).toBe(true)
     expect(view.getByText("fix-login")).toBeTruthy()
+
+    const card = view.getByText("fix-login").closest("article")!
+    fireEvent.pointerDown(card, {
+      pointerId: 22,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerMove(window, {
+      pointerId: 22,
+      clientX: 130,
+      clientY: 130,
+    })
+    expect(view.queryByRole("status", { name: "Moving fix-login" })).toBeNull()
 
     finishArchive?.()
     await waitFor(() =>
@@ -2629,6 +2643,116 @@ describe("Tend application bootstrap", () => {
     })
 
     expect(view.getByRole("heading", { name: "Reviewers / fix-login" })).toBeTruthy()
+  })
+
+  test("tracks observed window geometry and clamps pointer movement to the canvas bounds", async () => {
+    const originalResizeObserver = globalThis.ResizeObserver
+    let publishResize:
+      | ((entries: readonly { readonly target: Element }[]) => void)
+      | undefined
+    globalThis.ResizeObserver = class {
+      constructor(callback: ResizeObserverCallback) {
+        publishResize = (entries) =>
+          callback(entries as ResizeObserverEntry[], this)
+      }
+
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as typeof ResizeObserver
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 1,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [
+              {
+                id: "fix-login",
+                attachmentId: "attachment-fix-login",
+                lifecycle: "alive",
+              },
+            ],
+          },
+        ],
+      },
+    })
+
+    try {
+      const view = render(<TendApp client={client} />)
+      fireEvent.click(
+        view.getByRole("button", { name: "Open session fix-login" }),
+      )
+      await act(async () => {
+        await Promise.resolve()
+      })
+      const sessionWindow = view.getByRole("dialog", {
+        name: "Session fix-login",
+      })
+      sessionWindow.getBoundingClientRect = () =>
+        ({
+          x: 0,
+          y: 0,
+          top: 0,
+          right: 600,
+          bottom: 400,
+          left: 0,
+          width: 600,
+          height: 400,
+          toJSON: () => ({}),
+        }) as DOMRect
+      act(() => publishResize?.([{ target: sessionWindow }]))
+      expect(sessionWindow.style.width).toBe("600px")
+      expect(sessionWindow.style.height).toBe("400px")
+
+      const bar = sessionWindow.querySelector<HTMLElement>(
+        ".session-window__bar",
+      )!
+      fireEvent.pointerDown(bar, {
+        pointerId: 31,
+        button: 0,
+        clientX: 450,
+        clientY: 150,
+      })
+      fireEvent.pointerMove(window, {
+        pointerId: 31,
+        clientX: -1_000,
+        clientY: -1_000,
+      })
+      expect(sessionWindow.style.left).toBe("12px")
+      expect(sessionWindow.style.top).toBe("68px")
+
+      fireEvent.pointerMove(window, {
+        pointerId: 31,
+        clientX: 2_000,
+        clientY: 2_000,
+      })
+      expect(sessionWindow.style.left).toBe(
+        `${window.innerWidth - 600 - 12}px`,
+      )
+      expect(sessionWindow.style.top).toBe(
+        `${window.innerHeight - 400 - 12}px`,
+      )
+      fireEvent.pointerUp(window, { pointerId: 31 })
+      fireEvent.pointerMove(window, {
+        pointerId: 31,
+        clientX: -1_000,
+        clientY: -1_000,
+      })
+      expect(sessionWindow.style.left).toBe(
+        `${window.innerWidth - 600 - 12}px`,
+      )
+    } finally {
+      globalThis.ResizeObserver = originalResizeObserver
+    }
   })
 
   test("renames a session without changing its stable identity or open window", async () => {

@@ -5,6 +5,7 @@ import {
   type NativeInvoke,
   type TauriTendClientOptions,
 } from "./tauri-client"
+import { TendMutationError } from "./client"
 
 const makeCanvasHarness = (
   options: Pick<TauriTendClientOptions, "waitBeforeConnectionRecovery"> = {},
@@ -769,6 +770,42 @@ describe("Tauri Tend client adapter", () => {
     await expect(client.archiveSession("review-login")).rejects.toThrow(
       "Tend’s local service could not be reached. Retry to reconnect.",
     )
+  })
+
+  test("preserves an already safe typed bridge failure for daemon GETs", async () => {
+    const failure = new TendMutationError(
+      "context-unavailable",
+      "That context is not available. Choose another context and retry.",
+    )
+    const client = createTauriTendClient(async () => {
+      throw failure
+    })
+
+    await expect(client.inspectArchivedSessions()).rejects.toBe(failure)
+    await expect(client.inspectArtifacts("review-login")).rejects.toBe(failure)
+  })
+
+  test("rejects a valid-looking 409 context action response as protocol-unavailable", async () => {
+    const client = createTauriTendClient(async () => ({
+      status: 409,
+      contentType: "application/json; charset=utf-8",
+      body: Array.from(
+        new TextEncoder().encode(
+          JSON.stringify({
+            protocolVersion: 1,
+            ok: false,
+            error: {
+              code: "context-action-unavailable",
+              message: "The requested context action is unavailable.",
+            },
+          }),
+        ),
+      ),
+    }))
+
+    await expect(
+      client.invokeContextAction("workers", "review-next"),
+    ).rejects.toMatchObject({ code: "protocol-unavailable" })
   })
 
   test("bootstraps through the narrow native command and retains settings", async () => {
