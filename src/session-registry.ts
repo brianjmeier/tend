@@ -11,6 +11,7 @@ import {
   ContextIdSchema,
   SessionAttachmentIdSchema,
   SessionDisplayNameSchema,
+  SessionExecutionTargetSchema,
   SessionIdSchema,
 } from "./session"
 
@@ -22,6 +23,7 @@ export const SessionRecordSchema = Schema.Struct({
   adapterKey: Schema.optional(SessionIdSchema),
   cleanupContextId: Schema.optional(ContextIdSchema),
   displayName: Schema.optional(SessionDisplayNameSchema),
+  execution: Schema.optional(SessionExecutionTargetSchema),
   archivePhase: Schema.optional(
     Schema.Literal(
       "program-closed",

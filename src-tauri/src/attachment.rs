@@ -87,6 +87,9 @@ fn zellij_attach_command_for_user(
     let mut command = portable_pty::CommandBuilder::new("zellij");
     command.arg("attach");
     command.arg(attachment_id);
+    command.arg("options");
+    command.arg("--mouse-mode");
+    command.arg("false");
     command.env("PATH", DAEMON_PATH);
     command.env("ZELLIJ_SOCKET_DIR", format!("/tmp/tend-zellij-{user_id}"));
     command
@@ -1249,6 +1252,9 @@ mod tests {
                 std::ffi::OsString::from("zellij"),
                 std::ffi::OsString::from("attach"),
                 std::ffi::OsString::from("opaque-attachment-id"),
+                std::ffi::OsString::from("options"),
+                std::ffi::OsString::from("--mouse-mode"),
+                std::ffi::OsString::from("false"),
             ]
         );
         assert_eq!(
@@ -1307,6 +1313,9 @@ mod tests {
                 std::ffi::OsString::from("zellij"),
                 std::ffi::OsString::from("attach"),
                 std::ffi::OsString::from("opaque-attachment-id"),
+                std::ffi::OsString::from("options"),
+                std::ffi::OsString::from("--mouse-mode"),
+                std::ffi::OsString::from("false"),
             ]
         );
     }

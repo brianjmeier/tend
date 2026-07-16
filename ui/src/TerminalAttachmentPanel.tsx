@@ -10,7 +10,6 @@ import {
   type TerminalAttachmentState,
   type TerminalSize,
 } from "./terminal-attachment"
-import { installTerminalClipboardShortcuts } from "./terminal-clipboard"
 
 export const terminalSizeFor = (element: HTMLElement): TerminalSize => {
   const style =
@@ -157,9 +156,6 @@ export function TerminalAttachmentPanel({
     const fitAddon = terminal === null ? null : new FitAddon()
     terminalRef.current = terminal
     if (fitAddon !== null) terminal?.loadAddon(fitAddon)
-    if (terminal !== null && navigator.clipboard !== undefined) {
-      installTerminalClipboardShortcuts(terminal, navigator.clipboard)
-    }
     terminal?.open(element)
     const measure = () => {
       if (terminal === null || fitAddon === null) return terminalSizeFor(element)

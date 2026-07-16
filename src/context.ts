@@ -1,9 +1,10 @@
 import { Effect, Schema, Scope } from "effect"
 import type { AnyContextCommand } from "./context-command"
-import type {
-  SessionCleanupHandler,
-  SessionLaunchResolver,
-  TendToolkit,
+import {
+  SessionExecutionTargetSchema,
+  type SessionCleanupHandler,
+  type SessionLaunchResolver,
+  type TendToolkit,
 } from "./session"
 
 const boundedTrimmedString = (identifier: string, maximumLength: number) =>
@@ -190,6 +191,7 @@ export const ContextDefinitionSchema = Schema.Struct({
   id: trimmedNonEmptyString,
   title: trimmedNonEmptyString,
   commands: Schema.optional(Schema.Array(ContextCommandSchema)),
+  sessionExecution: Schema.optional(SessionExecutionTargetSchema),
   onSessionCreate: Schema.optional(ContextSessionCreateHandlerSchema),
   onSessionCleanup: Schema.optional(ContextSessionCleanupHandlerSchema),
   setup: Schema.optional(ContextSetupSchema),

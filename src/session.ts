@@ -66,6 +66,50 @@ const environmentName = Schema.String.pipe(
   Schema.pattern(/^[A-Za-z_][A-Za-z0-9_]*$/),
 )
 
+export const isSshHostAlias = (value: string): boolean =>
+  value.length <= 255 &&
+  /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)
+
+const sshHostAlias = trimmedNonEmptyString.pipe(
+  Schema.filter(
+    (value) => isSshHostAlias(value),
+    {
+      message: () =>
+        "must be a literal SSH config host alias without option syntax",
+    },
+  ),
+)
+
+const remoteCommandPrefix = Schema.Array(argumentString).pipe(
+  Schema.filter(
+    (value) =>
+      value.length > 0 &&
+      value.length <= 32 &&
+      value[0] !== undefined &&
+      value[0].length > 0 &&
+      value[0].trim() === value[0],
+    {
+      message: () =>
+        "must contain a bounded executable command prefix",
+    },
+  ),
+)
+
+export const SshSessionExecutionTargetSchema = Schema.Struct({
+  kind: Schema.Literal("ssh"),
+  host: sshHostAlias,
+  workingDirectory: absoluteWorkingDirectory,
+  commandPrefix: Schema.optional(remoteCommandPrefix),
+})
+
+export const SessionExecutionTargetSchema =
+  SshSessionExecutionTargetSchema
+
+export type SshSessionExecutionTarget =
+  typeof SshSessionExecutionTargetSchema.Type
+export type SessionExecutionTarget =
+  typeof SessionExecutionTargetSchema.Type
+
 const revisionNumber = Schema.Number.pipe(
   Schema.filter(
     (value) => Number.isSafeInteger(value) && value >= 0,
@@ -78,6 +122,7 @@ export const SessionLaunchSchema = Schema.Struct({
   args: Schema.Array(argumentString),
   adapterKey: Schema.optional(SessionIdSchema),
   cwd: Schema.optional(absoluteWorkingDirectory),
+  execution: Schema.optional(SessionExecutionTargetSchema),
   env: Schema.optional(
     Schema.Record({ key: environmentName, value: argumentString }),
   ),
@@ -298,6 +343,7 @@ export interface SessionTransportLaunch {
   readonly zellijSessionId: string
   readonly args: readonly [string, ...string[]]
   readonly cwd?: string
+  readonly execution?: SessionExecutionTarget
   readonly env?: Readonly<Record<string, string>>
 }
 
@@ -367,6 +413,7 @@ export interface SessionProgramAdapter {
 export interface SessionTransport {
   readonly close?: (
     zellijSessionId: string,
+    execution?: SessionExecutionTarget,
   ) => Effect.Effect<void, SessionTransportCloseError>
   readonly create: (
     launch: SessionTransportLaunch,

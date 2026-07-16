@@ -109,6 +109,7 @@ export type {
   SessionActivity,
   SessionInventory,
   SessionIssue,
+  SessionExecutionTarget,
   SessionLaunch,
   SessionLaunchRequest,
   SessionLaunchResolver,
@@ -120,13 +121,18 @@ export type {
   SessionTransport,
   SessionTransportLaunch,
   SessionView,
+  SshSessionExecutionTarget,
   TendToolkit,
   TransferSessionInput,
 } from "./session"
 export {
   ContextIdSchema,
+  isSshHostAlias,
   SessionAgentStatusSchema,
+  SessionExecutionTargetSchema,
   SessionIdSchema,
+  SessionLaunchSchema,
+  SshSessionExecutionTargetSchema,
   SessionProgramCloseError,
   SessionTransportCloseError,
   SessionTransportCreateError,
@@ -146,5 +152,13 @@ export type {
   StartTendRuntimeOptions,
   TendRuntime,
 } from "./runtime"
-export { makeZellijSessionTransport } from "./zellij"
+export {
+  interceptSshSessionLaunch,
+  makeZellijSessionTransport,
+} from "./zellij"
 export type { CommandResult, CommandRunner } from "./zellij"
+export {
+  discoverSshHosts,
+  SshHostDiscoveryError,
+} from "./ssh-config"
+export type { DiscoverSshHostsOptions } from "./ssh-config"

@@ -70,6 +70,7 @@ import {
   SessionTransportCloseError,
   SessionTransportCreateError,
 } from "./session"
+import { discoverSshHosts } from "./ssh-config"
 import type {
   SessionApi,
   SessionAgentStatus,
@@ -909,9 +910,21 @@ export const startTendRuntime = ({
           const definition =
             activatingContexts.get(request.contextId) ??
             activeVersions.get(request.contextId)?.definition
+          const applyDefaultExecution = (
+            launch: typeof request.requestedLaunch,
+          ) =>
+            launch.execution !== undefined ||
+            definition?.sessionExecution === undefined
+              ? launch
+              : {
+                  ...launch,
+                  execution: definition.sessionExecution,
+                }
           const onSessionCreate = definition?.onSessionCreate
           if (onSessionCreate === undefined) {
-            return Effect.succeed(request.requestedLaunch)
+            return Effect.succeed(
+              applyDefaultExecution(request.requestedLaunch),
+            )
           }
           return Effect.try({
             try: () => onSessionCreate(request),
@@ -926,6 +939,7 @@ export const startTendRuntime = ({
                     ),
                   ),
             ),
+            Effect.map(applyDefaultExecution),
           )
         })) satisfies SessionLaunchResolver,
       ...(sessionOptions?.programAdapter === undefined
@@ -1345,10 +1359,25 @@ export const startTendRuntime = ({
             }) satisfies ContextBuilderSessionView
           }
 
+          const availableSshHosts = yield* discoverSshHosts().pipe(
+            Effect.catchAll(() => Effect.succeed([])),
+          )
+          const configuredSshTargets = Array.from(
+            new Map(
+              currentDefinitions.flatMap((definition) => {
+                const target = definition.sessionExecution
+                return target === undefined
+                  ? []
+                  : [[JSON.stringify(target), target] as const]
+              }),
+            ).values(),
+          )
           const builder = createContextBuilderSessionLaunch({
             ...(contextBuilderAdapter === undefined
               ? {}
               : { adapter: contextBuilderAdapter }),
+            availableSshHosts,
+            configuredSshTargets,
             contextsDirectory,
             repositoryPath,
           })

@@ -1,5 +1,7 @@
 import { Cause, Effect, Exit } from "effect"
+import { TEND_AGENT_CAPABILITY_FILE_ENV } from "./agent-bridge"
 import type {
+  SessionExecutionTarget,
   SessionTransport,
   SessionTransportLaunch,
 } from "./session"
@@ -116,6 +118,7 @@ const launchLayout = (launch: SessionTransportLaunch): string => {
       "}",
       "show_startup_tips false",
       "show_release_notes false",
+      "mouse_mode false",
       "",
     ].join("\n")
   }
@@ -127,8 +130,75 @@ const launchLayout = (launch: SessionTransportLaunch): string => {
     "}",
     "show_startup_tips false",
     "show_release_notes false",
+    "mouse_mode false",
     "",
   ].join("\n")
+}
+
+const posixShellQuote = (value: string): string =>
+  `'${value.replaceAll("'", `'"'"'`)}'`
+
+const remoteLoginCommand = (
+  target: SessionExecutionTarget,
+  command: readonly string[],
+): string => {
+  const remoteArguments = [
+    ...(target.commandPrefix ?? []),
+    ...command,
+  ]
+  const loginCommand = [
+    `cd -- ${posixShellQuote(target.workingDirectory)}`,
+    `exec ${remoteArguments.map(posixShellQuote).join(" ")}`,
+  ].join(" && ")
+  return `bash --login -c ${posixShellQuote(loginCommand)}`
+}
+
+export const interceptSshSessionLaunch = (
+  launch: SessionTransportLaunch,
+): SessionTransportLaunch => {
+  const target = launch.execution
+  if (target === undefined) return launch
+
+  const remoteEnvironment = Object.fromEntries(
+    Object.entries(launch.env ?? {}).filter(
+      ([name]) => name !== TEND_AGENT_CAPABILITY_FILE_ENV,
+    ),
+  )
+  const remoteLayout = launchLayout({
+    zellijSessionId: launch.zellijSessionId,
+    args: launch.args,
+    cwd: target.workingDirectory,
+    ...(Object.keys(remoteEnvironment).length === 0
+      ? {}
+      : { env: remoteEnvironment }),
+  })
+  const remoteCommand = remoteLoginCommand(target, [
+    "zellij",
+    "--layout-string",
+    remoteLayout,
+    "attach",
+    "--create",
+    launch.zellijSessionId,
+  ])
+
+  return {
+    zellijSessionId: launch.zellijSessionId,
+    args: [
+      "autossh",
+      "-M",
+      "0",
+      "-o",
+      "ServerAliveInterval=5",
+      "-o",
+      "ServerAliveCountMax=2",
+      "-o",
+      "ConnectTimeout=10",
+      "-t",
+      target.host,
+      remoteCommand,
+    ],
+    env: { AUTOSSH_GATETIME: "0" },
+  }
 }
 
 const cleanupFailedCreate = (
@@ -183,7 +253,7 @@ const createWithLayout = (
       runner.run([
         "zellij",
         "--layout-string",
-        launchLayout(launch),
+        launchLayout(interceptSshSessionLaunch(launch)),
         "attach",
         "--create-background",
         launch.zellijSessionId,
@@ -209,12 +279,28 @@ export const makeZellijSessionTransport = ({
 }: {
   readonly runner?: CommandRunner
 } = {}) => ({
-  close: (zellijSessionId) =>
-    runChecked(runner, [
-      "zellij",
-      "kill-session",
-      zellijSessionId,
-    ]).pipe(
+  close: (zellijSessionId, execution) =>
+    (execution === undefined
+      ? Effect.void
+      : runChecked(runner, [
+          "ssh",
+          "-o",
+          "ConnectTimeout=10",
+          execution.host,
+          remoteLoginCommand(execution, [
+            "zellij",
+            "kill-session",
+            zellijSessionId,
+          ]),
+        ]).pipe(Effect.asVoid)
+    ).pipe(
+      Effect.zipRight(
+        runChecked(runner, [
+          "zellij",
+          "kill-session",
+          zellijSessionId,
+        ]),
+      ),
       Effect.asVoid,
       Effect.mapError(() => new SessionTransportCloseError()),
     ),

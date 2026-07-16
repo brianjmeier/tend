@@ -64,6 +64,22 @@ const programInputFailed = () =>
     "The session program could not accept input.",
   )
 
+const executionTargetsEqual = (
+  left: SessionRecord["execution"],
+  right: SessionRecord["execution"],
+): boolean =>
+  left === right ||
+  (left !== undefined &&
+    right !== undefined &&
+    left.kind === right.kind &&
+    left.host === right.host &&
+    left.workingDirectory === right.workingDirectory &&
+    (left.commandPrefix ?? []).length ===
+      (right.commandPrefix ?? []).length &&
+    (left.commandPrefix ?? []).every(
+      (value, index) => value === right.commandPrefix?.[index],
+    ))
+
 const registriesEqual = (
   left: SessionRegistry,
   right: SessionRegistry,
@@ -91,6 +107,10 @@ const registriesEqual = (
       leftSession.adapterKey === rightSession.adapterKey &&
       leftSession.cleanupContextId === rightSession.cleanupContextId &&
       leftSession.displayName === rightSession.displayName &&
+      executionTargetsEqual(
+        leftSession.execution,
+        rightSession.execution,
+      ) &&
       leftSession.archivePhase === rightSession.archivePhase
     )
   })
@@ -405,6 +425,9 @@ export const startSessionService = ({
             contextId: decoded.contextId,
             archived: false,
             ...(adapterKey === undefined ? {} : { adapterKey }),
+            ...(resolvedLaunch.execution === undefined
+              ? {}
+              : { execution: resolvedLaunch.execution }),
             ...(isCleanupRequired(decoded.contextId)
               ? { cleanupContextId: decoded.contextId }
               : {}),
@@ -460,6 +483,9 @@ export const startSessionService = ({
               ...resolvedLaunch.args,
             ] as [string, ...string[]],
             cwd: resolvedLaunch.cwd ?? repositoryPath,
+            ...(resolvedLaunch.execution === undefined
+              ? {}
+              : { execution: resolvedLaunch.execution }),
             ...(launchEnvironment === undefined
               ? {}
               : { env: launchEnvironment }),
@@ -910,7 +936,10 @@ export const startSessionService = ({
                 transport.close === undefined
                   ? Effect.fail(new SessionTransportTimeout())
                   : Effect.suspend(() =>
-                      transport.close!(current.zellijSessionId),
+                      transport.close!(
+                        current.zellijSessionId,
+                        current.execution,
+                      ),
                     ).pipe(
                       Effect.timeoutFail({
                         duration: archiveTimeout,

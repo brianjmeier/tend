@@ -14,6 +14,38 @@ production implementation is intentionally empty. Choose the smallest coherent
 set of approved user stories when implementation begins. Do not reconstruct
 behavior from the removed startup spike or historical Tend implementation.
 
+## Remote session execution
+
+Trusted context code can keep Tend's local Zellij transport while running its
+session programs through `autossh` and a persistent Zellij session on a remote
+machine. Declare a default on the context:
+
+```typescript
+export default defineContext({
+  id: "workers",
+  title: "Workers",
+  sessionExecution: {
+    kind: "ssh",
+    host: "dev-brian",
+    workingDirectory: "/home/example/project",
+    commandPrefix: ["nix", "develop", "--command"],
+  },
+})
+```
+
+`host` is a literal alias from `~/.ssh/config`. OpenSSH continues to own the
+user, identity file, proxy command, and authentication policy; Tend never copies
+private credential contents into context code. The local machine needs
+`autossh`, while the selected host needs the configured command prefix, Zellij,
+and the session program. Executable, argument, environment, and
+working-directory paths in the launch must be valid on that host; Tend does not
+synchronize or rewrite machine-specific paths. Tend's local agent-capability
+file is deliberately not forwarded; remote programs need a future explicit
+bridge before they can call the local Tend agent API. Context Builder lists
+literal aliases from the user's SSH config and its `Include` files. When one
+existing context already declares an SSH target, it announces and offers that
+same machine as the default for the next context.
+
 For why the production tree is intentionally empty, see the optional
 [implementation reset note](docs/implementation-reset.md).
 

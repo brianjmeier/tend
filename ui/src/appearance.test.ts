@@ -77,6 +77,12 @@ describe("appearance tokens", () => {
     expect(stylesheet).toContain("background: var(--dialog-overlay)")
   })
 
+  test("uses paper ink for the current session in floating window chrome", () => {
+    expect(declarations(".session-window__session")).toMatch(
+      /\bcolor:\s*var\(--ink\)\s*;/,
+    )
+  })
+
   test("keeps the modal settings layer above agent-controlled surfaces", () => {
     expect(zIndex(".dialog-layer")).toBeGreaterThan(zIndex(".artifact-panel"))
     expect(zIndex(".dialog-layer")).toBeGreaterThan(

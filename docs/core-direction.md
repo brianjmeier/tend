@@ -103,7 +103,12 @@ toolkit and any libraries or program adapters the user chooses.
 - Closing or hiding the attachment surface detaches without stopping the
   program.
 - Stop and exit pass through to stock program/Zellij behavior.
-- Tmux and remote transports may be added later.
+- Tmux and fully remote attachment transports may be added later. Context code
+  may already choose SSH execution for a session program: Tend keeps the local
+  Zellij session as its authoritative transport, and that pane runs `autossh`
+  into a persistent remote Zellij session. OpenSSH config remains authoritative
+  for authentication and proxy policy. The local agent-capability file is not
+  forwarded; a remote agent API bridge remains separate follow-up work.
 - Tend has one configured repository path. It is the default session working
   directory and is supplied to an active context's session-creation callback as
   the source repository.

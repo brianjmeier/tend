@@ -115,6 +115,11 @@ related stories together when that is the simplest coherent change.
 
 ### Implemented active-canvas extensions
 
+- [x] **Run session programs on an SSH host.** Trusted context code can select a
+  literal OpenSSH config alias and remote working directory. Tend keeps its
+  local Zellij transport and runs `autossh` into a persistent remote Zellij
+  session, while Context Builder lists sanitized aliases and defaults new
+  contexts to the one remote machine already used by existing context code.
 - [x] **Archive history and restore.** A user explicitly opens the archived
   inventory and restores one session through the existing strict lifecycle
   endpoint; the active canvas changes only through its authoritative snapshot.

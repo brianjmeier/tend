@@ -1365,7 +1365,7 @@ select:focus-visible {
 }
 
 .session-window__session {
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .session-window__actions {
