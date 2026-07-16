@@ -23,6 +23,8 @@ import type { AgentCapabilityManager } from "./agent-bridge"
 import {
   AgentArtifactCommandSchema,
   ArtifactError,
+  ArtifactInteractionSchema,
+  type ArtifactInteraction,
 } from "./artifact"
 import { ContextCommandError } from "./context-command"
 import {
@@ -291,6 +293,21 @@ const decodeAgentCommandPath = (
 
 const decodeSessionArtifactPath = (pathname: string): string | undefined => {
   const match = /^\/v1\/sessions\/([^/]+)\/artifacts$/.exec(pathname)
+  if (match === null) return undefined
+  try {
+    const sessionId = decodeURIComponent(match[1]!)
+    return Schema.is(SessionIdSchema)(sessionId) ? sessionId : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const decodeSessionArtifactInteractionPath = (
+  pathname: string,
+): string | undefined => {
+  const match = /^\/v1\/sessions\/([^/]+)\/artifacts\/interactions$/.exec(
+    pathname,
+  )
   if (match === null) return undefined
   try {
     const sessionId = decodeURIComponent(match[1]!)
@@ -856,6 +873,25 @@ export const serveTendApi = ({
                       "The Tend daemon is unavailable.",
                     ),
                     503,
+                  )
+                }
+                const artifactInteractionSessionId =
+                  decodeSessionArtifactInteractionPath(url.pathname)
+                if (artifactInteractionSessionId !== undefined) {
+                  const input = await runPromiseExit(
+                    decodeRequest(request, ArtifactInteractionSchema),
+                  )
+                  if (Exit.isFailure(input)) {
+                    return rpcFailure(
+                      new ArtifactError("artifact-request-invalid"),
+                      400,
+                    )
+                  }
+                  return executeAgent(
+                    daemonState.value.runtime.dispatchArtifactInteraction(
+                      artifactInteractionSessionId,
+                      input.value as ArtifactInteraction,
+                    ).pipe(Effect.as({ delivered: true })),
                   )
                 }
                 const agentCommand = decodeAgentCommandPath(url.pathname)

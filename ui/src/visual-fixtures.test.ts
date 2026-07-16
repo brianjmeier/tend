@@ -77,5 +77,16 @@ describe("Tend visual fixtures", () => {
     expect(session?.artifacts).toHaveLength(2)
     expect(getVisualArtifacts("artifacts", "checkout-agent")).toHaveLength(2)
     expect(getVisualArtifacts("artifacts", "api-agent")).toEqual([])
+    expect(
+      getVisualArtifacts("artifacts", "checkout-agent")[0]?.document.components
+        .map(({ type }) => type),
+    ).toEqual(expect.arrayContaining([
+      "code",
+      "table",
+      "text-input",
+      "select",
+      "checkbox",
+      "button",
+    ]))
   })
 })

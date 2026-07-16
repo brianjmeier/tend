@@ -137,6 +137,68 @@ describe("Tauri Tend client adapter", () => {
     ])
   })
 
+  test("dispatches one typed artifact interaction through the exact owning-session request", async () => {
+    const requests: unknown[] = []
+    const invoke: NativeInvoke = async (command, args) => {
+      expect(command).toBe("native_daemon_request")
+      requests.push(args)
+      return daemonResponse({
+        protocolVersion: 1,
+        ok: true,
+        result: { delivered: true },
+      })
+    }
+    const client = createTauriTendClient(invoke)
+    const interaction = {
+      artifactId: "plan",
+      artifactRevision: 3,
+      componentId: "apply",
+      actionId: "apply-plan",
+      data: { approved: true },
+    } as const
+
+    await expect(
+      client.dispatchArtifactInteraction("agent-a", interaction),
+    ).resolves.toBeUndefined()
+    expect(requests).toEqual([
+      {
+        request: {
+          method: "POST",
+          path: "/v1/sessions/agent-a/artifacts/interactions",
+          body: Array.from(
+            new TextEncoder().encode(JSON.stringify(interaction)),
+          ),
+        },
+      },
+    ])
+  })
+
+  test("maps an exact stale artifact interaction to reopen guidance", async () => {
+    const client = createTauriTendClient(async () => ({
+      status: 409,
+      contentType: "application/json; charset=utf-8",
+      body: Array.from(new TextEncoder().encode(JSON.stringify({
+        protocolVersion: 1,
+        ok: false,
+        error: {
+          code: "artifact-revision-conflict",
+          message: "The Tend artifact revision has changed.",
+        },
+      }))),
+    }))
+
+    await expect(client.dispatchArtifactInteraction("agent-a", {
+      artifactId: "plan",
+      artifactRevision: 3,
+      componentId: "apply",
+      actionId: "apply-plan",
+      data: {},
+    })).rejects.toMatchObject({
+      code: "artifact-revision-conflict",
+      message: "That artifact changed. Reopen it before sending the action.",
+    })
+  })
+
   test("rejects excess fields in an on-demand artifact document", async () => {
     const client = createTauriTendClient(async () =>
       daemonResponse({

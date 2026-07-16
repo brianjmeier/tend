@@ -183,6 +183,7 @@ const artifactViews: readonly TendArtifactView[] = [
             "intro",
             "metrics",
             "callout",
+            "form",
             "steps",
             "code",
             "table",
@@ -218,6 +219,40 @@ const artifactViews: readonly TendArtifactView[] = [
             title: "Preserve idempotency",
             text: "Reuse the cart identity when retrying payment intent creation.",
           },
+        },
+        {
+          id: "form",
+          type: "stack",
+          children: ["form-heading", "summary", "priority", "approved", "apply"],
+        },
+        {
+          id: "form-heading",
+          type: "heading",
+          properties: { text: "Tune this plan", level: 2 },
+        },
+        {
+          id: "summary",
+          type: "text-input",
+          properties: { label: "Agent note", binding: "summary" },
+        },
+        {
+          id: "priority",
+          type: "select",
+          properties: {
+            label: "Priority",
+            binding: "priority",
+            options: ["Low", "Normal", "High"],
+          },
+        },
+        {
+          id: "approved",
+          type: "checkbox",
+          properties: { label: "Ready for implementation", binding: "approved" },
+        },
+        {
+          id: "apply",
+          type: "button",
+          properties: { label: "Send plan response", actionId: "apply-plan" },
         },
         {
           id: "steps",
@@ -271,7 +306,11 @@ const artifactViews: readonly TendArtifactView[] = [
           },
         },
       ],
-      data: {},
+      data: {
+        summary: "Keep the retry path explicit.",
+        priority: "Normal",
+        approved: false,
+      },
     },
   },
   {

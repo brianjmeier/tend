@@ -1,11 +1,14 @@
 import { X } from "lucide-react"
+import { useState } from "react"
 
-import type {
-  TendArtifactComponent,
-  TendArtifactDocument,
-  TendArtifactJsonValue,
-  TendArtifactSummary,
-  TendArtifactView,
+import {
+  TendMutationError,
+  type TendArtifactComponent,
+  type TendArtifactDocument,
+  type TendArtifactJsonValue,
+  type TendArtifactInteraction,
+  type TendArtifactSummary,
+  type TendArtifactView,
 } from "./client"
 
 const maximumRenderedComponents = 512
@@ -44,14 +47,81 @@ const componentFallback = (kind?: string) => (
 )
 
 export function ArtifactRenderer({
+  artifactId,
+  artifactRevision,
   document,
+  onInteract,
 }: {
+  readonly artifactId?: string
+  readonly artifactRevision?: number
   readonly document: TendArtifactDocument
+  readonly onInteract?: (interaction: TendArtifactInteraction) => Promise<void>
 }) {
   const components = new Map(
     document.components.map((component) => [component.id, component]),
   )
   let renderedComponents = 0
+  const [localData, setLocalData] = useState<
+    Readonly<Record<string, TendArtifactJsonValue>>
+  >(() => ({ ...document.data }))
+  const [pendingComponentId, setPendingComponentId] = useState<string>()
+  const [interactionResult, setInteractionResult] = useState<
+    { readonly kind: "sent" | "error"; readonly text: string } | undefined
+  >()
+
+  const bindingFor = (component: TendArtifactComponent): string | undefined => {
+    const binding = stringProperty(component, "binding")
+    return binding !== undefined &&
+      binding.length > 0 &&
+      binding.length <= 128 &&
+      binding.trim() === binding &&
+      binding !== "__proto__"
+      ? binding
+      : undefined
+  }
+
+  const controlValue = (
+    component: TendArtifactComponent,
+    binding: string,
+  ): TendArtifactJsonValue | undefined => {
+    const current = localData[binding]
+    if (component.type === "text-input") {
+      return typeof current === "string" ? current : ""
+    }
+    if (component.type === "checkbox") return current === true
+    const options = component.properties?.options
+    return component.type === "select" &&
+      Array.isArray(options) &&
+      options.length > 0 &&
+      options.every((option) => typeof option === "string")
+      ? typeof current === "string" && options.includes(current)
+        ? current
+        : options[0]
+      : undefined
+  }
+
+  const updateLocalData = (
+    binding: string,
+    value: TendArtifactJsonValue,
+  ) => {
+    setInteractionResult(undefined)
+    setLocalData((current) => ({ ...current, [binding]: value }))
+  }
+
+  const interactionData = (): Readonly<Record<string, TendArtifactJsonValue>> => {
+    const data: Record<string, TendArtifactJsonValue> = {}
+    for (const component of document.components) {
+      if (!["text-input", "select", "checkbox"].includes(component.type)) {
+        continue
+      }
+      const binding = bindingFor(component)
+      if (binding !== undefined) {
+        const value = controlValue(component, binding)
+        if (value !== undefined) data[binding] = value
+      }
+    }
+    return data
+  }
 
   const renderChildren = (
     component: TendArtifactComponent,
@@ -271,12 +341,125 @@ export function ArtifactRenderer({
       return <hr className="artifact-divider" />
     }
 
+    if (component.type === "text-input") {
+      const label = stringProperty(component, "label")
+      const binding = bindingFor(component)
+      if (label === undefined || binding === undefined) return componentFallback()
+      const value = controlValue(component, binding)
+      return (
+        <label className="artifact-field">
+          <span>{label}</span>
+          <input
+            type="text"
+            maxLength={512}
+            disabled={pendingComponentId !== undefined}
+            value={typeof value === "string" ? value : ""}
+            onInput={(event) => updateLocalData(binding, event.currentTarget.value)}
+          />
+        </label>
+      )
+    }
+
+    if (component.type === "select") {
+      const label = stringProperty(component, "label")
+      const binding = bindingFor(component)
+      const options = component.properties?.options
+      if (
+        label === undefined ||
+        binding === undefined ||
+        !Array.isArray(options) ||
+        options.length === 0 ||
+        !options.every((option) => typeof option === "string")
+      ) return componentFallback()
+      const value = controlValue(component, binding) as string
+      return (
+        <label className="artifact-field">
+          <span>{label}</span>
+          <select
+            disabled={pendingComponentId !== undefined}
+            value={value}
+            onChange={(event) => updateLocalData(binding, event.currentTarget.value)}
+          >
+            {options.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+        </label>
+      )
+    }
+
+    if (component.type === "checkbox") {
+      const label = stringProperty(component, "label")
+      const binding = bindingFor(component)
+      if (label === undefined || binding === undefined) return componentFallback()
+      return (
+        <label className="artifact-checkbox">
+          <input
+            type="checkbox"
+            disabled={pendingComponentId !== undefined}
+            checked={localData[binding] === true}
+            onChange={(event) => updateLocalData(binding, event.currentTarget.checked)}
+          />
+          <span>{label}</span>
+        </label>
+      )
+    }
+
+    if (component.type === "button") {
+      const label = stringProperty(component, "label")
+      const actionId = stringProperty(component, "actionId")
+      if (
+        label === undefined ||
+        actionId === undefined ||
+        actionId.length > 64 ||
+        !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(actionId)
+      ) return componentFallback()
+      const enabled = artifactId !== undefined &&
+        artifactRevision !== undefined &&
+        onInteract !== undefined
+      return (
+        <button
+          className="artifact-action"
+          type="button"
+          disabled={!enabled || pendingComponentId !== undefined}
+          onClick={() => {
+            if (!enabled) return
+            setPendingComponentId(component.id)
+            setInteractionResult(undefined)
+            void onInteract({
+              artifactId,
+              artifactRevision,
+              componentId: component.id,
+              actionId,
+              data: interactionData(),
+            }).then(
+              () => setInteractionResult({ kind: "sent", text: "Sent." }),
+              (error) => setInteractionResult({
+                kind: "error",
+                text: error instanceof TendMutationError
+                  ? error.message
+                  : "Tend could not send this action. Try again.",
+              }),
+            ).finally(() => setPendingComponentId(undefined))
+          }}
+        >
+          {pendingComponentId === component.id ? "Sending…" : label}
+        </button>
+      )
+    }
+
     return componentFallback(component.type)
   }
 
   return (
     <div className="artifact-document" data-artifact-version={document.version}>
       {renderComponent(document.rootComponentId, new Set())}
+      {interactionResult === undefined ? null : (
+        <p
+          className={`artifact-interaction-result artifact-interaction-result--${interactionResult.kind}`}
+          role={interactionResult.kind === "error" ? "alert" : "status"}
+        >
+          {interactionResult.text}
+        </p>
+      )}
     </div>
   )
 }
@@ -286,6 +469,7 @@ export function ArtifactPanel({
   error,
   loading,
   onClose,
+  onInteract,
   onSelect,
   selectedArtifactId,
   sessionId,
@@ -296,6 +480,7 @@ export function ArtifactPanel({
   readonly error?: string
   readonly loading: boolean
   readonly onClose: () => void
+  readonly onInteract: (interaction: TendArtifactInteraction) => Promise<void>
   readonly onSelect: (artifactId: string) => void
   readonly selectedArtifactId?: string
   readonly sessionId: string
@@ -354,7 +539,13 @@ export function ArtifactPanel({
                 <h3>{artifact.title}</h3>
                 <span>revision {artifact.revision}</span>
               </header>
-              <ArtifactRenderer document={artifact.document} />
+              <ArtifactRenderer
+                key={`${artifact.artifactId}:${artifact.revision}`}
+                artifactId={artifact.artifactId}
+                artifactRevision={artifact.revision}
+                document={artifact.document}
+                onInteract={onInteract}
+              />
             </article>
           )}
         </div>

@@ -1085,6 +1085,79 @@ select:focus-visible {
   border-top: 1px solid var(--hairline);
 }
 
+.artifact-field {
+  display: grid;
+  gap: 6px;
+}
+
+.artifact-field > span,
+.artifact-checkbox > span {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.03em;
+}
+
+.artifact-field input,
+.artifact-field select {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px 8px 5px 7px;
+  background: var(--surface-strong);
+  color: var(--ink);
+  font: inherit;
+}
+
+.artifact-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  cursor: pointer;
+}
+
+.artifact-checkbox input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+
+.artifact-action {
+  width: fit-content;
+  min-height: 38px;
+  padding: 7px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 7px 9px 6px 8px;
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: 1px 1px 0 var(--button-shadow);
+  cursor: pointer;
+  font: inherit;
+}
+
+.artifact-action:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  color: var(--accent-hover);
+}
+
+.artifact-action:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+
+.artifact-interaction-result {
+  margin: 12px 0 0;
+  color: var(--positive-text);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.artifact-interaction-result--error {
+  color: var(--critical-text);
+}
+
 .artifact-component-fallback {
   padding: 12px 14px;
   border: 1px dashed var(--line);

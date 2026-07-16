@@ -27,6 +27,7 @@ import {
   startArtifactService,
   summarizeArtifact,
   type AgentArtifactCommand,
+  type ArtifactInteraction,
   type ArtifactStore,
   type ArtifactView,
 } from "./artifact"
@@ -250,6 +251,10 @@ export interface StartTendRuntimeOptions {
 }
 
 export interface TendRuntime {
+  readonly dispatchArtifactInteraction: (
+    sessionId: string,
+    interaction: ArtifactInteraction,
+  ) => Effect.Effect<void, ArtifactError | SessionOperationError>
   readonly inspectArtifacts: (
     sessionId: string,
   ) => Effect.Effect<readonly ArtifactView[], ArtifactError>
@@ -1463,6 +1468,21 @@ export const startTendRuntime = ({
     const inspectArtifacts = (sessionId: string) =>
       artifactService.inspectSession(sessionId)
 
+    const dispatchArtifactInteraction = (
+      sessionId: string,
+      interaction: ArtifactInteraction,
+    ): Effect.Effect<void, ArtifactError | SessionOperationError> =>
+      Effect.gen(function* () {
+        yield* artifactService.dispatchInteraction(
+          sessionId,
+          interaction,
+          (validated) => sessionApi.sendInput({
+            sessionId,
+            input: `[Tend artifact interaction] ${JSON.stringify(validated)}`,
+          }),
+        )
+      })
+
     const invokeContextCommand = (
       request: AgentContextCommandRequest,
     ): Effect.Effect<
@@ -1593,6 +1613,7 @@ export const startTendRuntime = ({
       })
 
     return {
+      dispatchArtifactInteraction,
       inspectArtifacts,
       inspectAgentArtifacts,
       inspectAgentTeam,

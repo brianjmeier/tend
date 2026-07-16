@@ -8,6 +8,7 @@ import {
   type TendArtifactComponent,
   type TendArtifactDocument,
   type TendArtifactJsonValue,
+  type TendArtifactInteraction,
   type TendArtifactView,
   type TendContextBuilderSession,
   type TendMutationErrorCode,
@@ -31,7 +32,13 @@ const MUTATION_WIRE_MESSAGES: Record<TendMutationErrorCode, string> = {
   "context-unavailable": "The destination context is unavailable.",
   "session-not-found": "The session does not exist.",
   "session-preparation-failed": "The session could not be prepared.",
+  "program-input-failed": "The session program could not accept input.",
   "program-close-failed": "The session program could not close.",
+  "artifact-request-invalid": "The Tend artifact request is invalid.",
+  "artifact-not-found": "The Tend artifact is unavailable.",
+  "artifact-revision-conflict": "The Tend artifact revision has changed.",
+  "artifact-archived": "The Tend artifact is archived.",
+  "artifact-store-unavailable": "The Tend artifact store is unavailable.",
   "registry-unavailable": "The session registry is unavailable.",
   "zellij-unavailable": "Zellij is unavailable.",
   "context-action-unavailable": "The requested context action is unavailable.",
@@ -48,8 +55,20 @@ const MUTATION_SAFE_MESSAGES: Record<TendMutationErrorCode, string> = {
     "That session is no longer available. Retry to refresh the canvas.",
   "session-preparation-failed":
     "That context could not prepare the session. Retry or inspect the context’s workspace state.",
+  "program-input-failed":
+    "The session could not receive this action. Retry to try again.",
   "program-close-failed":
     "Tend could not close the session program. Retry to try again.",
+  "artifact-request-invalid":
+    "That artifact action is invalid. Refresh the artifact and try again.",
+  "artifact-not-found":
+    "That artifact is no longer available. Refresh the canvas and try again.",
+  "artifact-revision-conflict":
+    "That artifact changed. Reopen it before sending the action.",
+  "artifact-archived":
+    "That artifact is archived and cannot accept actions.",
+  "artifact-store-unavailable":
+    "Tend could not read the artifact. Retry to try again.",
   "registry-unavailable":
     "Tend could not update its saved session state. Retry to try again.",
   "zellij-unavailable":
@@ -511,7 +530,7 @@ const decodeMutationResult = <Result = TendSessionView>(
   if (
     !isRecord(value) ||
     !hasExactKeys(value, ["status", "contentType", "body"]) ||
-    (value.status !== 200 && value.status !== 400 && value.status !== 503) ||
+    (value.status !== 200 && value.status !== 400 && value.status !== 409 && value.status !== 503) ||
     value.contentType !== "application/json; charset=utf-8" ||
     !Array.isArray(value.body) ||
     !value.body.every(
@@ -951,6 +970,36 @@ export const createTauriTendClient = (
     decodeContextActionResult(response)
   }
 
+  const dispatchArtifactInteraction = async (
+    sessionId: string,
+    interaction: TendArtifactInteraction,
+  ) => {
+    let response: unknown
+    try {
+      response = await invoke("native_daemon_request", {
+        request: {
+          method: "POST",
+          path: `/v1/sessions/${encodeURIComponent(sessionId)}/artifacts/interactions`,
+          body: Array.from(
+            new TextEncoder().encode(JSON.stringify(interaction)),
+          ),
+        },
+      })
+    } catch (error) {
+      if (error instanceof TendMutationError) throw error
+      throw mutationError("daemon-unavailable")
+    }
+    decodeMutationResult(response, (result) => {
+      if (
+        !isRecord(result) ||
+        !hasExactKeys(result, ["delivered"]) ||
+        result.delivered !== true
+      ) {
+        throw new Error("invalid artifact interaction response")
+      }
+    })
+  }
+
   const attachment: TendAttachmentPort = {
     attach: async ({ attachmentId, rows, cols, onEvent }) => {
       const channel =
@@ -1014,6 +1063,7 @@ export const createTauriTendClient = (
       }
       return decodeArtifactResult(response, sessionId)
     },
+    dispatchArtifactInteraction,
     startContextBuilder: async () => {
       let response: unknown
       try {

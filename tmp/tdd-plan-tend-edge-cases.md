@@ -18,8 +18,26 @@ Preserve the proven Context Builder → isolated Workers → PR Babysitters → 
 - [✓] 9. Mutable session display names — users and authenticated agents can change bounded durable presentation metadata while every stable session/transport/capability/workspace identity remains immutable. [AFK]
 - [✓] 10. Durable agent artifact protocol — agents own isolated versioned artifacts with strict declarative documents, expected-revision writes, restart-safe private persistence, archived read-only retention, and no cross-session selection or executable render surface. [AFK]
 - [✓] 11. Trusted artifact renderer — bounded summaries advertise isolated per-session artifacts without taking over the canvas; users explicitly choose strict lazily fetched documents rendered through a fixed React catalog with safe fallbacks in both themes. [AFK]
+- [✓] 12. Typed artifact interactions — fixed generic controls keep form state local until explicit dispatch, then send one bounded current-revision action to the exact owning session through the existing harness-neutral input seam. [AFK]
 
 ## Latest completed slice
+
+**12. Typed artifact interactions**
+
+Acceptance criteria:
+
+- [✓] Use one exact bounded envelope with artifact/revision/component/action identities and generic JSON data; the body cannot select a session and contains no credentials, native APIs, or control-specific backend action.
+- [✓] Validate the current active artifact, revision, component, and action under the artifact serializer and retain that serializer through exact-session delivery, preventing an update from overtaking validation.
+- [✓] Keep text/select/checkbox state local until an explicit button dispatch; disable all controls while pending, preserve strict safe stale-revision guidance, and never add durable interaction history or automatic retries.
+- [✓] Prove a mixed plan/prose/code/table/form artifact in the trusted fixed catalog without adding question-, PR-, or diff-specific core concepts.
+- [✓] TDD covered strict envelope and session-input compatibility, cross-session/current-state denial, validate/deliver ordering, exact daemon/native/client requests, local-only edits, pending immutability, explicit dispatch, and 409 guidance.
+- [✓] Full gates passed: 355 Bun tests / 1,273 expectations, 49 Rust tests, core/UI TypeScript, production UI build, Rust formatting, and diff check.
+- [✓] Computer Use proved the full labelled interaction flow and clean light/dark mixed rendering under `/Users/brianmeier/.codex/visualizations/2026/07/15/019f67ec-fee0-7f70-a1c5-ebbb351f6c8d/tend-artifact-interactions/`. The Mac relocked before a separate pending-state screenshot; the focused DOM/accessibility test proves every control is disabled during dispatch.
+- [✓] Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High `019f6809-466a-70b0-8df2-1f23002c668b` reviewed the slice; all concurrency, transport, error-copy, and pending-state findings were fixed and both re-verifications returned PASS.
+
+Test files: `src/artifact.test.ts`, `src/runtime.test.ts`, `src/daemon.test.ts`, `src-tauri/src/uds.rs`, `ui/src/tauri-client.test.ts`, `ui/src/App.test.tsx`, `ui/src/ArtifactPanel.test.tsx`, and `ui/src/visual-fixtures.test.ts`.
+
+## Previous completed slice
 
 **11. Trusted artifact renderer**
 
@@ -36,7 +54,7 @@ Acceptance criteria:
 
 Test files: `src/artifact.test.ts`, `src/model.test.ts`, `src/runtime.test.ts`, `src/daemon.test.ts`, `ui/src/tauri-client.test.ts`, `ui/src/App.test.tsx`, `ui/src/ArtifactPanel.test.tsx`, and `ui/src/visual-fixtures.test.ts`.
 
-## Previous completed slice
+## Earlier completed slice
 
 **10. Durable agent artifact protocol**
 

@@ -754,8 +754,18 @@ test("agent routes authenticate exact sessions and expose only generic team comm
                   components: [
                     {
                       id: "root",
+                      type: "stack",
+                      children: ["prose", "apply"],
+                    },
+                    {
+                      id: "prose",
                       type: "prose",
                       properties: { text: "Owned by the authenticated agent" },
+                    },
+                    {
+                      id: "apply",
+                      type: "button",
+                      properties: { label: "Apply plan", actionId: "apply-plan" },
                     },
                   ],
                   data: {},
@@ -769,6 +779,34 @@ test("agent routes authenticate exact sessions and expose only generic team comm
           )
           const userInspectedArtifacts = yield* request(
             "/v1/sessions/agent-1/artifacts",
+          )
+          const dispatchedArtifactInteraction = yield* request(
+            "/v1/sessions/agent-1/artifacts/interactions",
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                artifactId: "plan",
+                artifactRevision: 1,
+                componentId: "apply",
+                actionId: "apply-plan",
+                data: { approved: true },
+              }),
+            },
+          )
+          const staleArtifactInteraction = yield* request(
+            "/v1/sessions/agent-1/artifacts/interactions",
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                artifactId: "plan",
+                artifactRevision: 2,
+                componentId: "apply",
+                actionId: "apply-plan",
+                data: {},
+              }),
+            },
           )
           const forgedArtifactOwner = yield* request(
             "/v1/agent/artifacts",
@@ -974,6 +1012,7 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             conflictingArtifact,
             createdArtifact,
             crossVariant,
+            dispatchedArtifactInteraction,
             forged,
             forgedActivity,
             forgedArtifactOwner,
@@ -990,6 +1029,7 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             reportedActivity,
             renamed,
             transferred,
+            staleArtifactInteraction,
             unauthorized,
             unauthorizedActivity,
             unauthorizedArtifacts,
@@ -1050,6 +1090,16 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             revision: 1,
           },
         ],
+      },
+    })
+    expect(result.dispatchedArtifactInteraction).toMatchObject({
+      status: 200,
+      body: { ok: true },
+    })
+    expect(result.staleArtifactInteraction).toMatchObject({
+      status: 409,
+      body: {
+        error: { code: "artifact-revision-conflict" },
       },
     })
     expect(result.forgedArtifactOwner).toMatchObject({
@@ -1126,6 +1176,10 @@ test("agent routes authenticate exact sessions and expose only generic team comm
     })
     expect(JSON.stringify(result.messaged)).not.toContain("attachmentId")
     expect(sentInputs).toEqual([
+      [
+        "tend-agent-zellij",
+        '[Tend artifact interaction] {"artifactId":"plan","artifactRevision":1,"componentId":"apply","actionId":"apply-plan","data":{"approved":true}}',
+      ],
       [
         "tend-agent-zellij",
         "[Tend teammate agent-1]: Please report your status.",

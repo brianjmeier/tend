@@ -2,14 +2,188 @@ import { expect, test } from "bun:test"
 import { chmod, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Effect } from "effect"
+import { Deferred, Effect, Fiber, Option, Schema } from "effect"
 import {
+  decodeArtifactInteraction,
   makeJsonArtifactStore,
   startArtifactService,
   ArtifactError,
   type ArtifactDocument,
   type ArtifactStore,
 } from "./artifact"
+import { SendSessionInputSchema } from "./session"
+
+test("artifact interactions accept only one bounded typed envelope", async () => {
+  const valid = {
+    artifactId: "plan",
+    artifactRevision: 3,
+    componentId: "apply",
+    actionId: "apply-plan",
+    data: {
+      summary: "Ship the narrow slice",
+      approved: true,
+      priority: 2,
+    },
+  }
+
+  await expect(
+    Effect.runPromise(decodeArtifactInteraction(valid)),
+  ).resolves.toEqual(valid)
+  expect(Schema.is(SendSessionInputSchema)({
+    sessionId: "session-a",
+    input: `[Tend artifact interaction] ${JSON.stringify(valid)}`,
+  })).toBe(true)
+
+  for (const invalid of [
+    { ...valid, extra: true },
+    { ...valid, artifactRevision: 0 },
+    { ...valid, actionId: " apply-plan" },
+    { ...valid, data: ["not", "a", "record"] },
+    { ...valid, data: { summary: "x".repeat(4_096) } },
+    {
+      ...valid,
+      data: JSON.parse('{"__proto__":{"polluted":true}}'),
+    },
+    ...["\u007f", "\u0085", "\u2028", "\u2029"].map((character) => ({
+      ...valid,
+      data: { summary: `unsafe${character}input` },
+    })),
+  ]) {
+    expect(
+      await Effect.runPromise(
+        decodeArtifactInteraction(invalid).pipe(Effect.either),
+      ),
+    ).toMatchObject({
+      _tag: "Left",
+      left: { code: "artifact-request-invalid" },
+    })
+  }
+})
+
+test("artifact interactions resolve only the current owned active component action", async () => {
+  const service = await Effect.runPromise(
+    startArtifactService({ store: makeJsonArtifactStore() }),
+  )
+  await Effect.runPromise(service.create({
+    sessionId: "session-a",
+    artifactId: "plan",
+    title: "Implementation plan",
+    document: {
+      version: 1,
+      rootComponentId: "root",
+      components: [
+        { id: "root", type: "stack", children: ["apply"] },
+        {
+          id: "apply",
+          type: "button",
+          properties: { label: "Apply plan", actionId: "apply-plan" },
+        },
+      ],
+      data: {},
+    },
+  }))
+  const interaction = {
+    artifactId: "plan",
+    artifactRevision: 1,
+    componentId: "apply",
+    actionId: "apply-plan",
+    data: { approved: true },
+  }
+
+  await expect(
+    Effect.runPromise(service.dispatchInteraction(
+      "session-a",
+      interaction,
+      Effect.succeed,
+    )),
+  ).resolves.toEqual(interaction)
+
+  const invalidCases = [
+    ["session-b", interaction, "artifact-not-found"],
+    ["session-a", { ...interaction, artifactRevision: 2 }, "artifact-revision-conflict"],
+    ["session-a", { ...interaction, componentId: "missing" }, "artifact-request-invalid"],
+    ["session-a", { ...interaction, actionId: "other" }, "artifact-request-invalid"],
+  ] as const
+  for (const [sessionId, candidate, code] of invalidCases) {
+    expect(
+      await Effect.runPromise(
+        service.dispatchInteraction(
+          sessionId,
+          candidate,
+          Effect.succeed,
+        ).pipe(Effect.either),
+      ),
+    ).toMatchObject({ _tag: "Left", left: { code } })
+  }
+
+  await Effect.runPromise(service.archive({
+    sessionId: "session-a",
+    artifactId: "plan",
+    expectedRevision: 1,
+  }))
+  expect(
+    await Effect.runPromise(
+      service.dispatchInteraction(
+        "session-a",
+        { ...interaction, artifactRevision: 2 },
+        Effect.succeed,
+      ).pipe(Effect.either),
+    ),
+  ).toMatchObject({ _tag: "Left", left: { code: "artifact-archived" } })
+})
+
+test("artifact revision cannot change between interaction validation and delivery", async () => {
+  await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const service = yield* startArtifactService({ store: makeJsonArtifactStore() })
+    yield* service.create({
+      sessionId: "session-a",
+      artifactId: "plan",
+      title: "Implementation plan",
+      document: {
+        version: 1,
+        rootComponentId: "apply",
+        components: [{
+          id: "apply",
+          type: "button",
+          properties: { label: "Apply plan", actionId: "apply-plan" },
+        }],
+        data: {},
+      },
+    })
+    const deliveryEntered = yield* Deferred.make<void>()
+    const releaseDelivery = yield* Deferred.make<void>()
+    const dispatch = yield* service.dispatchInteraction(
+      "session-a",
+      {
+        artifactId: "plan",
+        artifactRevision: 1,
+        componentId: "apply",
+        actionId: "apply-plan",
+        data: {},
+      },
+      () => Deferred.succeed(deliveryEntered, undefined).pipe(
+        Effect.zipRight(Deferred.await(releaseDelivery)),
+      ),
+    ).pipe(Effect.forkScoped)
+
+    yield* Deferred.await(deliveryEntered)
+    const update = yield* service.update({
+      sessionId: "session-a",
+      artifactId: "plan",
+      expectedRevision: 1,
+      title: "Updated plan",
+    }).pipe(Effect.forkScoped)
+    yield* Effect.sleep("10 millis")
+    expect(Option.isNone(yield* Fiber.poll(update))).toBe(true)
+
+    yield* Deferred.succeed(releaseDelivery, undefined)
+    yield* Fiber.join(dispatch)
+    const updated = yield* Fiber.join(update)
+    expect(updated).toMatchObject({
+      revision: 2,
+    })
+  })))
+})
 
 const document = (
   text: string,

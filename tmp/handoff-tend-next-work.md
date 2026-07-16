@@ -12,8 +12,8 @@ through which agents can communicate with the user.
 
 - Repository: `/Users/brianmeier/dev/michiadas/tend`
 - Branch: `main`
-- Current head before the trusted-renderer slice: `d435b692 feat(tend): add durable agent artifacts`
-- This ledger records the completed trusted-renderer tracer in the same commit.
+- Current head before the interaction tracer: `f890153f feat(tend): render trusted agent artifacts`
+- This ledger records the completed typed-interaction tracer in the same commit.
 - Recent rendering work:
   - `aea856ad fix(tend): fit and retheme live sessions`
   - `fe0e9235 feat(tend): add persisted dark appearance`
@@ -67,7 +67,7 @@ There is intentionally no optimistic client snapshot or separate syncing state.
 | Top-bar plus and Settings cleanup | Complete | Both actions are grouped in the top bar and share the same color/treatment. |
 | Session display name | Complete | Optional bounded durable metadata crosses registry/model/daemon/native/UI/agent seams without mutating stable identity; authoritative snapshots reconcile cards and open windows. |
 | Agent-authored task/progress/status | Deferred | Only harness-derived activity exists. The user explicitly chose to focus on derived state first. |
-| Generic agent-rendered UI | Durable foundation and trusted renderer complete; interactions remain | Versioned session-owned artifacts persist by `(sessionId, artifactId)`, enforce expected revisions, archive read-only, and expose only an authenticated own-session Pi capability. Bounded canvas summaries, lazy strict document fetches, per-session unseen/chooser state, and the fixed React catalog are complete. The typed interaction return path remains tracer C. |
+| Generic agent-rendered UI | Complete for the durable protocol, trusted renderer, and typed interaction return path | Versioned session-owned artifacts persist by `(sessionId, artifactId)`, enforce expected revisions, archive read-only, and expose only an authenticated own-session Pi capability. Bounded canvas summaries, lazy strict document fetches, per-session unseen/chooser state, the fixed React catalog, local form state, and explicit typed action dispatch to the owning session are complete. |
 | Guaranteed cleanup callback | Missing | Creation callback exists; a general guaranteed user-authored cleanup hook does not. |
 | Built-in stock contexts | Intentionally absent | Workers, Reviewers, and PR Babysitters are optional installable examples/personal configuration, not hard-coded defaults. |
 
@@ -180,6 +180,46 @@ Evidence:
   unknown-kind fallback. Retained screenshots:
   `/Users/brianmeier/.codex/visualizations/2026/07/15/019f67ec-fee0-7f70-a1c5-ebbb351f6c8d/tend-artifacts/`.
 
+#### Tracer C — complete
+
+The fixed catalog now supports generic text, select, checkbox, and button
+controls. Form values stay local until an explicit button dispatches one exact
+`{ artifactId, artifactRevision, componentId, actionId, data }` envelope. The
+session identity comes only from the open artifact panel and daemon path; it is
+not accepted in the body. The server validates the current active artifact,
+revision, component, and action, then holds the artifact serializer through the
+existing exact-session input delivery so a concurrent artifact update cannot
+overtake validation. Interactions remain best effort and have no durable history
+or automatic retry.
+
+The interaction payload is strictly bounded below the session-input ceiling and
+rejects every literal code point the single-line session transport cannot carry.
+The native bridge and client remain exact. A stale revision preserves Tend's
+decoded safe reopen guidance, while all controls remain disabled for the one
+pending dispatch so success cannot describe later unsent edits. The mixed visual
+fixture proves plan/prose, code, table, and form controls without adding
+question-, PR-, or diff-specific concepts to core.
+
+Evidence:
+
+- TDD covered the exact bounded envelope, owner/revision/component/action
+  validation, cross-session denial, atomic validate-through-deliver ordering,
+  session-input compatibility, strict daemon/native/client routing, local form
+  state, explicit dispatch, pending immutability, and exact 409 guidance.
+- Full gates: 355 Bun tests / 1,273 expectations; 49 Rust tests; core and UI
+  typechecks; production Vite build; Rust formatting; `git diff --check`.
+- Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
+  `019f6809-466a-70b0-8df2-1f23002c668b` both returned PASS after their
+  concurrency, transport-compatibility, error-copy, and pending-state findings
+  were fixed.
+- Computer Use proved the complete explicit interaction flow, mixed catalog,
+  labelled controls, local edits before dispatch, success status, and clean
+  light/dark rendering. Retained screenshots:
+  `/Users/brianmeier/.codex/visualizations/2026/07/15/019f67ec-fee0-7f70-a1c5-ebbb351f6c8d/tend-artifact-interactions/`.
+  The Mac relocked before a separate post-fix pending-state screenshot could be
+  retained despite independent retries; the focused DOM/accessibility regression
+  proves every form control and action is disabled while the dispatch is pending.
+
 ### 3. Agent-authored session meaning
 
 After the generic metadata/rendering seam is clear, add agent-authored task or
@@ -227,8 +267,7 @@ plan is the best current ledger.
 
 1. Load `resume`, `tdd`, `test-writing`, `frontend-design`, and
    `computer-use`; use `research-workflow` for the later Agent Native study.
-2. Begin tracer C: add one typed interaction envelope back to the owning
-   session, retaining form state locally until explicit dispatch, proved with a
-   mixed plan/code/table/form artifact.
-3. Keep each tracer independently tested, reviewed only by the same Sol High
+2. Begin agent-authored session meaning as a separate bounded presentation
+   field from derived harness activity; avoid a universal workflow state machine.
+3. Keep each slice independently tested, reviewed only by the same Sol High
    and Terra High threads, and visually proven where visible.

@@ -87,6 +87,14 @@ export interface TendArtifactView extends TendArtifactSummary {
   readonly document: TendArtifactDocument
 }
 
+export interface TendArtifactInteraction {
+  readonly artifactId: string
+  readonly artifactRevision: number
+  readonly componentId: string
+  readonly actionId: string
+  readonly data: Readonly<Record<string, TendArtifactJsonValue>>
+}
+
 export const isSessionDisplayName = (value: unknown): value is string =>
   typeof value === "string" &&
   value.length > 0 &&
@@ -155,7 +163,13 @@ export type TendMutationErrorCode =
   | "context-unavailable"
   | "session-not-found"
   | "session-preparation-failed"
+  | "program-input-failed"
   | "program-close-failed"
+  | "artifact-request-invalid"
+  | "artifact-not-found"
+  | "artifact-revision-conflict"
+  | "artifact-archived"
+  | "artifact-store-unavailable"
   | "registry-unavailable"
   | "zellij-unavailable"
   | "context-action-unavailable"
@@ -216,6 +230,10 @@ export interface TendClientPort {
   readonly inspectArtifacts: (
     sessionId: string,
   ) => Promise<readonly TendArtifactView[]>
+  readonly dispatchArtifactInteraction: (
+    sessionId: string,
+    interaction: TendArtifactInteraction,
+  ) => Promise<void>
   readonly startContextBuilder: () => Promise<TendContextBuilderSession>
   readonly invokeContextAction: (
     contextId: string,
@@ -241,6 +259,10 @@ export interface FakeTendClientOptions {
   readonly inspectArtifacts?: (
     sessionId: string,
   ) => Promise<readonly TendArtifactView[]>
+  readonly dispatchArtifactInteraction?: (
+    sessionId: string,
+    interaction: TendArtifactInteraction,
+  ) => Promise<void>
   readonly startContextBuilder?: () => Promise<TendContextBuilderSession>
   readonly invokeContextAction?: (
     contextId: string,
@@ -410,6 +432,8 @@ export const createFakeTendClient = (
     setSessionDisplayName:
       options.setSessionDisplayName ?? setSessionDisplayName,
     inspectArtifacts: options.inspectArtifacts ?? (async () => []),
+    dispatchArtifactInteraction:
+      options.dispatchArtifactInteraction ?? (async () => undefined),
     startContextBuilder:
       options.startContextBuilder ??
       (async () => ({

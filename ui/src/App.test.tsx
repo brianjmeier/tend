@@ -10,6 +10,7 @@ import {
   createFakeTendClient,
   type FakeTendClientOptions,
   TendMutationError,
+  type TendArtifactView,
   type TendCanvasSnapshot,
   type TendClientState,
 } from "./client"
@@ -189,6 +190,93 @@ describe("Tend application bootstrap", () => {
         name: "Open artifacts for Implementation agent (agent-a), 1 unseen",
       }),
     ).toBeTruthy()
+  })
+
+  test("routes one explicit artifact action to the owning session", async () => {
+    const dispatched: unknown[] = []
+    const artifact: TendArtifactView = {
+      sessionId: "agent-a",
+      artifactId: "plan",
+      title: "Implementation plan",
+      lifecycle: "active" as const,
+      revision: 3,
+      updatedAt: "2026-07-15T12:01:00.000Z",
+      document: {
+        version: 1 as const,
+        rootComponentId: "root",
+        components: [
+          { id: "root", type: "stack", children: ["summary", "apply"] },
+          {
+            id: "summary",
+            type: "text-input",
+            properties: { label: "Summary", binding: "summary" },
+          },
+          {
+            id: "apply",
+            type: "button",
+            properties: { label: "Apply plan", actionId: "apply-plan" },
+          },
+        ],
+        data: { summary: "Draft" },
+      },
+    }
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 2,
+          contexts: [{
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [{
+              id: "agent-a",
+              attachmentId: "attachment-a",
+              lifecycle: "alive",
+              artifacts: [{
+                artifactId: "plan",
+                title: "Implementation plan",
+                lifecycle: "active",
+                revision: 3,
+                updatedAt: "2026-07-15T12:01:00.000Z",
+              }],
+            }],
+          }],
+        },
+      },
+      {
+        inspectArtifacts: async () => [artifact],
+        dispatchArtifactInteraction: async (sessionId, interaction) => {
+          dispatched.push({ sessionId, interaction })
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", {
+      name: "Open artifacts for agent-a, 1 unseen",
+    }))
+    fireEvent.click(view.getByRole("button", { name: "Open Implementation plan" }))
+    const summary = await view.findByRole("textbox", { name: "Summary" })
+    fireEvent.input(summary, { target: { value: "Ready" } })
+    expect(dispatched).toEqual([])
+    fireEvent.click(view.getByRole("button", { name: "Apply plan" }))
+
+    await waitFor(() => expect(dispatched).toEqual([{
+      sessionId: "agent-a",
+      interaction: {
+        artifactId: "plan",
+        artifactRevision: 3,
+        componentId: "apply",
+        actionId: "apply-plan",
+        data: { summary: "Ready" },
+      },
+    }]))
   })
 
   test("keeps an open artifact panel aligned with authoritative session names", () => {

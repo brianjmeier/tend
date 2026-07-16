@@ -22,6 +22,8 @@ const client = createVisualTendClient(
       ? {
           inspectArtifacts: async (sessionId: string) =>
             getVisualArtifacts(stateName, sessionId),
+          dispatchArtifactInteraction: async () =>
+            new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
         }
       : {},
 )

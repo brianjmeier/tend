@@ -322,6 +322,7 @@ test("agents can mutate only their own durable artifact namespace", async () => 
   const root = await mkdtemp(join(tmpdir(), "tend-agent-artifacts-"))
   const contextsDirectory = join(root, "contexts")
   const liveAttachments = new Set<string>()
+  const sentInputs: Array<readonly [string, string]> = []
   const generatedIds = ["attachment-a", "attachment-b"]
   const artifactDocument: ArtifactDocument = {
     version: 1,
@@ -329,8 +330,14 @@ test("agents can mutate only their own durable artifact namespace", async () => 
     components: [
       {
         id: "root",
-        type: "prose",
-        properties: { text: "Owned by the caller" },
+        type: "stack",
+        children: ["prose", "apply"],
+      },
+      { id: "prose", type: "prose", properties: { text: "Owned by the caller" } },
+      {
+        id: "apply",
+        type: "button",
+        properties: { label: "Apply plan", actionId: "apply-plan" },
       },
     ],
     data: {},
@@ -363,7 +370,10 @@ test("agents can mutate only their own durable artifact namespace", async () => 
                     liveAttachments.add(zellijSessionId)
                   }),
                 list: Effect.sync(() => new Set(liveAttachments)),
-                sendInput: () => Effect.void,
+                sendInput: (transportSessionId, input) =>
+                  Effect.sync(() => {
+                    sentInputs.push([transportSessionId, input])
+                  }),
               },
             },
           })
@@ -391,6 +401,17 @@ test("agents can mutate only their own durable artifact namespace", async () => 
             title: "Agent A plan",
             document: artifactDocument,
           })
+          const interaction = {
+            artifactId: "plan",
+            artifactRevision: 1,
+            componentId: "apply",
+            actionId: "apply-plan",
+            data: { approved: true },
+          }
+          yield* active.dispatchArtifactInteraction("agent-a", interaction)
+          const crossSessionInteraction = yield* active
+            .dispatchArtifactInteraction("agent-b", interaction)
+            .pipe(Effect.either)
           const otherNamespace = yield* active
             .manageAgentArtifact({
               callerSessionId: "agent-b",
@@ -419,6 +440,7 @@ test("agents can mutate only their own durable artifact namespace", async () => 
             archivedOwnerMutation,
             artifactSnapshot: yield* artifactSnapshot,
             created,
+            crossSessionInteraction,
             otherNamespace,
             own,
             other,
@@ -432,6 +454,16 @@ test("agents can mutate only their own durable artifact namespace", async () => 
       sessionId: "agent-a",
       artifactId: "plan",
       revision: 1,
+    })
+    expect(sentInputs).toEqual([
+      [
+        "tend-attachment-a",
+        '[Tend artifact interaction] {"artifactId":"plan","artifactRevision":1,"componentId":"apply","actionId":"apply-plan","data":{"approved":true}}',
+      ],
+    ])
+    expect(runtime.crossSessionInteraction).toMatchObject({
+      _tag: "Left",
+      left: { code: "artifact-not-found" },
     })
     expect(
       runtime.artifactSnapshot.contexts[0]?.sessions.find(

@@ -1,10 +1,10 @@
 import "./test-dom"
 
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { afterEach, expect, test } from "bun:test"
 
 import { ArtifactRenderer } from "./ArtifactPanel"
-import type { TendArtifactDocument } from "./client"
+import { TendMutationError, type TendArtifactDocument } from "./client"
 
 afterEach(cleanup)
 
@@ -133,4 +133,129 @@ test("repeated back-edges consume the trusted render budget", () => {
 
   expect(fallbacks.length).toBeGreaterThan(0)
   expect(fallbacks.length).toBeLessThanOrEqual(512)
+})
+
+test("fixed form controls keep state local until one explicit typed dispatch", async () => {
+  const interactions: unknown[] = []
+  let finishInteraction!: () => void
+  const pendingInteraction = new Promise<void>((resolve) => {
+    finishInteraction = resolve
+  })
+  const document: TendArtifactDocument = {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      {
+        id: "root",
+        type: "stack",
+        children: ["summary", "priority", "approved", "apply"],
+      },
+      {
+        id: "summary",
+        type: "text-input",
+        properties: { label: "Summary", binding: "summary" },
+      },
+      {
+        id: "priority",
+        type: "select",
+        properties: {
+          label: "Priority",
+          binding: "priority",
+          options: ["low", "high"],
+        },
+      },
+      {
+        id: "approved",
+        type: "checkbox",
+        properties: { label: "Approved", binding: "approved" },
+      },
+      {
+        id: "apply",
+        type: "button",
+        properties: { label: "Apply plan", actionId: "apply-plan" },
+      },
+    ],
+    data: {
+      summary: "Draft",
+      priority: "low",
+      approved: false,
+    },
+  }
+
+  const view = render(
+    <ArtifactRenderer
+      artifactId="plan"
+      artifactRevision={3}
+      document={document}
+      onInteract={async (interaction) => {
+        interactions.push(interaction)
+        await pendingInteraction
+      }}
+    />,
+  )
+
+  fireEvent.input(view.getByRole("textbox", { name: "Summary" }), {
+    target: { value: "Ready" },
+  })
+  fireEvent.change(view.getByRole("combobox", { name: "Priority" }), {
+    target: { value: "high" },
+  })
+  fireEvent.click(view.getByRole("checkbox", { name: "Approved" }))
+  expect(interactions).toEqual([])
+
+  fireEvent.click(view.getByRole("button", { name: "Apply plan" }))
+
+  await waitFor(() => expect(interactions).toEqual([
+    {
+      artifactId: "plan",
+      artifactRevision: 3,
+      componentId: "apply",
+      actionId: "apply-plan",
+      data: {
+        summary: "Ready",
+        priority: "high",
+        approved: true,
+      },
+    },
+  ]))
+  expect((view.getByRole("textbox", { name: "Summary" }) as HTMLInputElement).disabled).toBe(true)
+  expect((view.getByRole("combobox", { name: "Priority" }) as HTMLSelectElement).disabled).toBe(true)
+  expect((view.getByRole("checkbox", { name: "Approved" }) as HTMLInputElement).disabled).toBe(true)
+  finishInteraction()
+  await waitFor(() => expect((
+    view.getByRole("button", { name: "Apply plan" }) as HTMLButtonElement
+  ).disabled).toBe(false))
+  expect(view.getByRole("status").textContent).toBe("Sent.")
+})
+
+test("an exact stale-revision failure tells the user to reopen the artifact", async () => {
+  const document: TendArtifactDocument = {
+    version: 1,
+    rootComponentId: "apply",
+    components: [{
+      id: "apply",
+      type: "button",
+      properties: { label: "Apply plan", actionId: "apply-plan" },
+    }],
+    data: {},
+  }
+  const view = render(
+    <ArtifactRenderer
+      artifactId="plan"
+      artifactRevision={3}
+      document={document}
+      onInteract={async () => {
+        throw new TendMutationError(
+          "artifact-revision-conflict",
+          "That artifact changed. Reopen it before sending the action.",
+        )
+      }}
+    />,
+  )
+
+  fireEvent.click(view.getByRole("button", { name: "Apply plan" }))
+
+  await waitFor(() => expect(view.getByRole("alert").textContent).toBe(
+    "That artifact changed. Reopen it before sending the action.",
+  ))
 })

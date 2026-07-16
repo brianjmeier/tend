@@ -1383,6 +1383,12 @@ export function TendApp({
           artifact={artifactSurface.artifact}
           loading={artifactSurface.loading}
           error={artifactSurface.error}
+          onInteract={(interaction) =>
+            client.dispatchArtifactInteraction(
+              artifactSurface.sessionId,
+              interaction,
+            )
+          }
           onSelect={selectArtifact}
           onClose={() => {
             artifactRequestRevision.current += 1

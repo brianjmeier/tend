@@ -151,13 +151,13 @@ fn is_context_action_path(path: &str) -> bool {
         && is_bounded_opaque_identity(&action_id, MAX_ACTION_ID_LENGTH)
 }
 
-fn is_session_artifact_path(path: &str) -> bool {
+fn is_session_artifact_route(path: &str, suffix: &str) -> bool {
     if path.contains(['?', '#']) {
         return false;
     }
     let Some(session_segment) = path
         .strip_prefix("/v1/sessions/")
-        .and_then(|route| route.strip_suffix("/artifacts"))
+        .and_then(|route| route.strip_suffix(suffix))
     else {
         return false;
     };
@@ -172,6 +172,14 @@ fn is_session_artifact_path(path: &str) -> bool {
         && !session_id.chars().any(char::is_control)
 }
 
+fn is_session_artifact_path(path: &str) -> bool {
+    is_session_artifact_route(path, "/artifacts")
+}
+
+fn is_session_artifact_interaction_path(path: &str) -> bool {
+    is_session_artifact_route(path, "/artifacts/interactions")
+}
+
 fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
     let is_valid = match (
         request.method,
@@ -182,6 +190,9 @@ fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
         (DaemonMethod::Get, path, None) => is_session_artifact_path(path),
         (DaemonMethod::Post, "/v1/context-builder/start", Some(body)) => body.is_empty(),
         (DaemonMethod::Post, path, Some(body)) if body.is_empty() => is_context_action_path(path),
+        (DaemonMethod::Post, path, Some(body)) if is_session_artifact_interaction_path(path) => {
+            !body.is_empty() && body.len() <= MAX_REQUEST_BYTES
+        }
         (
             DaemonMethod::Post,
             "/v1/sessions/create"
@@ -409,6 +420,11 @@ mod tests {
                 "/v1/sessions/display-name",
                 Some(br#"{}"#.as_slice()),
             ),
+            (
+                DaemonMethod::Post,
+                "/v1/sessions/agent-a/artifacts/interactions",
+                Some(br#"{}"#.as_slice()),
+            ),
         ];
 
         for (method, path, body) in valid_requests {
@@ -427,8 +443,21 @@ mod tests {
             (DaemonMethod::Get, "/v1/canvas/stream", None),
             (DaemonMethod::Get, "/v1/sessions/archive", None),
             (DaemonMethod::Get, "/v1/sessions?context=one", None),
-            (DaemonMethod::Get, "/v1/sessions/agent-a/artifacts?all=1", None),
-            (DaemonMethod::Get, "/v1/sessions/agent-a/other/artifacts", None),
+            (
+                DaemonMethod::Get,
+                "/v1/sessions/agent-a/artifacts?all=1",
+                None,
+            ),
+            (
+                DaemonMethod::Get,
+                "/v1/sessions/agent-a/other/artifacts",
+                None,
+            ),
+            (
+                DaemonMethod::Post,
+                "/v1/sessions/agent-a/artifacts/interactions/extra",
+                Some(b"{}".as_slice()),
+            ),
             (DaemonMethod::Post, "/v1/unknown", Some(b"{}".as_slice())),
             (DaemonMethod::Post, "/v1/sessions/archive", None),
             (

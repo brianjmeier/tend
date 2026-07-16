@@ -32,6 +32,14 @@ export interface ArtifactDocument {
   readonly data: Readonly<Record<string, ArtifactJsonValue>>
 }
 
+export interface ArtifactInteraction {
+  readonly artifactId: string
+  readonly artifactRevision: number
+  readonly componentId: string
+  readonly actionId: string
+  readonly data: Readonly<Record<string, ArtifactJsonValue>>
+}
+
 export type ArtifactLifecycle = "active" | "archived"
 
 export interface ArtifactView {
@@ -185,6 +193,14 @@ const ExpectedArtifactRevisionSchema = Schema.Number.pipe(
   ),
 )
 
+export const ArtifactInteractionSchema = Schema.Struct({
+  artifactId: ArtifactIdSchema,
+  artifactRevision: ExpectedArtifactRevisionSchema,
+  componentId: ArtifactComponentIdSchema,
+  actionId: normalizedIdentity(64),
+  data: Schema.Unknown,
+})
+
 export const ArtifactSummarySchema = Schema.Struct({
   artifactId: ArtifactIdSchema,
   title: ArtifactTitleSchema,
@@ -249,6 +265,7 @@ const maximumComponents = 512
 const maximumChildren = 512
 const maximumJsonDepth = 32
 const maximumJsonNodes = 10_000
+const maximumInteractionBytes = 3 * 1024
 
 const sessionInspectionFits = (
   artifacts: readonly ArtifactView[],
@@ -306,6 +323,35 @@ const freezeJson = <A extends ArtifactJsonValue>(value: A): A => {
   }
   return Object.freeze(value)
 }
+
+export const decodeArtifactInteraction = (
+  input: unknown,
+): Effect.Effect<ArtifactInteraction, ArtifactError> =>
+  Schema.decodeUnknown(ArtifactInteractionSchema)(input, {
+    onExcessProperty: "error",
+  }).pipe(
+    Effect.mapError(() => new ArtifactError("artifact-request-invalid")),
+    Effect.flatMap((decoded) => {
+      if (!isPlainRecord(decoded.data) || !isJsonValue(decoded.data)) {
+        return Effect.fail(new ArtifactError("artifact-request-invalid"))
+      }
+      let source: string
+      try {
+        source = JSON.stringify(decoded)
+      } catch {
+        return Effect.fail(new ArtifactError("artifact-request-invalid"))
+      }
+      if (
+        /[\u007f\u0085\u2028\u2029]/.test(source) ||
+        new TextEncoder().encode(source).byteLength > maximumInteractionBytes
+      ) {
+        return Effect.fail(new ArtifactError("artifact-request-invalid"))
+      }
+      const copy = JSON.parse(source) as ArtifactInteraction
+      freezeJson(copy.data)
+      return Effect.succeed(Object.freeze(copy))
+    }),
+  )
 
 const decodeDocument = (
   input: unknown,
@@ -549,6 +595,11 @@ export interface ArtifactService {
   readonly inspectSession: (
     sessionId: string,
   ) => Effect.Effect<readonly ArtifactView[], ArtifactError>
+  readonly dispatchInteraction: <A, E, R>(
+    sessionId: string,
+    input: unknown,
+    deliver: (interaction: ArtifactInteraction) => Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, ArtifactError | E, R>
 }
 
 export const startArtifactService = ({
@@ -770,5 +821,46 @@ export const startArtifactService = ({
           : Effect.fail(new ArtifactError("artifact-request-invalid")),
       )
 
-    return { archive, create, inspectSession, update }
+    const dispatchInteraction = <A, E, R>(
+      sessionId: string,
+      input: unknown,
+      deliver: (interaction: ArtifactInteraction) => Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, ArtifactError | E, R> =>
+      semaphore.withPermits(1)(
+        Effect.gen(function* () {
+          if (!isSessionId(sessionId)) {
+            return yield* Effect.fail(
+              new ArtifactError("artifact-request-invalid"),
+            )
+          }
+          const decoded = yield* decodeArtifactInteraction(input)
+          const index = indexOf(sessionId, decoded.artifactId)
+          if (index === -1) {
+            return yield* Effect.fail(new ArtifactError("artifact-not-found"))
+          }
+          const artifact = registry.artifacts[index]!
+          if (artifact.lifecycle === "archived") {
+            return yield* Effect.fail(new ArtifactError("artifact-archived"))
+          }
+          if (artifact.revision !== decoded.artifactRevision) {
+            return yield* Effect.fail(
+              new ArtifactError("artifact-revision-conflict"),
+            )
+          }
+          const component = artifact.document.components.find(
+            ({ id }) => id === decoded.componentId,
+          )
+          if (
+            component === undefined ||
+            component.properties?.actionId !== decoded.actionId
+          ) {
+            return yield* Effect.fail(
+              new ArtifactError("artifact-request-invalid"),
+            )
+          }
+          return yield* deliver(decoded)
+        }),
+      )
+
+    return { archive, create, dispatchInteraction, inspectSession, update }
   })
