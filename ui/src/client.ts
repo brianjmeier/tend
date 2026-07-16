@@ -177,6 +177,7 @@ export type TendMutationErrorCode =
   | "session-preparation-failed"
   | "program-input-failed"
   | "program-close-failed"
+  | "session-cleanup-failed"
   | "artifact-request-invalid"
   | "artifact-not-found"
   | "artifact-revision-conflict"

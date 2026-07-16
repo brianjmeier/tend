@@ -35,6 +35,7 @@ const MUTATION_WIRE_MESSAGES: Record<TendMutationErrorCode, string> = {
   "session-preparation-failed": "The session could not be prepared.",
   "program-input-failed": "The session program could not accept input.",
   "program-close-failed": "The session program could not close.",
+  "session-cleanup-failed": "The session cleanup could not complete.",
   "artifact-request-invalid": "The Tend artifact request is invalid.",
   "artifact-not-found": "The Tend artifact is unavailable.",
   "artifact-revision-conflict": "The Tend artifact revision has changed.",
@@ -60,6 +61,8 @@ const MUTATION_SAFE_MESSAGES: Record<TendMutationErrorCode, string> = {
     "The session could not receive this action. Retry to try again.",
   "program-close-failed":
     "Tend could not close the session program. Retry to try again.",
+  "session-cleanup-failed":
+    "Tend could not finish cleaning up the session. Retry to try again.",
   "artifact-request-invalid":
     "That artifact action is invalid. Refresh the artifact and try again.",
   "artifact-not-found":

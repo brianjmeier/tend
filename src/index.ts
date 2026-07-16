@@ -66,6 +66,7 @@ export type {
   ContextPresentationStatus,
   ContextPresentationTone,
   ContextSessionCreateHandler,
+  ContextSessionCleanupHandler,
   ContextSetup,
   ContextToolkit,
 } from "./context"
@@ -103,6 +104,8 @@ export type {
   CreateSessionInput,
   SessionApi,
   SessionAgentStatus,
+  SessionCleanupHandler,
+  SessionCleanupRequest,
   SessionActivity,
   SessionInventory,
   SessionIssue,

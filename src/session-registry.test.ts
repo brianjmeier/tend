@@ -66,7 +66,9 @@ test("the JSON registry atomically writes a private deterministic versioned docu
             zellijSessionId: "tend-z",
             contextId: "workers",
             archived: false,
-            archivePhase: "program-closed",
+            adapterKey: "minimal",
+            cleanupContextId: "workers",
+            archivePhase: "cleanup-completed",
           },
           {
             id: "session-a",
@@ -94,7 +96,9 @@ test("the JSON registry atomically writes a private deterministic versioned docu
           zellijSessionId: "tend-z",
           contextId: "workers",
           archived: false,
-          archivePhase: "program-closed",
+          adapterKey: "minimal",
+          cleanupContextId: "workers",
+          archivePhase: "cleanup-completed",
         },
       ],
     })
@@ -193,6 +197,18 @@ test("the JSON registry rejects corrupt, unsupported, or ambiguous documents wit
           contextId: "workers",
           archived: false,
           archivePhase: "program-closing",
+        },
+      ],
+    }),
+    JSON.stringify({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-1",
+          contextId: "workers",
+          archived: false,
+          archivePhase: "cleanup-completed",
         },
       ],
     }),

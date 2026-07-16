@@ -1,6 +1,10 @@
 import { Effect, Schema, Scope } from "effect"
 import type { AnyContextCommand } from "./context-command"
-import type { SessionLaunchResolver, TendToolkit } from "./session"
+import type {
+  SessionCleanupHandler,
+  SessionLaunchResolver,
+  TendToolkit,
+} from "./session"
 
 const boundedTrimmedString = (identifier: string, maximumLength: number) =>
   Schema.String.pipe(
@@ -141,6 +145,11 @@ const ContextSessionCreateHandlerSchema = Schema.declare(
   { identifier: "ContextSessionCreateHandler" },
 )
 
+const ContextSessionCleanupHandlerSchema = Schema.declare(
+  (input): input is SessionCleanupHandler => typeof input === "function",
+  { identifier: "ContextSessionCleanupHandler" },
+)
+
 const ContextCommandSchema = Schema.declare(
   (input): input is AnyContextCommand =>
     typeof input === "object" &&
@@ -170,6 +179,7 @@ const ContextCommandSchema = Schema.declare(
  * again for an idempotent request using an existing session identity.
  */
 export type ContextSessionCreateHandler = SessionLaunchResolver
+export type ContextSessionCleanupHandler = SessionCleanupHandler
 
 const trimmedNonEmptyString = boundedTrimmedString(
   "ContextDefinitionString",
@@ -181,6 +191,7 @@ export const ContextDefinitionSchema = Schema.Struct({
   title: trimmedNonEmptyString,
   commands: Schema.optional(Schema.Array(ContextCommandSchema)),
   onSessionCreate: Schema.optional(ContextSessionCreateHandlerSchema),
+  onSessionCleanup: Schema.optional(ContextSessionCleanupHandlerSchema),
   setup: Schema.optional(ContextSetupSchema),
 })
 

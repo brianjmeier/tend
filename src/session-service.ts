@@ -16,6 +16,7 @@ import {
   SessionOperationError,
   SendSessionInputSchema,
   SetSessionDisplayNameInputSchema,
+  type SessionCleanupHandler,
   type SessionProgramAdapter,
   SessionTransportCreateError,
   TransferSessionInputSchema,
@@ -36,8 +37,12 @@ export interface StartSessionServiceOptions {
   readonly archiveTimeout: Duration.DurationInput
   readonly generateId: () => string
   readonly isContextActive: (contextId: string) => boolean
+  readonly isCleanupRequired?: (contextId: string) => boolean
+  readonly cleanupSession?: SessionCleanupHandler
+  readonly defaultAdapterKey?: string
   readonly repositoryPath: string
   readonly programAdapter?: SessionProgramAdapter
+  readonly programAdapters?: Readonly<Record<string, SessionProgramAdapter>>
   readonly resolveLaunch?: SessionLaunchResolver
   readonly store: SessionRegistryStore
   readonly transport: SessionTransport
@@ -83,6 +88,8 @@ const registriesEqual = (
       leftSession.zellijSessionId === rightSession.zellijSessionId &&
       leftSession.contextId === rightSession.contextId &&
       leftSession.archived === rightSession.archived &&
+      leftSession.adapterKey === rightSession.adapterKey &&
+      leftSession.cleanupContextId === rightSession.cleanupContextId &&
       leftSession.displayName === rightSession.displayName &&
       leftSession.archivePhase === rightSession.archivePhase
     )
@@ -100,8 +107,12 @@ export const startSessionService = ({
   archiveTimeout,
   generateId,
   isContextActive,
+  isCleanupRequired = () => false,
+  cleanupSession,
+  defaultAdapterKey,
   repositoryPath,
   programAdapter,
+  programAdapters = {},
   resolveLaunch = identitySessionLaunchResolver,
   store,
   transport,
@@ -225,6 +236,43 @@ export const startSessionService = ({
         return false
       })
 
+    const programAdapterForKey = (
+      adapterKey: string,
+    ): SessionProgramAdapter | undefined =>
+      Object.hasOwn(programAdapters, adapterKey)
+        ? programAdapters[adapterKey]
+        : undefined
+
+    if (defaultAdapterKey !== undefined) {
+      if (programAdapterForKey(defaultAdapterKey) === undefined) {
+        return yield* Effect.fail(
+          new SessionOperationError(
+            "session-preparation-failed",
+            "The session could not be prepared.",
+          ),
+        )
+      }
+      const migrated: SessionRegistry = {
+        version: 1,
+        sessions: registry.sessions.map((session) =>
+          session.adapterKey === undefined
+            ? { ...session, adapterKey: defaultAdapterKey }
+            : session,
+        ),
+      }
+      if (!registriesEqual(registry, migrated)) {
+        const persisted = yield* attemptRegistryReplace(migrated, true)
+        if (!persisted) {
+          return yield* Effect.fail(
+            new SessionOperationError(
+              "registry-unavailable",
+              "The session registry is unavailable.",
+            ),
+          )
+        }
+      }
+    }
+
     const viewFor = (record: SessionRecord): SessionView => {
       const lifecycle = liveZellijIds.has(record.zellijSessionId)
         ? "alive"
@@ -330,6 +378,20 @@ export const startSessionService = ({
             ),
           )
 
+          const adapterKey =
+            resolvedLaunch.adapterKey ?? defaultAdapterKey
+          if (
+            adapterKey !== undefined &&
+            programAdapterForKey(adapterKey) === undefined
+          ) {
+            return yield* Effect.fail(
+              new SessionOperationError(
+                "session-preparation-failed",
+                "The session could not be prepared.",
+              ),
+            )
+          }
+
           const record: SessionRecord = {
             id,
             zellijSessionId: yield* generateUniqueIdentity(
@@ -342,6 +404,10 @@ export const startSessionService = ({
             ),
             contextId: decoded.contextId,
             archived: false,
+            ...(adapterKey === undefined ? {} : { adapterKey }),
+            ...(isCleanupRequired(decoded.contextId)
+              ? { cleanupContextId: decoded.contextId }
+              : {}),
           }
           const capability =
             agentCapabilities === undefined
@@ -661,6 +727,17 @@ export const startSessionService = ({
           if (!current.archived) {
             return viewFor(current)
           }
+          if (
+            current.adapterKey !== undefined &&
+            programAdapterForKey(current.adapterKey) === undefined
+          ) {
+            return yield* Effect.fail(
+              new SessionOperationError(
+                "session-preparation-failed",
+                "The session could not be prepared.",
+              ),
+            )
+          }
           const replacement: SessionRecord = {
             ...current,
             archived: false,
@@ -728,6 +805,17 @@ export const startSessionService = ({
           const wasLiveAtStart = liveZellijIds.has(
             current.zellijSessionId,
           )
+          let removedVisibleTransport = false
+          let recordedVisibleTransportRemoval = false
+          const recordVisibleTransportRemoval = () => {
+            if (
+              removedVisibleTransport &&
+              !recordedVisibleTransportRemoval
+            ) {
+              revision += 1
+              recordedVisibleTransportRemoval = true
+            }
+          }
 
           const persistArchiveProgress = (
             replacement: SessionRecord,
@@ -742,7 +830,9 @@ export const startSessionService = ({
               }
               const persisted = yield* attemptRegistryReplace(next, true)
               if (!persisted) {
-                if (!registriesEqual(registry, previous)) {
+                if (removedVisibleTransport) {
+                  recordVisibleTransportRemoval()
+                } else if (!registriesEqual(registry, previous)) {
                   revision += 1
                 }
                 return yield* Effect.fail(
@@ -755,13 +845,17 @@ export const startSessionService = ({
               current = replacement
             })
 
+          const exactAdapter =
+            current.adapterKey === undefined
+              ? programAdapter
+              : programAdapterForKey(current.adapterKey)
           if (
-            programAdapter !== undefined &&
+            exactAdapter !== undefined &&
             current.archivePhase === undefined
           ) {
             const programClosed = yield* Effect.exit(
               Effect.suspend(() =>
-                programAdapter.close({
+                exactAdapter!.close({
                   archiveOperationId: `archive-${current.zellijSessionId}`,
                   retainHistory: true,
                   sessionId: current.id,
@@ -791,7 +885,23 @@ export const startSessionService = ({
             })
           }
 
-          if (current.archivePhase !== "transport-closed") {
+          if (
+            current.adapterKey !== undefined &&
+            exactAdapter === undefined &&
+            current.archivePhase === undefined
+          ) {
+            return yield* Effect.fail(
+              new SessionOperationError(
+                "program-close-failed",
+                "The session program could not close.",
+              ),
+            )
+          }
+
+          if (
+            current.archivePhase !== "transport-closed" &&
+            current.archivePhase !== "cleanup-completed"
+          ) {
             if (
               !hasSuccessfulList ||
               liveZellijIds.has(current.zellijSessionId)
@@ -820,6 +930,9 @@ export const startSessionService = ({
                 )
               }
             }
+            removedVisibleTransport = liveZellijIds.has(
+              current.zellijSessionId,
+            )
             liveZellijIds = new Set(
               Array.from(liveZellijIds).filter(
                 (id) => id !== current.zellijSessionId,
@@ -828,6 +941,53 @@ export const startSessionService = ({
             yield* persistArchiveProgress({
               ...current,
               archivePhase: "transport-closed",
+            })
+          }
+
+          if (
+            current.cleanupContextId !== undefined &&
+            current.archivePhase === "transport-closed"
+          ) {
+            if (cleanupSession === undefined) {
+              recordVisibleTransportRemoval()
+              return yield* Effect.fail(
+                new SessionOperationError(
+                  "session-cleanup-failed",
+                  "The session cleanup could not complete.",
+                ),
+              )
+            }
+            const cleaned = yield* Effect.exit(
+              Effect.suspend(() =>
+                cleanupSession({
+                  archiveOperationId: `archive-${current.zellijSessionId}`,
+                  sessionId: current.id,
+                  cleanupContextId: current.cleanupContextId!,
+                  currentContextId: current.contextId,
+                  repositoryPath,
+                }),
+              ).pipe(
+                Effect.timeoutFail({
+                  duration: archiveTimeout,
+                  onTimeout: () => new SessionTransportTimeout(),
+                }),
+              ),
+            )
+            if (Exit.isFailure(cleaned)) {
+              recordVisibleTransportRemoval()
+              if (Cause.isInterruptedOnly(cleaned.cause)) {
+                return yield* Effect.interrupt
+              }
+              return yield* Effect.fail(
+                new SessionOperationError(
+                  "session-cleanup-failed",
+                  "The session cleanup could not complete.",
+                ),
+              )
+            }
+            yield* persistArchiveProgress({
+              ...current,
+              archivePhase: "cleanup-completed",
             })
           }
 
@@ -850,7 +1010,9 @@ export const startSessionService = ({
           const previous = registry
           const persisted = yield* attemptRegistryReplace(next, true)
           if (!persisted) {
-            if (
+            if (removedVisibleTransport) {
+              recordVisibleTransportRemoval()
+            } else if (
               wasLiveAtStart ||
               !registriesEqual(registry, previous)
             ) {

@@ -641,6 +641,7 @@ describe("Tauri Tend client adapter", () => {
     ["context-unavailable", "The destination context is unavailable.", "That context is not available."],
     ["session-not-found", "The session does not exist.", "That session is no longer available."],
     ["session-preparation-failed", "The session could not be prepared.", "That context could not prepare the session."],
+    ["session-cleanup-failed", "The session cleanup could not complete.", "Tend could not finish cleaning up the session."],
     ["registry-unavailable", "The session registry is unavailable.", "Tend could not update its saved session state."],
     ["zellij-unavailable", "Zellij is unavailable.", "The local session engine could not be reached."],
     ["daemon-unavailable", "The Tend daemon is unavailable.", "Tend’s local service could not be reached."],

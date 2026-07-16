@@ -242,8 +242,10 @@ export interface StartTendRuntimeOptions {
     readonly activityLeaseDuration?: Duration.DurationInput
     readonly agentCapabilities?: AgentCapabilityManager
     readonly archiveTimeout?: Duration.DurationInput
+    readonly defaultAdapterKey?: string
     readonly generateId?: () => string
     readonly programAdapter?: SessionProgramAdapter
+    readonly programAdapters?: Readonly<Record<string, SessionProgramAdapter>>
     readonly reconcileInterval?: Duration.DurationInput
     readonly store: SessionRegistryStore
     readonly transport: SessionTransport
@@ -852,6 +854,52 @@ export const startTendRuntime = ({
         activatingContexts.has(contextId) ||
         (activeVersions.has(contextId) &&
           !runtimeFailedIds.has(contextId)),
+      isCleanupRequired: (contextId) => {
+        const definition =
+          activatingContexts.get(contextId) ??
+          activeVersions.get(contextId)?.definition
+        return definition?.onSessionCleanup !== undefined
+      },
+      cleanupSession: (request) =>
+        Effect.suspend(() => {
+          const activatingDefinition = activatingContexts.get(
+            request.cleanupContextId,
+          )
+          if (
+            activatingDefinition === undefined &&
+            runtimeFailedIds.has(request.cleanupContextId)
+          ) {
+            return Effect.fail(
+              new Error("Context session cleanup is unavailable."),
+            )
+          }
+          const definition =
+            activatingDefinition ??
+            activeVersions.get(request.cleanupContextId)?.definition
+          const onSessionCleanup = definition?.onSessionCleanup
+          if (onSessionCleanup === undefined) {
+            return Effect.fail(
+              new Error("Context session cleanup is unavailable."),
+            )
+          }
+          return Effect.try({
+            try: () => onSessionCleanup(request),
+            catch: (error) => error,
+          }).pipe(
+            Effect.flatMap((effect) =>
+              Effect.isEffect(effect)
+                ? effect
+                : Effect.fail(
+                    new TypeError(
+                      "Context session cleanup must return an Effect.",
+                    ),
+                  ),
+            ),
+          )
+        }),
+      ...(sessionOptions?.defaultAdapterKey === undefined
+        ? {}
+        : { defaultAdapterKey: sessionOptions.defaultAdapterKey }),
       repositoryPath,
       resolveLaunch: ((request) =>
         Effect.suspend(() => {
@@ -883,6 +931,9 @@ export const startTendRuntime = ({
       ...(sessionOptions?.programAdapter === undefined
         ? {}
         : { programAdapter: sessionOptions.programAdapter }),
+      ...(sessionOptions?.programAdapters === undefined
+        ? {}
+        : { programAdapters: sessionOptions.programAdapters }),
       store: sessionOptions?.store ?? makeMemorySessionRegistryStore(),
       transport: sessionTransport,
       transportTimeout: sessionOptions?.transportTimeout ?? "5 seconds",

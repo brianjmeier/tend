@@ -30,6 +30,11 @@ import {
   type TendRuntime,
 } from "./index"
 import type { ArtifactDocument } from "./artifact"
+import {
+  createMinimalLineLaunch,
+  MINIMAL_LINE_ADAPTER_KEY,
+  minimalLineProgramAdapter,
+} from "../examples/program-adapters/minimal-line"
 
 const writeRawContext = async (
   contextsDirectory: string,
@@ -1604,6 +1609,168 @@ test("a context prepares a session created while that context is activating", as
     ])
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a second harness keeps exact launch input activity close and cleanup routing after transfer", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-second-adapter-"))
+  const contextsDirectory = join(root, "contexts")
+  const repositoryPath = join(root, "repository")
+  const registryPath = join(root, "sessions.json")
+  const cleanupEvidence = join(root, "cleanup.ndjson")
+  const live = new Set<string>()
+  const launches: Parameters<SessionTransport["create"]>[0][] = []
+  const inputs: Array<readonly [string, string]> = []
+  const closes: string[] = []
+
+  try {
+    await mkdir(contextsDirectory)
+    await mkdir(repositoryPath)
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        `export default defineContext({`,
+        `  id: "workers", title: "Workers",`,
+        `  onSessionCleanup: (request) => Effect.promise(() =>`,
+        `    appendFile(${JSON.stringify(cleanupEvidence)}, JSON.stringify(request) + "\\n"),`,
+        `  ),`,
+        `})`,
+      ].join("\n"),
+    )
+    await writeContext(contextsDirectory, "reviewers", {
+      id: "reviewers",
+      title: "Reviewers",
+    })
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            repositoryPath,
+            sessions: {
+              agentCapabilities: {
+                refresh: () => Effect.void,
+                prepare: (sessionId) =>
+                  Effect.succeed({
+                    capabilityFilePath: `/private/tend/${sessionId}.json`,
+                  }),
+                revoke: () => Effect.void,
+                resolveSessionId: () => Effect.dieMessage("not used"),
+              },
+              generateId: () => "minimal-zellij",
+              programAdapters: {
+                [MINIMAL_LINE_ADAPTER_KEY]: {
+                  close: (request) =>
+                    minimalLineProgramAdapter.close(request).pipe(
+                      Effect.tap(() =>
+                        Effect.sync(() => {
+                          closes.push(`minimal:${request.sessionId}`)
+                        }),
+                      ),
+                    ),
+                },
+                pi: {
+                  close: ({ sessionId }) =>
+                    Effect.sync(() => {
+                      closes.push(`pi:${sessionId}`)
+                    }),
+                },
+              },
+              store: makeJsonSessionRegistryStore(registryPath),
+              transport: {
+                close: (zellijSessionId) =>
+                  Effect.sync(() => {
+                    live.delete(zellijSessionId)
+                  }),
+                create: (launch) =>
+                  Effect.sync(() => {
+                    launches.push(launch)
+                    live.add(launch.zellijSessionId)
+                  }),
+                list: Effect.sync(() => new Set(live)),
+                sendInput: (zellijSessionId, input) =>
+                  Effect.sync(() => {
+                    inputs.push([zellijSessionId, input])
+                  }),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 2,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "worker-1",
+            contextId: "workers",
+            launch: createMinimalLineLaunch("worker-1"),
+          })
+          yield* runtime.toolkit.sessions.sendInput({
+            sessionId: "worker-1",
+            input: "Continue the tracer.",
+          })
+          const active = yield* runtime.reportProgramActivity(
+            "worker-1",
+            "running",
+          )
+          yield* runtime.toolkit.sessions.transfer({
+            sessionId: "worker-1",
+            toContextId: "reviewers",
+          })
+          const archived = yield* runtime.toolkit.sessions.archive({
+            sessionId: "worker-1",
+          })
+          return { active, archived }
+        }),
+      ),
+    )
+
+    expect(launches).toHaveLength(1)
+    expect(launches[0]).toMatchObject({
+      args: ["/usr/bin/env", "bun", expect.stringContaining("minimal-line-entry.ts"), "--session-id", "worker-1"],
+      env: {
+        TEND_AGENT_CAPABILITY_FILE: "/private/tend/worker-1.json",
+      },
+    })
+    expect(inputs).toEqual([
+      ["tend-minimal-zellij", "Continue the tracer."],
+    ])
+    expect(result.active).toMatchObject({
+      id: "worker-1",
+      activity: "running",
+    })
+    expect(closes).toEqual(["minimal:worker-1"])
+    expect(result.archived).toMatchObject({
+      id: "worker-1",
+      contextId: "reviewers",
+      archived: true,
+    })
+    expect(JSON.parse(await readFile(cleanupEvidence, "utf8"))).toMatchObject({
+      sessionId: "worker-1",
+      cleanupContextId: "workers",
+      currentContextId: "reviewers",
+      repositoryPath,
+      archiveOperationId: "archive-tend-minimal-zellij",
+    })
+    expect(JSON.parse(await readFile(registryPath, "utf8"))).toEqual({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-1",
+          zellijSessionId: "tend-minimal-zellij",
+          contextId: "reviewers",
+          archived: true,
+          adapterKey: MINIMAL_LINE_ADAPTER_KEY,
+          cleanupContextId: "workers",
+        },
+      ],
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })
 
@@ -5511,6 +5678,112 @@ test("a post-start context failure closes its scope without retrying", async () 
     expect(result.evidence).toBe("setup\ncleanup\n")
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a recovering context can clean up its session while activating", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-context-recovery-cleanup-"))
+  const contextsDirectory = join(root, "contexts")
+  const registryPath = join(root, "sessions.json")
+  const cleanupEvidence = join(root, "cleanup.log")
+  const store = makeJsonSessionRegistryStore(registryPath)
+  const live = new Set(["tend-worker-1"])
+
+  try {
+    await mkdir(contextsDirectory)
+    await Effect.runPromise(
+      store.replace({
+        version: 1,
+        sessions: [
+          {
+            id: "worker-1",
+            zellijSessionId: "tend-worker-1",
+            contextId: "workers",
+            archived: false,
+            cleanupContextId: "workers",
+          },
+        ],
+      }),
+    )
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        `export default defineContext({`,
+        `  id: "workers", title: "Workers failed",`,
+        `  onSessionCleanup: () => Effect.void,`,
+        `  setup: (toolkit) => toolkit.run(`,
+        `    Effect.fail(new Error("runtime failure")).pipe(Effect.delay("100 millis")),`,
+        `  ),`,
+        `})`,
+      ].join("\n"),
+    )
+
+    const recovered = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "unused",
+              store,
+              transport: {
+                close: (zellijSessionId) =>
+                  Effect.sync(() => {
+                    live.delete(zellijSessionId)
+                  }),
+                create: () => Effect.die("not used"),
+                list: Effect.sync(() => new Set(live)),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.issue?.code ===
+              "context-runtime-failed",
+          )
+          const recovery = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.title === "Workers recovered" &&
+              snapshot.contexts[0]?.availability === "active" &&
+              snapshot.contexts[0]?.sessions.length === 0,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { appendFile } from "node:fs/promises"`,
+                `import { Effect } from "effect"`,
+                `import { defineContext } from "tend"`,
+                `export default defineContext({`,
+                `  id: "workers", title: "Workers recovered",`,
+                `  onSessionCleanup: () => Effect.promise(() =>`,
+                `    appendFile(${JSON.stringify(cleanupEvidence)}, "cleanup v2\\n"),`,
+                `  ),`,
+                `  setup: ({ sessions }) => sessions.archive({ sessionId: "worker-1" }).pipe(Effect.asVoid),`,
+                `})`,
+              ].join("\n"),
+            ),
+          )
+          return yield* Fiber.join(recovery)
+        }),
+      ),
+    )
+
+    expect(recovered.contexts[0]).toMatchObject({
+      id: "workers",
+      title: "Workers recovered",
+      availability: "active",
+      sessions: [],
+    })
+    expect(await readFile(cleanupEvidence, "utf8")).toBe("cleanup v2\n")
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })
 

@@ -61,14 +61,14 @@ There is intentionally no optimistic client snapshot or separate syncing state.
 | Automatic local-service recovery | Complete | Bounded cold-start and stream reconnection retry behavior exists; manual retry coalesces with recovery. |
 | Pi configuration isolation | Complete | Tend adds its own profile/extensions without removing user extensions or changing Pi's global configuration. Credentials stay out of the frontend. |
 | Pi personal subscription profile | Complete for current build policy | Uses Pi's Codex subscription path. Do not use Vertex or API keys while building this personal setup. |
-| Alternate harness architecture | Seam exists; second adapter unproven | Core uses a generic program adapter and does not present Pi as a canvas concept. Only Pi is implemented/tested, so actual harness replacement is not yet proven. |
+| Alternate harness architecture | Complete for one proven second adapter | The `minimal-line` adapter proves launch, input, activity, exact adapter close, durable restore, and archive after transfer without making Pi a canvas concept. |
 | Context-authored canvas presentation | Limited but complete as designed | One status, short text blocks, and labelled actions. This is deliberately bounded and is not the requested arbitrary agent rendering system. |
 | Session rendering accessibility | Complete for reported issues | Light/dark paper themes, natural fit, padding, no persisted Zellij frames, and no green tool-call background. Computer Use proof lives under `~/.codex/visualizations/.../tend-session-rendering/`. |
 | Top-bar plus and Settings cleanup | Complete | Both actions are grouped in the top bar and share the same color/treatment. |
 | Session display name | Complete | Optional bounded durable metadata crosses registry/model/daemon/native/UI/agent seams without mutating stable identity; authoritative snapshots reconcile cards and open windows. |
 | Agent-authored task/progress/status | Complete | Authenticated agents can author or clear one bounded self-owned ephemeral `agentStatus`. It is published separately from durable display names and harness activity, resets on missing/archive/restart, and has no enum or history. |
 | Generic agent-rendered UI | Complete for the durable protocol, trusted renderer, and typed interaction return path | Versioned session-owned artifacts persist by `(sessionId, artifactId)`, enforce expected revisions, archive read-only, and expose only an authenticated own-session Pi capability. Bounded canvas summaries, lazy strict document fetches, per-session unseen/chooser state, the fixed React catalog, local form state, and explicit typed action dispatch to the owning session are complete. |
-| Guaranteed cleanup callback | Missing | Creation callback exists; a general guaranteed user-authored cleanup hook does not. |
+| Guaranteed cleanup callback | Complete | Contexts may opt into durable `onSessionCleanup`; archive checkpoints exact program close, Zellij close, and cleanup so a restart resumes only unfinished work. |
 | Built-in stock contexts | Intentionally absent | Workers, Reviewers, and PR Babysitters are optional installable examples/personal configuration, not hard-coded defaults. |
 
 ## Remaining product work, ordered
@@ -248,9 +248,31 @@ Evidence:
 
 ### 4. Adapter and lifecycle completeness
 
-- Prove the generic program-adapter seam with a minimal second harness only when
-  the user prioritizes it.
-- Design a guaranteed cleanup callback separately from `onSessionCreate`.
+- **Adapter and cleanup tracer — complete.** `SessionLaunch.adapterKey` is
+  durable and validated against configured adapters; a configured default
+  migrates legacy records. `examples/program-adapters/minimal-line` proves the
+  non-Pi seam through launch, exact input routing, activity, transfer, archive,
+  restore, and exact adapter close. A context can opt into
+  `onSessionCleanup`; its original ownership is recorded at creation, survives
+  transfer, and runs only after exact adapter and Zellij close. Durable archive
+  checkpoints resume after restart without repeating completed closes; unknown
+  adapters fail before side effects and cleanup failure/interruption publishes
+  the visible transport removal exactly once.
+- TDD added focused registry, session-service, runtime, and native-client
+  coverage. The delegated slice reported 174/174 focused tests (532
+  expectations), full Bun 374/374 (1,359 expectations), 49 Rust tests,
+  core/UI typechecks, production build, `cargo fmt`, and `git diff --check`.
+  Takeover verification reran the present focused set (173 tests / 526
+  expectations), core/UI typechecks, and 49 Rust tests successfully; the two
+  UDS fixtures require the unsandboxed test environment.
+- Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
+  `019f6809-466a-70b0-8df2-1f23002c668b` returned final PASS after the
+  interruption-revision correction.
+- Computer Use is not proven for this non-visual tracer: the required initial
+  `sky.list_apps` call failed because the Mac is locked and automatic unlock
+  could not unlock it. No Tend app identity or archive-flow screenshot was
+  available. The canonical dev app will be launched and Computer Use retried
+  once as final visual proof.
 - Restore UI, detached Context Builder recovery, and search remain deferred
   usability work from the older production plan.
 - Paper reveal motion remains unfinished. Reduced-motion work was explicitly

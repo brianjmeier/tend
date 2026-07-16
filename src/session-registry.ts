@@ -19,9 +19,15 @@ export const SessionRecordSchema = Schema.Struct({
   zellijSessionId: SessionAttachmentIdSchema,
   contextId: ContextIdSchema,
   archived: Schema.Boolean,
+  adapterKey: Schema.optional(SessionIdSchema),
+  cleanupContextId: Schema.optional(ContextIdSchema),
   displayName: Schema.optional(SessionDisplayNameSchema),
   archivePhase: Schema.optional(
-    Schema.Literal("program-closed", "transport-closed"),
+    Schema.Literal(
+      "program-closed",
+      "transport-closed",
+      "cleanup-completed",
+    ),
   ),
 })
 
@@ -90,6 +96,8 @@ const validateRegistry = (input: unknown) =>
       for (const session of registry.sessions) {
         if (
           (session.archived && session.archivePhase !== undefined) ||
+          (session.archivePhase === "cleanup-completed" &&
+            session.cleanupContextId === undefined) ||
           ids.has(session.id) ||
           zellijIds.has(session.zellijSessionId)
         ) {

@@ -20,8 +20,42 @@ Preserve the proven Context Builder → isolated Workers → PR Babysitters → 
 - [✓] 11. Trusted artifact renderer — bounded summaries advertise isolated per-session artifacts without taking over the canvas; users explicitly choose strict lazily fetched documents rendered through a fixed React catalog with safe fallbacks in both themes. [AFK]
 - [✓] 12. Typed artifact interactions — fixed generic controls keep form state local until explicit dispatch, then send one bounded current-revision action to the exact owning session through the existing harness-neutral input seam. [AFK]
 - [✓] 13. Agent-authored session meaning — an authenticated agent can publish or clear one bounded ephemeral self-owned status line, separate from durable identity and harness-derived activity. [AFK]
+- [✓] 14. Adapter and cleanup lifecycle — a durable exact adapter seam has a
+  second minimal harness proof, and opted-in context cleanup resumes safely
+  through archive checkpoints without repeating completed side effects. [AFK]
 
 ## Latest completed slice
+
+**14. Adapter and cleanup lifecycle**
+
+Acceptance criteria:
+
+- [✓] Persist a validated `adapterKey` with each session, migrate legacy
+  records only through a configured default, and reject unknown adapters before
+  launch, restore, archive, capabilities, or transport side effects.
+- [✓] Prove a second `minimal-line` program adapter across launch, exact
+  input/activity/close routing, transfer, archive, and restore without adding a
+  Pi-specific canvas concept.
+- [✓] Let contexts opt into one typed `onSessionCleanup` callback. Capture the
+  creation context as durable cleanup owner, then call it only after exact
+  program and Zellij close; retain checkpoints so restart resumes cleanup
+  without repeating completed side effects.
+- [✓] Publish a visible removal exactly once when post-transport cleanup fails
+  or is interrupted, while archive remains recoverable; preserve original
+  adapter and cleanup owner across transfers.
+- [✓] TDD added registry, service, runtime, daemon, and strict native-client
+  coverage. Delegated gates were 174/174 focused tests (532 expectations), full
+  Bun 374/374 (1,359 expectations), 49 Rust tests, core/UI typechecks,
+  production build, `cargo fmt`, and `git diff --check`. Takeover verification
+  reran the present focused set (173 tests / 526 expectations), typechecks, and
+  all 49 Rust tests successfully (the UDS fixtures require unsandboxed tests).
+- [✓] Exactly Sol High `019f6809-4520-70a3-b6a0-43559804834b` and Terra High
+  `019f6809-466a-70b0-8df2-1f23002c668b` returned final PASS after the
+  interruption-revision correction.
+- [!] Computer Use archive proof remains environment-blocked: the mandatory
+  initial `sky.list_apps` returned “The Mac is locked and automatic unlock
+  could not unlock it.” No Tend identity or screenshot was available. Launch
+  the canonical dev app and make one final retry.
 
 **13. Agent-authored session meaning**
 

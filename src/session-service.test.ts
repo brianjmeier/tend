@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test"
-import { Deferred, Effect, Fiber, Schema } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, Schema } from "effect"
 import type { AgentCapabilityManager } from "./agent-bridge"
 import {
   makeMemorySessionRegistryStore,
+  SessionRegistryError,
   type SessionRegistryStore,
 } from "./session-registry"
 import { startSessionService } from "./session-service"
@@ -10,6 +11,8 @@ import {
   SessionAgentStatusSchema,
   SessionTransportInputError,
   type SessionLaunchResolver,
+  type SessionProgramAdapter,
+  type SessionCleanupHandler,
   type SessionTransport,
 } from "./session"
 
@@ -33,12 +36,20 @@ test("agent-authored status is bounded trimmed single-line text", () => {
 const startService = ({
   generateId = () => "zellij-1",
   agentCapabilities,
+  cleanupSession,
+  defaultAdapterKey,
+  isCleanupRequired,
+  programAdapters,
   resolveLaunch,
   store = makeMemorySessionRegistryStore(),
   transport,
 }: {
   readonly generateId?: () => string
   readonly agentCapabilities?: AgentCapabilityManager
+  readonly cleanupSession?: SessionCleanupHandler
+  readonly defaultAdapterKey?: string
+  readonly isCleanupRequired?: (contextId: string) => boolean
+  readonly programAdapters?: Readonly<Record<string, SessionProgramAdapter>>
   readonly resolveLaunch?: SessionLaunchResolver
   readonly store?: SessionRegistryStore
   readonly transport: SessionTransport
@@ -46,14 +57,482 @@ const startService = ({
   startSessionService({
     ...(agentCapabilities === undefined ? {} : { agentCapabilities }),
     archiveTimeout: "1 second",
+    ...(cleanupSession === undefined ? {} : { cleanupSession }),
+    ...(defaultAdapterKey === undefined ? {} : { defaultAdapterKey }),
     generateId,
     isContextActive: () => true,
+    ...(isCleanupRequired === undefined ? {} : { isCleanupRequired }),
+    ...(programAdapters === undefined ? {} : { programAdapters }),
     repositoryPath: "/configured/repository",
     ...(resolveLaunch === undefined ? {} : { resolveLaunch }),
     store,
     transport,
     transportTimeout: "1 second",
   })
+
+test("archive routes through the persisted adapter and cleanup owner", async () => {
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-1",
+          zellijSessionId: "tend-worker-1",
+          contextId: "reviewers",
+          archived: false,
+          adapterKey: "minimal",
+          cleanupContextId: "workers",
+        },
+      ],
+    }),
+  )
+  const events: string[] = []
+  const adapter = (key: string): SessionProgramAdapter => ({
+    close: ({ archiveOperationId }) =>
+      Effect.sync(() => {
+        events.push(`${key}:close:${archiveOperationId}`)
+      }),
+  })
+  const service = await Effect.runPromise(
+    startService({
+      cleanupSession: ({ archiveOperationId, cleanupContextId }) =>
+        Effect.sync(() => {
+          events.push(`cleanup:${cleanupContextId}:${archiveOperationId}`)
+        }),
+      programAdapters: {
+        minimal: adapter("minimal"),
+        pi: adapter("pi"),
+      },
+      store,
+      transport: {
+        close: (zellijSessionId) =>
+          Effect.sync(() => {
+            events.push(`transport:close:${zellijSessionId}`)
+          }),
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-worker-1"])),
+      },
+    }),
+  )
+
+  const archived = await Effect.runPromise(
+    service.archive({ sessionId: "worker-1" }),
+  )
+
+  expect(archived).toMatchObject({
+    id: "worker-1",
+    contextId: "reviewers",
+    archived: true,
+  })
+  expect(events).toEqual([
+    "minimal:close:archive-tend-worker-1",
+    "transport:close:tend-worker-1",
+    "cleanup:workers:archive-tend-worker-1",
+  ])
+  expect(await Effect.runPromise(store.load)).toEqual({
+    version: 1,
+    sessions: [
+      {
+        id: "worker-1",
+        zellijSessionId: "tend-worker-1",
+        contextId: "reviewers",
+        archived: true,
+        adapterKey: "minimal",
+        cleanupContextId: "workers",
+      },
+    ],
+  })
+})
+
+test("a configured default adapter durably migrates legacy sessions", async () => {
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "legacy-worker",
+          zellijSessionId: "tend-legacy-worker",
+          contextId: "workers",
+          archived: false,
+        },
+      ],
+    }),
+  )
+
+  await Effect.runPromise(
+    startService({
+      defaultAdapterKey: "pi",
+      programAdapters: {
+        pi: { close: () => Effect.void },
+      },
+      store,
+      transport: {
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-legacy-worker"])),
+      },
+    }),
+  )
+
+  expect(await Effect.runPromise(store.load)).toEqual({
+    version: 1,
+    sessions: [
+      {
+        id: "legacy-worker",
+        zellijSessionId: "tend-legacy-worker",
+        contextId: "workers",
+        archived: false,
+        adapterKey: "pi",
+      },
+    ],
+  })
+
+  const prototypeDefault = await Effect.runPromise(
+    startService({
+      defaultAdapterKey: "toString",
+      programAdapters: {
+        minimal: { close: () => Effect.void },
+      },
+      store: makeMemorySessionRegistryStore(),
+      transport: {
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set()),
+      },
+    }).pipe(Effect.either),
+  )
+  expect(prototypeDefault).toMatchObject({
+    _tag: "Left",
+    left: { code: "session-preparation-failed" },
+  })
+})
+
+test("cleanup resumes after restart without repeating exact adapter or transport close", async () => {
+  const durableStore = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    durableStore.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-1",
+          zellijSessionId: "tend-worker-1",
+          contextId: "reviewers",
+          archived: false,
+          adapterKey: "minimal",
+          cleanupContextId: "workers",
+        },
+      ],
+    }),
+  )
+  let failCleanupCheckpoint = true
+  const store: SessionRegistryStore = {
+    load: durableStore.load,
+    replace: (registry) =>
+      failCleanupCheckpoint &&
+      registry.sessions[0]?.archivePhase === "cleanup-completed"
+        ? Effect.fail(new SessionRegistryError())
+        : durableStore.replace(registry),
+  }
+  const events: string[] = []
+  const cleanupOperationIds: string[] = []
+  const options = {
+    cleanupSession: ({ archiveOperationId }: { archiveOperationId: string }) =>
+      Effect.sync(() => {
+        cleanupOperationIds.push(archiveOperationId)
+        events.push("cleanup")
+      }),
+    programAdapters: {
+      minimal: {
+        close: () =>
+          Effect.sync(() => {
+            events.push("adapter-close")
+          }),
+      },
+    },
+    store,
+    transport: {
+      close: () =>
+        Effect.sync(() => {
+          events.push("transport-close")
+        }),
+      create: () => Effect.die("not used"),
+      list: Effect.succeed(new Set(["tend-worker-1"])),
+    },
+  } satisfies Parameters<typeof startService>[0]
+
+  const firstService = await Effect.runPromise(startService(options))
+  const first = await Effect.runPromise(
+    firstService.archive({ sessionId: "worker-1" }).pipe(Effect.either),
+  )
+  expect(first).toMatchObject({
+    _tag: "Left",
+    left: { code: "registry-unavailable" },
+  })
+  expect((await Effect.runPromise(durableStore.load)).sessions[0]).toMatchObject({
+    archivePhase: "transport-closed",
+  })
+  expect(await Effect.runPromise(firstService.inspect())).toMatchObject({
+    revision: 1,
+    sessions: [{ id: "worker-1", lifecycle: "missing" }],
+  })
+
+  failCleanupCheckpoint = false
+  const restarted = await Effect.runPromise(
+    startService({
+      ...options,
+      transport: {
+        ...options.transport,
+        list: Effect.succeed(new Set()),
+      },
+    }),
+  )
+  await Effect.runPromise(restarted.archive({ sessionId: "worker-1" }))
+
+  expect(events).toEqual([
+    "adapter-close",
+    "transport-close",
+    "cleanup",
+    "cleanup",
+  ])
+  expect(cleanupOperationIds).toEqual([
+    "archive-tend-worker-1",
+    "archive-tend-worker-1",
+  ])
+  expect((await Effect.runPromise(durableStore.load)).sessions[0]).toMatchObject({
+    archived: true,
+    adapterKey: "minimal",
+    cleanupContextId: "workers",
+  })
+})
+
+test("cleanup failure publishes transport removal exactly once", async () => {
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-1",
+          zellijSessionId: "tend-worker-1",
+          contextId: "workers",
+          archived: false,
+          cleanupContextId: "workers",
+        },
+      ],
+    }),
+  )
+  const service = await Effect.runPromise(
+    startService({
+      cleanupSession: () => Effect.fail(new Error("cleanup unavailable")),
+      store,
+      transport: {
+        close: () => Effect.void,
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-worker-1"])),
+      },
+    }),
+  )
+
+  expect(await Effect.runPromise(service.inspect())).toMatchObject({
+    revision: 0,
+    sessions: [{ id: "worker-1", lifecycle: "alive" }],
+  })
+  for (const expectedRevision of [1, 1]) {
+    const result = await Effect.runPromise(
+      service.archive({ sessionId: "worker-1" }).pipe(Effect.either),
+    )
+    expect(result).toMatchObject({
+      _tag: "Left",
+      left: { code: "session-cleanup-failed" },
+    })
+    expect(await Effect.runPromise(service.inspect())).toMatchObject({
+      revision: expectedRevision,
+      sessions: [{ id: "worker-1", lifecycle: "missing" }],
+    })
+  }
+})
+
+test("interrupted cleanup still publishes visible transport removal", async () => {
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-1",
+          zellijSessionId: "tend-worker-1",
+          contextId: "workers",
+          archived: false,
+          cleanupContextId: "workers",
+        },
+      ],
+    }),
+  )
+  const service = await Effect.runPromise(
+    startService({
+      cleanupSession: () => Effect.interrupt,
+      store,
+      transport: {
+        close: () => Effect.void,
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-worker-1"])),
+      },
+    }),
+  )
+
+  for (const expectedRevision of [1, 1]) {
+    const exit = await Effect.runPromiseExit(
+      service.archive({ sessionId: "worker-1" }),
+    )
+    expect(
+      Exit.isFailure(exit) && Cause.isInterruptedOnly(exit.cause),
+    ).toBe(true)
+    expect(await Effect.runPromise(service.inspect())).toMatchObject({
+      revision: expectedRevision,
+      sessions: [{ id: "worker-1", lifecycle: "missing" }],
+    })
+  }
+})
+
+test("transfer preserves the original cleanup owner and adapter key", async () => {
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-1",
+          zellijSessionId: "tend-worker-1",
+          contextId: "workers",
+          archived: false,
+          adapterKey: "minimal",
+          cleanupContextId: "workers",
+        },
+      ],
+    }),
+  )
+  const service = await Effect.runPromise(
+    startService({
+      store,
+      transport: {
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-worker-1"])),
+      },
+    }),
+  )
+
+  await Effect.runPromise(
+    service.transfer({ sessionId: "worker-1", toContextId: "reviewers" }),
+  )
+
+  expect((await Effect.runPromise(store.load)).sessions[0]).toMatchObject({
+    contextId: "reviewers",
+    adapterKey: "minimal",
+    cleanupContextId: "workers",
+  })
+})
+
+test("unknown adapter keys fail before launch or archive side effects", async () => {
+  const store = makeMemorySessionRegistryStore()
+  let creates = 0
+  let closes = 0
+  let requestedAdapterKey = "missing"
+  const service = await Effect.runPromise(
+    startService({
+      programAdapters: {
+        minimal: { close: () => Effect.void },
+      },
+      resolveLaunch: ({ requestedLaunch }) =>
+        Effect.succeed({
+          ...requestedLaunch,
+          adapterKey: requestedAdapterKey,
+        }),
+      store,
+      transport: {
+        close: () =>
+          Effect.sync(() => {
+            closes += 1
+          }),
+        create: () =>
+          Effect.sync(() => {
+            creates += 1
+          }),
+        list: Effect.succeed(new Set()),
+      },
+    }),
+  )
+  const create = await Effect.runPromise(
+    service
+      .create({
+        id: "worker-1",
+        contextId: "workers",
+        launch: { executable: "missing", args: [] },
+      })
+      .pipe(Effect.either),
+  )
+  expect(create).toMatchObject({
+    _tag: "Left",
+    left: { code: "session-preparation-failed" },
+  })
+  expect(creates).toBe(0)
+  expect((await Effect.runPromise(store.load)).sessions).toEqual([])
+
+  requestedAdapterKey = "toString"
+  const prototypeCreate = await Effect.runPromise(
+    service
+      .create({
+        id: "worker-prototype",
+        contextId: "workers",
+        launch: { executable: "prototype", args: [] },
+      })
+      .pipe(Effect.either),
+  )
+  expect(prototypeCreate).toMatchObject({
+    _tag: "Left",
+    left: { code: "session-preparation-failed" },
+  })
+  expect(creates).toBe(0)
+  expect((await Effect.runPromise(store.load)).sessions).toEqual([])
+
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "worker-2",
+          zellijSessionId: "tend-worker-2",
+          contextId: "workers",
+          archived: false,
+          adapterKey: "toString",
+        },
+      ],
+    }),
+  )
+  const restarted = await Effect.runPromise(
+    startService({
+      programAdapters: {
+        minimal: { close: () => Effect.void },
+      },
+      store,
+      transport: {
+        close: () =>
+          Effect.sync(() => {
+            closes += 1
+          }),
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-worker-2"])),
+      },
+    }),
+  )
+  const archive = await Effect.runPromise(
+    restarted.archive({ sessionId: "worker-2" }).pipe(Effect.either),
+  )
+  expect(archive).toMatchObject({
+    _tag: "Left",
+    left: { code: "program-close-failed" },
+  })
+  expect(closes).toBe(0)
+})
 
 test("setDisplayName persists mutable metadata without changing session identity", async () => {
   const store = makeMemorySessionRegistryStore()
@@ -548,6 +1027,62 @@ test("agent capabilities follow durable session restore and archive lifecycle", 
     "prepare:archived-worker",
     "revoke:archived-worker",
   ])
+})
+
+test("restore rejects a removed persisted adapter before capability or registry mutation", async () => {
+  const durableStore = makeMemorySessionRegistryStore()
+  const archived = {
+    version: 1 as const,
+    sessions: [
+      {
+        id: "archived-worker",
+        zellijSessionId: "tend-archived-worker",
+        contextId: "workers",
+        archived: true,
+        adapterKey: "removed-adapter",
+      },
+    ],
+  }
+  await Effect.runPromise(durableStore.replace(archived))
+  let prepared = 0
+  const service = await Effect.runPromise(
+    startService({
+      agentCapabilities: {
+        refresh: () => Effect.void,
+        prepare: () =>
+          Effect.sync(() => {
+            prepared += 1
+            return { capabilityFilePath: "/must-not-exist" }
+          }),
+        revoke: () => Effect.die("must not revoke"),
+        resolveSessionId: () => Effect.die("not used"),
+      },
+      programAdapters: {
+        minimal: { close: () => Effect.void },
+      },
+      store: {
+        load: durableStore.load,
+        replace: () => Effect.die("must not mutate registry"),
+      },
+      transport: {
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set()),
+      },
+    }),
+  )
+
+  const result = await Effect.runPromise(
+    service
+      .restore({ sessionId: "archived-worker" })
+      .pipe(Effect.either),
+  )
+
+  expect(result).toMatchObject({
+    _tag: "Left",
+    left: { code: "session-preparation-failed" },
+  })
+  expect(prepared).toBe(0)
+  expect(await Effect.runPromise(durableStore.load)).toEqual(archived)
 })
 
 test("a fresh session resolves and validates its launch before reservation and transport", async () => {

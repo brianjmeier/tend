@@ -76,6 +76,7 @@ const revisionNumber = Schema.Number.pipe(
 export const SessionLaunchSchema = Schema.Struct({
   executable: executableString,
   args: Schema.Array(argumentString),
+  adapterKey: Schema.optional(SessionIdSchema),
   cwd: Schema.optional(absoluteWorkingDirectory),
   env: Schema.optional(
     Schema.Record({ key: environmentName, value: argumentString }),
@@ -247,6 +248,7 @@ export const SessionOperationErrorCodeSchema = Schema.Literal(
   "session-preparation-failed",
   "program-input-failed",
   "program-close-failed",
+  "session-cleanup-failed",
   "registry-unavailable",
   "zellij-unavailable",
   "daemon-unavailable",
@@ -334,6 +336,23 @@ export class SessionProgramCloseError {
   readonly _tag = "SessionProgramCloseError"
   readonly message = "The session program could not close."
 }
+
+export interface SessionCleanupRequest {
+  /**
+   * Stable archive operation identity. Tend can repeat cleanup after the
+   * handler succeeds when its durable checkpoint is uncertain, so handlers
+   * must deduplicate repeated calls carrying the same value.
+   */
+  readonly archiveOperationId: string
+  readonly sessionId: string
+  readonly cleanupContextId: string
+  readonly currentContextId: string
+  readonly repositoryPath: string
+}
+
+export type SessionCleanupHandler = (
+  request: SessionCleanupRequest,
+) => Effect.Effect<void, unknown>
 
 export interface SessionProgramAdapter {
   /**

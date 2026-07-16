@@ -37,8 +37,10 @@ export interface StartTendDaemonOptions {
   readonly retryDelay?: Duration.DurationInput
   readonly sessions?: {
     readonly archiveTimeout?: Duration.DurationInput
+    readonly defaultAdapterKey?: string
     readonly generateId?: () => string
     readonly programAdapter?: SessionProgramAdapter
+    readonly programAdapters?: Readonly<Record<string, SessionProgramAdapter>>
     readonly reconcileInterval?: Duration.DurationInput
     readonly transport?: SessionTransport
     readonly transportTimeout?: Duration.DurationInput
@@ -142,11 +144,17 @@ export const startTendDaemon = ({
                 ...(sessions?.archiveTimeout === undefined
                   ? {}
                   : { archiveTimeout: sessions.archiveTimeout }),
+                ...(sessions?.defaultAdapterKey === undefined
+                  ? {}
+                  : { defaultAdapterKey: sessions.defaultAdapterKey }),
                 generateId:
                   sessions?.generateId ?? (() => crypto.randomUUID()),
                 ...(sessions?.programAdapter === undefined
                   ? {}
                   : { programAdapter: sessions.programAdapter }),
+                ...(sessions?.programAdapters === undefined
+                  ? {}
+                  : { programAdapters: sessions.programAdapters }),
                 ...(sessions?.reconcileInterval === undefined
                   ? {}
                   : {
