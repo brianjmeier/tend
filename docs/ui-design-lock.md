@@ -21,10 +21,16 @@ Status: approved by Brian on 2026-07-14.
   context.
 - During production drag-to-transfer, a visible preview of the session card
   follows the cursor and the eligible destination context is highlighted.
-- Create context is a plus control on the canvas. It starts a special
+- Create context is a plus control in the compact top bar. It starts a special
   Tend-aware agent session that interviews the user and creates the context;
-  Tend does not present a conventional scaffold form. Search is deferred.
-  Settings remains an icon at the application level.
+  Tend does not present a conventional scaffold form. When that special
+  attachment was deliberately closed, the same control becomes an explicit
+  resume action. The top bar also contains a labelled local canvas search and
+  the Settings icon.
+- Archived sessions are deliberately outside the active canvas: an explicit
+  top-bar control opens their inventory, and explicit restore returns a session
+  through the normal authoritative canvas snapshot. It is not a client-side
+  visibility toggle.
 - Healthy daemon and session connections have no Connected label. A connection
   problem appears only while broken and includes an actionable retry.
 - A context that cannot load says what failed, keeps known sessions visible,
@@ -64,6 +70,10 @@ daemon client inside a minimal Tauri shell.
 - Tend does not manage worktrees in this implementation. One configured
   repository path remains the default and source repository, while trusted
   context code may prepare a new session with an isolated absolute working
-  directory. Tend-managed inventory and cleanup remain future capabilities.
-- User-authored setup and cleanup callbacks with Tend-guaranteed execution are
-  a future lifecycle slice.
+  directory. Tend does not manage workspace inventory; session archive cleanup
+  is durably checkpointed by the generic lifecycle.
+- Generic context-owned setup remains policy code. A context-owned
+  `onSessionCleanup` callback is durably checkpointed after program and Zellij
+  close. Delivery is at-least-once when that checkpoint is uncertain, so a
+  cleanup handler deduplicates the shared `archiveOperationId` before repeating
+  a side effect.

@@ -21,7 +21,7 @@ workflows to Tend core.
 - [✓] 5. Context-authored meaning — expose authored status, short text, and
   explicit actions with safe hot-reload recovery through immutable snapshots.
   [AFK]
-- [✓] 6. Tend-guided context creation — make the canvas plus control open a
+- [✓] 6. Tend-guided context creation — make the top-bar plus control open a
   Tend-aware interview session that writes context code; expose contexts and
   repository paths in Settings. [HITL]
 - [ ] 7. Paper motion and accessibility — reveal meaningful model changes
@@ -100,9 +100,13 @@ Test files: `src/**/*.test.ts`, `ui/**/*.test.tsx`, `src-tauri/src/**/*.rs`
 - Three implementation agents have strict ownership of `src/**`, `ui/**`, and
   `src-tauri/**`. The root agent owns shared manifests/configuration, reviews
   every handoff, integrates sequentially, and runs the complete gate.
-- Deferred: Tend restore UI, recovery of a detached Context Builder session,
-  worktree management, context-specific isolation, search, and user-authored
-  guaranteed setup/cleanup callbacks.
+- Completed after this historical plan: explicit archived-session restore UI,
+  recovery of a deliberately detached Context Builder attachment, an accessible
+  local generic canvas search, and durable context-owned cleanup callbacks.
+  Visual acceptance for the restore/search flow remains pending one final
+  unlocked Computer Use pass; the Mac is currently locked.
+- Deferred: worktree management, context-specific isolation, richer setup
+  callbacks, and paper reveal motion/reduced-motion completion.
 - Initial settings contain the contexts directory and repository path only.
 - Do not inspect historical Tend code, create extra worktrees, commit, push, or
   publish.
