@@ -31,8 +31,47 @@ Preserve the proven Context Builder → isolated Workers → PR Babysitters → 
   standard, bright, indexed, and RGB background SGR across native chunk
   boundaries while preserving foreground and unrelated terminal output; its
   bounded oversized-CSI path cannot retain unbounded input. [AFK]
+- [✓] 17. Terminal fitting and Settings failure recovery — connecting resizes
+  drain serially before readiness, stale async failures cannot poison a fresh
+  attachment, and Settings is a retryable full-viewport modal without an
+  overlapping-save/reopen race. [AFK]
 
 ## Latest completed slice
+
+**17. Terminal fitting and Settings failure recovery**
+
+Acceptance criteria:
+
+- [✓] Retain only the latest resize requested while native attach is pending,
+  then serially drain connecting-state sizes before publishing `ready`. A newer
+  resize arriving during the first native flush remains queued rather than
+  running concurrently.
+- [✓] Capture attachment generation and stable attachment ID across every
+  async attach/write/resize operation. A delayed rejection from attachment A
+  cannot fail replacement attachment B.
+- [✓] Keep Settings open after a failed save with fixed safe copy, preserve the
+  draft, disable edits/close/duplicate submit while pending, and succeed on an
+  explicit retry. The top-bar trigger is disabled and guarded while the draft
+  is open, so it cannot reset an in-flight mutation.
+- [✓] Make the Settings overlay full viewport and above session/artifact layers
+  while preserving live agent surfaces behind it. The visible actionable error
+  text is the alert's accessible content; native details remain contained.
+- [✓] TDD captured red failures for parallel connecting resizes, stale resize
+  rejection after reattach, modal starting below the app bar, and Settings
+  reopen during a pending save. Focused green proof passes 70 tests / 269
+  expectations.
+- [✓] Final gates pass 398 Bun tests / 1,415 expectations, 49 Rust tests,
+  core/UI typechecks, Rust formatting, production sidecar/Tauri bundle, and
+  `git diff --check`.
+- [✓] OpenCode Go GLM-5.2 Max completed the advisory code/design review after a
+  global OpenCode tool-loader fix. Exactly the existing Sol High and Terra High
+  reviewers found the two initial races, then returned final code,
+  simplification, permission, and visual PASS after TDD fixes.
+- [✓] Exact packaged-build Computer Use proof is retained under
+  `/Users/brianmeier/.codex/visualizations/2026/07/14/019f6287-b4d6-7cf1-bd92-d6ba5afa4c98/tend-post-goal-audit-2026-07-16/`.
+  Light/dark sessions have full-width content, compact padding, visible footer,
+  and no green background or crop. Settings visibly covers the app bar and live
+  session without destroying the session.
 
 **16. Terminal background neutralization**
 

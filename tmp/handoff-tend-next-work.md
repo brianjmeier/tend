@@ -14,10 +14,13 @@ surface through which agents can communicate with the user.
 
 - Repository: `/Users/brianmeier/dev/michiadas/tend`
 - Branch: `main`
-- Current committed head before the terminal-background fix:
-  `f7f53992 docs(tend): reconcile capability ledger`.
-- The only current implementation diff is the terminal ANSI background sanitizer
-  and its focused tests; do not resurrect older worktree binaries during QA.
+- Current committed head before the post-goal reliability slice:
+  `af542cde fix(tend): sanitize terminal background styling`.
+- The current uncommitted diff serializes terminal fitting across attach,
+  generation-guards stale attachment failures, makes Settings save failure
+  visible/retryable, and makes Settings a full-viewport top layer. It also adds
+  the post-goal UI/architecture decision ledger. Do not resurrect older
+  worktree binaries during QA.
 - Recent rendering work:
   - `aea856ad fix(tend): fit and retheme live sessions`
   - `fe0e9235 feat(tend): add persisted dark appearance`
@@ -98,6 +101,40 @@ There is intentionally no optimistic client snapshot or separate syncing state.
   PASS after the malformed-overflow fix and approved the parser extraction as a
   genuine locality improvement. Their final screenshot verdict is recorded in
   their same persistent review threads.
+
+### Post-goal reliability and UI audit
+
+- A delayed native terminal attach now coalesces and serially drains the latest
+  requested dimensions before publishing `ready`. Attach, input, and resize
+  failures capture generation plus attachment ID, so a stale rejection cannot
+  poison a replacement attachment.
+- Settings now has explicit idle/pending/failed save phases, fixed safe failure
+  copy, retry without draft loss, no duplicate submission or reopen race, and a
+  full-viewport modal layer above the app bar, sessions, and agent artifacts.
+  The visible error copy is the alert's accessible content.
+- TDD red proof captured all three original defects: discarded/parallel connect
+  resize, stale resize failure after reattach, and Settings reopening during a
+  pending save. Focused green proof is 70 tests / 269 expectations.
+- Final gates pass 398 Bun tests / 1,415 expectations, 49 Rust tests, core/UI
+  typechecks, Rust formatting, the production sidecar/Tauri bundle, and
+  `git diff --check`.
+- The exact final packaged build has Computer Use proof at
+  `/Users/brianmeier/.codex/visualizations/2026/07/14/019f6287-b4d6-7cf1-bd92-d6ba5afa4c98/tend-post-goal-audit-2026-07-16/`:
+  `session-light-fullscreen.jpeg`, `session-dark-fullscreen.jpeg`, and
+  `settings-over-live-session-light.jpeg`. Both sessions use the full width,
+  retain padding/footer, and have no green background or crop. Settings covers
+  the full app while the live session remains intact behind it.
+- OpenCode's original no-output failure was a global tool-loader bug, not GLM:
+  `/Users/brianmeier/dev/ai-sharing/brian-setup/opencode/tools/pr-tools.ts`
+  imported Bun's `$` inside a Node loader. A runtime-neutral `execFile` fix made
+  OpenCode Go answer. The advisory review then used only
+  `opencode-go/glm-5.2 --variant max`, as required. Full suggestions and
+  decisions are in `tmp/tend-ui-architecture-audit.md`; its final post-fix
+  verdict was safe to commit with no blocker.
+- Sol High and Terra High independently returned final code, simplification,
+  trust-boundary, and exact-screenshot PASS. Both identify modal initial focus,
+  focus containment/restoration, and stronger behavioral stacking coverage as
+  non-blocking follow-up work.
 
 ## Remaining product work, ordered
 
@@ -356,9 +393,14 @@ this handoff and the edge-case ledger instead of inferring state from them.
 1. Load `resume`, `tdd`, `test-writing`, `frontend-design`, and
    `computer-use`; use `research-workflow` when revisiting Agent Native or an
    MDX-like authoring layer.
-2. Deepen the trusted artifact kit and authoring ergonomics through the existing
-   protocol; do not add question-, diff-, PR-, or harness-specific UI APIs.
-3. Consider paper reveal motion only after the functional artifact slice; reduced
+2. Add canonical machine-readable artifact-kit help shared by agent tool
+   descriptions and documentation; do not add question-, diff-, PR-, or
+   harness-specific UI APIs.
+3. Give Settings a complete keyboard modal contract (initial focus, contained
+   Tab order, focus restoration) using the smallest reliable primitive.
+4. Consider concise user-facing Tend tool-call summaries while retaining exact
+   JSON for the model; treat this as Pi presentation, not a new core protocol.
+5. Consider paper reveal motion only after the functional artifact slice; reduced
    motion remains explicitly deprioritized.
-4. Keep each slice independently tested, reviewed only by the same Sol High
+6. Keep each slice independently tested, reviewed only by the same Sol High
    and Terra High threads, and visually proven where visible.

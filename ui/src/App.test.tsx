@@ -662,6 +662,58 @@ describe("Tend application bootstrap", () => {
     })
   })
 
+  test("keeps Settings open with a retryable error when saving fails", async () => {
+    let attempts = 0
+    let finishRetry: (() => void) | undefined
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        snapshot: { revision: 1, contexts: [] },
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+      },
+      {
+        updateSettings: async () => {
+          attempts += 1
+          if (attempts === 1) throw new Error("private native path details")
+          await new Promise<void>((resolve) => {
+            finishRetry = resolve
+          })
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    fireEvent.click(view.getByRole("button", { name: "Save settings" }))
+
+    expect(
+      (await view.findByRole("alert")).textContent,
+    ).toContain("Tend could not save these settings")
+    expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
+
+    fireEvent.click(view.getByRole("button", { name: "Save settings" }))
+    const saving = view.getByRole("button", {
+      name: "Saving settings…",
+    }) as HTMLButtonElement
+    expect(saving.disabled).toBe(true)
+    const settingsButton = view.getByRole("button", {
+      name: "Settings",
+    }) as HTMLButtonElement
+    expect(settingsButton.disabled).toBe(true)
+    fireEvent.click(settingsButton)
+    expect(
+      view.getByRole("button", { name: "Saving settings…" }),
+    ).toBeTruthy()
+    expect(attempts).toBe(2)
+    await act(async () => finishRetry?.())
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    expect(attempts).toBe(2)
+  })
+
   test("renders contexts and their sessions as spatial canvas regions", () => {
     const client = createFakeTendClient({
       status: "ready",

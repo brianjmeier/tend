@@ -52,6 +52,10 @@ type ContextBuilderMutation = {
   readonly message?: string
 }
 
+type SettingsSaveState =
+  | { readonly phase: "idle" | "pending" }
+  | { readonly phase: "failed"; readonly message: string }
+
 type ArchivedSessionsSurface = {
   readonly phase: "loading" | "ready" | "failed"
   readonly sessions: readonly {
@@ -587,6 +591,9 @@ export function TendApp({
     client.getState,
   )
   const [settingsDraft, setSettingsDraft] = useState<TendSettings | null>(null)
+  const [settingsSaveState, setSettingsSaveState] = useState<SettingsSaveState>({
+    phase: "idle",
+  })
   const [canvasSearch, setCanvasSearch] = useState("")
   const [sessionMutations, setSessionMutations] = useState<
     Readonly<Record<string, SessionMutation>>
@@ -1346,7 +1353,7 @@ export function TendApp({
 
   const saveSettings = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (settingsDraft === null) return
+    if (settingsDraft === null || settingsSaveState.phase === "pending") return
     const form = new FormData(event.currentTarget)
     const settings = {
       appearance: String(form.get("appearance") ?? "light") as
@@ -1355,7 +1362,19 @@ export function TendApp({
       contextsDirectory: String(form.get("contextsDirectory") ?? ""),
       repositoryPath: String(form.get("repositoryPath") ?? ""),
     }
-    void client.updateSettings(settings).then(() => setSettingsDraft(null))
+    setSettingsSaveState({ phase: "pending" })
+    void client.updateSettings(settings).then(
+      () => {
+        setSettingsSaveState({ phase: "idle" })
+        setSettingsDraft(null)
+      },
+      () => {
+        setSettingsSaveState({
+          phase: "failed",
+          message: "Tend could not save these settings. Check the paths and retry.",
+        })
+      },
+    )
   }
 
   return (
@@ -1430,12 +1449,12 @@ export function TendApp({
             type="button"
             aria-label="Settings"
             title="Settings"
-            disabled={availableSettings === undefined}
-            onClick={() =>
-              availableSettings === undefined
-                ? undefined
-                : setSettingsDraft({ ...availableSettings })
-            }
+            disabled={availableSettings === undefined || settingsDraft !== null}
+            onClick={() => {
+              if (availableSettings === undefined || settingsDraft !== null) return
+              setSettingsSaveState({ phase: "idle" })
+              setSettingsDraft({ ...availableSettings })
+            }}
           >
             <Settings size={20} aria-hidden="true" />
           </button>
@@ -1622,18 +1641,27 @@ export function TendApp({
               type="button"
               aria-label="Close Settings"
               title="Close Settings"
-              onClick={() => setSettingsDraft(null)}
+              disabled={settingsSaveState.phase === "pending"}
+              onClick={() => {
+                setSettingsSaveState({ phase: "idle" })
+                setSettingsDraft(null)
+              }}
             >
               <X size={20} aria-hidden="true" />
             </button>
           </header>
-          <form className="settings-form" onSubmit={saveSettings}>
+          <form
+            className="settings-form"
+            aria-busy={settingsSaveState.phase === "pending"}
+            onSubmit={saveSettings}
+          >
             <label className="path-field">
               <span>Appearance</span>
               <select
                 name="appearance"
                 aria-label="Appearance"
                 defaultValue={settingsDraft.appearance}
+                disabled={settingsSaveState.phase === "pending"}
               >
                 <option value="light">Light</option>
                 <option value="dark">Dark</option>
@@ -1646,6 +1674,7 @@ export function TendApp({
                 defaultValue={settingsDraft.contextsDirectory}
                 autoComplete="off"
                 spellCheck="false"
+                disabled={settingsSaveState.phase === "pending"}
               />
             </label>
             <label className="path-field">
@@ -1655,11 +1684,23 @@ export function TendApp({
                 defaultValue={settingsDraft.repositoryPath}
                 autoComplete="off"
                 spellCheck="false"
+                disabled={settingsSaveState.phase === "pending"}
               />
             </label>
+            {settingsSaveState.phase === "failed" ? (
+              <p className="settings-form__error" role="alert">
+                {settingsSaveState.message}
+              </p>
+            ) : null}
             <div className="paper-dialog__actions">
-              <button className="paper-button paper-button--accent" type="submit">
-                Save settings
+              <button
+                className="paper-button paper-button--accent"
+                type="submit"
+                disabled={settingsSaveState.phase === "pending"}
+              >
+                {settingsSaveState.phase === "pending"
+                  ? "Saving settings…"
+                  : "Save settings"}
               </button>
             </div>
           </form>

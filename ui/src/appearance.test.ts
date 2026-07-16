@@ -32,6 +32,21 @@ const contrast = (foreground: string, background: string) => {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
+const zIndex = (selector: string) => {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const block = stylesheet.match(new RegExp(`${escaped}\\s*\\{([^}]+)\\}`))?.[1]
+  const value = block?.match(/z-index:\s*(\d+)/)?.[1]
+  if (value === undefined) throw new Error(`Missing ${selector} z-index`)
+  return Number(value)
+}
+
+const declarations = (selector: string) => {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const block = stylesheet.match(new RegExp(`${escaped}\\s*\\{([^}]+)\\}`))?.[1]
+  if (block === undefined) throw new Error(`Missing ${selector} declarations`)
+  return block
+}
+
 describe("appearance tokens", () => {
   test.each([
     [":root", "light"],
@@ -60,5 +75,13 @@ describe("appearance tokens", () => {
     expect(stylesheet).toContain("background: var(--app-bar-bg)")
     expect(stylesheet).toContain("background: var(--terminal-state-bg)")
     expect(stylesheet).toContain("background: var(--dialog-overlay)")
+  })
+
+  test("keeps the modal settings layer above agent-controlled surfaces", () => {
+    expect(zIndex(".dialog-layer")).toBeGreaterThan(zIndex(".artifact-panel"))
+    expect(zIndex(".dialog-layer")).toBeGreaterThan(
+      zIndex(".session-window-layer"),
+    )
+    expect(declarations(".dialog-layer")).toMatch(/\binset:\s*0\s*;/)
   })
 })

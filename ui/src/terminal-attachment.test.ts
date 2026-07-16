@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   createTerminalAttachmentController,
+  type TerminalAttachmentState,
   type TerminalOutput,
 } from "./terminal-attachment"
 import type { TendAttachmentEvent } from "./client"
@@ -211,10 +212,126 @@ describe("terminal attachment controller", () => {
 
     finishAttach?.()
     await starting
+    expect(calls).toEqual(["resize"])
     await controller.sendInput("help\r")
     await controller.resize({ rows: 32, cols: 112 })
 
-    expect(calls).toEqual(["write", "resize"])
+    expect(calls).toEqual(["resize", "write", "resize"])
+  })
+
+  test("applies the latest resize requested while the attachment is connecting", async () => {
+    let finishAttach: (() => void) | undefined
+    const resizes: Array<{ attachmentId: string; rows: number; cols: number }> = []
+    const controller = createTerminalAttachmentController({
+      attachment: {
+        attach: async () =>
+          new Promise<void>((resolve) => {
+            finishAttach = resolve
+          }),
+        write: async () => undefined,
+        resize: async (attachmentId, rows, cols) => {
+          resizes.push({ attachmentId, rows, cols })
+        },
+        detach: async () => undefined,
+      },
+      output: { write: () => undefined },
+    })
+
+    const starting = controller.start("review-attachment", {
+      rows: 30,
+      cols: 100,
+    })
+    await controller.resize({ rows: 32, cols: 112 })
+    await controller.resize({ rows: 40, cols: 140 })
+
+    expect(resizes).toEqual([])
+
+    finishAttach?.()
+    await starting
+
+    expect(resizes).toEqual([
+      { attachmentId: "review-attachment", rows: 40, cols: 140 },
+    ])
+  })
+
+  test("serializes a newer resize behind the connecting resize flush", async () => {
+    let finishAttach: (() => void) | undefined
+    let finishFirstResize: (() => void) | undefined
+    let markFirstResizeStarted: (() => void) | undefined
+    const firstResizeStarted = new Promise<void>((resolve) => {
+      markFirstResizeStarted = resolve
+    })
+    const resizes: Array<{ rows: number; cols: number }> = []
+    const states: TerminalAttachmentState[] = []
+    const controller = createTerminalAttachmentController({
+      attachment: {
+        attach: async () =>
+          new Promise<void>((resolve) => {
+            finishAttach = resolve
+          }),
+        write: async () => undefined,
+        resize: async (_attachmentId, rows, cols) => {
+          resizes.push({ rows, cols })
+          if (resizes.length !== 1) return
+          markFirstResizeStarted?.()
+          await new Promise<void>((resolve) => {
+            finishFirstResize = resolve
+          })
+        },
+        detach: async () => undefined,
+      },
+      output: { write: () => undefined },
+      onStateChange: (state) => states.push(state),
+    })
+
+    const starting = controller.start("review-attachment", {
+      rows: 30,
+      cols: 100,
+    })
+    await controller.resize({ rows: 32, cols: 112 })
+    finishAttach?.()
+    await firstResizeStarted
+
+    await controller.resize({ rows: 40, cols: 140 })
+    expect(resizes).toEqual([{ rows: 32, cols: 112 }])
+    expect(states.at(-1)).toEqual({ status: "connecting" })
+
+    finishFirstResize?.()
+    await starting
+
+    expect(resizes).toEqual([
+      { rows: 32, cols: 112 },
+      { rows: 40, cols: 140 },
+    ])
+    expect(states.at(-1)).toEqual({ status: "ready" })
+  })
+
+  test("ignores a stale resize rejection after a fresh attachment starts", async () => {
+    let rejectFirstResize: ((error: Error) => void) | undefined
+    const controller = createTerminalAttachmentController({
+      attachment: {
+        attach: async () => undefined,
+        write: async () => undefined,
+        resize: async (attachmentId) => {
+          if (attachmentId !== "first-attachment") return
+          await new Promise<void>((_resolve, reject) => {
+            rejectFirstResize = reject
+          })
+        },
+        detach: async () => undefined,
+      },
+      output: { write: () => undefined },
+    })
+
+    await controller.start("first-attachment", { rows: 30, cols: 100 })
+    const staleResize = controller.resize({ rows: 32, cols: 112 })
+    await controller.detach()
+    await controller.start("second-attachment", { rows: 40, cols: 140 })
+
+    rejectFirstResize?.(new Error("stale native failure"))
+    await staleResize
+
+    expect(controller.getState()).toEqual({ status: "ready" })
   })
 
   test("removes ANSI background colors while preserving foreground styles", async () => {

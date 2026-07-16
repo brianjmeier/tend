@@ -40,12 +40,25 @@ export const createTerminalAttachmentController = ({
   let attachmentId: string | undefined
   let detached = false
   let generation = 0
+  let pendingResize: TerminalSize | undefined
   const sanitizer = createAnsiBackgroundSanitizer()
   let state: TerminalAttachmentState = { status: "connecting" }
   const updateState = (nextState: TerminalAttachmentState) => {
     state = nextState
     onStateChange?.(state)
   }
+  const takePendingResize = (): TerminalSize | undefined => {
+    const size = pendingResize
+    pendingResize = undefined
+    return size
+  }
+  const isCurrent = (
+    currentGeneration: number,
+    currentAttachmentId: string,
+  ) =>
+    !detached &&
+    generation === currentGeneration &&
+    attachmentId === currentAttachmentId
 
   const receive = (event: TendAttachmentEvent) => {
     if (event.kind === "chunk") {
@@ -69,6 +82,7 @@ export const createTerminalAttachmentController = ({
       if (abort.length > 0) output.write(abort)
       attachmentId = nextAttachmentId
       detached = false
+      pendingResize = undefined
       updateState({ status: "connecting" })
       try {
         await attachment.attach({
@@ -87,13 +101,38 @@ export const createTerminalAttachmentController = ({
           },
         })
       } catch {
-        updateState({ status: "failed", message: ATTACHMENT_FAILURE })
+        if (
+          isCurrent(currentGeneration, nextAttachmentId) &&
+          state.status === "connecting"
+        ) {
+          updateState({ status: "failed", message: ATTACHMENT_FAILURE })
+        }
         return
       }
+      while (
+        isCurrent(currentGeneration, nextAttachmentId) &&
+        state.status === "connecting"
+      ) {
+        const nextSize = takePendingResize()
+        if (nextSize === undefined) break
+        try {
+          await attachment.resize(
+            nextAttachmentId,
+            nextSize.rows,
+            nextSize.cols,
+          )
+        } catch {
+          if (
+            isCurrent(currentGeneration, nextAttachmentId) &&
+            state.status === "connecting"
+          ) {
+            updateState({ status: "failed", message: ATTACHMENT_FAILURE })
+          }
+          return
+        }
+      }
       if (
-        !detached &&
-        generation === currentGeneration &&
-        attachmentId === nextAttachmentId &&
+        isCurrent(currentGeneration, nextAttachmentId) &&
         state.status === "connecting"
       ) {
         updateState({ status: "ready" })
@@ -108,27 +147,47 @@ export const createTerminalAttachmentController = ({
       ) {
         return
       }
+      const currentGeneration = generation
+      const currentAttachmentId = attachmentId
       try {
         await attachment.write(
-          attachmentId,
+          currentAttachmentId,
           Array.from(new TextEncoder().encode(input)),
         )
       } catch {
-        updateState({ status: "failed", message: ATTACHMENT_FAILURE })
+        if (
+          isCurrent(currentGeneration, currentAttachmentId) &&
+          state.status === "ready"
+        ) {
+          updateState({ status: "failed", message: ATTACHMENT_FAILURE })
+        }
       }
     },
     resize: async (size) => {
-      if (attachmentId === undefined || detached || state.status !== "ready") return
+      if (attachmentId === undefined || detached) return
+      if (state.status === "connecting") {
+        pendingResize = size
+        return
+      }
+      if (state.status !== "ready") return
+      const currentGeneration = generation
+      const currentAttachmentId = attachmentId
       try {
-        await attachment.resize(attachmentId, size.rows, size.cols)
+        await attachment.resize(currentAttachmentId, size.rows, size.cols)
       } catch {
-        updateState({ status: "failed", message: ATTACHMENT_FAILURE })
+        if (
+          isCurrent(currentGeneration, currentAttachmentId) &&
+          state.status === "ready"
+        ) {
+          updateState({ status: "failed", message: ATTACHMENT_FAILURE })
+        }
       }
     },
     detach: async () => {
       if (attachmentId === undefined || detached) return
       detached = true
       generation++
+      pendingResize = undefined
       const currentAttachmentId = attachmentId
       attachmentId = undefined
       updateState({ status: "closed" })
