@@ -49,6 +49,14 @@ describe("Tend visual fixtures", () => {
       (context) => context.home === "ssh:devbox",
     )
     expect(remote?.title).toBe("PR Medics")
+
+    // The unreachable home retains its last snapshot behind the stamp, with a
+    // while-you-were-away session surfaced.
+    const retained = homes.snapshot?.contexts.find(
+      (context) => context.home === "ssh:ci-box",
+    )
+    expect(retained?.unreachable).toBe(true)
+    expect(retained?.attentionWhileAway).toEqual(["PR #150 · Chase down the flake"])
   })
 
   test("extends the approved canvas for the dense fixture", () => {

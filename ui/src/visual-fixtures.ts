@@ -399,6 +399,33 @@ const remoteHomeContexts: readonly TendCanvasContext[] = [
   },
 ]
 
+// A retained snapshot from an unreachable home: rows keep their last-known
+// state (one flipped to requires-attention while away) behind the stamp.
+const unreachableHomeContexts: readonly TendCanvasContext[] = [
+  {
+    id: "ci-medics",
+    title: "CI Medics",
+    availability: "active",
+    home: "ssh:ci-box",
+    unreachable: true,
+    attentionWhileAway: ["PR #150 · Chase down the flake"],
+    sessions: [
+      {
+        id: "PR #150 · Chase down the flake",
+        attachmentId: "ci-box-medic-150",
+        lifecycle: "alive",
+        activity: "requires-attention",
+      },
+      {
+        id: "PR #151 · Re-pin the toolchain",
+        attachmentId: "ci-box-medic-151",
+        lifecycle: "alive",
+        activity: "idle",
+      },
+    ],
+  },
+]
+
 const ready = (
   contexts: readonly TendCanvasContext[],
   appearance: "light" | "dark" = "light",
@@ -413,7 +440,11 @@ const homesState: TendClientState = {
   settings: { ...settings, remoteHomes: ["devbox", "ci-box"] },
   snapshot: {
     revision: 9,
-    contexts: [...populatedContexts, ...remoteHomeContexts],
+    contexts: [
+      ...populatedContexts,
+      ...remoteHomeContexts,
+      ...unreachableHomeContexts,
+    ],
   },
   homes: [
     { id: "ssh:devbox", host: "devbox", status: "connected" },

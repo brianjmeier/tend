@@ -2272,6 +2272,8 @@ describe("Tauri Tend client daemon homes", () => {
     readonly onDaemonRequest?: (args: Record<string, unknown>) => unknown
     readonly onHomeEnsure?: (host: string) => unknown
     readonly waitBeforeConnectionRecovery?: (attempt: number) => Promise<void>
+    readonly waitBeforePeriodicReensure?: () => Promise<void>
+    readonly visibility?: TauriTendClientOptions["visibility"]
   }
 
   const makeHomeHarness = (options: HomeHarnessOptions) => {
@@ -2322,11 +2324,31 @@ describe("Tauri Tend client daemon homes", () => {
       waitBeforeConnectionRecovery:
         options.waitBeforeConnectionRecovery ??
         (() => new Promise<void>(() => undefined)),
+      // Steady-state re-ensure stays parked unless a test opts in, so the
+      // short-backoff recovery is the only mover in the other home tests.
+      waitBeforePeriodicReensure:
+        options.waitBeforePeriodicReensure ??
+        (() => new Promise<void>(() => undefined)),
+      ...(options.visibility === undefined
+        ? {}
+        : { visibility: options.visibility }),
     })
+    const streamsFor = (home: string | undefined) =>
+      streams.filter((stream) => stream.home === home)
     const channelFor = (home: string | undefined) =>
       streams.find((stream) => stream.home === home)?.channel
     const emitTo = (home: string | undefined, events: readonly unknown[]) => {
       const channel = channelFor(home)
+      if (channel === undefined) throw new Error(`no stream for ${home}`)
+      const bytes = new TextEncoder().encode(
+        `${events.map((event) => JSON.stringify(event)).join("\n")}\n`,
+      )
+      channel.onmessage({ kind: "chunk", bytes: Array.from(bytes) })
+    }
+    // Emit onto the most recently opened stream for a home (used after a
+    // reconnect, where an older stream for the same home is still recorded).
+    const emitToLatest = (home: string | undefined, events: readonly unknown[]) => {
+      const channel = streamsFor(home).at(-1)?.channel
       if (channel === undefined) throw new Error(`no stream for ${home}`)
       const bytes = new TextEncoder().encode(
         `${events.map((event) => JSON.stringify(event)).join("\n")}\n`,
@@ -2341,7 +2363,9 @@ describe("Tauri Tend client daemon homes", () => {
       attachmentCalls,
       otherCalls,
       channelFor,
+      streamsFor,
       emitTo,
+      emitToLatest,
     }
   }
 
@@ -2404,9 +2428,16 @@ describe("Tauri Tend client daemon homes", () => {
     expect(state.status).toBe("ready")
     expect(state.homes?.[0]?.status).toBe("unreachable")
     expect(state.homes?.[0]?.issue?.code).toBe("home-daemon-unreachable")
+    // Phase 4 retains the downed home's contexts behind an `unreachable` tag;
+    // the local context is untouched and overall status stays ready.
     expect(state.snapshot?.contexts.map((context) => context.id)).toEqual([
       "workers",
+      "pr-medics",
     ])
+    const local = state.snapshot?.contexts.find(({ id }) => id === "workers")
+    const retained = state.snapshot?.contexts.find(({ id }) => id === "pr-medics")
+    expect(local?.unreachable).toBeUndefined()
+    expect(retained?.unreachable).toBe(true)
   })
 
   test("routes a remote session's daemon request to its home, local stays unrouted", async () => {
@@ -2658,5 +2689,217 @@ describe("Tauri Tend client daemon homes", () => {
     // A daemon request for the removed home's session no longer routes to it.
     await harness.client.archiveSession("medic-1").catch(() => undefined)
     expect(harness.daemonRequests.at(-1)?.home).toBeUndefined()
+  })
+
+  const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+  // A remote context whose sole session flags itself as requires-attention.
+  const attentionRemote = (sessions: readonly unknown[]) => ({
+    id: "pr-medics",
+    title: "PR Medics",
+    availability: "active",
+    sessions,
+  })
+
+  const connectHome = async () => {
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+    return harness
+  }
+
+  test("fails a daemon RPC bound for an unreachable home fast, without the bridge", async () => {
+    const harness = await connectHome()
+    harness.channelFor("ssh:devbox")?.onmessage({ kind: "closed" })
+    expect(harness.client.getState().homes?.[0]?.status).toBe("unreachable")
+
+    const before = harness.daemonRequests.length
+    let error: unknown
+    await harness.client.archiveSession("medic-1").catch((caught) => {
+      error = caught
+    })
+
+    expect(error).toBeInstanceOf(TendMutationError)
+    expect((error as TendMutationError).code).toBe("daemon-unavailable")
+    // The bridge was never touched — no new native_daemon_request.
+    expect(harness.daemonRequests.length).toBe(before)
+  })
+
+  test("fails a terminal attach on an unreachable home without touching native", async () => {
+    const harness = await connectHome()
+    harness.channelFor("ssh:devbox")?.onmessage({ kind: "closed" })
+
+    const kinds: string[] = []
+    await harness.client.attachment.attach({
+      attachmentId: "devbox-medic-1",
+      rows: 24,
+      cols: 80,
+      onEvent: (event) => kinds.push(event.kind),
+    })
+
+    expect(kinds).toEqual(["failed"])
+    expect(harness.attachmentCalls).toEqual([])
+  })
+
+  test("re-ensures unreachable homes only while the window is visible", async () => {
+    let visible = false
+    const listeners = new Set<(next: boolean) => void>()
+    const harness = makeHomeHarness({
+      remoteHomes: [
+        {
+          host: "devbox",
+          status: "unavailable",
+          issue: {
+            code: "home-daemon-unreachable",
+            message: "The Tend daemon on this host is unreachable.",
+          },
+        },
+      ],
+      waitBeforePeriodicReensure: () => Promise.resolve(),
+      visibility: {
+        subscribe: (listener) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        isVisible: () => visible,
+      },
+    })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+
+    // Hidden: the periodic loop never runs, so nothing is re-ensured.
+    await tick()
+    expect(harness.homeEnsures).toEqual([])
+
+    // Becoming visible drives exactly one re-ensure pass over the home.
+    visible = true
+    for (const listener of listeners) listener(true)
+    await tick()
+    expect(harness.homeEnsures).toEqual(["devbox"])
+  })
+
+  test("surfaces only sessions that became requires-attention while away", async () => {
+    // Before the outage: medic-1 already requires attention.
+    const harness2 = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness2.client.start()
+    harness2.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness2.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [
+        attentionRemote([
+          {
+            id: "medic-1",
+            attachmentId: "devbox-medic-1",
+            lifecycle: "alive",
+            activity: "requires-attention",
+          },
+        ]),
+      ]),
+    )
+    harness2.channelFor("ssh:devbox")?.onmessage({ kind: "closed" })
+    expect(harness2.client.getState().homes?.[0]?.status).toBe("unreachable")
+
+    // Reconnect and re-subscribe the stream.
+    await harness2.client.retry()
+    harness2.emitToLatest(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-2", "devbox-stream-2", 2, [
+        attentionRemote([
+          {
+            id: "medic-1",
+            attachmentId: "devbox-medic-1",
+            lifecycle: "alive",
+            activity: "requires-attention",
+          },
+          {
+            id: "medic-2",
+            attachmentId: "devbox-medic-2",
+            lifecycle: "alive",
+            activity: "requires-attention",
+          },
+        ]),
+      ]),
+    )
+
+    const context = harness2.client
+      .getState()
+      .snapshot?.contexts.find(({ id }) => id === "pr-medics")
+    // medic-2 is new; medic-1 was already flagged before the outage.
+    expect(context?.attentionWhileAway).toEqual(["medic-2"])
+  })
+
+  test("rejects a snapshot context carrying a shell-assigned unreachable flag", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    emit(helloEvent, readyEvent, {
+      protocolVersion: 1,
+      type: "snapshot",
+      daemonInstanceId: "daemon-1",
+      streamId: "stream-1",
+      sequence: 2,
+      snapshot: {
+        revision: 5,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            unreachable: true,
+            sessions: [],
+          },
+        ],
+      },
+    })
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
+  })
+
+  test("rejects a snapshot context carrying a shell-assigned attentionWhileAway", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    emit(helloEvent, readyEvent, {
+      protocolVersion: 1,
+      type: "snapshot",
+      daemonInstanceId: "daemon-1",
+      streamId: "stream-1",
+      sequence: 2,
+      snapshot: {
+        revision: 5,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            attentionWhileAway: ["fix-login"],
+            sessions: [],
+          },
+        ],
+      },
+    })
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
   })
 })

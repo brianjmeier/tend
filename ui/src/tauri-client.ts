@@ -20,6 +20,7 @@ import {
   type TendClientPort,
   type TendClientState,
   type TendSettings,
+  TendMutationError,
 } from "./client"
 import { createCanvasStreamConsumer } from "./canvas-stream"
 import { createDaemonRpc } from "./daemon-rpc"
@@ -105,6 +106,17 @@ export interface NativeAttachmentChannel {
   onmessage: (event: unknown) => void
 }
 
+/**
+ * Window-visibility seam for steady-state remote-home recovery. The client
+ * only re-ensures unreachable homes while the window is visible. Synchronous by
+ * design (unlike the App's async `MainWindowVisibilityPort`): the recovery loop
+ * needs a cheap current value. The default reports always-visible.
+ */
+export interface TendClientVisibility {
+  readonly subscribe: (listener: (visible: boolean) => void) => () => void
+  readonly isVisible: () => boolean
+}
+
 export interface TauriTendClientOptions {
   readonly createChannel?: () => NativeCanvasChannel
   readonly createAttachmentChannel?: () => NativeAttachmentChannel
@@ -114,6 +126,8 @@ export interface TauriTendClientOptions {
     attemptNumber: number,
   ) => Promise<void>
   readonly waitBeforeStreamRetry?: (retryNumber: number) => Promise<void>
+  readonly visibility?: TendClientVisibility
+  readonly waitBeforePeriodicReensure?: () => Promise<void>
 }
 
 const invokeFromTauri: NativeInvoke = (command, args) =>
@@ -692,6 +706,16 @@ export const createTauriTendClient = (
     streamAttempt: number
     recoveryAttempts: number
     recovering: boolean
+    // Phase 4 offline polish. Requires-attention session ids captured from the
+    // last snapshot before this home went unreachable; the reconnect diff runs
+    // against this set.
+    attentionBeforeOutage?: ReadonlySet<string>
+    // Set when the home goes unreachable while it had a snapshot, so the first
+    // snapshot after reconnect computes the "while you were away" diff.
+    pendingReconnectDiff: boolean
+    // Session ids to surface with the "while you were away" note; pruned as each
+    // stops requiring attention (there is no context-level "seen" suppression).
+    attentionWhileAway?: ReadonlySet<string>
   }
 
   // `localState` is what today's single-home logic produces; `state` is the
@@ -750,8 +774,24 @@ export const createTauriTendClient = (
         ...(home.issue === undefined ? {} : { issue: home.issue }),
       })
       if (home.snapshot === undefined) continue
+      const unreachable = home.status === "unreachable"
       for (const context of home.snapshot.contexts) {
-        remoteContexts.push(Object.freeze({ ...context, home: homeId }))
+        const whileAway =
+          home.attentionWhileAway === undefined
+            ? []
+            : context.sessions
+                .map((session) => session.id)
+                .filter((id) => home.attentionWhileAway!.has(id))
+        remoteContexts.push(
+          Object.freeze({
+            ...context,
+            home: homeId,
+            ...(unreachable ? { unreachable: true as const } : {}),
+            ...(whileAway.length > 0
+              ? { attentionWhileAway: Object.freeze(whileAway) }
+              : {}),
+          }),
+        )
         entityHome.set(contextRouteKey(context.id), homeId)
         for (const session of context.sessions) {
           entityHome.set(sessionRouteKey(session.id), homeId)
@@ -798,6 +838,29 @@ export const createTauriTendClient = (
             CONNECTION_RECOVERY_DELAYS_MS.at(-1),
         )
       }))
+  const visibility: TendClientVisibility = options.visibility ?? {
+    subscribe: () => () => undefined,
+    isVisible: () => true,
+  }
+  const waitBeforePeriodicReensure =
+    options.waitBeforePeriodicReensure ??
+    (() => new Promise<void>((resolve) => setTimeout(resolve, 30_000)))
+  let windowVisible = visibility.isVisible()
+  let periodicReensureActive = false
+
+  // Session ids a snapshot reports as requiring attention — the unit the
+  // reconnect reconciliation diffs on.
+  const attentionSessionIds = (
+    snapshot: TendCanvasSnapshot,
+  ): ReadonlySet<string> => {
+    const ids = new Set<string>()
+    for (const context of snapshot.contexts) {
+      for (const session of context.sessions) {
+        if (session.activity === "requires-attention") ids.add(session.id)
+      }
+    }
+    return ids
+  }
 
   const publish = (nextState: TendClientState) => {
     localState = nextState
@@ -970,10 +1033,17 @@ export const createTauriTendClient = (
     if (home === undefined) return
     home.status = "unreachable"
     home.issue = issue
-    // Phase 1 drops a downed home's contexts and shows a quiet placeholder;
-    // retaining them behind an `unreachable` stamp is phase 4.
-    home.snapshot = undefined
+    // Phase 4 retains the last snapshot so the home's contexts keep rendering
+    // behind an `unreachable` stamp. Capture the requires-attention set now so
+    // the first snapshot after reconnect can surface anything that changed.
+    if (home.snapshot !== undefined) {
+      home.attentionBeforeOutage = attentionSessionIds(home.snapshot)
+      home.pendingReconnectDiff = true
+    }
     renderMerged()
+    // The capped short-backoff retries own the first two attempts; the periodic
+    // loop owns steady-state recovery so a home never gets stuck permanently.
+    runPeriodicReensure()
   }
 
   const scheduleRemoteRecovery = (host: string) => {
@@ -1026,6 +1096,25 @@ export const createTauriTendClient = (
     const consumer = createCanvasStreamConsumer({
       onSnapshot: (snapshot) => {
         if (!isCurrent()) return
+        if (home.pendingReconnectDiff) {
+          // First snapshot after reconnect: surface sessions that flipped to
+          // requires-attention while away (not those already flagged before).
+          const before = home.attentionBeforeOutage ?? new Set<string>()
+          const fresh = [...attentionSessionIds(snapshot)].filter(
+            (id) => !before.has(id),
+          )
+          home.attentionWhileAway = fresh.length > 0 ? new Set(fresh) : undefined
+          home.pendingReconnectDiff = false
+          home.attentionBeforeOutage = undefined
+        } else if (home.attentionWhileAway !== undefined) {
+          // Clear the note per session once it no longer requires attention.
+          const stillAttention = attentionSessionIds(snapshot)
+          const remaining = [...home.attentionWhileAway].filter((id) =>
+            stillAttention.has(id),
+          )
+          home.attentionWhileAway =
+            remaining.length > 0 ? new Set(remaining) : undefined
+        }
         home.snapshot = snapshot
         home.status = "connected"
         home.issue = undefined
@@ -1069,6 +1158,72 @@ export const createTauriTendClient = (
       )
   }
 
+  const hasUnreachableHome = () => {
+    for (const host of remoteOrder) {
+      if (remoteHomes.get(host)?.status === "unreachable") return true
+    }
+    return false
+  }
+
+  // One re-ensure pass for a single unreachable home: ask native to re-ensure
+  // the tunnel, and on any non-unavailable result restart its canvas stream.
+  const reensureUnreachableHome = async (host: string) => {
+    const home = remoteHomes.get(host)
+    if (home === undefined || home.status !== "unreachable") return
+    let ensured: NativeHomeView | undefined
+    try {
+      ensured = decodeNativeHomeView(await invoke("native_home_ensure", { host }))
+    } catch {
+      ensured = undefined
+    }
+    if (remoteHomes.get(host) !== home || home.status !== "unreachable") return
+    if (ensured === undefined || ensured.status === "unavailable") {
+      if (ensured?.status === "unavailable") {
+        home.issue =
+          ensured.issue === undefined
+            ? defaultRemoteIssue()
+            : remoteHomeIssue(ensured.issue.code, ensured.issue.message)
+        renderMerged()
+      }
+      return
+    }
+    startRemoteStream(host)
+  }
+
+  // Steady-state recovery. While any home is unreachable and the window is
+  // visible, re-ensure each on a fixed cadence. Chained timeouts (never
+  // setInterval) keep teardown clean and the wait injectable in tests. This
+  // replaces the capped phase-1 recovery chain for the long-run case; the first
+  // short-backoff attempts still run via scheduleRemoteRecovery.
+  const runPeriodicReensure = () => {
+    if (periodicReensureActive) return
+    if (!windowVisible || !hasUnreachableHome()) return
+    periodicReensureActive = true
+    void (async () => {
+      try {
+        while (windowVisible && hasUnreachableHome()) {
+          try {
+            await waitBeforePeriodicReensure()
+          } catch {
+            break
+          }
+          if (!windowVisible) break
+          for (const host of [...remoteOrder]) {
+            if (!windowVisible) break
+            await reensureUnreachableHome(host)
+          }
+        }
+      } finally {
+        periodicReensureActive = false
+      }
+    })()
+  }
+
+  visibility.subscribe((visible) => {
+    windowVisible = visible
+    if (visible) runPeriodicReensure()
+  })
+
   const setupRemoteHomes = (views: readonly NativeHomeView[]) => {
     remoteOrder = views.map((view) => view.host)
     for (const view of views) {
@@ -1082,12 +1237,16 @@ export const createTauriTendClient = (
         streamAttempt: 0,
         recoveryAttempts: 0,
         recovering: false,
+        pendingReconnectDiff: false,
       })
     }
     for (const view of views) {
       if (view.status !== "unavailable") startRemoteStream(view.host)
     }
     renderMerged()
+    // A home that bootstrapped already unavailable also needs steady-state
+    // recovery, even though no stream failure drove it there.
+    runPeriodicReensure()
   }
 
   const retryRemoteHomes = () => {
@@ -1156,6 +1315,7 @@ export const createTauriTendClient = (
         streamAttempt: 0,
         recoveryAttempts: 0,
         recovering: false,
+        pendingReconnectDiff: false,
       })
       added.push(host)
     }
@@ -1250,6 +1410,23 @@ export const createTauriTendClient = (
     return settings
   }
 
+  // A daemon RPC bound for an unreachable remote home fails fast client-side
+  // instead of hitting the bridge — its socket cannot answer. Matches the
+  // daemon-rpc failure shape (`TendMutationError` / `daemon-unavailable`) the
+  // UI already handles.
+  const unreachableRemoteError = (
+    home: string | undefined,
+  ): TendMutationError | undefined => {
+    if (home === undefined || !home.startsWith("ssh:")) return undefined
+    const remote = remoteHomes.get(home.slice("ssh:".length))
+    if (remote?.status !== "unreachable") return undefined
+    return new TendMutationError(
+      "daemon-unavailable",
+      remote.issue?.message ??
+        HOME_ISSUE_SAFE_MESSAGES["home-daemon-unreachable"],
+    )
+  }
+
   const mutateSession = (
     path:
       | "/v1/sessions/transfer"
@@ -1260,6 +1437,8 @@ export const createTauriTendClient = (
   ) => {
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined
     const home = sessionId === undefined ? undefined : homeForSession(sessionId)
+    const unreachable = unreachableRemoteError(home)
+    if (unreachable !== undefined) return Promise.reject(unreachable)
     return daemonRpc.request(
       {
         method: "POST",
@@ -1274,6 +1453,8 @@ export const createTauriTendClient = (
 
   const invokeContextAction = (contextId: string, actionId: string) => {
     const home = homeForContext(contextId)
+    const unreachable = unreachableRemoteError(home)
+    if (unreachable !== undefined) return Promise.reject(unreachable)
     return daemonRpc.request(
       {
         method: "POST",
@@ -1287,6 +1468,8 @@ export const createTauriTendClient = (
 
   const sendSessionInput = (sessionId: string, input: string) => {
     const home = homeForSession(sessionId)
+    const unreachable = unreachableRemoteError(home)
+    if (unreachable !== undefined) return Promise.reject(unreachable)
     return daemonRpc.request(
       {
         method: "POST",
@@ -1312,6 +1495,8 @@ export const createTauriTendClient = (
     interaction: TendArtifactInteraction,
   ) => {
     const home = homeForSession(sessionId)
+    const unreachable = unreachableRemoteError(home)
+    if (unreachable !== undefined) return Promise.reject(unreachable)
     return daemonRpc.request(
       {
         method: "POST",
@@ -1443,6 +1628,8 @@ export const createTauriTendClient = (
     sendSessionInput,
     inspectArtifacts: (sessionId) => {
       const home = homeForSession(sessionId)
+      const unreachable = unreachableRemoteError(home)
+      if (unreachable !== undefined) return Promise.reject(unreachable)
       return daemonRpc.request(
         {
           method: "GET",

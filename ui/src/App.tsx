@@ -171,6 +171,7 @@ function SessionCard({
   onOpenArtifacts,
   unseenArtifactCount,
   isDragging,
+  actionsDisabled,
 }: {
   readonly session: TendCanvasSession
   readonly mutation: SessionMutation | undefined
@@ -188,6 +189,9 @@ function SessionCard({
   readonly onOpenArtifacts: () => void
   readonly unseenArtifactCount: number
   readonly isDragging: boolean
+  // The session's home is unreachable: its rows still list (last known state),
+  // but every mutating action is suppressed because the daemon cannot answer.
+  readonly actionsDisabled: boolean
 }) {
   const [editingName, setEditingName] = useState(false)
   const [nameDraft, setNameDraft] = useState(session.displayName ?? "")
@@ -209,6 +213,7 @@ function SessionCard({
   const agentStatusId = `session-agent-status-${session.attachmentId}`
   const archivePending =
     mutation !== undefined && mutation.phase !== "failed"
+  const actionsBlocked = archivePending || actionsDisabled
   const archiveLabel =
     mutation?.kind === "archive" && mutation.phase === "pending"
       ? `Archiving ${session.id}`
@@ -474,7 +479,7 @@ function SessionCard({
         className="session-card__reply-toggle"
         label={`Message agent in ${labelledIdentity}`}
         title={`Message ${title}`}
-        disabled={archivePending || session.lifecycle === "missing"}
+        disabled={actionsBlocked || session.lifecycle === "missing"}
         onClick={() => {
           setReplyError(undefined)
           setReplying(true)
@@ -486,7 +491,7 @@ function SessionCard({
         className="session-card__rename"
         label={`Rename session ${session.id}`}
         title={`Rename ${title}`}
-        disabled={archivePending}
+        disabled={actionsBlocked}
         onClick={() => {
           setNameDraft(session.displayName ?? "")
           setNameError(undefined)
@@ -504,7 +509,7 @@ function SessionCard({
             title="Move to another context"
             hasPopup="menu"
             expanded={moveMenuOpen}
-            disabled={archivePending}
+            disabled={actionsBlocked}
             onClick={() => setMoveMenuOpen((open) => !open)}
           >
             <FolderInput size={17} aria-hidden="true" />
@@ -543,7 +548,7 @@ function SessionCard({
       <IconActionButton
         className="session-card__archive"
         label={archiveLabel}
-        disabled={archivePending}
+        disabled={actionsBlocked}
         onClick={onArchive}
       >
         <Archive size={18} aria-hidden="true" />
@@ -625,12 +630,17 @@ function ContextRegion({
   const sessionCount = context.sessions.length
   const hasProblem =
     context.availability === "unavailable" || context.issue !== undefined
+  // A retained snapshot from a home whose stream is down: rows stay, actions
+  // go quiet, and a hand-voice stamp says so.
+  const isUnreachable = context.unreachable === true
+  const attentionWhileAway = context.attentionWhileAway ?? []
   const presentation = hasProblem ? undefined : context.presentation
   const isDropEligible =
     dragVisual !== null &&
     context.id !== dragVisual.sourceContextId &&
     context.availability === "active" &&
-    context.issue === undefined
+    context.issue === undefined &&
+    !isUnreachable
   return (
     <section
       className={`context-region${wide ? " context-region--wide" : ""}${
@@ -661,6 +671,11 @@ function ContextRegion({
                 source needs attention
               </span>
             ) : null}
+            {isUnreachable ? (
+              <span className="session-card__state session-card__state--unreachable">
+                unreachable
+              </span>
+            ) : null}
           </div>
           <span className="context-region__count">
             {sessionCount} {sessionCount === 1 ? "session" : "sessions"}
@@ -677,6 +692,11 @@ function ContextRegion({
             className={`context-region__margin-note context-region__margin-note--${presentation.status.tone}`}
           >
             {presentation.status.text}
+          </span>
+        )}
+        {attentionWhileAway.length === 0 ? null : (
+          <span className="context-region__margin-note context-region__margin-note--critical">
+            while you were away
           </span>
         )}
       </header>
@@ -734,7 +754,7 @@ function ContextRegion({
                     <button
                       className="compact-action"
                       type="button"
-                      disabled={mutation?.phase === "pending"}
+                      disabled={isUnreachable || mutation?.phase === "pending"}
                       aria-label={label}
                       onClick={() => onContextAction(context.id, action.id)}
                     >
@@ -790,6 +810,7 @@ function ContextRegion({
                 dragVisual?.sessionId === session.id &&
                 dragVisual.sourceContextId === context.id
               }
+              actionsDisabled={isUnreachable}
             />
           ))
         )}
@@ -965,9 +986,6 @@ export function TendApp({
   const visibleContexts = filterCanvasContexts(
     snapshot?.contexts ?? [],
     canvasSearch,
-  )
-  const unreachableHomes = (state.homes ?? []).filter(
-    (home) => home.status === "unreachable",
   )
   const appearance = availableSettings?.appearance ?? "light"
   const artifactSession = artifactSurface === null
@@ -1575,15 +1593,6 @@ export function TendApp({
             </div>
           </div>
         ) : null}
-        {unreachableHomes.length === 0 ? null : (
-          <div className="home-unreachable-notes">
-            {unreachableHomes.map((home) => (
-              <p key={home.id} className="home-unreachable-note">
-                {home.host} is unreachable.
-              </p>
-            ))}
-          </div>
-        )}
         {snapshot === undefined ? (
           <p className="canvas-state" role={state.status === "connecting" ? "status" : undefined}>
             {state.status === "connecting" ? "Opening Tend…" : "The canvas could not be loaded."}
@@ -1630,7 +1639,8 @@ export function TendApp({
                 moveTargets={(snapshot?.contexts ?? []).flatMap((candidate) =>
                   candidate.id === context.id ||
                   candidate.availability !== "active" ||
-                  candidate.issue !== undefined
+                  candidate.issue !== undefined ||
+                  candidate.unreachable === true
                     ? []
                     : [{ id: candidate.id, title: candidate.title }],
                 )}

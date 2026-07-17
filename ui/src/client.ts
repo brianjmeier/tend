@@ -155,6 +155,19 @@ export interface TendCanvasContext {
    * contexts always carry it once merged onto the canvas.
    */
   readonly home?: string
+  /**
+   * True while this context belongs to a remote home whose stream is
+   * unreachable and its last-known snapshot is being retained. Shell-assigned
+   * like `home` — the canvas-stream decoder rejects any wire context carrying
+   * it.
+   */
+  readonly unreachable?: true
+  /**
+   * Session ids that flipped to `requires-attention` while this remote home was
+   * unreachable, surfaced on the first snapshot after reconnect. Shell-assigned
+   * like `home`; the canvas-stream decoder rejects any wire context carrying it.
+   */
+  readonly attentionWhileAway?: readonly string[]
 }
 
 export interface TendCanvasSnapshot {

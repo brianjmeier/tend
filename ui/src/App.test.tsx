@@ -3484,31 +3484,6 @@ describe("Tend context transport badge", () => {
     expect(view.getByText("1 session · devbox over ssh")).toBeTruthy()
   })
 
-  test("names an unreachable remote home in one quiet canvas line", () => {
-    const client = createFakeTendClient({
-      status: "ready",
-      settings: {
-        appearance: "light",
-        contextsDirectory: "/Users/brian/.config/tend/contexts",
-        repositoryPath: "/Users/brian/dev/project",
-      },
-      snapshot: { revision: 1, contexts: [] },
-      homes: [
-        {
-          id: "ssh:ci-box",
-          host: "ci-box",
-          status: "unreachable",
-          issue: {
-            code: "home-daemon-unreachable",
-            message: "Tend could not reach this home’s daemon. Retry to reconnect.",
-          },
-        },
-      ],
-    })
-    const view = render(<TendApp client={client} />)
-
-    expect(view.getByText("ci-box is unreachable.")).toBeTruthy()
-  })
 })
 
 describe("Tend context margin notes", () => {
@@ -3544,6 +3519,111 @@ describe("Tend context margin notes", () => {
     expect(note.className).toContain("context-region__margin-note")
     expect(note.className).toContain("context-region__margin-note--warning")
     expect(note.closest("header")).toBeTruthy()
+  })
+})
+
+describe("Tend unreachable remote home", () => {
+  const unreachableSettings = {
+    appearance: "light" as const,
+    contextsDirectory: "/Users/brian/.config/tend/contexts",
+    repositoryPath: "/Users/brian/dev/project",
+  }
+
+  test("stamps an unreachable context and quiets its actions", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: unreachableSettings,
+      snapshot: {
+        revision: 1,
+        contexts: [
+          {
+            id: "ci-medics",
+            title: "CI Medics",
+            availability: "active",
+            home: "ssh:ci-box",
+            unreachable: true,
+            presentation: {
+              revision: 1,
+              text: [],
+              actions: [{ id: "review-next", label: "Review next" }],
+            },
+            sessions: [
+              {
+                id: "medic-150",
+                attachmentId: "ci-box-medic-150",
+                lifecycle: "alive",
+                activity: "requires-attention",
+              },
+            ],
+          },
+        ],
+      },
+      homes: [
+        {
+          id: "ssh:ci-box",
+          host: "ci-box",
+          status: "unreachable",
+          issue: {
+            code: "home-daemon-unreachable",
+            message: "Tend could not reach this home’s daemon. Retry to reconnect.",
+          },
+        },
+      ],
+    })
+    const view = render(<TendApp client={client} />)
+
+    // The hand-voice stamp lives in the session-state stamp family.
+    const stamp = view.getByText("unreachable")
+    expect(stamp.className).toContain("session-card__state--unreachable")
+    // Last-known session state still lists.
+    expect(view.getByText("needs you")).toBeTruthy()
+    // Every mutating action is disabled: session actions and presentation.
+    expect(
+      (view.getByRole("button", { name: "Rename session medic-150" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+    expect(
+      (view.getByRole("button", { name: "Archive medic-150" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+    expect(
+      (view.getByRole("button", { name: "Review next" }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+  })
+
+  test("handwrites a while-you-were-away note for reconnect attention", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: unreachableSettings,
+      snapshot: {
+        revision: 1,
+        contexts: [
+          {
+            id: "ci-medics",
+            title: "CI Medics",
+            availability: "active",
+            home: "ssh:ci-box",
+            attentionWhileAway: ["medic-150"],
+            sessions: [
+              {
+                id: "medic-150",
+                attachmentId: "ci-box-medic-150",
+                lifecycle: "alive",
+                activity: "requires-attention",
+              },
+            ],
+          },
+        ],
+      },
+      homes: [{ id: "ssh:ci-box", host: "ci-box", status: "connected" }],
+    })
+    const view = render(<TendApp client={client} />)
+
+    const note = view.getByText("while you were away")
+    expect(note.className).toContain("context-region__margin-note")
+    expect(note.closest("header")).toBeTruthy()
+    // The existing attention affordance still renders on the session.
+    expect(view.getByText("needs you")).toBeTruthy()
   })
 })
 

@@ -640,22 +640,6 @@ select:focus-visible {
   text-transform: uppercase;
 }
 
-/* A downed remote home leaves one quiet machine-voice line on the canvas.
-   Retaining its contexts behind an `unreachable` stamp is phase 4. */
-.home-unreachable-notes {
-  display: grid;
-  gap: 4px;
-  margin: 0 0 18px;
-}
-
-.home-unreachable-note {
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
-  letter-spacing: 0.01em;
-}
-
 .context-status {
   display: inline-flex;
   min-height: 30px;
@@ -914,7 +898,8 @@ select:focus-visible {
 
 .session-card__state--error,
 .session-card__state--running,
-.session-card__state--requires-attention {
+.session-card__state--requires-attention,
+.session-card__state--unreachable {
   padding: 3px 7px;
   border: 1.5px solid currentColor;
   border-radius: 3px;
@@ -925,6 +910,18 @@ select:focus-visible {
   text-transform: uppercase;
   opacity: 0.92;
   mask-image: radial-gradient(circle at 32% 42%, black 90%, transparent 99%);
+}
+
+/* The unreachable stamp is world state the user must notice, so it speaks in
+   the agent hand voice (--hand) — the one exception to the family's print. */
+.session-card__state--unreachable {
+  color: var(--critical-text);
+  font-family: var(--hand);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  rotate: -2deg;
 }
 
 .session-card__state--error {
