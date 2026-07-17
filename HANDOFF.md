@@ -40,13 +40,18 @@ borders / feTurbulence / tape / tilt were explicitly REJECTED.
   named `appearance` so the existing FormData submit path is unchanged.
   Checked = filled ink. Dialog autofocus targets `input:checked` first
   (explicit two-step query — see gotchas).
-- Both path fields autocomplete from the real filesystem: shared
-  `<datalist id="tend-directory-suggestions">`, `onInput` →
+- Both path fields autocomplete via a custom DS combobox (`ui/src/PathField.tsx`
+  — the native datalist was replaced on 2026-07-17 because it renders OS
+  chrome): mono option rows in a `.path-suggest` popover, arrows/Enter/Escape
+  (Escape closes the popover, not the dialog), suggestions from
   `DirectorySuggestionsPort.suggest()` (`ui/src/directory-suggestions.ts`),
-  Tauri impl invokes the new Rust command `native_directory_suggestions`
+  Tauri impl invokes the Rust command `native_directory_suggestions`
   (src-tauri/src/lib.rs — zero new deps: ~ expansion, dirs only, hidden dirs
   only when the typed segment starts with ".", 12-item cap). The visual
-  harness (`visual.tsx`) provides a static mock port.
+  harness (`visual.tsx`) provides a static mock port. Gotchas: React's
+  delegated onKeyDown never fires for input targets under happy-dom (PathField
+  attaches keydown natively via ref), and `.settings-form` must stay
+  `overflow: visible` so the popover can escape the dialog edge.
 - Stale-response guard via a request counter ref in App.tsx; suggestion
   failures intentionally yield no suggestions (typing aid, not a feature that
   may error).
