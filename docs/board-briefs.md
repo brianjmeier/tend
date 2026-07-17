@@ -67,10 +67,14 @@ New component types rendered by `ArtifactPanel`:
    local UI state seeded from `collapsed` (author hint, user toggle wins for
    the lifetime of the panel instance).
 
-Placement hints: top-level children of the root component may carry
-`area?: "left" | "right" | "full"` in properties. Root layout becomes a
-two-column flow at panel widths ≥ ~560px (`full` spans both); below that,
-one column, `area` ignored. Components without `area` default to `full`.
+Layout is composition — no Tend-imposed zones (amended by Brian 2026-07-17;
+an earlier `area: left | right | full` hint system was rejected as a static
+template). The document tree alone drives layout: authors nest `row`/`stack`/
+`group` arbitrarily and the renderer honors the nesting at any depth; `row`
+children flow horizontally and wrap on narrow widths, `stack` vertically.
+Optional `weight?: number` on direct `row` children (flex-grow ratio) if the
+existing row implementation makes it trivial. User-driven state (group
+collapse) wins over author hints for the panel instance.
 
 Panel contract change (the only structural one): `ArtifactPanel` gains
 optional props `resolveSessionRef?: (sessionId: string) => TendSessionRefView

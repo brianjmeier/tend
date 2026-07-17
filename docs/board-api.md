@@ -60,10 +60,20 @@ means*; the renderer makes it look thought-on-paper. Vocabulary:
 
 Existing print components (`table`, `code`, `metric`, `diagram`, `stack`,
 `row`, interactive inputs…) remain valid inside boards — a board is an
-artifact; authors mix voices freely. Placement stays flow-based with coarse
-hints (`area: left | right | full`). No x/y, no raw strokes (revisit only if
-boards feel uniform in practice — same stance as the plan's decision 1, which
-Brian's session-links direction confirms as **structured. Decision 1 closed.**)
+artifact; authors mix voices freely.
+
+**Layout is composition — no Tend-imposed zones (Brian, 2026-07-17).** An
+earlier draft had coarse `area: left | right | full` hints; that was rejected
+as a static template ("the board is 100% customizable and free, user-driven —
+if it's user config it's fine, if it's static it's not"). The document tree
+alone drives layout: authors nest `row`/`stack`/`group` arbitrarily and the
+renderer honors the nesting at any depth (rows wrap on narrow widths).
+Author-driven structured knobs (e.g. row child weights) are fine; renderer
+templates are not. User-driven state (collapse toggles now, drag overrides
+later if wanted) always wins over author hints for that user. No x/y, no raw
+strokes (revisit only if boards feel uniform in practice — same stance as the
+plan's decision 1, which Brian's session-links direction confirms as
+**structured. Decision 1 closed.**)
 
 **Layer 3 — authoring ergonomics (new, thin).** Nobody should hand-assemble
 JSON trees mid-task:
