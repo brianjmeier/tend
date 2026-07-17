@@ -687,19 +687,34 @@ describe("Tend application bootstrap", () => {
     )
 
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
-    fireEvent.input(view.getByLabelText("Repository path"), {
+    const repositoryInput = view.getByLabelText("Repository path")
+    fireEvent.input(repositoryInput, {
       target: { value: "/Users/brian/dev" },
     })
 
     await waitFor(() =>
       expect(
-        Array.from(
-          view
-            .getByRole("dialog", { name: "Settings" })
-            .querySelectorAll("datalist option"),
-        ).map((option) => (option as HTMLOptionElement).value),
+        view.getAllByRole("option").map((option) => option.textContent),
       ).toEqual(["/Users/brian/dev/project", "/Users/brian/dev/tend-work"]),
     )
+
+    // Arrow to the second suggestion and pick it with Enter.
+    fireEvent.keyDown(repositoryInput, { key: "ArrowDown" })
+    fireEvent.keyDown(repositoryInput, { key: "ArrowDown" })
+    fireEvent.keyDown(repositoryInput, { key: "Enter" })
+    expect((repositoryInput as HTMLInputElement).value).toBe(
+      "/Users/brian/dev/tend-work",
+    )
+    expect(view.queryByRole("listbox")).toBeNull()
+
+    // Escape with an open popover closes the popover, not the dialog.
+    fireEvent.input(repositoryInput, {
+      target: { value: "/Users/brian/dev" },
+    })
+    await waitFor(() => expect(view.getByRole("listbox")).toBeTruthy())
+    fireEvent.keyDown(repositoryInput, { key: "Escape" })
+    expect(view.queryByRole("listbox")).toBeNull()
+    expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
   })
 
   test("keeps Settings open with a retryable error when saving fails", async () => {

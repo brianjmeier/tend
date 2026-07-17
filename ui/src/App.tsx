@@ -18,6 +18,7 @@ import {
 } from "./AttachmentWindowManager"
 import type { NativeAppearancePort } from "./appearance"
 import type { DirectorySuggestionsPort } from "./directory-suggestions"
+import { PathField } from "./PathField"
 import {
   type ArchiveSessionMutationInput,
   type SessionMutation,
@@ -660,20 +661,6 @@ export function TendApp({
   const [settingsSaveState, setSettingsSaveState] = useState<SettingsSaveState>({
     phase: "idle",
   })
-  const [directoryOptions, setDirectoryOptions] = useState<readonly string[]>([])
-  const directoryRequest = useRef(0)
-  const suggestDirectories = (value: string) => {
-    if (directorySuggestions === undefined) return
-    const request = ++directoryRequest.current
-    void directorySuggestions
-      .suggest(value)
-      .then((directories) => {
-        if (request === directoryRequest.current) setDirectoryOptions(directories)
-      })
-      .catch(() => {
-        // Suggestions are a typing aid; an unreadable directory simply offers none.
-      })
-  }
   const [canvasSearch, setCanvasSearch] = useState("")
   const [contextActionMutations, setContextActionMutations] = useState<
     Readonly<Record<string, ContextActionMutation>>
@@ -1551,35 +1538,20 @@ export function TendApp({
                 </label>
               </div>
             </div>
-            <label className="path-field">
-              <span>Contexts directory</span>
-              <input
-                name="contextsDirectory"
-                defaultValue={settingsDraft.contextsDirectory}
-                autoComplete="off"
-                spellCheck="false"
-                list="tend-directory-suggestions"
-                onInput={(event) => suggestDirectories(event.currentTarget.value)}
-                disabled={settingsSaveState.phase === "pending"}
-              />
-            </label>
-            <label className="path-field">
-              <span>Repository path</span>
-              <input
-                name="repositoryPath"
-                defaultValue={settingsDraft.repositoryPath}
-                autoComplete="off"
-                spellCheck="false"
-                list="tend-directory-suggestions"
-                onInput={(event) => suggestDirectories(event.currentTarget.value)}
-                disabled={settingsSaveState.phase === "pending"}
-              />
-            </label>
-            <datalist id="tend-directory-suggestions">
-              {directoryOptions.map((directory) => (
-                <option key={directory} value={directory} />
-              ))}
-            </datalist>
+            <PathField
+              label="Contexts directory"
+              name="contextsDirectory"
+              defaultValue={settingsDraft.contextsDirectory}
+              disabled={settingsSaveState.phase === "pending"}
+              suggest={directorySuggestions}
+            />
+            <PathField
+              label="Repository path"
+              name="repositoryPath"
+              defaultValue={settingsDraft.repositoryPath}
+              disabled={settingsSaveState.phase === "pending"}
+              suggest={directorySuggestions}
+            />
             {settingsSaveState.phase === "failed" ? (
               <p className="settings-form__error" role="alert">
                 {settingsSaveState.message}

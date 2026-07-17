@@ -1761,7 +1761,9 @@ select:focus-visible {
 .settings-form {
   display: grid;
   gap: 18px;
-  overflow: auto;
+  /* visible, not auto: the path-suggest popover must escape the dialog edge
+     instead of scrolling inside it; the form is short enough to never clip. */
+  overflow: visible;
   padding: 22px 24px 24px;
 }
 
@@ -1774,8 +1776,44 @@ select:focus-visible {
 }
 
 .path-field {
+  position: relative;
   display: grid;
   gap: 7px;
+}
+
+/* Suggestion popover for path fields: firm chrome, mono data rows. */
+.path-suggest {
+  position: absolute;
+  z-index: var(--z-menu);
+  top: calc(100% + 5px);
+  right: 0;
+  left: 0;
+  overflow: auto;
+  max-height: 228px;
+  margin: 0;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--surface-strong);
+  box-shadow: 0 8px 20px var(--shadow);
+  list-style: none;
+}
+
+.path-suggest__option {
+  overflow: hidden;
+  padding: 9px 10px;
+  border-radius: var(--radius-bar);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: var(--transition-hover);
+}
+
+.path-suggest__option--active {
+  color: var(--accent);
+  background: var(--accent-wash);
 }
 
 .path-field span {
