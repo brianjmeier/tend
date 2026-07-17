@@ -20,6 +20,7 @@ describe("Tend WIP gate", () => {
 
     expect(response.status).toBe(401);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("referrer-policy")).toBe("same-origin");
     expect(response.headers.get("x-robots-tag")).toContain("noindex");
     expect(html).toContain("Tend is still growing");
     expect(html).toContain('type="password"');
