@@ -4,6 +4,14 @@
 tool-call forwarding.** The forwarding option (bridge the agent-capability
 socket back to a local daemon) was rejected as not enough connectivity.
 
+**Progress 2026-07-17:** all four decisions approved as recommended (direct
+per-home bridges, ssh-ensure supervision, local daemon mandatory, `~/.tend/`
+state root). Phases 1–4 implemented and committed (`2460d49b` homes model +
+tunnels + federated canvas, `e8a1aa48` terminals over ssh, `980320a9`
+provisioning + self-heal + settings UI, `69b362aa` offline polish). Detailed
+briefs live in `remote-daemon-briefs.md` (incl. phase 6, a quality pass).
+Phase 5 awaits live verification against dev-brian (box must be started).
+
 ## The promise
 
 A context can live entirely on a remote machine: its daemon, registry,
