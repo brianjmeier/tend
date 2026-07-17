@@ -122,7 +122,10 @@ meta when a distributable exists.
   pre-existing work from another session — left uncommitted deliberately.
 - Task #4: Brian to run the gcloud instance stop (blocked for the agent by
   permission settings).
-- Installed Tend.app still runs a pre-SSH daemon build (see §3).
+- Installed Tend.app rebuilt + reinstalled 2026-07-17 (tauri:build bundle swap,
+  ad-hoc signed, leaf icon): daemon and UI now current — SSH execution,
+  margin notes, session reply, and transport badge all live in the packaged
+  app. The previous bundle is in ~/.Trash (Tend-old-*.app).
 - Optional follow-ups: harness mock refresh for live theme-switch demo; brass
   accent vs amber warning-dot proximity in dark (accepted for now); landing
   page polish list above.
