@@ -855,7 +855,7 @@ select:focus-visible {
 .session-card__body {
   display: grid;
   min-width: 0;
-  gap: 4px;
+  gap: 5px;
 }
 
 .session-card__identity {
@@ -866,14 +866,17 @@ select:focus-visible {
   white-space: nowrap;
 }
 
-/* Agent voice: the one place handwriting appears on a session row. */
+/* Agent voice: the one place handwriting appears on a session row. Caveat
+   has a small x-height, so it needs more size and air than print text. */
 .session-card__agent-status {
   display: -webkit-box;
   overflow: hidden;
+  margin-top: 3px;
   color: var(--muted);
   font-family: var(--hand);
-  font-size: 16px;
-  line-height: 1.15;
+  font-size: 18px;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
