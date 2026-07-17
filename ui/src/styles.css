@@ -200,7 +200,7 @@ select:focus-visible {
 /* Under the Tauri overlay title bar the traffic lights sit inside the bar,
    vertically centered via trafficLightPosition in tauri.conf.json. */
 :root[data-shell="tauri"] .app-bar {
-  padding-left: 86px;
+  padding-left: 102px;
 }
 
 .brand {
