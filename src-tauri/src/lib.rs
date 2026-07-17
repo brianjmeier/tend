@@ -156,6 +156,51 @@ fn native_settings_update(
     Ok(settings)
 }
 
+const DIRECTORY_SUGGESTION_LIMIT: usize = 12;
+
+/// Complete a partially typed absolute (or ~-prefixed) path to existing
+/// directories. Hidden directories are offered only once the typed segment
+/// itself starts with a dot.
+#[tauri::command]
+fn native_directory_suggestions(prefix: String) -> Vec<String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let expanded = match prefix.strip_prefix('~') {
+        Some(rest) if !home.is_empty() => format!("{home}{rest}"),
+        _ => prefix,
+    };
+    if !expanded.starts_with('/') {
+        return Vec::new();
+    }
+    let Some((parent, partial)) = expanded.rsplit_once('/') else {
+        return Vec::new();
+    };
+    let parent = if parent.is_empty() { "/" } else { parent };
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return Vec::new();
+    };
+    let partial_lower = partial.to_lowercase();
+    let wants_hidden = partial.starts_with('.');
+    let mut directories: Vec<String> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| {
+            (wants_hidden || !name.starts_with('.'))
+                && name.to_lowercase().starts_with(&partial_lower)
+        })
+        .map(|name| {
+            if parent == "/" {
+                format!("/{name}")
+            } else {
+                format!("{parent}/{name}")
+            }
+        })
+        .collect();
+    directories.sort();
+    directories.truncate(DIRECTORY_SUGGESTION_LIMIT);
+    directories
+}
+
 #[tauri::command]
 async fn native_daemon_request(
     request: DaemonRequest,
@@ -266,6 +311,7 @@ pub fn run() {
             native_bootstrap,
             native_settings_get,
             native_settings_update,
+            native_directory_suggestions,
             native_daemon_request,
             native_canvas_stream,
             native_attachment_attach,

@@ -7,6 +7,7 @@ Object.assign(globalThis, {
   window: testWindow,
   navigator: testWindow.navigator,
   HTMLElement: testWindow.HTMLElement,
+  HTMLInputElement: testWindow.HTMLInputElement,
   Node: testWindow.Node,
   FormData: testWindow.FormData,
 })

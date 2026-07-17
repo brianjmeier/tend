@@ -643,15 +643,17 @@ describe("Tend application bootstrap", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
     const dialog = view.getByRole("dialog", { name: "Settings" })
-    expect(dialog.querySelectorAll("input")).toHaveLength(2)
-    fireEvent.change(view.getByLabelText("Appearance"), {
-      target: { value: "light" },
-    })
+    expect(dialog.querySelectorAll('input:not([type="radio"])')).toHaveLength(2)
+    expect(dialog.querySelectorAll('input[type="radio"]')).toHaveLength(2)
+    fireEvent.click(view.getByRole("radio", { name: "Light" }))
     fireEvent.input(view.getByLabelText("Repository path"), {
       target: { value: "/Users/brian/dev/tend-work" },
     })
     fireEvent.click(view.getByRole("button", { name: "Save settings" }))
 
+    // Flush the updateSettings promise chain so the close renders now instead
+    // of at waitFor's final poll (which previously cost ~4s of idle waiting).
+    await act(async () => {})
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(nativeAppearances).toEqual(["dark", "light"]))
     expect(document.documentElement.dataset.appearance).toBe("light")
@@ -660,6 +662,44 @@ describe("Tend application bootstrap", () => {
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/tend-work",
     })
+  })
+
+  test("suggests directories while editing settings paths", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    })
+    const view = render(
+      <TendApp
+        client={client}
+        directorySuggestions={{
+          suggest: async (prefix) =>
+            ["/Users/brian/dev/project", "/Users/brian/dev/tend-work"].filter(
+              (directory) => directory.startsWith(prefix),
+            ),
+        }}
+      />,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    fireEvent.input(view.getByLabelText("Repository path"), {
+      target: { value: "/Users/brian/dev" },
+    })
+
+    await waitFor(() =>
+      expect(
+        Array.from(
+          view
+            .getByRole("dialog", { name: "Settings" })
+            .querySelectorAll("datalist option"),
+        ).map((option) => (option as HTMLOptionElement).value),
+      ).toEqual(["/Users/brian/dev/project", "/Users/brian/dev/tend-work"]),
+    )
   })
 
   test("keeps Settings open with a retryable error when saving fails", async () => {
@@ -3046,8 +3086,8 @@ describe("Tend keyboard and focus layer", () => {
     fireEvent.click(settingsButton)
     expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
     expect(
-      document.activeElement instanceof HTMLElement &&
-        document.activeElement.getAttribute("aria-label") === "Appearance",
+      document.activeElement instanceof HTMLInputElement &&
+        document.activeElement.name === "appearance",
     ).toBe(true)
 
     fireEvent.keyDown(window, { key: "Escape" })

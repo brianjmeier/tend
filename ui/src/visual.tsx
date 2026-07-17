@@ -31,6 +31,20 @@ const rootElement = document.querySelector("#root")
 
 if (rootElement === null) throw new Error("Tend visual root is missing")
 
+const visualDirectories = [
+  "/Users/brian/.config/tend/contexts",
+  "/Users/brian/Documents",
+  "/Users/brian/dev",
+  "/Users/brian/dev/project",
+  "/Users/brian/dev/tend-work",
+]
+
 createRoot(rootElement).render(
-  <TendApp client={client} />,
+  <TendApp
+    client={client}
+    directorySuggestions={{
+      suggest: async (prefix) =>
+        visualDirectories.filter((directory) => directory.startsWith(prefix)),
+    }}
+  />,
 )

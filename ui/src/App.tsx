@@ -17,6 +17,7 @@ import {
   type AttachmentWindowManagerHandle,
 } from "./AttachmentWindowManager"
 import type { NativeAppearancePort } from "./appearance"
+import type { DirectorySuggestionsPort } from "./directory-suggestions"
 import {
   type ArchiveSessionMutationInput,
   type SessionMutation,
@@ -30,6 +31,7 @@ export interface TendAppProps {
   readonly client: TendClientPort
   readonly mainWindowVisibility?: MainWindowVisibilityPort
   readonly nativeAppearance?: NativeAppearancePort
+  readonly directorySuggestions?: DirectorySuggestionsPort
 }
 
 const visibleSessionState = (session: TendCanvasSession) => {
@@ -647,6 +649,7 @@ export function TendApp({
   client,
   mainWindowVisibility,
   nativeAppearance,
+  directorySuggestions,
 }: TendAppProps) {
   const state = useSyncExternalStore(
     client.subscribe,
@@ -657,6 +660,20 @@ export function TendApp({
   const [settingsSaveState, setSettingsSaveState] = useState<SettingsSaveState>({
     phase: "idle",
   })
+  const [directoryOptions, setDirectoryOptions] = useState<readonly string[]>([])
+  const directoryRequest = useRef(0)
+  const suggestDirectories = (value: string) => {
+    if (directorySuggestions === undefined) return
+    const request = ++directoryRequest.current
+    void directorySuggestions
+      .suggest(value)
+      .then((directories) => {
+        if (request === directoryRequest.current) setDirectoryOptions(directories)
+      })
+      .catch(() => {
+        // Suggestions are a typing aid; an unreadable directory simply offers none.
+      })
+  }
   const [canvasSearch, setCanvasSearch] = useState("")
   const [contextActionMutations, setContextActionMutations] = useState<
     Readonly<Record<string, ContextActionMutation>>
@@ -827,9 +844,12 @@ export function TendApp({
 
   useEffect(() => {
     if (settingsDraft === null) return
-    settingsDialogRef.current
-      ?.querySelector<HTMLElement>("select, input")
-      ?.focus()
+    const dialog = settingsDialogRef.current
+    if (!dialog) return
+    const target =
+      dialog.querySelector<HTMLElement>("input:checked") ??
+      dialog.querySelector<HTMLElement>("select, input")
+    target?.focus()
   }, [settingsDraft])
 
   const archivedSessionsOpen = archivedSessionsSurface !== null
@@ -1506,18 +1526,31 @@ export function TendApp({
             aria-busy={settingsSaveState.phase === "pending"}
             onSubmit={saveSettings}
           >
-            <label className="path-field">
+            <div className="path-field" role="radiogroup" aria-label="Appearance">
               <span>Appearance</span>
-              <select
-                name="appearance"
-                aria-label="Appearance"
-                defaultValue={settingsDraft.appearance}
-                disabled={settingsSaveState.phase === "pending"}
-              >
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-              </select>
-            </label>
+              <div className="segmented">
+                <label className="segmented__option">
+                  <input
+                    type="radio"
+                    name="appearance"
+                    value="light"
+                    defaultChecked={settingsDraft.appearance === "light"}
+                    disabled={settingsSaveState.phase === "pending"}
+                  />
+                  <span>Light</span>
+                </label>
+                <label className="segmented__option">
+                  <input
+                    type="radio"
+                    name="appearance"
+                    value="dark"
+                    defaultChecked={settingsDraft.appearance === "dark"}
+                    disabled={settingsSaveState.phase === "pending"}
+                  />
+                  <span>Dark</span>
+                </label>
+              </div>
+            </div>
             <label className="path-field">
               <span>Contexts directory</span>
               <input
@@ -1525,6 +1558,8 @@ export function TendApp({
                 defaultValue={settingsDraft.contextsDirectory}
                 autoComplete="off"
                 spellCheck="false"
+                list="tend-directory-suggestions"
+                onInput={(event) => suggestDirectories(event.currentTarget.value)}
                 disabled={settingsSaveState.phase === "pending"}
               />
             </label>
@@ -1535,9 +1570,16 @@ export function TendApp({
                 defaultValue={settingsDraft.repositoryPath}
                 autoComplete="off"
                 spellCheck="false"
+                list="tend-directory-suggestions"
+                onInput={(event) => suggestDirectories(event.currentTarget.value)}
                 disabled={settingsSaveState.phase === "pending"}
               />
             </label>
+            <datalist id="tend-directory-suggestions">
+              {directoryOptions.map((directory) => (
+                <option key={directory} value={directory} />
+              ))}
+            </datalist>
             {settingsSaveState.phase === "failed" ? (
               <p className="settings-form__error" role="alert">
                 {settingsSaveState.message}

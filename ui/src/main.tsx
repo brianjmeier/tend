@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client"
 
 import { TendApp } from "./App"
 import { createTauriNativeAppearancePort } from "./appearance"
+import { createTauriDirectorySuggestionsPort } from "./directory-suggestions"
 import { createTauriMainWindowVisibilityPort } from "./main-window-visibility"
 import { createTauriTendClient } from "./tauri-client"
 
@@ -16,5 +17,6 @@ createRoot(rootElement).render(
     client={createTauriTendClient()}
     nativeAppearance={createTauriNativeAppearancePort()}
     mainWindowVisibility={createTauriMainWindowVisibilityPort()}
+    directorySuggestions={createTauriDirectorySuggestionsPort()}
   />,
 )
