@@ -599,3 +599,30 @@ test("a row child's weight becomes its proportional flex-grow, and only inside r
   ).find((child) => child.textContent === "stacked") as HTMLElement | undefined
   expect(stackedChild?.style.flexGrow ?? "").toBe("")
 })
+
+test("a row places every child as a direct flex child so they wrap on narrow widths", () => {
+  const ids = Array.from({ length: 6 }, (_, index) => `chip-${index}`)
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["strip"],
+        [
+          { id: "strip", type: "row", children: ids },
+          ...ids.map((id) => ({
+            id,
+            type: "note",
+            properties: { text: id },
+          })),
+        ],
+      )}
+    />,
+  )
+
+  const row = view.container.querySelector(".artifact-row")
+  expect(row).not.toBeNull()
+  // Each child is a direct flex child of the row; `flex-wrap` in .artifact-row
+  // then wraps them at narrow widths (the wrap itself is CSS, verified in the
+  // browser-QC captures — happy-dom does not run layout).
+  expect(row!.children.length).toBe(ids.length)
+  for (const id of ids) expect(view.getByText(id)).toBeTruthy()
+})
