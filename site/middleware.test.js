@@ -8,8 +8,8 @@ function request(path = "/", init = {}) {
 }
 
 describe("Tend WIP gate", () => {
-  test("runs at the server boundary where sensitive variables are available", () => {
-    expect(config.runtime).toBe("nodejs");
+  test("uses Edge pass-through semantics for the static landing page", () => {
+    expect(config.runtime).toBe("edge");
   });
 
   test("shows the private-preview screen without exposing the password", async () => {

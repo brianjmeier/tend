@@ -21,7 +21,7 @@ const WIP_HEADERS = {
 
 export const config = {
   matcher: "/:path*",
-  runtime: "nodejs",
+  runtime: "edge",
 };
 
 function toBase64Url(bytes) {
