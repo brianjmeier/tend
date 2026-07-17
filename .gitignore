@@ -5,3 +5,5 @@ src-tauri/binaries/tend-daemon-*
 .*.bun-build
 *.log
 .DS_Store
+.playwright-cli/
+src-tauri/resources/tend-daemon-*

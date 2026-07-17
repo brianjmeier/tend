@@ -134,5 +134,11 @@ details in memory `tend-pr-medics-e2e`). Don't break it before phase 5.
   fixes it). Revisit only if a real mismatch bites.
 - Landing page (`site/index.html`) doesn't mention daemon homes yet; earlier
   polish list (leaf mark at 21px, "Step in" card whitespace, OG meta) stands.
-- Untracked, deliberately uncommitted: `examples/contexts/pr-fleet/`,
-  `.playwright-cli/` (pre-existing from another session).
+- Correction: the phase 3 commit's `git add -A` accidentally swept in two
+  previously-untracked items. `.playwright-cli/` (scratch snapshots) was
+  untracked again and gitignored; `examples/contexts/pr-fleet/` (another
+  session's pr-medics predecessor, tests passing) was kept tracked — excising
+  it mid-history would need a rebase, and it's coherent example code. Its
+  authorship predates the daemon-homes work despite the commit it rode in on.
+- `src-tauri/resources/tend-daemon-*` (cross-compiled linux daemons) are
+  gitignored like the darwin sidecar binaries.
