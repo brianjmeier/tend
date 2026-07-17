@@ -1,0 +1,178 @@
+# The board API — handwriting + references
+
+2026-07-17. Companion to `agent-boards-plan.md` (substrate audit + attention
+model). This doc answers two questions Brian raised after the landing demo:
+
+1. **What is the "handwriting API", technically?** How does an agent (or a
+   context) actually author a board, and does the result live up to what the
+   landing page promises?
+2. **How do boards reference the app itself?** Boards should be able to embed
+   sessions as UI elements — "the UI becomes whatever the user wants, agent or
+   context driven" — without Tend ever growing workflow-specific features.
+
+## 0. The anti-coupling rule (spirit of Tend, binding)
+
+The motivating example — jj-stacked PRs, sessions grouped per PR, links to
+each PR's sessions — is **a workflow we must enable and must not encode**.
+Concretely:
+
+- The component vocabulary is **domain-free**. No component, property, or enum
+  may name a workflow concept (`pr`, `branch`, `stack`, `ticket`, `review`).
+  If a proposed component only makes sense for one workflow, it's userland.
+- **References point at Tend entities only** (sessions, contexts), by id.
+  What a reference *means* ("the three sessions working PR #141") lives in the
+  author's code, expressed through composition and handwritten labels.
+- **Grouping is composition, not schema.** "Group by PR" is the author nesting
+  refs under a heading — the document tree already does this. Tend never grows
+  a group-by anything.
+- Domain workflows ship as **example contexts** (like pr-medics), never as
+  product surface.
+
+The test for any future addition: could two unrelated workflows both want it,
+and does neither appear in its name? If not, reject it.
+
+## 1. The handwriting API is three layers, two of which exist
+
+**Layer 1 — the wire (exists, unchanged).** `ArtifactDocument {version:1,
+rootComponentId, components[{id, type, properties?, children?}], data}` over
+`POST /v1/agent/artifacts` with optimistic revisions, authenticated by the
+per-session capability file. Component `type` is deliberately open daemon-side
+(kebab-case regex) — the daemon is a dumb, durable document store. Nothing
+about boards touches the daemon beyond reserving `artifactId: "board"`.
+On a remote home the same call works natively (daemon and agent share the
+machine) — no relay, no special remote path.
+
+**Layer 2 — the vocabulary (the actual work).** "Handwriting" is not stroke
+data; it is a **renderer voice**. Board components are structured semantics;
+`ArtifactPanel` renders them in the hand voice (Caveat, tints, stamp chips,
+canned SVG sketch idioms) per the two-voices rule. The agent writes *what it
+means*; the renderer makes it look thought-on-paper. Vocabulary:
+
+| type | semantics | voice |
+| --- | --- | --- |
+| `note` | multi-line handwriting; size/tint | hand |
+| `plan` | items `open \| done \| crossed`, optional `why` | hand + drawn ticks/strikes |
+| `pin` | code/log/diff receipt pinned into context | mono print (the contrast IS the design) |
+| `sketch` | canned idioms: boxes+arrows chain, ring, underline, margin arrow | hand SVG |
+| `ask` | question to the human, optional structured reply | hand + needs-you stamp |
+| `session-ref` / `context-ref` | live reference to a Tend entity (§2) | print chip, hand annotation |
+| `group` | titled composition sugar (title + children), collapsible | hand title, transparent frame |
+
+Existing print components (`table`, `code`, `metric`, `diagram`, `stack`,
+`row`, interactive inputs…) remain valid inside boards — a board is an
+artifact; authors mix voices freely. Placement stays flow-based with coarse
+hints (`area: left | right | full`). No x/y, no raw strokes (revisit only if
+boards feel uniform in practice — same stance as the plan's decision 1, which
+Brian's session-links direction confirms as **structured. Decision 1 closed.**)
+
+**Layer 3 — authoring ergonomics (new, thin).** Nobody should hand-assemble
+JSON trees mid-task:
+
+- **Agents:** a `board_update` pi tool (and later a `tend board` CLI verb)
+  that takes the semantic component list, compiles the document, and owns the
+  revision-retry loop. Marker-line sugar is dead (it existed only for the
+  now-retired ssh relay gap).
+- **Contexts:** `toolkit.setBoard(components)` — see §3.
+
+### Does this live up to the landing page?
+
+The landing promises, exactly: boards exist only where an agent keeps one
+(chip), attention calls that never steal focus, and the five vignettes —
+explain a diff, plan the work, review a PR, diagram infra, sketch a schema.
+Every vignette compiles to this vocabulary (the plan already treats them as
+the renderer's acceptance set): diff-explain = `note` + `pin`; plan = `plan`;
+review = `note` + ring `sketch` + `pin`; infra/schema = `sketch` idioms +
+labels. "Agents handwrite a LOT" is delivered by *density and voice*, not
+freeform ink — the same trade the demo itself makes (its boards are HTML, not
+canvas strokes, and they read as handwriting). The one place the landing
+under-promises is references: §2 makes boards *more* alive than the demo
+shows. Verdict: expectations met, with one honest caveat to carry — if real
+boards start feeling templated, the pressure valve is more sketch idioms and
+layout hints, not freeform.
+
+## 2. Reference components — boards that point back into Tend
+
+The new primitive. A `session-ref` is a component whose meaning is resolved
+**at render time** against the live canvas snapshot:
+
+```
+{ id: "s1", type: "session-ref",
+  properties: { sessionId: "…", label?: "fix the flaky suite", note?: "waiting on CI" } }
+```
+
+- **Live**: the renderer resolves `sessionId` → current session (display name,
+  activity, needs-you) and renders the existing session-chip visual with its
+  live stamp. The board author never re-emits to keep status fresh — liveness
+  is the renderer's job. (`label`/`note` are author handwriting *about* the
+  session, rendered in hand voice beside the live chip.)
+- **Navigational**: click opens that session's floating window — same code
+  path as clicking the session row on the canvas.
+- **Degrading**: an archived/missing session renders as a ghosted chip
+  ("archived" / "gone" in quiet mono) — never an error, never dropped, because
+  the handwriting around it still carries meaning.
+- **Scoped**: resolution is within the board's own home (session ids are
+  home-scoped in the UI). Cross-home refs render as ghosts for now — a
+  deliberate non-feature until a real need shows up.
+- `context-ref` is the same shape for contexts (chip → scrolls-to/focuses the
+  region). Ship `session-ref` first; `context-ref` when something wants it.
+
+**Why this is the general feature.** The friend's workflow decomposes with
+nothing left over: a context's watcher runs `jj log`, computes the stack
+(userland), then emits `group("PR #141 — stacked on #140", [session-ref,
+session-ref], note("rebase after #140 lands"))`. Grouping-by-PR is the
+author's loop; the stack visual is `sketch` boxes+arrows; the links are refs.
+Swap jj for anything — a test-shard fleet, a migration checklist, a paper's
+experiments — and the same three primitives (refs, composition, handwriting)
+carry it. That's the expressivity target: **Tend renders; authors mean.**
+
+Renderer contract change (the only structural one): `ArtifactPanel` gains two
+injected capabilities — `resolveSessionRef(sessionId) → live view | undefined`
+and `onOpenSession(sessionId)` — provided by App from the snapshot it already
+holds, mocked in the visual harness. The panel stays a pure component.
+
+## 3. Who authors boards: agents AND contexts
+
+Brian: "agent or context driven." Today agents get artifacts and contexts get
+`setPresentation` (≤8 text blocks + actions — status, not a surface). The
+friend's workflow is context-level: the *context* watches the repo and lays
+out the board; sessions come and go under it.
+
+Add **context boards**: `toolkit.setBoard(components)` for context code —
+same document model, same renderer, same vocabulary, stored per-context
+alongside presentations (contexts are trusted code; no capability dance).
+Session boards live behind the session-row chip; a context board gets the
+same quiet chip on the context region header. The attention model from the
+plan applies unchanged to both (chip goes brick + pulse; peek auto-surfaces
+only on an attention call while the user isn't engaged).
+
+Interactions on context boards (ticking a plan item, answering an `ask`)
+dispatch through the existing context-action rails rather than agent stdin —
+both already exist; the board just names which handler.
+
+## 4. Sequencing (updates the plan's step list)
+
+1. **Renderer vocabulary** — hand-voice types + `session-ref` + `group`,
+   fixtures for every vignette plus a grouped-refs fixture, visual-harness QC
+   against the demo. Pure UI; no daemon changes.
+2. **Agent sugar** — pi `board_update` tool; reserved `artifactId: "board"`;
+   chip + session-window tab placement (plan decision 2's recommendation).
+3. **Context boards** — `toolkit.setBoard` + context chip + action-rail
+   interactions.
+4. **First real producer** — pr-medics (post phase 5, living on the devbox
+   home) keeps a fleet board: grouped session-refs per PR + handwritten
+   triage notes. This is the dogfood proof that the primitives carry a real
+   workflow with zero domain features — and it exercises remote authoring
+   natively.
+5. `tend board` CLI verb + `context-ref` when pulled by need.
+
+## 5. Open decisions (small, for Brian)
+
+1. **Context boards in step 3 — confirm.** They're implied by "agent or
+   context driven" and required by the motivating workflow, but they're new
+   surface. *Rec: yes, exactly as §3 — same model, no second substrate.*
+2. **`group` component vs plain `stack`+`note`.** Sugar vs purity. *Rec: ship
+   `group` — a titled, collapsible cluster is what every fleet-shaped board
+   reaches for, and it stays domain-free.*
+3. **Ref annotations in hand voice always, or author-choosable voice?** *Rec:
+   always hand — annotations are authored meaning; the chip itself is machine
+   print. Keeps two-voices crisp with zero API surface.*

@@ -126,11 +126,16 @@ session + a hand-voice component vocabulary. Everything below rides existing, te
 
 ## 4. Decisions Brian must make first
 
-1. **Freeform vs structured-hand.** True freeform (x/y positions, raw stroke paths) is a
+1. **Freeform vs structured-hand.** ~~True freeform (x/y positions, raw stroke paths) is a
    much bigger model + renderer and invites mess; structured hand-voice components with
-   coarse placement reproduce the demo faithfully on today's substrate. *Recommendation:
-   structured, with sketch idioms instead of raw strokes. Revisit freeform only if boards
-   feel too uniform in practice.*
+   coarse placement reproduce the demo faithfully on today's substrate.~~ **Resolved
+   2026-07-17 by direction:** Brian asked for boards that embed *sessions as UI elements*
+   ("just like any other component they can add a session link… the UI becomes whatever
+   the user wants, agent or context driven") — reference-typed components presuppose the
+   structured model. Structured wins; sketch idioms carry the hand feel; freeform stays a
+   pressure valve only if boards feel templated. Full API design: `board-api.md` (adds
+   `session-ref`/`context-ref`, `group`, context-authored boards, and the anti-coupling
+   rule that keeps the vocabulary domain-free).
 2. **Where boards live.** Tile face on the canvas, tab in the session window, or both.
    Constrained by the attention model above: nothing is permanently expanded; the chip is
    the always-cheap affordance. *Recommendation: chip everywhere a board exists + full

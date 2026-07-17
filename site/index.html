@@ -664,6 +664,18 @@ a.board-chip:hover { color: var(--ink); border-color: var(--line); }
 .vig-pin .add { color: var(--green); }
 .vig-pin .del { color: var(--brick); }
 .vig-arrow { display: block; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* session links — a board can reference live sessions like any other component */
+.vig-sess {
+  display: flex; align-items: center; gap: 7px;
+  margin-top: 6px; padding: 4px 9px;
+  font-family: var(--mono); font-size: 10.5px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--line-soft);
+  border-radius: 6px; white-space: nowrap;
+}
+.vig-sess .arr { margin-left: auto; color: var(--muted); }
+.vig-sess .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex: none; }
+.vig-sess .dot.run { background: var(--green); }
+.vig-sess .dot.needs { background: var(--brick); }
 .vig .bp-item + .bp-item { margin-top: 7px; }
 .vig .bp-item { font-size: 16px; }
 .vig .bp-item.dead .strike { width: 106px; top: 3px; }
@@ -1068,8 +1080,10 @@ footer {
 
   <div class="vig-head">
     <h3>Whatever needs showing.</h3>
-    <p>The surface is freeform, so the agent decides what earns the space.
-    Five examples — not the list; there isn't one.</p>
+    <p>The surface is freeform, so the agent decides what earns the space —
+    and boards can hold live pieces of Tend itself: link a session, group
+    sessions however the work is shaped. Six examples — not the list;
+    there isn't one.</p>
   </div>
   <div class="vignettes">
 
@@ -1173,6 +1187,18 @@ footer {
           <path class="stroke" d="M36 102 l 3 -11 11 4"/>
           <text class="tiny" x="52" y="130" style="fill: var(--brick)">1 — n</text>
         </svg>
+      </div>
+    </figure>
+
+    <figure class="vig">
+      <figcaption class="vig-cap">arrange the fleet</figcaption>
+      <div class="vig-body" aria-hidden="true">
+        <div class="vig-hand">PR #141 — stacked on #140</div>
+        <div class="vig-sess"><span class="dot run"></span>medic-141 · fixing ci<span class="arr">↗</span></div>
+        <div class="vig-sess"><span class="dot"></span>reviewer-141 · idle<span class="arr">↗</span></div>
+        <div class="vig-hand" style="margin-top:10px">PR #140 <span class="vig-hand g">— lands first</span></div>
+        <div class="vig-sess"><span class="dot needs"></span>medic-140 · needs you<span class="arr">↗</span></div>
+        <div class="vig-hand g" style="margin-top:9px; font-size:14.5px">boards link real sessions — click through</div>
       </div>
     </figure>
 
