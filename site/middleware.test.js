@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createMiddleware } from "./middleware.js";
+import { config, createMiddleware } from "./middleware.js";
 
 const PASSWORD = "test-password-that-never-leaves-the-test";
 
@@ -8,6 +8,10 @@ function request(path = "/", init = {}) {
 }
 
 describe("Tend WIP gate", () => {
+  test("runs at the server boundary where sensitive variables are available", () => {
+    expect(config.runtime).toBe("nodejs");
+  });
+
   test("shows the private-preview screen without exposing the password", async () => {
     const middleware = createMiddleware({ password: PASSWORD });
 
