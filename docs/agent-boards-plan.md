@@ -135,10 +135,12 @@ session + a hand-voice component vocabulary. Everything below rides existing, te
    Constrained by the attention model above: nothing is permanently expanded; the chip is
    the always-cheap affordance. *Recommendation: chip everywhere a board exists + full
    board in the session window; add the on-demand/attention tile preview second.*
-3. **Remote authoring.** Bless `@tend-board` relay markers as a first-class protocol vs
-   extending ssh execution to forward the agent capability. Fleets (pr-medics) are the
-   flagship user, so this gates real adoption. *Recommendation: relay markers now; capability
-   forwarding is a separate security decision.*
+3. **Remote authoring.** ~~Bless `@tend-board` relay markers as a first-class protocol vs
+   extending ssh execution to forward the agent capability.~~ **Resolved 2026-07-17 by
+   direction, not by choosing either option:** Brian locked full remote daemon residency
+   (see `remote-daemon-plan.md`). On a remote home the daemon and agent share a machine,
+   so the existing capability file works unmodified and remote agents get the full board
+   API natively. No relay, no forwarding.
 
 (Also worth a nod, lower stakes: one reserved board vs many; whether interaction delivery
 stays stdin-text or grows a typed channel.)
