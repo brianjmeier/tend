@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Tend — G synthesis · rough ink + two voices + stamps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Gochi+Hand&family=Caveat:wght@500;600&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #111; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+
+  .pane {
+    --paper: #faf7f0;
+    --card: #fffdf8;
+    --row: #ffffff;
+    --ink: #202022;
+    --muted: #676460;
+    --line: #5d5a56;
+    --line-soft: rgb(93 90 86 / 24%);
+    --accent: #2653c5;
+    --scribble: #57544f;
+    --stamp-run: #3f7a3a;
+    --stamp-start: #8a6a24;
+    --stamp-attn: #a2543f;
+    --paper-shadow: rgb(39 35 29 / 9%);
+    --chrome-shadow: rgb(39 35 29 / 8%);
+    --grain: rgb(93 90 86 / 3%);
+    min-height: 700px; overflow: hidden;
+    background:
+      radial-gradient(circle at 18% 22%, var(--grain) 0 1px, transparent 1.5px),
+      var(--paper);
+    background-size: 14px 14px;
+    color: var(--ink);
+    font-family: -apple-system, "SF Pro Text", Inter, "Segoe UI", system-ui, sans-serif;
+  }
+  .pane--dark {
+    --paper: #1c1a17;
+    --card: #2b2822;
+    --row: #343028;
+    --ink: #f4ead9;
+    --muted: #c4b9a8;
+    --line: #d8cdbb;
+    --line-soft: rgb(196 185 168 / 26%);
+    --accent: #9bb6ff;
+    --scribble: #bdb2a0;
+    --stamp-run: #9bcf8a;
+    --stamp-start: #e3bd72;
+    --stamp-attn: #ef8b7d;
+    --paper-shadow: rgb(0 0 0 / 32%);
+    --chrome-shadow: rgb(0 0 0 / 30%);
+    --grain: rgb(244 234 217 / 5%);
+  }
+  .pane-label {
+    padding: 12px 18px 0;
+    font: 600 12px/1 inherit; letter-spacing: 0.05em;
+    color: var(--muted); text-transform: uppercase;
+  }
+  svg { display: block; }
+  .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace; }
+
+  /* ---------- frame: the machine's tool. precise. ---------- */
+  .app-bar { display: flex; align-items: center; gap: 14px; padding: 10px 20px; border-bottom: 1px solid var(--line-soft); }
+  .brand { display: inline-flex; align-items: center; gap: 7px; font-family: "Gochi Hand", cursive; font-size: 23px; }
+  .search {
+    display: flex; align-items: center; gap: 7px; width: 240px; margin-left: auto; padding: 7px 10px;
+    border: 1px solid var(--line-soft); border-radius: 8px; background: var(--row); color: var(--muted);
+    font-family: ui-monospace, Menlo, monospace; font-size: 12px;
+  }
+  .bar-btn {
+    display: inline-grid; place-items: center; width: 33px; height: 33px;
+    border: 1px solid var(--line-soft); border-radius: 8px;
+    background: var(--card); color: var(--muted);
+    box-shadow: 0 1px 2px var(--chrome-shadow);
+  }
+  .bar-btn--primary { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+
+  /* ---------- board artifacts: drawn ink containers ---------- */
+  .board { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; padding: 28px 32px 34px; }
+  .region { position: relative; padding: 22px 26px 26px; background: var(--card); border-radius: 9px; box-shadow: 4px 5px 0 var(--paper-shadow); }
+  .region::before {
+    content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    border: 1.7px solid var(--ink); border-radius: 9px;
+  }
+  .region > * { position: relative; z-index: 1; }
+  .region:nth-child(3n+1)::before { filter: url(#rough-a); }
+  .region:nth-child(3n+2)::before { filter: url(#rough-b); }
+  .region:nth-child(3n)::before   { filter: url(#rough-c); }
+  .region--wide { grid-column: 1 / -1; }
+
+  /* voice: humans handwrite their labels */
+  .region h2 { margin: 0; font-family: "Gochi Hand", cursive; font-size: 26px; font-weight: 400; line-height: 1.1; }
+  .count { display: block; margin: 5px 0 18px; color: var(--muted); font: 500 11px/1 inherit; letter-spacing: 0.08em; text-transform: uppercase; }
+
+  /* voice: agents scribble to you */
+  .annotation {
+    position: absolute; top: 18px; right: 26px; rotate: -1.5deg;
+    color: var(--accent); font-family: "Caveat", cursive; font-size: 19px; font-weight: 500;
+  }
+  .scribble { color: var(--scribble); font-family: "Caveat", cursive; font-size: 17px; line-height: 1.05; }
+
+  /* rows: printed records. precise. */
+  .rows { display: grid; gap: 11px; }
+  .region--wide .rows { grid-template-columns: 1fr 1fr; gap: 12px 36px; }
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    min-height: 48px; padding: 9px 13px;
+    background: var(--row); border: 1px solid var(--line-soft); border-radius: 7px;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace; font-size: 13px;
+  }
+  .row--rich { align-items: flex-start; padding-top: 10px; }
+  .row--rich .body { display: grid; gap: 3px; min-width: 0; }
+  .row .id { color: var(--muted); font-size: 11px; }
+  .row .quiet { color: var(--muted); font-size: 11px; }
+  .row .acts { display: inline-flex; gap: 2px; }
+  .row .acts span { display: inline-grid; place-items: center; width: 28px; height: 28px; color: var(--muted); }
+  .row:not(.row--hover) .acts { visibility: hidden; }
+  .row--hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: 0 1px 3px var(--chrome-shadow); }
+
+  /* stamps: only living states earn ink */
+  .stamp {
+    flex: 0 0 auto; display: inline-block; padding: 3px 7px;
+    border: 1.5px solid currentcolor; border-radius: 3px;
+    font: 700 9px/1 inherit; letter-spacing: 0.13em; text-transform: uppercase;
+    font-family: -apple-system, Inter, system-ui, sans-serif;
+    mask-image: radial-gradient(circle at 32% 42%, black 90%, transparent 99%);
+    opacity: 0.92;
+  }
+  .stamp--run   { color: var(--stamp-run);   rotate: -1.5deg; }
+  .stamp--start { color: var(--stamp-start); rotate: 1.2deg; }
+  .stamp--attn  { color: var(--stamp-attn);  rotate: -2deg; }
+
+  /* ---------- legend strip ---------- */
+  .legend {
+    grid-column: 1 / -1;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0;
+    background: #faf7f0; color: #202022; border-top: 2px solid #202022;
+  }
+  .legend section { padding: 18px 24px 22px; border-right: 1px solid rgb(93 90 86 / 25%); }
+  .legend section:last-child { border-right: 0; }
+  .legend h3 { margin: 0 0 6px; font: 600 12px/1 -apple-system, Inter, system-ui, sans-serif; letter-spacing: 0.07em; text-transform: uppercase; }
+  .legend p { margin: 0; font: 400 13px/1.5 -apple-system, Inter, system-ui, sans-serif; color: #57544f; }
+  .legend .ex { margin-top: 10px; display: flex; align-items: center; gap: 12px; }
+  .legend .ex .hand { font-family: "Gochi Hand", cursive; font-size: 19px; }
+  .legend .ex .cav { font-family: "Caveat", cursive; font-size: 18px; color: #57544f; }
+  .legend .ex .m { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+  <filter id="rough-a" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.015 0.03" numOctaves="3" seed="11" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="4.5"/>
+  </filter>
+  <filter id="rough-b" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.02 0.025" numOctaves="3" seed="37" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="4"/>
+  </filter>
+  <filter id="rough-c" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.012 0.028" numOctaves="3" seed="73" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="5"/>
+  </filter>
+</defs></svg>
+
+<div class="pane" data-mode="light">
+  <div class="pane-label">G — synthesis · light (gallery white)</div>
+  <div data-frame></div>
+  <div data-board></div>
+</div>
+
+<div class="pane pane--dark" data-mode="dark">
+  <div class="pane-label">G — synthesis · dark (warm ramp)</div>
+  <div data-frame></div>
+  <div data-board></div>
+</div>
+
+<div class="legend">
+  <section>
+    <h3>Voices</h3>
+    <p>People and agents handwrite; the machine prints. Group names are yours — drawn. Agent commentary is theirs — scribbled. Everything the system derives (ids, titles, counts, idle) is set in print.</p>
+    <div class="ex"><span class="hand">Workers</span><span class="cav">reconciling retry path…</span><span class="m">PR #123 · Fix login button</span></div>
+  </section>
+  <section>
+    <h3>Strokes</h3>
+    <p>Containers are drawn in ink — turbulence-perturbed strokes, a different seed per card, opaque paper fills, one crisp offset shadow. Content sits on them in precise, printed rows.</p>
+  </section>
+  <section>
+    <h3>Stamps</h3>
+    <p>Only living states earn a stamp — running, starting, needs&nbsp;you. Idle and passive states print quietly in the margin. No tape, no tilt: the board is calm until something is alive.</p>
+    <div class="ex">
+      <span class="stamp stamp--run" style="--stamp-run:#3f7a3a">running</span>
+      <span class="stamp stamp--attn" style="--stamp-attn:#a2543f">needs you</span>
+      <span class="m" style="color:#676460;font-size:11px">idle</span>
+    </div>
+  </section>
+</div>
+
+<script>
+const FRAME = `
+  <div class="app-bar">
+    <span class="brand">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 21V9M12 9C12 5 9 3 5 3c0 4 3 6 7 6zm0 0c0-4 3-6 7-6 0 4-3 6-7 6z"/></svg>
+      Tend
+    </span>
+    <span class="search">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      Search canvas
+    </span>
+    <span class="bar-btn bar-btn--primary"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></span>
+    <span class="bar-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></span>
+    <span class="bar-btn"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.5a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.5a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.5c.06-.4.1-.8.1-1.2z"/></svg></span>
+  </div>`;
+
+const acts = `<span class="acts"><span>✎</span><span>⧉</span><span>⌫</span></span>`;
+const BOARD = `
+  <div class="board">
+    <div class="region">
+      <span class="annotation">both waiting on CI ↺</span>
+      <h2>PR Babysitters</h2>
+      <span class="count">2 sessions</span>
+      <div class="rows">
+        <div class="row row--hover"><span>PR #123 · Fix login button</span><span style="display:inline-flex;align-items:center;gap:10px"><span class="quiet">watching</span>${acts}</span></div>
+        <div class="row"><span>PR #124 · Add buy screen</span><span class="quiet">watching</span></div>
+      </div>
+    </div>
+    <div class="region">
+      <h2>PR Reviewers</h2>
+      <span class="count">2 sessions</span>
+      <div class="rows">
+        <div class="row"><span>PR #123 · Fix login button</span>${acts}</div>
+        <div class="row"><span>PR #131 · Review checkout</span><span class="stamp stamp--start">starting</span></div>
+      </div>
+    </div>
+    <div class="region region--wide">
+      <h2>Workers</h2>
+      <span class="count">4 sessions</span>
+      <div class="rows">
+        <div class="row row--rich">
+          <span class="body">
+            <span>Checkout implementation</span>
+            <span class="id">checkout-agent</span>
+            <span class="scribble">reconciling the payment retry path…</span>
+          </span>
+          <span class="stamp stamp--run">running</span>
+        </div>
+        <div class="row row--rich">
+          <span class="body">
+            <span>Cancel-flow migration</span>
+            <span class="id">cancel-agent</span>
+            <span class="scribble">stuck — need a decision from you</span>
+          </span>
+          <span class="stamp stamp--attn">needs you</span>
+        </div>
+        <div class="row"><span>API implementation</span><span class="quiet">idle</span></div>
+        <div class="row"><span>Add buy screen</span><span class="quiet">idle</span></div>
+      </div>
+    </div>
+  </div>`;
+
+document.querySelectorAll('[data-frame]').forEach(el => { el.outerHTML = FRAME; });
+document.querySelectorAll('[data-board]').forEach(el => { el.outerHTML = BOARD; });
+</script>
+</body>
+</html>

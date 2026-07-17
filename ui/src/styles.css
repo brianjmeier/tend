@@ -1,3 +1,13 @@
+/* Agent handwriting face. Vendored (SIL OFL) so the packaged app never
+   depends on a CDN. Variable weight 400-700. */
+@font-face {
+  font-family: "Caveat";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/fonts/caveat-latin.woff2") format("woff2");
+}
+
 :root {
   color-scheme: light;
   font-synthesis: none;
@@ -12,10 +22,10 @@
   --accent-hover: #1647b8;
   --accent-wash: rgb(38 83 197 / 10%);
   --danger: #c95f54;
-  --shadow: rgb(39 35 29 / 24%);
+  --shadow: rgb(39 35 29 / 16%);
   --app-bar-bg: rgb(250 247 240 / 96%);
-  --region-bg: rgb(255 255 255 / 45%);
-  --card-bg: rgb(255 255 255 / 80%);
+  --region-bg: #fffdf8;
+  --card-bg: #ffffff;
   --error-bg: #fff0ed;
   --error-text: #66342f;
   --positive-text: #386b34;
@@ -36,7 +46,11 @@
   --drop-eligible-outline: rgb(38 83 197 / 25%);
   --grain-dot: rgb(93 90 86 / 3%);
   --selection: rgb(38 83 197 / 18%);
-  --hand: "Chalkboard SE", "Bradley Hand", "Marker Felt", cursive;
+  /* Two voices: the machine prints (--sans chrome, --mono data); agents and
+     people handwrite (--hand). --hand is reserved for agent-authored text and
+     the wordmark — never for static chrome. */
+  --hand: "Caveat", "Bradley Hand", "Chalkboard SE", cursive;
+  --sans: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
   /* Motion: subtle and non-blocking; killed under prefers-reduced-motion. */
   --motion-fast: 140ms;
@@ -66,16 +80,17 @@
   --space-6: 24px;
   --space-7: 32px;
   --space-8: 40px;
-  /* Imperfect hand-drawn radii, one token per component role. */
-  --radius-region: 11px 9px 12px 8px;
-  --radius-card: 9px 7px 10px 6px;
-  --radius-panel: 10px 8px 12px 7px;
-  --radius-window: 10px 8px 11px 7px;
-  --radius-drawer: 9px 11px 8px 10px;
-  --radius-dialog: 9px 12px 8px 10px;
-  --radius-control: 7px 9px 6px 8px;
-  --radius-field: 6px 8px 5px 7px;
-  --radius-bar: 4px 6px 3px 5px;
+  /* Symmetric radii, one token per component role. The firm frame never
+     wobbles; sketch personality lives only in agent-authored content. */
+  --radius-region: 10px;
+  --radius-card: 8px;
+  --radius-panel: 10px;
+  --radius-window: 10px;
+  --radius-drawer: 10px;
+  --radius-dialog: 12px;
+  --radius-control: 7px;
+  --radius-field: 6px;
+  --radius-bar: 4px;
 }
 
 :root[data-appearance="dark"] {
@@ -87,14 +102,16 @@
   --ink: #f4ead9;
   --muted: #c4b9a8;
   --line: #9c9181;
-  --accent: #9bb6ff;
-  --accent-hover: #bfd0ff;
-  --accent-wash: rgb(155 182 255 / 16%);
+  /* Dark interaction accent is warm brass — cool cobalt reads alien on the
+     warm obsidian ramp. Light keeps fountain-ink cobalt. */
+  --accent: #d8ab66;
+  --accent-hover: #e6c079;
+  --accent-wash: rgb(216 171 102 / 15%);
   --danger: #ef8b7d;
-  --shadow: rgb(0 0 0 / 42%);
+  --shadow: rgb(0 0 0 / 45%);
   --app-bar-bg: rgb(28 26 23 / 96%);
-  --region-bg: rgb(48 44 37 / 48%);
-  --card-bg: rgb(64 59 49 / 80%);
+  --region-bg: #2b2822;
+  --card-bg: #343028;
   --error-bg: #3a2522;
   --error-text: #ffb0a5;
   --positive-text: #b5dfa8;
@@ -108,13 +125,13 @@
   --hairline: rgb(196 185 168 / 52%);
   --danger-line: rgb(239 139 125 / 48%);
   --button-shadow: rgb(0 0 0 / 42%);
-  --drop-outline: rgb(155 182 255 / 56%);
-  --drop-bg: rgb(155 182 255 / 12%);
-  --accent-line: rgb(155 182 255 / 65%);
-  --accent-soft: rgb(155 182 255 / 11%);
-  --drop-eligible-outline: rgb(155 182 255 / 38%);
+  --drop-outline: rgb(216 171 102 / 55%);
+  --drop-bg: rgb(216 171 102 / 10%);
+  --accent-line: rgb(216 171 102 / 65%);
+  --accent-soft: rgb(216 171 102 / 10%);
+  --drop-eligible-outline: rgb(216 171 102 / 36%);
   --grain-dot: rgb(244 234 217 / 5%);
-  --selection: rgb(155 182 255 / 24%);
+  --selection: rgb(216 171 102 / 26%);
 }
 
 * {
@@ -137,8 +154,8 @@ body {
     var(--paper);
   background-size: 14px 14px;
   color: var(--ink);
-  font-family: var(--hand);
-  font-size: 18px;
+  font-family: var(--sans);
+  font-size: 15px;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -160,8 +177,8 @@ button {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .tend-app {
@@ -194,8 +211,11 @@ select:focus-visible {
   stroke-width: 1.7;
 }
 
+/* Wordmark is the one handwritten identity accent in the chrome. */
 .brand__name {
-  font-size: 29px;
+  font-family: var(--hand);
+  font-size: 27px;
+  font-weight: 600;
   letter-spacing: 0.01em;
 }
 
@@ -269,7 +289,7 @@ select:focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: 1px 1px 0 var(--button-shadow);
+  box-shadow: 0 1px 2px var(--button-shadow);
 }
 
 .icon-button:hover,
@@ -316,7 +336,7 @@ select:focus-visible {
 
 .canvas-search:focus-within {
   border-color: var(--accent);
-  box-shadow: 1px 1px 0 var(--button-shadow);
+  box-shadow: 0 1px 2px var(--button-shadow);
   color: var(--accent);
 }
 
@@ -360,15 +380,16 @@ select:focus-visible {
   display: grid;
   width: fit-content;
   max-width: 520px;
-  justify-items: start;
+  justify-items: center;
   gap: var(--space-3);
-  margin: 80px clamp(40px, 7vw, 112px);
+  margin: min(26vh, 240px) auto 0;
+  text-align: center;
 }
 
 .canvas-empty__title {
   margin: 0;
-  font-size: 25px;
-  font-weight: 400;
+  font-size: 24px;
+  font-weight: 600;
 }
 
 .canvas-empty__hint {
@@ -398,7 +419,7 @@ select:focus-visible {
   border: 1px solid var(--danger);
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: 1px 1px 0 var(--button-shadow);
+  box-shadow: 0 1px 2px var(--button-shadow);
   color: var(--error-text);
   font-family: var(--mono);
   font-size: 11px;
@@ -408,7 +429,7 @@ select:focus-visible {
 .canvas-create-error .compact-action {
   min-height: 32px;
   padding: 4px 8px;
-  font-family: var(--hand);
+  font-family: var(--sans);
 }
 
 .archived-sessions {
@@ -421,7 +442,7 @@ select:focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--radius-drawer);
   background: var(--surface-strong);
-  box-shadow: 3px 4px 0 var(--shadow);
+  box-shadow: 0 4px 12px var(--shadow);
   animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
@@ -563,16 +584,21 @@ select:focus-visible {
 .context-region h2 {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 31px;
-  font-weight: 400;
-  line-height: 1.18;
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
 }
 
 .context-region__count {
   display: block;
-  margin-top: 10px;
+  margin-top: 7px;
   color: var(--muted);
-  font-size: 16px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .context-status {
@@ -581,7 +607,7 @@ select:focus-visible {
   align-items: center;
   gap: 7px;
   color: var(--muted);
-  font-size: 15px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -643,9 +669,9 @@ select:focus-visible {
 }
 
 .context-load-error__copy strong {
-  font-family: var(--hand);
-  font-size: 17px;
-  font-weight: 400;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .context-load-error__actions {
@@ -802,13 +828,14 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+/* Agent voice: the one place handwriting appears on a session row. */
 .session-card__agent-status {
   display: -webkit-box;
   overflow: hidden;
   color: var(--muted);
   font-family: var(--hand);
-  font-size: 13px;
-  line-height: 1.25;
+  font-size: 16px;
+  line-height: 1.15;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -819,23 +846,42 @@ select:focus-visible {
   line-height: 1.35;
 }
 
+/* Quiet print for passive states; only living states earn a stamp. */
 .session-card__state {
   flex: 0 0 auto;
   color: var(--muted);
-  font-size: 12px;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.session-card__state--error,
+.session-card__state--running,
+.session-card__state--requires-attention {
+  padding: 3px 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  opacity: 0.92;
+  mask-image: radial-gradient(circle at 32% 42%, black 90%, transparent 99%);
 }
 
 .session-card__state--error {
   color: var(--critical-text);
+  rotate: -2deg;
 }
 
 .session-card__state--running {
   color: var(--positive-text);
+  rotate: -1.5deg;
 }
 
 .session-card__state--requires-attention {
-  color: var(--warning-text);
-  font-weight: 700;
+  color: var(--critical-text);
+  rotate: -2deg;
 }
 
 .session-card__artifacts {
@@ -892,7 +938,7 @@ select:focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--surface-strong);
-  box-shadow: 3px 4px 0 var(--shadow);
+  box-shadow: 0 4px 12px var(--shadow);
   animation: tend-surface-in var(--motion-fast) var(--ease-out);
 }
 
@@ -906,8 +952,8 @@ select:focus-visible {
   background: transparent;
   color: var(--ink);
   cursor: pointer;
-  font-family: var(--hand);
-  font-size: 14px;
+  font-family: var(--sans);
+  font-size: 13px;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -953,7 +999,7 @@ select:focus-visible {
 .session-card__rename-save,
 .session-card__rename-cancel {
   color: var(--ink);
-  font-family: var(--hand);
+  font-family: var(--sans);
 }
 
 .session-card__rename-save {
@@ -991,8 +1037,8 @@ select:focus-visible {
   background: var(--surface);
   color: var(--critical-text);
   cursor: pointer;
-  font-family: var(--hand);
-  font-size: 13px;
+  font-family: var(--sans);
+  font-size: 12px;
   transition: var(--transition-hover);
 }
 
@@ -1012,7 +1058,7 @@ select:focus-visible {
   border: 1px solid var(--accent);
   border-radius: var(--radius-card);
   background: var(--surface-strong);
-  box-shadow: 6px 8px 0 var(--shadow);
+  box-shadow: 0 8px 20px var(--shadow);
   color: var(--ink);
   font-family: var(--mono);
   font-size: 15px;
@@ -1041,8 +1087,8 @@ select:focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--surface);
-  box-shadow: 9px 11px 0 var(--shadow);
-  font-family: var(--hand);
+  box-shadow: 0 12px 32px var(--shadow);
+  font-family: var(--sans);
   animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
@@ -1413,7 +1459,7 @@ select:focus-visible {
   border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--accent);
-  box-shadow: 1px 1px 0 var(--button-shadow);
+  box-shadow: 0 1px 2px var(--button-shadow);
   cursor: pointer;
   font: inherit;
   transition:
@@ -1462,7 +1508,7 @@ select:focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--radius-window);
   background: var(--surface);
-  box-shadow: 8px 10px 0 var(--shadow);
+  box-shadow: 0 10px 28px var(--shadow);
   pointer-events: auto;
   animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
@@ -1520,8 +1566,8 @@ select:focus-visible {
 }
 
 .session-window__bar:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: -3px;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .session-window__bar:active {
@@ -1694,7 +1740,7 @@ select:focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--radius-dialog);
   background: var(--surface);
-  box-shadow: 8px 10px 0 var(--shadow);
+  box-shadow: 0 10px 28px var(--shadow);
   animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
@@ -1748,6 +1794,62 @@ select:focus-visible {
   font-size: 13px;
 }
 
+.segmented {
+  display: inline-flex;
+  width: fit-content;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-strong);
+}
+
+.segmented__option {
+  position: relative;
+}
+
+.segmented__option + .segmented__option {
+  border-left: 1px solid var(--line);
+}
+
+.segmented__option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.segmented__option span {
+  display: inline-grid;
+  min-width: 84px;
+  height: 40px;
+  padding: 0 18px;
+  place-items: center;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  transition: var(--transition-hover);
+}
+
+.segmented__option input:hover:not(:checked, :disabled) + span {
+  color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.segmented__option input:checked + span {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.segmented__option input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.segmented__option input:disabled + span {
+  opacity: 0.42;
+}
+
 .paper-dialog__actions {
   display: flex;
   justify-content: flex-end;
@@ -1760,7 +1862,7 @@ select:focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--surface);
-  box-shadow: 1px 1px 0 var(--button-shadow);
+  box-shadow: 0 1px 2px var(--button-shadow);
   cursor: pointer;
   transition: var(--transition-hover);
 }

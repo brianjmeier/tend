@@ -3,6 +3,15 @@
 Design status: locked by Brian on 2026-07-14. Production follow-up: show a
 cursor-following session preview during drag-to-transfer.
 
+Revision 2026-07-16 (Brian): "two voices" identity adopted — the machine
+prints, agents handwrite. Static chrome is firm: symmetric radii, soft
+elevation shadows, opaque surfaces, sans/mono print. Handwriting (vendored
+Caveat, `--hand`) appears only on agent-authored text (`session-card__agent-status`)
+and the wordmark. Living states (running, needs attention, error) render as
+rubber-stamp chips; passive states print quietly in mono. Exploration evidence:
+`docs/ui-audit-2026-07-16/hybrid/`. The Chalkboard SE guidance below is
+superseded by this revision.
+
 ## Comparison target
 
 Source visual truth:
