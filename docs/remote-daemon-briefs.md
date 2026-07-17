@@ -225,3 +225,34 @@ Blocked on: phases 1–3 live-verified against dev-brian (needs the box started)
    working) — removal is a later cleanup once no context uses it.
 3. Docs: update `remote-daemon-plan.md` status, `agent-boards-plan.md` remote
    note, HANDOFF.md; memory update.
+
+## Phase 6 — simplification + test hardening
+
+A closing quality pass over everything phases 1–5 touched. No new features; no
+behavior changes except where a test proves current behavior wrong.
+
+1. **Simplification sweep** (Rust `homes.rs`/`provision.rs`/`lib.rs`/
+   `attachment.rs`, TS `tauri-client.ts`/`App.tsx` settings section). Hunt for:
+   duplicated ssh argv/quoting logic between homes, provision, and attachment
+   (extract one shared remote-command builder if three call sites agree);
+   per-home state that could collapse into fewer maps; decoder duplication;
+   dead phase-1 scaffolding superseded by later phases (e.g. the mono
+   placeholder line removed in phase 4, transitional guards). Every
+   simplification must keep the full suite green with zero test edits, except
+   tests that named a helper that no longer exists — those may be mechanically
+   repointed, never weakened.
+2. **Test audit** — review the tests phases 1–5 added against behavior, not
+   implementation: kill assertions on private structure that a refactor would
+   break for the wrong reason; make sure each brief-mandated behavior still has
+   exactly one obvious home. Verify the suite catches the review regressions
+   found along the way (tunnel-latch deadlock, removed-home tunnel leak) with
+   explicit tests if they don't already exist.
+3. **Coverage gaps to close** (write these tests if missing):
+   - merged-canvas ordering when a remote home reconnects mid-session
+   - settings save that adds AND removes homes in one write (stream reconcile)
+   - provisioning stage failure at every stage boundary (parameterized)
+   - attachment routing after a home flips connected → unreachable → connected
+   - Rust: ensure-loop start-daemon issued at most once per grace window even
+     under interleaved native_home_ensure calls (lock the concurrency story)
+4. **Gate parity**: confirm `bun test`, `check-types`, `cargo test`,
+   `cargo check` all green; report final counts vs the phase-5 baseline.
