@@ -1215,12 +1215,23 @@ export const createTauriTendClient = (
     )
   }
 
+  // The bare host alias a session's attachment lives on, or `undefined` for the
+  // local machine. Remote homes are keyed `ssh:<host>` in the routing map; the
+  // native attachment commands take the stripped alias.
+  const hostForAttachment = (attachmentId: string): string | undefined => {
+    const home = homeForAttachment(attachmentId)
+    return home !== undefined && home.startsWith("ssh:")
+      ? home.slice("ssh:".length)
+      : undefined
+  }
+
   const attachment: TendAttachmentPort = {
     attach: async ({ attachmentId, rows, cols, onEvent }) => {
-      // Terminals over ssh arrive in phase 2: a session on a remote home fails
-      // fast with the existing attachment-unavailable event, never touching the
-      // local PTY bridge.
-      if (homeForAttachment(attachmentId) !== undefined) {
+      const host = hostForAttachment(attachmentId)
+      // A remote home that is not currently connected cannot serve a terminal:
+      // fail fast without touching native. A connected home routes its host to
+      // the PTY bridge, which runs ssh to the remote Zellij session.
+      if (host !== undefined && remoteHomes.get(host)?.status !== "connected") {
         onEvent(attachmentFailure())
         return
       }
@@ -1233,22 +1244,35 @@ export const createTauriTendClient = (
           rows,
           cols,
           channel,
+          ...(host === undefined ? {} : { host }),
         })
       } catch {
         onEvent(attachmentFailure())
       }
     },
     write: async (attachmentId, bytes) => {
+      const host = hostForAttachment(attachmentId)
       await invoke("native_attachment_write", {
         attachmentId,
         bytes: [...bytes],
+        ...(host === undefined ? {} : { host }),
       })
     },
     resize: async (attachmentId, rows, cols) => {
-      await invoke("native_attachment_resize", { attachmentId, rows, cols })
+      const host = hostForAttachment(attachmentId)
+      await invoke("native_attachment_resize", {
+        attachmentId,
+        rows,
+        cols,
+        ...(host === undefined ? {} : { host }),
+      })
     },
     detach: async (attachmentId) => {
-      await invoke("native_attachment_detach", { attachmentId })
+      const host = hostForAttachment(attachmentId)
+      await invoke("native_attachment_detach", {
+        attachmentId,
+        ...(host === undefined ? {} : { host }),
+      })
     },
   }
 

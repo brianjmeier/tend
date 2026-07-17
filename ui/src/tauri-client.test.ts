@@ -2281,6 +2281,10 @@ describe("Tauri Tend client daemon homes", () => {
     }> = []
     const daemonRequests: Array<Record<string, unknown>> = []
     const homeEnsures: string[] = []
+    const attachmentCalls: Array<{
+      readonly command: string
+      readonly args?: Record<string, unknown>
+    }> = []
     const otherCalls: string[] = []
     const invoke: NativeInvoke = async (command, args) => {
       if (command === "native_bootstrap") return bootstrapResult(options.remoteHomes)
@@ -2302,11 +2306,16 @@ describe("Tauri Tend client daemon homes", () => {
           options.onHomeEnsure?.(host) ?? { host, status: "joined" }
         )
       }
+      if (command.startsWith("native_attachment_")) {
+        attachmentCalls.push({ command, args })
+        return undefined
+      }
       otherCalls.push(command)
       return new Promise(() => undefined)
     }
     const client = createTauriTendClient(invoke, {
       createChannel: () => ({ onmessage: () => undefined }),
+      createAttachmentChannel: () => ({ onmessage: () => undefined }),
       waitBeforeConnectionRecovery:
         options.waitBeforeConnectionRecovery ??
         (() => new Promise<void>(() => undefined)),
@@ -2321,7 +2330,16 @@ describe("Tauri Tend client daemon homes", () => {
       )
       channel.onmessage({ kind: "chunk", bytes: Array.from(bytes) })
     }
-    return { client, streams, daemonRequests, homeEnsures, otherCalls, channelFor, emitTo }
+    return {
+      client,
+      streams,
+      daemonRequests,
+      homeEnsures,
+      attachmentCalls,
+      otherCalls,
+      channelFor,
+      emitTo,
+    }
   }
 
   test("merges local then remote-home contexts and increases the merged revision", async () => {
@@ -2438,7 +2456,7 @@ describe("Tauri Tend client daemon homes", () => {
     })
   })
 
-  test("fails a remote session attachment fast without touching the native bridge", async () => {
+  test("routes a remote session's terminal to its host while local passes none", async () => {
     const harness = makeHomeHarness({ remoteHomes: [{ host: "devbox", status: "joined" }] })
     await harness.client.start()
     harness.emitTo(
@@ -2450,24 +2468,31 @@ describe("Tauri Tend client daemon homes", () => {
       orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
     )
 
-    const events: unknown[] = []
     await harness.client.attachment.attach({
       attachmentId: "devbox-medic-1",
       rows: 30,
       cols: 100,
-      onEvent: (event) => events.push(event),
+      onEvent: () => undefined,
+    })
+    await harness.client.attachment.write("devbox-medic-1", [1, 2])
+    await harness.client.attachment.resize("devbox-medic-1", 40, 120)
+    await harness.client.attachment.detach("devbox-medic-1")
+    await harness.client.attachment.attach({
+      attachmentId: "attachment-fix-login",
+      rows: 24,
+      cols: 80,
+      onEvent: () => undefined,
     })
 
-    expect(events).toEqual([
-      {
-        kind: "failed",
-        issue: {
-          code: "attachment-unavailable",
-          message: "The Tend session attachment is unavailable.",
-        },
-      },
+    expect(
+      harness.attachmentCalls.map(({ command, args }) => [command, args?.host]),
+    ).toEqual([
+      ["native_attachment_attach", "devbox"],
+      ["native_attachment_write", "devbox"],
+      ["native_attachment_resize", "devbox"],
+      ["native_attachment_detach", "devbox"],
+      ["native_attachment_attach", undefined],
     ])
-    expect(harness.otherCalls).not.toContain("native_attachment_attach")
   })
 
   test("rejects a snapshot context that declares its own shell-assigned home", async () => {

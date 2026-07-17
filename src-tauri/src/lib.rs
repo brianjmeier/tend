@@ -147,6 +147,29 @@ impl NativeState {
         }
     }
 
+    /// Resolve the bare host alias an attachment command targets. `None` is the
+    /// local machine (exactly today's behavior); a `Some(host)` is accepted only
+    /// when it is a configured remote home, so the webview cannot open a PTY to
+    /// an arbitrary host. Unknown hosts reuse the opaque attachment issue —
+    /// attachments carry no invalid-request wire code.
+    fn attachment_host(&self, host: Option<&str>) -> Result<Option<String>, AttachmentIssue> {
+        match host {
+            None => Ok(None),
+            Some(host) => {
+                let settings = self
+                    .settings
+                    .load_or_create()
+                    .map_err(|_| AttachmentIssue::unavailable())?;
+                settings
+                    .remote_homes
+                    .iter()
+                    .any(|entry| entry == host)
+                    .then(|| Some(host.to_owned()))
+                    .ok_or_else(AttachmentIssue::unavailable)
+            }
+        }
+    }
+
     fn begin_canvas_stream(&self, home: &str) -> Result<Arc<AtomicBool>, BridgeIssue> {
         replace_home_canvas_stream_cancellation(&self.canvas_stream_cancellations, home)
     }
@@ -314,11 +337,13 @@ async fn native_attachment_attach(
     rows: u16,
     cols: u16,
     channel: tauri::ipc::Channel<NativeAttachmentEvent>,
+    host: Option<String>,
     state: State<'_, NativeState>,
 ) -> Result<(), AttachmentIssue> {
+    let host = state.attachment_host(host.as_deref())?;
     let attachments = state.attachments.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        attachments.attach(&attachment_id, rows, cols, move |event| {
+        attachments.attach(host.as_deref(), &attachment_id, rows, cols, move |event| {
             channel.send(event).map_err(|_| ())
         })
     })
@@ -330,12 +355,16 @@ async fn native_attachment_attach(
 async fn native_attachment_write(
     attachment_id: String,
     bytes: Vec<u8>,
+    host: Option<String>,
     state: State<'_, NativeState>,
 ) -> Result<(), AttachmentIssue> {
+    let host = state.attachment_host(host.as_deref())?;
     let attachments = state.attachments.clone();
-    tauri::async_runtime::spawn_blocking(move || attachments.write(&attachment_id, &bytes))
-        .await
-        .map_err(|_| AttachmentIssue::unavailable())?
+    tauri::async_runtime::spawn_blocking(move || {
+        attachments.write(host.as_deref(), &attachment_id, &bytes)
+    })
+    .await
+    .map_err(|_| AttachmentIssue::unavailable())?
 }
 
 #[tauri::command]
@@ -343,23 +372,31 @@ async fn native_attachment_resize(
     attachment_id: String,
     rows: u16,
     cols: u16,
+    host: Option<String>,
     state: State<'_, NativeState>,
 ) -> Result<(), AttachmentIssue> {
+    let host = state.attachment_host(host.as_deref())?;
     let attachments = state.attachments.clone();
-    tauri::async_runtime::spawn_blocking(move || attachments.resize(&attachment_id, rows, cols))
-        .await
-        .map_err(|_| AttachmentIssue::unavailable())?
+    tauri::async_runtime::spawn_blocking(move || {
+        attachments.resize(host.as_deref(), &attachment_id, rows, cols)
+    })
+    .await
+    .map_err(|_| AttachmentIssue::unavailable())?
 }
 
 #[tauri::command]
 async fn native_attachment_detach(
     attachment_id: String,
+    host: Option<String>,
     state: State<'_, NativeState>,
 ) -> Result<(), AttachmentIssue> {
+    let host = state.attachment_host(host.as_deref())?;
     let attachments = state.attachments.clone();
-    tauri::async_runtime::spawn_blocking(move || attachments.detach(&attachment_id))
-        .await
-        .map_err(|_| AttachmentIssue::unavailable())?
+    tauri::async_runtime::spawn_blocking(move || {
+        attachments.detach(host.as_deref(), &attachment_id)
+    })
+    .await
+    .map_err(|_| AttachmentIssue::unavailable())?
 }
 
 fn begin_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
