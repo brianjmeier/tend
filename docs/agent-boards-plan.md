@@ -1,7 +1,14 @@
 # Agent boards — substrate assessment + make-it-real plan
 
 2026-07-17. Companion to the landing-demo prototype in `site/index.html` (§03 · The board,
-previews `site/preview-board-*.png`).
+previews `site/preview-board-*.png`, `preview-hero-board-*.png`, `preview-vignettes-*.png`).
+The hero mock demonstrates the attention model (quiet `board` chips only on rows whose
+agent keeps a board; one brick pulsing chip calling for attention). §03 carries the
+babysitter-479 centerpiece plus a use-case vignette strip — explain a diff, plan the work,
+review a PR, diagram the infra, sketch the schema — framed as examples of a limitless
+surface, not a feature list. The vignettes double as the acceptance set for the initial
+renderer vocabulary (`pin`+`note`; `plan`; verdict `note` + ring `sketch`; box-arrow
+`sketch`; schema `sketch`).
 
 ## 1. What exists today (verified, with file pointers)
 
@@ -88,9 +95,29 @@ session + a hand-voice component vocabulary. Everything below rides existing, te
   degrade gracefully (unknown types → fallback), so no version dance.
 - **Remote path** — bless the pr-medics relay as protocol: `@tend-board {json-patch}`
   marker lines bridged by the local relay to `POST /v1/agent/artifacts`.
-- **UI placement** — (a) small live board preview on the session tile (newest `ask`/`note`
-  + stamp), (b) full board as a tab in the per-session floating window next to the
-  terminal, (c) `board ↗` affordance on needs-you rows, as in the demo.
+- **Visibility / attention model (Brian, 2026-07-17 — product semantics, not decoration):**
+  - Boards are **not always visible**. A board exists only if the agent made one — which
+    maps 1:1 onto the reserved-artifact model: the board affordance renders iff the
+    session's `board` artifact exists. Rows without boards show nothing.
+  - The user **browses on demand**: a quiet mono `board` chip on rows that have one; the
+    user opens any of them whenever they want (chip → board surface).
+  - The agent can **call for attention**, but only when the user isn't already actively
+    working with that agent (its session window or board open/focused). Attention renders
+    as the chip going brick + a subtle pulse alongside the needs-you stamp — it never
+    steals focus. Implementation implication: the UI (not daemon) tracks per-session
+    engagement client-side and suppresses the call state for the engaged session;
+    the daemon just carries "attention requested" (e.g. an `ask` component present /
+    a board-level flag), and the UI decides whether to surface it.
+  - Auto-opening a board window is therefore reserved for attention calls at most, and
+    only when the user isn't engaged with that agent — never on ordinary board updates.
+  - When an attention call fires, the session row's compact board peek auto-surfaces
+    in place (the hero mock shows exactly this on babysitter-479); quiet boards stay
+    collapsed behind their chip until the user opens them.
+- **UI placement** — (a) quiet `board` chip on session rows whose agent keeps one (the
+  browse-on-demand entry point; brick + pulse when calling), (b) full board as a tab in
+  the per-session floating window next to the terminal, (c) optional small tile preview,
+  shown on demand or while attention is called — not permanently expanded (the hero mock
+  reflects exactly this model).
 - **Human → agent** — ticking a plan item or answering an `ask` dispatches through the
   existing interaction endpoint (already reaches agent stdin). Consider typed delivery later.
 - **Sequencing** — (1) renderer vocabulary + fixtures (pure UI, testable in the visual
@@ -104,9 +131,10 @@ session + a hand-voice component vocabulary. Everything below rides existing, te
    coarse placement reproduce the demo faithfully on today's substrate. *Recommendation:
    structured, with sketch idioms instead of raw strokes. Revisit freeform only if boards
    feel too uniform in practice.*
-2. **Where boards live.** Tile face on the canvas, tab in the session window, or both
-   (preview on tile, full board in window). *Recommendation: both, preview first — the
-   glance is the product.*
+2. **Where boards live.** Tile face on the canvas, tab in the session window, or both.
+   Constrained by the attention model above: nothing is permanently expanded; the chip is
+   the always-cheap affordance. *Recommendation: chip everywhere a board exists + full
+   board in the session window; add the on-demand/attention tile preview second.*
 3. **Remote authoring.** Bless `@tend-board` relay markers as a first-class protocol vs
    extending ssh execution to forward the agent capability. Fleets (pr-medics) are the
    flagship user, so this gates real adoption. *Recommendation: relay markers now; capability
