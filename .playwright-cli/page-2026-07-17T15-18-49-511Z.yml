@@ -1,0 +1,45 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - generic "Tend" [ref=e5]:
+      - img [ref=e6]
+      - generic [ref=e9]: Tend
+    - generic [ref=e10]:
+      - img [ref=e11]
+      - searchbox "Search canvas" [ref=e14]
+    - generic [ref=e15]:
+      - button "Create context" [ref=e16] [cursor=pointer]:
+        - img [ref=e17]
+      - button "Archived sessions" [ref=e18] [cursor=pointer]:
+        - img [ref=e19]
+      - button "Settings" [ref=e22] [cursor=pointer]:
+        - img [ref=e23]
+  - main "Tend canvas" [ref=e26]:
+    - region "Workers" [ref=e28]:
+      - generic [ref=e29]:
+        - generic [ref=e30]:
+          - heading "Workers" [level=2] [ref=e32]
+          - generic [ref=e33]: 2 sessions
+        - generic [ref=e34]: Ready for review
+      - generic [ref=e35]:
+        - paragraph [ref=e37]: Two implementation sessions are ready for review.
+        - button "Review next" [ref=e40] [cursor=pointer]
+      - generic [ref=e41]:
+        - article [ref=e42]:
+          - button "Open session Add buy endpoint" [ref=e43]:
+            - generic [ref=e45]: Add buy endpoint
+          - button "Message agent in Add buy endpoint" [ref=e46] [cursor=pointer]:
+            - img [ref=e47]
+          - button "Rename session Add buy endpoint" [ref=e50] [cursor=pointer]:
+            - img [ref=e51]
+          - button "Archive Add buy endpoint" [ref=e54] [cursor=pointer]:
+            - img [ref=e55]
+        - article [ref=e58]:
+          - button "Open session Add cancel button" [ref=e59]:
+            - generic [ref=e61]: Add cancel button
+          - button "Message agent in Add cancel button" [ref=e62] [cursor=pointer]:
+            - img [ref=e63]
+          - button "Rename session Add cancel button" [ref=e66] [cursor=pointer]:
+            - img [ref=e67]
+          - button "Archive Add cancel button" [ref=e70] [cursor=pointer]:
+            - img [ref=e71]
+  - generic "Open session windows"

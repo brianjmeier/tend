@@ -1,0 +1,2 @@
+# Keeps the resources directory present so tauri bundles it even when the
+# cross-compiled Linux daemons have not been built (dev builds).

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { Archive, Check, FolderCode, FolderInput, Leaf, PanelsTopLeft, Pencil, Plus, Reply, RotateCcw, Search, Send, Settings, X } from "lucide-react"
 
 import {
@@ -7,6 +7,8 @@ import {
   type TendCanvasSession,
   type TendClientPort,
   type TendArtifactView,
+  type TendHomeProvisionResult,
+  type TendHomeView,
   type TendSettings,
 } from "./client"
 import { useRestoreFocus, trapTabKey } from "./a11y"
@@ -44,6 +46,30 @@ const contextTransportHost = (context: TendCanvasContext) =>
   context.home !== undefined
     ? remoteHostFromHomeId(context.home)
     : context.execution?.host
+
+// The add-a-home field mirrors the native `is_valid_home_host` rule: a literal
+// SSH alias only (user/port/identity belong in the SSH config, never here).
+const isValidRemoteHost = (value: string) =>
+  value.length > 0 &&
+  value.length <= 64 &&
+  /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(value)
+
+// The status dot for a configured home, driven by its live stream state. A
+// host not yet reflected in `state.homes` reads as connecting (neutral).
+const homeStatusTone = (
+  status: TendHomeView["status"] | undefined,
+): "positive" | "neutral" | "negative" =>
+  status === "connected"
+    ? "positive"
+    : status === "unreachable"
+      ? "negative"
+      : "neutral"
+
+// Per-host provisioning progress rendered in machine voice inside the dialog.
+type HomeProvisionState =
+  | { readonly phase: "pending" }
+  | { readonly phase: "done"; readonly result: TendHomeProvisionResult }
+  | { readonly phase: "failed" }
 
 const visibleSessionState = (session: TendCanvasSession) => {
   if (session.issue !== undefined) return "needs you"
@@ -772,6 +798,69 @@ function ContextRegion({
   )
 }
 
+/* The add-a-remote-home field. A native keydown listener (as in PathField)
+   adds on Enter, because React's delegated keydown never fires for input
+   targets under happy-dom. `type="button"` keeps it from submitting the
+   settings form. */
+function RemoteHomeAddField({
+  disabled,
+  onAdd,
+}: {
+  readonly disabled: boolean
+  readonly onAdd: (host: string) => boolean
+}) {
+  const inputId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [value, setValue] = useState("")
+
+  const submit = () => {
+    if (onAdd(value)) setValue("")
+  }
+
+  useEffect(() => {
+    const input = inputRef.current
+    if (input === null) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Enter") {
+        event.preventDefault()
+        submit()
+      }
+    }
+    input.addEventListener("keydown", onKeyDown)
+    return () => input.removeEventListener("keydown", onKeyDown)
+  })
+
+  return (
+    <div className="settings-home-add">
+      <label className="settings-home-add__label" htmlFor={inputId}>
+        Add a remote home
+      </label>
+      <div className="settings-home-add__row">
+        <input
+          ref={inputRef}
+          id={inputId}
+          aria-label="Add a remote home"
+          placeholder="host-alias"
+          value={value}
+          autoComplete="off"
+          spellCheck={false}
+          disabled={disabled}
+          onInput={(event) => setValue(event.currentTarget.value)}
+        />
+        <button
+          type="button"
+          className="compact-action"
+          disabled={disabled}
+          onClick={submit}
+        >
+          <Plus size={14} aria-hidden="true" />
+          Add
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function TendApp({
   client,
   mainWindowVisibility,
@@ -787,6 +876,10 @@ export function TendApp({
   const [settingsSaveState, setSettingsSaveState] = useState<SettingsSaveState>({
     phase: "idle",
   })
+  const [addHomeError, setAddHomeError] = useState(false)
+  const [homeProvisions, setHomeProvisions] = useState<
+    Readonly<Record<string, HomeProvisionState>>
+  >({})
   const [canvasSearch, setCanvasSearch] = useState("")
   const [contextActionMutations, setContextActionMutations] = useState<
     Readonly<Record<string, ContextActionMutation>>
@@ -943,6 +1036,8 @@ export function TendApp({
       if (event.key === ",") {
         if (availableSettings !== undefined) {
           setSettingsSaveState({ phase: "idle" })
+          setAddHomeError(false)
+          setHomeProvisions({})
           setSettingsDraft({ ...availableSettings })
         }
         event.preventDefault()
@@ -1293,16 +1388,74 @@ export function TendApp({
     )
   }
 
+  const draftRemoteHomes = settingsDraft?.remoteHomes ?? []
+
+  const addRemoteHome = (host: string) => {
+    const trimmed = host.trim()
+    if (
+      !isValidRemoteHost(trimmed) ||
+      draftRemoteHomes.includes(trimmed) ||
+      draftRemoteHomes.length >= 8
+    ) {
+      setAddHomeError(true)
+      return false
+    }
+    setAddHomeError(false)
+    setSettingsDraft((draft) =>
+      draft === null
+        ? draft
+        : { ...draft, remoteHomes: [...(draft.remoteHomes ?? []), trimmed] },
+    )
+    return true
+  }
+
+  const removeRemoteHome = (host: string) => {
+    // Local removal only — this never touches the remote host.
+    setSettingsDraft((draft) =>
+      draft === null
+        ? draft
+        : {
+            ...draft,
+            remoteHomes: (draft.remoteHomes ?? []).filter(
+              (entry) => entry !== host,
+            ),
+          },
+    )
+    setHomeProvisions((current) => {
+      const { [host]: _removed, ...rest } = current
+      return rest
+    })
+  }
+
+  const setUpRemoteHome = (host: string) => {
+    setHomeProvisions((current) => ({ ...current, [host]: { phase: "pending" } }))
+    void client.provisionHome(host).then(
+      (result) =>
+        setHomeProvisions((current) => ({
+          ...current,
+          [host]: { phase: "done", result },
+        })),
+      () =>
+        setHomeProvisions((current) => ({
+          ...current,
+          [host]: { phase: "failed" },
+        })),
+    )
+  }
+
   const saveSettings = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (settingsDraft === null || settingsSaveState.phase === "pending") return
     const form = new FormData(event.currentTarget)
-    const settings = {
+    const settings: TendSettings = {
       appearance: String(form.get("appearance") ?? "light") as
         | "light"
         | "dark",
       contextsDirectory: String(form.get("contextsDirectory") ?? ""),
       repositoryPath: String(form.get("repositoryPath") ?? ""),
+      ...(draftRemoteHomes.length === 0
+        ? {}
+        : { remoteHomes: draftRemoteHomes }),
     }
     setSettingsSaveState({ phase: "pending" })
     void client.updateSettings(settings).then(
@@ -1396,6 +1549,8 @@ export function TendApp({
             onClick={() => {
               if (availableSettings === undefined || settingsDraft !== null) return
               setSettingsSaveState({ phase: "idle" })
+              setAddHomeError(false)
+              setHomeProvisions({})
               setSettingsDraft({ ...availableSettings })
             }}
           >
@@ -1690,6 +1845,97 @@ export function TendApp({
               disabled={settingsSaveState.phase === "pending"}
               suggest={directorySuggestions}
             />
+            <div
+              className="settings-homes"
+              role="group"
+              aria-label="Remote homes"
+            >
+              <span>Remote homes</span>
+              {draftRemoteHomes.length === 0 ? (
+                <p className="settings-homes__empty">No remote homes.</p>
+              ) : (
+                <ul className="settings-homes__list">
+                  {draftRemoteHomes.map((host) => {
+                    const view = (state.homes ?? []).find(
+                      (home) => home.host === host,
+                    )
+                    const provision = homeProvisions[host]
+                    return (
+                      <li key={host} className="settings-home">
+                        <div className="settings-home__row">
+                          <span
+                            className={`status-dot status-dot--${homeStatusTone(
+                              view?.status,
+                            )}`}
+                            aria-hidden="true"
+                          />
+                          <span className="settings-home__host">{host}</span>
+                          <button
+                            type="button"
+                            className="compact-action"
+                            disabled={
+                              settingsSaveState.phase === "pending" ||
+                              provision?.phase === "pending"
+                            }
+                            onClick={() => setUpRemoteHome(host)}
+                          >
+                            {provision?.phase === "pending"
+                              ? "Setting up…"
+                              : "Set up"}
+                          </button>
+                          <button
+                            type="button"
+                            className="quiet-icon-button"
+                            aria-label={`Remove ${host}`}
+                            title={`Remove ${host}`}
+                            disabled={settingsSaveState.phase === "pending"}
+                            onClick={() => removeRemoteHome(host)}
+                          >
+                            <X size={16} aria-hidden="true" />
+                          </button>
+                        </div>
+                        {provision === undefined ? null : (
+                          <div className="settings-home__provision">
+                            {provision.phase === "failed" ? (
+                              <p className="settings-home__stage">
+                                could not reach this home
+                              </p>
+                            ) : provision.phase === "done" ? (
+                              provision.result.stages.map((stage) => (
+                                <p
+                                  key={stage.id}
+                                  className={`settings-home__stage${
+                                    stage.ok
+                                      ? ""
+                                      : " settings-home__stage--failed"
+                                  }`}
+                                >
+                                  {`${stage.id} ${stage.ok ? "ok" : "failed"}${
+                                    stage.detail === undefined
+                                      ? ""
+                                      : ` ${stage.detail}`
+                                  }`}
+                                </p>
+                              ))
+                            ) : null}
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              <RemoteHomeAddField
+                disabled={settingsSaveState.phase === "pending"}
+                onAdd={addRemoteHome}
+              />
+              {addHomeError ? (
+                <p className="settings-form__error" role="alert">
+                  Enter a valid host alias (letters, numbers, dot, dash,
+                  underscore).
+                </p>
+              ) : null}
+            </div>
             {settingsSaveState.phase === "failed" ? (
               <p className="settings-form__error" role="alert">
                 {settingsSaveState.message}

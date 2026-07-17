@@ -3,6 +3,7 @@ mod canvas_stream;
 mod daemon;
 mod homes;
 mod launch_agent;
+mod provision;
 mod settings;
 mod uds;
 
@@ -13,10 +14,11 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
+    time::Duration,
 };
 
 use daemon::{DaemonBootstrap, DaemonCoordinator};
-use homes::{HomeManager, HomeView};
+use homes::{HomeManager, HomeStatus, HomeView};
 use launch_agent::LaunchAgent;
 use serde::Serialize;
 use settings::{SettingsIssue, SettingsStore, TendSettings};
@@ -97,8 +99,9 @@ struct NativeState {
     socket_path: PathBuf,
     registry_path: PathBuf,
     homes_directory: PathBuf,
+    resources_directory: PathBuf,
     daemon: DaemonCoordinator,
-    homes: HomeManager,
+    homes: Arc<HomeManager>,
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
     canvas_stream_cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
@@ -109,6 +112,7 @@ impl NativeState {
         let home_directory = app.path().home_dir().map_err(|_| ())?;
         let config_directory = app.path().app_config_dir().map_err(|_| ())?;
         let data_directory = app.path().app_local_data_dir().map_err(|_| ())?;
+        let resources_directory = app.path().resource_dir().map_err(|_| ())?;
         Ok(Self {
             settings: SettingsStore::new(
                 config_directory.join("settings.json"),
@@ -117,8 +121,9 @@ impl NativeState {
             socket_path: data_directory.join("tend.sock"),
             registry_path: data_directory.join("session-registry.json"),
             homes_directory: data_directory.join("homes"),
+            resources_directory,
             daemon: DaemonCoordinator::default(),
-            homes: HomeManager::default(),
+            homes: Arc::new(HomeManager::default()),
             launch_agent: LaunchAgent::new(&home_directory),
             attachments: AttachmentManager::new(),
             canvas_stream_cancellations: Mutex::new(HashMap::new()),
@@ -240,6 +245,74 @@ fn native_home_ensure(
         return Err(SettingsIssue::unavailable());
     }
     Ok(state.homes.ensure(&state.homes_directory, &host))
+}
+
+/// Run `ssh <arguments>` for one provisioning stage, optionally streaming a
+/// local file (the daemon binary) to the remote stdin. No shell is exposed to
+/// the webview: the argv is built by the pure `provision` pipeline.
+fn run_provision_ssh(arguments: &[String], stdin_file: Option<&Path>) -> Result<String, ()> {
+    let mut command = std::process::Command::new("ssh");
+    command.args(arguments).env("PATH", daemon::DAEMON_PATH);
+    match stdin_file {
+        Some(path) => {
+            let file = std::fs::File::open(path).map_err(|_| ())?;
+            command.stdin(std::process::Stdio::from(file));
+        }
+        None => {
+            command.stdin(std::process::Stdio::null());
+        }
+    }
+    let output = command.output().map_err(|_| ())?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    } else {
+        Err(())
+    }
+}
+
+/// The live runner injected into the provision pipeline: real ssh, the existing
+/// `HomeManager` for the tunnel+probe used by verify-health, and a real sleep.
+struct NativeProvisionRunner {
+    homes: Arc<HomeManager>,
+    homes_directory: PathBuf,
+    host: String,
+}
+
+impl provision::ProvisionRunner for NativeProvisionRunner {
+    fn run_ssh(&self, arguments: &[String], stdin_file: Option<&Path>) -> Result<String, ()> {
+        run_provision_ssh(arguments, stdin_file)
+    }
+
+    fn ensure_home(&self) -> bool {
+        self.homes.ensure(&self.homes_directory, &self.host).status == HomeStatus::Joined
+    }
+
+    fn sleep(&self, duration: Duration) {
+        std::thread::sleep(duration);
+    }
+}
+
+#[tauri::command]
+async fn native_home_provision(
+    host: String,
+    state: State<'_, NativeState>,
+) -> Result<provision::ProvisionResult, SettingsIssue> {
+    let settings = state.settings.load_or_create()?;
+    if !settings.remote_homes.iter().any(|entry| entry == &host) {
+        return Err(SettingsIssue::unavailable());
+    }
+    let provision_host = host.clone();
+    let resources_directory = state.resources_directory.clone();
+    let runner = NativeProvisionRunner {
+        homes: state.homes.clone(),
+        homes_directory: state.homes_directory.clone(),
+        host,
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        provision::provision_home(&provision_host, &resources_directory, &runner)
+    })
+    .await
+    .map_err(|_| SettingsIssue::unavailable())
 }
 
 #[tauri::command]
@@ -473,6 +546,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             native_bootstrap,
             native_home_ensure,
+            native_home_provision,
             native_settings_get,
             native_settings_update,
             native_directory_suggestions,

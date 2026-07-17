@@ -1875,6 +1875,113 @@ select:focus-visible {
   line-height: 1.45;
 }
 
+/* Remote homes: firm chrome list, machine-voice provisioning progress. The
+   status dot mirrors the canvas dot but is driven by each home's live stream
+   state (positive/neutral/negative). */
+.settings-homes {
+  display: grid;
+  gap: 10px;
+}
+
+.settings-homes > span {
+  font-size: 15px;
+}
+
+.settings-homes__empty {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.settings-homes__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-home {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--surface-strong);
+}
+
+.settings-home__row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.settings-home__host {
+  flex: 1 1 auto;
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-home__provision {
+  display: grid;
+  gap: 2px;
+}
+
+.settings-home__stage {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+}
+
+.settings-home__stage--failed {
+  color: var(--critical-text);
+}
+
+.settings-home-add {
+  display: grid;
+  gap: 7px;
+}
+
+.settings-home-add__label {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings-home-add__row {
+  display: flex;
+  gap: 9px;
+}
+
+.settings-home-add__row input {
+  flex: 1 1 auto;
+  height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--surface-strong);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.status-dot--positive {
+  background: var(--positive-dot);
+}
+
+.status-dot--neutral {
+  background: var(--muted);
+}
+
+.status-dot--negative {
+  background: var(--danger);
+}
+
 .path-field {
   position: relative;
   display: grid;

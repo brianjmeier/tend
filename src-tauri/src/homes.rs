@@ -19,6 +19,11 @@ const HOME_STARTUP_GRACE: Duration = Duration::from_secs(5);
 /// ensure keeps respawning the tunnel so a home reconnects on its own once
 /// the network returns.
 const MAX_TUNNEL_FAILURES: u32 = 3;
+/// Same reporting-threshold idea for the self-heal daemon start: after this
+/// many one-shot start attempts without a join, the home is *reported* as
+/// daemon-unreachable (so a broken or unprovisioned daemon surfaces instead of
+/// showing "connecting" forever) while ensure keeps retrying underneath.
+const MAX_DAEMON_START_FAILURES: u32 = 3;
 
 /// A homeId is `"local"` or `"ssh:<host>"`. The host is a literal SSH alias
 /// already constrained by `settings::is_valid_home_host`.
@@ -93,6 +98,36 @@ fn home_ensure_action(
         Some(elapsed) if elapsed < HOME_STARTUP_GRACE => HomeAction::WaitForSpawn,
         _ => HomeAction::DaemonUnreachable,
     }
+}
+
+/// Whether the tunnel-alive-but-daemon-unreachable arm should issue the one-shot
+/// start-daemon ssh command again. Only once per `HOME_STARTUP_GRACE` window, so
+/// a provisioned home self-heals after a remote reboot without ever spamming ssh
+/// (and never killing anything). `None` means no attempt yet — issue now.
+fn should_issue_daemon_start(last_start_elapsed: Option<Duration>) -> bool {
+    last_start_elapsed.map_or(true, |elapsed| elapsed >= HOME_STARTUP_GRACE)
+}
+
+/// What the daemon-unreachable arm reports: `spawned` while start attempts are
+/// still plausibly a slow boot, `daemon-unreachable` once they have repeatedly
+/// failed to produce a join — while ensure keeps issuing the one-shot start
+/// each grace window either way.
+fn started_daemon_view(host: &str, daemon_start_failures: u32) -> HomeView {
+    if daemon_start_failures > MAX_DAEMON_START_FAILURES {
+        HomeView::unavailable(host, HomeIssue::daemon_unreachable())
+    } else {
+        HomeView::spawned(host)
+    }
+}
+
+/// The remote start-daemon command, spawned detached exactly like the tunnel.
+/// The argv is shared with the provisioning pipeline so the ensure loop and a
+/// manual "Set up" start the daemon identically.
+fn start_daemon_command(host: &str) -> std::process::Command {
+    daemon::daemon_command(
+        Path::new("ssh"),
+        crate::provision::start_daemon_arguments(host),
+    )
 }
 
 /// What a successful tunnel (re)spawn reports: `spawned` while deaths are
@@ -176,7 +211,9 @@ impl HomeView {
 struct HomeRuntime {
     tunnel: Option<Child>,
     last_spawn_attempt: Option<Instant>,
+    last_daemon_start_attempt: Option<Instant>,
     tunnel_failures: u32,
+    daemon_start_failures: u32,
 }
 
 #[derive(Default)]
@@ -212,7 +249,9 @@ impl HomeManager {
         match home_ensure_action(probe, tunnel_alive, elapsed) {
             HomeAction::Join => {
                 runtime.last_spawn_attempt = None;
+                runtime.last_daemon_start_attempt = None;
                 runtime.tunnel_failures = 0;
+                runtime.daemon_start_failures = 0;
                 HomeView::joined(host)
             }
             HomeAction::WaitForSpawn => HomeView::spawned(host),
@@ -230,7 +269,22 @@ impl HomeManager {
                 }
             }
             HomeAction::DaemonUnreachable => {
-                HomeView::unavailable(host, HomeIssue::daemon_unreachable())
+                // Tunnel is alive but the daemon is down. Issue the one-shot
+                // start-daemon ssh command (at most once per grace window) so a
+                // provisioned home comes back on its own, and report Spawned
+                // while it starts. The command guards on the remote socket lock
+                // and never kills anything.
+                let elapsed = runtime
+                    .last_daemon_start_attempt
+                    .as_ref()
+                    .map(Instant::elapsed);
+                if should_issue_daemon_start(elapsed) {
+                    let _ = start_daemon_command(host).spawn();
+                    runtime.last_daemon_start_attempt = Some(Instant::now());
+                    runtime.daemon_start_failures =
+                        runtime.daemon_start_failures.saturating_add(1);
+                }
+                started_daemon_view(host, runtime.daemon_start_failures)
             }
         }
     }
@@ -264,7 +318,7 @@ mod tests {
     use super::{
         HomeAction, HomeIssue, HomeManager, HomeRuntime, HomeStatus, HomeView,
         forwarded_socket_path, home_ensure_action, parse_home_id, prepare_tunnel_socket,
-        spawned_tunnel_view, tunnel_arguments,
+        should_issue_daemon_start, spawned_tunnel_view, started_daemon_view, tunnel_arguments,
     };
     use crate::daemon::SocketProbe;
 
@@ -367,6 +421,45 @@ mod tests {
         assert_eq!(
             home_ensure_action(SocketProbe::Ambiguous, true, None),
             HomeAction::DaemonUnreachable,
+        );
+    }
+
+    #[test]
+    fn the_start_daemon_command_is_issued_at_most_once_per_grace_window() {
+        // No attempt yet, or a stale one past the grace window, issues the
+        // one-shot start; a recent attempt waits it out.
+        assert!(should_issue_daemon_start(None));
+        assert!(!should_issue_daemon_start(Some(Duration::from_millis(20))));
+        assert!(!should_issue_daemon_start(Some(Duration::from_secs(4))));
+        assert!(should_issue_daemon_start(Some(Duration::from_secs(5))));
+        assert!(should_issue_daemon_start(Some(Duration::from_secs(9))));
+    }
+
+    #[test]
+    fn a_repeatedly_failed_daemon_start_is_reported_unreachable_while_still_retrying() {
+        // Up to the threshold a slow boot just looks like "spawned"; past it the
+        // home surfaces daemon-unreachable so a broken or unprovisioned daemon
+        // never shows "connecting" forever. Ensure keeps issuing the one-shot
+        // start each grace window regardless of what is reported.
+        assert_eq!(started_daemon_view("devbox", 1), HomeView::spawned("devbox"));
+        assert_eq!(started_daemon_view("devbox", 3), HomeView::spawned("devbox"));
+        assert_eq!(
+            started_daemon_view("devbox", 4),
+            HomeView::unavailable("devbox", HomeIssue::daemon_unreachable()),
+        );
+    }
+
+    #[test]
+    fn the_ensure_loop_starts_the_daemon_with_the_provision_pipeline_argv() {
+        // The ensure loop and provisioning must start the daemon identically.
+        assert_eq!(
+            super::start_daemon_command("devbox")
+                .get_args()
+                .collect::<Vec<_>>(),
+            crate::provision::start_daemon_arguments("devbox")
+                .iter()
+                .map(std::ffi::OsString::from)
+                .collect::<Vec<_>>(),
         );
     }
 

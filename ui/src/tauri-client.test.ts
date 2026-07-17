@@ -2306,6 +2306,9 @@ describe("Tauri Tend client daemon homes", () => {
           options.onHomeEnsure?.(host) ?? { host, status: "joined" }
         )
       }
+      if (command === "native_settings_update") {
+        return args?.settings
+      }
       if (command.startsWith("native_attachment_")) {
         attachmentCalls.push({ command, args })
         return undefined
@@ -2542,10 +2545,19 @@ describe("Tauri Tend client daemon homes", () => {
     })
 
     const calls: Array<Record<string, unknown> | undefined> = []
-    const writeClient = createTauriTendClient(async (_command, args) => {
-      calls.push(args)
-      return args?.settings
-    })
+    // Saving remote homes reconciles live streams, so the new "devbox" home
+    // opens a canvas stream; record only the settings write and leave that
+    // stream pending.
+    const writeClient = createTauriTendClient(
+      async (command, args) => {
+        if (command === "native_settings_update") {
+          calls.push(args)
+          return args?.settings
+        }
+        return new Promise(() => undefined)
+      },
+      { createChannel: () => ({ onmessage: () => undefined }) },
+    )
     await writeClient.updateSettings({
       appearance: "dark",
       contextsDirectory: "/Users/brian/.config/tend/contexts",
@@ -2562,6 +2574,10 @@ describe("Tauri Tend client daemon homes", () => {
         },
       },
     ])
+    // The saved home is now a live, connecting stream in the merged view.
+    expect(writeClient.getState().homes).toEqual([
+      { id: "ssh:devbox", host: "devbox", status: "connecting" },
+    ])
   })
 
   test("rejects a bootstrap remote home outside the host and status protocol", async () => {
@@ -2577,5 +2593,70 @@ describe("Tauri Tend client daemon homes", () => {
         issue: { code: "protocol-unavailable" },
       })
     }
+  })
+
+  test("runs the provisioning pipeline and returns its staged results", async () => {
+    const provisionCalls: Array<Record<string, unknown> | undefined> = []
+    const stages = [
+      { id: "probe-ssh", ok: true },
+      { id: "detect-arch", ok: true, detail: "x86_64-unknown-linux-gnu" },
+      { id: "create-root", ok: true },
+      { id: "push-binary", ok: true },
+      { id: "start-daemon", ok: true },
+      { id: "verify-health", ok: false },
+    ]
+    const client = createTauriTendClient(async (command, args) => {
+      if (command === "native_home_provision") {
+        provisionCalls.push(args)
+        return { host: "devbox", stages }
+      }
+      return new Promise(() => undefined)
+    })
+
+    const result = await client.provisionHome("devbox")
+
+    expect(provisionCalls).toEqual([{ host: "devbox" }])
+    expect(result).toEqual({ host: "devbox", stages })
+  })
+
+  test("rejects a provisioning result with an unknown stage id", async () => {
+    const client = createTauriTendClient(async () => ({
+      host: "devbox",
+      stages: [{ id: "reboot-host", ok: true }],
+    }))
+
+    await expect(client.provisionHome("devbox")).rejects.toThrow()
+  })
+
+  test("tears down a remote home that a settings save removed", async () => {
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+    expect(harness.client.getState().homes?.length).toBe(1)
+
+    await harness.client.updateSettings({
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+    })
+
+    const state = harness.client.getState()
+    expect(state.homes).toBeUndefined()
+    expect(state.snapshot?.contexts.map((context) => context.id)).toEqual([
+      "workers",
+    ])
+
+    // A daemon request for the removed home's session no longer routes to it.
+    await harness.client.archiveSession("medic-1").catch(() => undefined)
+    expect(harness.daemonRequests.at(-1)?.home).toBeUndefined()
   })
 })

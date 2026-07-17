@@ -172,6 +172,17 @@ export interface TendHomeView {
   }
 }
 
+export interface TendHomeProvisionStage {
+  readonly id: string
+  readonly ok: boolean
+  readonly detail?: string
+}
+
+export interface TendHomeProvisionResult {
+  readonly host: string
+  readonly stages: readonly TendHomeProvisionStage[]
+}
+
 export interface TendSessionView {
   readonly id: string
   readonly displayName?: string
@@ -285,6 +296,7 @@ export interface TendClientPort {
     actionId: string,
   ) => Promise<void>
   readonly updateSettings: (settings: TendSettings) => Promise<void>
+  readonly provisionHome: (host: string) => Promise<TendHomeProvisionResult>
   readonly attachment: TendAttachmentPort
 }
 
@@ -322,6 +334,7 @@ export interface FakeTendClientOptions {
     actionId: string,
   ) => Promise<void>
   readonly updateSettings?: (settings: TendSettings) => Promise<void>
+  readonly provisionHome?: (host: string) => Promise<TendHomeProvisionResult>
   readonly attachment?: TendAttachmentPort
 }
 
@@ -506,6 +519,9 @@ export const createFakeTendClient = (
       })),
     invokeContextAction: options.invokeContextAction ?? (async () => undefined),
     updateSettings: options.updateSettings ?? (async () => undefined),
+    provisionHome:
+      options.provisionHome ??
+      (async (host) => ({ host, stages: [] })),
     attachment:
       options.attachment ??
       {

@@ -13,6 +13,8 @@ import {
   type TendCanvasContext,
   type TendCanvasSnapshot,
   type TendContextBuilderSession,
+  type TendHomeProvisionResult,
+  type TendHomeProvisionStage,
   type TendHomeView,
   type TendSessionView,
   type TendClientPort,
@@ -79,6 +81,7 @@ export type NativeInvoke = (
   command:
     | "native_bootstrap"
     | "native_home_ensure"
+    | "native_home_provision"
     | "native_settings_get"
     | "native_settings_update"
     | "native_canvas_stream"
@@ -427,6 +430,58 @@ const decodeNativeHomeViews = (
     throw new Error("invalid native homes")
   }
   return Object.freeze(homes)
+}
+
+const PROVISION_STAGE_IDS = [
+  "probe-ssh",
+  "detect-arch",
+  "create-root",
+  "push-binary",
+  "start-daemon",
+  "verify-health",
+] as const
+
+const isProvisionStageDetail = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 512 &&
+  !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value)
+
+const decodeNativeProvisionStage = (value: unknown): TendHomeProvisionStage => {
+  const keys = ["id", "ok"]
+  if (isRecord(value) && Object.hasOwn(value, "detail")) keys.push("detail")
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, keys) ||
+    !PROVISION_STAGE_IDS.includes(value.id as (typeof PROVISION_STAGE_IDS)[number]) ||
+    typeof value.ok !== "boolean" ||
+    (value.detail !== undefined && !isProvisionStageDetail(value.detail))
+  ) {
+    throw new Error("invalid native provision stage")
+  }
+  return {
+    id: value.id as string,
+    ok: value.ok,
+    ...(value.detail === undefined ? {} : { detail: value.detail }),
+  }
+}
+
+const decodeNativeProvisionResult = (
+  value: unknown,
+): TendHomeProvisionResult => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["host", "stages"]) ||
+    !isValidHomeHost(value.host) ||
+    !Array.isArray(value.stages) ||
+    value.stages.length > PROVISION_STAGE_IDS.length
+  ) {
+    throw new Error("invalid native provision result")
+  }
+  return Object.freeze({
+    host: value.host,
+    stages: Object.freeze(value.stages.map(decodeNativeProvisionStage)),
+  })
 }
 
 const decodeNativeDaemon = (
@@ -1046,6 +1101,68 @@ export const createTauriTendClient = (
     }
   }
 
+  // Reconcile the live remote-home streams with a freshly saved settings list:
+  // start a stream for each newly added host, and tear down the state of every
+  // removed host (bumping streamAttempt cancels its in-flight stream so stale
+  // callbacks are ignored). Closes the phase-1 gap where added or removed homes
+  // only took effect on the next full bootstrap.
+  // A newly added home has no tunnel yet: ensure it natively before opening
+  // its stream, so the first connection does not burn the capped recovery
+  // budget on a guaranteed failure against a socket that cannot exist yet.
+  const ensureThenStartStream = async (host: string) => {
+    const home = remoteHomes.get(host)
+    if (home === undefined) return
+    let ensured: NativeHomeView | undefined
+    try {
+      ensured = decodeNativeHomeView(
+        await invoke("native_home_ensure", { host }),
+      )
+    } catch {
+      ensured = undefined
+    }
+    if (remoteHomes.get(host) !== home) return
+    if (ensured === undefined || ensured.status === "unavailable") {
+      markRemoteUnreachable(
+        host,
+        ensured?.issue === undefined
+          ? defaultRemoteIssue()
+          : remoteHomeIssue(ensured.issue.code, ensured.issue.message),
+      )
+      scheduleRemoteRecovery(host)
+      return
+    }
+    startRemoteStream(host)
+  }
+
+  const reconcileRemoteHomes = (hosts: readonly string[]) => {
+    const desired = new Set(hosts)
+    for (const host of remoteOrder) {
+      if (desired.has(host)) continue
+      const home = remoteHomes.get(host)
+      if (home !== undefined) {
+        home.streamAttempt += 1
+        home.recovering = false
+      }
+      remoteHomes.delete(host)
+    }
+    remoteOrder = [...hosts]
+    const added: string[] = []
+    for (const host of hosts) {
+      if (remoteHomes.has(host)) continue
+      remoteHomes.set(host, {
+        host,
+        status: "connecting",
+        snapshot: undefined,
+        streamAttempt: 0,
+        recoveryAttempts: 0,
+        recovering: false,
+      })
+      added.push(host)
+    }
+    for (const host of added) void ensureThenStartStream(host)
+    renderMerged()
+  }
+
   bootstrap = async (silentRecovery) => {
     const bootstrapAttempt = ++streamAttempt
     const isCurrentBootstrap = () => bootstrapAttempt === streamAttempt
@@ -1352,8 +1469,13 @@ export const createTauriTendClient = (
       const savedSettings = decodeNativeSettings(
         await invoke("native_settings_update", { settings }),
       )
+      reconcileRemoteHomes(savedSettings.remoteHomes ?? [])
       publish(withSettings(localState, savedSettings))
     },
+    provisionHome: async (host) =>
+      decodeNativeProvisionResult(
+        await invoke("native_home_provision", { host }),
+      ),
     attachment,
   }
 }

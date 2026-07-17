@@ -1,0 +1,106 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - generic "Tend" [ref=e5]:
+      - img [ref=e6]
+      - generic [ref=e9]: Tend
+    - generic [ref=e10]:
+      - img [ref=e11]
+      - searchbox "Search canvas" [ref=e14]
+    - generic [ref=e15]:
+      - button "Create context" [ref=e16] [cursor=pointer]:
+        - img [ref=e17]
+      - button "Archived sessions" [ref=e18] [cursor=pointer]:
+        - img [ref=e19]
+      - button "Settings" [ref=e22] [cursor=pointer]:
+        - img [ref=e23]
+  - main "Tend canvas" [ref=e26]:
+    - generic [ref=e27]:
+      - region "PR Babysitters" [ref=e28]:
+        - generic [ref=e30]:
+          - heading "PR Babysitters" [level=2] [ref=e32]
+          - generic [ref=e33]: 2 sessions
+        - generic [ref=e34]:
+          - article [ref=e35]:
+            - 'button "Open session PR #123 · Fix login button" [ref=e36]':
+              - generic [ref=e38]: "PR #123 · Fix login button"
+            - 'button "Rename session PR #123 · Fix login button" [ref=e39] [cursor=pointer]':
+              - img [ref=e40]
+            - 'button "Move PR #123 · Fix login button to another context" [ref=e44] [cursor=pointer]':
+              - img [ref=e45]
+            - 'button "Archive PR #123 · Fix login button" [ref=e48] [cursor=pointer]':
+              - img [ref=e49]
+          - article [ref=e52]:
+            - 'button "Open session PR #124 · Add buy screen" [ref=e53]':
+              - generic [ref=e55]: "PR #124 · Add buy screen"
+            - 'button "Rename session PR #124 · Add buy screen" [ref=e56] [cursor=pointer]':
+              - img [ref=e57]
+            - 'button "Move PR #124 · Add buy screen to another context" [ref=e61] [cursor=pointer]':
+              - img [ref=e62]
+            - 'button "Archive PR #124 · Add buy screen" [ref=e65] [cursor=pointer]':
+              - img [ref=e66]
+      - region "PR Reviewers" [ref=e69]:
+        - generic [ref=e71]:
+          - heading "PR Reviewers" [level=2] [ref=e73]
+          - generic [ref=e74]: 2 sessions
+        - generic [ref=e75]:
+          - article [ref=e76]:
+            - 'button "Open session PR #123 · Fix login button" [ref=e77]':
+              - generic [ref=e79]: "PR #123 · Fix login button"
+            - 'button "Rename session PR #123 · Fix login button" [ref=e80] [cursor=pointer]':
+              - img [ref=e81]
+            - 'button "Move PR #123 · Fix login button to another context" [ref=e85] [cursor=pointer]':
+              - img [ref=e86]
+            - 'button "Archive PR #123 · Fix login button" [ref=e89] [cursor=pointer]':
+              - img [ref=e90]
+          - article [ref=e93]:
+            - 'button "Open session PR #131 · Review checkout" [ref=e94]':
+              - generic [ref=e96]: "PR #131 · Review checkout"
+              - generic [ref=e97]: starting
+            - 'button "Rename session PR #131 · Review checkout" [ref=e98] [cursor=pointer]':
+              - img [ref=e99]
+            - 'button "Move PR #131 · Review checkout to another context" [ref=e103] [cursor=pointer]':
+              - img [ref=e104]
+            - 'button "Archive PR #131 · Review checkout" [ref=e107] [cursor=pointer]':
+              - img [ref=e108]
+      - region "Workers" [ref=e111]:
+        - generic [ref=e113]:
+          - heading "Workers" [level=2] [ref=e115]
+          - generic [ref=e116]: 4 sessions
+        - generic [ref=e117]:
+          - article [ref=e118]:
+            - button "Open session Add buy endpoint" [ref=e119]:
+              - generic [ref=e121]: Add buy endpoint
+            - button "Rename session Add buy endpoint" [ref=e122] [cursor=pointer]:
+              - img [ref=e123]
+            - button "Move Add buy endpoint to another context" [ref=e127] [cursor=pointer]:
+              - img [ref=e128]
+            - button "Archive Add buy endpoint" [ref=e131] [cursor=pointer]:
+              - img [ref=e132]
+          - article [ref=e135]:
+            - button "Open session Add cancel button" [ref=e136]:
+              - generic [ref=e138]: Add cancel button
+            - button "Rename session Add cancel button" [ref=e139] [cursor=pointer]:
+              - img [ref=e140]
+            - button "Move Add cancel button to another context" [ref=e144] [cursor=pointer]:
+              - img [ref=e145]
+            - button "Archive Add cancel button" [ref=e148] [cursor=pointer]:
+              - img [ref=e149]
+          - article [ref=e152]:
+            - button "Open session Add cancel endpoint" [ref=e153]:
+              - generic [ref=e155]: Add cancel endpoint
+            - button "Rename session Add cancel endpoint" [ref=e156] [cursor=pointer]:
+              - img [ref=e157]
+            - button "Move Add cancel endpoint to another context" [ref=e161] [cursor=pointer]:
+              - img [ref=e162]
+            - button "Archive Add cancel endpoint" [ref=e165] [cursor=pointer]:
+              - img [ref=e166]
+          - article [ref=e169]:
+            - button "Open session Add buy screen" [ref=e170]:
+              - generic [ref=e172]: Add buy screen
+            - button "Rename session Add buy screen" [ref=e173] [cursor=pointer]:
+              - img [ref=e174]
+            - button "Move Add buy screen to another context" [ref=e178] [cursor=pointer]:
+              - img [ref=e179]
+            - button "Archive Add buy screen" [ref=e182] [cursor=pointer]:
+              - img [ref=e183]
+  - generic "Open session windows"

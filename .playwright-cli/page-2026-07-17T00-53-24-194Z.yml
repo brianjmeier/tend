@@ -1,0 +1,21 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - generic "Tend" [ref=e5]:
+      - img [ref=e6]
+      - generic [ref=e9]: Tend
+    - generic [ref=e10]:
+      - img [ref=e11]
+      - searchbox "Search canvas" [ref=e14]
+    - generic [ref=e15]:
+      - button "Create context" [ref=e16] [cursor=pointer]:
+        - img [ref=e17]
+      - button "Archived sessions" [ref=e18] [cursor=pointer]:
+        - img [ref=e19]
+      - button "Settings" [ref=e22] [cursor=pointer]:
+        - img [ref=e23]
+  - main "Tend canvas" [ref=e26]:
+    - generic [ref=e27]:
+      - heading "No contexts yet." [level=2] [ref=e28]
+      - paragraph [ref=e29]: A context gathers the sessions for one area of work. The Context Builder asks a few questions and sets the first one up.
+      - button "Create your first context" [ref=e30] [cursor=pointer]
+  - generic "Open session windows"

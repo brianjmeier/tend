@@ -1,0 +1,63 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - generic "Tend" [ref=e5]:
+      - img [ref=e6]
+      - generic [ref=e9]: Tend
+    - generic [ref=e10]:
+      - img [ref=e11]
+      - searchbox "Search canvas" [ref=e14]
+    - generic [ref=e15]:
+      - button "Create context" [ref=e16] [cursor=pointer]:
+        - img [ref=e17]
+      - button "Archived sessions" [ref=e18] [cursor=pointer]:
+        - img [ref=e19]
+      - button "Settings" [ref=e22] [cursor=pointer]:
+        - img [ref=e23]
+  - main "Tend canvas" [ref=e26]:
+    - region "Workers" [ref=e28]:
+      - generic [ref=e29]:
+        - generic [ref=e30]:
+          - heading "Workers" [level=2] [ref=e32]
+          - generic [ref=e33]: 3 sessions · devbox over ssh
+        - generic [ref=e34]: both waiting on CI
+      - generic [ref=e35]:
+        - article [ref=e36]:
+          - button "Open session Checkout implementation (checkout-agent)" [ref=e37]:
+            - generic [ref=e38]:
+              - generic [ref=e39]: Checkout implementation
+              - generic [ref=e40]: checkout-agent
+              - generic [ref=e41]: Reconciling the payment retry path
+            - generic [ref=e42]: running
+          - button "Message agent in Checkout implementation (checkout-agent)" [ref=e43] [cursor=pointer]:
+            - img [ref=e44]
+          - button "Rename session checkout-agent" [ref=e47] [cursor=pointer]:
+            - img [ref=e48]
+          - button "Archive checkout-agent" [ref=e51] [cursor=pointer]:
+            - img [ref=e52]
+        - article [ref=e55]:
+          - button "Open session API implementation (api-agent)" [ref=e56]:
+            - generic [ref=e57]:
+              - generic [ref=e58]: API implementation
+              - generic [ref=e59]: api-agent
+              - generic [ref=e60]: Ready for review
+            - generic [ref=e61]: idle
+          - button "Message agent in API implementation (api-agent)" [ref=e62] [cursor=pointer]:
+            - img [ref=e63]
+          - button "Rename session api-agent" [ref=e66] [cursor=pointer]:
+            - img [ref=e67]
+          - button "Archive api-agent" [ref=e70] [cursor=pointer]:
+            - img [ref=e71]
+        - article [ref=e74]:
+          - button "Open session CI babysitter (ci-agent)" [ref=e75]:
+            - generic [ref=e76]:
+              - generic [ref=e77]: CI babysitter
+              - generic [ref=e78]: ci-agent
+              - generic [ref=e79]: stuck on a red check — come look
+            - generic [ref=e80]: needs you
+          - button "Message agent in CI babysitter (ci-agent)" [ref=e81] [cursor=pointer]:
+            - img [ref=e82]
+          - button "Rename session ci-agent" [ref=e85] [cursor=pointer]:
+            - img [ref=e86]
+          - button "Archive ci-agent" [ref=e89] [cursor=pointer]:
+            - img [ref=e90]
+  - generic "Open session windows"

@@ -643,7 +643,8 @@ describe("Tend application bootstrap", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
     const dialog = view.getByRole("dialog", { name: "Settings" })
-    expect(dialog.querySelectorAll('input:not([type="radio"])')).toHaveLength(2)
+    // Two path fields plus the add-a-remote-home field.
+    expect(dialog.querySelectorAll('input:not([type="radio"])')).toHaveLength(3)
     expect(dialog.querySelectorAll('input[type="radio"]')).toHaveLength(2)
     fireEvent.click(view.getByRole("radio", { name: "Light" }))
     fireEvent.input(view.getByLabelText("Repository path"), {
@@ -662,6 +663,88 @@ describe("Tend application bootstrap", () => {
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/tend-work",
     })
+  })
+
+  test("lists remote homes, provisions one, and saves an added host", async () => {
+    const saved: { current: NonNullable<TendClientState["settings"]> | null } = {
+      current: null,
+    }
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        snapshot: { revision: 1, contexts: [] },
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+          remoteHomes: ["devbox"],
+        },
+        homes: [{ id: "ssh:devbox", host: "devbox", status: "connected" }],
+      },
+      {
+        provisionHome: async (host) => ({
+          host,
+          stages: [
+            { id: "probe-ssh", ok: true },
+            { id: "detect-arch", ok: true, detail: "x86_64-unknown-linux-gnu" },
+            { id: "verify-health", ok: false },
+          ],
+        }),
+        updateSettings: async (settings) => {
+          saved.current = settings
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    const dialog = view.getByRole("dialog", { name: "Settings" })
+
+    // The configured home is listed with a positive (connected) status dot.
+    expect(view.getByText("devbox")).toBeTruthy()
+    expect(dialog.querySelector(".status-dot--positive")).not.toBeNull()
+
+    // Provisioning renders machine-voice staged progress inside the dialog.
+    fireEvent.click(view.getByRole("button", { name: "Set up" }))
+    await act(async () => {})
+    expect(view.getByText("probe-ssh ok")).toBeTruthy()
+    expect(
+      view.getByText("detect-arch ok x86_64-unknown-linux-gnu"),
+    ).toBeTruthy()
+    expect(view.getByText("verify-health failed")).toBeTruthy()
+
+    // Add a second home, then save both through updateSettings.
+    fireEvent.input(view.getByLabelText("Add a remote home"), {
+      target: { value: "ci-box" },
+    })
+    fireEvent.click(view.getByRole("button", { name: "Add" }))
+    expect(view.getByText("ci-box")).toBeTruthy()
+
+    fireEvent.click(view.getByRole("button", { name: "Save settings" }))
+    await act(async () => {})
+    expect(saved.current?.remoteHomes).toEqual(["devbox", "ci-box"])
+  })
+
+  test("rejects an invalid remote home with an inline error", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    fireEvent.input(view.getByLabelText("Add a remote home"), {
+      target: { value: "user@devbox" },
+    })
+    fireEvent.click(view.getByRole("button", { name: "Add" }))
+
+    expect(view.getByRole("alert").textContent).toContain("valid host alias")
+    expect(view.queryByText("user@devbox")).toBeNull()
   })
 
   test("suggests directories while editing settings paths", async () => {

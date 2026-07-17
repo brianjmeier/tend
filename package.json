@@ -13,7 +13,7 @@
     "check-types:ui": "tsc --project ui/tsconfig.json --noEmit",
     "tauri": "tauri",
     "tauri:dev": "bun run build:sidecar && tauri dev",
-    "tauri:build": "bun run build:sidecar && tauri build"
+    "tauri:build": "bun run build:sidecar --all-targets && tauri build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.11.1",
