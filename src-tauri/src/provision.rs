@@ -16,47 +16,24 @@ const PUSH_BINARY_SCRIPT: &str = "cat > ~/.tend/bin/tend-daemon.new && chmod +x 
 /// and the lock pid stay double-quoted for the remote shell to expand.
 pub(crate) const START_DAEMON_SCRIPT: &str = "if ! kill -0 \"$(cat ~/.tend/tend.sock.lock 2>/dev/null)\" 2>/dev/null; then cd ~ && setsid ~/.tend/bin/tend-daemon --socket-path ~/.tend/tend.sock --contexts-directory ~/.tend/contexts --repository-path \"$HOME\" --registry-path ~/.tend/session-registry.json < /dev/null >> ~/.tend/daemon.log 2>&1 & fi";
 
-/// Argv after `ssh` for a plain remote command (no login shell, no quoting):
-/// `ssh -o BatchMode=yes <host> -- <remote...>`.
-fn ssh_arguments(host: &str, remote: &[&str]) -> Vec<String> {
-    let mut arguments = vec![
-        "-o".into(),
-        "BatchMode=yes".into(),
-        host.into(),
-        "--".into(),
-    ];
-    arguments.extend(remote.iter().map(|part| (*part).to_owned()));
-    arguments
-}
-
-/// Argv after `ssh` for a login-shell script. `sh -lc` because the daemon lives
-/// on the remote login PATH (`~/.tend/bin` is not on the non-interactive one);
-/// single-quoting keeps the script one argument, exactly as `attachment.rs`
-/// quotes its remote Zellij scripts.
-fn remote_shell_arguments(host: &str, script: &str) -> Vec<String> {
-    let mut arguments = ssh_arguments(host, &["sh", "-lc"]);
-    arguments.push(format!("'{script}'"));
-    arguments
-}
-
 pub(crate) fn probe_ssh_arguments(host: &str) -> Vec<String> {
-    ssh_arguments(host, &["true"])
+    crate::ssh::remote_arguments(host, &["true"])
 }
 
 pub(crate) fn detect_arch_arguments(host: &str) -> Vec<String> {
-    ssh_arguments(host, &["uname", "-sm"])
+    crate::ssh::remote_arguments(host, &["uname", "-sm"])
 }
 
 pub(crate) fn create_root_arguments(host: &str) -> Vec<String> {
-    remote_shell_arguments(host, CREATE_ROOT_SCRIPT)
+    crate::ssh::login_shell_arguments(host, CREATE_ROOT_SCRIPT)
 }
 
 pub(crate) fn push_binary_arguments(host: &str) -> Vec<String> {
-    remote_shell_arguments(host, PUSH_BINARY_SCRIPT)
+    crate::ssh::login_shell_arguments(host, PUSH_BINARY_SCRIPT)
 }
 
 pub(crate) fn start_daemon_arguments(host: &str) -> Vec<String> {
-    remote_shell_arguments(host, START_DAEMON_SCRIPT)
+    crate::ssh::login_shell_arguments(host, START_DAEMON_SCRIPT)
 }
 
 /// Map `uname -sm` output to the bundled Linux daemon target triple. Anything
@@ -438,6 +415,57 @@ mod tests {
             result.stages,
             vec![ProvisionStage::failed("probe-ssh", None)],
         );
+    }
+
+    #[test]
+    fn a_failure_at_any_stage_boundary_stops_with_that_stage_failed_and_omits_the_rest() {
+        // The five ssh stages in order, each paired with the ssh results that
+        // reach it and then fail it. Every later stage must be absent (omitted,
+        // not failed) because the pipeline stops at the first failure — the
+        // idempotent re-provision-as-repair contract depends on this.
+        let cases: [(&str, Vec<Result<String, ()>>); 5] = [
+            ("probe-ssh", vec![Err(())]),
+            ("detect-arch", vec![Ok(String::new()), Err(())]),
+            (
+                "create-root",
+                vec![Ok(String::new()), Ok("Linux x86_64".into()), Err(())],
+            ),
+            (
+                "push-binary",
+                vec![
+                    Ok(String::new()),
+                    Ok("Linux x86_64".into()),
+                    Ok(String::new()),
+                    Err(()),
+                ],
+            ),
+            (
+                "start-daemon",
+                vec![
+                    Ok(String::new()),
+                    Ok("Linux x86_64".into()),
+                    Ok(String::new()),
+                    Ok(String::new()),
+                    Err(()),
+                ],
+            ),
+        ];
+
+        for (failing_stage, ssh_results) in cases {
+            let runner = ScriptedRunner::new(ssh_results, Vec::new());
+            let result = provision_home("devbox", Path::new("/app/resources"), &runner);
+
+            let last = result.stages.last().expect("at least one stage");
+            assert_eq!(last.id, failing_stage, "wrong stage failed");
+            assert!(!last.ok, "{failing_stage} should have failed");
+            // Nothing ran after the failing stage: exactly the reached stages are
+            // reported, and verify-health (the only stage past start-daemon) is
+            // never present on any of these failures.
+            assert!(
+                !result.stages.iter().any(|stage| stage.id == "verify-health"),
+                "{failing_stage} failure leaked a verify-health stage",
+            );
+        }
     }
 
     #[test]

@@ -210,24 +210,16 @@ fn remote_list_script() -> String {
     )
 }
 
-/// Argv after `ssh` for a remote command. ssh joins these with spaces and hands
-/// the result to the remote login shell, which re-splits them; single-quoting
-/// the script keeps it one argument for `sh -lc` (and defers `$(id -u)` to the
-/// remote shell) while the id's restricted charset keeps the quoting safe.
+/// Argv after `ssh` for a remote attachment command. A PTY attach prepends
+/// `-t`; the shared `sh -lc '<script>'` login-shell wrapping (BatchMode base,
+/// single-quoted script, `$(id -u)` deferred to the remote shell) is the same
+/// one the provisioning pipeline uses, so both quote remote scripts identically.
 fn remote_ssh_arguments(host: &str, pty: bool, script: &str) -> Vec<String> {
     let mut arguments = Vec::with_capacity(9);
     if pty {
         arguments.push("-t".into());
     }
-    arguments.extend([
-        "-o".into(),
-        "BatchMode=yes".into(),
-        host.into(),
-        "--".into(),
-        "sh".into(),
-        "-lc".into(),
-        format!("'{script}'"),
-    ]);
+    arguments.extend(crate::ssh::login_shell_arguments(host, script));
     arguments
 }
 

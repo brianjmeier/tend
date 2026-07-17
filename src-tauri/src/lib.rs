@@ -5,6 +5,7 @@ mod homes;
 mod launch_agent;
 mod provision;
 mod settings;
+mod ssh;
 mod uds;
 
 use std::{
@@ -166,13 +167,21 @@ impl NativeState {
                     .load_or_create()
                     .map_err(|_| AttachmentIssue::unavailable())?;
                 settings
-                    .remote_homes
-                    .iter()
-                    .any(|entry| entry == host)
+                    .has_remote_home(host)
                     .then(|| Some(host.to_owned()))
                     .ok_or_else(AttachmentIssue::unavailable)
             }
         }
+    }
+
+    /// Load settings and confirm `host` is a configured remote home, the guard
+    /// the home-scoped commands share before touching the `HomeManager`.
+    fn require_configured_remote_home(&self, host: &str) -> Result<(), SettingsIssue> {
+        self.settings
+            .load_or_create()?
+            .has_remote_home(host)
+            .then_some(())
+            .ok_or_else(SettingsIssue::unavailable)
     }
 
     fn begin_canvas_stream(&self, home: &str) -> Result<Arc<AtomicBool>, BridgeIssue> {
@@ -240,10 +249,7 @@ fn native_home_ensure(
     host: String,
     state: State<'_, NativeState>,
 ) -> Result<HomeView, SettingsIssue> {
-    let settings = state.settings.load_or_create()?;
-    if !settings.remote_homes.iter().any(|entry| entry == &host) {
-        return Err(SettingsIssue::unavailable());
-    }
+    state.require_configured_remote_home(&host)?;
     Ok(state.homes.ensure(&state.homes_directory, &host))
 }
 
@@ -297,10 +303,7 @@ async fn native_home_provision(
     host: String,
     state: State<'_, NativeState>,
 ) -> Result<provision::ProvisionResult, SettingsIssue> {
-    let settings = state.settings.load_or_create()?;
-    if !settings.remote_homes.iter().any(|entry| entry == &host) {
-        return Err(SettingsIssue::unavailable());
-    }
+    state.require_configured_remote_home(&host)?;
     let provision_host = host.clone();
     let resources_directory = state.resources_directory.clone();
     let runner = NativeProvisionRunner {

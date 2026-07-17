@@ -316,7 +316,7 @@ mod tests {
     use std::{path::Path, time::Duration};
 
     use super::{
-        HomeAction, HomeIssue, HomeManager, HomeRuntime, HomeStatus, HomeView,
+        HOME_STARTUP_GRACE, HomeAction, HomeIssue, HomeManager, HomeRuntime, HomeView, MAX_TUNNEL_FAILURES,
         forwarded_socket_path, home_ensure_action, parse_home_id, prepare_tunnel_socket,
         should_issue_daemon_start, spawned_tunnel_view, started_daemon_view, tunnel_arguments,
     };
@@ -503,6 +503,50 @@ mod tests {
                 },
             }),
         );
-        assert_eq!(HomeStatus::Spawned, HomeStatus::Spawned);
+    }
+
+    #[test]
+    fn a_dead_tunnel_is_still_respawned_at_the_unavailable_reporting_threshold() {
+        // Regression (tunnel-latch): once the tunnel has died enough times to be
+        // *reported* unavailable, ensure must keep respawning it — the reporting
+        // threshold is not a retry cap, so a home reconnects on its own once the
+        // network returns. The action decision is independent of the failure
+        // count: a dead tunnel always yields SpawnTunnel, while the post-spawn
+        // view reports unavailable past the threshold.
+        assert_eq!(
+            home_ensure_action(SocketProbe::Refused, false, None),
+            HomeAction::SpawnTunnel,
+        );
+        assert_eq!(
+            spawned_tunnel_view("devbox", MAX_TUNNEL_FAILURES),
+            HomeView::unavailable("devbox", HomeIssue::tunnel_unavailable()),
+        );
+        assert_eq!(
+            spawned_tunnel_view("devbox", MAX_TUNNEL_FAILURES + 5),
+            HomeView::unavailable("devbox", HomeIssue::tunnel_unavailable()),
+        );
+    }
+
+    #[test]
+    fn interleaved_ensures_issue_the_daemon_start_at_most_once_per_grace_window() {
+        // Driving `HomeManager::ensure` directly is not feasible in a unit test:
+        // it spawns a real `ssh` tunnel and the one-shot start-daemon `ssh`
+        // command. Concurrency safety instead rests on two facts proven here plus
+        // the runtime `Mutex`: every `ensure` serializes on that lock and stamps
+        // `last_daemon_start_attempt` *before* releasing it, and the gate below
+        // only re-issues once the stamp is a full grace window old. So N ensures
+        // racing inside one window see the first stamp and all decline.
+        let grace = HOME_STARTUP_GRACE;
+        // First ensure in the window: no prior attempt, issues once.
+        assert!(should_issue_daemon_start(None));
+        // Every subsequent ensure inside the same window sees the fresh stamp.
+        for elapsed in [Duration::ZERO, grace / 4, grace / 2, grace - Duration::from_millis(1)] {
+            assert!(
+                !should_issue_daemon_start(Some(elapsed)),
+                "re-issued inside the grace window at {elapsed:?}",
+            );
+        }
+        // Only once the window has fully elapsed does the next ensure re-issue.
+        assert!(should_issue_daemon_start(Some(grace)));
     }
 }

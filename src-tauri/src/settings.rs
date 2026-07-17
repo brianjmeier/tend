@@ -58,6 +58,13 @@ impl TendSettings {
             remote_homes: Vec::new(),
         }
     }
+
+    /// Whether `host` is a configured remote home. The single membership rule
+    /// every bridge/attachment command validates a bare host against, so the
+    /// webview can never point native at an unconfigured host.
+    pub(crate) fn has_remote_home(&self, host: &str) -> bool {
+        self.remote_homes.iter().any(|entry| entry == host)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]

@@ -2902,4 +2902,117 @@ describe("Tauri Tend client daemon homes", () => {
       issue: { code: "protocol-unavailable" },
     })
   })
+
+  test("keeps the merged order and increases the revision when a home reconnects mid-session", async () => {
+    const harness = await connectHome()
+    const beforeOutage = harness.client.getState().snapshot?.revision ?? 0
+    expect(harness.client.getState().snapshot?.contexts.map(({ id }) => id)).toEqual([
+      "workers",
+      "pr-medics",
+    ])
+
+    // Home drops mid-session, then a manual retry reconnects it and it publishes
+    // a fresh snapshot on a brand-new stream.
+    harness.channelFor("ssh:devbox")?.onmessage({ kind: "closed" })
+    expect(harness.client.getState().homes?.[0]?.status).toBe("unreachable")
+    await harness.client.retry()
+    harness.emitToLatest(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-2", "devbox-stream-2", 9, [remoteContext()]),
+    )
+
+    const state = harness.client.getState()
+    expect(state.homes?.[0]?.status).toBe("connected")
+    // Local stays first, the reconnected remote follows in remoteHomes order,
+    // and its contexts are live again (no retained-outage `unreachable` tag).
+    expect(state.snapshot?.contexts.map(({ id }) => id)).toEqual([
+      "workers",
+      "pr-medics",
+    ])
+    const reconnected = state.snapshot?.contexts.find(({ id }) => id === "pr-medics")
+    expect(reconnected?.home).toBe("ssh:devbox")
+    expect(reconnected?.unreachable).toBeUndefined()
+    // The merged revision is a monotonic counter, so every publish across the
+    // outage strictly advances it.
+    expect((state.snapshot?.revision ?? 0) > beforeOutage).toBe(true)
+  })
+
+  test("reconciles a single settings save that both removes and adds a home", async () => {
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+    expect(harness.client.getState().homes?.map(({ host }) => host)).toEqual([
+      "devbox",
+    ])
+
+    // One write drops devbox and adds ci-box.
+    await harness.client.updateSettings({
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+      remoteHomes: ["ci-box"],
+    })
+
+    // devbox is torn down (its retained context gone) and ci-box is the only
+    // home, connecting on its own freshly opened stream.
+    const state = harness.client.getState()
+    expect(state.homes).toEqual([
+      { id: "ssh:ci-box", host: "ci-box", status: "connecting" },
+    ])
+    expect(state.snapshot?.contexts.map(({ id }) => id)).toEqual(["workers"])
+
+    // The added home is natively ensured before its stream so the first attempt
+    // does not burn the recovery budget on a socket that cannot exist yet.
+    await tick()
+    expect(harness.homeEnsures).toEqual(["ci-box"])
+    expect(harness.streamsFor("ssh:ci-box").length).toBeGreaterThan(0)
+    expect(harness.streamsFor("ssh:devbox").length).toBe(1)
+  })
+
+  test("routes a terminal to its host again after the home flips connected → unreachable → connected", async () => {
+    const harness = await connectHome()
+    const events: string[] = []
+    const attach = () =>
+      harness.client.attachment.attach({
+        attachmentId: "devbox-medic-1",
+        rows: 24,
+        cols: 80,
+        onEvent: (event) => events.push(event.kind),
+      })
+
+    // Connected: the attach routes to the host over the bridge.
+    await attach()
+    expect(harness.attachmentCalls.map(({ args }) => args?.host)).toEqual([
+      "devbox",
+    ])
+
+    // Unreachable: the attach fails fast without touching native.
+    harness.channelFor("ssh:devbox")?.onmessage({ kind: "closed" })
+    expect(harness.client.getState().homes?.[0]?.status).toBe("unreachable")
+    await attach()
+    expect(harness.attachmentCalls.length).toBe(1)
+    expect(events).toEqual(["failed"])
+
+    // Reconnected: the attach routes to the host again.
+    await harness.client.retry()
+    harness.emitToLatest(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-2", "devbox-stream-2", 9, [remoteContext()]),
+    )
+    expect(harness.client.getState().homes?.[0]?.status).toBe("connected")
+    await attach()
+    expect(harness.attachmentCalls.map(({ args }) => args?.host)).toEqual([
+      "devbox",
+      "devbox",
+    ])
+  })
 })
