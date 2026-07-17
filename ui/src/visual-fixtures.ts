@@ -1,4 +1,6 @@
 import type {
+  TendArtifactDocument,
+  TendArtifactSummary,
   TendArtifactView,
   TendCanvasContext,
   TendClientState,
@@ -376,6 +378,229 @@ const artifactViews: readonly TendArtifactView[] = [
   },
 ]
 
+// Board vocabulary showcase — the step-1 acceptance set. Each document maps to
+// a landing vignette (site/index.html) so browser QC can compare side by side.
+const boardDocuments: Readonly<Record<string, TendArtifactDocument>> = {
+  "explain-a-diff": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "row", children: ["pin", "aside"] },
+      {
+        id: "pin",
+        type: "pin",
+        properties: {
+          title: "the whole diff",
+          text: "- retry(intent, delayMs)\n+ retry(intent, { key })",
+          weight: 3,
+        },
+      },
+      { id: "aside", type: "stack", children: ["note", "safe"], properties: { weight: 2 } },
+      {
+        id: "note",
+        type: "note",
+        properties: {
+          text: "the rename is the whole PR — callers own the idempotency key now",
+        },
+      },
+      {
+        id: "safe",
+        type: "note",
+        properties: { text: "nothing else moved. safe.", tint: "green" },
+      },
+    ],
+    data: {},
+  },
+  "plan-the-work": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["plan"] },
+      {
+        id: "plan",
+        type: "plan",
+        properties: {
+          title: "flag rollout",
+          items: [
+            { text: "wire the flag", state: "done" },
+            { text: "5% canary — clean", state: "done" },
+            { text: "big-bang cutover", state: "crossed", why: "too risky — no fast rollback" },
+            { text: "ramp 25% → 100%, watch p95", state: "open" },
+          ],
+        },
+      },
+    ],
+    data: {},
+  },
+  "review-a-pr": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["verdict", "worry", "checks", "ask"] },
+      {
+        id: "verdict",
+        type: "note",
+        properties: { text: "ship it — one worry:", size: "large", tint: "green" },
+      },
+      {
+        id: "worry",
+        type: "sketch",
+        properties: { idiom: "ring", labels: ["no test on the retry path"] },
+      },
+      {
+        id: "checks",
+        type: "plan",
+        properties: {
+          items: [
+            { text: "types line up", state: "done" },
+            { text: "no public api change", state: "done" },
+          ],
+        },
+      },
+      {
+        id: "ask",
+        type: "ask",
+        properties: {
+          question: "merge now and add the test in a follow-up, or block on it?",
+          actions: [
+            { id: "merge-now", label: "Merge now" },
+            { id: "block", label: "Block on test" },
+          ],
+        },
+      },
+    ],
+    data: {},
+  },
+  "diagram-the-infra": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["title", "chain", "aside"] },
+      { id: "title", type: "note", properties: { text: "request path", tint: "ink" } },
+      {
+        id: "chain",
+        type: "sketch",
+        properties: { idiom: "boxes-arrows", labels: ["lb", "api", "queue", "worker"] },
+      },
+      {
+        id: "aside",
+        type: "sketch",
+        properties: { idiom: "margin-arrow", labels: ["queue absorbs the spikes"] },
+      },
+    ],
+    data: {},
+  },
+  "sketch-the-schema": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["heading", "tables", "rel"] },
+      {
+        id: "heading",
+        type: "sketch",
+        properties: { idiom: "underline", labels: ["orders belong to users"] },
+      },
+      {
+        id: "tables",
+        type: "sketch",
+        properties: { idiom: "boxes-arrows", labels: ["users", "orders"] },
+      },
+      { id: "rel", type: "sketch", properties: { idiom: "margin-arrow", labels: ["1 — n"] } },
+    ],
+    data: {},
+  },
+  "fleet-board": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["pair", "footer"] },
+      // Layout by composition: the two PR groups sit side by side in a row
+      // (wrapping on narrow widths) because the author composed them that way.
+      { id: "pair", type: "row", children: ["g141", "g140"] },
+      {
+        id: "g141",
+        type: "group",
+        properties: { title: "PR #141 — stacked on #140" },
+        children: ["ref141a", "ref141b", "note141"],
+      },
+      { id: "ref141a", type: "session-ref", properties: { sessionId: "medic-141", label: "fixing ci" } },
+      { id: "ref141b", type: "session-ref", properties: { sessionId: "reviewer-141", label: "reviewing once ci is green" } },
+      { id: "note141", type: "note", properties: { text: "rebase after #140 lands", tint: "brick" } },
+      {
+        id: "g140",
+        type: "group",
+        properties: { title: "PR #140 — lands first" },
+        children: ["ref140", "refgone"],
+      },
+      { id: "ref140", type: "session-ref", properties: { sessionId: "medic-140", note: "needs a call on the fixture" } },
+      { id: "refgone", type: "session-ref", properties: { sessionId: "medic-999", label: "archived reviewer", note: "kept for the thread" } },
+      {
+        id: "footer",
+        type: "note",
+        properties: { text: "boards link real sessions — click through", tint: "green" },
+      },
+    ],
+    data: {},
+  },
+  "mixed-voice": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["lead", "pin", "read"] },
+      { id: "lead", type: "note", properties: { text: "here's what the log actually says:" } },
+      {
+        id: "pin",
+        type: "pin",
+        properties: {
+          title: "pinned · bun test payments · exit 1",
+          text: "FAIL payments/retry.test.ts\n  expect(retryAt).toBe(now + 30_000)\n  received: now + 29_994  // 6ms drift",
+        },
+      },
+      { id: "read", type: "note", properties: { text: "6ms drift — the timer fires late. freeze the clock.", tint: "brick" } },
+    ],
+    data: {},
+  },
+}
+
+// Board vocabulary showcase — one artifact per landing vignette plus a fleet
+// board and a mixed-voice board. The owning session carries every board as an
+// artifact summary; the sibling sessions exist so the fleet board's
+// session-refs resolve live (and one deliberately does not → ghost).
+const boardSummaries: readonly TendArtifactSummary[] = [
+  { artifactId: "explain-a-diff", title: "Explain a diff", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:00:00.000Z" },
+  { artifactId: "plan-the-work", title: "Plan the work", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:01:00.000Z" },
+  { artifactId: "review-a-pr", title: "Review a PR", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:02:00.000Z" },
+  { artifactId: "diagram-the-infra", title: "Diagram the infra", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:03:00.000Z" },
+  { artifactId: "sketch-the-schema", title: "Sketch the schema", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:04:00.000Z" },
+  { artifactId: "fleet-board", title: "Fleet board", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:05:00.000Z" },
+  { artifactId: "mixed-voice", title: "Mixed voices", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:06:00.000Z" },
+]
+
+const boardContexts: readonly TendCanvasContext[] = [
+  {
+    id: "pr-medics",
+    title: "PR Medics",
+    availability: "active",
+    sessions: [
+      {
+        id: "board-demo",
+        displayName: "Board vocabulary",
+        attachmentId: "board-demo-attachment",
+        lifecycle: "alive",
+        activity: "idle",
+        artifacts: boardSummaries,
+      },
+      { id: "medic-141", displayName: "medic-141 · fixing ci", attachmentId: "medic-141", lifecycle: "alive", activity: "running" },
+      { id: "reviewer-141", displayName: "reviewer-141", attachmentId: "reviewer-141", lifecycle: "alive", activity: "idle" },
+      { id: "medic-140", displayName: "medic-140", attachmentId: "medic-140", lifecycle: "alive", activity: "requires-attention" },
+    ],
+  },
+]
+
+const boardArtifactViews: readonly TendArtifactView[] = boardSummaries.map(
+  (summary) => ({ ...summary, sessionId: "board-demo", document: boardDocuments[summary.artifactId]! }),
+)
+
 const remoteHomeContexts: readonly TendCanvasContext[] = [
   {
     id: "pr-medics",
@@ -472,6 +697,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "status-dark": ready(statusContexts, "dark"),
   artifacts: ready(artifactContexts),
   "artifacts-dark": ready(artifactContexts, "dark"),
+  boards: ready(boardContexts),
+  "boards-dark": ready(boardContexts, "dark"),
   dense: ready(denseContexts),
   homes: homesState,
   error: ready(errorContexts),
@@ -495,4 +722,6 @@ export const getVisualArtifacts = (
 ): readonly TendArtifactView[] =>
   name.startsWith("artifacts") && sessionId === "checkout-agent"
     ? artifactViews
-    : []
+    : name.startsWith("boards") && sessionId === "board-demo"
+      ? boardArtifactViews
+      : []

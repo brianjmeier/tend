@@ -1,5 +1,5 @@
 import { X } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useRef, useState } from "react"
 
 import {
   TendMutationError,
@@ -9,9 +9,125 @@ import {
   type TendArtifactInteraction,
   type TendArtifactSummary,
   type TendArtifactView,
+  type TendSessionRefView,
 } from "./client"
 
 const maximumRenderedComponents = 512
+
+// Board hand-drawn idioms, ported verbatim from the landing vignettes
+// (site/index.html `.bp-item` / `.ab-*` figures): freehand cubic paths, no
+// straight lines. Boxes/ticks vary by index so a plan reads hand-authored.
+const checkboxPaths = [
+  "M4.2 4 C 9.5 4.4, 14 3.6, 18.3 4.2 C 18.1 8.5, 18.6 13.5, 18.2 17.8 C 13.5 17.6, 9 18.3, 4.5 17.9 C 4.4 13, 3.9 8.5, 4.2 4 Z",
+  "M4 4.5 C 9 3.5, 14 4, 18.5 3.8 C 18.8 8, 18.4 13, 18.6 17.5 C 14 18.4, 8.5 17.8, 4.3 18.2 C 3.8 13.5, 4.2 9, 4 4.5 Z",
+  "M4 4.2 C 8.8 3.8, 14.2 4.3, 18.4 4 C 18.7 8.8, 18.2 13.2, 18.5 17.6 C 13.8 18, 9 17.7, 4.4 18.1 C 4.1 13.4, 4.3 8.8, 4 4.2 Z",
+  "M4.3 4.4 C 9 4, 13.8 4.5, 18.2 4.1 C 18.4 8.6, 18 13.4, 18.3 17.7 C 13.6 17.9, 9.2 17.5, 4.5 18 C 4.2 13.3, 4.5 8.9, 4.3 4.4 Z",
+] as const
+const tickPaths = [
+  "M6.8 11.5 C 8.2 12.8, 9.2 14.2, 10.5 15.5 C 12.5 11.5, 15 7.8, 17.8 4.8",
+  "M6.5 11 C 8 12.5, 9 14, 10.3 15.2 C 12.3 11.8, 14.6 8, 17.5 4.5",
+] as const
+
+const noteSizes = ["small", "regular", "large"] as const
+const noteTints = ["ink", "green", "brick"] as const
+const planStates = ["open", "done", "crossed"] as const
+const sketchIdioms = ["boxes-arrows", "ring", "underline", "margin-arrow"] as const
+
+const enumProperty = <T extends string>(
+  component: TendArtifactComponent | undefined,
+  key: string,
+  allowed: readonly T[],
+  fallback: T,
+): T => {
+  const value = component === undefined ? undefined : component.properties?.[key]
+  return typeof value === "string" && (allowed as readonly string[]).includes(value)
+    ? (value as T)
+    : fallback
+}
+
+interface TendPlanItem {
+  readonly text: string
+  readonly state: (typeof planStates)[number]
+  readonly why?: string
+}
+
+const parsePlanItems = (
+  value: TendArtifactJsonValue | undefined,
+): readonly TendPlanItem[] | undefined => {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 64) {
+    return undefined
+  }
+  const items: TendPlanItem[] = []
+  for (const raw of value) {
+    if (
+      typeof raw !== "object" ||
+      raw === null ||
+      Array.isArray(raw) ||
+      typeof raw.text !== "string" ||
+      typeof raw.state !== "string" ||
+      !(planStates as readonly string[]).includes(raw.state)
+    ) {
+      return undefined
+    }
+    const why = raw.why
+    items.push({
+      text: raw.text,
+      state: raw.state as (typeof planStates)[number],
+      ...(typeof why === "string" ? { why } : {}),
+    })
+  }
+  return items
+}
+
+const stringList = (
+  value: TendArtifactJsonValue | undefined,
+): readonly string[] =>
+  Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === "string")
+    : []
+
+interface TendRefActionButton {
+  readonly id: string
+  readonly label: string
+}
+
+const parseAskActions = (
+  value: TendArtifactJsonValue | undefined,
+): readonly TendRefActionButton[] => {
+  if (!Array.isArray(value)) return []
+  const actions: TendRefActionButton[] = []
+  for (const raw of value.slice(0, 4)) {
+    if (
+      typeof raw === "object" &&
+      raw !== null &&
+      !Array.isArray(raw) &&
+      typeof raw.id === "string" &&
+      typeof raw.label === "string" &&
+      raw.id.length > 0 &&
+      raw.id.length <= 64 &&
+      /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(raw.id)
+    ) {
+      actions.push({ id: raw.id, label: raw.label })
+    }
+  }
+  return actions
+}
+
+// Living-state stamp for a resolved session-ref chip, reusing the session-card
+// stamp classes. Running / requires-attention earn a stamp; idle stays quiet
+// print; starting/unknown show nothing (mirrors the session row).
+const refActivityStamp = (
+  view: TendSessionRefView,
+): { readonly label: string; readonly modifier?: string } | undefined => {
+  if (view.activity === "running") {
+    return { label: "Running", modifier: "session-card__state--running" }
+  }
+  if (view.activity === "requires-attention") {
+    return { label: "Needs you", modifier: "session-card__state--requires-attention" }
+  }
+  if (view.activity === "idle") return { label: "idle" }
+  return undefined
+}
 
 const scalarText = (value: TendArtifactJsonValue | undefined): string | undefined =>
   typeof value === "string" ||
@@ -51,11 +167,17 @@ export function ArtifactRenderer({
   artifactRevision,
   document,
   onInteract,
+  onOpenSession,
+  resolveSessionRef,
 }: {
   readonly artifactId?: string
   readonly artifactRevision?: number
   readonly document: TendArtifactDocument
   readonly onInteract?: (interaction: TendArtifactInteraction) => Promise<void>
+  readonly onOpenSession?: (sessionId: string) => void
+  readonly resolveSessionRef?: (
+    sessionId: string,
+  ) => TendSessionRefView | undefined
 }) {
   const components = new Map(
     document.components.map((component) => [component.id, component]),
@@ -65,9 +187,51 @@ export function ArtifactRenderer({
     Readonly<Record<string, TendArtifactJsonValue>>
   >(() => ({ ...document.data }))
   const [pendingComponentId, setPendingComponentId] = useState<string>()
+  const [pendingActionId, setPendingActionId] = useState<string>()
+  const [groupCollapse, setGroupCollapse] = useState<
+    Readonly<Record<string, boolean>>
+  >({})
   const [interactionResult, setInteractionResult] = useState<
     { readonly kind: "sent" | "error"; readonly text: string } | undefined
   >()
+
+  const interactionEnabled =
+    artifactId !== undefined &&
+    artifactRevision !== undefined &&
+    onInteract !== undefined
+
+  const dispatchInteraction = (
+    componentId: string,
+    actionId: string,
+    data: Readonly<Record<string, TendArtifactJsonValue>>,
+  ) => {
+    if (
+      artifactId === undefined ||
+      artifactRevision === undefined ||
+      onInteract === undefined
+    ) {
+      return
+    }
+    setPendingComponentId(componentId)
+    setPendingActionId(actionId)
+    setInteractionResult(undefined)
+    void onInteract({ artifactId, artifactRevision, componentId, actionId, data })
+      .then(
+        () => setInteractionResult({ kind: "sent", text: "Sent." }),
+        (error) =>
+          setInteractionResult({
+            kind: "error",
+            text:
+              error instanceof TendMutationError
+                ? error.message
+                : "Tend could not send this action. Try again.",
+          }),
+      )
+      .finally(() => {
+        setPendingComponentId(undefined)
+        setPendingActionId(undefined)
+      })
+  }
 
   const bindingFor = (component: TendArtifactComponent): string | undefined => {
     const binding = stringProperty(component, "binding")
@@ -128,6 +292,7 @@ export function ArtifactRenderer({
     path: ReadonlySet<string>,
   ) => {
     if (component.children === undefined) return null
+    const isRow = component.type === "row"
     const children: React.ReactNode[] = []
     for (const [index, childId] of component.children.entries()) {
       if (renderedComponents >= maximumRenderedComponents) {
@@ -138,8 +303,23 @@ export function ArtifactRenderer({
         )
         break
       }
+      // Layout is composition: the document tree alone drives placement. The
+      // one structured knob is a proportional weight on a row's own children.
+      const child = components.get(childId)
+      const weight =
+        isRow && child !== undefined
+          ? numberProperty(child, "weight")
+          : undefined
       children.push(
-        <div className="artifact-component-child" key={`${childId}-${index}`}>
+        <div
+          className="artifact-component-child"
+          style={
+            weight !== undefined && weight > 0
+              ? { flexGrow: weight }
+              : undefined
+          }
+          key={`${childId}-${index}`}
+        >
           {renderComponent(childId, path)}
         </div>,
       )
@@ -165,7 +345,10 @@ export function ArtifactRenderer({
 
     if (component.type === "stack" || component.type === "row") {
       return (
-        <div className={`artifact-${component.type}`} data-component-id={component.id}>
+        <div
+          className={`artifact-${component.type}`}
+          data-component-id={component.id}
+        >
           {children}
         </div>
       )
@@ -414,37 +597,313 @@ export function ArtifactRenderer({
         actionId.length > 64 ||
         !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(actionId)
       ) return componentFallback()
-      const enabled = artifactId !== undefined &&
-        artifactRevision !== undefined &&
-        onInteract !== undefined
       return (
         <button
           className="artifact-action"
           type="button"
-          disabled={!enabled || pendingComponentId !== undefined}
-          onClick={() => {
-            if (!enabled) return
-            setPendingComponentId(component.id)
-            setInteractionResult(undefined)
-            void onInteract({
-              artifactId,
-              artifactRevision,
-              componentId: component.id,
-              actionId,
-              data: interactionData(),
-            }).then(
-              () => setInteractionResult({ kind: "sent", text: "Sent." }),
-              (error) => setInteractionResult({
-                kind: "error",
-                text: error instanceof TendMutationError
-                  ? error.message
-                  : "Tend could not send this action. Try again.",
-              }),
-            ).finally(() => setPendingComponentId(undefined))
-          }}
+          disabled={!interactionEnabled || pendingComponentId !== undefined}
+          onClick={() =>
+            dispatchInteraction(component.id, actionId, interactionData())
+          }
         >
           {pendingComponentId === component.id ? "Sending…" : label}
         </button>
+      )
+    }
+
+    // ————— Board vocabulary: hand-voiced, author-meant semantics —————
+
+    if (component.type === "note") {
+      const text = stringProperty(component, "text")
+      if (text === undefined) return componentFallback()
+      const size = enumProperty(component, "size", noteSizes, "regular")
+      const tint = enumProperty(component, "tint", noteTints, "ink")
+      return (
+        <div
+          className={`artifact-note artifact-note--${size} artifact-note--${tint}`}
+        >
+          {text}
+        </div>
+      )
+    }
+
+    if (component.type === "plan") {
+      const items = parsePlanItems(component.properties?.items)
+      if (items === undefined) return componentFallback()
+      const title = stringProperty(component, "title")
+      return (
+        <div className="artifact-plan">
+          {title === undefined ? null : (
+            <div className="artifact-plan__title">{title}</div>
+          )}
+          <ul className="artifact-plan__items">
+            {items.map((item, index) => (
+              <li
+                className={`artifact-plan__item artifact-plan__item--${item.state}`}
+                key={index}
+              >
+                <svg
+                  className="artifact-plan__box"
+                  viewBox="0 0 22 22"
+                  aria-hidden="true"
+                >
+                  <path d={checkboxPaths[index % checkboxPaths.length]} />
+                  {item.state === "done" ? (
+                    <path
+                      className="artifact-plan__tick"
+                      d={tickPaths[index % tickPaths.length]}
+                    />
+                  ) : null}
+                </svg>
+                <span className="artifact-plan__text">
+                  {item.text}
+                  {item.why === undefined ? null : (
+                    <span className="artifact-plan__why">{item.why}</span>
+                  )}
+                </span>
+                {item.state === "crossed" ? (
+                  <svg
+                    className="artifact-plan__strike"
+                    viewBox="0 0 200 12"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path d="M2 7 C 36 4, 110 9.5, 198 5" />
+                  </svg>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )
+    }
+
+    if (component.type === "pin") {
+      const text = stringProperty(component, "text")
+      if (text === undefined) return componentFallback()
+      const title = stringProperty(component, "title")
+      return (
+        <figure className="artifact-pin">
+          {title === undefined ? null : <figcaption>{title}</figcaption>}
+          <pre>{text}</pre>
+        </figure>
+      )
+    }
+
+    if (component.type === "sketch") {
+      const idiom = stringProperty(component, "idiom")
+      if (idiom === undefined || !(sketchIdioms as readonly string[]).includes(idiom)) {
+        return componentFallback()
+      }
+      const labels = stringList(component.properties?.labels)
+      const primary = labels[0] ?? ""
+      if (idiom === "boxes-arrows") {
+        return (
+          <div className="artifact-sketch artifact-sketch--boxes">
+            {labels.map((label, index) => (
+              <Fragment key={index}>
+                {index === 0 ? null : (
+                  <svg
+                    className="artifact-sketch__arrow"
+                    viewBox="0 0 34 24"
+                    aria-hidden="true"
+                  >
+                    <path d="M2 12 C 12 10, 22 12, 30 11" />
+                    <path d="M24 6 l 8 5 -8 5" />
+                  </svg>
+                )}
+                <span className="artifact-sketch__box">
+                  <svg
+                    className="artifact-sketch__box-frame"
+                    viewBox="0 0 120 56"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 8 C 40 6, 80 9, 114 7 C 116 20, 115 38, 114 50 C 80 52, 40 49, 7 51 C 5 38, 6 22, 6 8 Z" />
+                  </svg>
+                  <span className="artifact-sketch__box-label">{label}</span>
+                </span>
+              </Fragment>
+            ))}
+          </div>
+        )
+      }
+      if (idiom === "ring") {
+        return (
+          <span className="artifact-sketch artifact-sketch--ring">
+            {primary}
+            <svg
+              className="artifact-sketch__ring"
+              viewBox="0 0 200 42"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M14 21 C 12 8, 60 3, 108 4 C 160 5, 194 10, 193 21 C 192 34, 150 39, 98 38 C 50 38, 16 33, 14 24" />
+            </svg>
+          </span>
+        )
+      }
+      if (idiom === "underline") {
+        return (
+          <span className="artifact-sketch artifact-sketch--underline">
+            {primary}
+            <svg
+              className="artifact-sketch__underline"
+              viewBox="0 0 224 12"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M3 8 C 40 4, 96 9, 138 6 C 168 4, 198 7, 221 5" />
+            </svg>
+          </span>
+        )
+      }
+      return (
+        <div className="artifact-sketch artifact-sketch--margin">
+          <span className="artifact-sketch__margin-label">{primary}</span>
+          <svg
+            className="artifact-sketch__margin-arrow"
+            viewBox="0 0 66 42"
+            aria-hidden="true"
+          >
+            <path d="M6 36 C 20 24, 40 12, 58 6" />
+            <path d="M46 4 l 13 1 -3 12" />
+          </svg>
+        </div>
+      )
+    }
+
+    if (component.type === "ask") {
+      const question = stringProperty(component, "question")
+      if (question === undefined) return componentFallback()
+      const actions = parseAskActions(component.properties?.actions)
+      return (
+        <div className="artifact-ask">
+          <span className="artifact-ask__stamp session-card__state session-card__state--requires-attention">
+            Needs you
+          </span>
+          <p className="artifact-ask__question">{question}</p>
+          {actions.length === 0 ? null : (
+            <div className="artifact-ask__actions">
+              {actions.map((action) => (
+                <button
+                  key={action.id}
+                  className="artifact-action"
+                  type="button"
+                  disabled={
+                    !interactionEnabled || pendingComponentId !== undefined
+                  }
+                  onClick={() =>
+                    dispatchInteraction(component.id, action.id, {})
+                  }
+                >
+                  {pendingComponentId === component.id &&
+                  pendingActionId === action.id
+                    ? "Sending…"
+                    : action.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    if (component.type === "session-ref") {
+      const sessionId = stringProperty(component, "sessionId")
+      if (sessionId === undefined) return componentFallback()
+      const label = stringProperty(component, "label")
+      const note = stringProperty(component, "note")
+      const view = resolveSessionRef?.(sessionId)
+      const annotations = (
+        <>
+          {label === undefined ? null : (
+            <span className="artifact-ref__label">{label}</span>
+          )}
+          {note === undefined ? null : (
+            <span className="artifact-ref__note">{note}</span>
+          )}
+        </>
+      )
+      if (view === undefined || view.archived) {
+        const ghost = view?.archived === true ? "archived" : "gone"
+        return (
+          <div className="artifact-ref artifact-ref--ghost">
+            <span className="artifact-ref__chip artifact-ref__chip--ghost">
+              <span className="artifact-ref__name">
+                {view?.displayName ?? sessionId}
+              </span>
+              <span className="artifact-ref__ghost-state">{ghost}</span>
+            </span>
+            {annotations}
+          </div>
+        )
+      }
+      const stamp = refActivityStamp(view)
+      const chipBody = (
+        <>
+          <span className="artifact-ref__name">
+            {view.displayName ?? view.id}
+          </span>
+          {stamp === undefined ? null : (
+            <span
+              className={
+                stamp.modifier === undefined
+                  ? "session-card__state"
+                  : `session-card__state ${stamp.modifier}`
+              }
+            >
+              {stamp.label}
+            </span>
+          )}
+        </>
+      )
+      return (
+        <div className="artifact-ref">
+          {onOpenSession === undefined ? (
+            <span className="artifact-ref__chip">{chipBody}</span>
+          ) : (
+            <button
+              className="artifact-ref__chip artifact-ref__chip--link"
+              type="button"
+              onClick={() => onOpenSession(sessionId)}
+            >
+              {chipBody}
+            </button>
+          )}
+          {annotations}
+        </div>
+      )
+    }
+
+    if (component.type === "group") {
+      const title = stringProperty(component, "title")
+      const collapsed =
+        groupCollapse[component.id] ?? component.properties?.collapsed === true
+      return (
+        <section className="artifact-group">
+          <button
+            className="artifact-group__header"
+            type="button"
+            aria-expanded={!collapsed}
+            onClick={() =>
+              setGroupCollapse((current) => ({
+                ...current,
+                [component.id]: !collapsed,
+              }))
+            }
+          >
+            <span className="artifact-group__caret" aria-hidden="true">
+              {collapsed ? "▸" : "▾"}
+            </span>
+            {title === undefined ? null : (
+              <span className="artifact-group__title">{title}</span>
+            )}
+          </button>
+          {collapsed ? null : (
+            <div className="artifact-group__body">{children}</div>
+          )}
+        </section>
       )
     }
 
@@ -472,7 +931,9 @@ export function ArtifactPanel({
   loading,
   onClose,
   onInteract,
+  onOpenSession,
   onSelect,
+  resolveSessionRef,
   selectedArtifactId,
   sessionId,
   sessionTitle,
@@ -483,7 +944,11 @@ export function ArtifactPanel({
   readonly loading: boolean
   readonly onClose: () => void
   readonly onInteract: (interaction: TendArtifactInteraction) => Promise<void>
+  readonly onOpenSession?: (sessionId: string) => void
   readonly onSelect: (artifactId: string) => void
+  readonly resolveSessionRef?: (
+    sessionId: string,
+  ) => TendSessionRefView | undefined
   readonly selectedArtifactId?: string
   readonly sessionId: string
   readonly sessionTitle: string
@@ -554,6 +1019,8 @@ export function ArtifactPanel({
                 artifactRevision={artifact.revision}
                 document={artifact.document}
                 onInteract={onInteract}
+                onOpenSession={onOpenSession}
+                resolveSessionRef={resolveSessionRef}
               />
             </article>
           )}

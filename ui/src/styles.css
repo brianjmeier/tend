@@ -52,6 +52,11 @@
   --hand: "Caveat", "Bradley Hand", "Chalkboard SE", cursive;
   --sans: -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  /* Hand-ink accents for agent-authored board content, mirroring the landing
+     vignette palette (site/index.html --green/--brick) so boards read the same
+     as the demo. Reserved for handwriting/sketch strokes, never for chrome. */
+  --green: #386b34;
+  --brick: #a2543f;
   /* Motion: subtle and non-blocking; killed under prefers-reduced-motion. */
   --motion-fast: 140ms;
   --motion-med: 220ms;
@@ -132,6 +137,8 @@
   --drop-eligible-outline: rgb(216 171 102 / 36%);
   --grain-dot: rgb(244 234 217 / 5%);
   --selection: rgb(216 171 102 / 26%);
+  --green: #9cc184;
+  --brick: #d99a7c;
 }
 
 * {
@@ -1332,6 +1339,8 @@ select:focus-visible {
   gap: 18px;
 }
 
+/* Layout is composition: the document tree alone drives placement — rows
+   flow and wrap, stacks stack, at any depth. No renderer-imposed zones. */
 .artifact-row {
   display: flex;
   flex-wrap: wrap;
@@ -1592,6 +1601,394 @@ select:focus-visible {
   color: var(--muted);
   font-family: var(--mono);
   font-size: 11px;
+}
+
+/* ————————————————————————————— board vocabulary —————————————————————————————
+   Two voices: agents handwrite (--hand); receipts and chips stay machine print.
+   Sketch idioms port the landing vignettes' freehand cubic paths verbatim. */
+
+/* note — multi-line handwriting, sized to the landing vignette scale. */
+.artifact-note {
+  font-family: var(--hand);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+.artifact-note--small {
+  font-size: 14.5px;
+}
+
+.artifact-note--regular {
+  font-size: 16.5px;
+}
+
+.artifact-note--large {
+  font-size: 21px;
+}
+
+.artifact-note--green {
+  color: var(--green);
+}
+
+.artifact-note--brick {
+  color: var(--brick);
+}
+
+/* plan — hand-drawn checkbox list with ticks and strikes. */
+.artifact-plan {
+  display: grid;
+  gap: 9px;
+}
+
+.artifact-plan__title {
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 1;
+}
+
+.artifact-plan__items {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.artifact-plan__item {
+  position: relative;
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  /* Shrink to content so a crossed item's strike hugs its text, as the
+     landing plan figures do, instead of spanning the whole column. */
+  width: fit-content;
+  max-width: 100%;
+  font-family: var(--hand);
+  font-size: 16.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.artifact-plan__box {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  margin-top: 2px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.artifact-plan__tick {
+  stroke: var(--green);
+  stroke-width: 2.5;
+}
+
+.artifact-plan__text {
+  min-width: 0;
+}
+
+.artifact-plan__why {
+  display: block;
+  margin-top: 1px;
+  font-size: 14.5px;
+  font-weight: 400;
+  color: var(--brick);
+}
+
+.artifact-plan__item--done {
+  color: color-mix(in srgb, var(--ink) 62%, var(--surface));
+}
+
+.artifact-plan__item--crossed {
+  color: color-mix(in srgb, var(--ink) 48%, var(--surface));
+}
+
+.artifact-plan__item--open {
+  color: var(--brick);
+}
+
+.artifact-plan__strike {
+  position: absolute;
+  left: 27px;
+  top: 6px;
+  width: calc(100% - 34px);
+  height: 12px;
+  fill: none;
+  stroke: var(--brick);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+/* pin — a machine-print receipt: the two-voices contrast against handwriting. */
+.artifact-pin {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper-deep);
+  font-family: var(--mono);
+}
+
+.artifact-pin figcaption {
+  padding: 7px 12px 6px;
+  border-bottom: 1px solid var(--hairline);
+  color: var(--muted);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.artifact-pin pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre;
+}
+
+/* sketch — canned hand idioms; strokes follow the landing vignette style. */
+.artifact-sketch {
+  color: var(--ink);
+}
+
+.artifact-sketch--boxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.artifact-sketch__box {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 84px;
+  min-height: 44px;
+  padding: 8px 14px;
+}
+
+.artifact-sketch__box-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.artifact-sketch__box-label {
+  position: relative;
+  font-family: var(--hand);
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.artifact-sketch__arrow {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 24px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.artifact-sketch--ring,
+.artifact-sketch--underline {
+  position: relative;
+  display: inline-block;
+  padding: 4px 12px 10px;
+  font-family: var(--hand);
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 1.2;
+  color: var(--ink);
+}
+
+.artifact-sketch__ring {
+  position: absolute;
+  inset: -4px -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 8px);
+  fill: none;
+  stroke: var(--brick);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.artifact-sketch__underline {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: block;
+  width: 100%;
+  height: 10px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.artifact-sketch--margin {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-family: var(--hand);
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.05;
+  color: var(--brick);
+  transform: rotate(-2deg);
+}
+
+.artifact-sketch__margin-arrow {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 34px;
+  fill: none;
+  stroke: var(--brick);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ask — a question to the human, wearing the existing needs-you stamp. */
+.artifact-ask {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.artifact-ask__question {
+  margin: 0;
+  font-family: var(--hand);
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.15;
+  color: var(--brick);
+}
+
+.artifact-ask__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* session-ref — a live, machine-print chip with hand annotations beside it. */
+.artifact-ref {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 12px;
+}
+
+.artifact-ref__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-strong);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: left;
+}
+
+.artifact-ref__chip--link {
+  cursor: pointer;
+  transition: var(--transition-hover);
+}
+
+.artifact-ref__chip--link:hover {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.artifact-ref__chip--ghost {
+  border-style: dashed;
+  color: var(--muted);
+  background: transparent;
+}
+
+.artifact-ref__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 26ch;
+}
+
+.artifact-ref__ghost-state {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.artifact-ref__label,
+.artifact-ref__note {
+  font-family: var(--hand);
+  font-weight: 600;
+  font-size: 16.5px;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.artifact-ref__note {
+  color: var(--brick);
+}
+
+/* group — titled composition sugar; transparent frame, no card-on-card. */
+.artifact-group {
+  display: grid;
+  gap: 12px;
+  padding-left: 12px;
+  border-left: 1px solid var(--hairline);
+}
+
+.artifact-group__header {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.artifact-group__caret {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.artifact-group__title {
+  font-family: var(--hand);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.artifact-group__body {
+  display: grid;
+  gap: 16px;
 }
 
 .session-window {

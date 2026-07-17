@@ -4,9 +4,25 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { afterEach, expect, test } from "bun:test"
 
 import { ArtifactRenderer } from "./ArtifactPanel"
-import { TendMutationError, type TendArtifactDocument } from "./client"
+import {
+  TendMutationError,
+  type TendArtifactComponent,
+  type TendArtifactDocument,
+  type TendSessionRefView,
+} from "./client"
 
 afterEach(cleanup)
+
+// A board rooted in a stack; the first argument is the root's child order.
+const board = (
+  rootChildren: readonly string[],
+  components: readonly TendArtifactComponent[],
+): TendArtifactDocument => ({
+  version: 1,
+  rootComponentId: "root",
+  components: [{ id: "root", type: "stack", children: rootChildren }, ...components],
+  data: {},
+})
 
 test("the trusted catalog renders structure, prose, code, and tables without interpreting HTML", () => {
   const document: TendArtifactDocument = {
@@ -258,4 +274,328 @@ test("an exact stale-revision failure tells the user to reopen the artifact", as
   await waitFor(() => expect(view.getByRole("alert").textContent).toBe(
     "That artifact changed. Reopen it before sending the action.",
   ))
+})
+
+test("a note is handwriting carrying its size and tint", () => {
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["note"],
+        [
+          {
+            id: "note",
+            type: "note",
+            properties: { text: "ship it — one worry", size: "large", tint: "green" },
+          },
+        ],
+      )}
+    />,
+  )
+
+  const note = view.container.querySelector(".artifact-note")
+  expect(note).not.toBeNull()
+  expect(note?.className).toContain("artifact-note--large")
+  expect(note?.className).toContain("artifact-note--green")
+  expect(note?.textContent).toBe("ship it — one worry")
+})
+
+test("a plan draws a tick for done, a strike for crossed, and brick for open", () => {
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["plan"],
+        [
+          {
+            id: "plan",
+            type: "plan",
+            properties: {
+              title: "flag rollout",
+              items: [
+                { text: "wire the flag", state: "done" },
+                { text: "big-bang cutover", state: "crossed", why: "too risky" },
+                { text: "ramp to 100%", state: "open" },
+              ],
+            },
+          },
+        ],
+      )}
+    />,
+  )
+
+  expect(view.getByText("flag rollout").className).toContain("artifact-plan__title")
+  const done = view.container.querySelector(".artifact-plan__item--done")
+  const crossed = view.container.querySelector(".artifact-plan__item--crossed")
+  const open = view.container.querySelector(".artifact-plan__item--open")
+  expect(done?.querySelector(".artifact-plan__tick")).not.toBeNull()
+  expect(open?.querySelector(".artifact-plan__tick")).toBeNull()
+  expect(crossed?.querySelector(".artifact-plan__strike")).not.toBeNull()
+  expect(view.getByText("too risky").className).toContain("artifact-plan__why")
+})
+
+test("an out-of-range plan degrades to the visible fallback", () => {
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["plan"],
+        [
+          {
+            id: "plan",
+            type: "plan",
+            properties: {
+              items: Array.from({ length: 65 }, () => ({ text: "x", state: "open" })),
+            },
+          },
+        ],
+      )}
+    />,
+  )
+
+  expect(view.getByText("This component could not be rendered.")).toBeTruthy()
+})
+
+test("a pin is a mono print receipt that preserves its whitespace", () => {
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["pin"],
+        [
+          {
+            id: "pin",
+            type: "pin",
+            properties: { title: "bun test · exit 1", text: "FAIL retry.test.ts\n  drift 6ms" },
+          },
+        ],
+      )}
+    />,
+  )
+
+  expect(view.getByText("bun test · exit 1").tagName).toBe("FIGCAPTION")
+  const pre = view.container.querySelector(".artifact-pin pre")
+  expect(pre?.textContent).toBe("FAIL retry.test.ts\n  drift 6ms")
+})
+
+test("sketch idioms render their labels and tolerate a wrong label count", () => {
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["chain", "ring", "margin"],
+        [
+          {
+            id: "chain",
+            type: "sketch",
+            properties: { idiom: "boxes-arrows", labels: ["lb", "api", "worker"] },
+          },
+          // ring with no labels must not throw.
+          { id: "ring", type: "sketch", properties: { idiom: "ring", labels: [] } },
+          // margin-arrow only uses the first label.
+          {
+            id: "margin",
+            type: "sketch",
+            properties: { idiom: "margin-arrow", labels: ["primary", "ignored"] },
+          },
+        ],
+      )}
+    />,
+  )
+
+  expect(view.container.querySelectorAll(".artifact-sketch__box").length).toBe(3)
+  expect(view.container.querySelectorAll(".artifact-sketch__arrow").length).toBe(2)
+  expect(view.container.querySelector(".artifact-sketch--ring")).not.toBeNull()
+  expect(view.getByText("primary")).toBeTruthy()
+  expect(view.queryByText("ignored")).toBeNull()
+})
+
+test("an unknown sketch idiom degrades to the visible fallback", () => {
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["sketch"],
+        [{ id: "sketch", type: "sketch", properties: { idiom: "spiral", labels: ["x"] } }],
+      )}
+    />,
+  )
+
+  expect(view.getByText("This component could not be rendered.")).toBeTruthy()
+})
+
+test("an ask dispatches its action id with empty data through the interaction path", async () => {
+  const interactions: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      artifactId="board"
+      artifactRevision={6}
+      document={board(
+        ["ask"],
+        [
+          {
+            id: "ask",
+            type: "ask",
+            properties: {
+              question: "merge now or block?",
+              actions: [
+                { id: "merge-now", label: "Merge now" },
+                { id: "block", label: "Block" },
+              ],
+            },
+          },
+        ],
+      )}
+      onInteract={async (interaction) => {
+        interactions.push(interaction)
+      }}
+    />,
+  )
+
+  expect(view.getByText("Needs you").className).toContain("session-card__state--requires-attention")
+  fireEvent.click(view.getByRole("button", { name: "Block" }))
+
+  await waitFor(() =>
+    expect(interactions).toEqual([
+      {
+        artifactId: "board",
+        artifactRevision: 6,
+        componentId: "ask",
+        actionId: "block",
+        data: {},
+      },
+    ]),
+  )
+})
+
+test("a session-ref resolves to a live chip and opens the session on click", () => {
+  const opened: string[] = []
+  const resolveSessionRef = (sessionId: string): TendSessionRefView | undefined =>
+    sessionId === "medic-141"
+      ? { id: "medic-141", displayName: "medic-141 · ci", activity: "running", archived: false }
+      : undefined
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["ref"],
+        [
+          {
+            id: "ref",
+            type: "session-ref",
+            properties: { sessionId: "medic-141", label: "fixing ci" },
+          },
+        ],
+      )}
+      resolveSessionRef={resolveSessionRef}
+      onOpenSession={(sessionId) => opened.push(sessionId)}
+    />,
+  )
+
+  expect(view.getByText("medic-141 · ci")).toBeTruthy()
+  expect(view.getByText("Running").className).toContain("session-card__state--running")
+  expect(view.getByText("fixing ci").className).toContain("artifact-ref__label")
+  fireEvent.click(view.getByRole("button", { name: /medic-141/ }))
+  expect(opened).toEqual(["medic-141"])
+})
+
+test("a session-ref ghosts a missing, archived, or resolverless reference", () => {
+  const document = board(
+    ["ref"],
+    [{ id: "ref", type: "session-ref", properties: { sessionId: "gone-1" } }],
+  )
+
+  const missing = render(
+    <ArtifactRenderer document={document} resolveSessionRef={() => undefined} />,
+  )
+  expect(missing.getByText("gone").className).toContain("artifact-ref__ghost-state")
+  expect(missing.container.querySelector(".artifact-ref__chip button")).toBeNull()
+  cleanup()
+
+  const archived = render(
+    <ArtifactRenderer
+      document={document}
+      resolveSessionRef={() => ({ id: "gone-1", archived: true })}
+    />,
+  )
+  expect(archived.getByText("archived")).toBeTruthy()
+  cleanup()
+
+  // No resolver at all (generic panel usage) must still render the ghost.
+  const generic = render(<ArtifactRenderer document={document} />)
+  expect(generic.getByText("gone")).toBeTruthy()
+})
+
+test("a group seeds its collapse from the author hint, then the user toggle wins", () => {
+  const document = board(
+    ["group"],
+    [
+      { id: "group", type: "group", properties: { title: "PR #141", collapsed: true }, children: ["note"] },
+      { id: "note", type: "note", properties: { text: "rebase after #140" } },
+    ],
+  )
+  const view = render(<ArtifactRenderer document={document} />)
+
+  // Author hint collapsed → body hidden.
+  expect(view.queryByText("rebase after #140")).toBeNull()
+  const header = view.getByRole("button", { name: /PR #141/ })
+  expect(header.getAttribute("aria-expanded")).toBe("false")
+
+  fireEvent.click(header)
+  expect(view.getByText("rebase after #140")).toBeTruthy()
+  expect(
+    view.getByRole("button", { name: /PR #141/ }).getAttribute("aria-expanded"),
+  ).toBe("true")
+})
+
+test("layout is composition: nested row/stack/group render at any depth with no renderer zones", () => {
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["outer"],
+        [
+          { id: "outer", type: "row", children: ["g1", "aside"] },
+          {
+            id: "g1",
+            type: "group",
+            properties: { title: "left cluster" },
+            children: ["inner"],
+          },
+          { id: "inner", type: "row", children: ["deep"] },
+          { id: "deep", type: "note", properties: { text: "deep note" } },
+          { id: "aside", type: "stack", children: ["side"] },
+          { id: "side", type: "note", properties: { text: "side note" } },
+        ],
+      )}
+    />,
+  )
+
+  // A row inside a group inside a row renders its content untouched.
+  expect(view.getByText("deep note")).toBeDefined()
+  expect(view.getByText("side note")).toBeDefined()
+  expect(view.getByText("left cluster")).toBeDefined()
+  // No renderer-imposed placement zones exist anywhere in the tree.
+  expect(view.container.querySelector("[class*='artifact-area']")).toBeNull()
+})
+
+test("a row child's weight becomes its proportional flex-grow, and only inside rows", () => {
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["split", "column"],
+        [
+          { id: "split", type: "row", children: ["wide", "narrow"] },
+          { id: "wide", type: "note", properties: { text: "wide", weight: 3 } },
+          { id: "narrow", type: "note", properties: { text: "narrow", weight: 1 } },
+          { id: "column", type: "stack", children: ["stacked"] },
+          { id: "stacked", type: "note", properties: { text: "stacked", weight: 5 } },
+        ],
+      )}
+    />,
+  )
+
+  const row = view.container.querySelector(".artifact-row")
+  expect(row).not.toBeNull()
+  const [wide, narrow] = Array.from(row!.children) as HTMLElement[]
+  expect(wide.style.flexGrow).toBe("3")
+  expect(narrow.style.flexGrow).toBe("1")
+  // Weight is a row knob, not a general layout property.
+  const stack = view.container.querySelectorAll(".artifact-stack")
+  const stackedChild = Array.from(stack).flatMap((candidate) =>
+    Array.from(candidate.children),
+  ).find((child) => child.textContent === "stacked") as HTMLElement | undefined
+  expect(stackedChild?.style.flexGrow ?? "").toBe("")
 })

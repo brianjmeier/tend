@@ -1757,6 +1757,36 @@ export function TendApp({
             )
           }
           onSelect={selectArtifact}
+          resolveSessionRef={(sessionId) => {
+            // Live resolution against the snapshot App already holds. Ids are
+            // home-scoped in the UI; a miss resolves undefined → "gone" ghost.
+            const found = snapshot?.contexts
+              .flatMap((context) => context.sessions)
+              .find((session) => session.id === sessionId)
+            return found === undefined
+              ? undefined
+              : {
+                  id: found.id,
+                  archived: false,
+                  ...(found.displayName === undefined
+                    ? {}
+                    : { displayName: found.displayName }),
+                  ...(found.activity === undefined
+                    ? {}
+                    : { activity: found.activity }),
+                  ...(found.lifecycle === undefined
+                    ? {}
+                    : { lifecycle: found.lifecycle }),
+                }
+          }}
+          onOpenSession={(sessionId) => {
+            const match = snapshot?.contexts
+              .flatMap((context) =>
+                context.sessions.map((session) => ({ context, session })),
+              )
+              .find((entry) => entry.session.id === sessionId)
+            if (match !== undefined) openSession(match.session, match.context.title)
+          }}
           onClose={() => {
             artifactRequestRevision.current += 1
             setArtifactSurface(null)

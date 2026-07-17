@@ -18,7 +18,7 @@ const client = createVisualTendClient(
           )
         },
       }
-    : stateName.startsWith("artifacts")
+    : stateName.startsWith("artifacts") || stateName.startsWith("boards")
       ? {
           inspectArtifacts: async (sessionId: string) =>
             getVisualArtifacts(stateName, sessionId),
