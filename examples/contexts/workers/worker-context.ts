@@ -74,10 +74,6 @@ export const createWorkersContextDefinition = ({
   setup: ({ sessions, setPresentation }) =>
     setPresentation({
       status: { text: "Ready", tone: "positive" },
-      text: [
-        "Start a worker in a new shallow clone of the configured repository.",
-        "Worker workspaces remain on disk so their history can be inspected later.",
-      ],
       actions: [
         {
           id: "start-worker",

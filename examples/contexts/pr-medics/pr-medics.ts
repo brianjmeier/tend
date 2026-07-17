@@ -877,9 +877,6 @@ export const createPrMedicsContextDefinition = ({
         ]
         yield* setPresentation({
           status: { text: "watching fleet", tone: "neutral" },
-          text: [
-            `Watches ${repository} PRs by ${author}; medics run on ${host}; mutations ${githubMutations}.`,
-          ],
           actions: presentationActions,
         })
         let consecutiveFailures = 0

@@ -433,9 +433,6 @@ export const createPrBabysittersContextDefinition = ({
     setup: ({ run, sessions, setPresentation }) =>
       setPresentation({
         status: { text: "Watching", tone: "positive" },
-        text: [
-          "Watches transferred workers for new PR conversation comments and merged pull requests.",
-        ],
       }).pipe(
         Effect.zipRight(
           run(
