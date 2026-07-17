@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react"
 
 import type { TendClientPort } from "./client"
 import type { TendAppearance } from "./appearance"
+import { IconActionButton } from "./controls"
 import { TerminalAttachmentPanel } from "./TerminalAttachmentPanel"
 
 export type SessionWindowGeometry = {
@@ -22,6 +23,13 @@ export type SessionAttachmentWindowModel = {
   readonly zIndex: number
 }
 
+const arrowKeyDeltas: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowLeft: [-16, 0],
+  ArrowRight: [16, 0],
+  ArrowUp: [0, -16],
+  ArrowDown: [0, 16],
+}
+
 export function SessionAttachmentWindow({
   client,
   appearance,
@@ -30,6 +38,8 @@ export function SessionAttachmentWindow({
   onRaise,
   onMoveStart,
   onGeometryChange,
+  onMoveBy,
+  onResizeBy,
   onMaximize,
   onMinimize,
   onClose,
@@ -47,6 +57,8 @@ export function SessionAttachmentWindow({
     attachmentId: string,
     geometry: Pick<SessionWindowGeometry, "width" | "height">,
   ) => void
+  readonly onMoveBy: (attachmentId: string, dx: number, dy: number) => void
+  readonly onResizeBy: (attachmentId: string, dw: number, dh: number) => void
   readonly onMaximize: (attachmentId: string) => void
   readonly onMinimize: (attachmentId: string) => void
   readonly onClose: (attachmentId: string) => void
@@ -118,7 +130,22 @@ export function SessionAttachmentWindow({
     >
       <header
         className="session-window__bar"
+        role="group"
+        tabIndex={0}
+        aria-label={`Window frame for ${sessionWindow.title}. Arrow keys move the window; Shift plus arrow keys resize it.`}
+        onFocus={() => onRaise(sessionWindow.attachmentId)}
         onPointerDown={(event) => onMoveStart(event, sessionWindow)}
+        onKeyDown={(event) => {
+          const delta = arrowKeyDeltas[event.key]
+          if (delta === undefined || geometry.maximized) return
+          event.preventDefault()
+          event.stopPropagation()
+          if (event.shiftKey) {
+            onResizeBy(sessionWindow.attachmentId, delta[0], delta[1])
+          } else {
+            onMoveBy(sessionWindow.attachmentId, delta[0], delta[1])
+          }
+        }}
       >
         <h2
           title={
@@ -138,22 +165,18 @@ export function SessionAttachmentWindow({
           <span className="session-window__session">{sessionWindow.title}</span>
         </h2>
         <div className="session-window__actions">
-          <button
-            className="quiet-icon-button session-window__control"
-            type="button"
-            aria-label={`Return to canvas from ${sessionWindow.title}`}
+          <IconActionButton
+            large
+            label={`Return to canvas from ${sessionWindow.title}`}
             title="Return to canvas"
-            onPointerDown={(event) => event.stopPropagation()}
             onClick={() => onMinimize(sessionWindow.attachmentId)}
           >
             <Minus size={18} aria-hidden="true" />
-          </button>
-          <button
-            className="quiet-icon-button session-window__control"
-            type="button"
-            aria-label={`${geometry.maximized ? "Restore" : "Maximize"} ${sessionWindow.title}`}
+          </IconActionButton>
+          <IconActionButton
+            large
+            label={`${geometry.maximized ? "Restore" : "Maximize"} ${sessionWindow.title}`}
             title={geometry.maximized ? "Restore window" : "Maximize window"}
-            onPointerDown={(event) => event.stopPropagation()}
             onClick={() => onMaximize(sessionWindow.attachmentId)}
           >
             {geometry.maximized ? (
@@ -161,17 +184,15 @@ export function SessionAttachmentWindow({
             ) : (
               <Maximize2 size={18} aria-hidden="true" />
             )}
-          </button>
-          <button
-            className="quiet-icon-button session-window__control"
-            type="button"
-            aria-label={`Close ${sessionWindow.title} window; the session keeps running`}
+          </IconActionButton>
+          <IconActionButton
+            large
+            label={`Close ${sessionWindow.title} window; the session keeps running`}
             title="Close window"
-            onPointerDown={(event) => event.stopPropagation()}
             onClick={() => onClose(sessionWindow.attachmentId)}
           >
             <X size={20} aria-hidden="true" />
-          </button>
+          </IconActionButton>
         </div>
       </header>
       <TerminalAttachmentPanel
@@ -181,6 +202,7 @@ export function SessionAttachmentWindow({
         visible={appVisible && !sessionWindow.minimized}
         onTerminated={() => onClose(sessionWindow.attachmentId)}
       />
+      <span className="session-window__resize-grip" aria-hidden="true" />
     </section>
   )
 }

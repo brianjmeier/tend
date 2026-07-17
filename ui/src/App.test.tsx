@@ -802,7 +802,7 @@ describe("Tend application bootstrap", () => {
       }),
     ).toBeTruthy()
     expect(card("session-b").textContent).toContain("idle")
-    expect(card("session-c").textContent).toContain("requires attention")
+    expect(card("session-c").textContent).toContain("needs attention")
     expect(card("session-d").textContent).toContain("starting")
     expect(card("session-d").textContent).not.toContain("running")
     expect(card("session-e").textContent).toContain("not running")
@@ -2994,5 +2994,283 @@ describe("Tend application bootstrap", () => {
     await waitFor(() => expect(view.queryByRole("dialog", { name: "Session fix-login" })).toBeNull())
     await waitFor(() => expect(detaches).toEqual(["attachment-fix-login"]))
     expect(view.getByText("fix-login")).toBeTruthy()
+  })
+})
+
+
+const keyboardTestSettings = {
+  appearance: "light" as const,
+  contextsDirectory: "/Users/brian/.config/tend/contexts",
+  repositoryPath: "/Users/brian/dev/project",
+}
+
+const keyboardTestSnapshot: TendCanvasSnapshot = {
+  revision: 1,
+  contexts: [
+    {
+      id: "workers",
+      title: "Workers",
+      availability: "active",
+      sessions: [
+        { id: "alpha", attachmentId: "attachment-alpha", lifecycle: "alive" },
+      ],
+    },
+    {
+      id: "reviewers",
+      title: "Reviewers",
+      availability: "active",
+      sessions: [
+        { id: "beta", attachmentId: "attachment-beta", lifecycle: "alive" },
+      ],
+    },
+    {
+      id: "broken",
+      title: "Broken",
+      availability: "unavailable",
+      sessions: [],
+    },
+  ],
+}
+
+describe("Tend keyboard and focus layer", () => {
+  test("closes Settings with Escape and returns focus to its trigger", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: keyboardTestSettings,
+      snapshot: keyboardTestSnapshot,
+    })
+    const view = render(<TendApp client={client} />)
+
+    const settingsButton = view.getByRole("button", { name: "Settings" })
+    settingsButton.focus()
+    fireEvent.click(settingsButton)
+    expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
+    expect(
+      document.activeElement instanceof HTMLElement &&
+        document.activeElement.getAttribute("aria-label") === "Appearance",
+    ).toBe(true)
+
+    fireEvent.keyDown(window, { key: "Escape" })
+
+    expect(view.queryByRole("dialog", { name: "Settings" })).toBeNull()
+    expect(document.activeElement).toBe(settingsButton)
+  })
+
+  test("closes the archived sessions drawer with Escape", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: keyboardTestSettings,
+      snapshot: keyboardTestSnapshot,
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
+    await waitFor(() =>
+      expect(
+        view.getByRole("dialog", { name: "Archived sessions" }),
+      ).toBeTruthy(),
+    )
+
+    fireEvent.keyDown(window, { key: "Escape" })
+
+    expect(
+      view.queryByRole("dialog", { name: "Archived sessions" }),
+    ).toBeNull()
+  })
+
+  test("closes the artifact panel with Escape", async () => {
+    const artifact: TendArtifactView = {
+      sessionId: "alpha",
+      artifactId: "plan",
+      title: "Plan",
+      lifecycle: "active",
+      revision: 1,
+      updatedAt: "2026-07-16T00:00:00.000Z",
+      document: {
+        version: 1,
+        rootComponentId: "root",
+        components: [
+          {
+            id: "root",
+            type: "heading",
+            properties: { text: "Plan", level: 1 },
+          },
+        ],
+        data: {},
+      },
+    }
+    const snapshot: TendCanvasSnapshot = {
+      revision: 1,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          availability: "active",
+          sessions: [
+            {
+              id: "alpha",
+              attachmentId: "attachment-alpha",
+              lifecycle: "alive",
+              artifacts: [
+                {
+                  artifactId: "plan",
+                  title: "Plan",
+                  lifecycle: "active",
+                  revision: 1,
+                  updatedAt: "2026-07-16T00:00:00.000Z",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: keyboardTestSettings,
+        snapshot,
+      },
+      { inspectArtifacts: async () => [artifact] },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(
+      view.getByRole("button", {
+        name: "Open artifacts for alpha, 1 unseen",
+      }),
+    )
+    expect(
+      view.getByRole("dialog", { name: "Artifacts for alpha" }),
+    ).toBeTruthy()
+
+    fireEvent.keyDown(window, { key: "Escape" })
+
+    await waitFor(() =>
+      expect(
+        view.queryByRole("dialog", { name: "Artifacts for alpha" }),
+      ).toBeNull(),
+    )
+  })
+
+  test("moves a session to another context from the card menu", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: keyboardTestSettings,
+      snapshot: keyboardTestSnapshot,
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Move alpha to another context" }),
+    )
+    expect(view.getByRole("menu", { name: "Move alpha to" })).toBeTruthy()
+    fireEvent.click(view.getByRole("menuitem", { name: "Reviewers" }))
+
+    await waitFor(() =>
+      expect(
+        view.getByText("alpha").closest("[data-context-id]")?.getAttribute(
+          "data-context-id",
+        ),
+      ).toBe("reviewers"),
+    )
+  })
+
+  test("offers only healthy destination contexts and dismisses the menu with Escape", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: keyboardTestSettings,
+      snapshot: keyboardTestSnapshot,
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Move alpha to another context" }),
+    )
+    expect(view.getByRole("menuitem", { name: "Reviewers" })).toBeTruthy()
+    expect(view.queryByRole("menuitem", { name: "Workers" })).toBeNull()
+    expect(view.queryByRole("menuitem", { name: "Broken" })).toBeNull()
+
+    fireEvent.keyDown(
+      view.getByRole("menu", { name: "Move alpha to" }),
+      { key: "Escape" },
+    )
+
+    expect(view.queryByRole("menu", { name: "Move alpha to" })).toBeNull()
+    expect(document.activeElement).toBe(
+      view.getByRole("button", { name: "Move alpha to another context" }),
+    )
+  })
+
+  test("minimizes the topmost session window with Escape", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: keyboardTestSettings,
+      snapshot: keyboardTestSnapshot,
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Open session alpha" }))
+    expect(view.getByRole("dialog", { name: "Session alpha" })).toBeTruthy()
+
+    fireEvent.keyDown(window, { key: "Escape" })
+
+    await waitFor(() =>
+      expect(view.queryByRole("dialog", { name: "Session alpha" })).toBeNull(),
+    )
+    // The session keeps running on the canvas; only the window minimizes.
+    expect(
+      view.getByRole("button", { name: "Open session alpha" }),
+    ).toBeTruthy()
+  })
+
+  test("moves and resizes a focused session window with arrow keys", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: keyboardTestSettings,
+      snapshot: keyboardTestSnapshot,
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Open session alpha" }))
+    const windowSection = view.getByRole("dialog", { name: "Session alpha" })
+    const frame = view.getByRole("group", { name: /Window frame for alpha/ })
+    frame.focus()
+
+    const startLeft = Number.parseInt(windowSection.style.left, 10)
+    const startWidth = Number.parseInt(windowSection.style.width, 10)
+    const startHeight = Number.parseInt(windowSection.style.height, 10)
+    fireEvent.keyDown(frame, { key: "ArrowRight" })
+    expect(Number.parseInt(windowSection.style.left, 10)).toBe(startLeft + 16)
+    fireEvent.keyDown(frame, { key: "ArrowDown", shiftKey: true })
+    expect(Number.parseInt(windowSection.style.height, 10)).toBe(
+      startHeight + 16,
+    )
+    fireEvent.keyDown(frame, { key: "ArrowRight", shiftKey: true })
+    // Growth clamps at the viewport edge once the moved window nears it.
+    expect(Number.parseInt(windowSection.style.width, 10)).toBe(
+      Math.min(startWidth + 16, window.innerWidth - (startLeft + 16) - 12),
+    )
+    fireEvent.keyDown(frame, { key: "ArrowLeft", shiftKey: true })
+    expect(Number.parseInt(windowSection.style.width, 10)).toBe(
+      Math.min(startWidth + 16, window.innerWidth - (startLeft + 16) - 12) - 16,
+    )
+  })
+
+  test("focuses the canvas search with Cmd+K and opens Settings with Cmd+,", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: keyboardTestSettings,
+      snapshot: keyboardTestSnapshot,
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    expect(document.activeElement).toBe(
+      view.getByRole("searchbox", { name: "Search canvas" }),
+    )
+
+    fireEvent.keyDown(window, { key: ",", metaKey: true })
+    expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
   })
 })

@@ -34,9 +34,16 @@ const contrast = (foreground: string, background: string) => {
 
 const zIndex = (selector: string) => {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  const block = stylesheet.match(new RegExp(`${escaped}\\s*\\{([^}]+)\\}`))?.[1]
-  const value = block?.match(/z-index:\s*(\d+)/)?.[1]
-  if (value === undefined) throw new Error(`Missing ${selector} z-index`)
+  const block = stylesheet.match(
+    new RegExp(`^\\s*${escaped}\\s*\\{([^}]+)\\}`, "m"),
+  )?.[1]
+  const raw = block?.match(/z-index:\s*([^;]+)/)?.[1]?.trim()
+  if (raw === undefined) throw new Error(`Missing ${selector} z-index`)
+  const token = raw.match(/^var\((--[\w-]+)\)$/)?.[1]
+  if (token === undefined) return Number(raw)
+  const rootBlock = stylesheet.match(/:root\s*\{([^}]+)\}/)?.[1]
+  const value = rootBlock?.match(new RegExp(`${token}:\\s*(\\d+)`))?.[1]
+  if (value === undefined) throw new Error(`Missing ${token} z-index token`)
   return Number(value)
 }
 

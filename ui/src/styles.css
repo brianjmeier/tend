@@ -1,8 +1,8 @@
 :root {
   color-scheme: light;
   font-synthesis: none;
-  --paper: #faf5eb;
-  --paper-deep: #f4ede1;
+  --paper: #faf7f0;
+  --paper-deep: #f2ede3;
   --surface: #fffaf2;
   --surface-strong: #fffdf8;
   --ink: #202022;
@@ -10,12 +10,12 @@
   --line: #5d5a56;
   --accent: #2653c5;
   --accent-hover: #1647b8;
-  --accent-wash: rgb(38 83 197 / 7%);
+  --accent-wash: rgb(38 83 197 / 10%);
   --danger: #c95f54;
-  --shadow: rgb(39 35 29 / 18%);
-  --app-bar-bg: rgb(250 245 235 / 96%);
-  --region-bg: rgb(255 250 242 / 35%);
-  --card-bg: rgb(255 253 248 / 46%);
+  --shadow: rgb(39 35 29 / 24%);
+  --app-bar-bg: rgb(250 247 240 / 96%);
+  --region-bg: rgb(255 255 255 / 45%);
+  --card-bg: rgb(255 255 255 / 80%);
   --error-bg: #fff0ed;
   --error-text: #66342f;
   --positive-text: #386b34;
@@ -26,16 +26,56 @@
   --warning-dot: #e4bb61;
   --terminal-state-bg: rgb(255 250 242 / 95%);
   --dialog-overlay: rgb(32 32 34 / 12%);
-  --hairline: rgb(93 90 86 / 46%);
+  --hairline: rgb(93 90 86 / 62%);
   --danger-line: rgb(201 95 84 / 40%);
   --button-shadow: rgb(32 32 34 / 18%);
   --drop-outline: rgb(38 83 197 / 42%);
   --drop-bg: rgb(38 83 197 / 9%);
   --accent-line: rgb(38 83 197 / 60%);
-  --accent-soft: rgb(38 83 197 / 4%);
+  --accent-soft: rgb(38 83 197 / 6%);
   --drop-eligible-outline: rgb(38 83 197 / 25%);
+  --grain-dot: rgb(93 90 86 / 3%);
+  --selection: rgb(38 83 197 / 18%);
   --hand: "Chalkboard SE", "Bradley Hand", "Marker Felt", cursive;
   --mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  /* Motion: subtle and non-blocking; killed under prefers-reduced-motion. */
+  --motion-fast: 140ms;
+  --motion-med: 220ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+  /* Shared hover settle for quiet controls. */
+  --transition-hover:
+    color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
+  /* Layering contract, bottom to top. Session windows order themselves
+     inside the window layer with a JS counter. */
+  --z-create: 2;
+  --z-app-bar: 10;
+  --z-menu: 20;
+  --z-windows: 30;
+  --z-panel: 45;
+  --z-dialog: 60;
+  --z-drag: 100;
+  /* Spacing scale for new rules; migrate legacy one-off values here
+     opportunistically instead of inventing fresh numbers. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  /* Imperfect hand-drawn radii, one token per component role. */
+  --radius-region: 11px 9px 12px 8px;
+  --radius-card: 9px 7px 10px 6px;
+  --radius-panel: 10px 8px 12px 7px;
+  --radius-window: 10px 8px 11px 7px;
+  --radius-drawer: 9px 11px 8px 10px;
+  --radius-dialog: 9px 12px 8px 10px;
+  --radius-control: 7px 9px 6px 8px;
+  --radius-field: 6px 8px 5px 7px;
+  --radius-bar: 4px 6px 3px 5px;
 }
 
 :root[data-appearance="dark"] {
@@ -49,12 +89,12 @@
   --line: #9c9181;
   --accent: #9bb6ff;
   --accent-hover: #bfd0ff;
-  --accent-wash: rgb(155 182 255 / 12%);
+  --accent-wash: rgb(155 182 255 / 16%);
   --danger: #ef8b7d;
   --shadow: rgb(0 0 0 / 42%);
   --app-bar-bg: rgb(28 26 23 / 96%);
   --region-bg: rgb(48 44 37 / 48%);
-  --card-bg: rgb(48 44 37 / 68%);
+  --card-bg: rgb(64 59 49 / 80%);
   --error-bg: #3a2522;
   --error-text: #ffb0a5;
   --positive-text: #b5dfa8;
@@ -65,14 +105,16 @@
   --warning-dot: #e3bd72;
   --terminal-state-bg: rgb(41 38 32 / 96%);
   --dialog-overlay: rgb(0 0 0 / 42%);
-  --hairline: rgb(196 185 168 / 46%);
+  --hairline: rgb(196 185 168 / 52%);
   --danger-line: rgb(239 139 125 / 48%);
   --button-shadow: rgb(0 0 0 / 42%);
   --drop-outline: rgb(155 182 255 / 56%);
   --drop-bg: rgb(155 182 255 / 12%);
   --accent-line: rgb(155 182 255 / 65%);
-  --accent-soft: rgb(155 182 255 / 8%);
+  --accent-soft: rgb(155 182 255 / 11%);
   --drop-eligible-outline: rgb(155 182 255 / 38%);
+  --grain-dot: rgb(244 234 217 / 5%);
+  --selection: rgb(155 182 255 / 24%);
 }
 
 * {
@@ -91,13 +133,17 @@ body {
   min-height: 100vh;
   overflow: hidden;
   background:
-    radial-gradient(circle at 18% 22%, rgb(93 90 86 / 2%) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 18% 22%, var(--grain-dot) 0 1px, transparent 1.5px),
     var(--paper);
   background-size: 14px 14px;
   color: var(--ink);
   font-family: var(--hand);
   font-size: 18px;
   -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--selection);
 }
 
 button,
@@ -124,7 +170,7 @@ select:focus-visible {
 
 .app-bar {
   position: relative;
-  z-index: 10;
+  z-index: var(--z-app-bar);
   display: flex;
   height: 56px;
   align-items: center;
@@ -146,7 +192,6 @@ select:focus-visible {
   height: 27px;
   flex: 0 0 auto;
   stroke-width: 1.7;
-  transform: rotate(-43deg);
 }
 
 .brand__name {
@@ -173,6 +218,40 @@ select:focus-visible {
   background: var(--danger);
 }
 
+/* Shared quiet icon control: card actions (40px) and window chrome
+   (.icon-action--lg, 44px). App-bar buttons keep their own framed style. */
+.icon-action {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  margin: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: var(--transition-hover);
+}
+
+.icon-action:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.icon-action:disabled {
+  cursor: wait;
+  opacity: 0.42;
+}
+
+.icon-action--lg {
+  width: 44px;
+  height: 44px;
+  margin: 0;
+}
+
 .icon-button,
 .quiet-icon-button {
   display: inline-grid;
@@ -181,13 +260,14 @@ select:focus-visible {
   border: 0;
   background: transparent;
   cursor: pointer;
+  transition: var(--transition-hover);
 }
 
 .icon-button {
   width: 40px;
   height: 40px;
   border: 1px solid var(--line);
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: 1px 1px 0 var(--button-shadow);
 }
@@ -206,7 +286,7 @@ select:focus-visible {
 .quiet-icon-button {
   width: 32px;
   height: 32px;
-  border-radius: 6px 8px 5px 7px;
+  border-radius: var(--radius-field);
 }
 
 .app-bar__actions {
@@ -225,9 +305,13 @@ select:focus-visible {
   margin-left: auto;
   padding: 6px 9px;
   border: 1px solid var(--hairline);
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
 }
 
 .canvas-search:focus-within {
@@ -252,8 +336,10 @@ select:focus-visible {
   opacity: 1;
 }
 
+/* Chrome stays ink; cobalt appears only as the hover/focus affordance and
+   on deliberate primary CTAs. */
 .app-bar__action {
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .canvas-scroll {
@@ -270,9 +356,32 @@ select:focus-visible {
   font-size: 13px;
 }
 
+.canvas-empty {
+  display: grid;
+  width: fit-content;
+  max-width: 520px;
+  justify-items: start;
+  gap: var(--space-3);
+  margin: 80px clamp(40px, 7vw, 112px);
+}
+
+.canvas-empty__title {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 400;
+}
+
+.canvas-empty__hint {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .canvas-create-control {
   position: absolute;
-  z-index: 2;
+  z-index: var(--z-create);
   display: grid;
   justify-items: end;
   gap: 8px;
@@ -287,7 +396,7 @@ select:focus-visible {
   gap: 10px;
   padding: 8px 9px 8px 12px;
   border: 1px solid var(--danger);
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: 1px 1px 0 var(--button-shadow);
   color: var(--error-text);
@@ -304,15 +413,29 @@ select:focus-visible {
 
 .archived-sessions {
   position: fixed;
-  z-index: 45;
+  z-index: var(--z-panel);
   top: 76px;
   right: 24px;
   width: min(390px, calc(100vw - 48px));
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 9px 11px 8px 10px;
+  border-radius: var(--radius-drawer);
   background: var(--surface-strong);
   box-shadow: 3px 4px 0 var(--shadow);
+  animation: tend-surface-in var(--motion-med) var(--ease-out);
+}
+
+/* Panels dock to the left while session windows are open so both stay
+   visible; windows default-place to the right. */
+.tend-app--windows-open .archived-sessions,
+.tend-app--windows-open .artifact-panel {
+  right: auto;
+  left: 24px;
+}
+
+.archived-sessions:focus,
+.artifact-panel:focus {
+  outline: none;
 }
 
 .archived-sessions__header {
@@ -393,8 +516,12 @@ select:focus-visible {
   min-height: 322px;
   padding: 30px 36px 34px;
   border: 1px solid var(--line);
-  border-radius: 11px 9px 12px 8px;
+  border-radius: var(--radius-region);
   background: var(--region-bg);
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    outline-color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
 }
 
 .context-region--wide {
@@ -534,12 +661,13 @@ select:focus-visible {
   gap: 7px;
   padding: 6px 9px;
   border: 1px solid currentColor;
-  border-radius: 6px 7px 5px 8px;
+  border-radius: var(--radius-field);
   background: var(--surface);
   color: var(--error-text);
   cursor: pointer;
   font-size: 14px;
   white-space: nowrap;
+  transition: var(--transition-hover);
 }
 
 .compact-action:hover {
@@ -613,11 +741,14 @@ select:focus-visible {
   gap: 12px;
   padding: 12px 18px;
   border: 1px solid var(--line);
-  border-radius: 9px 7px 10px 6px;
+  border-radius: var(--radius-card);
   background: var(--card-bg);
   cursor: grab;
   font-family: var(--mono);
   user-select: none;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    opacity var(--motion-fast) var(--ease-out);
 }
 
 .session-card--dragging {
@@ -654,6 +785,7 @@ select:focus-visible {
   font-size: 15px;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: color var(--motion-fast) var(--ease-out);
 }
 
 .session-card__body {
@@ -683,7 +815,7 @@ select:focus-visible {
 
 .session-card__issue {
   color: var(--critical-text);
-  font-size: 10px;
+  font-size: 11px;
   line-height: 1.35;
 }
 
@@ -704,37 +836,6 @@ select:focus-visible {
 .session-card__state--requires-attention {
   color: var(--warning-text);
   font-weight: 700;
-}
-
-.session-card__artifacts,
-.session-card__rename,
-.session-card__archive {
-  display: inline-grid;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-  place-items: center;
-  margin: -2px;
-  padding: 0;
-  border: 0;
-  border-radius: 7px 9px 6px 8px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.session-card__artifacts:hover:not(:disabled),
-.session-card__rename:hover:not(:disabled),
-.session-card__archive:hover:not(:disabled) {
-  color: var(--accent);
-  background: var(--accent-wash);
-}
-
-.session-card__artifacts:disabled,
-.session-card__rename:disabled,
-.session-card__archive:disabled {
-  cursor: wait;
-  opacity: 0.42;
 }
 
 .session-card__artifacts {
@@ -766,6 +867,56 @@ select:focus-visible {
 
 .session-card__archive {
   margin-right: -8px;
+}
+
+.session-card__move {
+  position: relative;
+  display: inline-grid;
+  flex: 0 0 auto;
+}
+
+.session-card__move-toggle[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.session-card__move-menu {
+  position: absolute;
+  z-index: var(--z-menu);
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  min-width: 200px;
+  gap: 2px;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-strong);
+  box-shadow: 3px 4px 0 var(--shadow);
+  animation: tend-surface-in var(--motion-fast) var(--ease-out);
+}
+
+.session-card__move-menu button {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font-family: var(--hand);
+  font-size: 14px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: var(--transition-hover);
+}
+
+.session-card__move-menu button:hover {
+  color: var(--accent);
+  background: var(--accent-wash);
 }
 
 .session-card--editing {
@@ -836,12 +987,13 @@ select:focus-visible {
   gap: 5px;
   padding: 5px 8px;
   border: 1px solid currentColor;
-  border-radius: 6px 7px 5px 8px;
+  border-radius: var(--radius-field);
   background: var(--surface);
   color: var(--critical-text);
   cursor: pointer;
   font-family: var(--hand);
   font-size: 13px;
+  transition: var(--transition-hover);
 }
 
 .session-card__retry:hover {
@@ -851,14 +1003,14 @@ select:focus-visible {
 
 .session-drag-preview {
   position: fixed;
-  z-index: 100;
+  z-index: var(--z-drag);
   display: flex;
   min-height: 64px;
   max-width: min(560px, calc(100vw - 32px));
   align-items: center;
   padding: 12px 18px;
   border: 1px solid var(--accent);
-  border-radius: 9px 7px 10px 6px;
+  border-radius: var(--radius-card);
   background: var(--surface-strong);
   box-shadow: 6px 8px 0 var(--shadow);
   color: var(--ink);
@@ -871,14 +1023,14 @@ select:focus-visible {
 
 .session-window-layer {
   position: fixed;
-  z-index: 30;
+  z-index: var(--z-windows);
   inset: 56px 0 0;
   pointer-events: none;
 }
 
 .artifact-panel {
   position: fixed;
-  z-index: 45;
+  z-index: var(--z-panel);
   top: 76px;
   right: 24px;
   display: grid;
@@ -887,10 +1039,11 @@ select:focus-visible {
   grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 10px 8px 12px 7px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: 9px 11px 0 var(--shadow);
   font-family: var(--hand);
+  animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
 .artifact-panel__header {
@@ -932,6 +1085,7 @@ select:focus-visible {
 }
 
 .artifact-panel__header small {
+  font-size: 11px;
   letter-spacing: 0;
   text-transform: none;
 }
@@ -957,11 +1111,14 @@ select:focus-visible {
   gap: 5px;
   padding: 10px 11px;
   border: 1px solid transparent;
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
   text-align: left;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
 }
 
 .artifact-choice:hover,
@@ -979,7 +1136,7 @@ select:focus-visible {
 .artifact-choice span {
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .artifact-panel__surface {
@@ -987,7 +1144,7 @@ select:focus-visible {
   overflow: auto;
   padding: clamp(18px, 3vw, 32px);
   background:
-    radial-gradient(circle at 18% 22%, rgb(93 90 86 / 2%) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 18% 22%, var(--grain-dot) 0 1px, transparent 1.5px),
     var(--surface);
   background-size: 14px 14px;
 }
@@ -1023,7 +1180,7 @@ select:focus-visible {
   flex: 0 0 auto;
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .artifact-document,
@@ -1068,7 +1225,7 @@ select:focus-visible {
   padding: 13px 15px;
   border: 1px solid var(--line);
   border-left-width: 4px;
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
   background: var(--surface-strong);
 }
 
@@ -1080,7 +1237,7 @@ select:focus-visible {
   margin: 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
   background: var(--paper-deep);
   font-family: var(--mono);
 }
@@ -1089,7 +1246,7 @@ select:focus-visible {
   padding: 7px 11px;
   border-bottom: 1px solid var(--hairline);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .artifact-code pre {
@@ -1103,7 +1260,7 @@ select:focus-visible {
 .artifact-table-wrap {
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
 }
 
 .artifact-table {
@@ -1138,14 +1295,14 @@ select:focus-visible {
   gap: 4px;
   padding: 12px 14px;
   border: 1px solid var(--hairline);
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
   background: var(--surface-strong);
 }
 
 .artifact-metric span {
   color: var(--muted);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .artifact-metric strong {
@@ -1164,13 +1321,13 @@ select:focus-visible {
   align-items: center;
   gap: 10px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .artifact-chart__row i {
   display: block;
   height: 12px;
-  border-radius: 4px 6px 3px 5px;
+  border-radius: var(--radius-bar);
   background: var(--accent);
 }
 
@@ -1190,7 +1347,7 @@ select:focus-visible {
 .artifact-diagram__step strong {
   padding: 8px 11px;
   border: 1px solid var(--line);
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
   background: var(--surface-strong);
   font-weight: 500;
 }
@@ -1199,7 +1356,7 @@ select:focus-visible {
   display: block;
   max-width: 100%;
   border: 1px solid var(--line);
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
 }
 
 .artifact-divider {
@@ -1226,9 +1383,9 @@ select:focus-visible {
 .artifact-field select {
   width: 100%;
   min-height: 38px;
-  padding: 7px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--line);
-  border-radius: 6px 8px 5px 7px;
+  border-radius: var(--radius-field);
   background: var(--surface-strong);
   color: var(--ink);
   font: inherit;
@@ -1253,12 +1410,15 @@ select:focus-visible {
   min-height: 38px;
   padding: 7px 14px;
   border: 1px solid var(--accent);
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--accent);
   box-shadow: 1px 1px 0 var(--button-shadow);
   cursor: pointer;
   font: inherit;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
 }
 
 .artifact-action:hover:not(:disabled) {
@@ -1285,7 +1445,7 @@ select:focus-visible {
 .artifact-component-fallback {
   padding: 12px 14px;
   border: 1px dashed var(--line);
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
   color: var(--muted);
   font-family: var(--mono);
   font-size: 11px;
@@ -1300,10 +1460,11 @@ select:focus-visible {
   overflow: hidden;
   resize: both;
   border: 1px solid var(--line);
-  border-radius: 10px 8px 11px 7px;
+  border-radius: var(--radius-window);
   background: var(--surface);
   box-shadow: 8px 10px 0 var(--shadow);
   pointer-events: auto;
+  animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
 .session-window--maximized {
@@ -1314,11 +1475,23 @@ select:focus-visible {
   border: 0;
   border-radius: 0;
   box-shadow: none;
+  grid-template-rows: 44px minmax(0, 1fr);
 }
 
+/* Maximized chrome is a work surface: compact bar, smaller title and
+   controls, so the terminal keeps the room. */
 .session-window--maximized .session-window__bar {
-  min-height: 56px;
-  padding: 8px 12px 8px 18px;
+  min-height: 44px;
+  padding: 2px 8px 2px 14px;
+}
+
+.session-window--maximized .session-window__bar h2 {
+  font-size: 17px;
+}
+
+.session-window--maximized .icon-action--lg {
+  width: 36px;
+  height: 36px;
 }
 
 .session-window--maximized .terminal-panel {
@@ -1344,6 +1517,11 @@ select:focus-visible {
   cursor: grab;
   touch-action: none;
   user-select: none;
+}
+
+.session-window__bar:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
 }
 
 .session-window__bar:active {
@@ -1375,9 +1553,26 @@ select:focus-visible {
   gap: 2px;
 }
 
-.session-window__control {
-  width: 44px;
-  height: 44px;
+/* Visible affordance over the native bottom-right resize handle. */
+.session-window__resize-grip {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 0 0 6px 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 3px,
+    var(--hairline) 3px 4px
+  );
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.session-window--maximized .session-window__resize-grip {
+  display: none;
 }
 
 .terminal-panel {
@@ -1412,7 +1607,7 @@ select:focus-visible {
   margin: 0;
   padding: 9px 11px;
   border: 1px solid var(--hairline);
-  border-radius: 6px 8px 5px 7px;
+  border-radius: var(--radius-field);
   background: var(--terminal-state-bg);
   color: var(--muted);
   font-family: var(--mono);
@@ -1452,6 +1647,10 @@ select:focus-visible {
   .session-card {
     min-height: 58px;
   }
+
+  .session-window:not(.session-window--maximized) {
+    min-height: 230px;
+  }
 }
 
 .empty-context {
@@ -1477,15 +1676,9 @@ select:focus-visible {
   }
 }
 
-@media (max-height: 760px) {
-  .session-window:not(.session-window--maximized) {
-    min-height: 230px;
-  }
-}
-
 .dialog-layer {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-dialog);
   inset: 0;
   display: grid;
   place-items: start center;
@@ -1494,11 +1687,15 @@ select:focus-visible {
 }
 
 .paper-dialog {
+  display: grid;
   width: min(620px, calc(100vw - 64px));
+  max-height: calc(100vh - 56px - 2 * min(14vh, 120px) - 24px);
+  grid-template-rows: auto minmax(0, 1fr);
   border: 1px solid var(--line);
-  border-radius: 9px 12px 8px 10px;
+  border-radius: var(--radius-dialog);
   background: var(--surface);
   box-shadow: 8px 10px 0 var(--shadow);
+  animation: tend-surface-in var(--motion-med) var(--ease-out);
 }
 
 .paper-dialog__header {
@@ -1518,6 +1715,7 @@ select:focus-visible {
 .settings-form {
   display: grid;
   gap: 18px;
+  overflow: auto;
   padding: 22px 24px 24px;
 }
 
@@ -1542,9 +1740,9 @@ select:focus-visible {
 .path-field select {
   width: 100%;
   height: 42px;
-  padding: 8px 11px;
+  padding: 8px 12px;
   border: 1px solid var(--line);
-  border-radius: 6px 8px 5px 7px;
+  border-radius: var(--radius-field);
   background: var(--surface-strong);
   font-family: var(--mono);
   font-size: 13px;
@@ -1560,10 +1758,11 @@ select:focus-visible {
   min-height: 42px;
   padding: 8px 18px;
   border: 1px solid var(--line);
-  border-radius: 7px 9px 6px 8px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: 1px 1px 0 var(--button-shadow);
   cursor: pointer;
+  transition: var(--transition-hover);
 }
 
 .paper-button:hover {
@@ -1580,10 +1779,29 @@ select:focus-visible {
   color: var(--accent-hover);
 }
 
+.paper-button:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
+@keyframes tend-surface-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }

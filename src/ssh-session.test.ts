@@ -129,6 +129,7 @@ test("a context-level SSH target becomes the default for each session launch", a
   const closedTargets: Array<
     SessionTransportLaunch["execution"]
   > = []
+  const liveZellijIds = new Set<string>()
   const store = makeJsonSessionRegistryStore(
     join(root, "sessions.json"),
   )
@@ -162,15 +163,19 @@ test("a context-level SSH target becomes the default for each session launch", a
               generateId: () => "zellij-1",
               store,
               transport: {
-                close: (_zellijSessionId, execution) =>
+                close: (zellijSessionId, execution) =>
                   Effect.sync(() => {
+                    liveZellijIds.delete(zellijSessionId)
                     closedTargets.push(execution)
                   }),
                 create: (launch) =>
                   Effect.sync(() => {
+                    liveZellijIds.add(launch.zellijSessionId)
                     launches.push(launch)
                   }),
-                list: Effect.succeed(new Set()),
+                list: Effect.sync(
+                  () => new Set(liveZellijIds),
+                ),
               },
             },
           })

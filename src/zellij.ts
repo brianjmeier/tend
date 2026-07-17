@@ -279,7 +279,7 @@ export const makeZellijSessionTransport = ({
 }: {
   readonly runner?: CommandRunner
 } = {}) => ({
-  close: (zellijSessionId, execution) =>
+  close: (zellijSessionId, execution?) =>
     (execution === undefined
       ? Effect.void
       : runChecked(runner, [

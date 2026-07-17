@@ -1,5 +1,5 @@
 import { X } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import {
   TendMutationError,
@@ -297,8 +297,10 @@ export function ArtifactRenderer({
         )
       ) return componentFallback()
       const maximum = Math.max(...items.map((item) => Number(item.value)), 1)
+      // No role="img": the row label/value text must stay readable by screen
+      // readers; the bars themselves are decorative.
       return (
-        <div className="artifact-chart" role="img" aria-label={stringProperty(component, "label") ?? "Artifact chart"}>
+        <div className="artifact-chart">
           {items.map((item) => (
             <div className="artifact-chart__row" key={String(item.label)}>
               <span>{String(item.label)}</span>
@@ -488,8 +490,14 @@ export function ArtifactPanel({
   readonly summaries: readonly TendArtifactSummary[]
 }) {
   const titleId = `artifact-panel-title-${sessionId.replace(/[^A-Za-z0-9_-]/g, "-")}`
+  const panelRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    panelRef.current?.focus()
+  }, [])
   return (
     <section
+      ref={panelRef}
+      tabIndex={-1}
       className="artifact-panel"
       role="dialog"
       aria-modal="false"
@@ -505,6 +513,7 @@ export function ArtifactPanel({
           className="quiet-icon-button"
           type="button"
           aria-label={`Close artifacts for ${sessionTitle}`}
+          title="Close artifacts"
           onClick={onClose}
         >
           <X size={20} aria-hidden="true" />

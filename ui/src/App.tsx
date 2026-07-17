@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { Archive, Check, FolderCode, PanelsTopLeft, Pencil, Plus, RotateCcw, Search, Settings, Wheat, X } from "lucide-react"
+import { Archive, Check, FolderCode, FolderInput, Leaf, PanelsTopLeft, Pencil, Plus, RotateCcw, Search, Settings, X } from "lucide-react"
 
 import {
   TendMutationError,
@@ -9,6 +9,8 @@ import {
   type TendArtifactView,
   type TendSettings,
 } from "./client"
+import { useRestoreFocus, trapTabKey } from "./a11y"
+import { IconActionButton } from "./controls"
 import { ArtifactPanel } from "./ArtifactPanel"
 import {
   AttachmentWindowManager,
@@ -34,7 +36,7 @@ const visibleSessionState = (session: TendCanvasSession) => {
   if (session.issue !== undefined) return "needs attention"
   if (session.lifecycle === "starting") return "starting"
   if (session.lifecycle === "missing") return "not running"
-  if (session.activity === "requires-attention") return "requires attention"
+  if (session.activity === "requires-attention") return "needs attention"
   if (session.activity === "running") return "running"
   if (session.activity === "idle") return "idle"
   return undefined
@@ -119,22 +121,29 @@ type DragVisual = {
 function SessionCard({
   session,
   mutation,
+  moveTargets,
   onArchive,
   onRename,
   onRetryMutation,
   onPointerDown,
   onOpen,
+  onMove,
   onOpenArtifacts,
   unseenArtifactCount,
   isDragging,
 }: {
   readonly session: TendCanvasSession
   readonly mutation: SessionMutation | undefined
+  readonly moveTargets: readonly {
+    readonly id: string
+    readonly title: string
+  }[]
   readonly onArchive: () => void
   readonly onRename: (displayName: string | null) => Promise<void>
   readonly onRetryMutation: () => void
   readonly onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
   readonly onOpen: () => void
+  readonly onMove: (toContextId: string) => void
   readonly onOpenArtifacts: () => void
   readonly unseenArtifactCount: number
   readonly isDragging: boolean
@@ -143,6 +152,9 @@ function SessionCard({
   const [nameDraft, setNameDraft] = useState(session.displayName ?? "")
   const [namePending, setNamePending] = useState(false)
   const [nameError, setNameError] = useState<string | undefined>()
+  const [moveMenuOpen, setMoveMenuOpen] = useState(false)
+  const moveToggleRef = useRef<HTMLButtonElement>(null)
+  const moveMenuRef = useRef<HTMLDivElement>(null)
   const state = visibleSessionState(session)
   const title = session.displayName ?? session.id
   const labelledIdentity =
@@ -160,6 +172,21 @@ function SessionCard({
         : mutation?.kind === "transfer" && mutation.phase !== "failed"
           ? `Session move in progress for ${session.id}`
         : `Archive ${session.id}`
+
+  useEffect(() => {
+    if (!moveMenuOpen) return
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        moveMenuRef.current?.contains(event.target) === false &&
+        moveToggleRef.current?.contains(event.target) === false
+      ) {
+        setMoveMenuOpen(false)
+      }
+    }
+    window.addEventListener("pointerdown", closeOnOutsidePointer)
+    return () => window.removeEventListener("pointerdown", closeOnOutsidePointer)
+  }, [moveMenuOpen])
   if (editingName) {
     return (
       <article
@@ -193,6 +220,13 @@ function SessionCard({
             )
           }}
           onPointerDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return
+            event.stopPropagation()
+            setNameDraft(session.displayName ?? "")
+            setNameError(undefined)
+            setEditingName(false)
+          }}
         >
           <label className="path-field session-card__rename-label">
             <span>Session display name</span>
@@ -253,7 +287,7 @@ function SessionCard({
         disabled={session.lifecycle === "missing"}
         onClick={onOpen}
       >
-      <div className="session-card__body">
+      <span className="session-card__body">
         <span className="session-card__title">{title}</span>
         {session.displayName === undefined ? null : (
           <span className="session-card__identity">{session.id}</span>
@@ -266,7 +300,7 @@ function SessionCard({
         {session.issue === undefined ? null : (
           <span className="session-card__issue">{session.issue.message}</span>
         )}
-      </div>
+      </span>
       {state === undefined ? null : (
         <span
           className={`session-card__state${
@@ -282,13 +316,11 @@ function SessionCard({
       )}
       </button>
       {(session.artifacts?.length ?? 0) === 0 ? null : (
-        <button
+        <IconActionButton
           className={`session-card__artifacts${unseenArtifactCount === 0 ? "" : " session-card__artifacts--unseen"}`}
-          type="button"
-          aria-label={`Open artifacts for ${labelledIdentity}, ${unseenArtifactCount} unseen`}
+          label={`Open artifacts for ${labelledIdentity}, ${unseenArtifactCount} unseen`}
           title={`${session.artifacts!.length} ${session.artifacts!.length === 1 ? "artifact" : "artifacts"}`}
           onClick={onOpenArtifacts}
-          onPointerDown={(event) => event.stopPropagation()}
         >
           <PanelsTopLeft size={18} aria-hidden="true" />
           {unseenArtifactCount === 0 ? null : (
@@ -296,12 +328,11 @@ function SessionCard({
               {unseenArtifactCount}
             </span>
           )}
-        </button>
+        </IconActionButton>
       )}
-      <button
+      <IconActionButton
         className="session-card__rename"
-        type="button"
-        aria-label={`Rename session ${session.id}`}
+        label={`Rename session ${session.id}`}
         title={`Rename ${title}`}
         disabled={archivePending}
         onClick={() => {
@@ -309,21 +340,62 @@ function SessionCard({
           setNameError(undefined)
           setEditingName(true)
         }}
-        onPointerDown={(event) => event.stopPropagation()}
       >
         <Pencil size={17} aria-hidden="true" />
-      </button>
-      <button
+      </IconActionButton>
+      {moveTargets.length === 0 ? null : (
+        <div className="session-card__move">
+          <IconActionButton
+            ref={moveToggleRef}
+            className="session-card__move-toggle"
+            label={`Move ${labelledIdentity} to another context`}
+            title="Move to another context"
+            hasPopup="menu"
+            expanded={moveMenuOpen}
+            disabled={archivePending}
+            onClick={() => setMoveMenuOpen((open) => !open)}
+          >
+            <FolderInput size={17} aria-hidden="true" />
+          </IconActionButton>
+          {moveMenuOpen ? (
+            <div
+              ref={moveMenuRef}
+              className="session-card__move-menu"
+              role="menu"
+              aria-label={`Move ${title} to`}
+              onPointerDown={(event) => event.stopPropagation()}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape") return
+                event.stopPropagation()
+                setMoveMenuOpen(false)
+                moveToggleRef.current?.focus()
+              }}
+            >
+              {moveTargets.map((target) => (
+                <button
+                  key={target.id}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoveMenuOpen(false)
+                    onMove(target.id)
+                  }}
+                >
+                  {target.title}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      )}
+      <IconActionButton
         className="session-card__archive"
-        type="button"
-        aria-label={archiveLabel}
-        title={archiveLabel}
+        label={archiveLabel}
         disabled={archivePending}
         onClick={onArchive}
-        onPointerDown={(event) => event.stopPropagation()}
       >
         <Archive size={18} aria-hidden="true" />
-      </button>
+      </IconActionButton>
       {mutation?.phase === "failed" ? (
         <div className="session-card__mutation-error" role="alert">
           <span>{mutation.message}</span>
@@ -350,8 +422,10 @@ function ContextRegion({
   wide,
   mutations,
   contextActionMutations,
+  moveTargets,
   onArchive,
   onRetrySessionMutation,
+  onMoveSession,
   onContextAction,
   dragVisual,
   dragTargetId,
@@ -369,8 +443,13 @@ function ContextRegion({
   readonly contextActionMutations: Readonly<
     Record<string, ContextActionMutation>
   >
+  readonly moveTargets: readonly {
+    readonly id: string
+    readonly title: string
+  }[]
   readonly onArchive: (input: ArchiveSessionMutationInput) => void
   readonly onRetrySessionMutation: (sessionId: string) => void
+  readonly onMoveSession: (sessionId: string, toContextId: string) => void
   readonly onContextAction: (contextId: string, actionId: string) => void
   readonly dragVisual: DragVisual | null
   readonly dragTargetId: string | null
@@ -523,11 +602,12 @@ function ContextRegion({
         {context.sessions.length === 0 ? (
           <p className="empty-context">No active sessions.</p>
         ) : (
-          context.sessions.map((session, sessionIndex) => (
+          context.sessions.map((session) => (
             <SessionCard
-              key={`${session.id}-${sessionIndex}`}
+              key={session.id}
               session={session}
               mutation={mutations[session.id]}
+              moveTargets={moveTargets}
               onArchive={() =>
                 onArchive({
                   sessionId: session.id,
@@ -543,6 +623,7 @@ function ContextRegion({
                 onSessionPointerDown(event, session, context.id)
               }
               onOpen={() => onSessionOpen(session, context.title)}
+              onMove={(toContextId) => onMoveSession(session.id, toContextId)}
               onOpenArtifacts={() => onArtifactsOpen(session)}
               unseenArtifactCount={(session.artifacts ?? []).filter(
                 (artifact) =>
@@ -605,6 +686,14 @@ export function TendApp({
     Readonly<Record<string, number>>
   >({})
   const artifactRequestRevision = useRef(0)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const settingsDialogRef = useRef<HTMLElement>(null)
+  const archivedSessionsRef = useRef<HTMLElement>(null)
+  const [windowsOpen, setWindowsOpen] = useState(false)
+
+  useRestoreFocus(settingsDraft !== null)
+  useRestoreFocus(archivedSessionsSurface !== null)
+  useRestoreFocus(artifactSurface !== null)
 
   useEffect(() => {
     void client.start()
@@ -665,6 +754,88 @@ export function TendApp({
     document.documentElement.dataset.appearance = appearance
     void nativeAppearance?.apply(appearance)
   }, [appearance, nativeAppearance])
+
+  // One Escape layer for the whole shell, top-most surface first. Escape
+  // inside a terminal belongs to the session (e.g. vim), so it is ignored.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest(".xterm") !== null
+      ) {
+        return
+      }
+      if (settingsDraft !== null) {
+        if (settingsSaveState.phase !== "pending") {
+          setSettingsSaveState({ phase: "idle" })
+          setSettingsDraft(null)
+        }
+        return
+      }
+      if (artifactSurface !== null) {
+        artifactRequestRevision.current += 1
+        setArtifactSurface(null)
+        return
+      }
+      if (archivedSessionsSurface !== null) {
+        archivedSessionsRequest.current += 1
+        setArchivedSessionsSurface(null)
+        return
+      }
+      attachmentWindowManager.current?.minimizeTopmost()
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [
+    settingsDraft,
+    settingsSaveState.phase,
+    artifactSurface,
+    archivedSessionsSurface,
+  ])
+
+  // Cmd/Ctrl+, opens Settings; Cmd/Ctrl+K focuses the canvas search. Both
+  // stay out of the terminal, which owns its own key handling.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) {
+        return
+      }
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest(".xterm") !== null
+      ) {
+        return
+      }
+      if (event.key === ",") {
+        if (availableSettings !== undefined) {
+          setSettingsSaveState({ phase: "idle" })
+          setSettingsDraft({ ...availableSettings })
+        }
+        event.preventDefault()
+        return
+      }
+      if (event.key.toLowerCase() === "k") {
+        searchInputRef.current?.focus()
+        searchInputRef.current?.select()
+        event.preventDefault()
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [availableSettings])
+
+  useEffect(() => {
+    if (settingsDraft === null) return
+    settingsDialogRef.current
+      ?.querySelector<HTMLElement>("select, input")
+      ?.focus()
+  }, [settingsDraft])
+
+  const archivedSessionsOpen = archivedSessionsSurface !== null
+  useEffect(() => {
+    if (archivedSessionsOpen) archivedSessionsRef.current?.focus()
+  }, [archivedSessionsOpen])
 
   useEffect(() => {
     if (
@@ -1013,10 +1184,10 @@ export function TendApp({
   }
 
   return (
-    <div className="tend-app">
+    <div className={`tend-app${windowsOpen ? " tend-app--windows-open" : ""}`}>
       <header className="app-bar">
         <div className="brand" aria-label="Tend">
-          <Wheat className="brand__mark" aria-hidden="true" />
+          <Leaf className="brand__mark" aria-hidden="true" />
           <span className="brand__name">Tend</span>
         </div>
         {state.status === "unavailable" ? (
@@ -1037,6 +1208,7 @@ export function TendApp({
         <label className="canvas-search">
           <Search size={16} aria-hidden="true" />
           <input
+            ref={searchInputRef}
             type="search"
             aria-label="Search canvas"
             placeholder="Search canvas"
@@ -1117,7 +1289,26 @@ export function TendApp({
             {state.status === "connecting" ? "Opening Tend…" : "The canvas could not be loaded."}
           </p>
         ) : snapshot.contexts.length === 0 ? (
-          <p className="canvas-state">No contexts yet.</p>
+          <div className="canvas-empty">
+            <h2 className="canvas-empty__title">No contexts yet.</h2>
+            <p className="canvas-empty__hint">
+              A context gathers the sessions for one area of work. The Context
+              Builder asks a few questions and sets the first one up.
+            </p>
+            <button
+              className="paper-button paper-button--accent"
+              type="button"
+              disabled={
+                state.status !== "ready" ||
+                contextBuilderMutation?.phase === "pending"
+              }
+              onClick={startContextBuilder}
+            >
+              {contextBuilderMutation?.phase === "pending"
+                ? "Starting Context Builder"
+                : "Create your first context"}
+            </button>
+          </div>
         ) : visibleContexts.length === 0 ? (
           <p className="canvas-state" role="status">
             No matching contexts or sessions.
@@ -1126,7 +1317,7 @@ export function TendApp({
           <div className="context-canvas">
             {visibleContexts.map((context, index) => (
               <ContextRegion
-                key={`${context.id}-${index}`}
+                key={context.id}
                 client={client}
                 context={context}
                 index={index}
@@ -1136,8 +1327,18 @@ export function TendApp({
                 }
                 mutations={sessionMutations}
                 contextActionMutations={contextActionMutations}
+                moveTargets={(snapshot?.contexts ?? []).flatMap((candidate) =>
+                  candidate.id === context.id ||
+                  candidate.availability !== "active" ||
+                  candidate.issue !== undefined
+                    ? []
+                    : [{ id: candidate.id, title: candidate.title }],
+                )}
                 onArchive={sessionMutationCoordinator.archive}
                 onRetrySessionMutation={sessionMutationCoordinator.retry}
+                onMoveSession={(sessionId, toContextId) =>
+                  sessionMutationCoordinator.transfer({ sessionId, toContextId })
+                }
                 onContextAction={invokeContextAction}
                 dragVisual={dragVisual}
                 dragTargetId={dragTargetId}
@@ -1152,7 +1353,14 @@ export function TendApp({
         )}
       </main>
       {archivedSessionsSurface === null ? null : (
-        <section className="archived-sessions" role="dialog" aria-modal="false" aria-label="Archived sessions">
+        <section
+          ref={archivedSessionsRef}
+          tabIndex={-1}
+          className="archived-sessions"
+          role="dialog"
+          aria-modal="false"
+          aria-label="Archived sessions"
+        >
           <header className="archived-sessions__header">
             <div>
               <span>Session history</span>
@@ -1162,6 +1370,7 @@ export function TendApp({
               className="quiet-icon-button"
               type="button"
               aria-label="Close archived sessions"
+              title="Close archived sessions"
               onClick={() => {
                 archivedSessionsRequest.current += 1
                 setArchivedSessionsSurface(null)
@@ -1250,6 +1459,7 @@ export function TendApp({
         appearance={appearance}
         appVisible={appVisible}
         snapshot={snapshot}
+        onWindowCountChange={(count) => setWindowsOpen(count > 0)}
         onClosed={({ attachmentId, retention }) => {
           if (
             retention === "independent" &&
@@ -1260,8 +1470,16 @@ export function TendApp({
         }}
       />
       {settingsDraft === null ? null : (
-        <div className="dialog-layer">
+        <div
+          className="dialog-layer"
+          onKeyDown={(event) => {
+            if (settingsDialogRef.current !== null) {
+              trapTabKey(event, settingsDialogRef.current)
+            }
+          }}
+        >
           <section
+            ref={settingsDialogRef}
             className="paper-dialog"
             role="dialog"
             aria-modal="true"

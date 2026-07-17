@@ -105,9 +105,13 @@ export const applyTerminalAppearance = (
   terminal.options.theme = attachmentTerminalTheme(appearance)
 }
 
+const prefersReducedMotion = () =>
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches
+
 export const createAttachmentTerminal = (appearance: TendAppearance = "light") =>
   new Terminal({
-    cursorBlink: true,
+    cursorBlink: !prefersReducedMotion(),
     cursorStyle: "bar",
     fontFamily:
       'ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
@@ -209,6 +213,36 @@ export function TerminalAttachmentPanel({
     }
     const dataSubscription = terminal?.onData((input) => {
       void nextController.sendInput(input)
+    })
+    // Cmd/Ctrl +/-/0 zoom the terminal font; every other key reaches the session.
+    terminal?.attachCustomKeyEventHandler((event) => {
+      if (terminal === null) return true
+      if (event.type !== "keydown" || !(event.metaKey || event.ctrlKey)) {
+        return true
+      }
+      if (
+        event.key !== "=" &&
+        event.key !== "+" &&
+        event.key !== "-" &&
+        event.key !== "0"
+      ) {
+        return true
+      }
+      const current = terminal.options.fontSize ?? 14
+      const next = event.key === "0"
+        ? 14
+        : Math.min(24, Math.max(10, current + (event.key === "-" ? -1 : 1)))
+      if (next !== current) {
+        terminal.options.fontSize = next
+        fitAddon?.fit()
+        if (requestedActive) {
+          void nextController.resize({
+            cols: terminal.cols,
+            rows: terminal.rows,
+          })
+        }
+      }
+      return false
     })
     const resizeObserver =
       typeof ResizeObserver === "undefined"

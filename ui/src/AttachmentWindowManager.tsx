@@ -25,6 +25,7 @@ export type OpenAttachmentWindowInput = {
 
 export type AttachmentWindowManagerHandle = {
   readonly open: (input: OpenAttachmentWindowInput) => void
+  readonly minimizeTopmost: () => boolean
 }
 
 export type AttachmentWindowClosed = {
@@ -45,6 +46,16 @@ type WindowDragCandidate = {
   readonly originY: number
 }
 
+const clampWindowPosition = (
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+) => ({
+  x: Math.max(12, Math.min(window.innerWidth - width - 12, x)),
+  y: Math.max(68, Math.min(window.innerHeight - height - 12, y)),
+})
+
 export const AttachmentWindowManager = forwardRef<
   AttachmentWindowManagerHandle,
   {
@@ -53,9 +64,10 @@ export const AttachmentWindowManager = forwardRef<
     readonly appVisible: boolean
     readonly snapshot: TendCanvasSnapshot | undefined
     readonly onClosed: (event: AttachmentWindowClosed) => void
+    readonly onWindowCountChange?: (count: number) => void
   }
 >(function AttachmentWindowManager(
-  { client, appearance, appVisible, snapshot, onClosed },
+  { client, appearance, appVisible, snapshot, onClosed, onWindowCountChange },
   ref,
 ) {
   const [windows, setWindows] = useState<readonly ManagedAttachmentWindow[]>([])
@@ -65,6 +77,10 @@ export const AttachmentWindowManager = forwardRef<
   const onClosedRef = useRef(onClosed)
   windowsRef.current = windows
   onClosedRef.current = onClosed
+
+  useEffect(() => {
+    onWindowCountChange?.(windows.length)
+  }, [onWindowCountChange, windows.length])
 
   useEffect(() => {
     if (snapshot === undefined) return
@@ -118,19 +134,11 @@ export const AttachmentWindowManager = forwardRef<
             ...sessionWindow,
             geometry: {
               ...sessionWindow.geometry,
-              x: Math.max(
-                12,
-                Math.min(
-                  window.innerWidth - width - 12,
-                  candidate.originX + event.clientX - candidate.startX,
-                ),
-              ),
-              y: Math.max(
-                68,
-                Math.min(
-                  window.innerHeight - height - 12,
-                  candidate.originY + event.clientY - candidate.startY,
-                ),
+              ...clampWindowPosition(
+                candidate.originX + event.clientX - candidate.startX,
+                candidate.originY + event.clientY - candidate.startY,
+                width,
+                height,
               ),
             },
           }
@@ -228,7 +236,6 @@ export const AttachmentWindowManager = forwardRef<
       ]
     })
   }, [])
-  useImperativeHandle(ref, () => ({ open }), [open])
 
   const beginMove = useCallback((
     event: React.PointerEvent<HTMLElement>,
@@ -266,6 +273,63 @@ export const AttachmentWindowManager = forwardRef<
     )
   }, [])
 
+  const moveWindowBy = useCallback((
+    attachmentId: string,
+    dx: number,
+    dy: number,
+  ) => {
+    setWindows((current) =>
+      current.map((sessionWindow) => {
+        if (
+          sessionWindow.attachmentId !== attachmentId ||
+          sessionWindow.geometry.maximized
+        ) {
+          return sessionWindow
+        }
+        const { x, y, width, height } = sessionWindow.geometry
+        return {
+          ...sessionWindow,
+          geometry: {
+            ...sessionWindow.geometry,
+            ...clampWindowPosition(x + dx, y + dy, width, height),
+          },
+        }
+      }),
+    )
+  }, [])
+
+  const resizeWindowBy = useCallback((
+    attachmentId: string,
+    dw: number,
+    dh: number,
+  ) => {
+    setWindows((current) =>
+      current.map((sessionWindow) => {
+        if (
+          sessionWindow.attachmentId !== attachmentId ||
+          sessionWindow.geometry.maximized
+        ) {
+          return sessionWindow
+        }
+        const { x, y, width, height } = sessionWindow.geometry
+        return {
+          ...sessionWindow,
+          geometry: {
+            ...sessionWindow.geometry,
+            width: Math.max(
+              420,
+              Math.min(window.innerWidth - x - 12, width + dw),
+            ),
+            height: Math.max(
+              260,
+              Math.min(window.innerHeight - y - 12, height + dh),
+            ),
+          },
+        }
+      }),
+    )
+  }, [])
+
   const toggleMaximize = useCallback((attachmentId: string) => {
     setWindows((current) =>
       current.map((sessionWindow) =>
@@ -293,6 +357,24 @@ export const AttachmentWindowManager = forwardRef<
       ),
     )
   }, [])
+
+  const minimizeTopmost = useCallback(() => {
+    const visible = windowsRef.current.filter(
+      (sessionWindow) => !sessionWindow.minimized,
+    )
+    if (visible.length === 0) return false
+    const topmost = visible.reduce((current, candidate) =>
+      candidate.zIndex > current.zIndex ? candidate : current,
+    )
+    minimize(topmost.attachmentId)
+    return true
+  }, [minimize])
+
+  useImperativeHandle(
+    ref,
+    () => ({ open, minimizeTopmost }),
+    [open, minimizeTopmost],
+  )
 
   const close = useCallback((attachmentId: string) => {
     const closing = windowsRef.current.find(
@@ -325,6 +407,8 @@ export const AttachmentWindowManager = forwardRef<
           onRaise={raise}
           onMoveStart={beginMove}
           onGeometryChange={updateGeometry}
+          onMoveBy={moveWindowBy}
+          onResizeBy={resizeWindowBy}
           onMaximize={toggleMaximize}
           onMinimize={minimize}
           onClose={close}

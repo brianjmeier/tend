@@ -93,10 +93,9 @@ const resolveIncludePattern = (
 const expandIncludePattern = async (pattern: string): Promise<string[]> => {
   if (!/[*?\[]/.test(pattern)) return [pattern]
   const matches: string[] = []
-  const glob = new Bun.Glob(pattern.slice(1))
+  const glob = new Bun.Glob(pattern)
   for await (const match of glob.scan({
     absolute: true,
-    cwd: "/",
     dot: true,
     followSymlinks: true,
     onlyFiles: true,
