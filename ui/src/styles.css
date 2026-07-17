@@ -197,9 +197,10 @@ select:focus-visible {
   background: var(--app-bar-bg);
 }
 
-/* Under the Tauri overlay title bar the traffic lights sit inside the bar. */
+/* Under the Tauri overlay title bar the traffic lights sit inside the bar,
+   vertically centered via trafficLightPosition in tauri.conf.json. */
 :root[data-shell="tauri"] .app-bar {
-  padding-left: 78px;
+  padding-left: 86px;
 }
 
 .brand {
@@ -288,10 +289,12 @@ select:focus-visible {
   transition: var(--transition-hover);
 }
 
+/* Compact framed chrome buttons, matched to the landing demo: hairline
+   border, small sharp icons. */
 .icon-button {
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--line);
+  width: 33px;
+  height: 33px;
+  border: 1px solid color-mix(in srgb, var(--line) 32%, transparent);
   border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: 0 1px 2px var(--button-shadow);

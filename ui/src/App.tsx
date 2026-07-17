@@ -1360,7 +1360,7 @@ export function TendApp({
             }
             onClick={startContextBuilder}
           >
-            <Plus size={21} aria-hidden="true" />
+            <Plus size={16} strokeWidth={1.8} aria-hidden="true" />
           </button>
           <button
             className="icon-button app-bar__action"
@@ -1373,7 +1373,7 @@ export function TendApp({
             }
             onClick={openArchivedSessions}
           >
-            <Archive size={19} aria-hidden="true" />
+            <Archive size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
           <button
             className="icon-button app-bar__action"
@@ -1387,7 +1387,7 @@ export function TendApp({
               setSettingsDraft({ ...availableSettings })
             }}
           >
-            <Settings size={20} aria-hidden="true" />
+            <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
         </div>
       </header>
