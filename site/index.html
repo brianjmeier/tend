@@ -451,8 +451,8 @@ footer {
       <span class="wordmark">Tend</span>
     </a>
     <nav class="site-nav">
-      <a href="#voices" class="hide-s">two voices</a>
-      <a href="#features" class="hide-s">features</a>
+      <a href="#what" class="hide-s">what it does</a>
+      <a href="#how" class="hide-s">how it works</a>
       <a href="#get">get tend</a>
     </nav>
   </header>
@@ -534,7 +534,7 @@ footer {
 
       <div class="ctx">
         <h3>Workers</h3>
-        <div class="count">2 sessions · dev-brian over ssh</div>
+        <div class="count">2 sessions · devbox over ssh</div>
         <div class="ctx-rows">
           <div class="sess">
             <span class="s-title">Checkout implementation</span>
@@ -557,11 +557,12 @@ footer {
         <span class="t-btns"><span>—</span><span>⤢</span><span>✕</span></span>
       </div>
       <div class="term">
-        <div><span class="dim">$</span> bun test payments</div>
-        <div><span class="ok">✓</span> retry schedule honors backoff <span class="dim">(12ms)</span></div>
-        <div><span class="ok">✓</span> idempotency key survives requeue <span class="dim">(9ms)</span></div>
+        <div><span class="dim">❯ you:</span> does the retry cover double refunds?</div>
+        <div><span class="ok">⏺ pi:</span> covered — the idempotency key survives</div>
+        <div>&nbsp;&nbsp;requeue. Adding a test to prove it.</div>
+        <div><span class="ok">✓</span> bun test payments <span class="dim">· 14 passing</span></div>
         <div><span class="dim" id="spinner">⠋</span> reconciling payment retry path…</div>
-        <div><span class="cursor"></span></div>
+        <div><span class="dim">❯</span> <span class="cursor"></span></div>
       </div>
       </div>
     </div>
@@ -578,57 +579,58 @@ footer {
 
 <!-- —————————————————— two voices —————————————————— -->
 <div class="wrap section" id="voices">
-  <div class="plabel">01 · The rule</div>
-  <h2>The machine prints. Agents handwrite.</h2>
-  <p class="sub">Everything Tend itself says is set in print — firm, symmetric, quiet.
-  Anything handwritten was written by an agent. That's the whole rule: when you see
-  handwriting, something alive is talking.</p>
+  <div class="plabel">01 · The idea</div>
+  <h2>A board your agents write on.</h2>
+  <p class="sub">Tend draws the board. Your agents keep you in the loop by writing on it —
+  a scribbled status, a note in the margin, a stamp when something needs you.
+  Glance, and you know who's talking.</p>
 
   <div class="voices">
     <div class="voice">
-      <div class="v-tag">Voice 01 — the machine prints</div>
+      <div class="v-tag">The board</div>
       <div class="v-demo">
         <div class="spec-label">Workers · 2 sessions</div>
         <div class="spec-row"><span class="grow">Checkout implementation</span><span class="state-quiet">idle</span></div>
         <div class="spec-row"><span class="grow">session.transport</span><span class="state-quiet">zellij · ssh</span></div>
       </div>
-      <p class="v-note">Chrome, labels, counts, data. Print states facts and never
-      pretends to be alive.</p>
+      <p class="v-note">Sessions, states, facts.</p>
     </div>
     <div class="voice">
-      <div class="v-tag">Voice 02 — agents handwrite</div>
+      <div class="v-tag">Your agents, over it</div>
       <div class="v-demo">
         <div class="hand-demo">rebasing onto main — tests green so far</div>
         <div class="hand-demo g">ready for review</div>
         <div class="hand-demo b">stuck on a flaky fixture, come look?</div>
       </div>
-      <p class="v-note">Status scribbles and margin notes. Handwriting means an agent
-      wrote it — never the app, never the marketing.</p>
+      <p class="v-note">What they're doing, while it's happening.</p>
     </div>
   </div>
 
   <div class="stamp-strip">
-    <span>Living states get a stamp:</span>
+    <span>When something's alive, it's stamped:</span>
     <span class="stamp running big">Running</span>
     <span class="stamp needs big">Needs you</span>
-    <span>· passive states just print:</span>
+    <span>· otherwise it just prints:</span>
     <span class="state-quiet">idle&nbsp;&nbsp;starting&nbsp;&nbsp;done</span>
   </div>
 </div>
 
-<!-- —————————————————— features —————————————————— -->
-<div class="wrap section" id="features">
+<!-- —————————————————— what it does —————————————————— -->
+<div class="wrap section" id="what">
   <div class="plabel">02 · What it does</div>
-  <h2>Three ways to tend.</h2>
-  <p class="sub">Contexts are plain TypeScript you write. Point one at your pull requests,
-  one at your devbox, and open any session when you want your hands on the keys.</p>
+  <h2>Ten open PRs. One glance.</h2>
+  <p class="sub">Say your week looks like this: ten PRs in flight, CI flaking, main moving
+  under two of them, a reviewer asking for changes on a third. Tend runs that
+  whole situation for you — and any workflow shaped like it.</p>
 
   <div class="trio">
     <div class="feat">
       <div class="f-num">01</div>
-      <h3>Babysit your PRs</h3>
-      <p>A context watches the PRs you pick. Rebases, CI, review threads — agents nudge
-      them along and stamp <em>needs you</em> only when a call is truly yours to make.</p>
+      <h3>The fleet takes care of itself</h3>
+      <p>A context watches every PR you give it — CI verdicts, conflicts when main
+      moves, review decisions. Agents rebase, fix, dismiss stale reviews,
+      re-request the right people. You get stamped <em>needs you</em> only when the
+      call is truly yours.</p>
       <div class="artifact">
         <div class="mini-rows">
           <div class="mini-row"><span class="grow">PR #482 · fix flaky auth test</span><span class="stamp running">Running</span></div>
@@ -640,26 +642,78 @@ footer {
 
     <div class="feat">
       <div class="f-num">02</div>
-      <h3>Workers on your devbox</h3>
-      <p>Sessions run locally or over SSH on a machine you already trust. OpenSSH keeps
-      owning identity and auth — Tend never copies a credential anywhere.</p>
+      <h3>It outlives your laptop</h3>
+      <p>Watchers and sessions belong to a daemon, not a window. Quit the app,
+      restart, close the lid — nothing you set in motion dies with the chat that
+      started it. Come back and the board is current.</p>
+      <div class="artifact">
+        <div class="mini-rows">
+          <div class="mini-row"><span class="grow">fleet watcher</span><span class="state-quiet">running · 2 days</span></div>
+          <div class="mini-row"><span class="grow">app restarts survived</span><span class="state-quiet">7</span></div>
+        </div>
+        <div class="mini-scrib">nothing happened overnight — main is quiet</div>
+      </div>
+    </div>
+
+    <div class="feat">
+      <div class="f-num">03</div>
+      <h3>You're in the loop, not out of it</h3>
+      <p>This is not a wall of autonomous agents. Every session is a conversation
+      you can join — ask a question, change the plan, take the keys, hand them
+      back. Agents write their status so you know when to.</p>
+      <div class="artifact mini-term">
+        <div><span class="dim">❯ you:</span> hold #479, I'll look tonight</div>
+        <div><span class="ok">⏺ pi:</span> parked. I'll keep it rebased.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- —————————————————— how it works —————————————————— -->
+<div class="wrap section" id="how">
+  <div class="plabel">03 · How it works</div>
+  <h2>Contexts are code.</h2>
+  <p class="sub">A context is a plain TypeScript file: your workflow, your rules. The Tend
+  daemon runs it and keeps it alive. Sessions are Pi agents inside Zellij —
+  those two are the requirements; the rest is yours.</p>
+
+  <div class="trio">
+    <div class="feat">
+      <div class="f-num">01</div>
+      <h3>One file per workflow</h3>
+      <p>The SDK gives a context commands, watchers, and sessions — on your machine
+      or over SSH on a devbox you already trust. OpenSSH keeps owning identity and
+      auth; Tend never copies a credential anywhere.</p>
       <div class="artifact code">
 <pre><span class="kw">export default</span> defineContext({
   id: <span class="str">"workers"</span>,
   title: <span class="str">"Workers"</span>,
   sessionExecution: {
     kind: <span class="str">"ssh"</span>,
-    host: <span class="str">"dev-brian"</span>,
+    host: <span class="str">"devbox"</span>,
   },
 })</pre>
       </div>
     </div>
 
     <div class="feat">
+      <div class="f-num">02</div>
+      <h3>Agents know they're on the board</h3>
+      <p>Sessions run Pi, and Pi gets Tend's agent tools: write a status, surface an
+      artifact, stamp <em>needs you</em>. What agents report is what you glance at —
+      the board is theirs to write on too.</p>
+      <div class="artifact mini-term">
+        <div><span class="dim">$</span> tend status "waiting on CI · 3 checks left"</div>
+        <div><span class="ok">✓</span> board updated</div>
+      </div>
+    </div>
+
+    <div class="feat">
       <div class="f-num">03</div>
       <h3>Step in, for real</h3>
-      <p>Every session is a real Zellij session. Open it as a floating window with a real
-      terminal, type, hand it back, walk away. Nothing is a replay.</p>
+      <p>Every session is a real Zellij session. Open it as a floating window with a
+      real terminal, chat with the agent, type over it, hand it back, walk away.
+      Nothing is a replay.</p>
       <div class="artifact mini-term">
         <div><span class="dim">$</span> zellij attach workers-checkout</div>
         <div><span class="dim">attached ·</span> your keys now</div>
@@ -679,7 +733,7 @@ footer {
         </svg>
         <span class="wordmark">Tend</span>
       </span>
-      <span class="foot-meta">for macOS · sessions stay yours — local Zellij or your own devbox</span>
+      <span class="foot-meta">for macOS · runs Pi agents in Zellij sessions — local or on your devbox</span>
       <span class="foot-meta">© 2026 · made to be glanced at</span>
     </div>
   </footer>
