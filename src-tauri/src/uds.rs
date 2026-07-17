@@ -55,7 +55,7 @@ pub struct BridgeIssue {
 }
 
 impl BridgeIssue {
-    fn invalid_request() -> Self {
+    pub(crate) fn invalid_request() -> Self {
         Self {
             code: "bridge-invalid-request",
             message: INVALID_REQUEST_MESSAGE,

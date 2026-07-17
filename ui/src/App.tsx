@@ -35,6 +35,16 @@ export interface TendAppProps {
   readonly directorySuggestions?: DirectorySuggestionsPort
 }
 
+const remoteHostFromHomeId = (homeId: string) =>
+  homeId.startsWith("ssh:") ? homeId.slice("ssh:".length) : homeId
+
+// The transport badge shows a context's remote host. A load-bearing `home`
+// affiliation wins over the cosmetic `execution` badge when both are present.
+const contextTransportHost = (context: TendCanvasContext) =>
+  context.home !== undefined
+    ? remoteHostFromHomeId(context.home)
+    : context.execution?.host
+
 const visibleSessionState = (session: TendCanvasSession) => {
   if (session.issue !== undefined) return "needs you"
   if (session.lifecycle === "starting") return "starting"
@@ -628,9 +638,12 @@ function ContextRegion({
           </div>
           <span className="context-region__count">
             {sessionCount} {sessionCount === 1 ? "session" : "sessions"}
-            {context.execution === undefined
-              ? null
-              : ` · ${context.execution.host} over ssh`}
+            {(() => {
+              const transportHost = contextTransportHost(context)
+              return transportHost === undefined
+                ? null
+                : ` · ${transportHost} over ssh`
+            })()}
           </span>
         </div>
         {presentation?.status === undefined ? null : (
@@ -859,6 +872,9 @@ export function TendApp({
   const visibleContexts = filterCanvasContexts(
     snapshot?.contexts ?? [],
     canvasSearch,
+  )
+  const unreachableHomes = (state.homes ?? []).filter(
+    (home) => home.status === "unreachable",
   )
   const appearance = availableSettings?.appearance ?? "light"
   const artifactSession = artifactSurface === null
@@ -1404,6 +1420,15 @@ export function TendApp({
             </div>
           </div>
         ) : null}
+        {unreachableHomes.length === 0 ? null : (
+          <div className="home-unreachable-notes">
+            {unreachableHomes.map((home) => (
+              <p key={home.id} className="home-unreachable-note">
+                {home.host} is unreachable.
+              </p>
+            ))}
+          </div>
+        )}
         {snapshot === undefined ? (
           <p className="canvas-state" role={state.status === "connecting" ? "status" : undefined}>
             {state.status === "connecting" ? "Opening Tend…" : "The canvas could not be loaded."}

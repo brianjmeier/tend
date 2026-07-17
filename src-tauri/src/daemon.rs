@@ -18,7 +18,7 @@ pub(crate) const DAEMON_PATH: &str =
     "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum SocketProbe {
+pub(crate) enum SocketProbe {
     Connected,
     Refused,
     Ambiguous,
@@ -195,7 +195,7 @@ fn has_valid_health_identity(response: &HealthResponse) -> bool {
         && daemon_instance_id.trim() == daemon_instance_id
 }
 
-fn probe_tend_health(path: &Path) -> SocketProbe {
+pub(crate) fn probe_tend_health(path: &Path) -> SocketProbe {
     let request = DaemonRequest {
         method: DaemonMethod::Get,
         path: "/v1/health".into(),
@@ -251,7 +251,7 @@ pub fn sidecar_path() -> Result<std::path::PathBuf, ()> {
         .ok_or(())
 }
 
-fn daemon_command(program: &Path, arguments: Vec<String>) -> StdCommand {
+pub(crate) fn daemon_command(program: &Path, arguments: Vec<String>) -> StdCommand {
     // Tauri places an `externalBin` beside the application executable and
     // strips its target-triple suffix. Resolve exactly that packaged location
     // in Rust so no shell command is ever exposed to the webview.
@@ -413,6 +413,7 @@ mod tests {
             appearance: Default::default(),
             contexts_directory: "/contexts".into(),
             repository_path: "/repository".into(),
+            remote_homes: Vec::new(),
         };
 
         assert_eq!(

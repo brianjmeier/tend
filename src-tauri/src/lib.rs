@@ -1,12 +1,14 @@
 mod attachment;
 mod canvas_stream;
 mod daemon;
+mod homes;
 mod launch_agent;
 mod settings;
 mod uds;
 
 use std::{
-    path::PathBuf,
+    collections::HashMap,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -14,11 +16,14 @@ use std::{
 };
 
 use daemon::{DaemonBootstrap, DaemonCoordinator};
+use homes::{HomeManager, HomeView};
 use launch_agent::LaunchAgent;
 use serde::Serialize;
 use settings::{SettingsIssue, SettingsStore, TendSettings};
 use tauri::{Emitter, Manager, Runtime, State};
 use uds::{BridgeIssue, DaemonRequest, DaemonResponse};
+
+const LOCAL_HOME_ID: &str = "local";
 
 use crate::attachment::{AttachmentIssue, AttachmentManager, NativeAttachmentEvent};
 
@@ -52,12 +57,36 @@ fn hide_main_window_with_visibility(
     }
 }
 
-fn replace_canvas_stream_cancellation(
-    current: &Mutex<Option<Arc<AtomicBool>>>,
+/// Map a homeId to its daemon socket path against a known set of remote homes.
+/// Unknown or malformed homeIds are rejected so the webview can never point the
+/// bridge at an arbitrary socket path.
+fn resolve_home_socket_path(
+    local_socket: &Path,
+    homes_directory: &Path,
+    remote_homes: &[String],
+    home: Option<&str>,
+) -> Result<PathBuf, BridgeIssue> {
+    match home {
+        None | Some(LOCAL_HOME_ID) => Ok(local_socket.to_path_buf()),
+        Some(home) => match homes::parse_home_id(home) {
+            Some(host) if remote_homes.iter().any(|entry| entry == host) => {
+                Ok(homes::forwarded_socket_path(homes_directory, host))
+            }
+            _ => Err(BridgeIssue::invalid_request()),
+        },
+    }
+}
+
+/// Replace one home's canvas-stream cancellation, cancelling the reader it
+/// displaces. The map is keyed by homeId so each home keeps replace-and-cancel
+/// semantics independently.
+fn replace_home_canvas_stream_cancellation(
+    current: &Mutex<HashMap<String, Arc<AtomicBool>>>,
+    home: &str,
 ) -> Result<Arc<AtomicBool>, BridgeIssue> {
     let cancellation = Arc::new(AtomicBool::new(false));
     let mut current = current.lock().map_err(|_| BridgeIssue::unavailable())?;
-    if let Some(previous) = current.replace(cancellation.clone()) {
+    if let Some(previous) = current.insert(home.to_owned(), cancellation.clone()) {
         previous.store(true, Ordering::Release);
     }
     Ok(cancellation)
@@ -67,10 +96,12 @@ struct NativeState {
     settings: SettingsStore,
     socket_path: PathBuf,
     registry_path: PathBuf,
+    homes_directory: PathBuf,
     daemon: DaemonCoordinator,
+    homes: HomeManager,
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
-    canvas_stream_cancellation: Mutex<Option<Arc<AtomicBool>>>,
+    canvas_stream_cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
 }
 
 impl NativeState {
@@ -85,23 +116,55 @@ impl NativeState {
             ),
             socket_path: data_directory.join("tend.sock"),
             registry_path: data_directory.join("session-registry.json"),
+            homes_directory: data_directory.join("homes"),
             daemon: DaemonCoordinator::default(),
+            homes: HomeManager::default(),
             launch_agent: LaunchAgent::new(&home_directory),
             attachments: AttachmentManager::new(),
-            canvas_stream_cancellation: Mutex::new(None),
+            canvas_stream_cancellations: Mutex::new(HashMap::new()),
         })
     }
 
-    fn begin_canvas_stream(&self) -> Result<Arc<AtomicBool>, BridgeIssue> {
-        replace_canvas_stream_cancellation(&self.canvas_stream_cancellation)
+    /// Resolve a homeId to its daemon socket. `None`/`"local"` is the local
+    /// sidecar; `"ssh:<host>"` is accepted only when the host is a configured
+    /// remote home, so the webview can never point the bridge at an arbitrary
+    /// path.
+    fn resolve_socket_path(&self, home: Option<&str>) -> Result<PathBuf, BridgeIssue> {
+        match home {
+            None | Some(LOCAL_HOME_ID) => Ok(self.socket_path.clone()),
+            Some(home) => {
+                let settings = self
+                    .settings
+                    .load_or_create()
+                    .map_err(|_| BridgeIssue::unavailable())?;
+                resolve_home_socket_path(
+                    &self.socket_path,
+                    &self.homes_directory,
+                    &settings.remote_homes,
+                    Some(home),
+                )
+            }
+        }
     }
 
-    fn cancel_canvas_stream(&self) {
-        if let Ok(mut current) = self.canvas_stream_cancellation.lock()
-            && let Some(cancellation) = current.take()
-        {
-            cancellation.store(true, Ordering::Release);
+    fn begin_canvas_stream(&self, home: &str) -> Result<Arc<AtomicBool>, BridgeIssue> {
+        replace_home_canvas_stream_cancellation(&self.canvas_stream_cancellations, home)
+    }
+
+    fn cancel_canvas_streams(&self) {
+        if let Ok(mut current) = self.canvas_stream_cancellations.lock() {
+            for (_, cancellation) in current.drain() {
+                cancellation.store(true, Ordering::Release);
+            }
         }
+    }
+
+    fn ensure_remote_homes(&self, settings: &TendSettings) -> Vec<HomeView> {
+        settings
+            .remote_homes
+            .iter()
+            .map(|host| self.homes.ensure(&self.homes_directory, host))
+            .collect()
     }
 
     fn refresh_launch_agent(&self, settings: &TendSettings) -> bool {
@@ -122,6 +185,7 @@ struct NativeBootstrap {
     socket_path: String,
     settings: TendSettings,
     daemon: DaemonBootstrap,
+    remote_homes: Vec<HomeView>,
     login_autostart_enabled: bool,
 }
 
@@ -132,13 +196,27 @@ fn native_bootstrap(state: State<'_, NativeState>) -> Result<NativeBootstrap, Se
     let daemon = state
         .daemon
         .ensure(&state.socket_path, &state.registry_path, &settings);
+    let remote_homes = state.ensure_remote_homes(&settings);
     Ok(NativeBootstrap {
         protocol_version: NATIVE_PROTOCOL_VERSION,
         socket_path: state.socket_path.to_string_lossy().into_owned(),
         settings,
         daemon,
+        remote_homes,
         login_autostart_enabled,
     })
+}
+
+#[tauri::command]
+fn native_home_ensure(
+    host: String,
+    state: State<'_, NativeState>,
+) -> Result<HomeView, SettingsIssue> {
+    let settings = state.settings.load_or_create()?;
+    if !settings.remote_homes.iter().any(|entry| entry == &host) {
+        return Err(SettingsIssue::unavailable());
+    }
+    Ok(state.homes.ensure(&state.homes_directory, &host))
 }
 
 #[tauri::command]
@@ -153,6 +231,7 @@ fn native_settings_update(
 ) -> Result<TendSettings, SettingsIssue> {
     state.settings.save(&settings)?;
     state.refresh_launch_agent(&settings);
+    state.homes.retain(&settings.remote_homes);
     Ok(settings)
 }
 
@@ -204,9 +283,10 @@ fn native_directory_suggestions(prefix: String) -> Vec<String> {
 #[tauri::command]
 async fn native_daemon_request(
     request: DaemonRequest,
+    home: Option<String>,
     state: State<'_, NativeState>,
 ) -> Result<DaemonResponse, BridgeIssue> {
-    let socket_path = state.socket_path.clone();
+    let socket_path = state.resolve_socket_path(home.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || uds::round_trip(&socket_path, &request))
         .await
         .map_err(|_| BridgeIssue::unavailable())?
@@ -214,11 +294,13 @@ async fn native_daemon_request(
 
 #[tauri::command]
 async fn native_canvas_stream(
+    home: Option<String>,
     channel: tauri::ipc::Channel<canvas_stream::NativeCanvasTransportEvent>,
     state: State<'_, NativeState>,
 ) -> Result<(), BridgeIssue> {
-    let socket_path = state.socket_path.clone();
-    let cancellation = state.begin_canvas_stream()?;
+    let socket_path = state.resolve_socket_path(home.as_deref())?;
+    let cancellation =
+        state.begin_canvas_stream(home.as_deref().unwrap_or(LOCAL_HOME_ID))?;
     tauri::async_runtime::spawn_blocking(move || {
         canvas_stream::stream_canvas(&socket_path, channel, cancellation)
     })
@@ -282,8 +364,9 @@ async fn native_attachment_detach(
 
 fn begin_shutdown<R: Runtime>(app: &tauri::AppHandle<R>) {
     if let Some(state) = app.try_state::<NativeState>() {
-        state.cancel_canvas_stream();
+        state.cancel_canvas_streams();
         state.attachments.shutdown();
+        state.homes.shutdown();
     }
 }
 
@@ -352,6 +435,7 @@ pub fn run() {
         ))
         .invoke_handler(tauri::generate_handler![
             native_bootstrap,
+            native_home_ensure,
             native_settings_get,
             native_settings_update,
             native_directory_suggestions,
@@ -412,9 +496,9 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+    use std::{
+        collections::HashMap,
+        sync::{Mutex, atomic::Ordering},
     };
 
     use serde_json::json;
@@ -422,9 +506,10 @@ mod tests {
     use super::{
         MAIN_WINDOW_VISIBILITY_EVENT, NativeBootstrap, TendSettings,
         hide_main_window_with_visibility, main_window_visibility_event,
-        replace_canvas_stream_cancellation,
+        replace_home_canvas_stream_cancellation,
     };
     use crate::daemon::{DaemonBootstrap, DaemonStatus};
+    use crate::homes::forwarded_socket_path;
 
     #[test]
     fn bootstrap_serialization_includes_the_login_autostart_contract() {
@@ -435,11 +520,13 @@ mod tests {
                 appearance: Default::default(),
                 contexts_directory: "/contexts".into(),
                 repository_path: "/repository".into(),
+                remote_homes: Vec::new(),
             },
             daemon: DaemonBootstrap {
                 status: DaemonStatus::Joined,
                 issue: None,
             },
+            remote_homes: Vec::new(),
             login_autostart_enabled: false,
         };
 
@@ -454,26 +541,61 @@ mod tests {
                     "repositoryPath": "/repository",
                 },
                 "daemon": { "status": "joined" },
+                "remoteHomes": [],
                 "loginAutostartEnabled": false,
             }),
         );
     }
 
     #[test]
-    fn replacing_a_canvas_stream_cancels_the_previous_reader() {
-        let streams = Mutex::new(Some(Arc::new(AtomicBool::new(false))));
-        let previous = streams
-            .lock()
-            .expect("stream lock")
-            .as_ref()
-            .expect("previous stream")
-            .clone();
+    fn both_bridge_commands_reject_unknown_or_malformed_homes() {
+        let local = std::path::Path::new("/runtime/tend.sock");
+        let homes = std::path::Path::new("/data/homes");
+        let configured = vec!["devbox".to_owned()];
 
-        let replacement =
-            replace_canvas_stream_cancellation(&streams).expect("replace stream cancellation");
+        assert_eq!(
+            super::resolve_home_socket_path(local, homes, &configured, None),
+            Ok(local.to_path_buf()),
+        );
+        assert_eq!(
+            super::resolve_home_socket_path(local, homes, &configured, Some("local")),
+            Ok(local.to_path_buf()),
+        );
+        assert_eq!(
+            super::resolve_home_socket_path(local, homes, &configured, Some("ssh:devbox")),
+            Ok(std::path::PathBuf::from("/data/homes/devbox.sock")),
+        );
+        for rejected in ["ssh:ghost", "ssh:user@devbox", "ssh:", "devbox", "../secret"] {
+            assert_eq!(
+                super::resolve_home_socket_path(local, homes, &configured, Some(rejected)),
+                Err(crate::uds::BridgeIssue::invalid_request()),
+                "accepted {rejected}",
+            );
+        }
+    }
 
-        assert!(previous.load(Ordering::Acquire));
-        assert!(!replacement.load(Ordering::Acquire));
+    #[test]
+    fn replacing_a_home_canvas_stream_cancels_only_that_homes_reader() {
+        let streams = Mutex::new(HashMap::new());
+        let local =
+            replace_home_canvas_stream_cancellation(&streams, "local").expect("start local");
+        let remote = replace_home_canvas_stream_cancellation(&streams, "ssh:devbox")
+            .expect("start remote");
+
+        let local_replacement =
+            replace_home_canvas_stream_cancellation(&streams, "local").expect("replace local");
+
+        assert!(local.load(Ordering::Acquire));
+        assert!(!remote.load(Ordering::Acquire));
+        assert!(!local_replacement.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_forwarded_socket_never_collides_with_the_local_socket() {
+        assert_eq!(
+            forwarded_socket_path(std::path::Path::new("/data/homes"), "devbox"),
+            std::path::Path::new("/data/homes/devbox.sock"),
+        );
     }
 
     #[test]

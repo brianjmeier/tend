@@ -3369,6 +3369,63 @@ describe("Tend context transport badge", () => {
     expect(view.getByText("2 sessions · devbox over ssh")).toBeTruthy()
     expect(view.getByText("1 session").textContent).not.toContain("over ssh")
   })
+
+  test("prints a remote home's host in the transport badge slot", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 1,
+        contexts: [
+          {
+            id: "pr-medics",
+            title: "PR Medics",
+            availability: "active",
+            home: "ssh:devbox",
+            // Both present: the load-bearing home wins over the cosmetic badge.
+            execution: { kind: "ssh", host: "stale-host" },
+            sessions: [
+              { id: "medic-1", attachmentId: "attachment-medic-1", lifecycle: "alive" },
+            ],
+          },
+        ],
+      },
+      homes: [{ id: "ssh:devbox", host: "devbox", status: "connected" }],
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByText("1 session · devbox over ssh")).toBeTruthy()
+  })
+
+  test("names an unreachable remote home in one quiet canvas line", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: { revision: 1, contexts: [] },
+      homes: [
+        {
+          id: "ssh:ci-box",
+          host: "ci-box",
+          status: "unreachable",
+          issue: {
+            code: "home-daemon-unreachable",
+            message: "Tend could not reach this home’s daemon. Retry to reconnect.",
+          },
+        },
+      ],
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByText("ci-box is unreachable.")).toBeTruthy()
+  })
 })
 
 describe("Tend context margin notes", () => {

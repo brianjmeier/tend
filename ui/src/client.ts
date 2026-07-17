@@ -2,6 +2,7 @@ export interface TendSettings {
   readonly appearance: "light" | "dark"
   readonly contextsDirectory: string
   readonly repositoryPath: string
+  readonly remoteHomes?: readonly string[]
 }
 
 export type TendAttachmentEvent =
@@ -148,11 +149,27 @@ export interface TendCanvasContext {
   readonly execution?: TendCanvasContextExecution
   readonly presentation?: TendCanvasPresentation
   readonly issue?: TendCanvasIssue
+  /**
+   * Home affiliation, a homeId (`"ssh:<host>"`). Absent means the local home.
+   * Assigned by the shell's client layer, never by a daemon: a remote home's
+   * contexts always carry it once merged onto the canvas.
+   */
+  readonly home?: string
 }
 
 export interface TendCanvasSnapshot {
   readonly revision: number
   readonly contexts: readonly TendCanvasContext[]
+}
+
+export interface TendHomeView {
+  readonly id: string
+  readonly host: string
+  readonly status: "connected" | "connecting" | "unreachable"
+  readonly issue?: {
+    readonly code: string
+    readonly message: string
+  }
 }
 
 export interface TendSessionView {
@@ -211,11 +228,13 @@ export type TendClientState =
       readonly status: "connecting"
       readonly settings?: TendSettings
       readonly snapshot?: TendCanvasSnapshot
+      readonly homes?: readonly TendHomeView[]
     }
   | {
       readonly status: "ready"
       readonly snapshot: TendCanvasSnapshot
       readonly settings: TendSettings
+      readonly homes?: readonly TendHomeView[]
     }
   | {
       readonly status: "unavailable"
@@ -229,6 +248,7 @@ export type TendClientState =
       }
       readonly snapshot?: TendCanvasSnapshot
       readonly settings?: TendSettings
+      readonly homes?: readonly TendHomeView[]
     }
 
 export interface TendClientPort {

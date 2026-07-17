@@ -640,6 +640,22 @@ select:focus-visible {
   text-transform: uppercase;
 }
 
+/* A downed remote home leaves one quiet machine-voice line on the canvas.
+   Retaining its contexts behind an `unreachable` stamp is phase 4. */
+.home-unreachable-notes {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 18px;
+}
+
+.home-unreachable-note {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+}
+
 .context-status {
   display: inline-flex;
   min-height: 30px;

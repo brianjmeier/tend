@@ -376,6 +376,29 @@ const artifactViews: readonly TendArtifactView[] = [
   },
 ]
 
+const remoteHomeContexts: readonly TendCanvasContext[] = [
+  {
+    id: "pr-medics",
+    title: "PR Medics",
+    availability: "active",
+    home: "ssh:devbox",
+    sessions: [
+      {
+        id: "PR #140 · Repair flaky suite",
+        attachmentId: "devbox-medic-140",
+        lifecycle: "alive",
+        activity: "running",
+      },
+      {
+        id: "PR #141 · Restore green CI",
+        attachmentId: "devbox-medic-141",
+        lifecycle: "alive",
+        activity: "idle",
+      },
+    ],
+  },
+]
+
 const ready = (
   contexts: readonly TendCanvasContext[],
   appearance: "light" | "dark" = "light",
@@ -384,6 +407,27 @@ const ready = (
   settings: { ...settings, appearance },
   snapshot: { revision: 7, contexts },
 })
+
+const homesState: TendClientState = {
+  status: "ready",
+  settings: { ...settings, remoteHomes: ["devbox", "ci-box"] },
+  snapshot: {
+    revision: 9,
+    contexts: [...populatedContexts, ...remoteHomeContexts],
+  },
+  homes: [
+    { id: "ssh:devbox", host: "devbox", status: "connected" },
+    {
+      id: "ssh:ci-box",
+      host: "ci-box",
+      status: "unreachable",
+      issue: {
+        code: "home-daemon-unreachable",
+        message: "Tend could not reach this home’s daemon. Retry to reconnect.",
+      },
+    },
+  ],
+}
 
 const visualStates: Readonly<Record<string, TendClientState>> = {
   empty: ready([]),
@@ -398,6 +442,7 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   artifacts: ready(artifactContexts),
   "artifacts-dark": ready(artifactContexts, "dark"),
   dense: ready(denseContexts),
+  homes: homesState,
   error: ready(errorContexts),
   stale: {
     status: "unavailable",

@@ -70,12 +70,15 @@ export type DaemonRpcRequest =
       readonly method: "GET"
       readonly path: string
       readonly allowedErrorStatuses: readonly DaemonRpcErrorStatus[]
+      /** Home affiliation (`"ssh:<host>"`). Absent routes to the local home. */
+      readonly home?: string
     }
   | {
       readonly method: "POST"
       readonly path: string
       readonly body?: unknown
       readonly allowedErrorStatuses: readonly DaemonRpcErrorStatus[]
+      readonly home?: string
     }
 
 type NativeDaemonInvoke = (
@@ -159,6 +162,7 @@ export const createDaemonRpc = (invoke: NativeDaemonInvoke): DaemonRpc => ({
             }
       response = await invoke("native_daemon_request", {
         request: nativeRequest,
+        ...(spec.home === undefined ? {} : { home: spec.home }),
       })
     } catch (error) {
       if (error instanceof TendMutationError) throw error

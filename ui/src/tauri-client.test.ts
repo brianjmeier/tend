@@ -2203,3 +2203,354 @@ describe("Tauri Tend client adapter", () => {
     }
   })
 })
+
+describe("Tauri Tend client daemon homes", () => {
+  const localContext = (title = "Workers") => ({
+    id: "workers",
+    title,
+    availability: "active",
+    sessions: [
+      { id: "fix-login", attachmentId: "attachment-fix-login", lifecycle: "alive" },
+    ],
+  })
+
+  const remoteContext = () => ({
+    id: "pr-medics",
+    title: "PR Medics",
+    availability: "active",
+    sessions: [
+      { id: "medic-1", attachmentId: "devbox-medic-1", lifecycle: "alive" },
+    ],
+  })
+
+  const orderedHomeEvents = (
+    daemonInstanceId: string,
+    streamId: string,
+    revision: number,
+    contexts: readonly unknown[],
+    snapshotSequence = 2,
+  ) => {
+    const events: unknown[] = [
+      { protocolVersion: 1, type: "hello", daemonInstanceId, streamId, sequence: 0 },
+      {
+        protocolVersion: 1,
+        type: "status",
+        daemonInstanceId,
+        streamId,
+        sequence: 1,
+        status: "ready",
+      },
+    ]
+    if (snapshotSequence >= 2) {
+      events.push({
+        protocolVersion: 1,
+        type: "snapshot",
+        daemonInstanceId,
+        streamId,
+        sequence: snapshotSequence,
+        snapshot: { revision, contexts },
+      })
+    }
+    return events
+  }
+
+  const bootstrapResult = (remoteHomes: readonly unknown[]) => ({
+    protocolVersion: 1,
+    socketPath: "/private/tmp/tend.sock",
+    settings: {
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+    },
+    daemon: { status: "joined" },
+    remoteHomes,
+    loginAutostartEnabled: false,
+  })
+
+  interface HomeHarnessOptions {
+    readonly remoteHomes: readonly unknown[]
+    readonly onDaemonRequest?: (args: Record<string, unknown>) => unknown
+    readonly onHomeEnsure?: (host: string) => unknown
+    readonly waitBeforeConnectionRecovery?: (attempt: number) => Promise<void>
+  }
+
+  const makeHomeHarness = (options: HomeHarnessOptions) => {
+    const streams: Array<{
+      readonly home: string | undefined
+      readonly channel: { onmessage: (event: unknown) => void }
+    }> = []
+    const daemonRequests: Array<Record<string, unknown>> = []
+    const homeEnsures: string[] = []
+    const otherCalls: string[] = []
+    const invoke: NativeInvoke = async (command, args) => {
+      if (command === "native_bootstrap") return bootstrapResult(options.remoteHomes)
+      if (command === "native_canvas_stream") {
+        streams.push({
+          home: args?.home as string | undefined,
+          channel: args?.channel as { onmessage: (event: unknown) => void },
+        })
+        return new Promise(() => undefined)
+      }
+      if (command === "native_daemon_request") {
+        daemonRequests.push(args ?? {})
+        return options.onDaemonRequest?.(args ?? {})
+      }
+      if (command === "native_home_ensure") {
+        const host = args?.host as string
+        homeEnsures.push(host)
+        return (
+          options.onHomeEnsure?.(host) ?? { host, status: "joined" }
+        )
+      }
+      otherCalls.push(command)
+      return new Promise(() => undefined)
+    }
+    const client = createTauriTendClient(invoke, {
+      createChannel: () => ({ onmessage: () => undefined }),
+      waitBeforeConnectionRecovery:
+        options.waitBeforeConnectionRecovery ??
+        (() => new Promise<void>(() => undefined)),
+    })
+    const channelFor = (home: string | undefined) =>
+      streams.find((stream) => stream.home === home)?.channel
+    const emitTo = (home: string | undefined, events: readonly unknown[]) => {
+      const channel = channelFor(home)
+      if (channel === undefined) throw new Error(`no stream for ${home}`)
+      const bytes = new TextEncoder().encode(
+        `${events.map((event) => JSON.stringify(event)).join("\n")}\n`,
+      )
+      channel.onmessage({ kind: "chunk", bytes: Array.from(bytes) })
+    }
+    return { client, streams, daemonRequests, homeEnsures, otherCalls, channelFor, emitTo }
+  }
+
+  test("merges local then remote-home contexts and increases the merged revision", async () => {
+    const harness = makeHomeHarness({ remoteHomes: [{ host: "devbox", status: "joined" }] })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+
+    const state = harness.client.getState()
+    expect(state.status).toBe("ready")
+    expect(state.snapshot?.contexts.map((context) => context.id)).toEqual([
+      "workers",
+      "pr-medics",
+    ])
+    expect(state.snapshot?.contexts[0]?.home).toBeUndefined()
+    expect(state.snapshot?.contexts[1]?.home).toBe("ssh:devbox")
+    expect(state.homes).toEqual([
+      { id: "ssh:devbox", host: "devbox", status: "connected" },
+    ])
+
+    const firstRevision = state.snapshot?.revision ?? 0
+    harness.emitTo("ssh:devbox", [
+      {
+        protocolVersion: 1,
+        type: "snapshot",
+        daemonInstanceId: "devbox-1",
+        streamId: "devbox-stream",
+        sequence: 3,
+        snapshot: { revision: 5, contexts: [remoteContext()] },
+      },
+    ])
+    expect(
+      (harness.client.getState().snapshot?.revision ?? 0) > firstRevision,
+    ).toBe(true)
+  })
+
+  test("isolates a remote home failure from the local canvas and overall status", async () => {
+    const harness = makeHomeHarness({ remoteHomes: [{ host: "devbox", status: "joined" }] })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+    expect(harness.client.getState().homes?.[0]?.status).toBe("connected")
+
+    harness.channelFor("ssh:devbox")?.onmessage({ kind: "closed" })
+
+    const state = harness.client.getState()
+    expect(state.status).toBe("ready")
+    expect(state.homes?.[0]?.status).toBe("unreachable")
+    expect(state.homes?.[0]?.issue?.code).toBe("home-daemon-unreachable")
+    expect(state.snapshot?.contexts.map((context) => context.id)).toEqual([
+      "workers",
+    ])
+  })
+
+  test("routes a remote session's daemon request to its home, local stays unrouted", async () => {
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+      onDaemonRequest: (args) => {
+        const path = (args.request as { path?: string }).path
+        const contextId = path === "/v1/sessions/archive" && args.home === "ssh:devbox"
+          ? "pr-medics"
+          : "workers"
+        return daemonResponse({
+          protocolVersion: 1,
+          ok: true,
+          result: {
+            id: "medic-1",
+            attachmentId: "devbox-medic-1",
+            contextId,
+            archived: true,
+          },
+        })
+      },
+    })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+
+    await harness.client.archiveSession("medic-1")
+    await harness.client.archiveSession("fix-login")
+
+    expect(harness.daemonRequests[0]).toEqual({
+      request: {
+        method: "POST",
+        path: "/v1/sessions/archive",
+        body: Array.from(new TextEncoder().encode('{"sessionId":"medic-1"}')),
+      },
+      home: "ssh:devbox",
+    })
+    expect(harness.daemonRequests[1]).toEqual({
+      request: {
+        method: "POST",
+        path: "/v1/sessions/archive",
+        body: Array.from(new TextEncoder().encode('{"sessionId":"fix-login"}')),
+      },
+    })
+  })
+
+  test("fails a remote session attachment fast without touching the native bridge", async () => {
+    const harness = makeHomeHarness({ remoteHomes: [{ host: "devbox", status: "joined" }] })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+
+    const events: unknown[] = []
+    await harness.client.attachment.attach({
+      attachmentId: "devbox-medic-1",
+      rows: 30,
+      cols: 100,
+      onEvent: (event) => events.push(event),
+    })
+
+    expect(events).toEqual([
+      {
+        kind: "failed",
+        issue: {
+          code: "attachment-unavailable",
+          message: "The Tend session attachment is unavailable.",
+        },
+      },
+    ])
+    expect(harness.otherCalls).not.toContain("native_attachment_attach")
+  })
+
+  test("rejects a snapshot context that declares its own shell-assigned home", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    emit(helloEvent, readyEvent, {
+      protocolVersion: 1,
+      type: "snapshot",
+      daemonInstanceId: "daemon-1",
+      streamId: "stream-1",
+      sequence: 2,
+      snapshot: {
+        revision: 5,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            home: "ssh:ghost",
+            sessions: [],
+          },
+        ],
+      },
+    })
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
+  })
+
+  test("round-trips remote homes through settings reads and writes", async () => {
+    const readClient = createTauriTendClient(async (command) => {
+      expect(command).toBe("native_settings_get")
+      return {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+        remoteHomes: ["devbox", "ci-box"],
+      }
+    })
+    expect(await readClient.refreshSettings()).toEqual({
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+      remoteHomes: ["devbox", "ci-box"],
+    })
+
+    const calls: Array<Record<string, unknown> | undefined> = []
+    const writeClient = createTauriTendClient(async (_command, args) => {
+      calls.push(args)
+      return args?.settings
+    })
+    await writeClient.updateSettings({
+      appearance: "dark",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+      remoteHomes: ["devbox"],
+    })
+    expect(calls).toEqual([
+      {
+        settings: {
+          appearance: "dark",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+          remoteHomes: ["devbox"],
+        },
+      },
+    ])
+  })
+
+  test("rejects a bootstrap remote home outside the host and status protocol", async () => {
+    for (const remoteHomes of [
+      [{ host: "user@devbox", status: "joined" }],
+      [{ host: "devbox", status: "connected" }],
+      [{ host: "devbox", status: "joined", issue: { code: "x", message: "y" } }],
+    ]) {
+      const client = createTauriTendClient(async () => bootstrapResult(remoteHomes))
+      await client.start()
+      expect(client.getState()).toMatchObject({
+        status: "unavailable",
+        issue: { code: "protocol-unavailable" },
+      })
+    }
+  })
+})
