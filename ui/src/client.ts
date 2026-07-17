@@ -135,11 +135,17 @@ export interface TendCanvasPresentation {
   }[]
 }
 
+export interface TendCanvasContextExecution {
+  readonly kind: "ssh"
+  readonly host: string
+}
+
 export interface TendCanvasContext {
   readonly id: string
   readonly title: string
   readonly availability: "active" | "unavailable"
   readonly sessions: readonly TendCanvasSession[]
+  readonly execution?: TendCanvasContextExecution
   readonly presentation?: TendCanvasPresentation
   readonly issue?: TendCanvasIssue
 }
@@ -242,6 +248,10 @@ export interface TendClientPort {
     sessionId: string,
     displayName: string | null,
   ) => Promise<TendSessionView>
+  readonly sendSessionInput: (
+    sessionId: string,
+    input: string,
+  ) => Promise<void>
   readonly inspectArtifacts: (
     sessionId: string,
   ) => Promise<readonly TendArtifactView[]>
@@ -275,6 +285,10 @@ export interface FakeTendClientOptions {
     sessionId: string,
     displayName: string | null,
   ) => Promise<TendSessionView>
+  readonly sendSessionInput?: (
+    sessionId: string,
+    input: string,
+  ) => Promise<void>
   readonly inspectArtifacts?: (
     sessionId: string,
   ) => Promise<readonly TendArtifactView[]>
@@ -459,6 +473,7 @@ export const createFakeTendClient = (
     restoreSession: options.restoreSession ?? restoreSession,
     setSessionDisplayName:
       options.setSessionDisplayName ?? setSessionDisplayName,
+    sendSessionInput: options.sendSessionInput ?? (async () => undefined),
     inspectArtifacts: options.inspectArtifacts ?? (async () => []),
     dispatchArtifactInteraction:
       options.dispatchArtifactInteraction ?? (async () => undefined),

@@ -84,7 +84,20 @@ describe("Tend visual fixtures", () => {
         agentStatus: "Ready for review",
         activity: "idle",
       }),
+      expect.objectContaining({
+        id: "ci-agent",
+        agentStatus: "stuck on a red check — come look",
+        activity: "requires-attention",
+      }),
     ])
+    expect(light.snapshot?.contexts[0]?.execution).toEqual({
+      kind: "ssh",
+      host: "devbox",
+    })
+    expect(light.snapshot?.contexts[0]?.presentation?.status).toEqual({
+      text: "both waiting on CI",
+      tone: "warning",
+    })
   })
 
   test("offers isolated trusted artifact fixtures in both appearances", () => {

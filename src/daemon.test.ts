@@ -217,6 +217,9 @@ test("one persistent Unix-socket client uses the daemon session API and receives
             created,
             inventory,
             inputStatus: inputResponse.status,
+            inputBody: yield* Effect.promise(
+              () => inputResponse.json() as Promise<unknown>,
+            ),
             restored,
             renamed,
             namedSnapshot,
@@ -242,6 +245,11 @@ test("one persistent Unix-socket client uses the daemon session API and receives
       lifecycle: "alive",
     })
     expect(result.inputStatus).toBe(200)
+    expect(result.inputBody).toEqual({
+      protocolVersion: 1,
+      ok: true,
+      result: { delivered: true },
+    })
     expect(sentInputs).toEqual([
       ["tend-zellij-1", "Please continue."],
     ])

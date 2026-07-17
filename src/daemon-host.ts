@@ -1052,7 +1052,11 @@ export const serveTendApi = ({
                     decodeRequest(request, SendSessionInputSchema),
                   )
                   return Exit.isSuccess(input)
-                    ? execute(sessions.sendInput(input.value))
+                    ? execute(
+                        sessions
+                          .sendInput(input.value)
+                          .pipe(Effect.as({ delivered: true })),
+                      )
                     : rpcFailure(
                         new SessionOperationError(
                           "invalid-session-input",

@@ -34,6 +34,16 @@ export interface CanvasSession {
 }
 
 /**
+ * The UI-safe subset of a context's session execution target: enough to say
+ * where sessions run, while the working directory and command prefix remain
+ * inside the trusted context runtime.
+ */
+export interface CanvasContextExecution {
+  readonly kind: "ssh"
+  readonly host: string
+}
+
+/**
  * The serializable, UI-safe subset of a context's presentation. In
  * particular, action handlers remain inside the trusted context runtime.
  */
@@ -55,6 +65,7 @@ export interface CanvasContext {
   readonly title: string
   readonly availability: "active" | "unavailable"
   readonly sessions: readonly CanvasSession[]
+  readonly execution?: CanvasContextExecution
   readonly presentation?: CanvasContextPresentation
   readonly issue?: CanvasIssue
 }
@@ -142,11 +153,17 @@ export const CanvasContextPresentationSchema = Schema.Struct({
   ),
 })
 
+export const CanvasContextExecutionSchema = Schema.Struct({
+  kind: Schema.Literal("ssh"),
+  host: Schema.String,
+})
+
 export const CanvasContextSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   availability: Schema.Literal("active", "unavailable"),
   sessions: Schema.Array(CanvasSessionSchema),
+  execution: Schema.optional(CanvasContextExecutionSchema),
   presentation: Schema.optional(CanvasContextPresentationSchema),
   issue: Schema.optional(CanvasIssueSchema),
 })
@@ -202,6 +219,8 @@ const canvasContextsEqual = (
       context.id === right[index]?.id &&
       context.title === right[index]?.title &&
       context.availability === right[index]?.availability &&
+      context.execution?.kind === right[index]?.execution?.kind &&
+      context.execution?.host === right[index]?.execution?.host &&
       canvasPresentationsEqual(
         context.presentation,
         right[index]?.presentation,
@@ -273,6 +292,16 @@ const duplicateIdentityIssue: CanvasIssue = Object.freeze({
   code: "duplicate-context-id",
   message: "Multiple contexts declare the same identity.",
 })
+
+const executionFor = (
+  definition: ContextDefinition,
+): CanvasContextExecution | undefined =>
+  definition.sessionExecution === undefined
+    ? undefined
+    : Object.freeze({
+        kind: definition.sessionExecution.kind,
+        host: definition.sessionExecution.host,
+      })
 
 export const createTendModel = (): TendModel => {
   let snapshot: CanvasSnapshot = Object.freeze({
@@ -353,6 +382,7 @@ export const createTendModel = (): TendModel => {
           if (candidates.length === 1) {
             const issue = issues?.get(id)
             const presentation = presentations?.get(id)
+            const execution = executionFor(candidates[0]!)
             return Object.freeze({
               id,
               title: candidates[0]!.title,
@@ -360,6 +390,7 @@ export const createTendModel = (): TendModel => {
                 ? "unavailable"
                 : "active",
               sessions: controlledSessions,
+              ...(execution === undefined ? {} : { execution }),
               ...(presentation === undefined
                 ? {}
                 : { presentation: freezePresentation(presentation) }),
@@ -374,11 +405,13 @@ export const createTendModel = (): TendModel => {
             const issue = issues?.get(id)
             const presentation =
               presentations?.get(id) ?? previous?.presentation
+            const execution = previous?.execution
             return Object.freeze({
               id,
               title: previous?.title ?? id,
               availability: "unavailable",
               sessions: controlledSessions,
+              ...(execution === undefined ? {} : { execution }),
               ...(presentation === undefined
                 ? {}
                 : { presentation: freezePresentation(presentation) }),

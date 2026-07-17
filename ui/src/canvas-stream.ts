@@ -88,11 +88,12 @@ const isBoundedTrimmedString = (
 const isSafeIntegerAtLeast = (value: unknown, minimum: number): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= minimum
 
-const keysWithOptionalPresentationAndIssue = (
+const keysWithOptionalContextFields = (
   value: Record<string, unknown>,
   base: readonly string[],
 ): readonly string[] => [
   ...base,
+  ...(Object.hasOwn(value, "execution") ? ["execution"] : []),
   ...(Object.hasOwn(value, "presentation") ? ["presentation"] : []),
   ...(Object.hasOwn(value, "issue") ? ["issue"] : []),
 ]
@@ -302,12 +303,26 @@ const decodeContextPresentation = (value: unknown): TendCanvasPresentation => {
   })
 }
 
+const decodeContextExecution = (
+  value: unknown,
+): NonNullable<TendCanvasContext["execution"]> => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["kind", "host"]) ||
+    value.kind !== "ssh" ||
+    !isBoundedTrimmedString(value.host, 256)
+  ) {
+    throw new Error("invalid context execution")
+  }
+  return Object.freeze({ kind: value.kind, host: value.host })
+}
+
 const decodeContext = (value: unknown): TendCanvasContext => {
   if (
     !isRecord(value) ||
     !hasExactKeys(
       value,
-      keysWithOptionalPresentationAndIssue(value, [
+      keysWithOptionalContextFields(value, [
         "id",
         "title",
         "availability",
@@ -326,6 +341,9 @@ const decodeContext = (value: unknown): TendCanvasContext => {
     title: value.title,
     availability: value.availability,
     sessions: Object.freeze(value.sessions.map(decodeSession)),
+    ...(value.execution === undefined
+      ? {}
+      : { execution: decodeContextExecution(value.execution) }),
     ...(value.presentation === undefined
       ? {}
       : { presentation: decodeContextPresentation(value.presentation) }),

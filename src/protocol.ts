@@ -62,6 +62,11 @@ export const SessionInventoryRpcResponseSchema = Schema.Union(
   rpcFailureSchema,
 )
 
+export const DeliveredRpcResponseSchema = Schema.Union(
+  rpcSuccessSchema(Schema.Struct({ delivered: Schema.Literal(true) })),
+  rpcFailureSchema,
+)
+
 export const CanvasHelloEventSchema = Schema.Struct({
   protocolVersion: Schema.Literal(protocolVersion),
   type: Schema.Literal("hello"),

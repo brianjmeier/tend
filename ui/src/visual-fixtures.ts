@@ -129,6 +129,7 @@ const statusContexts: readonly TendCanvasContext[] = [
     id: "workers",
     title: "Workers",
     availability: "active",
+    execution: { kind: "ssh", host: "devbox" },
     sessions: [
       {
         id: "checkout-agent",
@@ -146,7 +147,21 @@ const statusContexts: readonly TendCanvasContext[] = [
         lifecycle: "alive",
         activity: "idle",
       },
+      {
+        id: "ci-agent",
+        displayName: "CI babysitter",
+        agentStatus: "stuck on a red check — come look",
+        attachmentId: "workers-ci-agent",
+        lifecycle: "alive",
+        activity: "requires-attention",
+      },
     ],
+    presentation: {
+      revision: 1,
+      status: { text: "both waiting on CI", tone: "warning" },
+      text: [],
+      actions: [],
+    },
   },
 ]
 
@@ -375,6 +390,7 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   populated: ready(populatedContexts),
   "archive-error": ready(populatedContexts),
   presented: ready(presentedContexts),
+  "presented-dark": ready(presentedContexts, "dark"),
   named: ready(namedContexts),
   "named-dark": ready(namedContexts, "dark"),
   status: ready(statusContexts),

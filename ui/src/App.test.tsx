@@ -857,7 +857,7 @@ describe("Tend application bootstrap", () => {
       }),
     ).toBeTruthy()
     expect(card("session-b").textContent).toContain("idle")
-    expect(card("session-c").textContent).toContain("needs attention")
+    expect(card("session-c").textContent).toContain("needs you")
     expect(card("session-d").textContent).toContain("starting")
     expect(card("session-d").textContent).not.toContain("running")
     expect(card("session-e").textContent).toContain("not running")
@@ -3327,5 +3327,198 @@ describe("Tend keyboard and focus layer", () => {
 
     fireEvent.keyDown(window, { key: ",", metaKey: true })
     expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
+  })
+})
+
+describe("Tend context transport badge", () => {
+  test("prints the ssh execution target beside the session count", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 1,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            execution: { kind: "ssh", host: "devbox" },
+            sessions: [
+              { id: "medic-1", attachmentId: "attachment-medic-1", lifecycle: "alive" },
+              { id: "medic-2", attachmentId: "attachment-medic-2", lifecycle: "alive" },
+            ],
+          },
+          {
+            id: "local",
+            title: "Local",
+            availability: "active",
+            sessions: [
+              { id: "builder", attachmentId: "attachment-builder", lifecycle: "alive" },
+            ],
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByText("2 sessions · devbox over ssh")).toBeTruthy()
+    expect(view.getByText("1 session").textContent).not.toContain("over ssh")
+  })
+})
+
+describe("Tend context margin notes", () => {
+  test("handwrites the authored status as a tone-mapped margin note", () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+      snapshot: {
+        revision: 1,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [],
+            presentation: {
+              revision: 1,
+              status: { text: "both waiting on CI", tone: "warning" },
+              text: [],
+              actions: [],
+            },
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    const note = view.getByText("both waiting on CI")
+    expect(note.className).toContain("context-region__margin-note")
+    expect(note.className).toContain("context-region__margin-note--warning")
+    expect(note.closest("header")).toBeTruthy()
+  })
+})
+
+describe("Tend session reply", () => {
+  const replyState = (): TendClientState => ({
+    status: "ready",
+    settings: {
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+    },
+    snapshot: {
+      revision: 1,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          availability: "active",
+          sessions: [
+            {
+              id: "fix-login",
+              attachmentId: "attachment-fix-login",
+              lifecycle: "alive",
+            },
+          ],
+        },
+      ],
+    },
+  })
+
+  test("sends one line into the session without opening its window", async () => {
+    const sent: unknown[] = []
+    const client = createFakeTendClient(replyState(), {
+      sendSessionInput: async (sessionId, input) => {
+        sent.push({ sessionId, input })
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Message agent in fix-login" }),
+    )
+    const input = view.getByRole("textbox", {
+      name: "Message for fix-login",
+    }) as HTMLInputElement
+    fireEvent.input(input, { target: { value: "Please rerun the tests." } })
+    expect(input.value).toBe("Please rerun the tests.")
+    fireEvent.click(
+      view.getByRole("button", { name: "Send message to fix-login" }),
+    )
+
+    await waitFor(() =>
+      expect(sent).toEqual([
+        { sessionId: "fix-login", input: "Please rerun the tests." },
+      ]),
+    )
+    await waitFor(() =>
+      expect(
+        view.queryByRole("textbox", { name: "Message for fix-login" }),
+      ).toBeNull(),
+    )
+    expect(view.queryByRole("dialog")).toBeNull()
+  })
+
+  test("cancels composing with Escape and keeps the session row", () => {
+    const client = createFakeTendClient(replyState())
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Message agent in fix-login" }),
+    )
+    const input = view.getByRole("textbox", {
+      name: "Message for fix-login",
+    }) as HTMLInputElement
+    fireEvent.input(input, { target: { value: "half-typed" } })
+    fireEvent.keyDown(input, { key: "Escape" })
+
+    expect(
+      view.queryByRole("textbox", { name: "Message for fix-login" }),
+    ).toBeNull()
+    expect(
+      view.getByRole("button", { name: "Open session fix-login" }),
+    ).toBeTruthy()
+  })
+
+  test("keeps the message and reports when the session cannot accept input", async () => {
+    const client = createFakeTendClient(replyState(), {
+      sendSessionInput: async () => {
+        throw new TendMutationError(
+          "program-input-failed",
+          "The session could not receive this action. Retry to try again.",
+        )
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Message agent in fix-login" }),
+    )
+    const input = view.getByRole("textbox", {
+      name: "Message for fix-login",
+    }) as HTMLInputElement
+    fireEvent.input(input, { target: { value: "Please continue." } })
+    fireEvent.click(
+      view.getByRole("button", { name: "Send message to fix-login" }),
+    )
+
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toContain(
+        "could not receive this action",
+      ),
+    )
+    expect(
+      (view.getByRole("textbox", {
+        name: "Message for fix-login",
+      }) as HTMLInputElement).value,
+    ).toBe("Please continue.")
   })
 })

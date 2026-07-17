@@ -243,3 +243,77 @@ test("canvas snapshots publish bounded artifact summaries without documents", ()
     true,
   )
 })
+
+test("canvas snapshots expose only the UI-safe execution target", () => {
+  const model = createTendModel()
+  const snapshot = model.replaceContexts([
+    {
+      id: "workers",
+      title: "Workers",
+      sessionExecution: {
+        kind: "ssh" as const,
+        host: "devbox",
+        workingDirectory: "/home/brian/monorepo",
+        commandPrefix: ["direnv", "exec", "."],
+      },
+    },
+  ])
+
+  expect(snapshot.contexts[0]?.execution).toEqual({
+    kind: "ssh",
+    host: "devbox",
+  })
+  expect(Object.isFrozen(snapshot.contexts[0]?.execution)).toBe(true)
+
+  const unchanged = model.replaceContexts([
+    {
+      id: "workers",
+      title: "Workers",
+      sessionExecution: {
+        kind: "ssh" as const,
+        host: "devbox",
+        workingDirectory: "/home/brian/monorepo",
+        commandPrefix: ["direnv", "exec", "."],
+      },
+    },
+  ])
+  expect(unchanged).toBe(snapshot)
+})
+
+test("canvas snapshots keep the execution target while a context source is gone", () => {
+  const model = createTendModel()
+  const session = {
+    id: "worker-1",
+    attachmentId: "zellij-worker-1",
+    contextId: "workers",
+    archived: false,
+  }
+  model.replaceContexts(
+    [
+      {
+        id: "workers",
+        title: "Workers",
+        sessionExecution: {
+          kind: "ssh" as const,
+          host: "devbox",
+          workingDirectory: "/home/brian/monorepo",
+        },
+      },
+    ],
+    undefined,
+    undefined,
+    [session],
+  )
+  const withoutDefinition = model.replaceContexts(
+    [],
+    undefined,
+    undefined,
+    [session],
+  )
+
+  expect(withoutDefinition.contexts[0]?.availability).toBe("unavailable")
+  expect(withoutDefinition.contexts[0]?.execution).toEqual({
+    kind: "ssh",
+    host: "devbox",
+  })
+})

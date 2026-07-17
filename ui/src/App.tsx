@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { Archive, Check, FolderCode, FolderInput, Leaf, PanelsTopLeft, Pencil, Plus, RotateCcw, Search, Settings, X } from "lucide-react"
+import { Archive, Check, FolderCode, FolderInput, Leaf, PanelsTopLeft, Pencil, Plus, Reply, RotateCcw, Search, Send, Settings, X } from "lucide-react"
 
 import {
   TendMutationError,
@@ -36,10 +36,10 @@ export interface TendAppProps {
 }
 
 const visibleSessionState = (session: TendCanvasSession) => {
-  if (session.issue !== undefined) return "needs attention"
+  if (session.issue !== undefined) return "needs you"
   if (session.lifecycle === "starting") return "starting"
   if (session.lifecycle === "missing") return "not running"
-  if (session.activity === "requires-attention") return "needs attention"
+  if (session.activity === "requires-attention") return "needs you"
   if (session.activity === "running") return "running"
   if (session.activity === "idle") return "idle"
   return undefined
@@ -127,6 +127,7 @@ function SessionCard({
   moveTargets,
   onArchive,
   onRename,
+  onReply,
   onRetryMutation,
   onPointerDown,
   onOpen,
@@ -143,6 +144,7 @@ function SessionCard({
   }[]
   readonly onArchive: () => void
   readonly onRename: (displayName: string | null) => Promise<void>
+  readonly onReply: (input: string) => Promise<void>
   readonly onRetryMutation: () => void
   readonly onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
   readonly onOpen: () => void
@@ -155,9 +157,13 @@ function SessionCard({
   const [nameDraft, setNameDraft] = useState(session.displayName ?? "")
   const [namePending, setNamePending] = useState(false)
   const [nameError, setNameError] = useState<string | undefined>()
+  const [replying, setReplying] = useState(false)
+  const [replyPending, setReplyPending] = useState(false)
+  const [replyError, setReplyError] = useState<string | undefined>()
   const [moveMenuOpen, setMoveMenuOpen] = useState(false)
   const moveToggleRef = useRef<HTMLButtonElement>(null)
   const moveMenuRef = useRef<HTMLDivElement>(null)
+  const replyInputRef = useRef<HTMLInputElement>(null)
   const state = visibleSessionState(session)
   const title = session.displayName ?? session.id
   const labelledIdentity =
@@ -190,6 +196,101 @@ function SessionCard({
     window.addEventListener("pointerdown", closeOnOutsidePointer)
     return () => window.removeEventListener("pointerdown", closeOnOutsidePointer)
   }, [moveMenuOpen])
+
+  // React's delegated onKeyDown never fires for input targets under
+  // happy-dom, so the reply input owns its Escape natively (see PathField).
+  useEffect(() => {
+    if (!replying) return
+    const input = replyInputRef.current
+    if (input === null) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || replyPending) return
+      event.stopPropagation()
+      setReplyError(undefined)
+      setReplying(false)
+    }
+    input.addEventListener("keydown", onKeyDown)
+    return () => input.removeEventListener("keydown", onKeyDown)
+  }, [replying, replyPending])
+
+  if (replying) {
+    return (
+      <article
+        className="session-card session-card--editing"
+        data-session-id={session.id}
+      >
+        <form
+          className="session-card__reply-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (replyPending) return
+            // FormData, not controlled state: React's delegated onChange
+            // never fires for input targets under happy-dom (see rename).
+            const input = String(
+              new FormData(event.currentTarget).get("sessionInput") ?? "",
+            ).trim()
+            if (input.length === 0) return
+            setReplyPending(true)
+            setReplyError(undefined)
+            void onReply(input).then(
+              () => {
+                setReplyPending(false)
+                setReplying(false)
+              },
+              (error) => {
+                setReplyPending(false)
+                setReplyError(
+                  error instanceof TendMutationError
+                    ? error.message
+                    : "Tend could not send this message. Retry to try again.",
+                )
+              },
+            )
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <label className="path-field session-card__reply-label">
+            <span>Message for {title}</span>
+            <input
+              ref={replyInputRef}
+              aria-label={`Message for ${labelledIdentity}`}
+              autoFocus
+              maxLength={512}
+              name="sessionInput"
+              readOnly={replyPending}
+            />
+          </label>
+          <div className="session-card__reply-actions">
+            <button
+              className="compact-action session-card__reply-send"
+              type="submit"
+              aria-label={`Send message to ${labelledIdentity}`}
+              disabled={replyPending}
+            >
+              <Send size={15} aria-hidden="true" />
+              {replyPending ? "Sending…" : "Send"}
+            </button>
+            <button
+              className="compact-action"
+              type="button"
+              disabled={replyPending}
+              onClick={() => {
+                setReplyError(undefined)
+                setReplying(false)
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+          {replyError === undefined ? null : (
+            <span className="session-card__reply-error" role="alert">
+              {replyError}
+            </span>
+          )}
+        </form>
+      </article>
+    )
+  }
   if (editingName) {
     return (
       <article
@@ -333,6 +434,18 @@ function SessionCard({
           )}
         </IconActionButton>
       )}
+      <IconActionButton
+        className="session-card__reply-toggle"
+        label={`Message agent in ${labelledIdentity}`}
+        title={`Message ${title}`}
+        disabled={archivePending || session.lifecycle === "missing"}
+        onClick={() => {
+          setReplyError(undefined)
+          setReplying(true)
+        }}
+      >
+        <Reply size={17} aria-hidden="true" />
+      </IconActionButton>
       <IconActionButton
         className="session-card__rename"
         label={`Rename session ${session.id}`}
@@ -511,19 +624,22 @@ function ContextRegion({
                 <span className="status-dot status-dot--danger" aria-hidden="true" />
                 source needs attention
               </span>
-            ) : presentation?.status === undefined ? null : (
-              <span
-                className={`context-status context-status--${presentation.status.tone}`}
-              >
-                <span className="status-dot" aria-hidden="true" />
-                {presentation.status.text}
-              </span>
-            )}
+            ) : null}
           </div>
           <span className="context-region__count">
             {sessionCount} {sessionCount === 1 ? "session" : "sessions"}
+            {context.execution === undefined
+              ? null
+              : ` · ${context.execution.host} over ssh`}
           </span>
         </div>
+        {presentation?.status === undefined ? null : (
+          <span
+            className={`context-region__margin-note context-region__margin-note--${presentation.status.tone}`}
+          >
+            {presentation.status.text}
+          </span>
+        )}
       </header>
       {hasProblem ? (
         <div className="context-load-error" role="alert">
@@ -621,6 +737,7 @@ function ContextRegion({
                   .setSessionDisplayName(session.id, displayName)
                   .then(() => undefined)
               }
+              onReply={(input) => client.sendSessionInput(session.id, input)}
               onRetryMutation={() => onRetrySessionMutation(session.id)}
               onPointerDown={(event) =>
                 onSessionPointerDown(event, session, context.id)
@@ -1192,8 +1309,8 @@ export function TendApp({
 
   return (
     <div className={`tend-app${windowsOpen ? " tend-app--windows-open" : ""}`}>
-      <header className="app-bar">
-        <div className="brand" aria-label="Tend">
+      <header className="app-bar" data-tauri-drag-region>
+        <div className="brand" aria-label="Tend" data-tauri-drag-region>
           <Leaf className="brand__mark" aria-hidden="true" />
           <span className="brand__name">Tend</span>
         </div>

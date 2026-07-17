@@ -97,6 +97,12 @@ meta when a distributable exists.
 - happy-dom `querySelector("input:checked, select, input")` ignores `:checked`
   in a selector list and returns the first input in document order. Query
   `input:checked` separately, then fall back (App.tsx autofocus effect).
+- React's delegated `onChange` ALSO never fires for input targets under
+  happy-dom (same delegation hole as onKeyDown) — and it fails deceptively: a
+  controlled input's DOM value still shows what `fireEvent.input` set, so
+  value assertions pass while state stays stale. Forms must read submitted
+  values via `new FormData(event.currentTarget)` with named inputs (rename
+  and reply forms in App.tsx both do this).
 - `test-dom.ts` must export DOM constructors used in runtime `instanceof`
   checks; `HTMLInputElement` was added this session. TS-only casts don't need it.
 - A settings-save render only flushes at waitFor's final poll under bun +

@@ -2073,4 +2073,133 @@ describe("Tauri Tend client adapter", () => {
       snapshot: { revision: 4 },
     })
   })
+
+  test("decodes a context's UI-safe execution target from the canvas stream", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+
+    emit(helloEvent, readyEvent, {
+      protocolVersion: 1,
+      type: "snapshot",
+      daemonInstanceId: "daemon-1",
+      streamId: "stream-1",
+      sequence: 2,
+      snapshot: {
+        revision: 3,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            execution: { kind: "ssh", host: "devbox" },
+            sessions: [
+              {
+                id: "medic-1",
+                attachmentId: "attachment-medic-1",
+                lifecycle: "alive",
+              },
+            ],
+          },
+        ],
+      },
+    })
+
+    const state = client.getState()
+    expect(state.status).toBe("ready")
+    expect(state.snapshot?.contexts[0]?.execution).toEqual({
+      kind: "ssh",
+      host: "devbox",
+    })
+  })
+
+  test("rejects an execution target outside the ssh protocol", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+
+    emit(helloEvent, readyEvent, {
+      protocolVersion: 1,
+      type: "snapshot",
+      daemonInstanceId: "daemon-1",
+      streamId: "stream-1",
+      sequence: 2,
+      snapshot: {
+        revision: 3,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            execution: { kind: "telnet", host: "devbox" },
+            sessions: [],
+          },
+        ],
+      },
+    })
+
+    const state = client.getState()
+    expect(state.status).toBe("unavailable")
+    expect(
+      state.status === "unavailable" ? state.issue.code : undefined,
+    ).toBe("protocol-unavailable")
+  })
+
+  test("sends one line of session input through the exact native daemon request", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
+    const invoke: NativeInvoke = async (command, args) => {
+      calls.push({ command, args })
+      return daemonResponse({
+        protocolVersion: 1,
+        ok: true,
+        result: { delivered: true },
+      })
+    }
+    const client = createTauriTendClient(invoke)
+
+    await client.sendSessionInput("fix-login", "Please rerun the tests.")
+
+    expect(calls).toEqual([
+      {
+        command: "native_daemon_request",
+        args: {
+          request: {
+            method: "POST",
+            path: "/v1/sessions/input",
+            body: Array.from(
+              new TextEncoder().encode(
+                '{"sessionId":"fix-login","input":"Please rerun the tests."}',
+              ),
+            ),
+          },
+        },
+      },
+    ])
+  })
+
+  test("maps an exact session input failure to fixed safe copy", async () => {
+    const invoke: NativeInvoke = async () => ({
+      status: 400,
+      contentType: "application/json; charset=utf-8",
+      body: Array.from(
+        new TextEncoder().encode(
+          JSON.stringify({
+            protocolVersion: 1,
+            ok: false,
+            error: {
+              code: "program-input-failed",
+              message: "The session program could not accept input.",
+            },
+          }),
+        ),
+      ),
+    })
+    const client = createTauriTendClient(invoke)
+
+    expect.assertions(2)
+    try {
+      await client.sendSessionInput("fix-login", "Please continue.")
+    } catch (error) {
+      expect(error).toBeInstanceOf(TendMutationError)
+      expect((error as TendMutationError).code).toBe("program-input-failed")
+    }
+  })
 })

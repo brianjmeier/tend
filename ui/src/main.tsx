@@ -12,6 +12,10 @@ if (rootElement === null) {
   throw new Error("Tend UI root is missing")
 }
 
+// The overlay title bar insets macOS traffic lights into the app bar. Only
+// this Tauri entry marks the shell; the browser harness keeps native chrome.
+document.documentElement.dataset.shell = "tauri"
+
 createRoot(rootElement).render(
   <TendApp
     client={createTauriTendClient()}

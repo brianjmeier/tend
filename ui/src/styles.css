@@ -197,6 +197,11 @@ select:focus-visible {
   background: var(--app-bar-bg);
 }
 
+/* Under the Tauri overlay title bar the traffic lights sit inside the bar. */
+:root[data-shell="tauri"] .app-bar {
+  padding-left: 78px;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -567,11 +572,41 @@ select:focus-visible {
 }
 
 .context-region__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
   margin-bottom: 28px;
 }
 
 .context-region__title {
   min-width: 0;
+}
+
+/* Handwritten margin note: context-authored status in the agent voice. */
+.context-region__margin-note {
+  flex: 0 1 auto;
+  max-width: 46%;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+  font-family: var(--hand);
+  font-size: 18px;
+  line-height: 1.15;
+  text-align: right;
+  color: var(--muted);
+  transform: rotate(-1.5deg);
+}
+
+.context-region__margin-note--positive {
+  color: var(--positive-text);
+}
+
+.context-region__margin-note--warning {
+  color: var(--warning-text);
+}
+
+.context-region__margin-note--critical {
+  color: var(--critical-text);
 }
 
 .context-region__title-line {
@@ -1007,6 +1042,48 @@ select:focus-visible {
 }
 
 .session-card__rename-error {
+  grid-column: 1 / -1;
+  color: var(--critical-text);
+  font-size: 11px;
+}
+
+.session-card__reply-form {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.session-card__reply-label {
+  min-width: 0;
+  color: var(--muted);
+}
+
+.session-card__reply-label span {
+  font-size: 12px;
+}
+
+.session-card__reply-label input {
+  min-width: 0;
+  font-family: var(--mono);
+}
+
+.session-card__reply-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.session-card__reply-send {
+  color: var(--accent);
+  font-family: var(--sans);
+}
+
+.session-card__reply-actions .compact-action {
+  font-family: var(--sans);
+}
+
+.session-card__reply-error {
   grid-column: 1 / -1;
   color: var(--critical-text);
   font-size: 11px;

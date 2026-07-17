@@ -18,6 +18,7 @@ import {
 } from "./context-builder"
 import {
   CanvasStreamEventSchema,
+  DeliveredRpcResponseSchema,
   SessionInventoryRpcResponseSchema,
   SessionViewRpcResponseSchema,
   WireErrorSchema,
@@ -184,6 +185,9 @@ const freezeSnapshot = (
               }),
             ),
           ),
+          ...(context.execution === undefined
+            ? {}
+            : { execution: Object.freeze({ ...context.execution }) }),
           ...(context.issue === undefined
             ? {}
             : { issue: Object.freeze({ ...context.issue }) }),
@@ -310,6 +314,18 @@ const decodeSessionViewResponse = (input: unknown) =>
         ? Effect.succeed(
             freezeSessionView(response.result as SessionView),
           )
+        : Effect.fail(wireFailure(response.error)),
+    ),
+  )
+
+const decodeDeliveredResponse = (input: unknown) =>
+  Schema.decodeUnknown(DeliveredRpcResponseSchema)(input, {
+    onExcessProperty: "error",
+  }).pipe(
+    Effect.mapError(protocolUnavailable),
+    Effect.flatMap((response) =>
+      response.ok
+        ? Effect.void
         : Effect.fail(wireFailure(response.error)),
     ),
   )
@@ -461,8 +477,13 @@ export const makeTendClient = ({
     restore: (input) =>
       postSession(socketPath, "/v1/sessions/restore", input),
     sendInput: (input) =>
-      postSession(socketPath, "/v1/sessions/input", input).pipe(
-        Effect.asVoid,
+      fetchFromSocket(socketPath, "/v1/sessions/input", {
+        body: JSON.stringify(input),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      }).pipe(
+        Effect.flatMap(readJson),
+        Effect.flatMap(decodeDeliveredResponse),
       ),
     setDisplayName: (input) =>
       postSession(socketPath, "/v1/sessions/display-name", input),

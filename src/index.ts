@@ -72,6 +72,7 @@ export type {
 } from "./context"
 export type {
   CanvasContext,
+  CanvasContextExecution,
   CanvasContextPresentation,
   CanvasSnapshot,
 } from "./model"

@@ -817,6 +817,25 @@ export const createTauriTendClient = (
       decodeContextActionResult,
     )
 
+  const sendSessionInput = (sessionId: string, input: string) =>
+    daemonRpc.request(
+      {
+        method: "POST",
+        path: "/v1/sessions/input",
+        body: { sessionId, input },
+        allowedErrorStatuses: GENERAL_DAEMON_ERROR_STATUSES,
+      },
+      (result) => {
+        if (
+          !isRecord(result) ||
+          !hasExactKeys(result, ["delivered"]) ||
+          result.delivered !== true
+        ) {
+          throw new Error("invalid session input response")
+        }
+      },
+    )
+
   const dispatchArtifactInteraction = (
     sessionId: string,
     interaction: TendArtifactInteraction,
@@ -901,6 +920,7 @@ export const createTauriTendClient = (
         sessionId,
         displayName,
       }),
+    sendSessionInput,
     inspectArtifacts: (sessionId) =>
       daemonRpc.request(
         {
