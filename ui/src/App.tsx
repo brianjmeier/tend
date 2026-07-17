@@ -678,13 +678,9 @@ function ContextRegion({
       ) : null}
       {presentation === undefined ? null : (
         <div className="context-presentation">
-          {presentation.text.length === 0 ? null : (
-            <div className="context-presentation__text">
-              {presentation.text.map((block, blockIndex) => (
-                <p key={`${presentation.revision}-${blockIndex}`}>{block}</p>
-              ))}
-            </div>
-          )}
+          {/* presentation.text is intentionally not rendered on the canvas:
+              explanatory copy competes with the sessions for the glance.
+              Status stays (margin note) and actions stay (controls). */}
           {presentation.actions.length === 0 ? null : (
             <div className="context-presentation__actions">
               {presentation.actions.map((action) => {

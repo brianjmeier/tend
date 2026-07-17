@@ -1361,7 +1361,7 @@ describe("Tend application bootstrap", () => {
     expect(view.queryByRole("dialog", { name: "Archived sessions" })).toBeNull()
   })
 
-  test("renders only context-authored status, text, and actions", async () => {
+  test("renders context-authored status and actions, never text blocks", async () => {
     let invocations = 0
     let finishAction: (() => void) | undefined
     const action = new Promise<void>((resolve) => {
@@ -1407,7 +1407,8 @@ describe("Tend application bootstrap", () => {
     const view = render(<TendApp client={client} />)
 
     expect(view.getByText("Ready for review")).toBeTruthy()
-    expect(view.getByText("Review the next incoming pull request.")).toBeTruthy()
+    // Explanatory text blocks are deliberately not rendered on the canvas.
+    expect(view.queryByText("Review the next incoming pull request.")).toBeNull()
     const reviewNext = view.getByRole("button", { name: "Review next" })
     fireEvent.click(reviewNext)
     fireEvent.click(reviewNext)
