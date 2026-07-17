@@ -533,6 +533,9 @@ select:focus-visible {
 
 .context-canvas {
   display: grid;
+  /* Cards hug their content and grow with it (demo behavior): no row
+     stretching, no fixed card heights. */
+  align-items: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 40px 56px;
   width: min(1380px, calc(100% - 64px));
@@ -542,8 +545,7 @@ select:focus-visible {
 }
 
 .context-region {
-  min-height: 322px;
-  padding: 30px 36px 34px;
+  padding: 26px 32px 30px;
   border: 1px solid var(--line);
   border-radius: var(--radius-region);
   background: var(--region-bg);
@@ -555,7 +557,6 @@ select:focus-visible {
 
 .context-region--wide {
   grid-column: 1 / -1;
-  min-height: 327px;
 }
 
 .context-region--error {

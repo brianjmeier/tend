@@ -306,7 +306,7 @@ fn show_main_window<R: Runtime>(app: &tauri::AppHandle<R>) {
 #[cfg(target_os = "macos")]
 fn reapply_traffic_light_inset(app: &tauri::AppHandle) {
     const INSET_X: f64 = 20.0;
-    const INSET_Y: f64 = 22.0;
+    const INSET_Y: f64 = 28.0;
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
