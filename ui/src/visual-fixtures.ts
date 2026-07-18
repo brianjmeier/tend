@@ -601,6 +601,125 @@ const boardArtifactViews: readonly TendArtifactView[] = boardSummaries.map(
   (summary) => ({ ...summary, sessionId: "board-demo", document: boardDocuments[summary.artifactId]! }),
 )
 
+// Board-placement (step 2) chip fixtures. A session shows the quiet mono `board`
+// chip only when it keeps the reserved artifact (`artifactId: "board"`, active).
+// The chip pulses in the call state when the board holds an unanswered `ask` —
+// unless the user is engaged with that session (its artifact surface is open),
+// which is reachable by clicking the chip.
+const chipBoardDocuments: Readonly<Record<string, TendArtifactDocument>> = {
+  "babysitter-479": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["title", "plan", "ask"] },
+      { id: "title", type: "note", properties: { text: "getting #479 green", size: "large" } },
+      {
+        id: "plan",
+        type: "plan",
+        properties: {
+          items: [
+            { text: "bisect — it started at 9c41f2e", state: "done" },
+            { text: "rerun CI until it passes", state: "crossed", why: "too flaky to trust" },
+            { text: "fix the fixture — your call", state: "open" },
+          ],
+        },
+      },
+      {
+        id: "ask",
+        type: "ask",
+        properties: {
+          question: "fix the fixture now, or merge and follow up?",
+          actions: [
+            { id: "fix-now", label: "Fix now" },
+            { id: "follow-up", label: "Follow up" },
+          ],
+        },
+      },
+    ],
+    data: {},
+  },
+  "reviewer-488": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["lead", "checks"] },
+      { id: "lead", type: "note", properties: { text: "left two notes, nothing blocking", tint: "green" } },
+      {
+        id: "checks",
+        type: "plan",
+        properties: {
+          items: [
+            { text: "skim the diff", state: "done" },
+            { text: "flag the naming", state: "done" },
+          ],
+        },
+      },
+    ],
+    data: {},
+  },
+}
+
+const chipBoardSummary = (revision: number, updatedAt: string): TendArtifactSummary => ({
+  artifactId: "board",
+  title: "Board",
+  lifecycle: "active",
+  revision,
+  updatedAt,
+})
+
+const boardChipContexts: readonly TendCanvasContext[] = [
+  {
+    id: "pr-babysitters",
+    title: "PR Babysitters",
+    availability: "active",
+    sessions: [
+      {
+        id: "babysitter-479",
+        displayName: "PR #479 · payments retry",
+        attachmentId: "chip-479",
+        lifecycle: "alive",
+        activity: "requires-attention",
+        artifacts: [chipBoardSummary(6, "2026-07-17T09:10:00.000Z")],
+      },
+      {
+        id: "reviewer-488",
+        displayName: "PR #488 · review search index",
+        attachmentId: "chip-488",
+        lifecycle: "alive",
+        activity: "idle",
+        artifacts: [chipBoardSummary(3, "2026-07-17T09:11:00.000Z")],
+      },
+      {
+        // No board artifact → no chip, the control case.
+        id: "reviewer-491",
+        displayName: "PR #491 · review checkout",
+        attachmentId: "chip-491",
+        lifecycle: "alive",
+        activity: "running",
+      },
+    ],
+  },
+]
+
+const boardChipArtifactViews: Readonly<
+  Record<string, readonly TendArtifactView[]>
+> = {
+  "babysitter-479": [
+    {
+      ...chipBoardSummary(6, "2026-07-17T09:10:00.000Z"),
+      sessionId: "babysitter-479",
+      document: chipBoardDocuments["babysitter-479"]!,
+    },
+  ],
+  "reviewer-488": [
+    {
+      ...chipBoardSummary(3, "2026-07-17T09:11:00.000Z"),
+      sessionId: "reviewer-488",
+      document: chipBoardDocuments["reviewer-488"]!,
+    },
+  ],
+}
+
 const remoteHomeContexts: readonly TendCanvasContext[] = [
   {
     id: "pr-medics",
@@ -699,6 +818,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "artifacts-dark": ready(artifactContexts, "dark"),
   boards: ready(boardContexts),
   "boards-dark": ready(boardContexts, "dark"),
+  "boards-chips": ready(boardChipContexts),
+  "boards-chips-dark": ready(boardChipContexts, "dark"),
   dense: ready(denseContexts),
   homes: homesState,
   error: ready(errorContexts),
@@ -722,6 +843,8 @@ export const getVisualArtifacts = (
 ): readonly TendArtifactView[] =>
   name.startsWith("artifacts") && sessionId === "checkout-agent"
     ? artifactViews
-    : name.startsWith("boards") && sessionId === "board-demo"
-      ? boardArtifactViews
-      : []
+    : name.startsWith("boards-chips")
+      ? boardChipArtifactViews[sessionId] ?? []
+      : name.startsWith("boards") && sessionId === "board-demo"
+        ? boardArtifactViews
+        : []

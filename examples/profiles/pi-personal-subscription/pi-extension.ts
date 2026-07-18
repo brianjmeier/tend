@@ -5,8 +5,10 @@ import { join } from "node:path";
 import {
 	createDefaultTendWireClient,
 	type TendArtifactCommand,
+	type TendArtifactDocument,
 	type TendManageSessionCommand,
 	type TendWireClient,
+	TendWireError,
 } from "./wire-client";
 
 interface JsonSchema {
@@ -65,6 +67,161 @@ const artifactDocumentSchema: JsonSchema = {
 	required: ["version", "rootComponentId", "components", "data"],
 	additionalProperties: false,
 };
+
+// The reserved board is the one artifact whose id is literally "board" — the
+// session's board surface (a UI convention, no daemon change).
+const BOARD_ARTIFACT_ID = "board";
+const BOARD_ARTIFACT_TITLE = "Board";
+const MAX_BOARD_COMPONENTS = 512;
+const MAX_BOARD_CONFLICT_RETRIES = 3;
+
+// The fixed vocabulary a board author may use: the step-1 hand-voice types,
+// layout composition, and the existing print components. `type` is a closed
+// enum here (no workflow-named component may ever join it, per the anti-coupling
+// rule); the daemon stays an open document store, so this gate lives in the sugar.
+const boardComponentTypes = new Set<string>([
+	// hand-voice board vocabulary
+	"note",
+	"plan",
+	"pin",
+	"sketch",
+	"ask",
+	"session-ref",
+	"context-ref",
+	"group",
+	// layout composition
+	"stack",
+	"row",
+	// existing print components
+	"heading",
+	"prose",
+	"markdown",
+	"callout",
+	"code",
+	"table",
+	"list",
+	"metric",
+	"chart",
+	"diagram",
+	"image",
+	"divider",
+	"text-input",
+	"select",
+	"checkbox",
+	"button",
+]);
+
+interface BoardInputComponent {
+	readonly type: string;
+	readonly properties?: Readonly<Record<string, unknown>>;
+	readonly children?: readonly BoardInputComponent[];
+}
+
+// Compile a semantic component list into an ArtifactDocument: a root `stack`
+// wraps the top-level list and every component gets a stable id from its
+// position path (`c0`, `c0-1`, …), so the same list always compiles identically.
+// Layout is composition — nesting under row/stack/group is the only layout knob.
+export function compileBoardDocument(
+	components: readonly BoardInputComponent[],
+): TendArtifactDocument {
+	const compiled: TendArtifactDocument["components"][number][] = [];
+	const walk = (node: BoardInputComponent, id: string): void => {
+		if (typeof node !== "object" || node === null || Array.isArray(node)) {
+			throw new Error("Invalid Tend board component.");
+		}
+		if (!boardComponentTypes.has(node.type)) {
+			throw new Error(`Unsupported Tend board component type: ${String(node.type)}`);
+		}
+		if (compiled.length + 1 >= MAX_BOARD_COMPONENTS) {
+			throw new Error("A Tend board carries at most 512 components.");
+		}
+		const childIds: string[] = [];
+		const children = node.children;
+		if (children !== undefined) {
+			if (!Array.isArray(children)) throw new Error("Invalid Tend board children.");
+			children.forEach((child, index) => {
+				const childId = `${id}-${index}`;
+				childIds.push(childId);
+				walk(child, childId);
+			});
+		}
+		compiled.push({
+			id,
+			type: node.type,
+			...(node.properties !== undefined && Object.keys(node.properties).length > 0
+				? { properties: node.properties }
+				: {}),
+			...(childIds.length > 0 ? { children: childIds } : {}),
+		});
+	};
+	const rootChildIds: string[] = [];
+	components.forEach((node, index) => {
+		const id = `c${index}`;
+		rootChildIds.push(id);
+		walk(node, id);
+	});
+	return {
+		version: 1,
+		rootComponentId: "root",
+		components: [{ id: "root", type: "stack", children: rootChildIds }, ...compiled],
+		data: {},
+	};
+}
+
+// The current revision of the active reserved board, if one exists.
+function activeBoardRevision(inspected: unknown): number | undefined {
+	if (!Array.isArray(inspected)) return undefined;
+	for (const entry of inspected) {
+		if (
+			typeof entry === "object" &&
+			entry !== null &&
+			(entry as { artifactId?: unknown }).artifactId === BOARD_ARTIFACT_ID &&
+			(entry as { lifecycle?: unknown }).lifecycle === "active" &&
+			typeof (entry as { revision?: unknown }).revision === "number"
+		) {
+			return (entry as { revision: number }).revision;
+		}
+	}
+	return undefined;
+}
+
+// Create-or-update the reserved board, owning the optimistic-revision retry
+// loop: fetch the current revision, write, and on a create/update conflict
+// refetch the revision and retry (at most three times).
+export async function updateBoard(
+	client: TendWireClient,
+	components: readonly BoardInputComponent[],
+	signal: AbortSignal | undefined,
+): Promise<unknown> {
+	const document = compileBoardDocument(components);
+	let revision = activeBoardRevision(await client.inspectArtifacts(signal));
+	for (let attempt = 0; ; attempt += 1) {
+		try {
+			const command: TendArtifactCommand =
+				revision === undefined
+					? {
+							action: "create",
+							artifactId: BOARD_ARTIFACT_ID,
+							title: BOARD_ARTIFACT_TITLE,
+							document,
+						}
+					: {
+							action: "update",
+							artifactId: BOARD_ARTIFACT_ID,
+							expectedRevision: revision,
+							title: BOARD_ARTIFACT_TITLE,
+							document,
+						};
+			return await client.manageArtifact(command, signal);
+		} catch (error) {
+			const code = error instanceof TendWireError ? error.code : undefined;
+			const isConflict =
+				code === "artifact-revision-conflict" || code === "artifact-already-exists";
+			if (!isConflict || attempt >= MAX_BOARD_CONFLICT_RETRIES) throw error;
+			revision = activeBoardRevision(await client.inspectArtifacts(signal));
+		}
+	}
+}
 
 interface PiTextContent {
 	readonly type: "text";
@@ -549,6 +706,46 @@ export function createTendPiExtension(
 				}
 				return jsonResult(await client.manageSession(command, signal));
 			},
+		});
+
+		pi.registerTool({
+			name: "board_update",
+			label: "Update Tend Board",
+			description:
+				"Create or replace this session's board — the durable handwriting-and-references surface the user glances at. Pass the ordered semantic component list; Tend compiles the document, owns stable component ids, and retries on revision conflict. Component types: note, plan, pin, sketch, ask, session-ref, context-ref, group, stack, row, and the print components (heading, prose, markdown, callout, code, table, list, metric, chart, diagram, image, divider, text-input, select, checkbox, button). Compose layout by nesting children under row, stack, or group — there are no fixed zones.",
+			parameters: {
+				type: "object",
+				properties: {
+					components: {
+						type: "array",
+						description:
+							"Ordered board components. Each is { type, properties?, children? }; children nest recursively for composition.",
+						items: {
+							type: "object",
+							properties: {
+								type: { type: "string", pattern: componentTypePattern },
+								properties: { type: "object", additionalProperties: true },
+								children: {
+									type: "array",
+									items: { type: "object", additionalProperties: true },
+								},
+							},
+							required: ["type"],
+							additionalProperties: false,
+						},
+					},
+				},
+				required: ["components"],
+				additionalProperties: false,
+			},
+			execute: async (_toolCallId, parameters, signal) =>
+				jsonResult(
+					await updateBoard(
+						client,
+						(parameters.components ?? []) as readonly BoardInputComponent[],
+						signal,
+					),
+				),
 		});
 	};
 }

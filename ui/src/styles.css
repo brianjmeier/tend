@@ -973,6 +973,58 @@ select:focus-visible {
   line-height: 1;
 }
 
+/* The board chip — a quiet mono marker on session rows whose agent keeps the
+   reserved board artifact. Machine voice (it is chrome, not handwriting). The
+   call state and its pulse are ported from the landing hero (site/index.html
+   .board-chip / .board-chip--call); the pulse respects prefers-reduced-motion
+   exactly as the landing does. */
+.board-chip {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 2px 6px 1px;
+  border: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+  border-radius: 4px;
+  background: var(--card-bg);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
+}
+
+.board-chip:hover {
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.board-chip--call {
+  color: var(--brick);
+  border-color: color-mix(in srgb, var(--brick) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .board-chip--call {
+    animation: board-chip-call 2.8s ease-in-out infinite;
+  }
+
+  @keyframes board-chip-call {
+    0% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--brick) 38%, transparent);
+    }
+    65% {
+      box-shadow: 0 0 0 6px color-mix(in srgb, var(--brick) 0%, transparent);
+    }
+    100% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--brick) 0%, transparent);
+    }
+  }
+}
+
 .session-card__archive {
   margin-right: -8px;
 }

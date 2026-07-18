@@ -65,9 +65,22 @@ export const AttachmentWindowManager = forwardRef<
     readonly snapshot: TendCanvasSnapshot | undefined
     readonly onClosed: (event: AttachmentWindowClosed) => void
     readonly onWindowCountChange?: (count: number) => void
+    /** The attachment ids with an open window — the per-session engagement
+     * signal the board attention model suppresses calls with. */
+    readonly onOpenAttachmentsChange?: (
+      attachmentIds: readonly string[],
+    ) => void
   }
 >(function AttachmentWindowManager(
-  { client, appearance, appVisible, snapshot, onClosed, onWindowCountChange },
+  {
+    client,
+    appearance,
+    appVisible,
+    snapshot,
+    onClosed,
+    onWindowCountChange,
+    onOpenAttachmentsChange,
+  },
   ref,
 ) {
   const [windows, setWindows] = useState<readonly ManagedAttachmentWindow[]>([])
@@ -81,6 +94,12 @@ export const AttachmentWindowManager = forwardRef<
   useEffect(() => {
     onWindowCountChange?.(windows.length)
   }, [onWindowCountChange, windows.length])
+
+  useEffect(() => {
+    onOpenAttachmentsChange?.(
+      windows.map((sessionWindow) => sessionWindow.attachmentId),
+    )
+  }, [onOpenAttachmentsChange, windows])
 
   useEffect(() => {
     if (snapshot === undefined) return

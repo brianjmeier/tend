@@ -3743,3 +3743,281 @@ describe("Tend session reply", () => {
     ).toBe("Please continue.")
   })
 })
+
+const boardChipSettings = {
+  appearance: "light" as const,
+  contextsDirectory: "/Users/brian/.config/tend/contexts",
+  repositoryPath: "/Users/brian/dev/project",
+}
+
+const boardView = (
+  sessionId: string,
+  revision: number,
+  hasAsk: boolean,
+): TendArtifactView => ({
+  sessionId,
+  artifactId: "board",
+  title: "Board",
+  lifecycle: "active",
+  revision,
+  updatedAt: "2026-07-17T09:00:00.000Z",
+  document: {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: hasAsk ? ["note", "ask"] : ["note"] },
+      { id: "note", type: "note", properties: { text: "getting the suite green" } },
+      ...(hasAsk
+        ? [{ id: "ask", type: "ask" as const, properties: { question: "your call?" } }]
+        : []),
+    ],
+    data: {},
+  },
+})
+
+const boardSummaryFor = (
+  revision: number,
+  lifecycle: "active" | "archived" = "active",
+) => ({
+  artifactId: "board",
+  title: "Board",
+  lifecycle,
+  revision,
+  updatedAt: "2026-07-17T09:00:00.000Z",
+})
+
+describe("Tend session board chip", () => {
+  test("shows the board chip only for sessions keeping an active board artifact", async () => {
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardChipSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "with-board",
+                  attachmentId: "attachment-with",
+                  lifecycle: "alive",
+                  artifacts: [boardSummaryFor(1)],
+                },
+                {
+                  id: "archived-board",
+                  attachmentId: "attachment-archived",
+                  lifecycle: "alive",
+                  artifacts: [boardSummaryFor(1, "archived")],
+                },
+                {
+                  id: "no-board",
+                  attachmentId: "attachment-none",
+                  lifecycle: "alive",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      { inspectArtifacts: async () => [boardView("with-board", 1, false)] },
+    )
+    const view = render(<TendApp client={client} />)
+
+    expect(
+      view.getByRole("button", { name: "Open board for with-board" }),
+    ).toBeTruthy()
+    expect(
+      view.queryByRole("button", { name: /Open board for archived-board/ }),
+    ).toBeNull()
+    expect(
+      view.queryByRole("button", { name: /Open board for no-board/ }),
+    ).toBeNull()
+    // Flush the lazy board fetch so its state update lands inside act().
+    await act(async () => {})
+  })
+
+  test("opens the artifact surface pre-selected to the board, skipping the chooser", async () => {
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardChipSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "agent-a",
+                  attachmentId: "attachment-a",
+                  lifecycle: "alive",
+                  artifacts: [boardSummaryFor(2)],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      { inspectArtifacts: async () => [boardView("agent-a", 2, false)] },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Open board for agent-a" }))
+
+    const panel = await view.findByRole("dialog", { name: "Artifacts for agent-a" })
+    // The board document is loaded straight into the surface (no "Choose an
+    // artifact to open." prompt), and its board choice is the current one.
+    expect(await view.findByText("getting the suite green")).toBeTruthy()
+    expect(panel.textContent).not.toContain("Choose an artifact to open.")
+    expect(
+      view.getByRole("button", { name: "Open Board" }).getAttribute("aria-current"),
+    ).toBe("page")
+  })
+
+  test("pulses the chip for an unanswered ask and quiets it once engaged", async () => {
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardChipSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "agent-a",
+                  attachmentId: "attachment-a",
+                  lifecycle: "alive",
+                  artifacts: [boardSummaryFor(6)],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      { inspectArtifacts: async () => [boardView("agent-a", 6, true)] },
+    )
+    const view = render(<TendApp client={client} />)
+
+    // The lazy board fetch resolves and the chip enters the call state.
+    await waitFor(() =>
+      expect(
+        view
+          .getByRole("button", { name: /Open board for agent-a/ })
+          .className,
+      ).toContain("board-chip--call"),
+    )
+    expect(
+      view.getByRole("button", { name: "Open board for agent-a, needs you" }),
+    ).toBeTruthy()
+
+    // Engaging with the session (opening its board surface) suppresses the call.
+    fireEvent.click(view.getByRole("button", { name: /Open board for agent-a/ }))
+    await waitFor(() =>
+      expect(
+        view
+          .getByRole("button", { name: /Open board for agent-a/ })
+          .className,
+      ).not.toContain("board-chip--call"),
+    )
+  })
+
+  test("an open terminal window for the session also suppresses the board call", async () => {
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardChipSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "agent-a",
+                  attachmentId: "attachment-a",
+                  lifecycle: "alive",
+                  artifacts: [boardSummaryFor(6)],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      { inspectArtifacts: async () => [boardView("agent-a", 6, true)] },
+    )
+    const view = render(<TendApp client={client} />)
+
+    await waitFor(() =>
+      expect(
+        view.getByRole("button", { name: /Open board for agent-a/ }).className,
+      ).toContain("board-chip--call"),
+    )
+
+    // Opening the session's terminal window is engagement too: the user is
+    // actively with this agent, so the call quiets without touching the board.
+    fireEvent.click(view.getByRole("button", { name: /Open session agent-a/ }))
+    await waitFor(() =>
+      expect(
+        view.getByRole("button", { name: /Open board for agent-a/ }).className,
+      ).not.toContain("board-chip--call"),
+    )
+  })
+
+  test("fetches a board document once per revision and refetches only on change", async () => {
+    const inspected: string[] = []
+    const snapshotAt = (boardRevision: number): TendCanvasSnapshot => ({
+      revision: boardRevision,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          availability: "active",
+          sessions: [
+            {
+              id: "agent-a",
+              attachmentId: "attachment-a",
+              lifecycle: "alive",
+              artifacts: [boardSummaryFor(boardRevision)],
+            },
+          ],
+        },
+      ],
+    })
+    const { client, publishSnapshot } = createSnapshotPublishingClient(
+      {
+        status: "ready",
+        settings: boardChipSettings,
+        snapshot: snapshotAt(1),
+      },
+      {
+        inspectArtifacts: async (sessionId) => {
+          inspected.push(sessionId)
+          return [boardView("agent-a", 1, false)]
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    await waitFor(() => expect(inspected).toEqual(["agent-a"]))
+    // Re-publishing the same board revision must not refetch the document.
+    act(() => publishSnapshot(snapshotAt(1)))
+    await waitFor(() =>
+      expect(view.getByRole("region", { name: "Workers" })).toBeTruthy(),
+    )
+    expect(inspected).toEqual(["agent-a"])
+    // A new board revision invalidates the cache and refetches exactly once.
+    act(() => publishSnapshot(snapshotAt(2)))
+    await waitFor(() => expect(inspected).toEqual(["agent-a", "agent-a"]))
+  })
+})

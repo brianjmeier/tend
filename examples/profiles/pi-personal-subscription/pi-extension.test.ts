@@ -6,6 +6,7 @@ import {
 	type PiSessionStartHandler,
 	type PiToolDefinition,
 } from "./pi-extension";
+import { type TendArtifactCommand, TendWireError } from "./wire-client";
 
 function testPiApi(
 	tools: PiToolDefinition[],
@@ -41,6 +42,7 @@ describe("Tend Pi extension", () => {
 			"tend_invoke_context_command",
 			"tend_render_artifact",
 			"tend_manage_session",
+			"board_update",
 		]);
 		expect(tools[2]?.parameters).toMatchObject({
 			oneOf: [
@@ -527,5 +529,149 @@ describe("Tend Pi extension", () => {
 
 		expect(heartbeatStops).toBe(2);
 		expect(ui.select).toBe(originalSelect);
+	});
+
+	const boardTool = (): PiToolDefinition => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		createTendPiExtension(boardClient())(testPiApi(tools, handlers));
+		return tools.find((tool) => tool.name === "board_update")!;
+	};
+
+	let boardManageCalls: TendArtifactCommand[] = [];
+	let boardRevision: number | undefined = 5;
+	let boardConflictsLeft = 0;
+	const boardClient = () => ({
+		inspect: async () => ({}),
+		inspectArtifacts: async () =>
+			boardRevision === undefined
+				? []
+				: [{ artifactId: "board", lifecycle: "active", revision: boardRevision }],
+		invokeContextCommand: async () => ({}),
+		manageArtifact: async (command: TendArtifactCommand) => {
+			boardManageCalls.push(command);
+			if (command.action === "update" && boardConflictsLeft > 0) {
+				boardConflictsLeft -= 1;
+				boardRevision = command.expectedRevision + 1;
+				throw new TendWireError(
+					"artifact-revision-conflict",
+					"The Tend artifact revision has changed.",
+				);
+			}
+			return { artifactId: "board", revision: 99 };
+		},
+		manageSession: async () => ({}),
+		reportActivity: async () => ({}),
+	});
+
+	test("board_update compiles a semantic list to a root-stack document with position ids", async () => {
+		boardManageCalls = [];
+		boardRevision = 4;
+		boardConflictsLeft = 0;
+		const result = await boardTool().execute(
+			"call-1",
+			{
+				components: [
+					{ type: "note", properties: { text: "getting #479 green" } },
+					{
+						type: "group",
+						properties: { title: "PR #141" },
+						children: [
+							{ type: "session-ref", properties: { sessionId: "medic-141" } },
+							{ type: "session-ref", properties: { sessionId: "reviewer-141" } },
+						],
+					},
+				],
+			},
+			undefined,
+		);
+
+		expect(boardManageCalls).toHaveLength(1);
+		const command = boardManageCalls[0]!;
+		expect(command.action).toBe("update");
+		if (command.action === "archive") throw new Error("expected a document write");
+		const document = command.document!;
+		expect(document).toMatchObject({ version: 1, rootComponentId: "root" });
+		expect(document.components.find((component) => component.id === "root")).toEqual({
+			id: "root",
+			type: "stack",
+			children: ["c0", "c1"],
+		});
+		const group = document.components.find((component) => component.id === "c1")!;
+		expect(group.type).toBe("group");
+		expect(group.children).toEqual(["c1-0", "c1-1"]);
+		expect(document.components.find((component) => component.id === "c1-0")).toMatchObject({
+			id: "c1-0",
+			type: "session-ref",
+			properties: { sessionId: "medic-141" },
+		});
+		expect(result).toMatchObject({ details: { artifactId: "board", revision: 99 } });
+	});
+
+	test("board_update refetches the revision and retries on a board conflict", async () => {
+		boardManageCalls = [];
+		boardRevision = 5;
+		boardConflictsLeft = 2;
+		await boardTool().execute(
+			"call-2",
+			{ components: [{ type: "note", properties: { text: "retry me" } }] },
+			undefined,
+		);
+
+		// Initial revision 5, two conflicts bump it to 6 then 7; the third write
+		// (against the refetched revision) succeeds — three attempts, within ≤3.
+		expect(boardManageCalls).toHaveLength(3);
+		expect(
+			boardManageCalls.map((command) =>
+				command.action === "update" ? command.expectedRevision : command.action,
+			),
+		).toEqual([5, 6, 7]);
+	});
+
+	test("board_update creates the reserved board when none exists yet", async () => {
+		boardManageCalls = [];
+		boardRevision = undefined;
+		boardConflictsLeft = 0;
+		await boardTool().execute(
+			"call-3",
+			{ components: [{ type: "note", properties: { text: "first board" } }] },
+			undefined,
+		);
+
+		expect(boardManageCalls).toHaveLength(1);
+		expect(boardManageCalls[0]).toMatchObject({
+			action: "create",
+			artifactId: "board",
+			title: "Board",
+		});
+	});
+
+	test("board_update gives up after three conflict retries", async () => {
+		boardManageCalls = [];
+		boardRevision = 5;
+		boardConflictsLeft = Number.POSITIVE_INFINITY;
+		await expect(
+			boardTool().execute(
+				"call-4",
+				{ components: [{ type: "note", properties: { text: "never wins" } }] },
+				undefined,
+			),
+		).rejects.toBeInstanceOf(TendWireError);
+		// One initial attempt plus three retries, then it surfaces the conflict.
+		expect(boardManageCalls).toHaveLength(4);
+	});
+
+	test("board_update rejects an unknown component type before any write", async () => {
+		boardManageCalls = [];
+		boardRevision = 5;
+		boardConflictsLeft = 0;
+		await expect(
+			boardTool().execute(
+				"call-5",
+				{ components: [{ type: "pull-request", properties: {} }] },
+				undefined,
+			),
+		).rejects.toThrow("Unsupported Tend board component type: pull-request");
+		expect(boardManageCalls).toHaveLength(0);
 	});
 });
