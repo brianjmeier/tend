@@ -631,6 +631,86 @@ test("the daemon invokes only active context actions through opaque identities",
   }
 })
 
+test("the daemon serves a context board document and hides absent ones behind one safe code", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+
+  try {
+    await mkdir(contextsDirectory)
+    const workersDirectory = join(contextsDirectory, "workers")
+    await mkdir(workersDirectory)
+    await writeFile(
+      join(workersDirectory, "tend.context.ts"),
+      [
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.setBoard([",
+        `    { type: "note", properties: { text: "Triage the queue" } },`,
+        "  ]),",
+        "})",
+      ].join("\n"),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          yield* nextSnapshotMatching(
+            runtime.snapshots,
+            (snapshot) => snapshot.contexts[0]?.board !== undefined,
+          )
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-board",
+            runtime,
+            socketPath,
+          })
+          const get = (contextId: string) =>
+            Effect.promise(() =>
+              fetch(`http://localhost/v1/contexts/${contextId}/board`, {
+                unix: socketPath,
+                method: "GET",
+              }).then(async (response) => ({
+                body: await response.json(),
+                status: response.status,
+              })),
+            )
+          return {
+            present: yield* get("workers"),
+            missing: yield* get("ghost"),
+          }
+        }),
+      ),
+    )
+
+    expect(result.present.status).toBe(200)
+    expect(result.present.body).toMatchObject({
+      protocolVersion: 1,
+      ok: true,
+      result: { revision: 1 },
+    })
+    expect(
+      result.present.body.result.document.components.map(
+        (component: { type: string }) => component.type,
+      ),
+    ).toEqual(["stack", "note"])
+    expect(result.missing).toEqual({
+      status: 400,
+      body: {
+        protocolVersion: 1,
+        ok: false,
+        error: {
+          code: "context-board-unavailable",
+          message: "The context board is unavailable.",
+        },
+      },
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("agent routes authenticate exact sessions and expose only generic team commands", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-agent-api-"))
   const contextsDirectory = join(root, "contexts")

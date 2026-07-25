@@ -10,6 +10,7 @@ import {
   type TendCanvasSnapshot,
   type TendClientPort,
   type TendArtifactView,
+  type TendContextBoardView,
   type TendHomeProvisionResult,
   type TendHomeView,
   type TendSettings,
@@ -115,6 +116,38 @@ type ArtifactSurfaceState = {
   readonly loading: boolean
   readonly error?: string
 }
+
+// A context board opened behind the region chip. Mirrors the session artifact
+// surface, but the document is fetched by context id (routing by the context's
+// home) and its actions ride the context action rails.
+type ContextBoardSurfaceState = {
+  readonly contextId: string
+  readonly contextTitle: string
+  // The board's home affiliation, so `session-ref`s resolve within it only.
+  readonly contextHome?: string
+  readonly view?: TendContextBoardView
+  readonly loading: boolean
+  readonly error?: string
+}
+
+// The board route carries no timestamp; the artifact surface never renders one,
+// so a stable placeholder satisfies the shared TendArtifactView shape.
+const CONTEXT_BOARD_PLACEHOLDER_UPDATED_AT = "1970-01-01T00:00:00.000Z"
+
+const contextBoardArtifactView = (
+  surface: ContextBoardSurfaceState,
+): TendArtifactView | undefined =>
+  surface.view === undefined
+    ? undefined
+    : {
+        sessionId: surface.contextId,
+        artifactId: RESERVED_BOARD_ARTIFACT_ID,
+        title: "Board",
+        lifecycle: "active",
+        revision: surface.view.revision,
+        updatedAt: CONTEXT_BOARD_PLACEHOLDER_UPDATED_AT,
+        document: surface.view.document,
+      }
 
 const artifactSeenKey = (sessionId: string, artifactId: string) =>
   `${sessionId}\0${artifactId}`
@@ -693,6 +726,8 @@ function ContextRegion({
   onArtifactsOpen,
   onBoardOpen,
   boardCallSessions,
+  onContextBoardOpen,
+  contextBoardCall,
   seenArtifactRevisions,
 }: {
   readonly client: TendClientPort
@@ -729,6 +764,8 @@ function ContextRegion({
   readonly onArtifactsOpen: (session: TendCanvasSession) => void
   readonly onBoardOpen: (session: TendCanvasSession) => void
   readonly boardCallSessions: ReadonlySet<string>
+  readonly onContextBoardOpen: (context: TendCanvasContext) => void
+  readonly contextBoardCall: boolean
   readonly seenArtifactRevisions: Readonly<Record<string, number>>
 }) {
   const titleId = `context-title-${index}`
@@ -781,6 +818,23 @@ function ContextRegion({
                 unreachable
               </span>
             ) : null}
+            {context.board === undefined ? null : (
+              <button
+                className={`board-chip${
+                  contextBoardCall ? " board-chip--call" : ""
+                }`}
+                type="button"
+                aria-label={
+                  contextBoardCall
+                    ? `Open board for ${context.title}, needs you`
+                    : `Open board for ${context.title}`
+                }
+                title="Open board"
+                onClick={() => onContextBoardOpen(context)}
+              >
+                board
+              </button>
+            )}
           </div>
           <span className="context-region__count">
             {sessionCount} {sessionCount === 1 ? "session" : "sessions"}
@@ -1033,6 +1087,10 @@ export function TendApp({
   const [appVisible, setAppVisible] = useState(true)
   const [artifactSurface, setArtifactSurface] =
     useState<ArtifactSurfaceState | null>(null)
+  const [contextBoardSurface, setContextBoardSurface] =
+    useState<ContextBoardSurfaceState | null>(null)
+  const contextBoardRequest = useRef(0)
+  const contextBoardCache = useRef(new Map<string, TendContextBoardView>())
   const [seenArtifactRevisions, setSeenArtifactRevisions] = useState<
     Readonly<Record<string, number>>
   >({})
@@ -1063,6 +1121,7 @@ export function TendApp({
   useRestoreFocus(settingsDraft !== null)
   useRestoreFocus(archivedSessionsSurface !== null)
   useRestoreFocus(artifactSurface !== null)
+  useRestoreFocus(contextBoardSurface !== null)
 
   useEffect(() => {
     void client.start()
@@ -1142,6 +1201,21 @@ export function TendApp({
     }
   }
 
+  // A context board's chip pulses when its summary carries an unanswered `ask`
+  // (attention computed daemon-side) and the user is not engaged with it —
+  // engaged meaning that context's board surface is open. Suppression is
+  // UI-side, exactly like the session board attention model.
+  const engagedBoardContextId = contextBoardSurface?.contextId
+  const contextBoardCallContexts = new Set<string>()
+  for (const context of snapshot?.contexts ?? []) {
+    if (
+      context.board?.attention === true &&
+      context.id !== engagedBoardContextId
+    ) {
+      contextBoardCallContexts.add(context.id)
+    }
+  }
+
   useEffect(() => {
     document.documentElement.dataset.appearance = appearance
     void nativeAppearance?.apply(appearance)
@@ -1170,6 +1244,11 @@ export function TendApp({
         setArtifactSurface(null)
         return
       }
+      if (contextBoardSurface !== null) {
+        contextBoardRequest.current += 1
+        setContextBoardSurface(null)
+        return
+      }
       if (archivedSessionsSurface !== null) {
         archivedSessionsRequest.current += 1
         setArchivedSessionsSurface(null)
@@ -1183,6 +1262,7 @@ export function TendApp({
     settingsDraft,
     settingsSaveState.phase,
     artifactSurface,
+    contextBoardSurface,
     archivedSessionsSurface,
   ])
 
@@ -1243,6 +1323,20 @@ export function TendApp({
     artifactRequestRevision.current += 1
     setArtifactSurface(null)
   }, [artifactSession, artifactSurface, snapshot])
+
+  // Close the context board surface if its context (or board) disappears.
+  useEffect(() => {
+    if (snapshot === undefined || contextBoardSurface === null) return
+    const present = snapshot.contexts.some(
+      (context) =>
+        context.id === contextBoardSurface.contextId &&
+        context.board !== undefined,
+    )
+    if (!present) {
+      contextBoardRequest.current += 1
+      setContextBoardSurface(null)
+    }
+  }, [snapshot, contextBoardSurface])
 
   transferAction.current = sessionMutationCoordinator.transfer
 
@@ -1413,6 +1507,8 @@ export function TendApp({
   }
 
   const openArtifacts = (session: TendCanvasSession) => {
+    contextBoardRequest.current += 1
+    setContextBoardSurface(null)
     artifactRequestRevision.current += 1
     setArtifactSurface({
       sessionId: session.id,
@@ -1472,8 +1568,100 @@ export function TendApp({
 
   // The board chip opens the session's existing artifact surface pre-selected to
   // the reserved board artifact, skipping the chooser.
-  const openBoard = (session: TendCanvasSession) =>
+  const openBoard = (session: TendCanvasSession) => {
+    contextBoardRequest.current += 1
+    setContextBoardSurface(null)
     beginArtifactLoad(session.id, RESERVED_BOARD_ARTIFACT_ID)
+  }
+
+  // Resolve a `session-ref` within one home only — session ids are home-scoped
+  // in the UI, so an id from another home must not mis-resolve. `home` is the
+  // board's own home (undefined = local); contexts filter by exact match.
+  const resolveSessionRefInHome = (
+    sessionId: string,
+    home: string | undefined,
+  ) => {
+    const found = (snapshot?.contexts ?? [])
+      .filter((context) => context.home === home)
+      .flatMap((context) => context.sessions)
+      .find((session) => session.id === sessionId)
+    return found === undefined
+      ? undefined
+      : {
+          id: found.id,
+          archived: false,
+          ...(found.displayName === undefined
+            ? {}
+            : { displayName: found.displayName }),
+          ...(found.activity === undefined
+            ? {}
+            : { activity: found.activity }),
+          ...(found.lifecycle === undefined
+            ? {}
+            : { lifecycle: found.lifecycle }),
+        }
+  }
+
+  const openSessionInHome = (sessionId: string, home: string | undefined) => {
+    const match = (snapshot?.contexts ?? [])
+      .filter((context) => context.home === home)
+      .flatMap((context) =>
+        context.sessions.map((session) => ({ context, session })),
+      )
+      .find((entry) => entry.session.id === sessionId)
+    if (match !== undefined) openSession(match.session, match.context.title)
+  }
+
+  // The context region's board chip opens the board in the artifact surface,
+  // routing the document fetch by the context's home and caching by revision so
+  // reopening the same revision never refetches.
+  const openContextBoard = (context: TendCanvasContext) => {
+    artifactRequestRevision.current += 1
+    setArtifactSurface(null)
+    const revision = context.board?.revision
+    const requestRevision = ++contextBoardRequest.current
+    const cacheKey =
+      revision === undefined ? undefined : `${context.id}\0${revision}`
+    const base: ContextBoardSurfaceState = {
+      contextId: context.id,
+      contextTitle: context.title,
+      loading: false,
+      ...(context.home === undefined ? {} : { contextHome: context.home }),
+    }
+    const cached =
+      cacheKey === undefined
+        ? undefined
+        : contextBoardCache.current.get(cacheKey)
+    if (cached !== undefined) {
+      setContextBoardSurface({ ...base, view: cached })
+      return
+    }
+    setContextBoardSurface({ ...base, loading: true })
+    void client.inspectContextBoard(context.id).then(
+      (view) => {
+        if (contextBoardRequest.current !== requestRevision) return
+        if (cacheKey !== undefined) {
+          contextBoardCache.current.set(cacheKey, view)
+        }
+        setContextBoardSurface({ ...base, view })
+      },
+      () => {
+        if (contextBoardRequest.current !== requestRevision) return
+        setContextBoardSurface({
+          ...base,
+          error: "Tend could not open this board. Retry to try again.",
+        })
+      },
+    )
+  }
+
+  // Re-open the currently-surfaced context board (the chooser's single entry).
+  const reopenContextBoard = (contextId: string) => {
+    const context = (snapshot?.contexts ?? []).find(
+      (candidate) => candidate.id === contextId,
+    )
+    if (context !== undefined) openContextBoard(context)
+  }
 
   const startContextBuilder = () => {
     if (contextBuilderLock.current) return
@@ -1814,6 +2002,8 @@ export function TendApp({
                 onArtifactsOpen={openArtifacts}
                 onBoardOpen={openBoard}
                 boardCallSessions={boardCallSessions}
+                onContextBoardOpen={openContextBoard}
+                contextBoardCall={contextBoardCallContexts.has(context.id)}
                 seenArtifactRevisions={seenArtifactRevisions}
               />
             ))}
@@ -1948,6 +2138,53 @@ export function TendApp({
           onClose={() => {
             artifactRequestRevision.current += 1
             setArtifactSurface(null)
+          }}
+        />
+      )}
+      {contextBoardSurface === null ? null : (
+        <ArtifactPanel
+          sessionId={contextBoardSurface.contextId}
+          sessionTitle={contextBoardSurface.contextTitle}
+          eyebrow="Context board"
+          heading={`Board · ${contextBoardSurface.contextTitle}`}
+          summaries={
+            contextBoardSurface.view === undefined
+              ? []
+              : [
+                  {
+                    artifactId: RESERVED_BOARD_ARTIFACT_ID,
+                    title: "Board",
+                    lifecycle: "active",
+                    revision: contextBoardSurface.view.revision,
+                    updatedAt: CONTEXT_BOARD_PLACEHOLDER_UPDATED_AT,
+                  },
+                ]
+          }
+          selectedArtifactId={RESERVED_BOARD_ARTIFACT_ID}
+          artifact={contextBoardArtifactView(contextBoardSurface)}
+          loading={contextBoardSurface.loading}
+          error={contextBoardSurface.error}
+          // A context board is not a session artifact; every action rides the
+          // context action rails via dispatchAction, so onInteract never fires.
+          onInteract={async () => {
+            throw new TendMutationError(
+              "context-action-failed",
+              "Context boards dispatch through the context action rails.",
+            )
+          }}
+          dispatchAction={(actionId) =>
+            client.invokeContextAction(contextBoardSurface.contextId, actionId)
+          }
+          onSelect={() => reopenContextBoard(contextBoardSurface.contextId)}
+          resolveSessionRef={(sessionId) =>
+            resolveSessionRefInHome(sessionId, contextBoardSurface.contextHome)
+          }
+          onOpenSession={(sessionId) =>
+            openSessionInHome(sessionId, contextBoardSurface.contextHome)
+          }
+          onClose={() => {
+            contextBoardRequest.current += 1
+            setContextBoardSurface(null)
           }}
         />
       )}

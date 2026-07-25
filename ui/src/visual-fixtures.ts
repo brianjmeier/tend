@@ -4,6 +4,7 @@ import type {
   TendArtifactView,
   TendCanvasContext,
   TendClientState,
+  TendContextBoardView,
 } from "./client"
 
 const settings = {
@@ -770,6 +771,146 @@ const unreachableHomeContexts: readonly TendCanvasContext[] = [
   },
 ]
 
+// Context-board (step 3) fixtures. A context region shows the quiet mono
+// `board` chip when its snapshot carries a board summary; the chip pulses in
+// the call state when the board holds an `ask` (attention computed daemon-side,
+// carried on the summary). Opening the chip fetches the document below and
+// suppresses the call while the surface is open. Its session-refs resolve
+// within the context's own home — the fleet board points at its own sessions.
+const contextBoardDocuments: Readonly<Record<string, TendArtifactDocument>> = {
+  "pr-medics": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["lede", "group", "note", "ask"] },
+      {
+        id: "lede",
+        type: "note",
+        properties: { text: "watching the stacked PRs land", size: "large" },
+      },
+      {
+        id: "group",
+        type: "group",
+        properties: { title: "PR #141 — stacked on #140" },
+        children: ["ref-140", "ref-141"],
+      },
+      {
+        id: "ref-140",
+        type: "session-ref",
+        properties: {
+          sessionId: "medic-140",
+          label: "repairing the flaky suite",
+        },
+      },
+      {
+        id: "ref-141",
+        type: "session-ref",
+        properties: {
+          sessionId: "medic-141",
+          note: "rebase once #140 lands",
+        },
+      },
+      {
+        id: "note",
+        type: "note",
+        properties: { text: "both green before I merge the stack", tint: "green" },
+      },
+      {
+        id: "ask",
+        type: "ask",
+        properties: {
+          question: "land #140 now, or hold for #141?",
+          actions: [
+            { id: "land-140", label: "Land #140" },
+            { id: "hold", label: "Hold the stack" },
+          ],
+        },
+      },
+    ],
+    data: {},
+  },
+  "release-crew": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["headline", "plan"] },
+      {
+        id: "headline",
+        type: "note",
+        properties: { text: "cutting 2.4 — nothing blocking", tint: "green" },
+      },
+      {
+        id: "plan",
+        type: "plan",
+        properties: {
+          items: [
+            { text: "tag the release", state: "done" },
+            { text: "write the changelog", state: "open" },
+          ],
+        },
+      },
+    ],
+    data: {},
+  },
+}
+
+const contextBoardContexts: readonly TendCanvasContext[] = [
+  {
+    // Call state: the board holds an unanswered `ask` → the chip pulses.
+    id: "pr-medics",
+    title: "PR Medics",
+    availability: "active",
+    board: { revision: 5, attention: true },
+    sessions: [
+      {
+        id: "medic-140",
+        displayName: "PR #140 · repair flaky suite",
+        attachmentId: "ctx-medic-140",
+        lifecycle: "alive",
+        activity: "running",
+      },
+      {
+        id: "medic-141",
+        displayName: "PR #141 · restore green CI",
+        attachmentId: "ctx-medic-141",
+        lifecycle: "alive",
+        activity: "requires-attention",
+      },
+    ],
+  },
+  {
+    // Quiet state: a board with no `ask` → the chip stays quiet.
+    id: "release-crew",
+    title: "Release Crew",
+    availability: "active",
+    board: { revision: 2, attention: false },
+    sessions: [
+      {
+        id: "release-agent",
+        displayName: "cutting 2.4",
+        attachmentId: "ctx-release",
+        lifecycle: "alive",
+        activity: "idle",
+      },
+    ],
+  },
+  {
+    // Control: no board summary → no chip.
+    id: "sweepers",
+    title: "Sweepers",
+    availability: "active",
+    sessions: [
+      {
+        id: "sweeper-1",
+        displayName: "clearing stale branches",
+        attachmentId: "ctx-sweeper",
+        lifecycle: "alive",
+        activity: "running",
+      },
+    ],
+  },
+]
+
 const ready = (
   contexts: readonly TendCanvasContext[],
   appearance: "light" | "dark" = "light",
@@ -820,6 +961,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "boards-dark": ready(boardContexts, "dark"),
   "boards-chips": ready(boardChipContexts),
   "boards-chips-dark": ready(boardChipContexts, "dark"),
+  "context-boards": ready(contextBoardContexts),
+  "context-boards-dark": ready(contextBoardContexts, "dark"),
   dense: ready(denseContexts),
   homes: homesState,
   error: ready(errorContexts),
@@ -836,6 +979,19 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
 
 export const getVisualState = (name: string): TendClientState =>
   visualStates[name] ?? visualStates.populated!
+
+export const getVisualContextBoard = (
+  contextId: string,
+): TendContextBoardView => {
+  const document = contextBoardDocuments[contextId]
+  if (document === undefined) {
+    throw new Error(`no visual context board for ${contextId}`)
+  }
+  const summary = contextBoardContexts.find(
+    (context) => context.id === contextId,
+  )?.board
+  return { revision: summary?.revision ?? 1, document }
+}
 
 export const getVisualArtifacts = (
   name: string,

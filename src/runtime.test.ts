@@ -4974,6 +4974,183 @@ test("presentation actions resolve only active handlers and return safe failures
   }
 })
 
+test("a context board publishes a bounded summary and serves its compiled document", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.setBoard([",
+        `    { type: "note", properties: { text: "Triage the queue" } },`,
+        `    { type: "ask", properties: { question: "Ship 141?" } },`,
+        "  ]),",
+        "})",
+      ].join("\n"),
+    )
+
+    const observed = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const snapshot = yield* nextSnapshotMatching(
+            runtime,
+            (candidate) => candidate.contexts[0]?.board !== undefined,
+          )
+          const board = yield* runtime.inspectContextBoard("workers")
+          return { snapshot, board }
+        }),
+      ),
+    )
+
+    expect(observed.snapshot.contexts[0]).toEqual({
+      id: "workers",
+      title: "Workers",
+      availability: "active",
+      sessions: [],
+      board: { revision: 1, attention: true },
+    })
+    // The summary carries no document; the region chip is a summary, not a body.
+    expect(JSON.stringify(observed.snapshot)).not.toContain("Triage the queue")
+    expect(observed.board.revision).toBe(1)
+    expect(observed.board.document.rootComponentId).toBe("root")
+    expect(observed.board.document.components[0]).toEqual({
+      id: "root",
+      type: "stack",
+      children: ["c0", "c1"],
+    })
+    expect(
+      observed.board.document.components.map((component) => component.type),
+    ).toEqual(["stack", "note", "ask"])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a context board without an ask reports no attention", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        `  setup: (toolkit) => toolkit.setBoard([`,
+        `    { type: "note", properties: { text: "All quiet" } },`,
+        "  ]),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (candidate) => candidate.contexts[0]?.board !== undefined,
+          )
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts[0]?.board).toEqual({ revision: 1, attention: false })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("setBoard rejects a component list outside the closed board vocabulary", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const evidenceFile = join(contextsDirectory, "board.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => Effect.gen(function* () {",
+        "    const outcome = yield* Effect.either(",
+        `      toolkit.setBoard([{ type: "pull-request" }]),`,
+        "    )",
+        `    yield* Effect.promise(() => appendFile(${JSON.stringify(evidenceFile)}, outcome._tag + "\\n"))`,
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(await readFile(evidenceFile, "utf8")).toBe("Left\n")
+    // A rejected board leaves the context without one — no summary is published.
+    expect(snapshot.contexts[0]?.board).toBeUndefined()
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("inspecting a context board fails safely when the context or board is absent", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          yield* nextSnapshotAfter(runtime, -1)
+          const noBoard = yield* Effect.either(
+            runtime.inspectContextBoard("workers"),
+          )
+          const missingContext = yield* Effect.either(
+            runtime.inspectContextBoard("ghost"),
+          )
+          return { noBoard, missingContext }
+        }),
+      ),
+    )
+
+    const failure = (outcome: typeof result.noBoard) => {
+      expect(outcome._tag).toBe("Left")
+      if (outcome._tag !== "Left") throw new Error("expected a board failure")
+      return { _tag: outcome.left._tag, code: outcome.left.code }
+    }
+    expect(failure(result.noBoard)).toEqual({
+      _tag: "ContextBoardError",
+      code: "context-board-not-found",
+    })
+    expect(failure(result.missingContext)).toEqual({
+      _tag: "ContextBoardError",
+      code: "context-unavailable",
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
 test("repeated hot reloads clean every retired scope and the final scope exactly once", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
   const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")

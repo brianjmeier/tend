@@ -76,6 +76,51 @@ test("canvas snapshots carry only immutable context presentation metadata", () =
   ).toBe(true)
 })
 
+test("canvas snapshots carry an immutable context board summary and bump on change", () => {
+  const model = createTendModel()
+  const first = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    undefined,
+    undefined,
+    [],
+    undefined,
+    undefined,
+    new Map([["workers", { revision: 1, attention: true }]]),
+  )
+
+  expect(first.contexts[0]).toEqual({
+    id: "workers",
+    title: "Workers",
+    availability: "active",
+    sessions: [],
+    board: { revision: 1, attention: true },
+  })
+  expect(Object.isFrozen(first.contexts[0]?.board)).toBe(true)
+
+  const unchanged = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    undefined,
+    undefined,
+    [],
+    undefined,
+    undefined,
+    new Map([["workers", { revision: 1, attention: true }]]),
+  )
+  expect(unchanged).toBe(first)
+
+  const revised = model.replaceContexts(
+    [{ id: "workers", title: "Workers" }],
+    undefined,
+    undefined,
+    [],
+    undefined,
+    undefined,
+    new Map([["workers", { revision: 2, attention: false }]]),
+  )
+  expect(revised.revision).toBe(first.revision + 1)
+  expect(revised.contexts[0]?.board).toEqual({ revision: 2, attention: false })
+})
+
 test("canvas snapshots carry generic program activity separately from lifecycle", () => {
   const model = createTendModel()
   const snapshot = model.replaceContexts(

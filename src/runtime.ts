@@ -23,14 +23,21 @@ import {
 } from "effect"
 import {
   ArtifactError,
+  decodeArtifactDocument,
   makeJsonArtifactStore,
   startArtifactService,
   summarizeArtifact,
   type AgentArtifactCommand,
+  type ArtifactDocument,
   type ArtifactInteraction,
   type ArtifactStore,
   type ArtifactView,
 } from "./artifact"
+import {
+  boardDocumentHasAsk,
+  compileBoardDocument,
+  type BoardInputComponent,
+} from "./board"
 import {
   decodeContextPresentation,
   defineContext,
@@ -57,6 +64,7 @@ import {
 } from "./context-builder"
 import {
   createTendModel,
+  type CanvasContextBoard,
   type CanvasIssue,
   type CanvasContextPresentation,
   type CanvasSnapshot,
@@ -170,8 +178,31 @@ interface ActiveContextVersion {
   readonly fingerprint: string
   readonly commands: PreparedContextCommands
   readonly presentation: ContextPresentationState
+  readonly board: ContextBoardState
   readonly runtimeFailures: Queue.Queue<void>
   readonly scope: Scope.CloseableScope
+}
+
+interface ContextBoardState {
+  readonly document: () => ArtifactDocument | undefined
+  readonly summary: () => CanvasContextBoard | undefined
+  readonly replace: (document: ArtifactDocument, hasAsk: boolean) => void
+}
+
+const createContextBoardState = (): ContextBoardState => {
+  let document: ArtifactDocument | undefined
+  let summary: CanvasContextBoard | undefined
+  let revision = 0
+
+  return {
+    document: () => document,
+    summary: () => summary,
+    replace: (nextDocument, hasAsk) => {
+      revision += 1
+      document = nextDocument
+      summary = Object.freeze({ revision, attention: hasAsk })
+    },
+  }
 }
 
 interface ContextPresentationState {
@@ -273,6 +304,15 @@ export interface TendRuntime {
     contextId: string,
     actionId: string,
   ) => Effect.Effect<void, ContextPresentationActionError>
+  /**
+   * Serves the full document + revision of a context's board for the region
+   * chip's surface. The board lives in memory beside the presentation; a
+   * context with no board (or an unavailable one) fails with a
+   * `ContextBoardError`.
+   */
+  readonly inspectContextBoard: (
+    contextId: string,
+  ) => Effect.Effect<ContextBoardView, ContextBoardError>
   readonly inspectAgentTeam: (
     callerSessionId: string,
     page?: AgentTeamPage,
@@ -422,6 +462,29 @@ export class ContextPresentationActionError {
 
   constructor(readonly code: ContextPresentationActionErrorCode) {
     this.message = presentationActionErrorMessage[code]
+  }
+}
+
+export type ContextBoardErrorCode =
+  | "context-unavailable"
+  | "context-board-not-found"
+
+const contextBoardErrorMessage: Record<ContextBoardErrorCode, string> = {
+  "context-unavailable": "The context is unavailable.",
+  "context-board-not-found": "The context board is unavailable.",
+}
+
+export interface ContextBoardView {
+  readonly revision: number
+  readonly document: ArtifactDocument
+}
+
+export class ContextBoardError {
+  readonly _tag = "ContextBoardError"
+  readonly message: string
+
+  constructor(readonly code: ContextBoardErrorCode) {
+    this.message = contextBoardErrorMessage[code]
   }
 }
 
@@ -691,6 +754,7 @@ const activateContext = (
     ownedScopes.add(scope)
     const runtimeFailures = yield* Queue.unbounded<void>()
     const presentation = createContextPresentationState()
+    const board = createContextBoardState()
     let presentationIsActive = false
     const contextToolkit: ContextToolkit = Object.freeze({
       sessions,
@@ -727,6 +791,31 @@ const activateContext = (
               presentationIsActive ? publishPresentation() : Effect.void,
             ),
           ),
+        ),
+      setBoard: (components: readonly BoardInputComponent[]) =>
+        Effect.try({
+          try: () => compileBoardDocument(components),
+          catch: () =>
+            new ContextDiscoveryError("context board is invalid"),
+        }).pipe(
+          Effect.flatMap((compiled) =>
+            decodeArtifactDocument(compiled).pipe(
+              Effect.mapError(
+                () => new ContextDiscoveryError("context board is invalid"),
+              ),
+            ),
+          ),
+          Effect.tap((document) =>
+            Effect.sync(() => {
+              board.replace(document, boardDocumentHasAsk(document))
+            }),
+          ),
+          Effect.zipRight(
+            Effect.suspend(() =>
+              presentationIsActive ? publishPresentation() : Effect.void,
+            ),
+          ),
+          Effect.asVoid,
         ),
     })
     const prepare = Effect.gen(function* () {
@@ -781,6 +870,7 @@ const activateContext = (
         },
         commands,
         presentation,
+        board,
         runtimeFailures,
         scope,
       }
@@ -1065,6 +1155,12 @@ export const startTendRuntime = ({
             }),
           ),
           artifactSummaries,
+          new Map(
+            Array.from(activeVersions).flatMap(([id, active]) => {
+              const board = active.board.summary()
+              return board === undefined ? [] : [[id, board]]
+            }),
+          ),
         )
         if (snapshot.revision !== previousRevision) {
           yield* SubscriptionRef.set(snapshots, snapshot)
@@ -1238,6 +1334,7 @@ export const startTendRuntime = ({
               entryPath: candidate.entryPath,
               fingerprint: candidate.fingerprint,
               presentation: activation.right.presentation,
+              board: activation.right.board,
               runtimeFailures: activation.right.runtimeFailures,
               scope: activation.right.scope,
             })
@@ -1453,6 +1550,26 @@ export const startTendRuntime = ({
               ),
             ),
           ),
+        )
+      })
+
+    const inspectContextBoard = (
+      contextId: string,
+    ): Effect.Effect<ContextBoardView, ContextBoardError> =>
+      Effect.suspend(() => {
+        const active = activeVersions.get(contextId)
+        if (active === undefined || runtimeFailedIds.has(contextId)) {
+          return Effect.fail(new ContextBoardError("context-unavailable"))
+        }
+        const document = active.board.document()
+        const summary = active.board.summary()
+        if (document === undefined || summary === undefined) {
+          return Effect.fail(
+            new ContextBoardError("context-board-not-found"),
+          )
+        }
+        return Effect.succeed(
+          Object.freeze({ revision: summary.revision, document }),
         )
       })
 
@@ -1737,6 +1854,7 @@ export const startTendRuntime = ({
       inspectArtifacts,
       inspectAgentArtifacts,
       inspectAgentTeam,
+      inspectContextBoard,
       invokeContextCommand,
       invokePresentationAction,
       manageAgentSession,

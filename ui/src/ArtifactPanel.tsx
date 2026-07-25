@@ -169,6 +169,7 @@ export function ArtifactRenderer({
   onInteract,
   onOpenSession,
   resolveSessionRef,
+  dispatchAction,
 }: {
   readonly artifactId?: string
   readonly artifactRevision?: number
@@ -178,6 +179,11 @@ export function ArtifactRenderer({
   readonly resolveSessionRef?: (
     sessionId: string,
   ) => TendSessionRefView | undefined
+  // Overrides where an action goes. Present for context boards: an `ask`
+  // answer (or plan tick) rides the context action rails — `dispatchAction`
+  // takes just the action id, ignoring the artifact-interaction plumbing.
+  // Absent (session artifacts) leaves the interaction path unchanged.
+  readonly dispatchAction?: (actionId: string) => Promise<void>
 }) {
   const components = new Map(
     document.components.map((component) => [component.id, component]),
@@ -196,15 +202,38 @@ export function ArtifactRenderer({
   >()
 
   const interactionEnabled =
-    artifactId !== undefined &&
-    artifactRevision !== undefined &&
-    onInteract !== undefined
+    dispatchAction !== undefined ||
+    (artifactId !== undefined &&
+      artifactRevision !== undefined &&
+      onInteract !== undefined)
 
   const dispatchInteraction = (
     componentId: string,
     actionId: string,
     data: Readonly<Record<string, TendArtifactJsonValue>>,
   ) => {
+    if (dispatchAction !== undefined) {
+      setPendingComponentId(componentId)
+      setPendingActionId(actionId)
+      setInteractionResult(undefined)
+      void dispatchAction(actionId)
+        .then(
+          () => setInteractionResult({ kind: "sent", text: "Sent." }),
+          (error) =>
+            setInteractionResult({
+              kind: "error",
+              text:
+                error instanceof TendMutationError
+                  ? error.message
+                  : "Tend could not send this action. Try again.",
+            }),
+        )
+        .finally(() => {
+          setPendingComponentId(undefined)
+          setPendingActionId(undefined)
+        })
+      return
+    }
     if (
       artifactId === undefined ||
       artifactRevision === undefined ||
@@ -934,10 +963,13 @@ export function ArtifactPanel({
   onOpenSession,
   onSelect,
   resolveSessionRef,
+  dispatchAction,
   selectedArtifactId,
   sessionId,
   sessionTitle,
   summaries,
+  eyebrow = "Session artifacts",
+  heading,
 }: {
   readonly artifact?: TendArtifactView
   readonly error?: string
@@ -949,10 +981,16 @@ export function ArtifactPanel({
   readonly resolveSessionRef?: (
     sessionId: string,
   ) => TendSessionRefView | undefined
+  readonly dispatchAction?: (actionId: string) => Promise<void>
   readonly selectedArtifactId?: string
   readonly sessionId: string
   readonly sessionTitle: string
   readonly summaries: readonly TendArtifactSummary[]
+  // The surface chrome is shared with context boards, which are not session
+  // artifacts. These override the header voice; the defaults keep the session
+  // artifact copy unchanged.
+  readonly eyebrow?: string
+  readonly heading?: string
 }) {
   const titleId = `artifact-panel-title-${sessionId.replace(/[^A-Za-z0-9_-]/g, "-")}`
   const panelRef = useRef<HTMLElement>(null)
@@ -970,8 +1008,8 @@ export function ArtifactPanel({
     >
       <header className="artifact-panel__header">
         <div>
-          <span>Session artifacts</span>
-          <h2 id={titleId}>Artifacts for {sessionTitle}</h2>
+          <span>{eyebrow}</span>
+          <h2 id={titleId}>{heading ?? `Artifacts for ${sessionTitle}`}</h2>
           {sessionTitle === sessionId ? null : <small>{sessionId}</small>}
         </div>
         <button
@@ -1021,6 +1059,7 @@ export function ArtifactPanel({
                 onInteract={onInteract}
                 onOpenSession={onOpenSession}
                 resolveSessionRef={resolveSessionRef}
+                dispatchAction={dispatchAction}
               />
             </article>
           )}

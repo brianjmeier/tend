@@ -60,6 +60,18 @@ export interface CanvasContextPresentation {
   }[]
 }
 
+/**
+ * The UI-safe summary of a context's board: enough for the region chip to show
+ * a call state without shipping the document on every snapshot. `attention` is
+ * true when the compiled board holds an `ask` component (computed daemon-side,
+ * where the document lives). The document itself is served on demand by
+ * `GET /v1/contexts/:id/board`.
+ */
+export interface CanvasContextBoard {
+  readonly revision: number
+  readonly attention: boolean
+}
+
 export interface CanvasContext {
   readonly id: string
   readonly title: string
@@ -67,6 +79,7 @@ export interface CanvasContext {
   readonly sessions: readonly CanvasSession[]
   readonly execution?: CanvasContextExecution
   readonly presentation?: CanvasContextPresentation
+  readonly board?: CanvasContextBoard
   readonly issue?: CanvasIssue
 }
 
@@ -153,6 +166,16 @@ export const CanvasContextPresentationSchema = Schema.Struct({
   ),
 })
 
+export const CanvasContextBoardSchema = Schema.Struct({
+  revision: Schema.Number.pipe(
+    Schema.filter(
+      (value) => Number.isSafeInteger(value) && value > 0,
+      { message: () => "must be a positive safe integer" },
+    ),
+  ),
+  attention: Schema.Boolean,
+})
+
 export const CanvasContextExecutionSchema = Schema.Struct({
   kind: Schema.Literal("ssh"),
   host: Schema.String,
@@ -165,6 +188,7 @@ export const CanvasContextSchema = Schema.Struct({
   sessions: Schema.Array(CanvasSessionSchema),
   execution: Schema.optional(CanvasContextExecutionSchema),
   presentation: Schema.optional(CanvasContextPresentationSchema),
+  board: Schema.optional(CanvasContextBoardSchema),
   issue: Schema.optional(CanvasIssueSchema),
 })
 
@@ -187,8 +211,19 @@ export interface TendModel {
     sessions?: readonly SessionView[],
     presentations?: ReadonlyMap<string, CanvasContextPresentation>,
     artifacts?: ReadonlyMap<string, readonly ArtifactSummary[]>,
+    boards?: ReadonlyMap<string, CanvasContextBoard>,
   ) => CanvasSnapshot
 }
+
+const canvasBoardsEqual = (
+  left: CanvasContextBoard | undefined,
+  right: CanvasContextBoard | undefined,
+): boolean =>
+  left === right ||
+  (left !== undefined &&
+    right !== undefined &&
+    left.revision === right.revision &&
+    left.attention === right.attention)
 
 const canvasPresentationsEqual = (
   left: CanvasContextPresentation | undefined,
@@ -225,6 +260,7 @@ const canvasContextsEqual = (
         context.presentation,
         right[index]?.presentation,
       ) &&
+      canvasBoardsEqual(context.board, right[index]?.board) &&
       context.issue?.code === right[index]?.issue?.code &&
       context.issue?.message === right[index]?.issue?.message &&
       context.sessions.length === right[index]?.sessions.length &&
@@ -288,6 +324,9 @@ const freezePresentation = (
     ),
   })
 
+const freezeBoard = (board: CanvasContextBoard): CanvasContextBoard =>
+  Object.freeze({ revision: board.revision, attention: board.attention })
+
 const duplicateIdentityIssue: CanvasIssue = Object.freeze({
   code: "duplicate-context-id",
   message: "Multiple contexts declare the same identity.",
@@ -320,6 +359,7 @@ export const createTendModel = (): TendModel => {
       sessions = [],
       presentations,
       artifacts,
+      boards,
     ) {
       const definitionsById = new Map<string, ContextDefinition[]>()
       for (const definition of definitions) {
@@ -382,6 +422,7 @@ export const createTendModel = (): TendModel => {
           if (candidates.length === 1) {
             const issue = issues?.get(id)
             const presentation = presentations?.get(id)
+            const board = boards?.get(id)
             const execution = executionFor(candidates[0]!)
             return Object.freeze({
               id,
@@ -394,6 +435,7 @@ export const createTendModel = (): TendModel => {
               ...(presentation === undefined
                 ? {}
                 : { presentation: freezePresentation(presentation) }),
+              ...(board === undefined ? {} : { board: freezeBoard(board) }),
               ...(issue === undefined
                 ? {}
                 : { issue: Object.freeze({ ...issue }) }),
@@ -405,6 +447,7 @@ export const createTendModel = (): TendModel => {
             const issue = issues?.get(id)
             const presentation =
               presentations?.get(id) ?? previous?.presentation
+            const board = boards?.get(id) ?? previous?.board
             const execution = previous?.execution
             return Object.freeze({
               id,
@@ -415,6 +458,7 @@ export const createTendModel = (): TendModel => {
               ...(presentation === undefined
                 ? {}
                 : { presentation: freezePresentation(presentation) }),
+              ...(board === undefined ? {} : { board: freezeBoard(board) }),
               ...(issue === undefined
                 ? {}
                 : { issue: Object.freeze({ ...issue }) }),

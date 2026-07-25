@@ -462,6 +462,42 @@ test("an ask dispatches its action id with empty data through the interaction pa
   )
 })
 
+test("dispatchAction overrides the interaction path, routing only the action id", async () => {
+  const actions: string[] = []
+  const interactions: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      // No artifactId/revision: a context board is not a session artifact.
+      document={board(
+        ["ask"],
+        [
+          {
+            id: "ask",
+            type: "ask",
+            properties: {
+              question: "land now?",
+              actions: [{ id: "land", label: "Land" }],
+            },
+          },
+        ],
+      )}
+      onInteract={async (interaction) => {
+        interactions.push(interaction)
+      }}
+      dispatchAction={async (actionId) => {
+        actions.push(actionId)
+      }}
+    />,
+  )
+
+  fireEvent.click(view.getByRole("button", { name: "Land" }))
+
+  await waitFor(() => expect(view.getByRole("status").textContent).toBe("Sent."))
+  expect(actions).toEqual(["land"])
+  // The artifact interaction path is never touched when dispatchAction is set.
+  expect(interactions).toEqual([])
+})
+
 test("a session-ref resolves to a live chip and opens the session on click", () => {
   const opened: string[] = []
   const resolveSessionRef = (sessionId: string): TendSessionRefView | undefined =>

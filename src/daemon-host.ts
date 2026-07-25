@@ -42,6 +42,7 @@ import {
 } from "./session"
 import {
   AgentOrchestrationError,
+  ContextBoardError,
   ContextPresentationActionError,
   type AgentArtifactRequest,
   type TendRuntime,
@@ -287,6 +288,17 @@ const decodeAgentCommandPath = (
       isNormalizedOpaqueIdentity(commandId, 64)
       ? { contextId, commandId }
       : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const decodeContextBoardPath = (pathname: string): string | undefined => {
+  const match = /^\/v1\/contexts\/([^/]+)\/board$/.exec(pathname)
+  if (match === null) return undefined
+  try {
+    const contextId = decodeURIComponent(match[1]!)
+    return isNormalizedOpaqueIdentity(contextId, 256) ? contextId : undefined
   } catch {
     return undefined
   }
@@ -860,6 +872,40 @@ export const serveTendApi = ({
                   )
                   return Exit.isSuccess(inspected)
                     ? rpcSuccess(inspected.value)
+                    : rpcFailure(safeProtocolFailure(), 503)
+                }
+                const contextBoardId = decodeContextBoardPath(url.pathname)
+                if (contextBoardId !== undefined) {
+                  const daemonState = await runPromiseExit(
+                    stateSource.current,
+                  )
+                  if (
+                    Exit.isFailure(daemonState) ||
+                    daemonState.value.status !== "ready"
+                  ) {
+                    return rpcFailure(safeProtocolFailure(), 503)
+                  }
+                  const board = await runPromiseExit(
+                    daemonState.value.runtime.inspectContextBoard(
+                      contextBoardId,
+                    ),
+                  )
+                  if (Exit.isSuccess(board)) {
+                    return rpcSuccess(board.value)
+                  }
+                  const failure = Cause.failureOption(board.cause)
+                  // Both "context gone" and "no board yet" collapse to one wire
+                  // code — the same shape the context-action route uses for its
+                  // unavailable variants.
+                  return Option.isSome(failure) &&
+                    failure.value instanceof ContextBoardError
+                    ? rpcFailure(
+                        {
+                          code: "context-board-unavailable",
+                          message: "The context board is unavailable.",
+                        },
+                        400,
+                      )
                     : rpcFailure(safeProtocolFailure(), 503)
                 }
               }

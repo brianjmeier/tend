@@ -151,6 +151,25 @@ fn is_context_action_path(path: &str) -> bool {
         && is_bounded_opaque_identity(&action_id, MAX_ACTION_ID_LENGTH)
 }
 
+fn is_context_board_path(path: &str) -> bool {
+    if path.contains(['?', '#']) {
+        return false;
+    }
+    let Some(context_segment) = path
+        .strip_prefix("/v1/contexts/")
+        .and_then(|route| route.strip_suffix("/board"))
+    else {
+        return false;
+    };
+    if context_segment.contains('/') {
+        return false;
+    }
+    let Some(context_id) = decode_path_identity(context_segment) else {
+        return false;
+    };
+    is_bounded_opaque_identity(&context_id, MAX_CONTEXT_ID_LENGTH)
+}
+
 fn is_session_artifact_route(path: &str, suffix: &str) -> bool {
     if path.contains(['?', '#']) {
         return false;
@@ -187,7 +206,9 @@ fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
         request.body.as_deref(),
     ) {
         (DaemonMethod::Get, "/v1/health" | "/v1/sessions", None) => true,
-        (DaemonMethod::Get, path, None) => is_session_artifact_path(path),
+        (DaemonMethod::Get, path, None) => {
+            is_session_artifact_path(path) || is_context_board_path(path)
+        }
         (DaemonMethod::Post, "/v1/context-builder/start", Some(body)) => body.is_empty(),
         (DaemonMethod::Post, path, Some(body)) if body.is_empty() => is_context_action_path(path),
         (DaemonMethod::Post, path, Some(body)) if is_session_artifact_interaction_path(path) => {
@@ -395,6 +416,7 @@ mod tests {
             (DaemonMethod::Get, "/v1/health", None),
             (DaemonMethod::Get, "/v1/sessions", None),
             (DaemonMethod::Get, "/v1/sessions/agent-a/artifacts", None),
+            (DaemonMethod::Get, "/v1/contexts/workers/board", None),
             (
                 DaemonMethod::Post,
                 "/v1/sessions/create",
@@ -453,6 +475,10 @@ mod tests {
                 "/v1/sessions/agent-a/other/artifacts",
                 None,
             ),
+            (DaemonMethod::Get, "/v1/contexts/workers/board?live=1", None),
+            (DaemonMethod::Post, "/v1/contexts/workers/board", None),
+            (DaemonMethod::Get, "/v1/contexts//board", None),
+            (DaemonMethod::Get, "/v1/contexts/workers/board/extra", None),
             (
                 DaemonMethod::Post,
                 "/v1/sessions/agent-a/artifacts/interactions/extra",
@@ -600,6 +626,59 @@ mod tests {
         ] {
             assert_eq!(
                 validate_request(&request),
+                Err(BridgeIssue::invalid_request()),
+            );
+        }
+    }
+
+    #[test]
+    fn bridge_forwards_only_bounded_context_board_get_routes() {
+        for path in [
+            "/v1/contexts/workers/board",
+            "/v1/contexts/team%2Freview/board",
+        ] {
+            let request = DaemonRequest {
+                method: DaemonMethod::Get,
+                path: path.into(),
+                body: None,
+            };
+            assert_eq!(validate_request(&request), Ok(()));
+            let encoded = encode_request(&request).expect("encode context board request");
+            assert!(encoded.starts_with(format!("GET {path} HTTP/1.1\r\n").as_bytes()));
+        }
+
+        let overlong_context = "x".repeat(257);
+        let invalid_paths = [
+            "/v1/contexts/workers/board?live=1".to_owned(),
+            "/v1/contexts/workers/boards".to_owned(),
+            "/v1/contexts/workers/board/extra".to_owned(),
+            "/v1/contexts//board".to_owned(),
+            "/v1/contexts/workers%00/board".to_owned(),
+            "/v1/contexts/workers/%ZZ/board".to_owned(),
+            format!("/v1/contexts/{overlong_context}/board"),
+        ];
+
+        for path in invalid_paths {
+            assert_eq!(
+                validate_request(&DaemonRequest {
+                    method: DaemonMethod::Get,
+                    path: path.clone(),
+                    body: None,
+                }),
+                Err(BridgeIssue::invalid_request()),
+                "expected GET {path} to be rejected",
+            );
+        }
+
+        // The board route is GET-only; a POST to it (with or without a body)
+        // never matches a POST allowlist arm.
+        for body in [None, Some(br#"{}"#.to_vec())] {
+            assert_eq!(
+                validate_request(&DaemonRequest {
+                    method: DaemonMethod::Post,
+                    path: "/v1/contexts/workers/board".into(),
+                    body,
+                }),
                 Err(BridgeIssue::invalid_request()),
             );
         }

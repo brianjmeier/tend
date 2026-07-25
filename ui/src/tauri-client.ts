@@ -12,6 +12,7 @@ import {
   type TendArtifactView,
   type TendCanvasContext,
   type TendCanvasSnapshot,
+  type TendContextBoardView,
   type TendContextBuilderSession,
   type TendHomeProvisionResult,
   type TendHomeProvisionStage,
@@ -321,6 +322,22 @@ const decodeArtifactView = (
     lifecycle: value.lifecycle,
     revision: value.revision,
     updatedAt: value.updatedAt,
+    document: decodeArtifactDocument(value.document),
+  })
+}
+
+const decodeContextBoardView = (value: unknown): TendContextBoardView => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["revision", "document"]) ||
+    typeof value.revision !== "number" ||
+    !Number.isSafeInteger(value.revision) ||
+    value.revision < 1
+  ) {
+    throw new Error("invalid context board")
+  }
+  return Object.freeze({
+    revision: value.revision,
     document: decodeArtifactDocument(value.document),
   })
 }
@@ -1641,6 +1658,20 @@ export const createTauriTendClient = (
       )
     },
     dispatchArtifactInteraction,
+    inspectContextBoard: (contextId) => {
+      const home = homeForContext(contextId)
+      const unreachable = unreachableRemoteError(home)
+      if (unreachable !== undefined) return Promise.reject(unreachable)
+      return daemonRpc.request(
+        {
+          method: "GET",
+          path: `/v1/contexts/${encodeURIComponent(contextId)}/board`,
+          allowedErrorStatuses: GENERAL_DAEMON_ERROR_STATUSES,
+          ...(home === undefined ? {} : { home }),
+        },
+        decodeContextBoardView,
+      )
+    },
     startContextBuilder: () =>
       daemonRpc.request(
         {

@@ -10,6 +10,7 @@ import {
   createFakeTendClient,
   type FakeTendClientOptions,
   TendMutationError,
+  type TendArtifactDocument,
   type TendArtifactView,
   type TendCanvasSnapshot,
   type TendClientState,
@@ -4019,5 +4020,224 @@ describe("Tend session board chip", () => {
     // A new board revision invalidates the cache and refetches exactly once.
     act(() => publishSnapshot(snapshotAt(2)))
     await waitFor(() => expect(inspected).toEqual(["agent-a", "agent-a"]))
+  })
+})
+
+const contextBoardDocument = (hasAsk: boolean): TendArtifactDocument => ({
+  version: 1 as const,
+  rootComponentId: "root",
+  components: [
+    { id: "root", type: "stack", children: hasAsk ? ["c0", "c1"] : ["c0"] },
+    { id: "c0", type: "note" as const, properties: { text: "triage the queue" } },
+    ...(hasAsk
+      ? [
+          {
+            id: "c1",
+            type: "ask" as const,
+            properties: {
+              question: "ship 141?",
+              actions: [{ id: "ship", label: "Ship" }],
+            },
+          },
+        ]
+      : []),
+  ],
+  data: {},
+})
+
+describe("Tend context board chip", () => {
+  test("shows the region chip only for contexts keeping a board and opens its document", async () => {
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardChipSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              board: { revision: 1, attention: false },
+              sessions: [],
+            },
+            {
+              id: "quiet",
+              title: "Quiet",
+              availability: "active",
+              sessions: [],
+            },
+          ],
+        },
+      },
+      {
+        inspectContextBoard: async () => ({
+          revision: 1,
+          document: contextBoardDocument(false),
+        }),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    expect(
+      view.getByRole("button", { name: "Open board for Workers" }),
+    ).toBeTruthy()
+    expect(
+      view.queryByRole("button", { name: /Open board for Quiet/ }),
+    ).toBeNull()
+
+    fireEvent.click(view.getByRole("button", { name: "Open board for Workers" }))
+    await view.findByRole("dialog", { name: "Board · Workers" })
+    expect(await view.findByText("triage the queue")).toBeTruthy()
+  })
+
+  test("pulses the region chip for an unanswered ask and quiets it once engaged", async () => {
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardChipSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              board: { revision: 4, attention: true },
+              sessions: [],
+            },
+          ],
+        },
+      },
+      {
+        inspectContextBoard: async () => ({
+          revision: 4,
+          document: contextBoardDocument(true),
+        }),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    expect(
+      view.getByRole("button", { name: /Open board for Workers/ }).className,
+    ).toContain("board-chip--call")
+    expect(
+      view.getByRole("button", { name: "Open board for Workers, needs you" }),
+    ).toBeTruthy()
+
+    // Engaging with the context (opening its board surface) suppresses the call.
+    fireEvent.click(view.getByRole("button", { name: /Open board for Workers/ }))
+    await waitFor(() =>
+      expect(
+        view.getByRole("button", { name: /Open board for Workers/ }).className,
+      ).not.toContain("board-chip--call"),
+    )
+  })
+
+  test("routes a context board ask through the context action rails, not the artifact path", async () => {
+    const actions: Array<readonly [string, string]> = []
+    const interactions: unknown[] = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardChipSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              board: { revision: 2, attention: true },
+              sessions: [],
+            },
+          ],
+        },
+      },
+      {
+        inspectContextBoard: async () => ({
+          revision: 2,
+          document: contextBoardDocument(true),
+        }),
+        invokeContextAction: async (contextId, actionId) => {
+          actions.push([contextId, actionId])
+        },
+        dispatchArtifactInteraction: async (_sessionId, interaction) => {
+          interactions.push(interaction)
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: /Open board for Workers/ }))
+    const ship = await view.findByRole("button", { name: "Ship" })
+    await act(async () => {
+      fireEvent.click(ship)
+    })
+
+    expect(actions).toEqual([["workers", "ship"]])
+    expect(interactions).toEqual([])
+  })
+
+  test("scopes a context board session-ref to the board's home, ghosting a cross-home id", async () => {
+    // The local board points at a session id that exists ONLY on a remote home.
+    // A home-scoped resolver cannot see it, so the ref renders a "gone" ghost —
+    // proving cross-home ids never mis-resolve. A global resolver would instead
+    // resolve it to the remote session and show a live chip (no ghost).
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardChipSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              board: { revision: 1, attention: false },
+              sessions: [],
+            },
+            {
+              id: "pr-medics",
+              title: "PR Medics",
+              availability: "active",
+              home: "ssh:devbox",
+              sessions: [
+                {
+                  id: "medic-9",
+                  displayName: "Remote Medic",
+                  attachmentId: "attachment-remote-medic",
+                  lifecycle: "alive",
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        inspectContextBoard: async () => ({
+          revision: 1,
+          document: {
+            version: 1 as const,
+            rootComponentId: "root",
+            components: [
+              { id: "root", type: "stack", children: ["c0"] },
+              {
+                id: "c0",
+                type: "session-ref",
+                properties: { sessionId: "medic-9" },
+              },
+            ],
+            data: {},
+          },
+        }),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Open board for Workers" }))
+    // The remote-only id resolves to a ghost, never the remote session.
+    expect(await view.findByText("gone")).toBeTruthy()
   })
 })

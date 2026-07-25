@@ -2,7 +2,11 @@ import { createRoot } from "react-dom/client"
 
 import { TendApp } from "./App"
 import { TendMutationError } from "./client"
-import { getVisualArtifacts, getVisualState } from "./visual-fixtures"
+import {
+  getVisualArtifacts,
+  getVisualContextBoard,
+  getVisualState,
+} from "./visual-fixtures"
 import { createVisualTendClient } from "./visual-client"
 
 const stateName = new URLSearchParams(window.location.search).get("state") ?? "populated"
@@ -18,14 +22,21 @@ const client = createVisualTendClient(
           )
         },
       }
-    : stateName.startsWith("artifacts") || stateName.startsWith("boards")
+    : stateName.startsWith("context-boards")
       ? {
-          inspectArtifacts: async (sessionId: string) =>
-            getVisualArtifacts(stateName, sessionId),
-          dispatchArtifactInteraction: async () =>
+          inspectContextBoard: async (contextId: string) =>
+            getVisualContextBoard(contextId),
+          invokeContextAction: async () =>
             new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
         }
-      : {},
+      : stateName.startsWith("artifacts") || stateName.startsWith("boards")
+        ? {
+            inspectArtifacts: async (sessionId: string) =>
+              getVisualArtifacts(stateName, sessionId),
+            dispatchArtifactInteraction: async () =>
+              new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
+          }
+        : {},
 )
 const rootElement = document.querySelector("#root")
 

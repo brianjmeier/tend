@@ -353,7 +353,7 @@ export const decodeArtifactInteraction = (
     }),
   )
 
-const decodeDocument = (
+export const decodeArtifactDocument = (
   input: unknown,
 ): Effect.Effect<ArtifactDocument, ArtifactError> =>
   Schema.decodeUnknown(ArtifactDocumentSchema)(input, {
@@ -426,7 +426,7 @@ const decodeRecord = (
     Effect.mapError(() => new ArtifactError("artifact-store-unavailable")),
     Effect.flatMap((record) =>
       validTimestamp(record.updatedAt)
-        ? decodeDocument(record.document).pipe(
+        ? decodeArtifactDocument(record.document).pipe(
             Effect.mapError(
               () => new ArtifactError("artifact-store-unavailable"),
             ),
@@ -681,7 +681,7 @@ export const startArtifactService = ({
               ),
             )
           }
-          const document = yield* decodeDocument(input.document)
+          const document = yield* decodeArtifactDocument(input.document)
           const updatedAt = now()
           if (!validTimestamp(updatedAt)) {
             return yield* Effect.fail(
@@ -741,7 +741,7 @@ export const startArtifactService = ({
           const document =
             input.document === undefined
               ? current.document
-              : yield* decodeDocument(input.document)
+              : yield* decodeArtifactDocument(input.document)
           const updatedAt = now()
           if (!validTimestamp(updatedAt)) {
             return yield* Effect.fail(

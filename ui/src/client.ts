@@ -156,6 +156,20 @@ export interface TendCanvasContextExecution {
   readonly host: string
 }
 
+export interface TendCanvasContextBoard {
+  readonly revision: number
+  readonly attention: boolean
+}
+
+/**
+ * The full context board document + revision served by
+ * `GET /v1/contexts/:id/board`, fetched lazily when the region chip opens.
+ */
+export interface TendContextBoardView {
+  readonly revision: number
+  readonly document: TendArtifactDocument
+}
+
 export interface TendCanvasContext {
   readonly id: string
   readonly title: string
@@ -163,6 +177,12 @@ export interface TendCanvasContext {
   readonly sessions: readonly TendCanvasSession[]
   readonly execution?: TendCanvasContextExecution
   readonly presentation?: TendCanvasPresentation
+  /**
+   * Summary of this context's board (the region chip's call state). `attention`
+   * is true when the compiled board holds an `ask`. Absent means no board. The
+   * document is fetched on demand via `inspectContextBoard`.
+   */
+  readonly board?: TendCanvasContextBoard
   readonly issue?: TendCanvasIssue
   /**
    * Home affiliation, a homeId (`"ssh:<host>"`). Absent means the local home.
@@ -249,6 +269,7 @@ export type TendMutationErrorCode =
   | "zellij-unavailable"
   | "context-action-unavailable"
   | "context-action-failed"
+  | "context-board-unavailable"
   | "daemon-unavailable"
   | "protocol-unavailable"
 
@@ -318,6 +339,9 @@ export interface TendClientPort {
     sessionId: string,
     interaction: TendArtifactInteraction,
   ) => Promise<void>
+  readonly inspectContextBoard: (
+    contextId: string,
+  ) => Promise<TendContextBoardView>
   readonly startContextBuilder: () => Promise<TendContextBuilderSession>
   readonly invokeContextAction: (
     contextId: string,
@@ -356,6 +380,9 @@ export interface FakeTendClientOptions {
     sessionId: string,
     interaction: TendArtifactInteraction,
   ) => Promise<void>
+  readonly inspectContextBoard?: (
+    contextId: string,
+  ) => Promise<TendContextBoardView>
   readonly startContextBuilder?: () => Promise<TendContextBuilderSession>
   readonly invokeContextAction?: (
     contextId: string,
@@ -538,6 +565,14 @@ export const createFakeTendClient = (
     inspectArtifacts: options.inspectArtifacts ?? (async () => []),
     dispatchArtifactInteraction:
       options.dispatchArtifactInteraction ?? (async () => undefined),
+    inspectContextBoard:
+      options.inspectContextBoard ??
+      (async () => {
+        throw new TendMutationError(
+          "artifact-not-found",
+          "The Tend artifact is unavailable.",
+        )
+      }),
     startContextBuilder:
       options.startContextBuilder ??
       (async () => ({

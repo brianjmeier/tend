@@ -20,6 +20,7 @@ const WIRE_MESSAGES: Record<TendMutationErrorCode, string> = {
   "zellij-unavailable": "Zellij is unavailable.",
   "context-action-unavailable": "The requested context action is unavailable.",
   "context-action-failed": "The context action could not complete.",
+  "context-board-unavailable": "The context board is unavailable.",
   "daemon-unavailable": "The Tend daemon is unavailable.",
   "protocol-unavailable": "The Tend protocol is unavailable.",
 }
@@ -57,6 +58,8 @@ const SAFE_MESSAGES: Record<TendMutationErrorCode, string> = {
     "That context action is no longer available. Refresh the canvas, then try again.",
   "context-action-failed":
     "Tend could not run this context action. Retry to try again.",
+  "context-board-unavailable":
+    "That context board is no longer available. Refresh the canvas, then try again.",
   "daemon-unavailable":
     "Tend’s local service could not be reached. Retry to reconnect.",
   "protocol-unavailable":

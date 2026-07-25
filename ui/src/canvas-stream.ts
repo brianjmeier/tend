@@ -95,6 +95,7 @@ const keysWithOptionalContextFields = (
   ...base,
   ...(Object.hasOwn(value, "execution") ? ["execution"] : []),
   ...(Object.hasOwn(value, "presentation") ? ["presentation"] : []),
+  ...(Object.hasOwn(value, "board") ? ["board"] : []),
   ...(Object.hasOwn(value, "issue") ? ["issue"] : []),
 ]
 
@@ -303,6 +304,20 @@ const decodeContextPresentation = (value: unknown): TendCanvasPresentation => {
   })
 }
 
+const decodeContextBoard = (
+  value: unknown,
+): NonNullable<TendCanvasContext["board"]> => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["revision", "attention"]) ||
+    !isSafeIntegerAtLeast(value.revision, 1) ||
+    typeof value.attention !== "boolean"
+  ) {
+    throw new Error("invalid context board")
+  }
+  return Object.freeze({ revision: value.revision, attention: value.attention })
+}
+
 const decodeContextExecution = (
   value: unknown,
 ): NonNullable<TendCanvasContext["execution"]> => {
@@ -347,6 +362,9 @@ const decodeContext = (value: unknown): TendCanvasContext => {
     ...(value.presentation === undefined
       ? {}
       : { presentation: decodeContextPresentation(value.presentation) }),
+    ...(value.board === undefined
+      ? {}
+      : { board: decodeContextBoard(value.board) }),
     ...(value.issue === undefined
       ? {}
       : { issue: Object.freeze(decodeContextIssue(value.issue)) }),

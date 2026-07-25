@@ -138,6 +138,29 @@ describe("Tauri Tend client adapter", () => {
     ])
   })
 
+  test("rejects a context board response carrying wire fields outside the protocol", async () => {
+    const client = createTauriTendClient(async () =>
+      daemonResponse({
+        protocolVersion: 1,
+        ok: true,
+        result: {
+          revision: 1,
+          document: {
+            version: 1,
+            rootComponentId: "root",
+            components: [{ id: "root", type: "stack" }],
+            data: {},
+          },
+          unexpected: true,
+        },
+      }),
+    )
+
+    await expect(client.inspectContextBoard("workers")).rejects.toMatchObject({
+      name: "TendMutationError",
+    })
+  })
+
   test("dispatches one typed artifact interaction through the exact owning-session request", async () => {
     const requests: unknown[] = []
     const invoke: NativeInvoke = async (command, args) => {
@@ -2487,6 +2510,48 @@ describe("Tauri Tend client daemon homes", () => {
         path: "/v1/sessions/archive",
         body: Array.from(new TextEncoder().encode('{"sessionId":"fix-login"}')),
       },
+    })
+  })
+
+  test("routes a remote context board fetch to its home, local stays unrouted", async () => {
+    const board = {
+      revision: 3,
+      document: {
+        version: 1,
+        rootComponentId: "root",
+        components: [
+          { id: "root", type: "stack", children: ["c0"] },
+          { id: "c0", type: "note", properties: { text: "Triage the queue" } },
+        ],
+        data: {},
+      },
+    } as const
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+      onDaemonRequest: () =>
+        daemonResponse({ protocolVersion: 1, ok: true, result: board }),
+    })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+
+    await expect(
+      harness.client.inspectContextBoard("pr-medics"),
+    ).resolves.toEqual(board)
+    await harness.client.inspectContextBoard("workers")
+
+    expect(harness.daemonRequests[0]).toEqual({
+      request: { method: "GET", path: "/v1/contexts/pr-medics/board" },
+      home: "ssh:devbox",
+    })
+    expect(harness.daemonRequests[1]).toEqual({
+      request: { method: "GET", path: "/v1/contexts/workers/board" },
     })
   })
 
