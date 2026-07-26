@@ -206,5 +206,41 @@ revokes the companion grant files along with the session's own.
 session's card when a consult or dispatch fails, cleared by the next answer.
 Captures: `docs/ui-audit-2026-07-26-companion/`.
 
-Still open, deliberately: the structured interaction-delivery rail (see
-`HANDOFF.md`, "Known-ugly") is *not* built — see the note there.
+### 6.1 The interaction-delivery rail is still open, and here is why
+
+`HANDOFF.md` folded the structured interaction-delivery rail into P2 so it
+would not be built twice. It was assessed here and deliberately left unbuilt:
+it is an arc of its own, not a detail of this one.
+
+Today `dispatchArtifactInteraction` types
+`[Tend artifact interaction] {…}` into the session's composer
+(`src/runtime.ts`, via `sessionApi.sendInput`). Delivery is reliable since
+`0d806f77` made input pane-addressed. The presentation is the hack.
+
+The thing that makes it an arc: **that typed line is doing two jobs.** It
+carries the payload *and* it wakes the agent. A structured rail — a per-session
+queue plus `GET /v1/agent/interactions`, drained by a pi tool and handed back
+as a tool result — replaces the first job cleanly. It does not replace the
+second. An interaction sitting in a queue does nothing until the session takes
+a turn, and the only thing that starts a turn today is input on the terminal.
+The profile's view of pi's extension surface is `registerTool` plus
+`session_start` / `agent_start` / `agent_end` / `session_shutdown`
+(`examples/profiles/pi-personal-subscription/pi-extension.ts`) — nothing there
+appends to a live conversation or wakes an idle one from outside a turn.
+
+So the honest shape of the work is:
+
+1. Decide push vs pull, which means first establishing whether pi can be woken
+   out-of-band at all. If it cannot, the typed line shrinks to a bare nudge and
+   the payload moves to the rail — still a win, but a different design than
+   "replace the typed line."
+2. A daemon-side pending-interaction queue per session: bounded, at-least-once,
+   drained on read, surviving the gap between dispatch and the agent's next
+   turn.
+3. `GET /v1/agent/interactions`, capability-authed, `metadata`-or-narrower
+   grant (a companion should probably not drain its parent's queue).
+4. pi extension work plus its parity ratchet, and an answer for codex, which
+   has no equivalent surface at all.
+
+None of that is coupled to companions; the two only shared a queue in the
+handoff's ordering, not in the code.
