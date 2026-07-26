@@ -12,9 +12,10 @@ import {
 import {
   createFakeTendClient,
   type TendArtifactDocument,
+  type TendArtifactView,
   type TendCanvasSnapshot,
 } from "./client"
-import type { SessionWindowBoard } from "./SessionAttachmentWindow"
+import type { SessionWindowArtifacts } from "./SessionAttachmentWindow"
 
 afterEach(cleanup)
 
@@ -56,19 +57,29 @@ const boardDocument = (text: string): TendArtifactDocument => ({
   data: {},
 })
 
-// The board the canvas advertises for `fix-login`. `document: undefined` stands
-// for a revision whose lazy fetch has not landed yet.
+const boardView = (revision: number, text: string): TendArtifactView => ({
+  sessionId: "fix-login",
+  artifactId: "board",
+  title: "Board",
+  lifecycle: "active",
+  revision,
+  updatedAt: "2026-07-26T09:00:00.000Z",
+  document: boardDocument(text),
+})
+
+// What the canvas advertises for `fix-login`. An empty `views` stands for a
+// fingerprint whose lazy fetch has not landed yet.
 const boards = (
   revision: number,
   hasAsk: boolean,
   text = "Board note",
   loaded = true,
-): Readonly<Record<string, SessionWindowBoard>> => ({
+): Readonly<Record<string, SessionWindowArtifacts>> => ({
   "attachment-fix-login": {
     sessionId: "fix-login",
-    revision,
+    fingerprint: `board:${revision}`,
     hasAsk,
-    ...(loaded ? { document: boardDocument(text) } : {}),
+    views: loaded ? [boardView(revision, text)] : [],
   },
 })
 
@@ -415,7 +426,7 @@ describe("attachment window manager", () => {
         appearance="light"
         appVisible
         snapshot={snapshot(1, "Workers")}
-        sessionBoards={boards(4, false, "Quiet board")}
+        sessionArtifacts={boards(4, false, "Quiet board")}
         onClosed={() => {}}
       />
     )
@@ -438,7 +449,7 @@ describe("attachment window manager", () => {
         appearance="light"
         appVisible
         snapshot={snapshot(1, "Workers")}
-        sessionBoards={boards(4, true, "Which branch?")}
+        sessionArtifacts={boards(4, true, "Which branch?")}
         onClosed={() => {}}
       />,
     )
@@ -455,7 +466,7 @@ describe("attachment window manager", () => {
     const manager = createRef<AttachmentWindowManagerHandle>()
     const tendClient = client()
     const managerWith = (
-      sessionBoards: Readonly<Record<string, SessionWindowBoard>>,
+      sessionArtifacts: Readonly<Record<string, SessionWindowArtifacts>>,
     ) => (
       <AttachmentWindowManager
         ref={manager}
@@ -463,7 +474,7 @@ describe("attachment window manager", () => {
         appearance="light"
         appVisible
         snapshot={snapshot(1, "Workers")}
-        sessionBoards={sessionBoards}
+        sessionArtifacts={sessionArtifacts}
         onClosed={() => {}}
       />
     )
@@ -497,13 +508,18 @@ describe("attachment window manager", () => {
         appearance="light"
         appVisible
         snapshot={snapshot(1, "Workers")}
-        sessionBoards={{
+        sessionArtifacts={{
           ...boards(4, true, "Which branch?"),
           "attachment-second": {
             sessionId: "second",
-            revision: 1,
+            fingerprint: "board:1",
             hasAsk: true,
-            document: boardDocument("Second board"),
+            views: [
+              {
+                ...boardView(1, "Second board"),
+                sessionId: "second",
+              },
+            ],
           },
         }}
         onClosed={() => {}}
@@ -562,7 +578,7 @@ describe("attachment window manager", () => {
         appearance="light"
         appVisible
         snapshot={snapshot(1, "Workers")}
-        sessionBoards={boards(4, true, "Which branch?")}
+        sessionArtifacts={boards(4, true, "Which branch?")}
         onClosed={() => {}}
       />,
     )

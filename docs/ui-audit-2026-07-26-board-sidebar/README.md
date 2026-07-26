@@ -11,6 +11,7 @@ terminal area is blank because the visual client has no real attachment.
 | Floating, widened by clicking the toggle | `02` | `05` |
 | Maximized, default 320px | `03` | `06` |
 | Maximized, dragged to 460px (splitter hovered) | `07` | `08` |
+| The chooser, for a session keeping two artifacts | `09` | — |
 
 ## What the captures show
 
@@ -37,8 +38,17 @@ terminal area is blank because the visual client has no real attachment.
   Bounds are 240px and whatever leaves the terminal its 420px minimum. The
   width you settle on is what the next window you open starts at.
 
+- **It holds everything the session has written**, not only the board. The
+  Session Artifacts window is retired: the chooser at the column's head appears
+  only when there is more than one artifact, and the board is what it opens on.
+  The canvas board chip now opens the session's own window with the column
+  already showing.
+
 ## Open for Brian
 
+- A generic artifact authored for a wide surface overhangs the column's right
+  padding by about 16px (capture `09`, the stat cards). Boards are authored
+  narrow so they are unaffected. Worth a pass if it bothers you.
 - Width persists for the session, not across restarts — that would need a
   settings field and a daemon round trip. Say the word if it should.
 - The motion is the board's own slide (`session-board-in`, `--motion-med`,

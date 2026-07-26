@@ -272,29 +272,39 @@ describe("Tend application bootstrap", () => {
     }
     const view = render(<TendApp client={client} />)
 
-    expect(view.queryByRole("dialog", { name: /Artifacts for/ })).toBeNull()
-    const open = view.getByRole("button", {
-      name: "Open artifacts for Implementation agent (agent-a), 2 unseen",
-    })
-    fireEvent.click(open)
+    // Each session is inspected in its own right; nothing is fetched twice.
+    await waitFor(() =>
+      expect([...inspected].sort()).toEqual(["agent-a", "agent-b"]),
+    )
+    fireEvent.click(
+      view.getByRole("button", {
+        name: "Open session Implementation agent (agent-a)",
+      }),
+    )
+    fireEvent.click(
+      view.getByRole("button", { name: "Maximize Implementation agent" }),
+    )
+    fireEvent.click(
+      view.getByRole("button", {
+        name: "Show the board for Implementation agent",
+      }),
+    )
 
-    const chooser = view.getByRole("dialog", {
-      name: "Artifacts for Implementation agent",
+    const sidebar = await waitFor(() => {
+      const found = view.container.querySelector(".session-window__board")
+      if (found === null) throw new Error("sidebar not shown")
+      return found as HTMLElement
     })
-    expect(chooser.textContent).toContain("Implementation plan")
-    expect(chooser.textContent).toContain("Future surface")
-    expect(chooser.textContent).not.toContain("Agent B private artifact")
-    expect(inspected).toEqual([])
+    expect(sidebar.textContent).toContain("Implementation plan")
+    expect(sidebar.textContent).toContain("Future surface")
+    // Agent B's artifact never reaches Agent A's column.
+    expect(sidebar.textContent).not.toContain("Agent B private artifact")
 
-    fireEvent.click(view.getByRole("button", { name: "Open Future surface" }))
-    await waitFor(() => expect(inspected).toEqual(["agent-a"]))
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: "Future surface" }),
+    )
     expect(view.getByText("Unsupported component: future-widget")).toBeTruthy()
     expect(view.queryByText("must not be exposed")).toBeNull()
-    expect(
-      view.getByRole("button", {
-        name: "Open artifacts for Implementation agent (agent-a), 1 unseen",
-      }),
-    ).toBeTruthy()
   })
 
   test("routes one explicit artifact action to the owning session", async () => {
@@ -363,10 +373,11 @@ describe("Tend application bootstrap", () => {
     )
     const view = render(<TendApp client={client} />)
 
-    fireEvent.click(view.getByRole("button", {
-      name: "Open artifacts for agent-a, 1 unseen",
-    }))
-    fireEvent.click(view.getByRole("button", { name: "Open Implementation plan" }))
+    fireEvent.click(view.getByRole("button", { name: "Open session agent-a" }))
+    fireEvent.click(view.getByRole("button", { name: "Maximize agent-a" }))
+    fireEvent.click(
+      view.getByRole("button", { name: "Show the board for agent-a" }),
+    )
     const summary = await view.findByRole("textbox", { name: "Summary" })
     fireEvent.input(summary, { target: { value: "Ready" } })
     expect(dispatched).toEqual([])
@@ -384,75 +395,6 @@ describe("Tend application bootstrap", () => {
     }]))
   })
 
-  test("keeps an open artifact panel aligned with authoritative session names", () => {
-    const snapshot: TendCanvasSnapshot = {
-      revision: 1,
-      contexts: [
-        {
-          id: "workers",
-          title: "Workers",
-          availability: "active",
-          sessions: [
-            {
-              id: "agent-a",
-              displayName: "Implementation agent",
-              attachmentId: "attachment-a",
-              lifecycle: "alive",
-              artifacts: [
-                {
-                  artifactId: "plan",
-                  title: "Implementation plan",
-                  lifecycle: "active",
-                  revision: 1,
-                  updatedAt: "2026-07-15T12:00:00.000Z",
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    }
-    const { client, publishSnapshot } = createSnapshotPublishingClient({
-      status: "ready",
-      settings: {
-        appearance: "light",
-        contextsDirectory: "/Users/brian/.config/tend/contexts",
-        repositoryPath: "/Users/brian/dev/project",
-      },
-      snapshot,
-    })
-    const view = render(<TendApp client={client} />)
-
-    fireEvent.click(
-      view.getByRole("button", {
-        name: "Open artifacts for Implementation agent (agent-a), 1 unseen",
-      }),
-    )
-    expect(
-      view.getByRole("dialog", { name: "Artifacts for Implementation agent" }),
-    ).toBeTruthy()
-
-    act(() => {
-      publishSnapshot({
-        ...snapshot,
-        revision: 2,
-        contexts: snapshot.contexts.map((context) => ({
-          ...context,
-          sessions: context.sessions.map((session) => ({
-            ...session,
-            displayName: "Migration agent",
-          })),
-        })),
-      })
-    })
-
-    expect(
-      view.getByRole("dialog", { name: "Artifacts for Migration agent" }),
-    ).toBeTruthy()
-    expect(
-      view.getByRole("button", { name: "Close artifacts for Migration agent" }),
-    ).toBeTruthy()
-  })
 
   test("does not let the startup visibility query overwrite a newer native event", async () => {
     const attachments: string[] = []
@@ -3454,80 +3396,6 @@ describe("Tend keyboard and focus layer", () => {
     ).toBeNull()
   })
 
-  test("closes the artifact panel with Escape", async () => {
-    const artifact: TendArtifactView = {
-      sessionId: "alpha",
-      artifactId: "plan",
-      title: "Plan",
-      lifecycle: "active",
-      revision: 1,
-      updatedAt: "2026-07-16T00:00:00.000Z",
-      document: {
-        version: 1,
-        rootComponentId: "root",
-        components: [
-          {
-            id: "root",
-            type: "heading",
-            properties: { text: "Plan", level: 1 },
-          },
-        ],
-        data: {},
-      },
-    }
-    const snapshot: TendCanvasSnapshot = {
-      revision: 1,
-      contexts: [
-        {
-          id: "workers",
-          title: "Workers",
-          availability: "active",
-          sessions: [
-            {
-              id: "alpha",
-              attachmentId: "attachment-alpha",
-              lifecycle: "alive",
-              artifacts: [
-                {
-                  artifactId: "plan",
-                  title: "Plan",
-                  lifecycle: "active",
-                  revision: 1,
-                  updatedAt: "2026-07-16T00:00:00.000Z",
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    }
-    const client = createFakeTendClient(
-      {
-        status: "ready",
-        settings: keyboardTestSettings,
-        snapshot,
-      },
-      { inspectArtifacts: async () => [artifact] },
-    )
-    const view = render(<TendApp client={client} />)
-
-    fireEvent.click(
-      view.getByRole("button", {
-        name: "Open artifacts for alpha, 1 unseen",
-      }),
-    )
-    expect(
-      view.getByRole("dialog", { name: "Artifacts for alpha" }),
-    ).toBeTruthy()
-
-    fireEvent.keyDown(window, { key: "Escape" })
-
-    await waitFor(() =>
-      expect(
-        view.queryByRole("dialog", { name: "Artifacts for alpha" }),
-      ).toBeNull(),
-    )
-  })
 
   // Drag-and-drop is the only way to move a session between contexts; the
   // redundant per-card move menu is gone.
@@ -4043,7 +3911,7 @@ describe("Tend session board chip", () => {
     await act(async () => {})
   })
 
-  test("opens the artifact surface pre-selected to the board, skipping the chooser", async () => {
+  test("opens the session's own window with the board already showing", async () => {
     const client = createFakeTendClient(
       {
         status: "ready",
@@ -4073,14 +3941,16 @@ describe("Tend session board chip", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Open board for agent-a" }))
 
-    const panel = await view.findByRole("dialog", { name: "Artifacts for agent-a" })
-    // The board document is loaded straight into the surface (no "Choose an
-    // artifact to open." prompt), and its board choice is the current one.
-    expect(await view.findByText("getting the suite green")).toBeTruthy()
-    expect(panel.textContent).not.toContain("Choose an artifact to open.")
+    // No second surface: the board arrives beside its session, in a window wide
+    // enough to hold it, with the document the chip's own fetch already paid for.
+    expect(view.queryByRole("dialog", { name: /Artifacts for/ })).toBeNull()
+    const sessionWindow = await view.findByRole("dialog", {
+      name: "Session agent-a",
+    })
     expect(
-      view.getByRole("button", { name: "Open Board" }).getAttribute("aria-current"),
-    ).toBe("page")
+      Number.parseInt(sessionWindow.style.width, 10),
+    ).toBeGreaterThanOrEqual(740)
+    expect(await view.findByText("getting the suite green")).toBeTruthy()
   })
 
   test("pulses the chip for an unanswered ask and quiets it once engaged", async () => {

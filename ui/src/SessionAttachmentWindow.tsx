@@ -1,10 +1,11 @@
 import { Maximize2, Minimize2, Minus, X } from "lucide-react"
+import { useState } from "react"
 
 import { ArtifactRenderer } from "./ArtifactPanel"
 import {
   reservedBoardArtifactId,
-  type TendArtifactDocument,
   type TendArtifactInteraction,
+  type TendArtifactView,
   type TendClientPort,
   type TendSessionRefView,
 } from "./client"
@@ -20,14 +21,14 @@ export type SessionWindowGeometry = {
   readonly maximized: boolean
 }
 
-/** The board a session keeps, as one window sees it. `revision` comes from the
- * canvas snapshot and is therefore known the instant a window opens; `document`
- * lands later, when the lazy per-revision fetch resolves (never, if it fails). */
-export type SessionWindowBoard = {
+/** What a session has written, as one window sees it. `fingerprint` comes from
+ * the canvas snapshot and is therefore known the instant a window opens;
+ * `views` land later, when the lazy fetch resolves (never, if it fails). */
+export type SessionWindowArtifacts = {
   readonly sessionId: string
-  readonly revision: number
+  readonly fingerprint: string
   readonly hasAsk: boolean
-  readonly document?: TendArtifactDocument
+  readonly views: readonly TendArtifactView[]
 }
 
 export type SessionAttachmentWindowModel = {
@@ -40,11 +41,11 @@ export type SessionAttachmentWindowModel = {
   /** The board sidebar is revealed. Only honored where the window has room for
    * both columns; where it does not, the titlebar toggle pulses instead. */
   readonly boardOpen: boolean
-  /** The board revision this window has already made a reveal decision about.
-   * Anything newer is a write the user has not seen, and slides the board in. */
-  readonly boardSeenRevision?: number
-  /** The window opened onto an already-written board and is still waiting for
-   * its document to decide whether that board is calling. */
+  /** The artifact fingerprint this window has already made a reveal decision
+   * about. Any other is a write the user has not seen: it slides the board in. */
+  readonly boardSeenFingerprint?: string
+  /** The window opened onto already-written work and is still waiting for the
+   * documents to decide whether the board is calling. */
   readonly boardArrivalPending: boolean
   /** How wide the user has dragged this window's board column. */
   readonly boardWidth: number
@@ -122,7 +123,7 @@ export function SessionAttachmentWindow({
   readonly appearance: TendAppearance
   readonly appVisible: boolean
   readonly sessionWindow: SessionAttachmentWindowModel
-  readonly board?: SessionWindowBoard
+  readonly board?: SessionWindowArtifacts
   readonly onToggleBoard: (attachmentId: string) => void
   readonly onBoardInteract?: (
     sessionId: string,
@@ -154,13 +155,21 @@ export function SessionAttachmentWindow({
   readonly onBoardResizeBy: (attachmentId: string, dw: number) => void
 }) {
   const { geometry, boardWidth } = sessionWindow
-  const boardDocument = board?.document
+  // Which of the session's artifacts the column is showing. Unset means "the
+  // board, or whatever came first" — the choice only sticks once made, so a
+  // session that later writes a board still opens on it.
+  const [chosenArtifactId, setChosenArtifactId] = useState<string>()
+  const views = board?.views ?? []
+  const shown =
+    views.find((view) => view.artifactId === chosenArtifactId) ??
+    views.find((view) => view.artifactId === reservedBoardArtifactId) ??
+    views[0]
   // Room decides where a wanted board goes: into the column, or into a pulse on
   // the titlebar toggle that says the board has something and the window is too
   // narrow to show it.
   const boardVisible =
     sessionWindow.boardOpen &&
-    boardDocument !== undefined &&
+    shown !== undefined &&
     sessionWindowFitsBoard(geometry, boardWidth)
   const boardCalling = sessionWindow.boardOpen && !boardVisible
 
@@ -284,7 +293,7 @@ export function SessionAttachmentWindow({
         visible={appVisible && !sessionWindow.minimized}
         onTerminated={() => onClose(sessionWindow.attachmentId)}
       />
-      {!boardVisible || board === undefined || boardDocument === undefined ? null : (
+      {!boardVisible || board === undefined || shown === undefined ? null : (
         <aside
           className="session-window__board"
           aria-label={`Board for ${sessionWindow.title}`}
@@ -316,7 +325,13 @@ export function SessionAttachmentWindow({
             }}
           />
           <header className="session-window__board-bar">
-            <span>board · revision {board.revision}</span>
+            <span>
+              {shown.artifactId === reservedBoardArtifactId
+                ? "board"
+                : shown.title}
+              {" · revision "}
+              {shown.revision}
+            </span>
             <IconActionButton
               label={`Dismiss the board for ${sessionWindow.title}`}
               title="Dismiss board"
@@ -325,12 +340,40 @@ export function SessionAttachmentWindow({
               <X size={16} aria-hidden="true" />
             </IconActionButton>
           </header>
+          {/* The chooser earns its row only when the session has written more
+              than one thing; a lone board keeps the whole column. */}
+          {views.length < 2 ? null : (
+            <nav
+              className="session-window__board-tabs"
+              aria-label={`Choose what to show from ${sessionWindow.title}`}
+            >
+              {views.map((view) => (
+                <button
+                  key={view.artifactId}
+                  className={`session-window__board-tab${
+                    view.artifactId === shown.artifactId
+                      ? " session-window__board-tab--selected"
+                      : ""
+                  }`}
+                  type="button"
+                  aria-current={
+                    view.artifactId === shown.artifactId ? "page" : undefined
+                  }
+                  onClick={() => setChosenArtifactId(view.artifactId)}
+                >
+                  {view.artifactId === reservedBoardArtifactId
+                    ? "board"
+                    : view.title}
+                </button>
+              ))}
+            </nav>
+          )}
           <div className="session-window__board-surface">
             <ArtifactRenderer
-              key={`${board.sessionId}:${board.revision}`}
-              artifactId={reservedBoardArtifactId}
-              artifactRevision={board.revision}
-              document={boardDocument}
+              key={`${board.sessionId}:${shown.artifactId}:${shown.revision}`}
+              artifactId={shown.artifactId}
+              artifactRevision={shown.revision}
+              document={shown.document}
               {...(onBoardInteract === undefined
                 ? {}
                 : {

@@ -2224,7 +2224,12 @@ select:focus-visible {
      the auto-placement pass and push the terminal into the second column. */
   grid-row: 2;
   grid-column: 2;
-  grid-template-rows: auto minmax(0, 1fr);
+  /* Bar, chooser (absent for a lone artifact), surface. The surface must be the
+     1fr track, so the three are spelled out rather than left implicit. The
+     single column is pinned too: left implicit it sizes to content, and a wide
+     artifact would push the column past the width the user dragged. */
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   border-left: 1px solid var(--hairline);
   background: var(--paper-deep);
 }
@@ -2290,11 +2295,54 @@ select:focus-visible {
 }
 
 .session-window__board-bar span {
+  overflow: hidden;
   color: var(--muted);
   font-family: var(--mono);
   font-size: 10px;
   letter-spacing: 0.1em;
+  text-overflow: ellipsis;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* The chooser, printed in the machine voice like the bar above it — what the
+   session has written is a list of names, not handwriting. */
+.session-window__board-tabs {
+  display: flex;
+  overflow-x: auto;
+  gap: 2px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.session-window__board-tab {
+  flex: 0 0 auto;
+  max-width: 14ch;
+  padding: 3px 7px;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out);
+}
+
+.session-window__board-tab:hover {
+  color: var(--ink);
+}
+
+.session-window__board-tab--selected {
+  border-color: color-mix(in srgb, var(--line) 45%, transparent);
+  background: var(--surface);
+  color: var(--ink);
 }
 
 .session-window__board-surface {
