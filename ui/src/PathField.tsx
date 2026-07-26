@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useId, useLayoutEffect, useRef, useState } from "react"
 
 import type { DirectorySuggestionsPort } from "./directory-suggestions"
 
@@ -58,8 +58,16 @@ export function PathField({
 
   /* Native listener instead of React onKeyDown: React's delegated keydown
      never dispatches for input targets under happy-dom, and a native
-     handler also lets Escape stop before the dialog's window listener. */
-  useEffect(() => {
+     handler also lets Escape stop before the dialog's window listener.
+
+     Layout, not passive: this closure reads `open`, `options` and
+     `activeIndex` from the render that attached it, so it has to be replaced
+     in the same beat the popover appears. A passive effect is scheduled after
+     the commit rather than run with it, which leaves a window where the
+     options are on screen and the listener still believes the popover is
+     closed — every key falls through, and Tab walks focus out of the field
+     instead of completing. */
+  useLayoutEffect(() => {
     const input = inputRef.current
     if (input === null) return
     const onKeyDown = (event: KeyboardEvent) => {
