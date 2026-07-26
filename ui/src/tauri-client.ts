@@ -141,6 +141,11 @@ const createTauriChannel = (): NativeCanvasChannel => new Channel<unknown>()
 const createTauriAttachmentChannel = (): NativeAttachmentChannel =>
   new Channel<unknown>()
 
+const SESSION_ISSUE_MESSAGES = {
+  "zellij-unavailable": "Zellij state is unavailable.",
+  "companion-unavailable": "A companion agent could not answer.",
+} as const
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
@@ -506,8 +511,12 @@ const decodeSessionView = (value: unknown): TendSessionView => {
     (value.issue !== undefined &&
       (!isRecord(value.issue) ||
         !hasExactKeys(value.issue, ["code", "message"]) ||
-        value.issue.code !== "zellij-unavailable" ||
-        value.issue.message !== "Zellij state is unavailable."))
+        typeof value.issue.code !== "string" ||
+        !Object.hasOwn(SESSION_ISSUE_MESSAGES, value.issue.code) ||
+        value.issue.message !==
+          SESSION_ISSUE_MESSAGES[
+            value.issue.code as keyof typeof SESSION_ISSUE_MESSAGES
+          ]))
   ) {
     throw new Error("invalid session response")
   }
@@ -528,8 +537,11 @@ const decodeSessionView = (value: unknown): TendSessionView => {
       ? {}
       : {
           issue: {
-            code: "zellij-unavailable",
-            message: "Zellij state is unavailable.",
+            code: value.issue.code as keyof typeof SESSION_ISSUE_MESSAGES,
+            message:
+              SESSION_ISSUE_MESSAGES[
+                value.issue.code as keyof typeof SESSION_ISSUE_MESSAGES
+              ],
           },
         }),
   }

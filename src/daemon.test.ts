@@ -926,6 +926,53 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             "content-type": "application/json",
           }
           const inspected = yield* request("/v1/agent/inspect", { headers })
+          /* A companion's grant is narrower than the session's own: it reads
+             the session's metadata, writes what the context granted, and
+             cannot reach the session-control rails at all. */
+          const boardCompanion = yield* readAgentCapability(
+            (yield* agentCapabilities.prepareCompanion({
+              sessionId: "agent-1",
+              companionId: "scribe",
+              capabilities: ["board"],
+            })).capabilityFilePath,
+          )
+          const quietCompanion = yield* readAgentCapability(
+            (yield* agentCapabilities.prepareCompanion({
+              sessionId: "agent-1",
+              companionId: "quiet",
+              capabilities: [],
+            })).capabilityFilePath,
+          )
+          const companionHeaders = {
+            authorization: `Bearer ${boardCompanion.token}`,
+            "content-type": "application/json",
+          }
+          const companionInspected = yield* request("/v1/agent/inspect", {
+            headers: companionHeaders,
+          })
+          const companionArtifacts = yield* request("/v1/agent/artifacts", {
+            headers: companionHeaders,
+          })
+          const companionManage = yield* request(
+            "/v1/agent/sessions/manage",
+            {
+              method: "POST",
+              headers: companionHeaders,
+              body: JSON.stringify({
+                action: "archive",
+                targetSessionId: "agent-1",
+              }),
+            },
+          )
+          const companionActivity = yield* request("/v1/agent/activity", {
+            method: "POST",
+            headers: companionHeaders,
+            body: JSON.stringify({ activity: "running" }),
+          })
+          const quietCompanionArtifacts = yield* request(
+            "/v1/agent/artifacts",
+            { headers: { authorization: `Bearer ${quietCompanion.token}` } },
+          )
           const createdArtifact = yield* request(
             "/v1/agent/artifacts",
             {
@@ -1240,6 +1287,11 @@ test("agent routes authenticate exact sessions and expose only generic team comm
           return {
             archived,
             activityInspected,
+            companionActivity,
+            companionArtifacts,
+            companionInspected,
+            companionManage,
+            quietCompanionArtifacts,
             badOutput,
             conflictingArtifact,
             createdArtifact,
@@ -1277,6 +1329,14 @@ test("agent routes authenticate exact sessions and expose only generic team comm
       ),
     )
 
+    expect(result.companionInspected).toMatchObject({
+      status: 200,
+      body: { ok: true, result: { self: { sessionId: "agent-1" } } },
+    })
+    expect(result.companionArtifacts.status).toBe(200)
+    expect(result.companionManage.status).toBe(401)
+    expect(result.companionActivity.status).toBe(401)
+    expect(result.quietCompanionArtifacts.status).toBe(401)
     expect(result.unauthorized.status).toBe(401)
     expect(result.unauthorizedActivity.status).toBe(401)
     expect(result.unauthorizedArtifacts.status).toBe(401)

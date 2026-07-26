@@ -19,7 +19,7 @@ import {
   Stream,
 } from "effect"
 import type { TendDaemonStateSource } from "./daemon-state"
-import type { AgentCapabilityManager } from "./agent-bridge"
+import type { AgentCapabilityManager, AgentGrant } from "./agent-bridge"
 import {
   AgentArtifactCommandSchema,
   ArtifactError,
@@ -558,8 +558,14 @@ export const serveTendApi = ({
       return rpcFailure(safeProtocolFailure(), 503)
     }
 
+    /**
+     * A session's own agent holds every grant; a companion holds a narrower
+     * one. `control` is the default on purpose: a route that says nothing
+     * about what it needs is a route only the session itself may call.
+     */
     const authenticateAgent = async (
       request: Request,
+      grant: AgentGrant = "control",
     ): Promise<string | undefined> => {
       if (agentCapabilities === undefined) return undefined
       const authorization = request.headers.get("authorization")
@@ -571,9 +577,11 @@ export const serveTendApi = ({
         return undefined
       }
       const resolved = await runPromiseExit(
-        agentCapabilities.resolveSessionId(authorization.slice(7)),
+        agentCapabilities.resolveCaller(authorization.slice(7)),
       )
-      return Exit.isSuccess(resolved) ? resolved.value : undefined
+      return Exit.isSuccess(resolved) && resolved.value.grants.has(grant)
+        ? resolved.value.sessionId
+        : undefined
     }
 
     const agentUnauthorized = () =>
@@ -827,7 +835,10 @@ export const serveTendApi = ({
                 request.method === "GET" &&
                 url.pathname === "/v1/agent/inspect"
               ) {
-                const callerSessionId = await authenticateAgent(request)
+                const callerSessionId = await authenticateAgent(
+                  request,
+                  "metadata",
+                )
                 if (callerSessionId === undefined) {
                   return agentUnauthorized()
                 }
@@ -889,7 +900,10 @@ export const serveTendApi = ({
                 request.method === "GET" &&
                 url.pathname === "/v1/agent/artifacts"
               ) {
-                const callerSessionId = await authenticateAgent(request)
+                const callerSessionId = await authenticateAgent(
+                  request,
+                  "board",
+                )
                 if (callerSessionId === undefined) {
                   return agentUnauthorized()
                 }
@@ -1080,7 +1094,10 @@ export const serveTendApi = ({
                   )
                 }
                 if (url.pathname === "/v1/agent/artifacts") {
-                  const callerSessionId = await authenticateAgent(request)
+                  const callerSessionId = await authenticateAgent(
+                    request,
+                    "board",
+                  )
                   if (callerSessionId === undefined) {
                     return agentUnauthorized()
                   }

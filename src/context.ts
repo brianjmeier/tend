@@ -1,6 +1,7 @@
 import { Effect, Schema, Scope } from "effect"
 import type { ArtifactJsonValue } from "./artifact"
 import type { BoardInputComponent } from "./board"
+import type { CompanionDefinition, CompanionHandle } from "./companion"
 import type { AnyContextCommand } from "./context-command"
 import {
   SessionExecutionTargetSchema,
@@ -160,6 +161,15 @@ export interface ContextToolkit extends TendToolkit {
   readonly run: <A, E, R>(
     effect: Effect.Effect<A, E, R>,
   ) => Effect.Effect<void, never, R | Scope.Scope>
+  /**
+   * Declares a persistent companion agent alongside one of this context's
+   * sessions — one conversation per `(sessionId, id)`. The handle is cheap and
+   * idempotent: declaring the same companion twice reaches the same
+   * conversation and the same serial queue. Nothing runs until the first
+   * `consult` or `dispatch`, and an invalid definition fails on the effect the
+   * author runs rather than throwing out of setup.
+   */
+  readonly companion: (definition: CompanionDefinition) => CompanionHandle
   /**
    * Replaces this context's authored canvas metadata. Action handlers remain
    * inside the trusted context runtime; canvas snapshots include only their

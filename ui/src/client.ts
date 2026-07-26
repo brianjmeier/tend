@@ -48,7 +48,7 @@ export interface TendCanvasSession {
   readonly lifecycle?: "starting" | "alive" | "missing"
   readonly activity?: "running" | "idle" | "requires-attention"
   readonly issue?: {
-    readonly code: "zellij-unavailable"
+    readonly code: "zellij-unavailable" | "companion-unavailable"
     readonly message: string
   }
   readonly artifacts?: readonly TendArtifactSummary[]
@@ -269,7 +269,7 @@ export interface TendSessionView {
   readonly lifecycle?: "starting" | "alive" | "missing"
   readonly activity?: "running" | "idle" | "requires-attention"
   readonly issue?: {
-    readonly code: "zellij-unavailable"
+    readonly code: "zellij-unavailable" | "companion-unavailable"
     readonly message: string
   }
 }

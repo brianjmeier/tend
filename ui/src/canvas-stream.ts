@@ -35,9 +35,19 @@ const CONTEXT_ISSUE_WIRE_MESSAGES: Record<TendCanvasIssue["code"], string> = {
   "context-runtime-failed": "Context behavior stopped unexpectedly.",
 }
 
-const SESSION_ENGINE_MESSAGE =
-  "The local session engine could not be reached. Check that Tend’s session dependency is available, then retry."
-const SESSION_ENGINE_WIRE_MESSAGE = "Zellij state is unavailable."
+type SessionIssueCode = NonNullable<TendCanvasSession["issue"]>["code"]
+
+const SESSION_ISSUE_WIRE_MESSAGES: Record<SessionIssueCode, string> = {
+  "zellij-unavailable": "Zellij state is unavailable.",
+  "companion-unavailable": "A companion agent could not answer.",
+}
+
+const SESSION_ISSUE_MESSAGES: Record<SessionIssueCode, string> = {
+  "zellij-unavailable":
+    "The local session engine could not be reached. Check that Tend’s session dependency is available, then retry.",
+  "companion-unavailable":
+    "A companion agent for this session could not answer. The next consult will try again.",
+}
 
 const STATUS_ISSUE_WIRE_MESSAGES: Record<CanvasStreamIssue["code"], string> = {
   "daemon-unavailable": "The Tend daemon is unavailable.",
@@ -138,15 +148,15 @@ const decodeSessionIssue = (
   if (
     !isRecord(value) ||
     !hasExactKeys(value, ["code", "message"]) ||
-    value.code !== "zellij-unavailable" ||
-    value.message !== SESSION_ENGINE_WIRE_MESSAGE
+    typeof value.code !== "string" ||
+    !Object.hasOwn(SESSION_ISSUE_WIRE_MESSAGES, value.code) ||
+    value.message !==
+      SESSION_ISSUE_WIRE_MESSAGES[value.code as SessionIssueCode]
   ) {
     throw new Error("invalid session issue")
   }
-  return {
-    code: "zellij-unavailable",
-    message: SESSION_ENGINE_MESSAGE,
-  }
+  const code = value.code as SessionIssueCode
+  return { code, message: SESSION_ISSUE_MESSAGES[code] }
 }
 
 const decodeArtifactSummary = (value: unknown): TendArtifactSummary => {

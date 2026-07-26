@@ -905,6 +905,8 @@ test("agent capability identity is refreshed and applied after context launch pr
       Effect.sync(() => {
         events.push(`revoke:${sessionId}`)
       }),
+    prepareCompanion: () => Effect.die("not used"),
+    resolveCaller: () => Effect.die("not used"),
     resolveSessionId: () => Effect.die("not used"),
   }
   const service = await Effect.runPromise(
@@ -1002,6 +1004,8 @@ test("agent capabilities follow durable session restore and archive lifecycle", 
       Effect.sync(() => {
         events.push(`revoke:${sessionId}`)
       }),
+    prepareCompanion: () => Effect.die("not used"),
+    resolveCaller: () => Effect.die("not used"),
     resolveSessionId: () => Effect.die("not used"),
   }
   const service = await Effect.runPromise(
@@ -1055,6 +1059,8 @@ test("restore rejects a removed persisted adapter before capability or registry 
             return { capabilityFilePath: "/must-not-exist" }
           }),
         revoke: () => Effect.die("must not revoke"),
+        prepareCompanion: () => Effect.die("not used"),
+        resolveCaller: () => Effect.die("not used"),
         resolveSessionId: () => Effect.die("not used"),
       },
       programAdapters: {

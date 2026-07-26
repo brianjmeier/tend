@@ -305,3 +305,80 @@ test("refresh forgets bearer tokens for sessions no longer active", async () => 
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("a companion's grant is narrower than its session's and dies with it", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-agent-capability-"))
+  const directoryPath = join(root, "capabilities")
+  const manager = makeAgentCapabilityManager({
+    directoryPath,
+    socketPath: join(root, "tend.sock"),
+  })
+
+  try {
+    await Effect.runPromise(manager.prepare("worker-1"))
+    const prepared = await Effect.runPromise(
+      manager.prepareCompanion({
+        sessionId: "worker-1",
+        companionId: "scribe",
+        capabilities: ["board"],
+      }),
+    )
+    const quiet = await Effect.runPromise(
+      manager.prepareCompanion({
+        sessionId: "worker-1",
+        companionId: "quiet",
+        capabilities: [],
+      }),
+    )
+    const companion = await Effect.runPromise(
+      readAgentCapability(prepared.capabilityFilePath),
+    )
+    const quietCompanion = await Effect.runPromise(
+      readAgentCapability(quiet.capabilityFilePath),
+    )
+    const caller = await Effect.runPromise(
+      manager.resolveCaller(companion.token),
+    )
+    const quietCaller = await Effect.runPromise(
+      manager.resolveCaller(quietCompanion.token),
+    )
+
+    expect(basename(prepared.capabilityFilePath)).toMatch(
+      /^companion-[a-f0-9]{64}\.json$/,
+    )
+    expect(caller.sessionId).toBe("worker-1")
+    expect([...caller.grants].sort()).toEqual(["board", "metadata"])
+    expect([...quietCaller.grants]).toEqual(["metadata"])
+    // The session's own agent keeps every grant.
+    expect(
+      [
+        ...(
+          await Effect.runPromise(
+            manager.resolveCaller(
+              (
+                await Effect.runPromise(
+                  readAgentCapability(
+                    join(directoryPath, (await readdir(directoryPath)).find(
+                      (entry) => entry.startsWith("session-"),
+                    )!),
+                  ),
+                )
+              ).token,
+            ),
+          )
+        ).grants,
+      ].sort(),
+    ).toEqual(["board", "control", "metadata"])
+
+    await Effect.runPromise(manager.revoke("worker-1"))
+
+    expect(
+      await Effect.runPromise(
+        manager.resolveCaller(companion.token).pipe(Effect.either),
+      ),
+    ).toMatchObject({ _tag: "Left" })
+    expect(await readdir(directoryPath)).toEqual([])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

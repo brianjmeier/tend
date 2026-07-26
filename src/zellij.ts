@@ -142,7 +142,12 @@ const launchLayout = (launch: SessionTransportLaunch): string => {
 const posixShellQuote = (value: string): string =>
   `'${value.replaceAll("'", `'"'"'`)}'`
 
-const remoteLoginCommand = (
+/**
+ * The one way Tend reaches a remote home: a login shell in the home's working
+ * directory, exec'ing the command. Shared with the companion runner so a
+ * consult lands exactly where the session it accompanies lives.
+ */
+export const remoteLoginCommand = (
   target: SessionExecutionTarget,
   command: readonly string[],
 ): string => {

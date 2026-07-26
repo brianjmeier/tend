@@ -22,6 +22,7 @@ import {
   TransferSessionInputSchema,
   type CreateSessionInput,
   type SessionApi,
+  type SessionExecutionTarget,
   type SessionInventory,
   type SessionLaunchResolver,
   type SessionMutationInput,
@@ -49,8 +50,23 @@ export interface StartSessionServiceOptions {
   readonly transportTimeout: Duration.DurationInput
 }
 
+/**
+ * Where a live session runs: the home that holds it and the directory it works
+ * in there. Anything that has to run *beside* a session — a companion consult —
+ * asks for this rather than guessing the local machine.
+ */
+export interface SessionLocation {
+  readonly sessionId: string
+  readonly workingDirectory: string
+  readonly execution?: SessionExecutionTarget
+}
+
 export interface SessionService extends SessionApi {
   readonly inspect: () => Effect.Effect<SessionInventory>
+  /** Absent for a session that is unknown or already archived. */
+  readonly locate: (
+    sessionId: string,
+  ) => Effect.Effect<SessionLocation | undefined>
   readonly reconcile: Effect.Effect<void>
 }
 
@@ -318,6 +334,26 @@ export const startSessionService = ({
           : {}),
       })
     }
+
+    const locate = (
+      sessionId: string,
+    ): Effect.Effect<SessionLocation | undefined> =>
+      semaphore.withPermits(1)(
+        Effect.sync(() => {
+          const record = registry.sessions.find(
+            (session) => session.id === sessionId,
+          )
+          if (record === undefined || record.archived) return undefined
+          return Object.freeze({
+            sessionId: record.id,
+            workingDirectory:
+              record.execution?.workingDirectory ?? repositoryPath,
+            ...(record.execution === undefined
+              ? {}
+              : { execution: record.execution }),
+          })
+        }),
+      )
 
     const inspect = (): Effect.Effect<SessionInventory> =>
       semaphore.withPermits(1)(
@@ -1103,6 +1139,7 @@ export const startSessionService = ({
       archive,
       create,
       inspect,
+      locate,
       reconcile,
       restore,
       sendInput,

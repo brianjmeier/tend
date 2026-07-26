@@ -62,6 +62,11 @@ import {
 } from "./context-command"
 import type { AgentCapabilityManager } from "./agent-bridge"
 import {
+  makeCompanionService,
+  type CompanionProcessRunner,
+  type CompanionService,
+} from "./companion"
+import {
   CONTEXT_BUILDER_SESSION_ID,
   CONTEXT_BUILDER_SESSION_NAME,
   createContextBuilderSessionLaunch,
@@ -82,6 +87,7 @@ import {
 } from "./session-registry"
 import { startSessionService } from "./session-service"
 import {
+  companionUnavailableIssue,
   SessionOperationError,
   SessionTransportCloseError,
   SessionTransportCreateError,
@@ -90,6 +96,7 @@ import { discoverSshHosts } from "./ssh-config"
 import type {
   SessionApi,
   SessionAgentStatus,
+  SessionIssue,
   SessionActivity,
   SessionInventory,
   SessionProgramAdapter,
@@ -318,6 +325,12 @@ export interface StartTendRuntimeOptions {
     readonly store: ArtifactStore
   }
   readonly cleanupTimeout?: Duration.DurationInput
+  readonly companions?: {
+    readonly conversationRoot?: string
+    readonly generateConversationId?: () => string
+    readonly runner?: CompanionProcessRunner
+    readonly timeout?: Duration.DurationInput
+  }
   readonly contextBuilderAdapter?: ProgramLaunchAdapter
   readonly contextsDirectory: string
   readonly repositoryPath?: string
@@ -881,6 +894,7 @@ const activateContext = (
   context: LoadedContext,
   ownedScopes: Set<Scope.CloseableScope>,
   sessions: SessionApi,
+  companions: CompanionService,
   cleanupTimeout: Duration.DurationInput,
   publishPresentation: () => Effect.Effect<void>,
 ) =>
@@ -894,6 +908,7 @@ const activateContext = (
     let presentationIsActive = false
     const contextToolkit: ContextToolkit = Object.freeze({
       sessions,
+      companion: companions.companion,
       run: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         effect.pipe(
           Effect.onExit((exit) =>
@@ -1066,6 +1081,7 @@ const activateContext = (
 export const startTendRuntime = ({
   artifacts: artifactOptions,
   cleanupTimeout = "5 seconds",
+  companions: companionOptions,
   contextBuilderAdapter,
   contextsDirectory,
   repositoryPath = process.cwd(),
@@ -1221,6 +1237,54 @@ export const startTendRuntime = ({
       { readonly activity: SessionActivity; readonly expiresAt: number }
     >()
     const agentStatuses = new Map<string, SessionAgentStatus>()
+    /* A companion is invisible while it works. The only trace it leaves on the
+       canvas is the session it accompanies wearing an issue line, and only for
+       as long as one of its companions is failing. */
+    const failingCompanions = new Map<string, Set<string>>()
+    const companions = yield* makeCompanionService({
+      ...(sessionOptions?.agentCapabilities === undefined
+        ? {}
+        : { capabilities: sessionOptions.agentCapabilities }),
+      ...(companionOptions?.conversationRoot === undefined
+        ? {}
+        : { conversationRoot: companionOptions.conversationRoot }),
+      ...(companionOptions?.generateConversationId === undefined
+        ? {}
+        : {
+            generateConversationId: companionOptions.generateConversationId,
+          }),
+      ...(companionOptions?.runner === undefined
+        ? {}
+        : { runner: companionOptions.runner }),
+      ...(companionOptions?.timeout === undefined
+        ? {}
+        : { timeout: companionOptions.timeout }),
+      locate: (sessionId) =>
+        sessionService.locate(sessionId).pipe(
+          Effect.map((location) =>
+            location === undefined
+              ? undefined
+              : Object.freeze({
+                  workingDirectory: location.workingDirectory,
+                  ...(location.execution === undefined
+                    ? {}
+                    : { execution: location.execution }),
+                }),
+          ),
+        ),
+      onOutcome: ({ sessionId, companionId, failure }) =>
+        Effect.suspend(() => {
+          const failing = failingCompanions.get(sessionId) ?? new Set<string>()
+          const wasFailing = failing.size > 0
+          if (failure === undefined) failing.delete(companionId)
+          else failing.add(companionId)
+          if (failing.size === 0) failingCompanions.delete(sessionId)
+          else failingCompanions.set(sessionId, failing)
+          return wasFailing === (failing.size > 0)
+            ? Effect.void
+            : publishModel
+        }),
+    })
     const activityFor = (
       session: SessionView,
     ): SessionActivity | undefined => {
@@ -1245,17 +1309,34 @@ export const startTendRuntime = ({
       }
       return agentStatuses.get(session.id)
     }
+    const companionIssueFor = (
+      session: SessionView,
+    ): SessionIssue | undefined => {
+      if (session.archived) {
+        failingCompanions.delete(session.id)
+        return undefined
+      }
+      // A transport that is gone is the bigger news; it keeps the line.
+      return session.issue !== undefined ||
+        (failingCompanions.get(session.id)?.size ?? 0) === 0
+        ? undefined
+        : companionUnavailableIssue
+    }
     const withRuntimeState = (
       session: SessionView,
     ): SessionView => {
       const activity = activityFor(session)
       const agentStatus = agentStatusFor(session)
-      return activity === undefined && agentStatus === undefined
+      const issue = companionIssueFor(session)
+      return activity === undefined &&
+        agentStatus === undefined &&
+        issue === undefined
         ? session
         : Object.freeze({
             ...session,
             ...(activity === undefined ? {} : { activity }),
             ...(agentStatus === undefined ? {} : { agentStatus }),
+            ...(issue === undefined ? {} : { issue }),
           })
     }
     const projectAgentSession = (
@@ -1423,7 +1504,12 @@ export const startTendRuntime = ({
             Effect.sync(() => {
               programActivities.delete(session.id)
               agentStatuses.delete(session.id)
-            }),
+              failingCompanions.delete(session.id)
+            }).pipe(
+              // Cleanup rides archive: the queues stop, the conversations are
+              // forgotten, and the capability files went with the session's own.
+              Effect.zipRight(companions.release(session.id)),
+            ),
           ),
           Effect.ensuring(publishModel),
         ),
@@ -1557,6 +1643,7 @@ export const startTendRuntime = ({
                   candidate,
                   ownedScopes,
                   sessionApi,
+                  companions,
                   cleanupTimeout,
                   () => publishModel,
                 ),

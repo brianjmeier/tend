@@ -1660,6 +1660,8 @@ test("a second harness keeps exact launch input activity close and cleanup routi
                     capabilityFilePath: `/private/tend/${sessionId}.json`,
                   }),
                 revoke: () => Effect.void,
+                prepareCompanion: () => Effect.dieMessage("not used"),
+                resolveCaller: () => Effect.dieMessage("not used"),
                 resolveSessionId: () => Effect.dieMessage("not used"),
               },
               generateId: () => "minimal-zellij",
@@ -7587,5 +7589,200 @@ test("a genuinely different question does move the revision", async () => {
     ).toEqual(["one", "two"])
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+const companionContextSource = (mode: "consult" | "dispatch") =>
+  [
+    `import { Effect, Schema } from "effect"`,
+    `import { defineContext, defineContextCommand } from "tend"`,
+    `let toolkit`,
+    `const scribe = () =>`,
+    `  toolkit.companion({`,
+    `    id: "scribe",`,
+    `    sessionId: "worker-1",`,
+    `    basePrompt: "You keep the board for the session you accompany.",`,
+    `    capabilities: ["board"],`,
+    `  })`,
+    `export default defineContext({`,
+    `  id: "workers", title: "Workers",`,
+    `  setup: (given) => Effect.sync(() => { toolkit = given }),`,
+    `  commands: [defineContextCommand({`,
+    `    id: "ask", description: "Ask the scribe to draw the board.",`,
+    `    input: Schema.Struct({}),`,
+    `    output: Schema.Struct({ drawn: Schema.String }),`,
+    mode === "consult"
+      ? `    run: () => scribe().consult("Draw the board.").pipe(Effect.map((reply) => ({ drawn: String(reply.value.drawn) }))),`
+      : `    run: () => scribe().dispatch("Draw the board.").pipe(Effect.as({ drawn: "enqueued" })),`,
+    `  })],`,
+    `})`,
+  ].join("\n")
+
+const companionAnswer = (value: unknown): string =>
+  `${JSON.stringify({
+    type: "message_end",
+    message: {
+      role: "assistant",
+      content: [{ type: "text", text: JSON.stringify(value) }],
+    },
+  })}\n`
+
+test("a context consults a companion beside one of its sessions", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-companion-runtime-"))
+  const contextsDirectory = join(root, "contexts")
+  const requests: Array<{ readonly cwd: string; readonly argv: readonly string[] }> = []
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      companionContextSource("consult"),
+    )
+
+    const drawn = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            repositoryPath: root,
+            companions: {
+              runner: {
+                run: (request) =>
+                  Effect.sync(() => {
+                    requests.push({ cwd: request.cwd, argv: request.argv })
+                    return {
+                      exitCode: 0,
+                      stdout: companionAnswer({ drawn: "a plan" }),
+                      stderr: "",
+                    }
+                  }),
+              },
+            },
+            sessions: {
+              generateId: () => "companion-zellij",
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 1,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "worker-1",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          return yield* runtime.invokeContextCommand({
+            callerSessionId: "worker-1",
+            contextId: "workers",
+            commandId: "ask",
+            input: {},
+            invocationId: "invocation-1",
+          })
+        }),
+      ),
+    )
+
+    expect(drawn).toMatchObject({ drawn: "a plan" })
+    expect(requests).toHaveLength(1)
+    expect(requests[0]!.cwd).toBe(root)
+    expect(requests[0]!.argv[0]).toBe("pi")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a companion that cannot answer wears an issue on its session's card", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-companion-issue-"))
+  const contextsDirectory = join(root, "contexts")
+  let answering = false
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      companionContextSource("dispatch"),
+    )
+
+    const observed = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            repositoryPath: root,
+            companions: {
+              runner: {
+                run: () =>
+                  Effect.succeed(
+                    answering
+                      ? {
+                          exitCode: 0,
+                          stdout: companionAnswer({ drawn: "a plan" }),
+                          stderr: "",
+                        }
+                      : { exitCode: 1, stdout: "", stderr: "pi is missing" },
+                  ),
+              },
+            },
+            sessions: {
+              generateId: () => "companion-zellij",
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 1,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "worker-1",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          const ask = () =>
+            runtime.invokeContextCommand({
+              callerSessionId: "worker-1",
+              contextId: "workers",
+              commandId: "ask",
+              input: {},
+              invocationId: "invocation-1",
+            })
+          yield* ask()
+          const failed = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.issue !== undefined,
+          )
+          answering = true
+          yield* ask()
+          const cleared = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.issue === undefined,
+          )
+          return {
+            failed: failed.contexts[0]?.sessions[0]?.issue,
+            cleared: cleared.contexts[0]?.sessions[0]?.issue,
+          }
+        }),
+      ),
+    )
+
+    expect(observed.failed).toEqual({
+      code: "companion-unavailable",
+      message: "A companion agent could not answer.",
+    })
+    expect(observed.cleared).toBeUndefined()
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
 })

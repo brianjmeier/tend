@@ -68,6 +68,7 @@ const exactIssueMessages = {
   "context-reload-failed": "The latest context version could not start.",
   "context-runtime-failed": "Context behavior stopped unexpectedly.",
   "zellij-unavailable": "Zellij state is unavailable.",
+  "companion-unavailable": "A companion agent could not answer.",
 } as const
 
 const snapshotEvent = (revision: number, sequence: number, title = "Workers") => ({
@@ -1930,6 +1931,29 @@ describe("Tauri Tend client adapter", () => {
           },
         },
       ],
+    })
+  })
+
+  test("maps a failed companion onto the session it accompanies", async () => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    const event = snapshotEvent(5, 2)
+    event.snapshot.contexts[0]!.sessions[0] = {
+      ...event.snapshot.contexts[0]!.sessions[0]!,
+      issue: {
+        code: "companion-unavailable",
+        message: exactIssueMessages["companion-unavailable"],
+      },
+    } as (typeof event.snapshot.contexts)[number]["sessions"][number] & {
+      issue: { code: string; message: string }
+    }
+    emit(helloEvent, readyEvent, event)
+
+    expect(client.getState().snapshot?.contexts[0]?.sessions[0]?.issue).toEqual({
+      code: "companion-unavailable",
+      message:
+        "A companion agent for this session could not answer. The next consult will try again.",
     })
   })
 

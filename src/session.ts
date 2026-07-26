@@ -249,14 +249,35 @@ export const SessionAgentStatusSchema = Schema.String.pipe(
 
 export type SessionAgentStatus = typeof SessionAgentStatusSchema.Type
 
-export interface SessionIssue {
-  readonly code: "zellij-unavailable"
-  readonly message: "Zellij state is unavailable."
-}
+/**
+ * What is wrong with a session, in one line on its card. A companion is
+ * invisible while it works; the only time it takes room on the canvas is when
+ * a consult it was asked for did not come back.
+ */
+export type SessionIssue =
+  | {
+      readonly code: "zellij-unavailable"
+      readonly message: "Zellij state is unavailable."
+    }
+  | {
+      readonly code: "companion-unavailable"
+      readonly message: "A companion agent could not answer."
+    }
 
-export const SessionIssueSchema = Schema.Struct({
-  code: Schema.Literal("zellij-unavailable"),
-  message: Schema.Literal("Zellij state is unavailable."),
+export const SessionIssueSchema = Schema.Union(
+  Schema.Struct({
+    code: Schema.Literal("zellij-unavailable"),
+    message: Schema.Literal("Zellij state is unavailable."),
+  }),
+  Schema.Struct({
+    code: Schema.Literal("companion-unavailable"),
+    message: Schema.Literal("A companion agent could not answer."),
+  }),
+)
+
+export const companionUnavailableIssue: SessionIssue = Object.freeze({
+  code: "companion-unavailable",
+  message: "A companion agent could not answer.",
 })
 
 export interface SessionView {
