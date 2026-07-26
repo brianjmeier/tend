@@ -1,9 +1,11 @@
 # Tend handoff — 2026-07-26
 
-Session ended after the live board test went green end-to-end. Working tree
-clean at `cc3b8e4a`; installed `/Applications/Tend.app` matches HEAD (latest
-backup: `Tend.app.bak-20260726-1300`). Gates at close: **595 bun / 87 cargo /
-0 fail**, typechecks clean. Run everything from `tend/`, never the repo root.
+Updated after the board-sidebar arc. Working tree clean at `f100bf42`;
+`/Applications/Tend.app` was reinstalled at `028fe7fe` (backup
+`Tend.app.bak-20260726-1631`), so **the installed app is one commit behind the
+artifact fold-in and the discovery route** — reinstall before dogfooding those.
+Gates at close: **598 bun / 87 cargo / 0 fail**, typechecks clean. Run
+everything from `tend/`, never the repo root.
 
 Previous handoff (2026-07-17, daemon homes) is superseded; its only open item
 — the devbox-gated phase 5 — is queue item 8 below, and the rest lives in
@@ -16,52 +18,48 @@ Load memories `tend-companion-primitives`, `tend-context-ui-decisions`,
 
 Work top to bottom unless Brian reorders.
 
-### 1. Board sidebar in the session window  ← NEXT (task #11)
+### 1. Board sidebar in the session window  — DONE
 
-Brian: "if the agent writes on the board, the board should slide from the side
-of the maximized window so I can see it directly without having to switch...
-a sidebar attached to the window of the agent instead of having a general
-board."
+Shipped `c6198829` (column + reveal rule), `028fe7fe` (resizable splitter),
+`b19b2c35` (folded the session's artifacts in; the Session Artifacts window is
+retired). Captures for Brian's sign-off, light and dark:
+`docs/ui-audit-2026-07-26-board-sidebar/` — **he has not looked yet.** Its
+"Open for Brian" section lists the two things worth a decision (a ~16px
+overhang for wide generic artifacts in a narrow column; width persists for the
+session only).
 
-Design calls already made with him (do not re-ask):
-- **Reveal on write**: a board revision bump while the window is open slides
-  the sidebar in. Dismissing keeps it closed **until the next write**.
-- **Both window states, width permitting**: maximized always; floating only
-  when wide enough for terminal + board, else a board toggle in the titlebar
-  pulses instead of auto-revealing.
-- **Same renderer, same rails**: ArtifactRenderer + the session-artifact
-  interaction dispatch (now reliable — see gotchas). No second board
-  implementation. Third mount point; the canvas chip and artifact surface stay.
+Reveal rule, Brian's call, do not relitigate: a window that *arrives* onto
+already-written work reveals only when the board is calling (unanswered
+`ask`); any write while the window is open reveals; dismissing holds until the
+next write.
 
-Implementation notes: SessionAttachmentWindow/AttachmentWindowManager get the
-board column (grid `minmax(0,1fr) auto`); the board document fetch +
-(sessionId, revision) cache already exist in App for the artifact surface —
-thread, don't duplicate; window-open suppression already covers engagement;
-the terminal must re-fit on sidebar open/close; motion uses existing tokens
-and honors reduced-motion. Strat: Opus builds structure/wiring, Fable does the
-motion/design pass + harness captures (light AND dark) for Brian's sign-off —
-he has rejected an unseen design on this exact surface once already.
+### 2. P1 — context tool injection (task #9)  ← NEXT, half done
 
-### 2. P1 — context tool injection (task #9)
+`docs/context-tools-and-companions.md` slice 1. **Daemon half shipped**
+(`f100bf42`): `GET /v1/agent/contexts/:id/commands`, capability-authed, scoped
+to the caller's own context, `runtime.listContextCommands`, covered in
+`src/daemon.test.ts`. No uds allowlist line was needed — agent routes never
+pass through the shell's allowlist.
 
-`docs/context-tools-and-companions.md` slice 1. Add
-`GET /v1/agent/contexts/:id/commands` (capability-authed discovery; the invoke
-route exists at daemon-host.ts ~326; caller session identity already threaded)
-+ one uds allowlist line + the pi profile registering discovered commands as
-tools at session start. Smallest slice; unlocks user preset kits as plain
-context commands.
+**Remaining: the pi glue.** `examples/profiles/pi-personal-subscription/` —
+add `listContextCommands` to `wire-client.ts` and register each discovered
+command as a tool at session start in `pi-extension.ts`. The one wrinkle: the
+extension does not know its own context id, so it must read it from
+`tend_inspect`'s snapshot first (or the route gains a caller-implicit form —
+author's call). Watch `pi-extension.test.ts` and the `board-parity.test.ts`
+ratchet.
 
 ### 3. P2 — toolkit.companion (task #10)
 
-Slice 2 of the same doc. Persistence = conversation persistence (spawn per
-consult, resume one session file — the warm-cache trick from Brian's
-`~/.pi/agent/extensions/permission-bash.ts`, the reference implementation).
-Blocking `consult()` + fire-and-forget `dispatch()` on one serial queue
-(Brian: "both, author's choice"); bounded transcript 20k chars / 60 entries;
-runner/model per context; companion capability scoped to the parent session;
-home-routed; cleanup on archive; invisible in the UI until a consult fails
-(Brian's call). Fold the structured interaction-delivery rail in here — see
-known-ugly below.
+Slice 2 of the same doc, unstarted. Persistence = conversation persistence
+(spawn per consult, resume one session file — the warm-cache trick from
+Brian's `~/.pi/agent/extensions/permission-bash.ts`, the reference
+implementation). Blocking `consult()` + fire-and-forget `dispatch()` on one
+serial queue (Brian: "both, author's choice"); bounded transcript 20k chars /
+60 entries; runner/model per context; companion capability scoped to the
+parent session; home-routed; cleanup on archive; invisible in the UI until a
+consult fails (Brian's call). Fold the structured interaction-delivery rail in
+here — see known-ugly below.
 
 ### 4. Board Agent pattern package
 
@@ -74,7 +72,7 @@ Watcher pattern documented for cross-session awareness.
 Teach Context Builder the pattern using the shipped skills. It guides; it
 never improvises base prompts. Content work, deliberately last of this arc.
 
-### 6. F5 — arrival intake (task #7)
+### 6. F5 — arrival intake (task #7) — Brian asked for this alongside P1/P2
 
 `docs/context-ui-proposal.md` P3, decisions closed in §8: hook before commit
 (a context MAY refuse an arrival), floating intake panel BEFORE the move
@@ -95,6 +93,13 @@ are done across three passes; findings and fixes are
 the context-builder prompt) → board step 4 (pr-medics fleet board via
 board_update). The scope contract in the plan is binding; the uninstaller is
 the off switch.
+
+### 9. Simplification phase (task #13)
+
+Brian 2026-07-26: run Fable + Opus subagents over `/simplify` and the
+`improve-codebase-architecture` skill — **the agents pick the modules and
+seams, not Brian and not the lead.** He authorized subagents explicitly for
+this phase. Run it once the feature arc above is at rest.
 
 ## Known-ugly, deliberate
 
@@ -135,4 +140,6 @@ rework, canvas polish) → `dfbbaa72` findings + context-UI design docs →
 `7f026f91` slice 1 (action payloads + presentation components) → `b49c635a`
 agent-drawn CTAs → `d838f9c3` board authoring validation + interactive plans →
 `0485adc4` + `043cc20e` companion-primitives design + closed decisions →
-`0d806f77` pane-addressed input delivery → `cc3b8e4a` third-pass findings.
+`0d806f77` pane-addressed input delivery → `cc3b8e4a` third-pass findings →
+`c6198829` board sidebar → `028fe7fe` resizable splitter → `b19b2c35` artifacts
+folded in / artifacts window retired → `f100bf42` context-command discovery.
