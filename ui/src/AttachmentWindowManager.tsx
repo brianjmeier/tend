@@ -16,6 +16,8 @@ import type {
 } from "./client"
 import {
   boardSidebarWidth,
+  maxBoardSidebarWidth,
+  minBoardSidebarWidth,
   minSessionWindowHeight,
   minSessionWindowWidth,
   SessionAttachmentWindow,
@@ -67,6 +69,13 @@ type WindowResizeCandidate = {
   readonly origin: WindowRect
 }
 
+type BoardResizeCandidate = {
+  readonly attachmentId: string
+  readonly pointerId: number
+  readonly startX: number
+  readonly originWidth: number
+}
+
 type WindowRect = Pick<SessionWindowGeometry, "x" | "y" | "width" | "height">
 
 const minWindowWidth = minSessionWindowWidth
@@ -116,14 +125,21 @@ const resizeWindowRect = (
   return rect
 }
 
+const clampBoardWidth = (geometry: SessionWindowGeometry, width: number) =>
+  Math.max(
+    minBoardSidebarWidth,
+    Math.min(maxBoardSidebarWidth(geometry), Math.round(width)),
+  )
+
 /** Grows a too-narrow window to hold the terminal and the board side by side,
  * as far as the viewport allows, keeping it on screen. */
 const widenForBoard = (
   geometry: SessionWindowGeometry,
+  boardWidth: number,
 ): SessionWindowGeometry => {
   const width = Math.max(
     geometry.width,
-    Math.min(minWindowWidth + boardSidebarWidth, window.innerWidth - 24),
+    Math.min(minWindowWidth + boardWidth, window.innerWidth - 24),
   )
   return {
     ...geometry,
@@ -178,6 +194,10 @@ export const AttachmentWindowManager = forwardRef<
   const windowsRef = useRef(windows)
   const windowDrag = useRef<WindowDragCandidate | null>(null)
   const windowResize = useRef<WindowResizeCandidate | null>(null)
+  const boardResize = useRef<BoardResizeCandidate | null>(null)
+  // The width the user last settled on, so the next window they open agrees
+  // with the one they just sized rather than snapping back to the default.
+  const preferredBoardWidth = useRef(boardSidebarWidth)
   const nextZ = useRef(20)
   const onClosedRef = useRef(onClosed)
   const sessionBoardsRef = useRef(sessionBoards)
@@ -333,8 +353,32 @@ export const AttachmentWindowManager = forwardRef<
         }),
       )
     }
+    // The board grows toward the left, so a leftward drag is a wider board.
+    const resizeBoard = (event: PointerEvent) => {
+      const candidate = boardResize.current
+      if (candidate === null || event.pointerId !== candidate.pointerId) return
+      event.preventDefault()
+      setWindows((current) =>
+        current.map((sessionWindow) => {
+          if (sessionWindow.attachmentId !== candidate.attachmentId) {
+            return sessionWindow
+          }
+          const width = clampBoardWidth(
+            sessionWindow.geometry,
+            candidate.originWidth - (event.clientX - candidate.startX),
+          )
+          preferredBoardWidth.current = width
+          // A pointer past the clamp keeps reporting the same width; reusing
+          // the window there keeps the drag from re-rendering the terminal.
+          return width === sessionWindow.boardWidth
+            ? sessionWindow
+            : { ...sessionWindow, boardWidth: width }
+        }),
+      )
+    }
     const dragWindow = (event: PointerEvent) => {
       resizeWindow(event)
+      resizeBoard(event)
       moveWindow(event)
     }
     const finishWindowDrag = (event: PointerEvent) => {
@@ -344,10 +388,14 @@ export const AttachmentWindowManager = forwardRef<
       if (windowResize.current?.pointerId === event.pointerId) {
         windowResize.current = null
       }
+      if (boardResize.current?.pointerId === event.pointerId) {
+        boardResize.current = null
+      }
     }
     const clearWindowDrag = () => {
       windowDrag.current = null
       windowResize.current = null
+      boardResize.current = null
     }
     window.addEventListener("pointermove", dragWindow, { passive: false })
     window.addEventListener("pointerup", finishWindowDrag)
@@ -421,6 +469,7 @@ export const AttachmentWindowManager = forwardRef<
           zIndex,
           boardOpen: false,
           boardArrivalPending: boardRevision !== undefined,
+          boardWidth: preferredBoardWidth.current,
           ...(boardRevision === undefined
             ? {}
             : { boardSeenRevision: boardRevision }),
@@ -556,24 +605,59 @@ export const AttachmentWindowManager = forwardRef<
     )
   }, [])
 
+  const beginBoardResize = useCallback((
+    event: React.PointerEvent<HTMLElement>,
+    sessionWindow: SessionAttachmentWindowModel,
+  ) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    raise(sessionWindow.attachmentId)
+    boardResize.current = {
+      attachmentId: sessionWindow.attachmentId,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      originWidth: sessionWindow.boardWidth,
+    }
+  }, [raise])
+
+  const resizeBoardBy = useCallback((attachmentId: string, dw: number) => {
+    setWindows((current) =>
+      current.map((sessionWindow) => {
+        if (sessionWindow.attachmentId !== attachmentId) return sessionWindow
+        const width = clampBoardWidth(
+          sessionWindow.geometry,
+          sessionWindow.boardWidth + dw,
+        )
+        preferredBoardWidth.current = width
+        return width === sessionWindow.boardWidth
+          ? sessionWindow
+          : { ...sessionWindow, boardWidth: width }
+      }),
+    )
+  }, [])
+
   const toggleBoard = useCallback((attachmentId: string) => {
     setWindows((current) =>
       current.map((sessionWindow) => {
         if (sessionWindow.attachmentId !== attachmentId) return sessionWindow
         const board = sessionBoardsRef.current?.[attachmentId]
+        const fits = sessionWindowFitsBoard(
+          sessionWindow.geometry,
+          sessionWindow.boardWidth,
+        )
         const showing =
-          sessionWindow.boardOpen &&
-          board?.document !== undefined &&
-          sessionWindowFitsBoard(sessionWindow.geometry)
+          sessionWindow.boardOpen && board?.document !== undefined && fits
         if (showing) return { ...sessionWindow, boardOpen: false }
         // Asking for a board the window is too narrow to hold widens the window
         // rather than dead-ending on a pulse the click cannot clear.
         return {
           ...sessionWindow,
           boardOpen: true,
-          geometry: sessionWindowFitsBoard(sessionWindow.geometry)
+          geometry: fits
             ? sessionWindow.geometry
-            : widenForBoard(sessionWindow.geometry),
+            : widenForBoard(sessionWindow.geometry, sessionWindow.boardWidth),
         }
       }),
     )
@@ -639,6 +723,8 @@ export const AttachmentWindowManager = forwardRef<
             ? {}
             : { board: sessionBoards[sessionWindow.attachmentId] })}
           onToggleBoard={toggleBoard}
+          onBoardResizeStart={beginBoardResize}
+          onBoardResizeBy={resizeBoardBy}
           {...(onBoardInteract === undefined ? {} : { onBoardInteract })}
           {...(onOpenSession === undefined ? {} : { onOpenSession })}
           {...(resolveSessionRef === undefined ? {} : { resolveSessionRef })}

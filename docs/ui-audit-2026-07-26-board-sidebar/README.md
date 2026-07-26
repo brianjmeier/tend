@@ -9,7 +9,8 @@ terminal area is blank because the visual client has no real attachment.
 |---|---|---|
 | Floating, too narrow — the toggle pulses | `01` | `04` |
 | Floating, widened by clicking the toggle | `02` | `05` |
-| Maximized | `03` | `06` |
+| Maximized, default 320px | `03` | `06` |
+| Maximized, dragged to 460px (splitter hovered) | `07` | `08` |
 
 ## What the captures show
 
@@ -30,9 +31,17 @@ terminal area is blank because the visual client has no real attachment.
   toggle widens the window to fit rather than dead-ending on a pulse the click
   cannot clear (01 → 02).
 
+- **Resizable.** A splitter sits on the board's left edge — invisible until
+  hovered or focused, then a hairline in `--accent`. Drag left for a wider
+  board; `role="separator"` with arrow keys does the same from the keyboard.
+  Bounds are 240px and whatever leaves the terminal its 420px minimum. The
+  width you settle on is what the next window you open starts at.
+
 ## Open for Brian
 
-- Board column width is 320px, fixed. Resizable is a later ask if it bites.
+- Width persists for the session, not across restarts — that would need a
+  settings field and a daemon round trip. Say the word if it should.
 - The motion is the board's own slide (`session-board-in`, `--motion-med`,
   reduced-motion honored); the grid column snaps so the terminal refits once
-  instead of on every animation frame.
+  instead of on every animation frame. Dragging the splitter refits per pointer
+  move, exactly as dragging the window's own edge already does.

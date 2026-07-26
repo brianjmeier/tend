@@ -46,20 +46,34 @@ export type SessionAttachmentWindowModel = {
   /** The window opened onto an already-written board and is still waiting for
    * its document to decide whether that board is calling. */
   readonly boardArrivalPending: boolean
+  /** How wide the user has dragged this window's board column. */
+  readonly boardWidth: number
 }
 
 export const minSessionWindowWidth = 420
 export const minSessionWindowHeight = 260
 
-/** The board column's width. The terminal keeps at least the window minimum, so
- * a floating window narrower than the two together cannot host the sidebar. */
+/** The board column's width before anyone drags it. */
 export const boardSidebarWidth = 320
+export const minBoardSidebarWidth = 240
+
+/** The widest the board may be dragged inside a window: the terminal keeps its
+ * minimum, and a maximized window measures against the viewport it fills. */
+export const maxBoardSidebarWidth = (geometry: SessionWindowGeometry) =>
+  Math.max(
+    minBoardSidebarWidth,
+    (geometry.maximized ? window.innerWidth : geometry.width) -
+      minSessionWindowWidth,
+  )
 
 /** Maximized always has room; floating only when the terminal keeps its
  * minimum with the board column beside it. */
-export const sessionWindowFitsBoard = (geometry: SessionWindowGeometry) =>
+export const sessionWindowFitsBoard = (
+  geometry: SessionWindowGeometry,
+  boardWidth: number,
+) =>
   geometry.maximized ||
-  geometry.width >= minSessionWindowWidth + boardSidebarWidth
+  geometry.width >= minSessionWindowWidth + boardWidth
 
 const arrowKeyDeltas: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [-16, 0],
@@ -98,6 +112,8 @@ export function SessionAttachmentWindow({
   onMinimize,
   onToggleBoard,
   onBoardInteract,
+  onBoardResizeStart,
+  onBoardResizeBy,
   onOpenSession,
   resolveSessionRef,
   onClose,
@@ -131,8 +147,13 @@ export function SessionAttachmentWindow({
   readonly onMaximize: (attachmentId: string) => void
   readonly onMinimize: (attachmentId: string) => void
   readonly onClose: (attachmentId: string) => void
+  readonly onBoardResizeStart: (
+    event: React.PointerEvent<HTMLElement>,
+    sessionWindow: SessionAttachmentWindowModel,
+  ) => void
+  readonly onBoardResizeBy: (attachmentId: string, dw: number) => void
 }) {
-  const { geometry } = sessionWindow
+  const { geometry, boardWidth } = sessionWindow
   const boardDocument = board?.document
   // Room decides where a wanted board goes: into the column, or into a pulse on
   // the titlebar toggle that says the board has something and the window is too
@@ -140,7 +161,7 @@ export function SessionAttachmentWindow({
   const boardVisible =
     sessionWindow.boardOpen &&
     boardDocument !== undefined &&
-    sessionWindowFitsBoard(geometry)
+    sessionWindowFitsBoard(geometry, boardWidth)
   const boardCalling = sessionWindow.boardOpen && !boardVisible
 
   return (
@@ -267,7 +288,33 @@ export function SessionAttachmentWindow({
         <aside
           className="session-window__board"
           aria-label={`Board for ${sessionWindow.title}`}
+          // The column's track is `auto`, so the board's own width is what the
+          // grid measures — one number, dragged directly.
+          style={{ width: boardWidth }}
         >
+          {/* The splitter between terminal and board. Dragging it left widens
+              the board; arrow keys move it in the same direction, so the
+              keyboard and the pointer agree about which way is wider. */}
+          <div
+            className="session-window__board-grip"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={`Board width for ${sessionWindow.title}`}
+            aria-valuenow={Math.round(boardWidth)}
+            aria-valuemin={minBoardSidebarWidth}
+            aria-valuemax={Math.round(maxBoardSidebarWidth(geometry))}
+            tabIndex={0}
+            onPointerDown={(event) => onBoardResizeStart(event, sessionWindow)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+              event.preventDefault()
+              event.stopPropagation()
+              onBoardResizeBy(
+                sessionWindow.attachmentId,
+                event.key === "ArrowLeft" ? 16 : -16,
+              )
+            }}
+          />
           <header className="session-window__board-bar">
             <span>board · revision {board.revision}</span>
             <IconActionButton

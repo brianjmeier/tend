@@ -2147,7 +2147,6 @@ select:focus-visible {
   min-height: 260px;
   grid-template-rows: 56px minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
-  --board-sidebar-width: 320px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-window);
@@ -2211,11 +2210,14 @@ select:focus-visible {
    surface — the agent writes, the column appears where you are already looking.
    The column snaps to width so the terminal refits once; the slide is the
    board's own, over space the grid has already made for it. */
+/* The board track is `auto` so the column measures the board's own width — the
+   one number the splitter drags. */
 .session-window--board {
-  grid-template-columns: minmax(0, 1fr) var(--board-sidebar-width);
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .session-window__board {
+  position: relative;
   display: grid;
   min-width: 0;
   /* Both placements are explicit: a definite row alone would let the board win
@@ -2225,6 +2227,39 @@ select:focus-visible {
   grid-template-rows: auto minmax(0, 1fr);
   border-left: 1px solid var(--hairline);
   background: var(--paper-deep);
+}
+
+/* The splitter, reaching a little into the terminal the way the window's own
+   edge grips do. It only shows itself on hover or focus. */
+.session-window__board-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 9px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.session-window__board-grip::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: var(--accent);
+  content: "";
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.session-window__board-grip:hover::after,
+.session-window__board-grip:focus-visible::after {
+  opacity: 1;
+}
+
+.session-window__board-grip:focus-visible {
+  outline: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {

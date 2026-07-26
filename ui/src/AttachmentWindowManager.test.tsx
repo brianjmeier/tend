@@ -488,6 +488,71 @@ describe("attachment window manager", () => {
     expect(view.getByText("Newer ink")).toBeTruthy()
   })
 
+  test("drags the board wider, clamps it, and carries the width to the next window", async () => {
+    const manager = createRef<AttachmentWindowManagerHandle>()
+    const view = render(
+      <AttachmentWindowManager
+        ref={manager}
+        client={client()}
+        appearance="light"
+        appVisible
+        snapshot={snapshot(1, "Workers")}
+        sessionBoards={{
+          ...boards(4, true, "Which branch?"),
+          "attachment-second": {
+            sessionId: "second",
+            revision: 1,
+            hasAsk: true,
+            document: boardDocument("Second board"),
+          },
+        }}
+        onClosed={() => {}}
+      />,
+    )
+    await openMaximized(manager, view)
+    const board = view.container.querySelector<HTMLElement>(
+      ".session-window__board",
+    )!
+    expect(board.style.width).toBe("320px")
+
+    // Leftward is wider: the board grows toward the terminal.
+    const grip = view.getByRole("separator", {
+      name: "Board width for fix-login",
+    })
+    fireEvent.pointerDown(grip, { pointerId: 3, button: 0, clientX: 800 })
+    fireEvent.pointerMove(window, { pointerId: 3, clientX: 690 })
+    expect(board.style.width).toBe("430px")
+
+    // Past the clamp the terminal keeps its minimum and the width stops.
+    fireEvent.pointerMove(window, { pointerId: 3, clientX: -4000 })
+    fireEvent.pointerUp(window, { pointerId: 3 })
+    const clamped = window.innerWidth - 420
+    expect(board.style.width).toBe(`${clamped}px`)
+
+    // Arrow keys move the splitter the same way the pointer does.
+    fireEvent.keyDown(grip, { key: "ArrowRight" })
+    expect(board.style.width).toBe(`${clamped - 16}px`)
+
+    // A window opened afterwards agrees with the width the user settled on.
+    act(() => {
+      manager.current?.open({
+        attachmentId: "attachment-second",
+        title: "second",
+        contextTitle: "Workers",
+        retention: "independent",
+      })
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    fireEvent.click(view.getByRole("button", { name: "Maximize second" }))
+    expect(
+      view.container.querySelector<HTMLElement>(
+        '[data-attachment-id="attachment-second"] .session-window__board',
+      )?.style.width,
+    ).toBe(`${clamped - 16}px`)
+  })
+
   test("pulses the toggle when a floating window is too narrow, and widens it on request", async () => {
     const manager = createRef<AttachmentWindowManagerHandle>()
     const view = render(
