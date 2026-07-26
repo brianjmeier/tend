@@ -132,6 +132,75 @@ test("artifact interactions resolve only the current owned active component acti
   ).toMatchObject({ _tag: "Left", left: { code: "artifact-archived" } })
 })
 
+/* A board answers on ids the *component* declares: an `ask` carries its own
+   `actions`, and a user-checkable `plan` item carries one action id per item.
+   Only `button.actionId` used to pass this gate, so every ask answer and every
+   plan tick was refused by the daemon after the renderer had already drawn the
+   control. */
+test("an ask action and a checkable plan item are action ids their component declares", async () => {
+  const service = await Effect.runPromise(
+    startArtifactService({ store: makeJsonArtifactStore() }),
+  )
+  await Effect.runPromise(service.create({
+    sessionId: "session-a",
+    artifactId: "board",
+    title: "Board",
+    document: {
+      version: 1,
+      rootComponentId: "root",
+      components: [
+        { id: "root", type: "stack", children: ["ask", "plan"] },
+        {
+          id: "ask",
+          type: "ask",
+          properties: {
+            question: "ship it?",
+            actions: [{ id: "ship", label: "Ship" }],
+          },
+        },
+        {
+          id: "plan",
+          type: "plan",
+          properties: {
+            items: [
+              { text: "wire the flag", state: "done" },
+              { text: "ramp to 100%", state: "open", actionId: "ramp" },
+            ],
+          },
+        },
+      ],
+      data: {},
+    },
+  }))
+
+  const dispatch = (componentId: string, actionId: string) =>
+    Effect.runPromise(
+      service.dispatchInteraction(
+        "session-a",
+        {
+          artifactId: "board",
+          artifactRevision: 1,
+          componentId,
+          actionId,
+          data: { item: "ramp to 100%", checked: true },
+        },
+        Effect.succeed,
+      ).pipe(Effect.either),
+    )
+
+  expect(await dispatch("ask", "ship")).toMatchObject({ _tag: "Right" })
+  expect(await dispatch("plan", "ramp")).toMatchObject({ _tag: "Right" })
+  // An id the author never drew is still refused, on either component.
+  expect(await dispatch("ask", "ramp")).toMatchObject({
+    _tag: "Left",
+    left: { code: "artifact-request-invalid" },
+  })
+  expect(await dispatch("plan", "ship")).toMatchObject({
+    _tag: "Left",
+    left: { code: "artifact-request-invalid" },
+  })
+})
+
 test("artifact revision cannot change between interaction validation and delivery", async () => {
   await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const service = yield* startArtifactService({ store: makeJsonArtifactStore() })

@@ -1696,13 +1696,24 @@ select:focus-visible {
   color: var(--critical-text);
 }
 
+/* Tend's own machine print when a component cannot render: the generic line,
+   then the reason — the property that is missing or malformed — so the author
+   can read the fix off the board instead of guessing at a dashed frame. */
 .artifact-component-fallback {
+  display: grid;
+  gap: 4px;
   padding: 12px 14px;
   border: 1px dashed var(--line);
   border-radius: var(--radius-control);
   color: var(--muted);
   font-family: var(--mono);
   font-size: 11px;
+}
+
+.artifact-component-fallback__reason {
+  color: color-mix(in srgb, var(--ink) 74%, var(--surface));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 /* ————————————————————————————— board vocabulary —————————————————————————————
@@ -1830,6 +1841,39 @@ select:focus-visible {
   stroke: var(--brick);
   stroke-width: 2;
   stroke-linecap: round;
+}
+
+/* An item the agent declared user-checkable: the same drawn box, now wrapping a
+   real checkbox so keyboard and screen readers get a control. Items without an
+   action id keep the static hand-drawn tick exactly as before. */
+.artifact-plan__check {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.artifact-plan__item--checkable .artifact-plan__box {
+  transition: stroke var(--motion-fast) var(--ease-out);
+}
+
+.artifact-plan__check:hover .artifact-plan__box {
+  stroke: var(--accent);
+}
+
+.artifact-checkbox__input:focus-visible ~ .artifact-plan__box {
+  border-radius: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.artifact-checkbox__input:disabled ~ .artifact-plan__box,
+.artifact-checkbox__input:disabled ~ .artifact-plan__text {
+  opacity: 0.58;
+}
+
+.artifact-plan__check:has(.artifact-checkbox__input:disabled) {
+  cursor: default;
 }
 
 /* pin — a machine-print receipt: the two-voices contrast against handwriting. */

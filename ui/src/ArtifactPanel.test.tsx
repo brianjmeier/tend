@@ -753,3 +753,237 @@ test("a row places every child as a direct flex child so they wrap on narrow wid
   expect(row!.children.length).toBe(ids.length)
   for (const id of ids) expect(view.getByText(id)).toBeTruthy()
 })
+
+test("a degraded component says which property it is missing", () => {
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["ask", "input", "note"],
+        [
+          // The near-miss board a real agent wrote: `prompt` for `question`,
+          // `bind` for `binding`. The compiler refuses these now; a board
+          // already stored this way still has to explain itself on screen.
+          { id: "ask", type: "ask", properties: { prompt: "what should I focus on?" } },
+          { id: "input", type: "text-input", properties: { label: "Focus", bind: "focus" } },
+          { id: "note", type: "note", properties: {} },
+        ],
+      )}
+    />,
+  )
+
+  expect(view.getByText("ask: needs `question`")).toBeTruthy()
+  expect(view.getByText("text-input: needs `label` and `binding`")).toBeTruthy()
+  expect(view.getByText("note: needs `text`")).toBeTruthy()
+  // The generic line stays — the reason is added beside it, not instead of it.
+  expect(
+    view.getAllByText("This component could not be rendered.").length,
+  ).toBe(3)
+  // A reason never echoes what the author wrote.
+  expect(view.queryByText(/what should I focus on/)).toBeNull()
+})
+
+const interactivePlan = (): readonly TendArtifactComponent[] => [
+  {
+    id: "plan",
+    type: "plan",
+    properties: {
+      title: "rollout",
+      items: [
+        { text: "wire the flag", state: "done" },
+        { text: "ramp to 100%", state: "open", actionId: "ramp" },
+        { text: "big-bang cutover", state: "crossed", actionId: "cutover" },
+        { text: "write the postmortem", state: "open" },
+      ],
+    },
+  },
+]
+
+test("only an agent-declared, uncrossed plan item becomes a real checkbox", () => {
+  const view = render(
+    <ArtifactRenderer
+      artifactId="board"
+      artifactRevision={3}
+      document={board(["plan"], interactivePlan())}
+      onInteract={async () => {}}
+    />,
+  )
+
+  // Declared and open: a real input carrying the item's own text as its name.
+  expect(view.getByRole("checkbox", { name: "ramp to 100%" })).toBeTruthy()
+  // Crossed out, and undeclared: still the authored hand-drawn state.
+  expect(view.queryByRole("checkbox", { name: "big-bang cutover" })).toBeNull()
+  expect(view.queryByRole("checkbox", { name: "write the postmortem" })).toBeNull()
+  expect(view.queryByRole("checkbox", { name: "wire the flag" })).toBeNull()
+  expect(view.container.querySelectorAll(".artifact-plan__item--checkable").length).toBe(1)
+  // The drawn ticks and strikes the design pass landed are untouched.
+  expect(
+    view.container.querySelector(".artifact-plan__item--done .artifact-plan__tick"),
+  ).not.toBeNull()
+  expect(
+    view.container.querySelector(".artifact-plan__item--crossed .artifact-plan__strike"),
+  ).not.toBeNull()
+})
+
+test("a plan with no declared item stays entirely static", () => {
+  const view = render(
+    <ArtifactRenderer
+      artifactId="board"
+      artifactRevision={1}
+      document={board(
+        ["plan"],
+        [
+          {
+            id: "plan",
+            type: "plan",
+            properties: { items: [{ text: "ramp to 100%", state: "open" }] },
+          },
+        ],
+      )}
+      onInteract={async () => {}}
+    />,
+  )
+
+  expect(view.queryAllByRole("checkbox").length).toBe(0)
+})
+
+test("ticking a plan item answers on its own action id with the item and its new state", async () => {
+  const interactions: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      artifactId="board"
+      artifactRevision={3}
+      document={board(
+        ["reply", "plan"],
+        [
+          {
+            id: "reply",
+            type: "text-input",
+            properties: { label: "note back", binding: "note" },
+          },
+          ...interactivePlan(),
+        ],
+      )}
+      onInteract={async (interaction) => {
+        interactions.push(interaction)
+      }}
+    />,
+  )
+
+  fireEvent.input(view.getByLabelText("note back"), {
+    target: { value: "soaked overnight" },
+  })
+  const item = view.getByRole("checkbox", { name: "ramp to 100%" }) as HTMLInputElement
+  fireEvent.click(item)
+
+  // The user's tick is immediate; the drawn tick follows it.
+  expect(item.checked).toBe(true)
+  expect(
+    view.container.querySelectorAll(".artifact-plan__item--open .artifact-plan__tick").length,
+  ).toBe(1)
+  await waitFor(() =>
+    expect(interactions).toEqual([
+      {
+        artifactId: "board",
+        artifactRevision: 3,
+        componentId: "plan",
+        actionId: "ramp",
+        data: { note: "soaked overnight", item: "ramp to 100%", checked: true },
+      },
+    ]),
+  )
+})
+
+test("a plan tick on a context board rides the context action rails", async () => {
+  const actions: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      // No artifactId/revision: a context board is not a session artifact.
+      document={board(["plan"], interactivePlan())}
+      dispatchAction={async (actionId, data) => {
+        actions.push({ actionId, data })
+      }}
+    />,
+  )
+
+  fireEvent.click(view.getByRole("checkbox", { name: "ramp to 100%" }))
+
+  await waitFor(() => expect(view.getByRole("status").textContent).toBe("Sent."))
+  expect(actions).toEqual([
+    { actionId: "ramp", data: { item: "ramp to 100%", checked: true } },
+  ])
+})
+
+test("a tick that does not land goes back the way the author had it", async () => {
+  const view = render(
+    <ArtifactRenderer
+      document={board(["plan"], interactivePlan())}
+      dispatchAction={async () => {
+        throw new TendMutationError("context-action-failed", "The context is not listening.")
+      }}
+    />,
+  )
+
+  const item = view.getByRole("checkbox", { name: "ramp to 100%" }) as HTMLInputElement
+  fireEvent.click(item)
+
+  await waitFor(() =>
+    expect(view.getByRole("alert").textContent).toBe("The context is not listening."),
+  )
+  expect(
+    (view.getByRole("checkbox", { name: "ramp to 100%" }) as HTMLInputElement).checked,
+  ).toBe(false)
+})
+
+test("the authored document wins over a stale tick once the author revises the item", async () => {
+  const document = board(["plan"], interactivePlan())
+  const view = render(
+    <ArtifactRenderer document={document} dispatchAction={async () => {}} />,
+  )
+
+  fireEvent.click(view.getByRole("checkbox", { name: "ramp to 100%" }))
+  await waitFor(() => expect(view.getByRole("status").textContent).toBe("Sent."))
+
+  const revisedTo = (state: string) =>
+    board(
+      ["plan"],
+      [
+        {
+          id: "plan",
+          type: "plan",
+          properties: { items: [{ text: "ramp to 100%", state, actionId: "ramp" }] },
+        },
+      ],
+    )
+
+  // The agent accepts the tick: the item is authored `done` now.
+  view.rerender(
+    <ArtifactRenderer document={revisedTo("done")} dispatchAction={async () => {}} />,
+  )
+  expect(
+    (view.getByRole("checkbox", { name: "ramp to 100%" }) as HTMLInputElement).checked,
+  ).toBe(true)
+
+  // …then changes its mind and reopens it. The spent tick must not come back.
+  view.rerender(
+    <ArtifactRenderer document={revisedTo("open")} dispatchAction={async () => {}} />,
+  )
+  expect(
+    (view.getByRole("checkbox", { name: "ramp to 100%" }) as HTMLInputElement).checked,
+  ).toBe(false)
+
+  // A crossed-out item drops the affordance altogether.
+  view.rerender(
+    <ArtifactRenderer document={revisedTo("crossed")} dispatchAction={async () => {}} />,
+  )
+  expect(view.queryAllByRole("checkbox").length).toBe(0)
+  expect(view.container.querySelector(".artifact-plan__tick")).toBeNull()
+  expect(view.container.querySelector(".artifact-plan__strike")).not.toBeNull()
+})
+
+test("a plan item is not checkable when no rail can answer", () => {
+  const view = render(
+    <ArtifactRenderer document={board(["plan"], interactivePlan())} />,
+  )
+
+  expect(view.queryAllByRole("checkbox").length).toBe(0)
+})

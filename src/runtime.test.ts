@@ -5108,6 +5108,52 @@ test("setBoard rejects a component list outside the closed board vocabulary", as
   }
 })
 
+/* A context author is an agent's peer here: a rejected board must say what to
+   write instead, not just fail. */
+test("setBoard hands the context back the component, the problem, and the fix", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const evidenceFile = join(contextsDirectory, "board.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => Effect.gen(function* () {",
+        "    const outcome = yield* Effect.either(",
+        `      toolkit.setBoard([{ type: "ask", properties: { prompt: "ship it?" } }]),`,
+        "    )",
+        `    const message = outcome._tag === "Left" ? String(outcome.left.message) : "ok"`,
+        `    yield* Effect.promise(() => appendFile(${JSON.stringify(evidenceFile)}, message))`,
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    const message = await readFile(evidenceFile, "utf8")
+    expect(message).toContain("context board is invalid")
+    expect(message).toContain(
+      "ask at components[0]: missing required property `question` (did you mean `question`? got `prompt`).",
+    )
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
 test("a presentation compiles its authored components into the region surface", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
 

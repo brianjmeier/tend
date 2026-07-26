@@ -315,6 +315,37 @@ const isJsonValue = (value: unknown): value is ArtifactJsonValue => {
   return visit(value, 0)
 }
 
+/**
+ * Whether a component itself declares the dispatched action id. A `button`
+ * carries one `actionId`; an `ask` carries its own `actions` list; a `plan`
+ * carries one per user-checkable item. Anything else the author never drew is
+ * refused, so an interaction can only ever replay a control that exists in the
+ * document the user saw.
+ */
+const componentDeclaresAction = (
+  component: ArtifactComponent,
+  actionId: string,
+): boolean => {
+  const properties = component.properties
+  if (properties === undefined) return false
+  if (properties.actionId === actionId) return true
+  const declaredIn = (
+    list: ArtifactJsonValue | undefined,
+    key: "id" | "actionId",
+  ): boolean =>
+    Array.isArray(list) &&
+    list.some(
+      (entry) =>
+        typeof entry === "object" &&
+        entry !== null &&
+        !Array.isArray(entry) &&
+        (entry as Record<string, ArtifactJsonValue>)[key] === actionId,
+    )
+  if (component.type === "ask") return declaredIn(properties.actions, "id")
+  if (component.type === "plan") return declaredIn(properties.items, "actionId")
+  return false
+}
+
 const freezeJson = <A extends ArtifactJsonValue>(value: A): A => {
   if (Array.isArray(value)) {
     value.forEach((entry) => freezeJson(entry))
@@ -880,7 +911,7 @@ export const startArtifactService = ({
           )
           if (
             component === undefined ||
-            component.properties?.actionId !== decoded.actionId
+            !componentDeclaresAction(component, decoded.actionId)
           ) {
             return yield* Effect.fail(
               new ArtifactError("artifact-request-invalid"),

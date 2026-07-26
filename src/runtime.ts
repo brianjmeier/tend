@@ -776,8 +776,12 @@ const compilePresentationSurface = (
             components as readonly BoardInputComponent[],
             MAXIMUM_PRESENTATION_COMPONENTS,
           ),
-        catch: () =>
-          new ContextDiscoveryError("context presentation is invalid"),
+        catch: (error) =>
+          new ContextDiscoveryError(
+            `context presentation is invalid: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          ),
       }).pipe(
         Effect.flatMap((compiled) =>
           decodeArtifactDocument(compiled).pipe(
@@ -855,8 +859,14 @@ const activateContext = (
       setBoard: (components: readonly BoardInputComponent[]) =>
         Effect.try({
           try: () => compileBoardDocument(components),
-          catch: () =>
-            new ContextDiscoveryError("context board is invalid"),
+          // The compiler's message names the component, the problem, and the
+          // fix; a context author reads it off the failed effect.
+          catch: (error) =>
+            new ContextDiscoveryError(
+              `context board is invalid: ${
+                error instanceof Error ? error.message : String(error)
+              }`,
+            ),
         }).pipe(
           Effect.flatMap((compiled) =>
             decodeArtifactDocument(compiled).pipe(

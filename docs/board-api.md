@@ -51,7 +51,7 @@ means*; the renderer makes it look thought-on-paper. Vocabulary:
 | type | semantics | voice |
 | --- | --- | --- |
 | `note` | multi-line handwriting; size/tint | hand |
-| `plan` | items `open \| done \| crossed`, optional `why` | hand + drawn ticks/strikes |
+| `plan` | items `open \| done \| crossed`, optional `why`, optional per-item `actionId` (user-checkable) | hand + drawn ticks/strikes |
 | `pin` | code/log/diff receipt pinned into context | mono print (the contrast IS the design) |
 | `sketch` | canned idioms: boxes+arrows chain, ring, underline, margin arrow | hand SVG |
 | `ask` | question to the human, optional structured reply | hand + needs-you stamp |
@@ -83,6 +83,59 @@ JSON trees mid-task:
   revision-retry loop. Marker-line sugar is dead (it existed only for the
   now-retired ssh relay gap).
 - **Contexts:** `toolkit.setBoard(components)` — see §3.
+
+**The compiler validates properties, not just types (2026-07-25).** A real
+agent asked to keep a board wrote `prompt` for `question`, `bind` for
+`binding`, a `button` with no `actionId`, and nested the inputs under the
+`ask`. Every guess was a near miss, every one was stored verbatim, and the
+board rendered a silent dashed box — the agent never learned it had failed.
+So the board compiler (`src/board.ts`, mirrored in the pi profile) now owns the
+per-type property contract, and a rejected board comes back naming the
+component, the problem, and the fix:
+
+```
+Tend board rejected — nothing was written. Fix these and call again:
+- ask at components[2]: missing required property `question` (did you mean `question`? got `prompt`).
+- ask at components[2]: an `ask` takes no children — it renders its `actions` only. Put the
+  text-input/select/checkbox components beside the ask as siblings in the same list; their bound
+  values ride along with the answer.
+- text-input at components[2].children[0]: missing required property `binding` (did you mean `binding`? got `bind`).
+- button at components[2].children[1]: missing required property `actionId` (…).
+```
+
+Rules that fall out of this, all binding:
+
+- A board is rejected **whole** — nothing is written until every component is
+  valid, so a board is never half-authored.
+- **Unknown properties are errors**, not ignored: `bind` slipping past silently
+  is exactly the failure. Near misses get a `did you mean` from an alias table
+  plus a spelling neighbour.
+- **Children only nest under `stack`, `row`, `group`, `prose`, `markdown`,
+  `callout`** — the types the renderer actually descends into. Children
+  anywhere else were silently dropped, so they are refused.
+- **`ask` takes no children (decision).** Inputs are *siblings* of the ask.
+  There is one answer scope per surface — every bound value on the board rides
+  along with whichever action the user presses — so nesting would invent a
+  second, narrower scope for no expressive gain, and the renderer would have to
+  grow a nested layout the vocabulary already covers with `group`/`stack`.
+- The error reaches the author on both rails: `board_update` returns it as tool
+  output (a correctable result, not a thrown tool failure), and `setBoard`
+  fails with it in the message.
+- The renderer's fallback box states the same reason for anything already
+  stored (`plan: needs \`items\` as 1–64 entries of …`), in machine print — it
+  names properties only, never authored values.
+
+**User-checkable plan items (Brian, 2026-07-25).** A `plan` item may carry an
+`actionId`; that item — and only that item — renders as a real checkbox wearing
+the drawn box, and ticking it dispatches `actionId` with
+`{ item: <the item's text>, checked: true | false }` plus every bound input, on
+the rail that surface already uses (session-artifact interaction or context
+action). It is **agent-declared, never automatic**: an item with no `actionId`
+stays exactly as it rendered before (authored state, drawn ticks), a `crossed`
+item is never checkable, and a surface with no rail to answer on renders the
+plan static. The tick is optimistic — the user's mark shows at once — but the
+authored document is the source of truth: it wins on the next revision, and a
+tick is dropped the moment the author moves that item's state.
 
 ### Does this live up to the landing page?
 

@@ -665,13 +665,97 @@ describe("Tend Pi extension", () => {
 		boardManageCalls = [];
 		boardRevision = 5;
 		boardConflictsLeft = 0;
-		await expect(
-			boardTool().execute(
-				"call-5",
-				{ components: [{ type: "pull-request", properties: {} }] },
-				undefined,
-			),
-		).rejects.toThrow("Unsupported Tend board component type: pull-request");
+		const result = await boardTool().execute(
+			"call-5",
+			{ components: [{ type: "pull-request", properties: {} }] },
+			undefined,
+		);
+		expect(result.content[0]!.text).toContain(
+			"components[0]: unknown component type `pull-request`",
+		);
+		expect(result.details).toMatchObject({ ok: false });
 		expect(boardManageCalls).toHaveLength(0);
+	});
+
+	/* The real-world failure this validation exists for: an agent asked to put a
+	   note, a plan, and an ask-with-a-text-input on its board guessed `prompt`
+	   for `question`, `bind` for `binding`, a button with no `actionId`, and
+	   nested the inputs under the ask. Every guess used to be stored verbatim
+	   and the board rendered a silent dashed box. Now the agent gets the fix. */
+	test("board_update answers a near-miss board with a correctable error, writing nothing", async () => {
+		boardManageCalls = [];
+		boardRevision = 5;
+		boardConflictsLeft = 0;
+		const result = await boardTool().execute(
+			"call-6",
+			{
+				components: [
+					{ type: "note", properties: { text: "picking up the queue" } },
+					{
+						type: "plan",
+						properties: { items: [{ text: "triage", state: "open" }] },
+					},
+					{
+						type: "ask",
+						properties: { prompt: "what should I focus on?" },
+						children: [
+							{ type: "text-input", properties: { label: "Focus", bind: "focus" } },
+							{ type: "button", properties: { label: "Go" } },
+						],
+					},
+				],
+			},
+			undefined,
+		);
+
+		const text = result.content[0]!.text;
+		expect(text).toContain(
+			"ask at components[2]: missing required property `question` (did you mean `question`? got `prompt`).",
+		);
+		expect(text).toContain("an `ask` takes no children");
+		expect(text).toContain(
+			"text-input at components[2].children[0]: missing required property `binding` (did you mean `binding`? got `bind`).",
+		);
+		expect(text).toContain(
+			"button at components[2].children[1]: missing required property `actionId`",
+		);
+		// Nothing valid was written either: a board is rejected whole.
+		expect(boardManageCalls).toHaveLength(0);
+	});
+
+	test("board_update accepts a user-checkable plan item and its sibling inputs", async () => {
+		boardManageCalls = [];
+		boardRevision = 5;
+		boardConflictsLeft = 0;
+		await boardTool().execute(
+			"call-7",
+			{
+				components: [
+					{
+						type: "plan",
+						properties: {
+							title: "rollout",
+							items: [
+								{ text: "wire the flag", state: "done" },
+								{ text: "ramp to 100%", state: "open", actionId: "ramp" },
+							],
+						},
+					},
+					{ type: "text-input", properties: { label: "Focus", binding: "focus" } },
+					{
+						type: "ask",
+						properties: {
+							question: "what should I focus on?",
+							actions: [{ id: "go", label: "Go" }],
+						},
+					},
+				],
+			},
+			undefined,
+		);
+
+		expect(boardManageCalls).toHaveLength(1);
+		const command = boardManageCalls[0]!;
+		expect(command.action === "update" && command.document?.components.length).toBe(4);
 	});
 });

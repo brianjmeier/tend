@@ -78,10 +78,19 @@ const enumProperty = <T extends string>(
     : fallback
 }
 
+const isActionIdentity = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 64 &&
+  /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)
+
 interface TendPlanItem {
   readonly text: string
   readonly state: (typeof planStates)[number]
   readonly why?: string
+  // Agent-declared, never automatic: an item with an action id is one the user
+  // may tick, and the tick rides that id back to whoever authored the board.
+  readonly actionId?: string
 }
 
 const parsePlanItems = (
@@ -103,10 +112,12 @@ const parsePlanItems = (
       return undefined
     }
     const why = raw.why
+    const actionId = raw.actionId
     items.push({
       text: raw.text,
       state: raw.state as (typeof planStates)[number],
       ...(typeof why === "string" ? { why } : {}),
+      ...(isActionIdentity(actionId) ? { actionId } : {}),
     })
   }
   return items
@@ -187,13 +198,27 @@ const numberProperty = (
     : undefined
 }
 
-const componentFallback = (kind?: string) => (
+/**
+ * The dashed box a component degrades to. `reason` is Tend's own machine print
+ * — it names the property that is missing or malformed so a board author can
+ * read the fix off the screen instead of guessing at a blank frame. It never
+ * echoes authored values, only property names.
+ */
+const componentFallback = (kind?: string, reason?: string) => (
   <div className="artifact-component-fallback" role="note">
-    {kind === undefined
-      ? "This component could not be rendered."
-      : `Unsupported component: ${kind}`}
+    <span>
+      {kind === undefined
+        ? "This component could not be rendered."
+        : `Unsupported component: ${kind}`}
+    </span>
+    {reason === undefined ? null : (
+      <span className="artifact-component-fallback__reason">{reason}</span>
+    )}
   </div>
 )
+
+// "plan: needs `items`" — one voice for every degraded component.
+const needs = (type: string, detail: string) => `${type}: needs ${detail}`
 
 export function ArtifactRenderer({
   artifactId,
@@ -234,6 +259,11 @@ export function ArtifactRenderer({
   const [groupCollapse, setGroupCollapse] = useState<
     Readonly<Record<string, boolean>>
   >({})
+  // The user's own ticks on plan items, keyed `${componentId}:${index}` and
+  // remembered alongside the authored state they were made against.
+  const [planTicks, setPlanTicks] = useState<
+    Readonly<Record<string, { readonly checked: boolean; readonly authored: boolean }>>
+  >({})
   const [interactionResult, setInteractionResult] = useState<
     { readonly kind: "sent" | "error"; readonly text: string } | undefined
   >()
@@ -244,59 +274,110 @@ export function ArtifactRenderer({
       artifactRevision !== undefined &&
       onInteract !== undefined)
 
+  // `onFailure` lets an optimistic control (a ticked plan item) put itself back
+  // the way the document had it when the send does not land.
   const dispatchInteraction = (
     componentId: string,
     actionId: string,
     data: Readonly<Record<string, TendArtifactJsonValue>>,
+    onFailure?: () => void,
   ) => {
-    if (dispatchAction !== undefined) {
-      setPendingComponentId(componentId)
-      setPendingActionId(actionId)
-      setInteractionResult(undefined)
-      void dispatchAction(actionId, data)
-        .then(
-          () => setInteractionResult({ kind: "sent", text: "Sent." }),
-          (error) =>
-            setInteractionResult({
-              kind: "error",
-              text:
-                error instanceof TendMutationError
-                  ? error.message
-                  : "Tend could not send this action. Try again.",
-            }),
-        )
-        .finally(() => {
-          setPendingComponentId(undefined)
-          setPendingActionId(undefined)
-        })
-      return
-    }
-    if (
-      artifactId === undefined ||
-      artifactRevision === undefined ||
-      onInteract === undefined
-    ) {
-      return
-    }
+    const send =
+      dispatchAction !== undefined
+        ? () => dispatchAction(actionId, data)
+        : artifactId !== undefined &&
+            artifactRevision !== undefined &&
+            onInteract !== undefined
+          ? () =>
+              onInteract({
+                artifactId,
+                artifactRevision,
+                componentId,
+                actionId,
+                data,
+              })
+          : undefined
+    if (send === undefined) return
     setPendingComponentId(componentId)
     setPendingActionId(actionId)
     setInteractionResult(undefined)
-    void onInteract({ artifactId, artifactRevision, componentId, actionId, data })
+    void send()
       .then(
         () => setInteractionResult({ kind: "sent", text: "Sent." }),
-        (error) =>
+        (error) => {
+          onFailure?.()
           setInteractionResult({
             kind: "error",
             text:
               error instanceof TendMutationError
                 ? error.message
                 : "Tend could not send this action. Try again.",
-          }),
+          })
+        },
       )
       .finally(() => {
         setPendingComponentId(undefined)
         setPendingActionId(undefined)
       })
+  }
+
+  // The authored state of one plan item, straight from the document.
+  const authoredPlanTick = (
+    componentId: string,
+    index: number,
+  ): boolean | undefined => {
+    const items = parsePlanItems(components.get(componentId)?.properties?.items)
+    const item = items?.[index]
+    return item === undefined ? undefined : item.state === "done"
+  }
+
+  // The document is the source of truth. When a revision moves an item the user
+  // had ticked, that tick is spent: it is dropped, not merely outvoted, so a
+  // later revision back to the state it was ticked from cannot resurrect it.
+  useEffect(() => {
+    setPlanTicks((current) => {
+      let changed = false
+      const next: Record<
+        string,
+        { readonly checked: boolean; readonly authored: boolean }
+      > = {}
+      for (const [key, tick] of Object.entries(current)) {
+        const separator = key.lastIndexOf(":")
+        const authored = authoredPlanTick(
+          key.slice(0, separator),
+          Number(key.slice(separator + 1)),
+        )
+        if (authored === tick.authored) next[key] = tick
+        else changed = true
+      }
+      return changed ? next : current
+    })
+    // Only the document matters here: the helper reads it, nothing else.
+  }, [document])
+
+  // The human ticking a plan item the agent drew: the tick shows immediately,
+  // then rides the item's own action id back to the author with which item
+  // moved and where it landed, alongside whatever the surface's inputs hold.
+  const tickPlanItem = (
+    componentId: string,
+    index: number,
+    actionId: string,
+    itemText: string,
+    authored: boolean,
+    checked: boolean,
+  ) => {
+    const key = `${componentId}:${index}`
+    setPlanTicks((current) => ({ ...current, [key]: { checked, authored } }))
+    dispatchInteraction(
+      componentId,
+      actionId,
+      { ...interactionData(), item: itemText, checked },
+      () =>
+        setPlanTicks((current) => {
+          const { [key]: _reverted, ...rest } = current
+          return rest
+        }),
+    )
   }
 
   const bindingFor = (component: TendArtifactComponent): string | undefined => {
@@ -364,7 +445,10 @@ export function ArtifactRenderer({
       if (renderedComponents >= maximumRenderedComponents) {
         children.push(
           <div className="artifact-component-child" key={`budget-${index}`}>
-            {componentFallback()}
+            {componentFallback(
+              undefined,
+              "Tend renders at most 512 components; the rest of this board was skipped.",
+            )}
           </div>,
         )
         break
@@ -398,14 +482,25 @@ export function ArtifactRenderer({
     path: ReadonlySet<string>,
   ): React.ReactNode => {
     if (renderedComponents >= maximumRenderedComponents) {
-      return componentFallback()
+      return componentFallback(
+        undefined,
+        "Tend renders at most 512 components; the rest of this board was skipped.",
+      )
     }
     renderedComponents += 1
     if (path.has(componentId) || path.size >= 32) {
-      return componentFallback()
+      return componentFallback(
+        undefined,
+        "This component nests itself, or nests deeper than 32 levels.",
+      )
     }
     const component = components.get(componentId)
-    if (component === undefined) return componentFallback()
+    if (component === undefined) {
+      return componentFallback(
+        undefined,
+        "No component with this id is in the document.",
+      )
+    }
     const nextPath = new Set(path).add(componentId)
     const children = renderChildren(component, nextPath)
 
@@ -424,7 +519,10 @@ export function ArtifactRenderer({
       const text = stringProperty(component, "text")
       const level = numberProperty(component, "level") ?? 2
       if (text === undefined || !Number.isInteger(level) || level < 1 || level > 4) {
-        return componentFallback()
+        return componentFallback(
+          undefined,
+          needs("heading", "`text`, and a `level` from 1 through 4 if given"),
+        )
       }
       const Heading = `h${level}` as "h1" | "h2" | "h3" | "h4"
       return <Heading className="artifact-heading">{text}</Heading>
@@ -432,7 +530,10 @@ export function ArtifactRenderer({
 
     if (component.type === "prose" || component.type === "markdown") {
       const text = stringProperty(component, "text")
-      return text === undefined ? componentFallback() : (
+      return text === undefined ? componentFallback(
+        undefined,
+        needs(component.type, "`text`"),
+      ) : (
         <div className="artifact-prose">
           {text.split(/\n{2,}/).map((paragraph, index) => (
             <p key={index}>{paragraph}</p>
@@ -450,7 +551,13 @@ export function ArtifactRenderer({
         (title === undefined && text === undefined) ||
         !["neutral", "positive", "warning", "critical"].includes(tone)
       ) {
-        return componentFallback()
+        return componentFallback(
+          undefined,
+          needs(
+            "callout",
+            "`title` or `text`, and a `tone` of neutral | positive | warning | critical",
+          ),
+        )
       }
       return (
         <aside className={`artifact-callout artifact-callout--${tone}`}>
@@ -463,7 +570,9 @@ export function ArtifactRenderer({
 
     if (component.type === "code") {
       const code = stringProperty(component, "code")
-      if (code === undefined) return componentFallback()
+      if (code === undefined) {
+        return componentFallback(undefined, needs("code", "`code`"))
+      }
       const language = stringProperty(component, "language")
       return (
         <figure className="artifact-code">
@@ -488,7 +597,10 @@ export function ArtifactRenderer({
             row.every((cell) => scalarText(cell) !== undefined),
         )
       ) {
-        return componentFallback()
+        return componentFallback(
+          undefined,
+          needs("table", "`columns`, and `rows` with one scalar per column"),
+        )
       }
       return (
         <div className="artifact-table-wrap">
@@ -513,7 +625,7 @@ export function ArtifactRenderer({
     if (component.type === "list") {
       const items = component.properties?.items
       if (!Array.isArray(items) || !items.every((item) => scalarText(item) !== undefined)) {
-        return componentFallback()
+        return componentFallback(undefined, needs("list", "`items` as a list of scalars"))
       }
       return (
         <ul className="artifact-list">
@@ -526,7 +638,7 @@ export function ArtifactRenderer({
       const label = stringProperty(component, "label")
       const value = scalarText(component.properties?.value)
       return label === undefined || value === undefined
-        ? componentFallback()
+        ? componentFallback(undefined, needs("metric", "`label` and a scalar `value`"))
         : <div className="artifact-metric"><span>{label}</span><strong>{value}</strong></div>
     }
 
@@ -544,7 +656,12 @@ export function ArtifactRenderer({
             typeof item.value === "number" &&
             Number.isFinite(item.value),
         )
-      ) return componentFallback()
+      ) {
+        return componentFallback(
+          undefined,
+          needs("chart", "`items` as a non-empty list of { label, value: number }"),
+        )
+      }
       const maximum = Math.max(...items.map((item) => Number(item.value)), 1)
       // No role="img": the row label/value text must stay readable by screen
       // readers; the bars themselves are decorative.
@@ -564,7 +681,10 @@ export function ArtifactRenderer({
     if (component.type === "diagram") {
       const nodes = component.properties?.nodes
       if (!Array.isArray(nodes) || !nodes.every((node) => typeof node === "string")) {
-        return componentFallback()
+        return componentFallback(
+          undefined,
+          needs("diagram", "`nodes` as a list of strings"),
+        )
       }
       return (
         <div className="artifact-diagram" aria-label={stringProperty(component, "label") ?? "Artifact diagram"}>
@@ -585,7 +705,13 @@ export function ArtifactRenderer({
         alt !== undefined &&
         /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(source)
         ? <img className="artifact-image" src={source} alt={alt} />
-        : componentFallback()
+        : componentFallback(
+            undefined,
+            needs(
+              "image",
+              "`alt`, and a data:image/(png|jpeg|webp|gif);base64 `source`",
+            ),
+          )
     }
 
     if (component.type === "divider") {
@@ -595,7 +721,12 @@ export function ArtifactRenderer({
     if (component.type === "text-input") {
       const label = stringProperty(component, "label")
       const binding = bindingFor(component)
-      if (label === undefined || binding === undefined) return componentFallback()
+      if (label === undefined || binding === undefined) {
+        return componentFallback(
+          undefined,
+          needs("text-input", "`label` and `binding`"),
+        )
+      }
       const value = controlValue(component, binding)
       return (
         <label className="artifact-field">
@@ -621,7 +752,12 @@ export function ArtifactRenderer({
         !Array.isArray(options) ||
         options.length === 0 ||
         !options.every((option) => typeof option === "string")
-      ) return componentFallback()
+      ) {
+        return componentFallback(
+          undefined,
+          needs("select", "`label`, `binding`, and a non-empty `options` list"),
+        )
+      }
       const value = controlValue(component, binding) as string
       return (
         <label className="artifact-field">
@@ -640,7 +776,9 @@ export function ArtifactRenderer({
     if (component.type === "checkbox") {
       const label = stringProperty(component, "label")
       const binding = bindingFor(component)
-      if (label === undefined || binding === undefined) return componentFallback()
+      if (label === undefined || binding === undefined) {
+        return componentFallback(undefined, needs("checkbox", "`label` and `binding`"))
+      }
       const checked = localData[binding] === true
       const variant = strokeVariant(component.id, checkboxPaths.length)
       // The real input stays in the tree (focus, role, name); the drawn box is
@@ -681,7 +819,12 @@ export function ArtifactRenderer({
         actionId === undefined ||
         actionId.length > 64 ||
         !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(actionId)
-      ) return componentFallback()
+      ) {
+        return componentFallback(
+          undefined,
+          needs("button", "`label` and an `actionId` of [A-Za-z0-9][A-Za-z0-9._-]*"),
+        )
+      }
       return (
         <button
           className="artifact-action"
@@ -703,7 +846,9 @@ export function ArtifactRenderer({
 
     if (component.type === "note") {
       const text = stringProperty(component, "text")
-      if (text === undefined) return componentFallback()
+      if (text === undefined) {
+        return componentFallback(undefined, needs("note", "`text`"))
+      }
       const size = enumProperty(component, "size", noteSizes, "regular")
       const tint = enumProperty(component, "tint", noteTints, "ink")
       return (
@@ -717,7 +862,15 @@ export function ArtifactRenderer({
 
     if (component.type === "plan") {
       const items = parsePlanItems(component.properties?.items)
-      if (items === undefined) return componentFallback()
+      if (items === undefined) {
+        return componentFallback(
+          undefined,
+          needs(
+            "plan",
+            "`items` as 1–64 entries of { text, state: open | done | crossed }",
+          ),
+        )
+      }
       const title = stringProperty(component, "title")
       return (
         <div className="artifact-plan">
@@ -725,42 +878,93 @@ export function ArtifactRenderer({
             <div className="artifact-plan__title">{title}</div>
           )}
           <ul className="artifact-plan__items">
-            {items.map((item, index) => (
-              <li
-                className={`artifact-plan__item artifact-plan__item--${item.state}`}
-                key={index}
-              >
+            {items.map((item, index) => {
+              // Checkable only where the author said so, and never on an item
+              // they struck out. Without a rail to answer on, the tick would go
+              // nowhere, so it stays authored state.
+              const actionId =
+                item.state === "crossed" || !interactionEnabled
+                  ? undefined
+                  : item.actionId
+              const authored = item.state === "done"
+              const tick = planTicks[`${component.id}:${index}`]
+              // The document is the source of truth: the user's tick shows at
+              // once, but the moment the author revises that item's state the
+              // optimistic value is stale and the authored one wins again.
+              const checked =
+                tick !== undefined && tick.authored === authored
+                  ? tick.checked
+                  : authored
+              const box = (
                 <svg
                   className="artifact-plan__box"
                   viewBox="0 0 22 22"
                   aria-hidden="true"
                 >
                   <path d={checkboxPaths[index % checkboxPaths.length]} />
-                  {item.state === "done" ? (
+                  {checked ? (
                     <path
                       className="artifact-plan__tick"
                       d={tickPaths[index % tickPaths.length]}
                     />
                   ) : null}
                 </svg>
+              )
+              const text = (
                 <span className="artifact-plan__text">
                   {item.text}
                   {item.why === undefined ? null : (
                     <span className="artifact-plan__why">{item.why}</span>
                   )}
                 </span>
-                {item.state === "crossed" ? (
-                  <svg
-                    className="artifact-plan__strike"
-                    viewBox="0 0 200 12"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <path d="M2 7 C 36 4, 110 9.5, 198 5" />
-                  </svg>
-                ) : null}
-              </li>
-            ))}
+              )
+              return (
+                <li
+                  className={`artifact-plan__item artifact-plan__item--${item.state}${
+                    actionId === undefined ? "" : " artifact-plan__item--checkable"
+                  }`}
+                  key={index}
+                >
+                  {actionId === undefined ? (
+                    <>
+                      {box}
+                      {text}
+                    </>
+                  ) : (
+                    <label className="artifact-plan__check">
+                      <input
+                        className="artifact-checkbox__input"
+                        type="checkbox"
+                        checked={checked}
+                        disabled={pendingComponentId !== undefined}
+                        onChange={(event) =>
+                          tickPlanItem(
+                            component.id,
+                            index,
+                            actionId,
+                            item.text,
+                            authored,
+                            event.currentTarget.checked,
+                          )
+                        }
+                      />
+                      {box}
+                      {text}
+                    </label>
+                  )}
+                  {item.state === "crossed" ? (
+                    <svg
+                      className="artifact-plan__strike"
+                      viewBox="0 0 200 12"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      <path d="M2 7 C 36 4, 110 9.5, 198 5" />
+                    </svg>
+                  ) : null}
+                </li>
+              )
+            })}
           </ul>
         </div>
       )
@@ -768,7 +972,9 @@ export function ArtifactRenderer({
 
     if (component.type === "pin") {
       const text = stringProperty(component, "text")
-      if (text === undefined) return componentFallback()
+      if (text === undefined) {
+        return componentFallback(undefined, needs("pin", "`text`"))
+      }
       const title = stringProperty(component, "title")
       return (
         <figure className="artifact-pin">
@@ -781,7 +987,13 @@ export function ArtifactRenderer({
     if (component.type === "sketch") {
       const idiom = stringProperty(component, "idiom")
       if (idiom === undefined || !(sketchIdioms as readonly string[]).includes(idiom)) {
-        return componentFallback()
+        return componentFallback(
+          undefined,
+          needs(
+            "sketch",
+            "an `idiom` of boxes-arrows | ring | underline | margin-arrow",
+          ),
+        )
       }
       const labels = stringList(component.properties?.labels)
       const primary = labels[0] ?? ""
@@ -863,7 +1075,9 @@ export function ArtifactRenderer({
 
     if (component.type === "ask") {
       const question = stringProperty(component, "question")
-      if (question === undefined) return componentFallback()
+      if (question === undefined) {
+        return componentFallback(undefined, needs("ask", "`question`"))
+      }
       const actions = parseAskActions(component.properties?.actions)
       return (
         <div className="artifact-ask">
@@ -909,7 +1123,9 @@ export function ArtifactRenderer({
 
     if (component.type === "session-ref") {
       const sessionId = stringProperty(component, "sessionId")
-      if (sessionId === undefined) return componentFallback()
+      if (sessionId === undefined) {
+        return componentFallback(undefined, needs("session-ref", "`sessionId`"))
+      }
       const label = stringProperty(component, "label")
       const note = stringProperty(component, "note")
       const view = resolveSessionRef?.(sessionId)

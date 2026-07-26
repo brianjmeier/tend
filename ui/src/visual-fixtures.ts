@@ -517,7 +517,10 @@ const boardDocuments: Readonly<Record<string, TendArtifactDocument>> = {
             { text: "wire the flag", state: "done" },
             { text: "5% canary — clean", state: "done" },
             { text: "big-bang cutover", state: "crossed", why: "too risky — no fast rollback" },
-            { text: "ramp 25% → 100%, watch p95", state: "open" },
+            // Agent-declared interactivity: this is the one item the user is
+            // asked to tick themselves, so the captures show both affordances
+            // side by side — drawn state above, a real checkbox here.
+            { text: "ramp 25% → 100%, watch p95", state: "open", actionId: "ramped" },
           ],
         },
       },
