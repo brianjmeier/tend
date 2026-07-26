@@ -339,6 +339,49 @@ describe("Tauri Tend client adapter", () => {
     ])
   })
 
+  test("posts a door's answers on the transfer a move already used", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
+    const invoke: NativeInvoke = async (command, args) => {
+      calls.push({ command, args })
+      return {
+        status: 200,
+        contentType: "application/json; charset=utf-8",
+        body: Array.from(
+          new TextEncoder().encode(
+            JSON.stringify({
+              protocolVersion: 1,
+              ok: true,
+              result: {
+                id: "review-login",
+                attachmentId: "attachment-7",
+                contextId: "reviewers",
+                archived: false,
+              },
+            }),
+          ),
+        ),
+      }
+    }
+    const client = createTauriTendClient(invoke)
+
+    await client.transferSession("review-login", "reviewers", { pr: "#479" })
+    // A move with no answers keeps posting exactly the body it always did.
+    await client.transferSession("review-login", "reviewers", {})
+
+    expect(
+      calls.map(({ args }) =>
+        new TextDecoder().decode(
+          new Uint8Array(
+            ((args as { request: { body: number[] } }).request.body),
+          ),
+        ),
+      ),
+    ).toEqual([
+      '{"sessionId":"review-login","toContextId":"reviewers","data":{"pr":"#479"}}',
+      '{"sessionId":"review-login","toContextId":"reviewers"}',
+    ])
+  })
+
   test("transfers a session through the exact native daemon request", async () => {
     const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
     const invoke: NativeInvoke = async (command, args) => {
@@ -1268,6 +1311,70 @@ describe("Tauri Tend client adapter", () => {
     })
 
     expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
+  })
+
+  test("carries a context's intake whole and refuses one past its cap", async () => {
+    const intakeSnapshot = (componentCount: number) => ({
+      protocolVersion: 1,
+      type: "snapshot",
+      daemonInstanceId: "daemon-1",
+      streamId: "stream-1",
+      sequence: 2,
+      snapshot: {
+        revision: 4,
+        contexts: [
+          {
+            id: "reviewers",
+            title: "Reviewers",
+            availability: "active",
+            sessions: [],
+            intake: {
+              revision: 3,
+              document: {
+                version: 1,
+                rootComponentId: "root",
+                components: [
+                  {
+                    id: "root",
+                    type: "stack",
+                    children: Array.from(
+                      { length: componentCount },
+                      (_unused, index) => `c${index}`,
+                    ),
+                  },
+                  ...Array.from({ length: componentCount }, (_unused, index) => ({
+                    id: `c${index}`,
+                    type: "note",
+                    properties: { text: `line ${index}` },
+                  })),
+                ],
+                data: {},
+              },
+            },
+          },
+        ],
+      },
+    })
+
+    const asked = makeCanvasHarness()
+    await asked.client.start()
+    asked.emit(helloEvent, readyEvent, intakeSnapshot(2))
+    // Inline and whole: the drop gesture reads it off the snapshot it already
+    // has, with no round trip to the context's home.
+    expect(asked.client.getState().snapshot?.contexts[0]?.intake).toMatchObject({
+      revision: 3,
+      document: { rootComponentId: "root" },
+    })
+
+    const oversized = makeCanvasHarness()
+    await oversized.client.start()
+    oversized.emit(helloEvent, readyEvent, intakeSnapshot(17))
+    // The daemon capped this before it reached the wire, so anything larger is
+    // a protocol violation and refused as strictly as every other field.
+    expect(oversized.client.getState()).toMatchObject({
       status: "unavailable",
       issue: { code: "protocol-unavailable" },
     })

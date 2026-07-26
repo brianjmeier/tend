@@ -228,6 +228,7 @@ export function ArtifactRenderer({
   onOpenSession,
   resolveSessionRef,
   dispatchAction,
+  onDataChange,
 }: {
   readonly artifactId?: string
   readonly artifactRevision?: number
@@ -246,6 +247,13 @@ export function ArtifactRenderer({
     actionId: string,
     data: Readonly<Record<string, TendArtifactJsonValue>>,
   ) => Promise<void>
+  // Reports every bound value in this surface whenever one changes, including
+  // the defaults a `select` starts on. Present where the commit affordance is
+  // Tend's own rather than a button in the author's document — the intake panel
+  // at a context's door — so Move can send what the surface holds.
+  readonly onDataChange?: (
+    data: Readonly<Record<string, TendArtifactJsonValue>>,
+  ) => void
 }) {
   const components = new Map(
     document.components.map((component) => [component.id, component]),
@@ -433,6 +441,14 @@ export function ArtifactRenderer({
     }
     return data
   }
+
+  // Held in a ref so an inline callback cannot re-fire this on every render.
+  const reportData = useRef(onDataChange)
+  reportData.current = onDataChange
+  useEffect(() => {
+    reportData.current?.(interactionData())
+    // The bound values are a function of these two and nothing else.
+  }, [localData, document])
 
   const renderChildren = (
     component: TendArtifactComponent,

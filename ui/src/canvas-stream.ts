@@ -13,6 +13,9 @@ const PROTOCOL_VERSION = 1
 const MAX_BUFFERED_TEXT = 1024 * 1024
 // 24 authored components + the compiler's root stack.
 const MAXIMUM_PRESENTATION_DOCUMENT_COMPONENTS = 25
+// 16 authored components + the compiler's root stack. An intake is one question
+// at a door, and it rides the snapshot inline — the cap is what pays for that.
+const MAXIMUM_INTAKE_DOCUMENT_COMPONENTS = 17
 
 const CONTEXT_ISSUE_MESSAGES: Record<TendCanvasIssue["code"], string> = {
   "duplicate-context-id":
@@ -99,6 +102,7 @@ const keysWithOptionalContextFields = (
   ...(Object.hasOwn(value, "execution") ? ["execution"] : []),
   ...(Object.hasOwn(value, "presentation") ? ["presentation"] : []),
   ...(Object.hasOwn(value, "board") ? ["board"] : []),
+  ...(Object.hasOwn(value, "intake") ? ["intake"] : []),
   ...(Object.hasOwn(value, "issue") ? ["issue"] : []),
 ]
 
@@ -336,6 +340,28 @@ const decodeContextBoard = (
   return Object.freeze({ revision: value.revision, attention: value.attention })
 }
 
+const decodeContextIntake = (
+  value: unknown,
+): NonNullable<TendCanvasContext["intake"]> => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["revision", "document"]) ||
+    !isSafeIntegerAtLeast(value.revision, 1)
+  ) {
+    throw new Error("invalid context intake")
+  }
+  return Object.freeze({
+    revision: value.revision,
+    // The daemon compiled and capped this before it reached the wire; anything
+    // else here is a protocol violation, not a degraded intake, and is refused
+    // as strictly as every other field.
+    document: decodeArtifactDocument(
+      value.document,
+      MAXIMUM_INTAKE_DOCUMENT_COMPONENTS,
+    ),
+  })
+}
+
 const decodeContextExecution = (
   value: unknown,
 ): NonNullable<TendCanvasContext["execution"]> => {
@@ -383,6 +409,9 @@ const decodeContext = (value: unknown): TendCanvasContext => {
     ...(value.board === undefined
       ? {}
       : { board: decodeContextBoard(value.board) }),
+    ...(value.intake === undefined
+      ? {}
+      : { intake: decodeContextIntake(value.intake) }),
     ...(value.issue === undefined
       ? {}
       : { issue: Object.freeze(decodeContextIssue(value.issue)) }),

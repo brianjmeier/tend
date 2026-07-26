@@ -7106,3 +7106,367 @@ test("a lost contexts directory makes retained regions safely unavailable until 
     await rm(registryPath, { force: true })
   }
 })
+
+// ————— arrival: the door a context may put on its own region —————
+
+const arrivalContextSource = ({
+  id,
+  title,
+  evidenceFile,
+  intake,
+  refuse = false,
+}: {
+  readonly id: string
+  readonly title: string
+  readonly evidenceFile: string
+  readonly intake?: readonly unknown[]
+  readonly refuse?: boolean
+}) =>
+  [
+    `import { appendFile } from "node:fs/promises"`,
+    `import { Effect } from "effect"`,
+    `import { defineContext } from "tend"`,
+    "export default defineContext({",
+    `  id: ${JSON.stringify(id)}, title: ${JSON.stringify(title)},`,
+    ...(intake === undefined
+      ? []
+      : [
+          `  setup: (toolkit) => toolkit.setIntake(${JSON.stringify(intake)}),`,
+        ]),
+    "  onSessionArrive: ({ sessionId, fromContextId, data }) =>",
+    `    Effect.promise(() => appendFile(${JSON.stringify(evidenceFile)},`,
+    "      JSON.stringify({ sessionId, fromContextId, data }) + \"\\n\"))",
+    ...(refuse
+      ? ["      .pipe(Effect.zipRight(Effect.fail(\"not today\"))),"]
+      : ["    ,"]),
+    "})",
+  ].join("\n")
+
+const readArrivals = async (evidenceFile: string): Promise<unknown[]> => {
+  const contents = await readFile(evidenceFile, "utf8").catch(() => "")
+  return contents
+    .split("\n")
+    .filter((line) => line.length > 0)
+    .map((line) => JSON.parse(line) as unknown)
+}
+
+const intakeComponents = [
+  { type: "note", properties: { text: "which one should this watch?" } },
+  { type: "text-input", properties: { label: "subject", binding: "subject" } },
+] as const
+
+test("a context publishes the question it asks at its door on the snapshot", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const evidenceFile = join(contextsDirectory, "arrivals.jsonl")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "reviewers",
+      arrivalContextSource({
+        id: "reviewers",
+        title: "Reviewers",
+        evidenceFile,
+        intake: intakeComponents,
+      }),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (candidate) =>
+              candidate.contexts.some(
+                (context) => context.intake !== undefined,
+              ),
+          )
+        }),
+      ),
+    )
+
+    // Inline, whole, and compiled by the board compiler: the drop gesture has
+    // nowhere to hide a fetch.
+    expect(snapshot.contexts[0]?.intake).toEqual({
+      revision: 1,
+      document: {
+        version: 1,
+        rootComponentId: "root",
+        components: [
+          { id: "root", type: "stack", children: ["c0", "c1"] },
+          {
+            id: "c0",
+            type: "note",
+            properties: { text: "which one should this watch?" },
+          },
+          {
+            id: "c1",
+            type: "text-input",
+            properties: { label: "subject", binding: "subject" },
+          },
+        ],
+        data: {},
+      },
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("an intake past its cap is refused whole and never reaches the snapshot", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "reviewers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "reviewers", title: "Reviewers",`,
+        "  setup: (toolkit) => Effect.gen(function* () {",
+        // 17 components: one past the sixteen a door may ask.
+        "    const oversized = Array.from({ length: 17 }, (_, index) => ({",
+        `      type: "note", properties: { text: "line " + index },`,
+        "    }))",
+        "    globalThis.__tendIntakeRefused = (yield* Effect.either(",
+        "      toolkit.setIntake(oversized),",
+        "    ))._tag === \"Left\"",
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (candidate) => candidate.contexts.length === 1,
+          )
+        }),
+      ),
+    )
+
+    expect(
+      (globalThis as { __tendIntakeRefused?: boolean }).__tendIntakeRefused,
+    ).toBe(true)
+    // Refused whole: the context still runs, it simply asks nothing, and a
+    // drop onto it moves the session the way it always did.
+    expect(snapshot.contexts[0]?.intake).toBeUndefined()
+  } finally {
+    delete (globalThis as { __tendIntakeRefused?: boolean })
+      .__tendIntakeRefused
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a session arriving hands the receiving context the answers typed at its door", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const evidenceFile = join(contextsDirectory, "arrivals.jsonl")
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await writeRawContext(
+      contextsDirectory,
+      "reviewers",
+      arrivalContextSource({
+        id: "reviewers",
+        title: "Reviewers",
+        evidenceFile,
+        intake: intakeComponents,
+      }),
+    )
+
+    const transferred = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(
+                join(contextsDirectory, "session-registry.json"),
+              ),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 2,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          return yield* runtime.toolkit.sessions.transfer({
+            sessionId: "session-1",
+            toContextId: "reviewers",
+            data: { subject: "the queue", urgent: true },
+          })
+        }),
+      ),
+    )
+
+    expect(transferred.contextId).toBe("reviewers")
+    expect(await readArrivals(evidenceFile)).toEqual([
+      {
+        sessionId: "session-1",
+        fromContextId: "workers",
+        data: { subject: "the queue", urgent: true },
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a programmatic arrival reaches the same hook with no answers at all", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const evidenceFile = join(contextsDirectory, "arrivals.jsonl")
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await writeRawContext(
+      contextsDirectory,
+      "reviewers",
+      arrivalContextSource({
+        id: "reviewers",
+        title: "Reviewers",
+        evidenceFile,
+      }),
+    )
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(
+                join(contextsDirectory, "session-registry.json"),
+              ),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 2,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          yield* runtime.toolkit.sessions.transfer({
+            sessionId: "session-1",
+            toContextId: "reviewers",
+          })
+          // A session already home is not arriving: the hook stays quiet.
+          yield* runtime.toolkit.sessions.transfer({
+            sessionId: "session-1",
+            toContextId: "reviewers",
+          })
+        }),
+      ),
+    )
+
+    expect(await readArrivals(evidenceFile)).toEqual([
+      { sessionId: "session-1", fromContextId: "workers" },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a context that refuses an arrival fails the move and leaves the session put", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  const evidenceFile = join(contextsDirectory, "arrivals.jsonl")
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await writeRawContext(
+      contextsDirectory,
+      "reviewers",
+      arrivalContextSource({
+        id: "reviewers",
+        title: "Reviewers",
+        evidenceFile,
+        refuse: true,
+      }),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(registryPath),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 2,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          const refusal = yield* Effect.either(
+            runtime.toolkit.sessions.transfer({
+              sessionId: "session-1",
+              toContextId: "reviewers",
+              data: { subject: "the queue" },
+            }),
+          )
+          const inventory = yield* runtime.toolkit.sessions.inspect()
+          return { refusal, inventory }
+        }),
+      ),
+    )
+
+    expect(result.refusal._tag).toBe("Left")
+    expect(
+      result.refusal._tag === "Left" ? result.refusal.left : undefined,
+    ).toMatchObject({
+      code: "session-arrival-refused",
+      message: "The destination context refused this session.",
+    })
+    // Nothing moved: the hook runs before the registry commits, so a refusal
+    // costs the user a visible failed move, not a session in limbo.
+    expect(result.inventory.sessions[0]?.contextId).toBe("workers")
+    expect(
+      JSON.parse(await readFile(registryPath, "utf8")).sessions[0].contextId,
+    ).toBe("workers")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})

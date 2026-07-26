@@ -1697,6 +1697,7 @@ test("a cursor write failure is isolated to its session", async () => {
 
 test("the optional context schedules polling through the context runtime", async () => {
   const presentations: ContextPresentation[] = []
+  const intakes: readonly unknown[][] = []
   const definition = createPrBabysittersContextDefinition({
     command: {
       run: () => Effect.dieMessage("no command is needed during setup"),
@@ -1718,6 +1719,10 @@ test("the optional context schedules polling through the context runtime", async
       Effect.sync(() => {
         presentations.push(presentation)
       }),
+    setIntake: (components) =>
+      Effect.sync(() => {
+        ;(intakes as unknown[][]).push([...components])
+      }),
   }
 
   await Effect.runPromise(Effect.scoped(definition.setup!(toolkit)))
@@ -1727,6 +1732,18 @@ test("the optional context schedules polling through the context runtime", async
   expect(presentations[0]).toMatchObject({
     status: { text: "Watching", tone: "positive" },
   })
+  // The door asks which PR; the word "PR" lives here, in userland, and never
+  // in a Tend type.
+  expect(intakes[0]).toEqual([
+    {
+      type: "note",
+      properties: { text: "which PR should this one babysit?" },
+    },
+    {
+      type: "text-input",
+      properties: { label: "pull request", binding: "pr" },
+    },
+  ])
   const applicationSupport = join(
     homedir(),
     "Library",

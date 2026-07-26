@@ -2253,3 +2253,115 @@ test("daemon startup never removes a regular file or symlink at the socket path"
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("the transfer route carries a door's answers in and refuses an unbounded one", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+  const evidenceFile = join(root, "arrivals.jsonl")
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    const reviewersDirectory = join(contextsDirectory, "reviewers")
+    await mkdir(reviewersDirectory)
+    await writeFile(
+      join(reviewersDirectory, "tend.context.ts"),
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "reviewers", title: "Reviewers",`,
+        "  onSessionArrive: ({ data }) =>",
+        `    Effect.promise(() => appendFile(${JSON.stringify(evidenceFile)},`,
+        "      JSON.stringify(data ?? null) + \"\\n\")),",
+        "})",
+      ].join("\n"),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              store: makeJsonSessionRegistryStore(join(root, "registry.json")),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime.snapshots,
+            (snapshot) => snapshot.contexts.length === 2,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-transfer",
+            runtime,
+            socketPath,
+          })
+          const post = (body: unknown) =>
+            Effect.promise(() =>
+              fetch("http://localhost/v1/sessions/transfer", {
+                unix: socketPath,
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(body),
+              }).then(async (response) => ({
+                body: await response.json(),
+                status: response.status,
+              })),
+            )
+          const oversized = yield* post({
+            sessionId: "session-1",
+            toContextId: "reviewers",
+            // Past the 3 KiB an interaction payload may carry, well inside
+            // the socket's own body limit — so the route is what refuses it.
+            data: { note: "x".repeat(4 * 1024) },
+          })
+          const answered = yield* post({
+            sessionId: "session-1",
+            toContextId: "reviewers",
+            data: { subject: "the queue" },
+          })
+          return { answered, oversized }
+        }),
+      ),
+    )
+
+    // Bounded exactly like artifact interaction data, before trusted context
+    // code sees a byte of it.
+    expect(result.oversized).toEqual({
+      status: 400,
+      body: {
+        protocolVersion: 1,
+        ok: false,
+        error: {
+          code: "invalid-session-input",
+          message: "The session request is invalid.",
+        },
+      },
+    })
+    expect(result.answered.status).toBe(200)
+    expect(result.answered.body).toMatchObject({
+      ok: true,
+      result: { id: "session-1", contextId: "reviewers" },
+    })
+    expect(await readFile(evidenceFile, "utf8")).toBe(
+      `${JSON.stringify({ subject: "the queue" })}\n`,
+    )
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

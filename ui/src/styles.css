@@ -1193,6 +1193,74 @@ select:focus-visible {
   user-select: none;
 }
 
+/* The question a context asks at its door. It interposes on the user's own
+   gesture, so it sits above the panels but stays a panel: opaque paper, firm
+   chrome, no scrim over the canvas it is anchored to. */
+.intake-layer {
+  position: fixed;
+  z-index: var(--z-dialog);
+  inset: 0;
+}
+
+.intake-panel {
+  position: fixed;
+  display: grid;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  gap: 12px;
+  padding: 14px 16px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-drawer);
+  background: var(--surface-strong);
+  box-shadow: 0 8px 20px var(--shadow);
+  animation: tend-surface-in var(--motion-med) var(--ease-out);
+}
+
+.intake-panel:focus {
+  outline: none;
+}
+
+/* Tend's print: whose door this is, and that the question is about arriving. */
+.intake-panel__eyebrow {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* The context's own voice, at the same scale its region strip speaks in. */
+.intake-panel__surface {
+  display: grid;
+  max-height: min(46vh, 420px);
+  overflow: auto;
+  gap: 10px;
+}
+
+.intake-panel__surface .artifact-document,
+.intake-panel__surface .artifact-stack {
+  gap: 10px;
+}
+
+.intake-panel__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 2px;
+  border-top: 1px dashed var(--hairline);
+  margin-top: 2px;
+}
+
+.intake-panel__actions .paper-button {
+  min-height: 36px;
+  padding: 6px 16px;
+  font-family: var(--sans);
+  font-size: 13px;
+}
+
 .session-window-layer {
   position: fixed;
   z-index: var(--z-windows);

@@ -176,6 +176,18 @@ export interface TendCanvasContextBoard {
 }
 
 /**
+ * What a context asks when a session arrives by user gesture, compiled
+ * daemon-side from the board vocabulary and carried whole on the snapshot —
+ * inline, not summary-plus-fetch, because the drop gesture cannot wait on a
+ * round trip to a possibly-remote home. Absent means no question: the move
+ * fires the moment the card lands.
+ */
+export interface TendCanvasContextIntake {
+  readonly revision: number
+  readonly document: TendArtifactDocument
+}
+
+/**
  * The full context board document + revision served by
  * `GET /v1/contexts/:id/board`, fetched lazily when the region chip opens.
  */
@@ -197,6 +209,8 @@ export interface TendCanvasContext {
    * document is fetched on demand via `inspectContextBoard`.
    */
   readonly board?: TendCanvasContextBoard
+  /** The question this context asks at its door, when it asks one. */
+  readonly intake?: TendCanvasContextIntake
   readonly issue?: TendCanvasIssue
   /**
    * Home affiliation, a homeId (`"ssh:<host>"`). Absent means the local home.
@@ -271,6 +285,7 @@ export type TendMutationErrorCode =
   | "context-unavailable"
   | "session-not-found"
   | "session-preparation-failed"
+  | "session-arrival-refused"
   | "program-input-failed"
   | "program-close-failed"
   | "session-cleanup-failed"
@@ -332,9 +347,15 @@ export interface TendClientPort {
   readonly start: () => Promise<void>
   readonly retry: () => Promise<void>
   readonly openContextSource: (contextId: string) => Promise<void>
+  /**
+   * Moves a session into another context. `data` carries the destination's
+   * intake answers when the move came through its intake panel; the
+   * destination's `onSessionArrive` receives them before the move commits.
+   */
   readonly transferSession: (
     sessionId: string,
     toContextId: string,
+    data?: Readonly<Record<string, TendArtifactJsonValue>>,
   ) => Promise<TendSessionView>
   readonly archiveSession: (sessionId: string) => Promise<TendSessionView>
   readonly inspectArchivedSessions: () => Promise<readonly TendSessionView[]>
@@ -380,6 +401,7 @@ export interface FakeTendClientOptions {
   readonly transferSession?: (
     sessionId: string,
     toContextId: string,
+    data?: Readonly<Record<string, TendArtifactJsonValue>>,
   ) => Promise<TendSessionView>
   readonly archiveSession?: (sessionId: string) => Promise<TendSessionView>
   readonly inspectArchivedSessions?: () => Promise<

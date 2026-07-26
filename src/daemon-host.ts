@@ -1173,8 +1173,22 @@ export const serveTendApi = ({
                   const input = await runPromiseExit(
                     decodeRequest(request, TransferSessionInputSchema),
                   )
-                  return Exit.isSuccess(input)
-                    ? execute(sessions.transfer(input.value))
+                  // Intake answers ride the move in. They are bounded here,
+                  // exactly like artifact interaction data, before anything
+                  // reaches trusted context code.
+                  const data =
+                    Exit.isSuccess(input) && input.value.data !== undefined
+                      ? boundedInteractionData(input.value.data)
+                      : undefined
+                  return Exit.isSuccess(input) &&
+                    (input.value.data === undefined || data !== undefined)
+                    ? execute(
+                        sessions.transfer({
+                          sessionId: input.value.sessionId,
+                          toContextId: input.value.toContextId,
+                          ...(data === undefined ? {} : { data }),
+                        }),
+                      )
                     : rpcFailure(
                         new SessionOperationError(
                           "invalid-session-input",

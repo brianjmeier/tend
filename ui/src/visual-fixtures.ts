@@ -1005,6 +1005,88 @@ const contextBoardContexts: readonly TendCanvasContext[] = [
   },
 ]
 
+/* The question a context asks at its door. Dragging "PR #479 · payments retry"
+   from Workers onto Reviewers opens the intake panel instead of moving it: the
+   eyebrow and the Move/Cancel pair are Tend's print, the note and the fields
+   between them are the context's own words. */
+const intakeContexts: readonly TendCanvasContext[] = [
+  {
+    id: "workers",
+    title: "Workers",
+    availability: "active",
+    presentation: {
+      revision: 4,
+      status: { text: "Ready", tone: "positive" },
+      text: [],
+      actions: [],
+    },
+    sessions: [
+      {
+        id: "PR #479 · payments retry",
+        attachmentId: "intake-479",
+        lifecycle: "alive",
+        activity: "idle",
+        agentStatus: "waiting on a review",
+      },
+      {
+        id: "PR #481 · settle the flake",
+        attachmentId: "intake-481",
+        lifecycle: "alive",
+        activity: "running",
+      },
+    ],
+  },
+  {
+    id: "reviewers",
+    title: "Reviewers",
+    availability: "active",
+    presentation: {
+      revision: 2,
+      status: { text: "Two reviews out", tone: "neutral" },
+      text: [],
+      actions: [],
+    },
+    intake: {
+      revision: 5,
+      document: {
+        version: 1,
+        rootComponentId: "root",
+        components: [
+          { id: "root", type: "stack", children: ["c0", "c1", "c2"] },
+          {
+            id: "c0",
+            type: "note",
+            properties: { text: "which PR should this one review?" },
+          },
+          {
+            id: "c1",
+            type: "select",
+            properties: {
+              label: "pull request",
+              binding: "pr",
+              options: ["#479 payments retry", "#481 settle the flake", "#486 nav polish"],
+            },
+          },
+          {
+            id: "c2",
+            type: "text-input",
+            properties: { label: "anything to focus on?", binding: "instructions" },
+          },
+        ],
+        data: {},
+      },
+    },
+    sessions: [
+      {
+        id: "PR #474 · cart totals",
+        attachmentId: "intake-474",
+        lifecycle: "alive",
+        activity: "running",
+      },
+    ],
+  },
+]
+
 const ready = (
   contexts: readonly TendCanvasContext[],
   appearance: "light" | "dark" = "light",
@@ -1093,6 +1175,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "boards-dark": ready(boardContexts, "dark"),
   "boards-chips": ready(boardChipContexts),
   "boards-chips-dark": ready(boardChipContexts, "dark"),
+  intake: ready(intakeContexts),
+  "intake-dark": ready(intakeContexts, "dark"),
   "context-boards": ready(contextBoardContexts),
   "context-boards-dark": ready(contextBoardContexts, "dark"),
   dense: ready(denseContexts),

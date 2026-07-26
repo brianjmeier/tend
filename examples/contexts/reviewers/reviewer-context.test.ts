@@ -209,3 +209,74 @@ test("onSessionCreate prepares an isolated workspace and preserves the requested
     cwd: "/tracked/review-workspace-random",
   })
 })
+
+test("the door asks which PR, and the arrival brief is built from the answer", async () => {
+  const intakes: unknown[][] = []
+  const inputs: Array<{ sessionId: string; input: string }> = []
+  const definition = createReviewersContextDefinition({
+    extensions: testExtensions,
+    provisionWorkspace: async () => "/unused/in-this-test",
+    sessionRoot: "/var/tend/reviewer-sessions",
+  })
+  const sessions = {
+    archive: () => Effect.dieMessage("archive is unused in this test"),
+    create: () => Effect.dieMessage("create is unused in this test"),
+    inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
+    restore: () => Effect.dieMessage("restore is unused in this test"),
+    sendInput: (input: { sessionId: string; input: string }) =>
+      Effect.sync(() => {
+        inputs.push(input)
+      }),
+    transfer: () => Effect.dieMessage("transfer is unused in this test"),
+  } as unknown as TendToolkit["sessions"]
+
+  await Effect.runPromise(
+    Effect.scoped(
+      definition.setup!({
+        sessions,
+        run: () => Effect.void,
+        setPresentation: () => Effect.void,
+        setBoard: () => Effect.void,
+        setIntake: (components) =>
+          Effect.sync(() => {
+            intakes.push([...components])
+          }),
+      } as never),
+    ),
+  )
+
+  // "pull request" is a word this context wrote; Tend shipped a component list.
+  expect(intakes[0]).toEqual([
+    { type: "note", properties: { text: "which PR should this one review?" } },
+    { type: "text-input", properties: { label: "pull request", binding: "pr" } },
+    {
+      type: "text-input",
+      properties: { label: "anything to focus on?", binding: "instructions" },
+    },
+  ])
+
+  await Effect.runPromise(
+    definition.onSessionArrive!({
+      sessionId: "reviewer-42",
+      fromContextId: "workers",
+      data: { pr: "michiadas/tend#42", instructions: "concurrency" },
+      toolkit: { sessions },
+    }) as Effect.Effect<void, never>,
+  )
+  // A programmatic arrival brings no answers and is accepted in silence.
+  await Effect.runPromise(
+    definition.onSessionArrive!({
+      sessionId: "reviewer-43",
+      fromContextId: "workers",
+      toolkit: { sessions },
+    }) as Effect.Effect<void, never>,
+  )
+
+  expect(inputs).toEqual([
+    {
+      sessionId: "reviewer-42",
+      input:
+        "Review pull request michiadas/tend#42. Instructions: concurrency",
+    },
+  ])
+})

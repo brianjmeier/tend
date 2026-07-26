@@ -302,6 +302,12 @@ const isBot = ({ author }: PullRequestComment): boolean =>
 const wakePrompt = (prNumber: number, repository: string): string =>
   `PR #${prNumber} has new human comments. Inspect it with gh pr view ${prNumber} --repo ${repository} and address them.`
 
+const arrivalPrompt = (pr: string, repository: string): string =>
+  `You are babysitting pull request ${pr}. Inspect it with gh pr view ${pr} --repo ${repository} and keep it moving until it merges.`
+
+const answer = (value: unknown): string =>
+  typeof value === "string" ? value.trim() : ""
+
 export const createPrBabysitterPoller = ({
   command,
   manifestPath,
@@ -430,10 +436,25 @@ export const createPrBabysittersContextDefinition = ({
   return {
     id: PR_BABYSITTERS_CONTEXT_ID,
     title: "PR Babysitters",
-    setup: ({ run, sessions, setPresentation }) =>
+    setup: ({ run, sessions, setIntake, setPresentation }) =>
       setPresentation({
         status: { text: "Watching", tone: "positive" },
       }).pipe(
+        // A session dropped here is being handed a pull request to watch. The
+        // poller finds the rest from the workspace's branch; what it cannot
+        // guess is which PR the human meant, so the door asks.
+        Effect.zipRight(
+          setIntake([
+            {
+              type: "note",
+              properties: { text: "which PR should this one babysit?" },
+            },
+            {
+              type: "text-input",
+              properties: { label: "pull request", binding: "pr" },
+            },
+          ]),
+        ),
         Effect.zipRight(
           run(
             poller.poll(sessions).pipe(
@@ -443,5 +464,15 @@ export const createPrBabysittersContextDefinition = ({
           ),
         ),
       ),
+    onSessionArrive: ({ data, sessionId, toolkit }) => {
+      const pr = answer(data?.pr)
+      // A programmatic arrival carries no answers; the poller picks the
+      // session up on its next pass either way.
+      if (pr.length === 0) return Effect.void
+      return toolkit.sessions.sendInput({
+        sessionId,
+        input: arrivalPrompt(pr, repository),
+      })
+    },
   }
 }

@@ -4390,3 +4390,231 @@ describe("Tend context board chip", () => {
     expect(await view.findByText("gone")).toBeTruthy()
   })
 })
+
+describe("the question a context asks at its door", () => {
+  const intakeDocument: TendArtifactDocument = {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["c0", "c1"] },
+      {
+        id: "c0",
+        type: "note",
+        properties: { text: "which PR should this one review?" },
+      },
+      {
+        id: "c1",
+        type: "text-input",
+        properties: { label: "pull request", binding: "pr" },
+      },
+    ],
+    data: {},
+  }
+
+  const emptyIntakeDocument: TendArtifactDocument = {
+    version: 1,
+    rootComponentId: "root",
+    components: [{ id: "root", type: "stack", children: [] }],
+    data: {},
+  }
+
+  const stateWithIntake = (
+    document: TendArtifactDocument | undefined,
+  ): TendClientState => ({
+    status: "ready",
+    settings: {
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+    },
+    snapshot: {
+      revision: 21,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          availability: "active",
+          sessions: [
+            {
+              id: "fix-login",
+              attachmentId: "attachment-fix-login",
+              lifecycle: "alive",
+            },
+          ],
+        },
+        {
+          id: "reviewers",
+          title: "Reviewers",
+          availability: "active",
+          sessions: [],
+          ...(document === undefined
+            ? {}
+            : { intake: { revision: 3, document } }),
+        },
+      ],
+    },
+  })
+
+  const dropOnReviewers = (view: ReturnType<typeof render>) => {
+    const card = view.getByText("fix-login").closest("article")!
+    const destination = view.getByRole("region", { name: "Reviewers" })
+    fireEvent.pointerDown(card, {
+      pointerId: 4,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerMove(window, { pointerId: 4, clientX: 140, clientY: 140 })
+    fireEvent.pointerEnter(destination, { pointerId: 4 })
+    fireEvent.pointerUp(destination, {
+      pointerId: 4,
+      clientX: 150,
+      clientY: 150,
+    })
+    fireEvent.pointerUp(window, { pointerId: 4 })
+  }
+
+  const clientAsking = (
+    document: TendArtifactDocument | undefined,
+    transfers: Array<{
+      sessionId: string
+      toContextId: string
+      data?: Readonly<Record<string, unknown>>
+    }>,
+  ) =>
+    createFakeTendClient(stateWithIntake(document), {
+      transferSession: async (sessionId, toContextId, data) => {
+        transfers.push({
+          sessionId,
+          toContextId,
+          ...(data === undefined ? {} : { data }),
+        })
+        return {
+          id: sessionId,
+          attachmentId: "attachment-fix-login",
+          contextId: toContextId,
+          archived: false,
+        }
+      },
+    })
+
+  test("opens on the drop and issues no move until the user answers", async () => {
+    const transfers: Array<{
+      sessionId: string
+      toContextId: string
+      data?: Readonly<Record<string, unknown>>
+    }> = []
+    const view = render(<TendApp client={clientAsking(intakeDocument, transfers)} />)
+
+    dropOnReviewers(view)
+
+    const panel = await view.findByRole("dialog", {
+      name: "Reviewers · on arrival",
+    })
+    // Tend's print names the door; the context's own words ask the question.
+    expect(within(panel).getByText("Reviewers · on arrival")).toBeTruthy()
+    expect(
+      within(panel).getByText("which PR should this one review?"),
+    ).toBeTruthy()
+    // Nothing moved: the card is still where the user picked it up.
+    expect(transfers).toEqual([])
+    expect(
+      within(view.getByRole("region", { name: "Workers" })).getByText(
+        "fix-login",
+      ),
+    ).toBeTruthy()
+
+    fireEvent.input(within(panel).getByLabelText("pull request"), {
+      target: { value: "#479" },
+    })
+    fireEvent.click(
+      within(panel).getByRole("button", {
+        name: "Move fix-login to Reviewers",
+      }),
+    )
+
+    await waitFor(() =>
+      expect(transfers).toEqual([
+        {
+          sessionId: "fix-login",
+          toContextId: "reviewers",
+          data: { pr: "#479" },
+        },
+      ]),
+    )
+    expect(
+      view.queryByRole("dialog", { name: "Reviewers · on arrival" }),
+    ).toBeNull()
+  })
+
+  test("cancelling means nothing happened anywhere", async () => {
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const view = render(<TendApp client={clientAsking(intakeDocument, transfers)} />)
+
+    dropOnReviewers(view)
+    const panel = await view.findByRole("dialog", {
+      name: "Reviewers · on arrival",
+    })
+    fireEvent.input(within(panel).getByLabelText("pull request"), {
+      target: { value: "#479" },
+    })
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Cancel moving fix-login" }),
+    )
+
+    expect(
+      view.queryByRole("dialog", { name: "Reviewers · on arrival" }),
+    ).toBeNull()
+    expect(transfers).toEqual([])
+    expect(
+      within(view.getByRole("region", { name: "Workers" })).getByText(
+        "fix-login",
+      ),
+    ).toBeTruthy()
+  })
+
+  test("escape closes the door the same way", async () => {
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const view = render(<TendApp client={clientAsking(intakeDocument, transfers)} />)
+
+    dropOnReviewers(view)
+    await view.findByRole("dialog", { name: "Reviewers · on arrival" })
+    fireEvent.keyDown(window, { key: "Escape" })
+
+    expect(
+      view.queryByRole("dialog", { name: "Reviewers · on arrival" }),
+    ).toBeNull()
+    expect(transfers).toEqual([])
+  })
+
+  test("a context that asks nothing is moved into the way it always was", async () => {
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const view = render(<TendApp client={clientAsking(undefined, transfers)} />)
+
+    dropOnReviewers(view)
+
+    await waitFor(() =>
+      expect(transfers).toEqual([
+        { sessionId: "fix-login", toContextId: "reviewers" },
+      ]),
+    )
+    expect(
+      view.queryByRole("dialog", { name: "Reviewers · on arrival" }),
+    ).toBeNull()
+  })
+
+  test("an intake with no components asks nothing and never traps the move", async () => {
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const view = render(
+      <TendApp client={clientAsking(emptyIntakeDocument, transfers)} />,
+    )
+
+    dropOnReviewers(view)
+
+    await waitFor(() =>
+      expect(transfers).toEqual([
+        { sessionId: "fix-login", toContextId: "reviewers" },
+      ]),
+    )
+  })
+})

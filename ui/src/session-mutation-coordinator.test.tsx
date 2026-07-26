@@ -153,6 +153,61 @@ describe("session mutation coordinator", () => {
     expect(view.result.current.isLocked("fix-login")).toBe(false)
   })
 
+  test("a refused arrival keeps the answers the user typed for the retry", async () => {
+    const attempts: Array<{
+      sessionId: string
+      toContextId: string
+      data?: Readonly<Record<string, unknown>>
+    }> = []
+    const client = {
+      archiveSession: async (sessionId: string) =>
+        sessionView(sessionId, "workers", true),
+      transferSession: async (
+        sessionId: string,
+        toContextId: string,
+        data?: Readonly<Record<string, unknown>>,
+      ) => {
+        attempts.push({ sessionId, toContextId, ...(data === undefined ? {} : { data }) })
+        throw new TendMutationError(
+          "session-arrival-refused",
+          "That context did not accept this session. Retry, or check what the context is doing.",
+        )
+      },
+    }
+    const view = renderHook(() =>
+      useSessionMutationCoordinator(client, snapshotWithSession(1, "workers")),
+    )
+
+    act(() => {
+      view.result.current.transfer({
+        sessionId: "fix-login",
+        toContextId: "reviewers",
+        data: { pr: "#479" },
+      })
+    })
+    await waitFor(() =>
+      expect(view.result.current.mutations["fix-login"]).toStrictEqual({
+        kind: "transfer",
+        phase: "failed",
+        toContextId: "reviewers",
+        data: { pr: "#479" },
+        message:
+          "That context did not accept this session. Retry, or check what the context is doing.",
+      }),
+    )
+
+    act(() => {
+      view.result.current.retry("fix-login")
+    })
+    // The retry re-runs the destination's arrival handler with the same
+    // answers: a refused move never costs the user what they typed.
+    await waitFor(() => expect(attempts.length).toBe(2))
+    expect(attempts).toEqual([
+      { sessionId: "fix-login", toContextId: "reviewers", data: { pr: "#479" } },
+      { sessionId: "fix-login", toContextId: "reviewers", data: { pr: "#479" } },
+    ])
+  })
+
   test("keeps typed failure copy and retries the exact transfer intent once", async () => {
     const attempts: Array<{ sessionId: string; toContextId: string }> = []
     let failRetry: ((error: Error) => void) | undefined

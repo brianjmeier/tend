@@ -23,6 +23,7 @@ import {
 } from "effect"
 import {
   ArtifactError,
+  boundedInteractionData,
   decodeArtifactDocument,
   makeJsonArtifactStore,
   startArtifactService,
@@ -43,6 +44,8 @@ import {
   decodeContextPresentation,
   defineContext,
   decodeContextDefinition,
+  MAXIMUM_INTAKE_COMPONENTS,
+  MAXIMUM_INTAKE_DOCUMENT_BYTES,
   MAXIMUM_PRESENTATION_COMPONENTS,
   MAXIMUM_PRESENTATION_DOCUMENT_BYTES,
   type ContextDefinition,
@@ -68,6 +71,7 @@ import {
 import {
   createTendModel,
   type CanvasContextBoard,
+  type CanvasContextIntake,
   type CanvasIssue,
   type CanvasContextPresentation,
   type CanvasSnapshot,
@@ -78,6 +82,7 @@ import {
 } from "./session-registry"
 import { startSessionService } from "./session-service"
 import {
+  SessionOperationError,
   SessionTransportCloseError,
   SessionTransportCreateError,
 } from "./session"
@@ -87,12 +92,12 @@ import type {
   SessionAgentStatus,
   SessionActivity,
   SessionInventory,
-  SessionOperationError,
   SessionProgramAdapter,
   SessionLaunchResolver,
   SessionTransport,
   SessionView,
   TendToolkit,
+  TransferSessionInput,
 } from "./session"
 
 const contextEntryFilename = "tend.context.ts"
@@ -182,6 +187,7 @@ interface ActiveContextVersion {
   readonly commands: PreparedContextCommands
   readonly presentation: ContextPresentationState
   readonly board: ContextBoardState
+  readonly intake: ContextIntakeState
   readonly runtimeFailures: Queue.Queue<void>
   readonly scope: Scope.CloseableScope
 }
@@ -204,6 +210,27 @@ const createContextBoardState = (): ContextBoardState => {
       revision += 1
       document = nextDocument
       summary = Object.freeze({ revision, attention: hasAsk })
+    },
+  }
+}
+
+interface ContextIntakeState {
+  readonly snapshot: () => CanvasContextIntake | undefined
+  readonly replace: (document: ArtifactDocument) => void
+}
+
+// The intake mirrors the board's state exactly, minus the attention model: a
+// question at the door is answered in the same gesture that raised it, so it
+// never calls for attention the way a closed board does.
+const createContextIntakeState = (): ContextIntakeState => {
+  let snapshot: CanvasContextIntake | undefined
+  let revision = 0
+
+  return {
+    snapshot: () => snapshot,
+    replace: (document) => {
+      revision += 1
+      snapshot = Object.freeze({ revision, document })
     },
   }
 }
@@ -771,50 +798,62 @@ const closeOwnedContextScope = (
     ),
   )
 
-const presentationDocumentBytes = (document: ArtifactDocument): number =>
+const inlineDocumentBytes = (document: ArtifactDocument): number =>
   new TextEncoder().encode(JSON.stringify(document)).byteLength
 
 /**
- * Compiles a presentation's authored component list through the board
- * compiler — one vocabulary, one compiler, one renderer, several mount points.
- * The region strip is capped far below a board: it sits on the canvas, which
- * the product promises stays a calm glance. An oversized or invalid list
- * rejects the whole `setPresentation`, exactly like an invalid presentation.
+ * Compiles an authored component list through the board compiler — one
+ * vocabulary, one compiler, one renderer, several mount points. The mount
+ * points that ride the snapshot inline are capped far below a board: the canvas
+ * is a promised calm glance, and a drop gesture has nowhere to hide a fetch. An
+ * oversized or invalid list rejects the whole call, so nothing half-written
+ * reaches the wire.
  */
+const compileInlineSurface = (
+  components: readonly unknown[],
+  maximumComponents: number,
+  maximumBytes: number,
+  subject: string,
+): Effect.Effect<ArtifactDocument, ContextDiscoveryError> =>
+  Effect.try({
+    try: () =>
+      compileBoardDocument(
+        components as readonly BoardInputComponent[],
+        maximumComponents,
+      ),
+    // The compiler's message names the component, the problem, and the fix; a
+    // context author reads it off the failed effect.
+    catch: (error) =>
+      new ContextDiscoveryError(
+        `${subject} is invalid: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      ),
+  }).pipe(
+    Effect.flatMap((compiled) =>
+      decodeArtifactDocument(compiled).pipe(
+        Effect.mapError(
+          () => new ContextDiscoveryError(`${subject} is invalid`),
+        ),
+      ),
+    ),
+    Effect.flatMap((document) =>
+      inlineDocumentBytes(document) > maximumBytes
+        ? Effect.fail(new ContextDiscoveryError(`${subject} is invalid`))
+        : Effect.succeed(document),
+    ),
+  )
+
 const compilePresentationSurface = (
   components: readonly unknown[] | undefined,
 ): Effect.Effect<ArtifactDocument | undefined, ContextDiscoveryError> =>
   components === undefined
     ? Effect.succeed(undefined)
-    : Effect.try({
-        try: () =>
-          compileBoardDocument(
-            components as readonly BoardInputComponent[],
-            MAXIMUM_PRESENTATION_COMPONENTS,
-          ),
-        catch: (error) =>
-          new ContextDiscoveryError(
-            `context presentation is invalid: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          ),
-      }).pipe(
-        Effect.flatMap((compiled) =>
-          decodeArtifactDocument(compiled).pipe(
-            Effect.mapError(
-              () =>
-                new ContextDiscoveryError("context presentation is invalid"),
-            ),
-          ),
-        ),
-        Effect.flatMap((document) =>
-          presentationDocumentBytes(document) >
-          MAXIMUM_PRESENTATION_DOCUMENT_BYTES
-            ? Effect.fail(
-                new ContextDiscoveryError("context presentation is invalid"),
-              )
-            : Effect.succeed(document),
-        ),
+    : compileInlineSurface(
+        components,
+        MAXIMUM_PRESENTATION_COMPONENTS,
+        MAXIMUM_PRESENTATION_DOCUMENT_BYTES,
+        "context presentation",
       )
 
 const activateContext = (
@@ -830,6 +869,7 @@ const activateContext = (
     const runtimeFailures = yield* Queue.unbounded<void>()
     const presentation = createContextPresentationState()
     const board = createContextBoardState()
+    const intake = createContextIntakeState()
     let presentationIsActive = false
     const contextToolkit: ContextToolkit = Object.freeze({
       sessions,
@@ -903,6 +943,25 @@ const activateContext = (
           ),
           Effect.asVoid,
         ),
+      setIntake: (components: readonly BoardInputComponent[]) =>
+        compileInlineSurface(
+          components,
+          MAXIMUM_INTAKE_COMPONENTS,
+          MAXIMUM_INTAKE_DOCUMENT_BYTES,
+          "context intake",
+        ).pipe(
+          Effect.tap((document) =>
+            Effect.sync(() => {
+              intake.replace(document)
+            }),
+          ),
+          Effect.zipRight(
+            Effect.suspend(() =>
+              presentationIsActive ? publishPresentation() : Effect.void,
+            ),
+          ),
+          Effect.asVoid,
+        ),
     })
     const prepare = Effect.gen(function* () {
       const commands = yield* prepareContextCommands(
@@ -957,6 +1016,7 @@ const activateContext = (
         commands,
         presentation,
         board,
+        intake,
         runtimeFailures,
         scope,
       }
@@ -1247,6 +1307,12 @@ export const startTendRuntime = ({
               return board === undefined ? [] : [[id, board]]
             }),
           ),
+          new Map(
+            Array.from(activeVersions).flatMap(([id, active]) => {
+              const intake = active.intake.snapshot()
+              return intake === undefined ? [] : [[id, intake]]
+            }),
+          ),
         )
         if (snapshot.revision !== previousRevision) {
           yield* SubscriptionRef.set(snapshots, snapshot)
@@ -1260,6 +1326,75 @@ export const startTendRuntime = ({
       )
       currentUnavailableContextIds = new Set(contextIds)
     }).pipe(Effect.zipRight(publishModel))
+    /**
+     * Tells the receiving context a session is arriving — every transfer in,
+     * whether a user dragged the card or another context called
+     * `toolkit.sessions.transfer`. It runs *before* the registry commits, so a
+     * context may refuse an arrival: the handler's failure fails the move,
+     * nothing changes anywhere, and the UI's retained retry keeps the answers
+     * the user typed. Handlers own their idempotence across retries, the same
+     * discipline `onSessionCreate`/`onSessionCleanup` document.
+     *
+     * `data` is the intake answers, present only on the user path. A
+     * programmatic arrival carries none — agents with something to hand over
+     * have typed context commands — so every handler reads it as optional.
+     */
+    const announceArrival = (
+      input: TransferSessionInput,
+    ): Effect.Effect<void, SessionOperationError> =>
+      Effect.suspend(() => {
+        const active = activeVersions.get(input.toContextId)
+        const handle = active?.definition.onSessionArrive
+        if (handle === undefined) return Effect.void
+        const data =
+          input.data === undefined
+            ? undefined
+            : boundedInteractionData(input.data)
+        if (input.data !== undefined && data === undefined) {
+          return Effect.fail(
+            new SessionOperationError(
+              "invalid-session-input",
+              "The session request is invalid.",
+            ),
+          )
+        }
+        return sessionService.inspect().pipe(
+          Effect.flatMap((inventory) => {
+            const session = inventory.sessions.find(
+              ({ id }) => id === input.sessionId,
+            )
+            // A session that does not exist, or is already home, is not an
+            // arrival: the transfer below answers for both, unchanged.
+            if (
+              session === undefined ||
+              session.contextId === input.toContextId
+            ) {
+              return Effect.void
+            }
+            return Effect.suspend(() =>
+              handle({
+                sessionId: input.sessionId,
+                fromContextId: session.contextId,
+                ...(data === undefined ? {} : { data }),
+                toolkit: { sessions: sessionApi },
+              }),
+            ).pipe(
+              Effect.catchAllCause((cause) =>
+                Cause.isInterruptedOnly(cause)
+                  ? Effect.interrupt
+                  : Effect.fail(
+                      new SessionOperationError(
+                        "session-arrival-refused",
+                        "The destination context refused this session.",
+                      ),
+                    ),
+              ),
+              Effect.asVoid,
+            )
+          }),
+        )
+      })
+
     const sessionApi: SessionApi = {
       archive: (input) =>
         sessionService.archive(input).pipe(
@@ -1286,7 +1421,13 @@ export const startTendRuntime = ({
           Effect.ensuring(publishModel),
         ),
       transfer: (input) =>
-        sessionService.transfer(input).pipe(
+        announceArrival(input).pipe(
+          Effect.zipRight(
+            sessionService.transfer({
+              sessionId: input.sessionId,
+              toContextId: input.toContextId,
+            }),
+          ),
           Effect.ensuring(publishModel),
         ),
     }
@@ -1421,6 +1562,7 @@ export const startTendRuntime = ({
               fingerprint: candidate.fingerprint,
               presentation: activation.right.presentation,
               board: activation.right.board,
+              intake: activation.right.intake,
               runtimeFailures: activation.right.runtimeFailures,
               scope: activation.right.scope,
             })

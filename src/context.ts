@@ -100,6 +100,14 @@ export type ContextPresentationAction =
 export const MAXIMUM_PRESENTATION_COMPONENTS = 24
 export const MAXIMUM_PRESENTATION_DOCUMENT_BYTES = 8 * 1024
 
+/**
+ * An intake is one question at a door, not a form wizard — and unlike a board
+ * it rides the snapshot inline, because the drop gesture must not wait on a
+ * round trip to a possibly-remote home. The cap is what makes that honest.
+ */
+export const MAXIMUM_INTAKE_COMPONENTS = 16
+export const MAXIMUM_INTAKE_DOCUMENT_BYTES = 4 * 1024
+
 export const ContextPresentationSchema = Schema.Struct({
   status: Schema.optional(ContextPresentationStatusSchema),
   /**
@@ -175,6 +183,17 @@ export interface ContextToolkit extends TendToolkit {
   readonly setBoard: (
     components: readonly BoardInputComponent[],
   ) => Effect.Effect<void, unknown>
+  /**
+   * Replaces what this context asks when a session arrives by user gesture —
+   * the same semantic component list a board takes, compiled by the same
+   * compiler, kept small. Tend renders it in the intake panel at the door and
+   * hands the bound answers to `onSessionArrive`; it stores nothing else. A
+   * context whose question depends on its world re-calls this from its own
+   * watcher, exactly as it keeps a board fresh.
+   */
+  readonly setIntake: (
+    components: readonly BoardInputComponent[],
+  ) => Effect.Effect<void, unknown>
 }
 
 export type ContextCleanup = () => Effect.Effect<void, unknown>
@@ -196,6 +215,29 @@ const ContextSessionCreateHandlerSchema = Schema.declare(
 const ContextSessionCleanupHandlerSchema = Schema.declare(
   (input): input is SessionCleanupHandler => typeof input === "function",
   { identifier: "ContextSessionCleanupHandler" },
+)
+
+/**
+ * A session arriving in this context. `data` carries the intake answers when
+ * the move came from a user gesture through an intake; a programmatic transfer
+ * (another context's `toolkit.sessions.transfer`) carries none, so every
+ * handler must read it as optional. The handler runs in the receiving
+ * context's trusted runtime, before the registry commits the move.
+ */
+export interface SessionArrival {
+  readonly sessionId: string
+  readonly fromContextId: string
+  readonly data?: Readonly<Record<string, ArtifactJsonValue>>
+  readonly toolkit: TendToolkit
+}
+
+export type ContextSessionArriveHandler = (
+  arrival: SessionArrival,
+) => Effect.Effect<void, unknown>
+
+const ContextSessionArriveHandlerSchema = Schema.declare(
+  (input): input is ContextSessionArriveHandler => typeof input === "function",
+  { identifier: "ContextSessionArriveHandler" },
 )
 
 const ContextCommandSchema = Schema.declare(
@@ -241,6 +283,7 @@ export const ContextDefinitionSchema = Schema.Struct({
   sessionExecution: Schema.optional(SessionExecutionTargetSchema),
   onSessionCreate: Schema.optional(ContextSessionCreateHandlerSchema),
   onSessionCleanup: Schema.optional(ContextSessionCleanupHandlerSchema),
+  onSessionArrive: Schema.optional(ContextSessionArriveHandlerSchema),
   setup: Schema.optional(ContextSetupSchema),
 })
 

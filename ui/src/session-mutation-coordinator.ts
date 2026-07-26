@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 
 import {
   TendMutationError,
+  type TendArtifactJsonValue,
   type TendCanvasSnapshot,
   type TendClientPort,
 } from "./client"
@@ -12,6 +13,8 @@ export type ArchiveSessionMutationInput = {
 
 export type TransferSessionMutationInput = ArchiveSessionMutationInput & {
   readonly toContextId: string
+  /** The destination's intake answers, when it asked something at its door. */
+  readonly data?: Readonly<Record<string, TendArtifactJsonValue>>
 }
 
 type SessionMutationIntent =
@@ -19,6 +22,9 @@ type SessionMutationIntent =
   | {
       readonly kind: "transfer"
       readonly toContextId: string
+      // Retained with the intent, so a retry re-runs the destination's arrival
+      // handler with the same answers instead of losing what the user typed.
+      readonly data?: Readonly<Record<string, TendArtifactJsonValue>>
     }
 
 type SessionMutationState =
@@ -82,7 +88,11 @@ export function useSessionMutationCoordinator(
     const request =
       intent.kind === "archive"
         ? client.archiveSession(sessionId)
-        : client.transferSession(sessionId, intent.toContextId)
+        : client.transferSession(
+            sessionId,
+            intent.toContextId,
+            intent.data,
+          )
     const fallbackMessage =
       intent.kind === "archive"
         ? "Tend could not archive this session. Retry to try again."
@@ -117,8 +127,13 @@ export function useSessionMutationCoordinator(
   const transfer = ({
     sessionId,
     toContextId,
+    data,
   }: TransferSessionMutationInput) => {
-    run(sessionId, { kind: "transfer", toContextId })
+    run(sessionId, {
+      kind: "transfer",
+      toContextId,
+      ...(data === undefined ? {} : { data }),
+    })
   }
 
   const retry = (sessionId: string) => {
@@ -131,6 +146,7 @@ export function useSessionMutationCoordinator(
     transfer({
       sessionId,
       toContextId: mutation.toContextId,
+      ...(mutation.data === undefined ? {} : { data: mutation.data }),
     })
   }
 

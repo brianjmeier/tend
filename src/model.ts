@@ -84,6 +84,17 @@ export interface CanvasContextBoard {
   readonly attention: boolean
 }
 
+/**
+ * What a context asks at its door, compiled and carried whole. Inline like a
+ * presentation surface rather than summary-plus-fetch like a board: the drop
+ * gesture has nowhere to hide a round trip, least of all to a remote home. The
+ * 16-component / 4 KB cap is what pays for that.
+ */
+export interface CanvasContextIntake {
+  readonly revision: number
+  readonly document: ArtifactDocument
+}
+
 export interface CanvasContext {
   readonly id: string
   readonly title: string
@@ -92,6 +103,7 @@ export interface CanvasContext {
   readonly execution?: CanvasContextExecution
   readonly presentation?: CanvasContextPresentation
   readonly board?: CanvasContextBoard
+  readonly intake?: CanvasContextIntake
   readonly issue?: CanvasIssue
 }
 
@@ -189,6 +201,16 @@ export const CanvasContextBoardSchema = Schema.Struct({
   attention: Schema.Boolean,
 })
 
+export const CanvasContextIntakeSchema = Schema.Struct({
+  revision: Schema.Number.pipe(
+    Schema.filter(
+      (value) => Number.isSafeInteger(value) && value > 0,
+      { message: () => "must be a positive safe integer" },
+    ),
+  ),
+  document: ArtifactDocumentSchema,
+})
+
 export const CanvasContextExecutionSchema = Schema.Struct({
   kind: Schema.Literal("ssh"),
   host: Schema.String,
@@ -202,6 +224,7 @@ export const CanvasContextSchema = Schema.Struct({
   execution: Schema.optional(CanvasContextExecutionSchema),
   presentation: Schema.optional(CanvasContextPresentationSchema),
   board: Schema.optional(CanvasContextBoardSchema),
+  intake: Schema.optional(CanvasContextIntakeSchema),
   issue: Schema.optional(CanvasIssueSchema),
 })
 
@@ -225,6 +248,7 @@ export interface TendModel {
     presentations?: ReadonlyMap<string, CanvasContextPresentation>,
     artifacts?: ReadonlyMap<string, readonly ArtifactSummary[]>,
     boards?: ReadonlyMap<string, CanvasContextBoard>,
+    intakes?: ReadonlyMap<string, CanvasContextIntake>,
   ) => CanvasSnapshot
 }
 
@@ -237,6 +261,18 @@ const canvasBoardsEqual = (
     right !== undefined &&
     left.revision === right.revision &&
     left.attention === right.attention)
+
+const canvasIntakesEqual = (
+  left: CanvasContextIntake | undefined,
+  right: CanvasContextIntake | undefined,
+): boolean =>
+  left === right ||
+  (left !== undefined &&
+    right !== undefined &&
+    left.revision === right.revision &&
+    // Replaced wholesale on every `setIntake`, so the same revision is the same
+    // frozen document.
+    left.document === right.document)
 
 const canvasPresentationsEqual = (
   left: CanvasContextPresentation | undefined,
@@ -277,6 +313,7 @@ const canvasContextsEqual = (
         right[index]?.presentation,
       ) &&
       canvasBoardsEqual(context.board, right[index]?.board) &&
+      canvasIntakesEqual(context.intake, right[index]?.intake) &&
       context.issue?.code === right[index]?.issue?.code &&
       context.issue?.message === right[index]?.issue?.message &&
       context.sessions.length === right[index]?.sessions.length &&
@@ -349,6 +386,9 @@ const freezePresentation = (
 const freezeBoard = (board: CanvasContextBoard): CanvasContextBoard =>
   Object.freeze({ revision: board.revision, attention: board.attention })
 
+const freezeIntake = (intake: CanvasContextIntake): CanvasContextIntake =>
+  Object.freeze({ revision: intake.revision, document: intake.document })
+
 const duplicateIdentityIssue: CanvasIssue = Object.freeze({
   code: "duplicate-context-id",
   message: "Multiple contexts declare the same identity.",
@@ -382,6 +422,7 @@ export const createTendModel = (): TendModel => {
       presentations,
       artifacts,
       boards,
+      intakes,
     ) {
       const definitionsById = new Map<string, ContextDefinition[]>()
       for (const definition of definitions) {
@@ -445,6 +486,7 @@ export const createTendModel = (): TendModel => {
             const issue = issues?.get(id)
             const presentation = presentations?.get(id)
             const board = boards?.get(id)
+            const intake = intakes?.get(id)
             const execution = executionFor(candidates[0]!)
             return Object.freeze({
               id,
@@ -458,6 +500,9 @@ export const createTendModel = (): TendModel => {
                 ? {}
                 : { presentation: freezePresentation(presentation) }),
               ...(board === undefined ? {} : { board: freezeBoard(board) }),
+              ...(intake === undefined
+                ? {}
+                : { intake: freezeIntake(intake) }),
               ...(issue === undefined
                 ? {}
                 : { issue: Object.freeze({ ...issue }) }),
@@ -470,6 +515,7 @@ export const createTendModel = (): TendModel => {
             const presentation =
               presentations?.get(id) ?? previous?.presentation
             const board = boards?.get(id) ?? previous?.board
+            const intake = intakes?.get(id) ?? previous?.intake
             const execution = previous?.execution
             return Object.freeze({
               id,
@@ -481,6 +527,9 @@ export const createTendModel = (): TendModel => {
                 ? {}
                 : { presentation: freezePresentation(presentation) }),
               ...(board === undefined ? {} : { board: freezeBoard(board) }),
+              ...(intake === undefined
+                ? {}
+                : { intake: freezeIntake(intake) }),
               ...(issue === undefined
                 ? {}
                 : { issue: Object.freeze({ ...issue }) }),

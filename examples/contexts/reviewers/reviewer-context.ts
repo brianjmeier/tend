@@ -43,6 +43,15 @@ const reviewPrompt = (pr: string, instructions?: string): string =>
     .filter((line): line is string => line !== undefined)
     .join("\n\n")
 
+/** The same brief on one line, because session input is single-line text. */
+const arrivalPrompt = (pr: string, instructions: string): string =>
+  instructions.length === 0
+    ? `Review pull request ${pr}.`
+    : `Review pull request ${pr}. Instructions: ${instructions}`
+
+const answer = (value: unknown): string =>
+  typeof value === "string" ? value.trim() : ""
+
 export const createReviewersContextDefinition = ({
   extensions,
   provisionWorkspace,
@@ -88,6 +97,34 @@ export const createReviewersContextDefinition = ({
       },
     }),
   ],
+  // The question at the door. Every word of it — "pull request", the bindings
+  // it answers into — is this context's, not Tend's: Tend ships a component
+  // list, a lifecycle hook, and a transfer that can carry data.
+  setup: ({ setIntake }) =>
+    setIntake([
+      {
+        type: "note",
+        properties: { text: "which PR should this one review?" },
+      },
+      {
+        type: "text-input",
+        properties: { label: "pull request", binding: "pr" },
+      },
+      {
+        type: "text-input",
+        properties: { label: "anything to focus on?", binding: "instructions" },
+      },
+    ]),
+  onSessionArrive: ({ data, sessionId, toolkit }) => {
+    const pr = answer(data?.pr)
+    // A programmatic arrival brings no answers — whoever moved the session
+    // says what it should do — so it is accepted quietly.
+    if (pr.length === 0) return Effect.void
+    return toolkit.sessions.sendInput({
+      sessionId,
+      input: arrivalPrompt(pr, answer(data?.instructions)),
+    })
+  },
   onSessionCreate: (({
     repositoryPath,
     requestedLaunch,

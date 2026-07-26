@@ -8,6 +8,7 @@ const WIRE_MESSAGES: Record<TendMutationErrorCode, string> = {
   "context-unavailable": "The destination context is unavailable.",
   "session-not-found": "The session does not exist.",
   "session-preparation-failed": "The session could not be prepared.",
+  "session-arrival-refused": "The destination context refused this session.",
   "program-input-failed": "The session program could not accept input.",
   "program-close-failed": "The session program could not close.",
   "session-cleanup-failed": "The session cleanup could not complete.",
@@ -35,6 +36,8 @@ const SAFE_MESSAGES: Record<TendMutationErrorCode, string> = {
     "That session is no longer available. Retry to refresh the canvas.",
   "session-preparation-failed":
     "That context could not prepare the session. Retry or inspect the context’s workspace state.",
+  "session-arrival-refused":
+    "That context did not accept this session. Retry, or check what the context is doing.",
   "program-input-failed":
     "The session could not receive this action. Retry to try again.",
   "program-close-failed":

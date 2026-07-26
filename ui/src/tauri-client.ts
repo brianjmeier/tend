@@ -1348,7 +1348,10 @@ export const createTauriTendClient = (
       | "/v1/sessions/archive"
       | "/v1/sessions/restore"
       | "/v1/sessions/display-name",
-    body: Record<string, string | null>,
+    body: Record<
+      string,
+      string | null | Readonly<Record<string, TendArtifactJsonValue>>
+    >,
   ) => {
     const sessionId = typeof body.sessionId === "string" ? body.sessionId : undefined
     const home = sessionId === undefined ? undefined : homeForSession(sessionId)
@@ -1512,8 +1515,15 @@ export const createTauriTendClient = (
     retry,
     openContextSource:
       options.openContextSource ?? (async () => undefined),
-    transferSession: (sessionId, toContextId) =>
-      mutateSession("/v1/sessions/transfer", { sessionId, toContextId }),
+    transferSession: (sessionId, toContextId, data) =>
+      mutateSession("/v1/sessions/transfer", {
+        sessionId,
+        toContextId,
+        // A move with no intake posts the body a transfer always posted.
+        ...(data === undefined || Object.keys(data).length === 0
+          ? {}
+          : { data }),
+      }),
     archiveSession: (sessionId) =>
       mutateSession("/v1/sessions/archive", { sessionId }),
     inspectArchivedSessions: async () => {
