@@ -66,6 +66,7 @@ test("provisioning atomically tracks preparing then ready around a shell-free sh
           "1",
           "--no-local",
           "--no-tags",
+          "--",
           "/Users/example/repository",
           join(root, "workspace-a"),
         ],

@@ -204,6 +204,7 @@ export const createWorkerWorkspaceProvisioner = ({
           "1",
           "--no-local",
           "--no-tags",
+          "--",
           repositoryPath,
           workspacePath,
         ],
