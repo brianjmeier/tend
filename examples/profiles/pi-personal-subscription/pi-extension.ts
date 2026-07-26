@@ -904,6 +904,9 @@ interface ContextCommandDescriptor {
 	readonly inputSchema: JsonSchema;
 }
 
+// Whatever of the answer is usable, and nothing said about the rest: a daemon a
+// version ahead should cost the tools it cannot describe, not the session. This
+// is where a silently missing tool is most likely to have gone.
 function readCommandDescriptors(value: unknown): readonly ContextCommandDescriptor[] {
 	if (!Array.isArray(value)) return [];
 	return value.filter(
@@ -1071,10 +1074,20 @@ export function createTendPiExtension(
 			//
 			// Tend being unreachable, unauthorized, or between context versions is
 			// expected and stays quiet: the session keeps its theme, its activity,
-			// and Tend's own tools, and simply carries no injected ones. Anything
-			// else — a malformed answer, a mistake in this file — is not expected
-			// and is left to reach the harness's extension-error surface, which is
-			// the only thing that tells anyone a tool is missing and why.
+			// and Tend's own tools, and simply carries no injected ones. An
+			// unexpected *failure* — a mistake in this file, a harness that refuses
+			// a registration — is left to reach the harness's extension-error
+			// surface, which is the only thing that tells anyone a tool is missing
+			// and why.
+			//
+			// An answer this code can absorb is absorbed on purpose and reaches
+			// nothing: readCommandDescriptors degrades a non-array result to no
+			// commands and drops entries missing an id, a description, or an object
+			// input schema, and readOwnContextId no-ops on a snapshot without a
+			// self. That tolerance is deliberate — a daemon a version ahead should
+			// cost the tools it cannot describe, not the session. It also means most
+			// protocol drift lands there rather than here, so a tool that is
+			// silently missing is a question for those two readers first.
 			await registerContextCommandTools().catch((error: unknown) => {
 				if (error instanceof TendWireError) return;
 				throw error;
