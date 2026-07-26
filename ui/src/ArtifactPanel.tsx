@@ -28,6 +28,39 @@ const tickPaths = [
   "M6.5 11 C 8 12.5, 9 14, 10.3 15.2 C 12.3 11.8, 14.6 8, 17.5 4.5",
 ] as const
 
+// Freehand frames for interactive controls (buttons), same idiom as the
+// sketch boxes: cubic wobble, no straight lines. Stretched to the button's
+// box via preserveAspectRatio="none"; vector-effect keeps the ink width
+// honest. The variant is picked per component so a row of buttons doesn't
+// repeat the identical wobble.
+const actionFramePaths = [
+  "M7 7.5 C 45 5.5, 105 8.5, 153 6.5 C 155.5 15, 154.5 28, 153 37 C 108 39, 50 37, 7.5 38.5 C 5.5 29, 6.5 16, 7 7.5 Z",
+  "M6.5 8 C 50 6.5, 100 5.5, 153.5 7.5 C 154.5 17, 155.5 27, 154 36.5 C 102 38.5, 52 39.5, 7 37.5 C 6 27, 5.5 17, 6.5 8 Z",
+  "M7.5 7 C 52 8, 108 6, 152.5 7.5 C 154 16, 153.5 29, 154.5 37.5 C 104 36.5, 54 38.5, 6.5 37 C 7.5 27, 6 17, 7.5 7 Z",
+] as const
+
+const strokeVariant = (seed: string, length: number): number => {
+  let hash = 0
+  for (let index = 0; index < seed.length; index += 1) {
+    hash = (hash * 31 + seed.charCodeAt(index)) >>> 0
+  }
+  return hash % length
+}
+
+const ActionFrame = ({ seed }: { readonly seed: string }) => (
+  <svg
+    className="artifact-action__frame"
+    viewBox="0 0 160 44"
+    preserveAspectRatio="none"
+    aria-hidden="true"
+  >
+    <path
+      d={actionFramePaths[strokeVariant(seed, actionFramePaths.length)]}
+      vectorEffect="non-scaling-stroke"
+    />
+  </svg>
+)
+
 const noteSizes = ["small", "regular", "large"] as const
 const noteTints = ["ink", "green", "brick"] as const
 const planStates = ["open", "done", "crossed"] as const
@@ -608,15 +641,34 @@ export function ArtifactRenderer({
       const label = stringProperty(component, "label")
       const binding = bindingFor(component)
       if (label === undefined || binding === undefined) return componentFallback()
+      const checked = localData[binding] === true
+      const variant = strokeVariant(component.id, checkboxPaths.length)
+      // The real input stays in the tree (focus, role, name); the drawn box is
+      // the same freehand checkbox the plan items use — ticking one is the
+      // human writing on the board.
       return (
         <label className="artifact-checkbox">
           <input
+            className="artifact-checkbox__input"
             type="checkbox"
             disabled={pendingComponentId !== undefined}
-            checked={localData[binding] === true}
+            checked={checked}
             onChange={(event) => updateLocalData(binding, event.currentTarget.checked)}
           />
-          <span>{label}</span>
+          <svg
+            className="artifact-checkbox__box"
+            viewBox="0 0 22 22"
+            aria-hidden="true"
+          >
+            <path d={checkboxPaths[variant]} />
+            {checked ? (
+              <path
+                className="artifact-checkbox__tick"
+                d={tickPaths[variant % tickPaths.length]}
+              />
+            ) : null}
+          </svg>
+          <span className="artifact-checkbox__label">{label}</span>
         </label>
       )
     }
@@ -639,7 +691,10 @@ export function ArtifactRenderer({
             dispatchInteraction(component.id, actionId, interactionData())
           }
         >
-          {pendingComponentId === component.id ? "Sending…" : label}
+          <ActionFrame seed={component.id} />
+          <span className="artifact-action__label">
+            {pendingComponentId === component.id ? "Sending…" : label}
+          </span>
         </button>
       )
     }
@@ -837,10 +892,13 @@ export function ArtifactRenderer({
                     )
                   }
                 >
-                  {pendingComponentId === component.id &&
-                  pendingActionId === action.id
-                    ? "Sending…"
-                    : action.label}
+                  <ActionFrame seed={`${component.id}:${action.id}`} />
+                  <span className="artifact-action__label">
+                    {pendingComponentId === component.id &&
+                    pendingActionId === action.id
+                      ? "Sending…"
+                      : action.label}
+                  </span>
                 </button>
               ))}
             </div>

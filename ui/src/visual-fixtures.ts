@@ -140,6 +140,61 @@ const presentedContexts: readonly TendCanvasContext[] = [
       },
     },
   },
+  // The full interactive set at the region mount: a handwritten ask, a bound
+  // input + select + checkbox, and the CTA that carries them.
+  {
+    id: "release-crew",
+    title: "Release Crew",
+    availability: "active",
+    sessions: [],
+    presentation: {
+      revision: 3,
+      status: { text: "cutting 2.4", tone: "warning" },
+      text: [],
+      actions: [{ id: "cut-release" }],
+      document: {
+        version: 1,
+        rootComponentId: "root",
+        components: [
+          { id: "root", type: "stack", children: ["q", "r", "ok"] },
+          {
+            id: "q",
+            type: "note",
+            properties: {
+              text: "name the release and I'll cut it",
+              size: "small",
+            },
+          },
+          { id: "r", type: "row", children: ["tag", "log", "go"] },
+          {
+            id: "tag",
+            type: "text-input",
+            properties: { label: "tag", binding: "tag" },
+          },
+          {
+            id: "log",
+            type: "select",
+            properties: {
+              label: "changelog",
+              binding: "changelog",
+              options: ["draft", "full"],
+            },
+          },
+          {
+            id: "go",
+            type: "button",
+            properties: { label: "Cut it", actionId: "cut-release" },
+          },
+          {
+            id: "ok",
+            type: "checkbox",
+            properties: { label: "tag as latest", binding: "latest" },
+          },
+        ],
+        data: { tag: "v2.4.0", latest: true },
+      },
+    },
+  },
 ]
 
 const namedContexts: readonly TendCanvasContext[] = [

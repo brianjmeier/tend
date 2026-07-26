@@ -1540,17 +1540,24 @@ select:focus-visible {
   border-top: 1px solid var(--hairline);
 }
 
+/* Interactive vocabulary — agent-authored controls, so they belong to the
+   board's hand voice: labels handwrite at a legible size (never small Caveat),
+   touchable chrome wears the freehand ink of the sketch idioms, and what the
+   person types prints — data entry is machine voice. Focus rings stay the
+   firm machine outline: keyboard focus is app chrome, not authored content. */
+
 .artifact-field {
   display: grid;
-  gap: 6px;
+  gap: 5px;
 }
 
 .artifact-field > span,
-.artifact-checkbox > span {
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.03em;
+.artifact-checkbox__label {
+  color: var(--ink);
+  font-family: var(--hand);
+  font-weight: 600;
+  font-size: 16.5px;
+  line-height: 1.15;
 }
 
 .artifact-field input,
@@ -1562,42 +1569,115 @@ select:focus-visible {
   border-radius: var(--radius-field);
   background: var(--surface-strong);
   color: var(--ink);
-  font: inherit;
+  font-family: var(--mono);
+  font-size: 13px;
 }
 
 .artifact-checkbox {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
   width: fit-content;
+  min-height: 26px;
   cursor: pointer;
 }
 
-.artifact-checkbox input {
-  width: 17px;
-  height: 17px;
-  accent-color: var(--accent);
+/* The native input keeps role, name, and focus; the drawn box beside it is
+   the same freehand checkbox the plan items use — ticking one is the human
+   writing on the board. */
+.artifact-checkbox__input {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
+.artifact-checkbox__box {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke var(--motion-fast) var(--ease-out);
+}
+
+.artifact-checkbox__tick {
+  stroke: var(--green);
+  stroke-width: 2.5;
+}
+
+.artifact-checkbox:hover .artifact-checkbox__box {
+  stroke: var(--accent);
+}
+
+.artifact-checkbox__input:focus-visible ~ .artifact-checkbox__box {
+  border-radius: 3px;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.artifact-checkbox__input:disabled ~ .artifact-checkbox__box,
+.artifact-checkbox__input:disabled ~ .artifact-checkbox__label {
+  opacity: 0.58;
+}
+
+.artifact-checkbox:has(.artifact-checkbox__input:disabled) {
+  cursor: default;
+}
+
+/* A CTA the agent drew: freehand ink frame (SVG content, never app chrome)
+   around a hand-lettered label in the interaction accent. Both themes hold
+   ≥4.5:1 for the label; the rectangular focus outline survives the sketch. */
 .artifact-action {
+  position: relative;
+  display: inline-flex;
   width: fit-content;
-  min-height: 38px;
-  padding: 7px 14px;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-control);
-  background: var(--surface);
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 18px 10px;
+  border: 0;
+  background: transparent;
   color: var(--accent);
-  box-shadow: 0 1px 2px var(--button-shadow);
   cursor: pointer;
-  font: inherit;
-  transition:
-    color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out);
+  font-family: var(--hand);
+  font-weight: 600;
+  font-size: 17.5px;
+  line-height: 1.1;
+  transition: color var(--motion-fast) var(--ease-out);
+}
+
+.artifact-action__frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: transparent;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: fill var(--motion-fast) var(--ease-out);
+}
+
+.artifact-action__label {
+  position: relative;
 }
 
 .artifact-action:hover:not(:disabled) {
-  border-color: var(--accent-hover);
   color: var(--accent-hover);
+}
+
+.artifact-action:hover:not(:disabled) .artifact-action__frame {
+  fill: var(--accent-wash);
 }
 
 .artifact-action:disabled {
@@ -1629,18 +1709,21 @@ select:focus-visible {
    Two voices: agents handwrite (--hand); receipts and chips stay machine print.
    Sketch idioms port the landing vignettes' freehand cubic paths verbatim. */
 
-/* note — multi-line handwriting, sized to the landing vignette scale. */
+/* note — multi-line handwriting, sized to the landing vignette scale.
+   16px/650 is the Caveat legibility floor: the face's low x-height runs
+   visually small for its px size, and the landing never goes below ~15.5px. */
 .artifact-note {
   font-family: var(--hand);
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--ink);
 }
 
 .artifact-note--small {
-  font-size: 14.5px;
+  font-size: 16px;
+  font-weight: 650;
 }
 
 .artifact-note--regular {
