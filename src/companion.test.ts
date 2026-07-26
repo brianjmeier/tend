@@ -378,3 +378,59 @@ test("only a single JSON object counts as an answer", () => {
   expect(parseCompanionReply("[1, 2]")).toBeUndefined()
   expect(parseCompanionReply("no object here")).toBeUndefined()
 })
+
+test("a defect while reporting an outcome does not strand the queue", async () => {
+  // The real path: onOutcome publishes, a publish reaches an unavailable
+  // artifact store, and orDie turns that into a defect raised outside the
+  // consult. The worker must survive it — a dead worker still accepts jobs,
+  // so every later consult would block on a reply nobody will ever write,
+  // and no issue line would appear because onOutcome is what died.
+  let outcomes = 0
+  const runner = recordingRunner()
+  const reply = await withService(
+    {
+      locate: localHome,
+      runner,
+      onOutcome: () =>
+        Effect.suspend(() => {
+          outcomes += 1
+          return outcomes === 1
+            ? Effect.dieMessage("the publish failed")
+            : Effect.void
+        }),
+    },
+    (service) =>
+      Effect.gen(function* () {
+        const companion = service.companion(scribe)
+        yield* Effect.exit(companion.consult("first"))
+        return yield* companion
+          .consult("second")
+          .pipe(Effect.timeout("2 seconds"))
+      }),
+  )
+
+  expect(reply.value).toEqual({ ok: true })
+  expect(runner.requests).toHaveLength(2)
+})
+
+test("two first-touch consults share one conversation", async () => {
+  const runner = recordingRunner()
+  await withService({ locate: localHome, runner }, (service) =>
+    Effect.gen(function* () {
+      const companion = service.companion(scribe)
+      yield* Effect.all(
+        [companion.consult("first"), companion.consult("second")],
+        { concurrency: "unbounded" },
+      )
+    }),
+  )
+
+  const conversations = new Set(
+    runner.requests.map(
+      (request) => request.argv[request.argv.indexOf("--session-id") + 1],
+    ),
+  )
+  expect(runner.requests).toHaveLength(2)
+  // Two workers would mean two conversations and no ordering guarantee.
+  expect(conversations.size).toBe(1)
+})

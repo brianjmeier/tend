@@ -81,9 +81,6 @@ export interface AgentCapabilityManager {
   readonly resolveCaller: (
     token: string,
   ) => Effect.Effect<AgentCaller, AgentCapabilityError>
-  readonly resolveSessionId: (
-    token: string,
-  ) => Effect.Effect<string, AgentCapabilityError>
   readonly refresh: (
     activeSessionIds: readonly string[],
   ) => Effect.Effect<void, AgentCapabilityError>
@@ -387,14 +384,6 @@ export const makeAgentCapabilityManager = ({
       return caller === undefined
         ? Effect.fail(new AgentCapabilityError())
         : Effect.succeed(caller)
-    },
-    resolveSessionId: (token) => {
-      const caller = tokenPattern.test(token)
-        ? callerByToken.get(token)
-        : undefined
-      return caller === undefined
-        ? Effect.fail(new AgentCapabilityError())
-        : Effect.succeed(caller.sessionId)
     },
   }
 }

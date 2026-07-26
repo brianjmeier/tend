@@ -907,7 +907,6 @@ test("agent capability identity is refreshed and applied after context launch pr
       }),
     prepareCompanion: () => Effect.die("not used"),
     resolveCaller: () => Effect.die("not used"),
-    resolveSessionId: () => Effect.die("not used"),
   }
   const service = await Effect.runPromise(
     startService({
@@ -1006,7 +1005,6 @@ test("agent capabilities follow durable session restore and archive lifecycle", 
       }),
     prepareCompanion: () => Effect.die("not used"),
     resolveCaller: () => Effect.die("not used"),
-    resolveSessionId: () => Effect.die("not used"),
   }
   const service = await Effect.runPromise(
     startService({
@@ -1061,7 +1059,6 @@ test("restore rejects a removed persisted adapter before capability or registry 
         revoke: () => Effect.die("must not revoke"),
         prepareCompanion: () => Effect.die("not used"),
         resolveCaller: () => Effect.die("not used"),
-        resolveSessionId: () => Effect.die("not used"),
       },
       programAdapters: {
         minimal: { close: () => Effect.void },

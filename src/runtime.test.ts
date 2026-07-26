@@ -1662,7 +1662,6 @@ test("a second harness keeps exact launch input activity close and cleanup routi
                 revoke: () => Effect.void,
                 prepareCompanion: () => Effect.dieMessage("not used"),
                 resolveCaller: () => Effect.dieMessage("not used"),
-                resolveSessionId: () => Effect.dieMessage("not used"),
               },
               generateId: () => "minimal-zellij",
               programAdapters: {

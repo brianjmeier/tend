@@ -74,11 +74,11 @@ test("preparing the same session rotates its token while preserving its path and
     expect(second.capabilityFilePath).toBe(first.capabilityFilePath)
     expect(secondToken).not.toBe(firstToken)
     expect(
-      await Effect.runPromise(manager.resolveSessionId(secondToken)),
+      (await Effect.runPromise(manager.resolveCaller(secondToken))).sessionId,
     ).toBe("session-1")
     expect(
       await Effect.runPromise(
-        manager.resolveSessionId(firstToken).pipe(Effect.either),
+        manager.resolveCaller(firstToken).pipe(Effect.either),
       ),
     ).toMatchObject({
       _tag: "Left",
@@ -128,7 +128,9 @@ test("refresh rotates active sessions and removes only stale Tend capability fil
     expect(refreshed.token).not.toBe(previousToken)
     expect(
       await Effect.runPromise(
-        restartedManager.resolveSessionId(refreshed.token),
+        restartedManager
+          .resolveCaller(refreshed.token)
+          .pipe(Effect.map(({ sessionId }) => sessionId)),
       ),
     ).toBe("active-session")
     expect(await readdir(directoryPath)).toEqual([
@@ -174,11 +176,12 @@ test("revoking a session is retry-safe and leaves other session capabilities usa
     ).toBe("missing")
     expect(
       await Effect.runPromise(
-        manager.resolveSessionId(revokedToken).pipe(Effect.either),
+        manager.resolveCaller(revokedToken).pipe(Effect.either),
       ),
     ).toMatchObject({ _tag: "Left" })
     expect(
-      await Effect.runPromise(manager.resolveSessionId(retainedToken)),
+      (await Effect.runPromise(manager.resolveCaller(retainedToken)))
+        .sessionId,
     ).toBe("session-2")
   } finally {
     await rm(root, { recursive: true, force: true })
@@ -298,7 +301,7 @@ test("refresh forgets bearer tokens for sessions no longer active", async () => 
 
     expect(
       await Effect.runPromise(
-        manager.resolveSessionId(staleToken).pipe(Effect.either),
+        manager.resolveCaller(staleToken).pipe(Effect.either),
       ),
     ).toMatchObject({ _tag: "Left" })
   } finally {

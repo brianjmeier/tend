@@ -776,6 +776,22 @@ export const makeCompanionService = ({
         )
       })
 
+    /* Whatever is queued behind a worker that is going away gets a failure
+       rather than a wait that never ends. Safe to call twice, and safe on a
+       queue that is already shut down. */
+    const failPending = (queue: Queue.Queue<CompanionJob>) =>
+      Queue.takeAll(queue).pipe(
+        Effect.flatMap((pending) =>
+          Effect.forEach(
+            pending,
+            (job) => Deferred.fail(job.reply, releasedError()),
+            { discard: true },
+          ),
+        ),
+        Effect.asVoid,
+        Effect.catchAllCause(() => Effect.void),
+      )
+
     const startWorker = (definition: CompanionDefinition) =>
       Effect.gen(function* () {
         const queue = yield* Queue.unbounded<CompanionJob>()
@@ -819,9 +835,37 @@ export const makeCompanionService = ({
             // no-op, so this is only ever the interrupted case.
             Effect.ensuring(Deferred.fail(job.reply, releasedError())),
           )
+        const key = workerKey(definition)
+        /* One bad job must not end the worker. A defect can reach here from
+           outside the consult — `onOutcome` publishes, and a publish can die
+           on an unavailable artifact store — and a worker that stops draining
+           is the worst failure this design can have: the queue keeps accepting
+           jobs, every later consult blocks on a reply nobody will write, and
+           no issue line ever appears, because reporting the outcome is the
+           thing that died. So each iteration absorbs its own failure and only
+           interruption ends the loop. */
         const fiber = yield* Effect.forkDaemon(
-          Effect.forever(Queue.take(queue).pipe(Effect.flatMap(serve))).pipe(
+          Effect.forever(
+            Queue.take(queue).pipe(
+              Effect.flatMap(serve),
+              Effect.catchAllCause((cause) =>
+                Cause.isInterruptedOnly(cause)
+                  ? Effect.failCause(cause)
+                  : Effect.void,
+              ),
+            ),
+          ).pipe(
             Effect.catchAllCause(() => Effect.void),
+            /* Belt and braces: however the loop ends, the map must stop
+               pointing at a worker that is no longer draining, and nobody may
+               be left waiting on one. The next consult then opens a fresh
+               worker instead of offering into a queue with no reader. */
+            Effect.ensuring(
+              Effect.suspend(() => {
+                if (workers.get(key)?.queue === queue) workers.delete(key)
+                return failPending(queue)
+              }),
+            ),
           ),
         )
         return { queue, fiber }
@@ -841,8 +885,20 @@ export const makeCompanionService = ({
         const key = workerKey(definition)
         let worker = workers.get(key)
         if (worker === undefined) {
-          worker = yield* startWorker(definition)
-          workers.set(key, worker)
+          const created = yield* startWorker(definition)
+          /* Creating a worker yields, so two first-touches can both get here.
+             Re-check rather than overwrite: the loser's fiber would otherwise
+             park on a queue nobody offers to, and the two jobs would run on
+             two conversations — losing the one property this queue exists to
+             guarantee. */
+          const existing = workers.get(key)
+          if (existing === undefined) {
+            workers.set(key, created)
+            worker = created
+          } else {
+            yield* stop(created)
+            worker = existing
+          }
         }
         const reply = yield* Deferred.make<CompanionReply, CompanionError>()
         const accepted = yield* Queue.offer(worker.queue, { input, reply })
@@ -883,14 +939,7 @@ export const makeCompanionService = ({
 
     const stop = (worker: CompanionWorker) =>
       Fiber.interrupt(worker.fiber).pipe(
-        Effect.zipRight(Queue.takeAll(worker.queue)),
-        Effect.flatMap((pending) =>
-          Effect.forEach(
-            pending,
-            (job) => Deferred.fail(job.reply, releasedError()),
-            { discard: true },
-          ),
-        ),
+        Effect.zipRight(failPending(worker.queue)),
         Effect.zipRight(Queue.shutdown(worker.queue)),
       )
 
