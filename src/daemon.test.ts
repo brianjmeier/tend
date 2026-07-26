@@ -1074,6 +1074,14 @@ test("agent routes authenticate exact sessions and expose only generic team comm
               }),
             },
           )
+          const discovered = yield* request(
+            "/v1/agent/contexts/workers/commands",
+            { method: "GET", headers },
+          )
+          const foreignDiscovery = yield* request(
+            "/v1/agent/contexts/reviewers/commands",
+            { method: "GET", headers },
+          )
           const forged = yield* request(
             "/v1/agent/contexts/workers/commands/echo",
             {
@@ -1247,6 +1255,8 @@ test("agent routes authenticate exact sessions and expose only generic team comm
             invalidDisplayName,
             invalidStatus,
             invoked,
+            discovered,
+            foreignDiscovery,
             invalidActivity,
             messaged,
             multilineInput,
@@ -1424,6 +1434,25 @@ test("agent routes authenticate exact sessions and expose only generic team comm
         },
       },
     })
+    // Discovery lists what this session's own context offers, with the input
+    // schema a harness needs to register it as a tool.
+    expect(result.discovered).toMatchObject({
+      status: 200,
+      body: { ok: true },
+    })
+    const descriptors = (result.discovered.body as {
+      readonly result: readonly { readonly id: string }[]
+    }).result
+    expect(descriptors.map((entry) => entry.id).sort()).toEqual([
+      "bad-output",
+      "echo",
+    ])
+    expect(descriptors.find((entry) => entry.id === "echo")).toMatchObject({
+      description: expect.any(String),
+      inputSchema: expect.any(Object),
+    })
+    // Another context's commands are not this session's to discover.
+    expect(result.foreignDiscovery.status).toBe(400)
     expect(result.forged.status).toBe(400)
     expect(result.forgedManagement).toMatchObject({
       status: 400,

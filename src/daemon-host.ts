@@ -337,6 +337,19 @@ const decodeAgentCommandPath = (
   }
 }
 
+const decodeAgentCommandListPath = (
+  pathname: string,
+): string | undefined => {
+  const match = /^\/v1\/agent\/contexts\/([^/]+)\/commands$/.exec(pathname)
+  if (match === null) return undefined
+  try {
+    const contextId = decodeURIComponent(match[1]!)
+    return isNormalizedOpaqueIdentity(contextId, 256) ? contextId : undefined
+  } catch {
+    return undefined
+  }
+}
+
 const decodeContextBoardPath = (pathname: string): string | undefined => {
   const match = /^\/v1\/contexts\/([^/]+)\/board$/.exec(pathname)
   if (match === null) return undefined
@@ -896,6 +909,27 @@ export const serveTendApi = ({
                 )
               }
               if (request.method === "GET") {
+                // Discovery: what this session's context offers it as tools.
+                const commandList = decodeAgentCommandListPath(url.pathname)
+                if (commandList !== undefined) {
+                  const callerSessionId = await authenticateAgent(request)
+                  if (callerSessionId === undefined) {
+                    return agentUnauthorized()
+                  }
+                  const daemonState = await runPromiseExit(stateSource.current)
+                  if (
+                    Exit.isFailure(daemonState) ||
+                    daemonState.value.status !== "ready"
+                  ) {
+                    return rpcFailure(safeProtocolFailure(), 503)
+                  }
+                  return executeAgent(
+                    daemonState.value.runtime.listContextCommands({
+                      callerSessionId,
+                      contextId: commandList,
+                    }),
+                  )
+                }
                 const artifactSessionId = decodeSessionArtifactPath(
                   url.pathname,
                 )

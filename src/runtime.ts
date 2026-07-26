@@ -333,6 +333,17 @@ export interface TendRuntime {
   readonly invokeContextCommand: (
     request: AgentContextCommandRequest,
   ) => Effect.Effect<unknown, AgentOrchestrationError | ContextCommandError>
+  /**
+   * The commands an agent may call, so a harness can register them as tools at
+   * session start. Scoped to the caller's own context: a session discovers what
+   * its context offers it, never another context's surface.
+   */
+  readonly listContextCommands: (
+    request: AgentContextCommandListRequest,
+  ) => Effect.Effect<
+    readonly ContextCommandDescriptor[],
+    AgentOrchestrationError
+  >
   readonly manageAgentSession: (
     request: AgentManageSessionRequest,
   ) => Effect.Effect<
@@ -398,6 +409,11 @@ export interface AgentContextCommandRequest {
   readonly commandId: string
   readonly input: unknown
   readonly invocationId: string
+}
+
+export interface AgentContextCommandListRequest {
+  readonly callerSessionId: string
+  readonly contextId: string
 }
 
 export type AgentArtifactRequest = {
@@ -1807,6 +1823,33 @@ export const startTendRuntime = ({
         })
       })
 
+    const listContextCommands = (
+      request: AgentContextCommandListRequest,
+    ): Effect.Effect<
+      readonly ContextCommandDescriptor[],
+      AgentOrchestrationError
+    > =>
+      Effect.gen(function* () {
+        const { caller } = yield* resolveActiveAgentSession(
+          request.callerSessionId,
+        )
+        // Discovery is the caller's own context only. Invocation still names a
+        // context explicitly, so this narrows what an agent can *find*, which
+        // is what a harness registering tools at session start needs.
+        if (caller.contextId !== request.contextId) {
+          return yield* Effect.fail(
+            new AgentOrchestrationError("context-unavailable"),
+          )
+        }
+        const active = activeVersions.get(request.contextId)
+        if (active === undefined || runtimeFailedIds.has(request.contextId)) {
+          return yield* Effect.fail(
+            new AgentOrchestrationError("context-unavailable"),
+          )
+        }
+        return active.commands.descriptors
+      })
+
     const manageAgentSession = (
       request: AgentManageSessionRequest,
     ): Effect.Effect<
@@ -1927,6 +1970,7 @@ export const startTendRuntime = ({
       inspectAgentTeam,
       inspectContextBoard,
       invokeContextCommand,
+      listContextCommands,
       invokePresentationAction,
       manageAgentSession,
       manageAgentArtifact,
