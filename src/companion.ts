@@ -371,7 +371,7 @@ const contentToText = (content: unknown): string => {
 }
 
 /** pi speaks JSONL on stdout; the assistant's text is what we contracted on. */
-export const extractPiRun = (stdout: string): ExtractedRun => {
+const extractPiRun = (stdout: string): ExtractedRun => {
   let text = ""
   let modelError: string | undefined
   for (const line of stdout.split("\n")) {
@@ -410,7 +410,7 @@ export const extractPiRun = (stdout: string): ExtractedRun => {
   return modelError === undefined ? { text } : { text, modelError }
 }
 
-export const companionConversationDirectory = (
+const companionConversationDirectory = (
   root: string,
   sessionId: string,
 ): string =>
@@ -497,7 +497,7 @@ const environmentPairs = (
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([name, value]) => `${name}=${value}`)
 
-export const makeBunCompanionProcessRunner = ({
+const makeBunCompanionProcessRunner = ({
   environment = process.env,
 }: {
   readonly environment?: Readonly<Record<string, string | undefined>>

@@ -95,7 +95,7 @@ const attachmentTerminalThemes: Record<TendAppearance, ITheme> = {
   },
 }
 
-export const attachmentTerminalTheme = (appearance: TendAppearance) =>
+const attachmentTerminalTheme = (appearance: TendAppearance) =>
   attachmentTerminalThemes[appearance]
 
 export const applyTerminalAppearance = (

@@ -31,7 +31,7 @@ const isArtifactComponentType = (value: unknown): value is string =>
   value.length <= 64 &&
   /^[a-z][a-z0-9-]*$/.test(value)
 
-export const isArtifactJson = (
+const isArtifactJson = (
   value: unknown,
 ): value is TendArtifactJsonValue => {
   let nodes = 0

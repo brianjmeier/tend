@@ -85,7 +85,7 @@ const arrowKeyDeltas: Readonly<Record<string, readonly [number, number]>> = {
 
 /** The eight grab regions ringing an unmaximized window. Each letter names an
  * edge the drag moves; the letters a corner carries move together. */
-export const sessionWindowResizeEdges = [
+const sessionWindowResizeEdges = [
   "n",
   "s",
   "e",
