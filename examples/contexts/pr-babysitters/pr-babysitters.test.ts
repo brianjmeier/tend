@@ -1055,10 +1055,7 @@ test("an archive failure retains the durable cursor", async () => {
   const sessions: SessionApi = {
     archive: () =>
       Effect.fail(
-        new SessionOperationError(
-          "session-cleanup-failed",
-          "The session cleanup could not complete.",
-        ),
+        new SessionOperationError("session-cleanup-failed"),
       ),
     create: () => Effect.dieMessage("create is unused in this test"),
     inspect: () =>
