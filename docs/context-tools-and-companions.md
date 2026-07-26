@@ -1,0 +1,147 @@
+# Context tools + companion agents — the two primitives
+
+2026-07-26. Follows `context-ui-proposal.md` (its §0 laws bind here too) and the
+board-authoring hardening (`d838f9c3`). Product direction settled with Brian in
+conversation; his decisions are quoted where they are load-bearing.
+
+**Status: DESIGN.** Nothing here is built. Slices at the end.
+
+## 0. What this is, in one paragraph
+
+Agents authoring boards works but is unforgiving even with validation — and the
+deeper ask is bigger than boards: users want to shape *how* agents in a context
+get their capabilities. The answer is not a Tend feature, a mode, or a switch.
+Brian: "The key word is **pattern**. This is not a switch or part of the
+library... the primitives are just: **contexts inject tools** and **sessions can
+have a customizable persistent agent alongside**." Tend ships two primitives;
+everything users actually want — a board-drawing specialist, preset kits,
+permission-checker-style reviewers — is a documented pattern on top, in
+userland or as a Tend-shipped default.
+
+## 1. The two primitives
+
+### P1 — Contexts inject tools into their sessions' agents
+
+A context already declares typed, capability-authed, agent-facing commands
+(`src/context-command.ts`: ≤32 commands, input/output schemas, caller identity
+includes the calling session — verified). What is missing is the last foot:
+
+- **Discovery.** There is an invoke route
+  (`POST /v1/agent/contexts/:id/commands/:commandId`) but no list route. Add
+  `GET /v1/agent/contexts/:id/commands` returning each command's id,
+  description, and input schema — capability-authed like the invoke route, and
+  scoped so a session sees only its own context's commands.
+- **Dynamic registration in the harness.** The pi profile registers each
+  discovered command as a tool at session start. Refresh on context reload is
+  slice-2 polish (routine call: start-of-session only at first; a reloaded
+  context's new tools arrive with the next session).
+- Codex and other harnesses reach the same surface later (MCP shim or
+  equivalent); pi first. The primitive is the HTTP surface, not the pi glue.
+
+That's the whole primitive. A context that wants a preset kit writes commands
+(`update_progress`, `post_review_board`) whose implementations call
+`toolkit.setBoard` / the artifact API — per-context or shared through ordinary
+code reuse. "PR" never enters Tend's types (law 1); the tool *names* live in
+userland.
+
+### P2 — A session can have a persistent companion agent alongside it
+
+Brian's model, from his own permission checker (`~/.pi/agent/extensions/
+permission-bash.ts`), whose properties transfer directly:
+
+- **Persistence is conversation persistence, not process persistence.** The
+  checker spawns a subprocess per review but resumes the same session file, so
+  the policy and prior turns stay in the prompt cache. Same contract here: a
+  companion is a persistent *conversation* the SDK re-invokes, serialized per
+  companion, rotated before it grows unbounded (checker rotates at 50).
+- **Bounded context.** The checker feeds ≤20k chars / ≤60 transcript entries.
+  Brian: "keep the same bounded transcript."
+- **Configurable runner/model.** `{runner: pi | codex, model, fallbackModel,
+  thinking}` — "profile-configurable and can even vary between multiple
+  contexts."
+- **Recursion guard.** An env marker (checker: `PI_PERMISSION_REVIEW`) keeps
+  extensions inert inside the companion. Ours: `TEND_COMPANION=1`.
+- **Structured contract.** The checker demands a single JSON object back; a
+  companion's contract is whatever tools it holds plus a structured reply to
+  the caller.
+
+SDK shape (context code, trusted, runs in the daemon):
+
+```ts
+const scribe = toolkit.companion({
+  id: "scribe",                    // one conversation per (session, id)
+  sessionId,                       // the session it accompanies
+  runner: { kind: "pi", model: "…", fallbackModel: "…" },
+  basePrompt,                      // Tend default, author-customizable
+  capabilities: ["board"],         // what its capability file may touch
+})
+const reply = yield* scribe.consult(input)   // serialized; bounded transcript attached
+```
+
+Daemon deltas: mint a companion capability scoped to the *parent session's*
+surfaces (board/artifact write for that session, read of its metadata) — the
+existing capability-file machinery with a narrower grant; run the consult on
+the session's home (daemon homes: the companion lives where the session
+lives); tie cleanup to session archive.
+
+**Cardinality: per session.** Brian: full cross-session awareness is wanted
+sometimes (PR babysitting) but not always (multiple projects); "one per session
+to keep it simple, since we have that workaround" — the workaround being the
+**watcher pattern**: a context runs a watcher *session* responsible for
+tracking the rest, and the watcher has its own companion. Cross-session
+awareness becomes composition, not a Tend feature.
+
+## 2. The Board Agent — a shipped pattern, not a feature
+
+With P1 + P2, the board agent is documentation plus defaults:
+
+- The context injects one tool to its sessions: `board(intent)` (P1).
+- Its implementation consults a per-session companion (P2) whose base prompt
+  makes it a board specialist and whose capability grant includes the native
+  board tools. Only the companion composes components; the main agent speaks
+  intent. **This split is convention, not enforcement** — Brian: "there's no
+  validation or hard rule."
+- Tend ships: a good default base prompt, best-practice skills, and an example
+  context wiring it. Users customize all three.
+- The validation + parity work stays the floor: the companion authors against
+  the same compiler and gets the same correctable errors.
+
+Context Builder's role (Brian): it is *aware* of the pattern and guides users
+through the possibilities — but it "should not be responsible for deciding
+guidelines and the Board Agent base prompt on the spot; we provide a good
+default and best practices and skills there." Content work, last.
+
+## 3. Laws check
+
+- **Domain-free (law 1).** "Inject tools" and "companion conversation" name no
+  workflow. Board-agent, permission-checker, preset kits are example content.
+- **No Tend-imposed template (law 2).** No mode, no switch, no blessed slot the
+  renderer treats specially. The pattern is opt-in context code.
+- **Closed vocabulary (law 3).** Companions author boards through the same
+  compiler as everyone; nothing opens the renderer.
+
+## 4. Slices, in dependency order
+
+1. **P1 — discovery + pi dynamic tools.** Smallest, immediately useful beyond
+   boards (any context command becomes an agent tool). No new Rust surface
+   expected beyond a uds allowlist line for the GET route.
+2. **P2 — `toolkit.companion`.** The consult loop (spawn-resume, serialization,
+   rotation, bounded transcript), companion capabilities, home routing,
+   lifecycle. The permission checker is the reference implementation to crib
+   from.
+3. **Board Agent package.** Base prompt + skills + example context + docs;
+   migrate the codex-smoke/workers examples where it clarifies.
+4. **Context Builder guidance.** Teach it the pattern with the shipped skills.
+
+Slice 2 of the *previous* design (F5 arrival intake) stays queued; Brian
+sequences the two when slice 1 here is done.
+
+## 5. Open questions (kept to the real ones)
+
+1. **Consult while the main agent streams?** A consult can take seconds; the
+   injected tool blocks the caller (like any tool). Assumed fine — matches the
+   checker. Flag if not.
+2. **Companion visibility.** Does a companion appear anywhere in the UI (a
+   quiet chip on its session? nothing until it errors)? Recommendation:
+   invisible until it fails, then a session-card issue line; revisit once one
+   exists in anger.
