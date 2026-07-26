@@ -115,6 +115,13 @@ export const createReviewersContextDefinition = ({
         properties: { label: "anything to focus on?", binding: "instructions" },
       },
     ]),
+  // Runs before the move commits, so it can also run again: if the commit
+  // fails after this succeeds, the user's retry calls it a second time with
+  // the same answers. This one is not idempotent — a retried arrival sends the
+  // brief twice — which is survivable for a prompt and would not be for
+  // anything that costs money or creates a resource. Handlers own that
+  // discipline, the same way `onSessionCreate`/`onSessionCleanup` do; key the
+  // side effect on `sessionId` if repeating it would hurt.
   onSessionArrive: ({ data, sessionId, toolkit }) => {
     const pr = answer(data?.pr)
     // A programmatic arrival brings no answers — whoever moved the session

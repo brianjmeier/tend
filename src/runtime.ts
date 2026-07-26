@@ -219,16 +219,30 @@ interface ContextIntakeState {
   readonly replace: (document: ArtifactDocument) => void
 }
 
-// The intake mirrors the board's state exactly, minus the attention model: a
-// question at the door is answered in the same gesture that raised it, so it
-// never calls for attention the way a closed board does.
+/**
+ * The intake mirrors the board's state, minus the attention model: a question
+ * at the door is answered in the same gesture that raised it, so it never calls
+ * for attention the way a closed board does.
+ *
+ * Unlike the board it also **dedupes**: re-declaring the same question does not
+ * bump the revision. The proposal's own recommended pattern is a watcher that
+ * re-calls `setIntake` on a poll to keep a `select`'s options fresh, and the
+ * open panel is invalidated by revision — so a bump per tick would close the
+ * door on a user who is still answering, every few seconds, having changed
+ * nothing. The compiler is deterministic, so the serialized document is a sound
+ * identity for "the same question".
+ */
 const createContextIntakeState = (): ContextIntakeState => {
   let snapshot: CanvasContextIntake | undefined
+  let serialized: string | undefined
   let revision = 0
 
   return {
     snapshot: () => snapshot,
     replace: (document) => {
+      const next = JSON.stringify(document)
+      if (next === serialized) return
+      serialized = next
       revision += 1
       snapshot = Object.freeze({ revision, document })
     },

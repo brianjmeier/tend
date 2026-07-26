@@ -15,12 +15,16 @@ the arriving session should review.
 
 ## What the captures show
 
-- **Two voices, one panel.** `REVIEWERS · ON ARRIVAL` is Tend's machine print
-  in mono caps, and so are **Move** and **Cancel** — Tend owns the commit.
-  Between them, "which PR should this one review?" and the field labels are the
-  context's own words in the hand voice, drawn by `ArtifactRenderer` from a
-  document the board compiler produced. Tend never wrote the question and never
-  chose where the fields go.
+- **Two voices, one panel.** `REVIEWERS · ON ARRIVAL` is Tend's machine print —
+  mono, uppercase, letter-spaced, muted. **Move** and **Cancel** are machine
+  print too, but in the sans control face at sentence case, the way every other
+  Tend button reads; design-qa's machine voice is "sans/mono print", and the
+  controls take the sans half of it. Tend owns the commit, so both ends of the
+  panel are Tend's. Between them, "which PR should this one review?" and the
+  field labels are the context's own words in the hand voice (Caveat), drawn by
+  `ArtifactRenderer` from a document the board compiler produced. Typed values
+  stay mono, because the user wrote them, not the context. Tend never wrote the
+  question and never chose where the fields go.
 - **The door belongs to the region.** The panel hangs under the Reviewers
   header, centred across it, so the context keeps its own name, session count,
   and margin note visible above the question it is asking (`01`, `04`).

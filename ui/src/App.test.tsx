@@ -4451,6 +4451,21 @@ describe("the question a context asks at its door", () => {
             ? {}
             : { intake: { revision: 3, document } }),
         },
+        {
+          // Somewhere else entirely. This agent printing a line is what
+          // republishes the canvas under an open door.
+          id: "sweepers",
+          title: "Sweepers",
+          availability: "active",
+          sessions: [
+            {
+              id: "clearing-branches",
+              attachmentId: "attachment-sweeper",
+              lifecycle: "alive",
+              activity: "running",
+            },
+          ],
+        },
       ],
     },
   })
@@ -4497,6 +4512,143 @@ describe("the question a context asks at its door", () => {
         }
       },
     })
+
+  /**
+   * The real canvas stream decodes every publish into a fresh object graph —
+   * `decodeSnapshot` shares nothing with the snapshot before it — and the
+   * canvas republishes whenever any agent anywhere prints a line, because
+   * `activity` and `agentStatus` are part of the model's equality. The fake
+   * client is *more* stable than the thing it stands in for: it reuses
+   * untouched context objects by reference. So a panel that survives a fake
+   * republish proves nothing. This harness round-trips through JSON, which is
+   * what the decoder effectively does.
+   */
+  const republishing = (client: ReturnType<typeof clientAsking>) => {
+    let published: TendCanvasSnapshot | undefined
+    // useSyncExternalStore demands a stable reference, so the wrapped state is
+    // rebuilt only when something it is derived from actually changed.
+    let cachedFrom: unknown
+    let cachedSnapshot: TendCanvasSnapshot | undefined
+    let cached: TendClientState | undefined
+    const listeners = new Set<() => void>()
+    const port = {
+      ...client,
+      getState: () => {
+        const base = client.getState()
+        if (published === undefined) return base
+        if (cached === undefined || cachedFrom !== base || cachedSnapshot !== published) {
+          cachedFrom = base
+          cachedSnapshot = published
+          cached = { ...base, snapshot: published }
+        }
+        return cached
+      },
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        const stop = client.subscribe(listener)
+        return () => {
+          listeners.delete(listener)
+          stop()
+        }
+      },
+    }
+    return {
+      port,
+      // One unrelated agent goes quiet. Same canvas, same intake, new objects.
+      tick: (edit?: (snapshot: TendCanvasSnapshot) => void) => {
+        const current = published ?? client.getState().snapshot!
+        const next = JSON.parse(
+          JSON.stringify({
+            ...current,
+            revision: current.revision + 1,
+            contexts: current.contexts.map((context) => ({
+              ...context,
+              sessions: context.sessions.map((session) =>
+                session.id === "clearing-branches"
+                  ? { ...session, activity: "idle" }
+                  : session,
+              ),
+            })),
+          }),
+        ) as TendCanvasSnapshot
+        edit?.(next)
+        published = next
+        for (const listener of listeners) listener()
+      },
+    }
+  }
+
+  test("survives the canvas republishing under it while the user is typing", async () => {
+    const transfers: Array<{
+      sessionId: string
+      toContextId: string
+      data?: Readonly<Record<string, unknown>>
+    }> = []
+    const canvas = republishing(clientAsking(intakeDocument, transfers))
+    const view = render(<TendApp client={canvas.port} />)
+
+    dropOnReviewers(view)
+    const panel = await view.findByRole("dialog", {
+      name: "Reviewers · on arrival",
+    })
+    fireEvent.input(within(panel).getByLabelText("pull request"), {
+      target: { value: "#479" },
+    })
+
+    // An agent in another context prints a line. Nothing about the door
+    // changed, so the door must not move.
+    await act(async () => canvas.tick())
+
+    const standing = view.getByRole("dialog", {
+      name: "Reviewers · on arrival",
+    })
+    expect(
+      (within(standing).getByLabelText("pull request") as HTMLInputElement)
+        .value,
+    ).toBe("#479")
+
+    fireEvent.click(
+      within(standing).getByRole("button", {
+        name: "Move fix-login to Reviewers",
+      }),
+    )
+    await waitFor(() =>
+      expect(transfers).toEqual([
+        {
+          sessionId: "fix-login",
+          toContextId: "reviewers",
+          data: { pr: "#479" },
+        },
+      ]),
+    )
+  })
+
+  test("closes when the context genuinely replaces the question", async () => {
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const canvas = republishing(clientAsking(intakeDocument, transfers))
+    const view = render(<TendApp client={canvas.port} />)
+
+    dropOnReviewers(view)
+    await view.findByRole("dialog", { name: "Reviewers · on arrival" })
+
+    // A new revision is a different question — the answers on screen were for
+    // the old one, so the door closes rather than mislabelling them.
+    await act(async () =>
+      canvas.tick((snapshot) => {
+        const reviewers = snapshot.contexts.find(
+          (context) => context.id === "reviewers",
+        ) as { intake?: { revision: number } }
+        reviewers.intake = { ...reviewers.intake!, revision: 4 }
+      }),
+    )
+
+    await waitFor(() =>
+      expect(
+        view.queryByRole("dialog", { name: "Reviewers · on arrival" }),
+      ).toBeNull(),
+    )
+    expect(transfers).toEqual([])
+  })
 
   test("opens on the drop and issues no move until the user answers", async () => {
     const transfers: Array<{

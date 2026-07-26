@@ -464,6 +464,11 @@ export const createPrBabysittersContextDefinition = ({
           ),
         ),
       ),
+    // Runs before the move commits, so a commit that fails after this succeeds
+    // means the user's retry calls it again with the same answers. Sending the
+    // brief twice is survivable; anything that costs money or creates a
+    // resource would need to be keyed on `sessionId` first. Handlers own their
+    // idempotence, like `onSessionCreate`/`onSessionCleanup`.
     onSessionArrive: ({ data, sessionId, toolkit }) => {
       const pr = answer(data?.pr)
       // A programmatic arrival carries no answers; the poller picks the

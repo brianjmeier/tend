@@ -7481,3 +7481,111 @@ test("a context that refuses an arrival fails the move and leaves the session pu
     await rm(contextsDirectory, { recursive: true, force: true })
   }
 })
+
+test("a watcher re-declaring the same question does not move its revision", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "reviewers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "reviewers", title: "Reviewers",`,
+        "  setup: (toolkit) => Effect.gen(function* () {",
+        `    const asking = (options) => [`,
+        `      { type: "note", properties: { text: "which one?" } },`,
+        `      { type: "select", properties: { label: "subject", binding: "subject", options } },`,
+        "    ]",
+        // The proposal's own recommended pattern: a watcher that re-declares
+        // its intake on every poll to keep the options fresh. Most polls find
+        // the world unchanged.
+        `    yield* toolkit.setIntake(asking(["one", "two"]))`,
+        `    yield* toolkit.setIntake(asking(["one", "two"]))`,
+        `    yield* toolkit.setIntake(asking(["one", "two"]))`,
+        "    globalThis.__tendIntakeSettled = true",
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const settled = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (candidate) =>
+              candidate.contexts.some(
+                (context) => context.intake !== undefined,
+              ),
+          )
+        }),
+      ),
+    )
+
+    expect(
+      (globalThis as { __tendIntakeSettled?: boolean }).__tendIntakeSettled,
+    ).toBe(true)
+    // Three calls, one question. The revision is what invalidates an open
+    // intake panel, so bumping it for an unchanged declaration would shut the
+    // door on whoever is answering — every poll, having changed nothing.
+    expect(settled.contexts[0]?.intake?.revision).toBe(1)
+  } finally {
+    delete (globalThis as { __tendIntakeSettled?: boolean })
+      .__tendIntakeSettled
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a genuinely different question does move the revision", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "reviewers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "reviewers", title: "Reviewers",`,
+        "  setup: (toolkit) => Effect.gen(function* () {",
+        `    const asking = (options) => [`,
+        `      { type: "select", properties: { label: "subject", binding: "subject", options } },`,
+        "    ]",
+        `    yield* toolkit.setIntake(asking(["one"]))`,
+        // The world moved: a new option appeared, so this is a new question.
+        `    yield* toolkit.setIntake(asking(["one", "two"]))`,
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const settled = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (candidate) =>
+              candidate.contexts.some(
+                (context) => context.intake !== undefined,
+              ),
+          )
+        }),
+      ),
+    )
+
+    expect(settled.contexts[0]?.intake?.revision).toBe(2)
+    expect(
+      settled.contexts[0]?.intake?.document.components.find(
+        (component) => component.type === "select",
+      )?.properties?.options,
+    ).toEqual(["one", "two"])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
