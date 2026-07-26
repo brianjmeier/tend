@@ -125,6 +125,39 @@ const problemsOf = (compile: () => unknown): readonly string[] => {
   throw new Error("expected the board to be rejected")
 }
 
+/* `problemsOf` above can only compare boards refused through
+   `BoardValidationError`; anything else it rethrows. The size cap is refused
+   with a plain `Error`, so that whole axis was structurally unreachable from the
+   battery — a case added there would have been rethrown rather than compared,
+   which is how an off-by-one in one copy's boundary survived a ratchet built to
+   catch exactly this. `rejectionOf` compares the channel as well as the content,
+   so a copy that swaps one refusal for the other fails here too. */
+type Rejection =
+  | { readonly kind: "problems"; readonly problems: readonly string[] }
+  | { readonly kind: "error"; readonly message: string }
+
+const rejectionOf = (compile: () => unknown): Rejection => {
+  try {
+    compile()
+  } catch (error) {
+    if (
+      error instanceof CoreBoardValidationError ||
+      error instanceof ProfileBoardValidationError
+    ) {
+      return { kind: "problems", problems: error.problems }
+    }
+    if (error instanceof Error) return { kind: "error", message: error.message }
+    throw error
+  }
+  throw new Error("expected the board to be rejected")
+}
+
+/* Both copies bound the *authored* components; the root stack they wrap the list
+   in is not one of them. So a list of exactly this many compiles and one more is
+   refused, and the cap cannot be read off either copy without agreeing with the
+   other. Moving it in one copy fails both tests below. */
+const MAX_AUTHORED_COMPONENTS = 512
+
 test("the battery covers every type in the vocabulary", () => {
   expect(Object.keys(minimalValid).sort()).toEqual(
     [...boardComponentTypes].sort(),
@@ -203,4 +236,32 @@ describe("both copies reject the same boards with the same problems", () => {
       expect(viaCore.length).toBeGreaterThan(0)
     })
   }
+})
+
+describe("both copies bound a list at the same size", () => {
+  const listOf = (count: number): readonly Component[] =>
+    Array.from({ length: count }, (_unused, index) => ({
+      type: "note",
+      properties: { text: `component ${index}` },
+    }))
+
+  test(`a list of exactly ${MAX_AUTHORED_COMPONENTS} compiles identically`, () => {
+    const components = listOf(MAX_AUTHORED_COMPONENTS) as never[]
+    const viaCore = compileWithCore(components)
+    expect(compileWithProfile(components)).toEqual(viaCore)
+    // The root stack is the one component neither copy counts against the cap.
+    expect(viaCore.components).toHaveLength(MAX_AUTHORED_COMPONENTS + 1)
+  })
+
+  test("one component past the cap is refused the same way by both", () => {
+    const components = listOf(MAX_AUTHORED_COMPONENTS + 1) as never[]
+    const viaCore = rejectionOf(() => compileWithCore(components))
+    expect(rejectionOf(() => compileWithProfile(components))).toEqual(viaCore)
+    // Named in full: the cap is the one refusal a board author reads without a
+    // problems list to guide them, so both copies must say the same sentence.
+    expect(viaCore).toEqual({
+      kind: "error",
+      message: `A Tend component list carries at most ${MAX_AUTHORED_COMPONENTS} components.`,
+    })
+  })
 })

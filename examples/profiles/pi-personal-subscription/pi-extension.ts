@@ -554,7 +554,12 @@ interface BoardInputComponent {
 // wraps the top-level list and every component gets a stable id from its
 // position path (`c0`, `c0-1`, …), so the same list always compiles identically.
 // Layout is composition — nesting under row/stack/group is the only layout knob.
-// Throws a BoardValidationError listing every fixable problem in the list.
+// Throws a BoardValidationError listing every fixable problem in the list, or a
+// plain Error on an over-large one.
+//
+// `MAX_BOARD_COMPONENTS` bounds the authored components; the root stack this
+// wraps them in is not one of them, which is why the guard reads `>=` against
+// the length before the push rather than counting the root in.
 export function compileBoardDocument(
 	components: readonly BoardInputComponent[],
 ): TendArtifactDocument {
@@ -565,8 +570,10 @@ export function compileBoardDocument(
 			problems.push(`${path}: not a component — write { type, properties?, children? }.`);
 			return;
 		}
-		if (compiled.length + 1 >= MAX_BOARD_COMPONENTS) {
-			throw new Error("A Tend board carries at most 512 components.");
+		if (compiled.length >= MAX_BOARD_COMPONENTS) {
+			throw new Error(
+				`A Tend component list carries at most ${MAX_BOARD_COMPONENTS} components.`,
+			);
 		}
 		const where = `${String(node.type)} at ${path}`;
 		const known = boardComponentTypes.has(node.type);
