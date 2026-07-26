@@ -509,19 +509,22 @@ export type AgentOrchestrationErrorCode =
   | "context-unavailable"
   | "session-unavailable"
 
+const agentOrchestrationErrorMessage: Record<
+  AgentOrchestrationErrorCode,
+  string
+> = {
+  "agent-request-invalid": "The Tend agent request is invalid.",
+  "agent-session-unavailable": "The Tend agent session is unavailable.",
+  "context-unavailable": "The context is unavailable.",
+  "session-unavailable": "The Tend session is unavailable.",
+}
+
 export class AgentOrchestrationError {
   readonly _tag = "AgentOrchestrationError"
   readonly message: string
 
   constructor(readonly code: AgentOrchestrationErrorCode) {
-    this.message =
-      code === "agent-request-invalid"
-        ? "The Tend agent request is invalid."
-        : code === "agent-session-unavailable"
-        ? "The Tend agent session is unavailable."
-        : code === "context-unavailable"
-        ? "The context is unavailable."
-        : "The Tend session is unavailable."
+    this.message = agentOrchestrationErrorMessage[code]
   }
 }
 
@@ -890,6 +893,31 @@ const compilePresentationSurface = (
         "context presentation",
       )
 
+/**
+ * Calls a context author's hook and holds it to the one thing the runtime
+ * needs back. Author code is ordinary JavaScript, so it may throw and it may
+ * hand back something that is not an Effect at all — every hook site owes both
+ * guards before running what it got, and none of them may skip one. Each site
+ * keeps its own failure vocabulary: a discovery error here, a TypeError the
+ * session service reports there, an action error on the presentation path.
+ *
+ * The cast is the price of the check. `Effect.isEffect` can only narrow to
+ * `Effect<unknown, unknown, unknown>`, so the caller names the shape it asked
+ * the author for — exactly the assumption each site made inline before.
+ */
+const callContextHook = <A, E, R = never>(
+  call: () => unknown,
+  onThrow: (error: unknown) => E,
+  onNotEffect: () => E,
+): Effect.Effect<A, E, R> =>
+  Effect.try({ try: call, catch: onThrow }).pipe(
+    Effect.flatMap((result) =>
+      Effect.isEffect(result)
+        ? (result as Effect.Effect<A, E, R>)
+        : Effect.fail(onNotEffect()),
+    ),
+  )
+
 const activateContext = (
   context: LoadedContext,
   ownedScopes: Set<Scope.CloseableScope>,
@@ -1027,17 +1055,11 @@ const activateContext = (
           }
           yield* Scope.addFinalizer(
             scope,
-            Effect.try({
-              try: cleanup,
-              catch: () => new ContextDiscoveryError("context cleanup failed"),
-            }).pipe(
-              Effect.flatMap((cleanupEffect) =>
-                Effect.isEffect(cleanupEffect)
-                  ? cleanupEffect
-                  : Effect.fail(
-                      new ContextDiscoveryError("context cleanup is invalid"),
-                    ),
-              ),
+            callContextHook<unknown, ContextDiscoveryError>(
+              cleanup as () => unknown,
+              () => new ContextDiscoveryError("context cleanup failed"),
+              () => new ContextDiscoveryError("context cleanup is invalid"),
+            ).pipe(
               Effect.timeout(cleanupTimeout),
               Effect.catchAllCause(() => Effect.void),
             ),
@@ -1109,6 +1131,21 @@ export const startTendRuntime = ({
     let currentIssues = new Map<string, CanvasIssue>()
     let currentUnavailableContextIds = new Set<string>()
     let startingContextBuilder = false
+    /**
+     * Reachable means both things: there is an active version *and* it has not
+     * since failed at runtime. Two collections encode the one concept, so the
+     * question is asked here rather than spelled out at each caller — a
+     * `runtimeFailedIds` check forgotten in one place would quietly hand a
+     * caller a context the canvas is already reporting as broken. What the
+     * "no" is called stays the caller's business; every one of them names a
+     * different error.
+     */
+    const resolveActiveContext = (contextId: string) => {
+      const active = activeVersions.get(contextId)
+      return active === undefined || runtimeFailedIds.has(contextId)
+        ? undefined
+        : active
+    }
     const sessionTransport: SessionTransport =
       sessionOptions?.transport ?? {
         close: () => Effect.fail(new SessionTransportCloseError()),
@@ -1126,8 +1163,7 @@ export const startTendRuntime = ({
         (contextId === contextBuilderControlId &&
           startingContextBuilder) ||
         activatingContexts.has(contextId) ||
-        (activeVersions.has(contextId) &&
-          !runtimeFailedIds.has(contextId)),
+        resolveActiveContext(contextId) !== undefined,
       isCleanupRequired: (contextId) => {
         const definition =
           activatingContexts.get(contextId) ??
@@ -1156,19 +1192,11 @@ export const startTendRuntime = ({
               new Error("Context session cleanup is unavailable."),
             )
           }
-          return Effect.try({
-            try: () => onSessionCleanup(request),
-            catch: (error) => error,
-          }).pipe(
-            Effect.flatMap((effect) =>
-              Effect.isEffect(effect)
-                ? effect
-                : Effect.fail(
-                    new TypeError(
-                      "Context session cleanup must return an Effect.",
-                    ),
-                  ),
-            ),
+          return callContextHook<void, unknown>(
+            () => onSessionCleanup(request),
+            (error) => error,
+            () =>
+              new TypeError("Context session cleanup must return an Effect."),
           )
         }),
       ...(sessionOptions?.defaultAdapterKey === undefined
@@ -1199,21 +1227,12 @@ export const startTendRuntime = ({
               applyDefaultExecution(request.requestedLaunch),
             )
           }
-          return Effect.try({
-            try: () => onSessionCreate(request),
-            catch: (error) => error,
-          }).pipe(
-            Effect.flatMap((effect) =>
-              Effect.isEffect(effect)
-                ? effect
-                : Effect.fail(
-                    new TypeError(
-                      "Context session creation must return an Effect.",
-                    ),
-                  ),
-            ),
-            Effect.map(applyDefaultExecution),
-          )
+          return callContextHook<typeof request.requestedLaunch, unknown>(
+            () => onSessionCreate(request),
+            (error) => error,
+            () =>
+              new TypeError("Context session creation must return an Effect."),
+          ).pipe(Effect.map(applyDefaultExecution))
         })) satisfies SessionLaunchResolver,
       ...(sessionOptions?.programAdapter === undefined
         ? {}
@@ -1391,30 +1410,29 @@ export const startTendRuntime = ({
           ),
         )
         const previousRevision = model.snapshot.revision
+        // One walk of the active contexts, not three. This runs on every
+        // mutation plus the reload poll and the reconcile tick, so the map is
+        // the hottest thing the daemon reads.
+        const presentations = new Map<string, CanvasContextPresentation>()
+        const boards = new Map<string, CanvasContextBoard>()
+        const intakes = new Map<string, CanvasContextIntake>()
+        for (const [id, active] of activeVersions) {
+          const presentation = active.presentation.snapshot()
+          if (presentation !== undefined) presentations.set(id, presentation)
+          const board = active.board.summary()
+          if (board !== undefined) boards.set(id, board)
+          const intake = active.intake.snapshot()
+          if (intake !== undefined) intakes.set(id, intake)
+        }
         const snapshot = model.replaceContexts(
           currentDefinitions,
           currentIssues,
           currentUnavailableContextIds,
           inventory.sessions,
-          new Map(
-            Array.from(activeVersions).flatMap(([id, active]) => {
-              const presentation = active.presentation.snapshot()
-              return presentation === undefined ? [] : [[id, presentation]]
-            }),
-          ),
+          presentations,
           artifactSummaries,
-          new Map(
-            Array.from(activeVersions).flatMap(([id, active]) => {
-              const board = active.board.summary()
-              return board === undefined ? [] : [[id, board]]
-            }),
-          ),
-          new Map(
-            Array.from(activeVersions).flatMap(([id, active]) => {
-              const intake = active.intake.snapshot()
-              return intake === undefined ? [] : [[id, intake]]
-            }),
-          ),
+          boards,
+          intakes,
         )
         if (snapshot.revision !== previousRevision) {
           yield* SubscriptionRef.set(snapshots, snapshot)
@@ -1675,15 +1693,13 @@ export const startTendRuntime = ({
               scope: activation.right.scope,
             })
             activation.right.activatePresentation()
-            if (previous !== undefined) {
-              if (!previousRuntimeFailed) {
-                yield* closeOwnedContextScope(
-                  ownedScopes,
-                  previous.scope,
-                  Exit.succeed(undefined),
-                  cleanupTimeout,
-                )
-              }
+            if (previous !== undefined && !previousRuntimeFailed) {
+              yield* closeOwnedContextScope(
+                ownedScopes,
+                previous.scope,
+                Exit.succeed(undefined),
+                cleanupTimeout,
+              )
             }
           }
 
@@ -1852,8 +1868,8 @@ export const startTendRuntime = ({
       data?: Readonly<Record<string, ArtifactJsonValue>>,
     ): Effect.Effect<void, ContextPresentationActionError> =>
       Effect.suspend(() => {
-        const active = activeVersions.get(contextId)
-        if (active === undefined || runtimeFailedIds.has(contextId)) {
+        const active = resolveActiveContext(contextId)
+        if (active === undefined) {
           return Effect.fail(
             new ContextPresentationActionError("context-unavailable"),
           )
@@ -1866,25 +1882,15 @@ export const startTendRuntime = ({
             ),
           )
         }
-        return Effect.try({
-          try: () => action.run(data),
-          catch: () =>
-            new ContextPresentationActionError("context-action-failed"),
-        }).pipe(
-          Effect.flatMap((effect) =>
-            Effect.isEffect(effect)
-              ? effect.pipe(Effect.asVoid)
-              : Effect.fail(
-                  new ContextPresentationActionError(
-                    "context-action-failed",
-                  ),
-                ),
-          ),
+        return callContextHook<unknown, ContextPresentationActionError>(
+          () => action.run(data),
+          () => new ContextPresentationActionError("context-action-failed"),
+          () => new ContextPresentationActionError("context-action-failed"),
+        ).pipe(
+          Effect.asVoid,
           Effect.catchAllCause(() =>
             Effect.fail(
-              new ContextPresentationActionError(
-                "context-action-failed",
-              ),
+              new ContextPresentationActionError("context-action-failed"),
             ),
           ),
         )
@@ -1894,8 +1900,8 @@ export const startTendRuntime = ({
       contextId: string,
     ): Effect.Effect<ContextBoardView, ContextBoardError> =>
       Effect.suspend(() => {
-        const active = activeVersions.get(contextId)
-        if (active === undefined || runtimeFailedIds.has(contextId)) {
+        const active = resolveActiveContext(contextId)
+        if (active === undefined) {
           return Effect.fail(new ContextBoardError("context-unavailable"))
         }
         const document = active.board.document()
@@ -2052,11 +2058,8 @@ export const startTendRuntime = ({
         const { caller } = yield* resolveActiveAgentSession(
           request.callerSessionId,
         )
-        const active = activeVersions.get(request.contextId)
-        if (
-          active === undefined ||
-          runtimeFailedIds.has(request.contextId)
-        ) {
+        const active = resolveActiveContext(request.contextId)
+        if (active === undefined) {
           return yield* Effect.fail(
             new AgentOrchestrationError("context-unavailable"),
           )
@@ -2091,8 +2094,8 @@ export const startTendRuntime = ({
             new AgentOrchestrationError("context-unavailable"),
           )
         }
-        const active = activeVersions.get(request.contextId)
-        if (active === undefined || runtimeFailedIds.has(request.contextId)) {
+        const active = resolveActiveContext(request.contextId)
+        if (active === undefined) {
           return yield* Effect.fail(
             new AgentOrchestrationError("context-unavailable"),
           )
