@@ -837,11 +837,18 @@ const compileInlineSurface = (
         ),
       ),
     ),
-    Effect.flatMap((document) =>
-      inlineDocumentBytes(document) > maximumBytes
-        ? Effect.fail(new ContextDiscoveryError(`${subject} is invalid`))
-        : Effect.succeed(document),
-    ),
+    Effect.flatMap((document) => {
+      const bytes = inlineDocumentBytes(document)
+      // Name the cap and what was written against it: an author who trips the
+      // byte budget with valid components cannot see the problem otherwise.
+      return bytes > maximumBytes
+        ? Effect.fail(
+            new ContextDiscoveryError(
+              `${subject} is invalid: compiled to ${bytes} bytes, and at most ${maximumBytes} ride the canvas snapshot. Shorten the text or drop a component.`,
+            ),
+          )
+        : Effect.succeed(document)
+    }),
   )
 
 const compilePresentationSurface = (

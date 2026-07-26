@@ -7231,9 +7231,15 @@ test("an intake past its cap is refused whole and never reaches the snapshot", a
         "    const oversized = Array.from({ length: 17 }, (_, index) => ({",
         `      type: "note", properties: { text: "line " + index },`,
         "    }))",
-        "    globalThis.__tendIntakeRefused = (yield* Effect.either(",
-        "      toolkit.setIntake(oversized),",
-        "    ))._tag === \"Left\"",
+        // Valid components, but their compiled text blows the 4 KB budget.
+        `    const wordy = [{ type: "note", properties: { text: "y".repeat(5000) } }]`,
+        "    globalThis.__tendIntakeRefused = []",
+        "    for (const list of [oversized, wordy]) {",
+        "      const refusal = yield* Effect.either(toolkit.setIntake(list))",
+        "      globalThis.__tendIntakeRefused.push(",
+        "        refusal._tag === \"Left\" ? String(refusal.left.message) : \"ACCEPTED\",",
+        "      )",
+        "    }",
         "  }),",
         "})",
       ].join("\n"),
@@ -7252,13 +7258,18 @@ test("an intake past its cap is refused whole and never reaches the snapshot", a
     )
 
     expect(
-      (globalThis as { __tendIntakeRefused?: boolean }).__tendIntakeRefused,
-    ).toBe(true)
+      (globalThis as { __tendIntakeRefused?: string[] }).__tendIntakeRefused,
+    ).toEqual([
+      // The author reads the cap and the fix off the failed effect, the same
+      // way the board compiler already reports a bad component.
+      "context intake is invalid: A Tend component list carries at most 16 components.",
+      "context intake is invalid: compiled to 5161 bytes, and at most 4096 ride the canvas snapshot. Shorten the text or drop a component.",
+    ])
     // Refused whole: the context still runs, it simply asks nothing, and a
     // drop onto it moves the session the way it always did.
     expect(snapshot.contexts[0]?.intake).toBeUndefined()
   } finally {
-    delete (globalThis as { __tendIntakeRefused?: boolean })
+    delete (globalThis as { __tendIntakeRefused?: string[] })
       .__tendIntakeRefused
     await rm(contextsDirectory, { recursive: true, force: true })
   }

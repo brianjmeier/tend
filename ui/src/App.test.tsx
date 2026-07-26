@@ -4587,6 +4587,31 @@ describe("the question a context asks at its door", () => {
     expect(transfers).toEqual([])
   })
 
+  test("clicking away from the door is a cancel, not a move", async () => {
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const view = render(<TendApp client={clientAsking(intakeDocument, transfers)} />)
+
+    dropOnReviewers(view)
+    const panel = await view.findByRole("dialog", {
+      name: "Reviewers · on arrival",
+    })
+    fireEvent.input(within(panel).getByLabelText("pull request"), {
+      target: { value: "#479" },
+    })
+    // The layer under the panel is what click-away lands on.
+    fireEvent.pointerDown(view.container.querySelector(".intake-layer")!)
+
+    expect(
+      view.queryByRole("dialog", { name: "Reviewers · on arrival" }),
+    ).toBeNull()
+    expect(transfers).toEqual([])
+    expect(
+      within(view.getByRole("region", { name: "Workers" })).getByText(
+        "fix-login",
+      ),
+    ).toBeTruthy()
+  })
+
   test("a context that asks nothing is moved into the way it always was", async () => {
     const transfers: Array<{ sessionId: string; toContextId: string }> = []
     const view = render(<TendApp client={clientAsking(undefined, transfers)} />)
