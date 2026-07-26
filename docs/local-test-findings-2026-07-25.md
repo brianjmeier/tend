@@ -88,6 +88,19 @@ un-flagged one was load-bearing. The installed daemon did contain the layout
 change, so "did the build carry it?" was never the question — matching strings
 in the wrong layer cost a rebuild + install cycle.
 
+## Third pass (2026-07-26, live pi board test §3)
+
+| # | Finding | Fix | Status |
+|---|---------|-----|--------|
+| F16 | First live agent board authoring failed silently — near-miss property names (`prompt`/`bind`), inputs nested under `ask`, blank "could not be rendered" boxes, no error to the agent | Compiler validates properties with alias suggestions; tool schema documents the vocabulary; errors return as tool output; renderer fallback names the missing property; `board-parity.test.ts` ratchets the profile's compiler copy (`d838f9c3`) | done, verified live |
+| F17 | Interactive plan items (Brian: "check the checkbox myself and that should trigger the agent") | Agent-declared via `actionId` on a plan item; optimistic tick; dispatches on the existing interaction rails (`d838f9c3`) | done, verified live |
+| F18 | Board ask answer showed "Sent." but never reached the agent — while a later plan tick DID arrive | **Silent input loss for any unwatched session.** Unaddressed `zellij action write-chars` targets the focused pane of an attached client; with the terminal window closed there is no client, Zellij drops the write and exits 0. Also affected the session card's reply feature. Fixed by resolving the program pane from `list-panes` (lowest terminal id) and addressing both writes to it (`0d806f77`). Verified empirically both ways on an isolated socket | done, verified live |
+
+Remaining known-ugly (deliberate): interactions arrive as a raw
+`[Tend artifact interaction] {…}` line typed into the transcript. Reliable now,
+but a hack — the structured delivery rail belongs to the P1/P2 companion work
+(`context-tools-and-companions.md`), not a second one-off.
+
 ## Also noted this session (not from Brian's pass)
 
 - Upgrade hazard: shell health-probe joins any protocol-v1 daemon, so an old
