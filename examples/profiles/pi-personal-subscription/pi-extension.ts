@@ -883,6 +883,67 @@ function jsonResult(details: unknown): PiToolResult {
 	};
 }
 
+// A context's own commands, registered as this session's tools (P1). The names
+// are the context author's, never Tend's — so they have to survive being a tool
+// name in a harness that never saw them before.
+const isToolName = (value: unknown): value is string =>
+	typeof value === "string" && /^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/.test(value);
+
+interface ContextCommandDescriptor {
+	readonly id: string;
+	readonly description: string;
+	readonly inputSchema: JsonSchema;
+}
+
+function readCommandDescriptors(value: unknown): readonly ContextCommandDescriptor[] {
+	if (!Array.isArray(value)) return [];
+	return value.filter(
+		(entry): entry is ContextCommandDescriptor =>
+			isRecord(entry) &&
+			typeof entry.id === "string" &&
+			typeof entry.description === "string" &&
+			isRecord(entry.inputSchema),
+	);
+}
+
+// The context id of the session this extension runs in. The extension is handed
+// a capability, not an identity, so it asks: the inspection snapshot names the
+// caller's own context. One session page of one is enough — nothing else here
+// reads the listing.
+async function readOwnContextId(
+	client: TendWireClient,
+	signal: AbortSignal | undefined,
+): Promise<string | undefined> {
+	const snapshot = await client.inspect({ contextLimit: 1, limit: 1 }, signal);
+	if (!isRecord(snapshot) || !isRecord(snapshot.self)) return undefined;
+	const contextId = snapshot.self.currentContextId;
+	return typeof contextId === "string" && contextId.length > 0 ? contextId : undefined;
+}
+
+// A command's declared input becomes the tool's parameter schema. Most commands
+// take an object, which passes straight through; one that takes a scalar or a
+// list is wrapped in a single `input` parameter, because a tool's parameters are
+// always an object. `$schema` is dropped — it is a dialect marker, and some
+// harnesses reject unknown keys beside the schema they read.
+function toolParametersFor(inputSchema: JsonSchema): {
+	readonly parameters: JsonSchema;
+	readonly wrapped: boolean;
+} {
+	const { $schema: _dialect, ...schema } = inputSchema as JsonSchema & {
+		readonly $schema?: unknown;
+	};
+	if (schema.type === "object") return { parameters: schema, wrapped: false };
+	return {
+		parameters: {
+			type: "object",
+			properties: { input: schema },
+			required: ["input"],
+			additionalProperties: false,
+		},
+		wrapped: true,
+	};
+}
+
 export function createTendPiExtension(
 	client: TendWireClient,
 	options: TendPiExtensionOptions = {},
@@ -891,6 +952,49 @@ export function createTendPiExtension(
 		const activityRuntime = options.activity ?? defaultActivityRuntime;
 		const appearanceRuntime = options.appearance ?? defaultAppearanceRuntime;
 		let activityBinding: ReturnType<typeof bindActivity> | undefined;
+		// Every name this session already answers to: Tend's own tools first, then
+		// whatever the context injected. A context command may not take a name that
+		// is already taken.
+		const registeredToolNames = new Set<string>();
+		const registerTool = (tool: PiToolDefinition) => {
+			registeredToolNames.add(tool.name);
+			pi.registerTool(tool);
+		};
+
+		// P1: a context injects tools into its sessions' agents. At session start
+		// the extension asks the daemon what its own context offers and registers
+		// each command as a tool the agent can call directly, named and described
+		// by the command itself. Start of session only — a context reloaded
+		// mid-session gets its new commands to the next session (design §1).
+		const registerContextCommandTools = async (): Promise<void> => {
+			const contextId = await readOwnContextId(client, activityRuntime.timeoutSignal());
+			if (contextId === undefined) return;
+			const descriptors = readCommandDescriptors(
+				await client.listContextCommands(contextId, activityRuntime.timeoutSignal()),
+			);
+			for (const descriptor of descriptors) {
+				if (!isToolName(descriptor.id) || registeredToolNames.has(descriptor.id)) continue;
+				const { parameters, wrapped } = toolParametersFor(descriptor.inputSchema);
+				registerTool({
+					name: descriptor.id,
+					label: descriptor.id,
+					description: descriptor.description,
+					parameters,
+					execute: async (toolCallId, callParameters, signal) =>
+						jsonResult(
+							await client.invokeContextCommand(
+								{
+									contextId,
+									commandId: descriptor.id,
+									input: wrapped ? callParameters.input : callParameters,
+									invocationId: toolCallId,
+								},
+								signal,
+							),
+						),
+				});
+			}
+		};
 		const applyTheme = (context: PiThemeContext) => {
 			const themeName = appearanceRuntime.read() === "dark"
 				? "tend-paper-dark"
@@ -898,10 +1002,14 @@ export function createTendPiExtension(
 			const theme = context.ui.getTheme(themeName);
 			if (theme !== undefined) context.ui.setTheme(theme);
 		};
-		pi.on("session_start", (_event, context) => {
+		pi.on("session_start", async (_event, context) => {
 			activityBinding?.dispose();
 			activityBinding = bindActivity(client, context, activityRuntime);
 			applyTheme(context);
+			// Discovery is a courtesy, not a precondition: a session whose daemon
+			// cannot answer still gets its theme, its activity, and Tend's own
+			// tools. It simply carries no injected ones.
+			await registerContextCommandTools().catch(() => undefined);
 		});
 		pi.on("agent_start", (_event, context) => {
 			applyTheme(context);
@@ -913,7 +1021,7 @@ export function createTendPiExtension(
 			activityBinding = undefined;
 		});
 
-		pi.registerTool({
+		registerTool({
 			name: "tend_inspect",
 			label: "Inspect Tend",
 			description: "Inspect the current Tend team, contexts, sessions, and available context commands.",
@@ -941,7 +1049,7 @@ export function createTendPiExtension(
 				),
 		});
 
-		pi.registerTool({
+		registerTool({
 			name: "tend_invoke_context_command",
 			label: "Invoke Tend Context Command",
 			description: "Invoke a command exposed by a Tend context using JSON input.",
@@ -969,7 +1077,7 @@ export function createTendPiExtension(
 				),
 		});
 
-		pi.registerTool({
+		registerTool({
 			name: "tend_render_artifact",
 			label: "Render Tend Artifact",
 			description: "Create, revise, or archive one durable generic UI artifact owned by this exact Tend session. Use the returned revision for later updates.",
@@ -1029,7 +1137,7 @@ export function createTendPiExtension(
 				),
 		});
 
-		pi.registerTool({
+		registerTool({
 			name: "tend_manage_session",
 			label: "Manage Tend Session",
 			description: "Set your own Tend status, or send input to, rename, transfer, or archive an exact Tend session. Input delivery is best effort and does not imply acknowledgment.",
@@ -1162,7 +1270,7 @@ export function createTendPiExtension(
 			},
 		});
 
-		pi.registerTool({
+		registerTool({
 			name: "board_update",
 			label: "Update Tend Board",
 			description: BOARD_UPDATE_DESCRIPTION,

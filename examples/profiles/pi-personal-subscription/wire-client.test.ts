@@ -115,6 +115,69 @@ describe("Tend wire client", () => {
 		]);
 	});
 
+	test("discovers a context's commands over the same authenticated capability", async () => {
+		const requests: unknown[] = [];
+		const descriptors = [
+			{
+				id: "update_progress",
+				description: "Record how far along the work is.",
+				inputSchema: { type: "object", properties: { done: { type: "number" } } },
+			},
+		];
+		const client = createTendWireClient({
+			getCapabilityFilePath: () => "/run/tend/capability.json",
+			readCapabilityFile: async () =>
+				JSON.stringify({ version: 1, socketPath: "/run/tend/agent.sock", token: TEST_TOKEN }),
+			request: async (request) => {
+				requests.push(request);
+				return {
+					status: 200,
+					body: JSON.stringify({ protocolVersion: 1, ok: true, result: descriptors }),
+				};
+			},
+		});
+
+		await expect(client.listContextCommands("planning/team")).resolves.toEqual(descriptors);
+		expect(requests).toEqual([
+			{
+				socketPath: "/run/tend/agent.sock",
+				method: "GET",
+				path: "/v1/agent/contexts/planning%2Fteam/commands",
+				headers: {
+					accept: "application/json",
+					authorization: `Bearer ${TEST_TOKEN}`,
+				},
+				body: undefined,
+				signal: undefined,
+			},
+		]);
+		expect(JSON.stringify(requests)).not.toContain("callerSessionId");
+	});
+
+	test("surfaces an unavailable context when discovery names a context that is not the caller's", async () => {
+		const client = createTendWireClient({
+			getCapabilityFilePath: () => "/run/tend/capability.json",
+			readCapabilityFile: async () =>
+				JSON.stringify({ version: 1, socketPath: "/run/tend/agent.sock", token: TEST_TOKEN }),
+			request: async () => ({
+				status: 400,
+				body: JSON.stringify({
+					protocolVersion: 1,
+					ok: false,
+					error: { code: "context-unavailable", message: "The context is unavailable." },
+				}),
+			}),
+		});
+
+		try {
+			await client.listContextCommands("reviewers");
+			throw new Error("expected discovery to fail");
+		} catch (error) {
+			expect(error).toBeInstanceOf(TendWireError);
+			expect((error as TendWireError).code).toBe("context-unavailable");
+		}
+	});
+
 	test("manages one exact session through one authenticated request without adding caller identity", async () => {
 		const requests: unknown[] = [];
 		const client = createTendWireClient({

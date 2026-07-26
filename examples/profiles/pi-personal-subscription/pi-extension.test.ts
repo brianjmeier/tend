@@ -31,6 +31,7 @@ describe("Tend Pi extension", () => {
 			inspectArtifacts: async () => ({}),
 			invokeContextCommand: async () => ({}),
 			manageArtifact: async () => ({}),
+			listContextCommands: async () => [],
 			manageSession: async () => ({}),
 			reportActivity: async () => ({}),
 		});
@@ -101,6 +102,211 @@ describe("Tend Pi extension", () => {
 		expect([" padded", "padded ", "   "].some((value) => statusPattern.test(value))).toBe(false);
 	});
 
+	const themeContext = () => ({
+		ui: { getTheme: () => undefined, setTheme: () => ({ success: true }) },
+	});
+
+	const injectingClient = (
+		descriptors: unknown,
+		calls: unknown[] = [],
+		self: unknown = { sessionId: "agent-1", currentContextId: "workers" },
+	) => ({
+		inspect: async (page?: unknown) => {
+			calls.push({ inspected: page });
+			return { self, contexts: [], sessions: [], truncated: false };
+		},
+		inspectArtifacts: async () => [],
+		invokeContextCommand: async (command: unknown) => {
+			calls.push(command);
+			return { accepted: true };
+		},
+		listContextCommands: async (contextId: string) => {
+			calls.push({ discovered: contextId });
+			return descriptors;
+		},
+		manageArtifact: async () => ({}),
+		manageSession: async () => ({}),
+		reportActivity: async () => ({}),
+	});
+
+	test("registers the commands its own context offers as tools named by the context", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const calls: unknown[] = [];
+		const extension = createTendPiExtension(
+			injectingClient(
+				[
+					{
+						id: "update_progress",
+						description: "Record how far along the work is.",
+						inputSchema: {
+							$schema: "http://json-schema.org/draft-07/schema#",
+							type: "object",
+							properties: { done: { type: "number" } },
+							required: ["done"],
+							additionalProperties: false,
+						},
+					},
+				],
+				calls,
+			),
+			{ appearance: { read: () => "light" } },
+		);
+		extension(testPiApi(tools, handlers));
+
+		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+
+		expect(tools.map((tool) => tool.name)).toEqual([
+			"tend_inspect",
+			"tend_invoke_context_command",
+			"tend_render_artifact",
+			"tend_manage_session",
+			"board_update",
+			"update_progress",
+		]);
+		const injected = tools[5]!;
+		expect(injected.label).toBe("update_progress");
+		expect(injected.description).toBe("Record how far along the work is.");
+		// The command's own declared input is the tool's parameter schema, minus
+		// the dialect marker.
+		expect(injected.parameters).toEqual({
+			type: "object",
+			properties: { done: { type: "number" } },
+			required: ["done"],
+			additionalProperties: false,
+		});
+		// Discovery asked about the caller's own context, learned from inspection.
+		expect(calls).toEqual([
+			{ inspected: { contextLimit: 1, limit: 1 } },
+			{ discovered: "workers" },
+		]);
+
+		await expect(injected.execute("call-1", { done: 3 }, undefined)).resolves.toEqual({
+			content: [{ type: "text", text: JSON.stringify({ accepted: true }) }],
+			details: { accepted: true },
+		});
+		expect(calls[2]).toEqual({
+			contextId: "workers",
+			commandId: "update_progress",
+			input: { done: 3 },
+			invocationId: "call-1",
+		});
+	});
+
+	test("wraps a command whose declared input is not an object in one input parameter", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const calls: unknown[] = [];
+		const extension = createTendPiExtension(
+			injectingClient(
+				[
+					{
+						id: "shout",
+						description: "Say one thing out loud.",
+						inputSchema: { type: "string", minLength: 1 },
+					},
+				],
+				calls,
+			),
+		);
+		extension(testPiApi(tools, handlers));
+
+		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+
+		const injected = tools.find((tool) => tool.name === "shout")!;
+		expect(injected.parameters).toEqual({
+			type: "object",
+			properties: { input: { type: "string", minLength: 1 } },
+			required: ["input"],
+			additionalProperties: false,
+		});
+		await injected.execute("call-1", { input: "ship it" }, undefined);
+		expect(calls[2]).toEqual({
+			contextId: "workers",
+			commandId: "shout",
+			input: "ship it",
+			invocationId: "call-1",
+		});
+	});
+
+	test("refuses an injected command that shadows a Tend tool or cannot be a tool name", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const extension = createTendPiExtension(
+			injectingClient([
+				{ id: "board_update", description: "Not this one.", inputSchema: { type: "object" } },
+				{ id: "move a session", description: "Nor this one.", inputSchema: { type: "object" } },
+				{ id: "review", description: "Look at the work.", inputSchema: { type: "object" } },
+				{ id: "review", description: "The same name twice.", inputSchema: { type: "object" } },
+				{ description: "No id at all.", inputSchema: { type: "object" } },
+			]),
+		);
+		extension(testPiApi(tools, handlers));
+
+		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+
+		expect(tools.map((tool) => tool.name)).toEqual([
+			"tend_inspect",
+			"tend_invoke_context_command",
+			"tend_render_artifact",
+			"tend_manage_session",
+			"board_update",
+			"review",
+		]);
+		expect(tools[4]!.label).toBe("Update Tend Board");
+		expect(tools[5]!.description).toBe("Look at the work.");
+	});
+
+	test("injects at the start of a session only, and a session whose context cannot answer still runs", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const descriptors = [
+			{ id: "review", description: "Look at the work.", inputSchema: { type: "object" } },
+		];
+		const extension = createTendPiExtension(injectingClient(descriptors));
+		extension(testPiApi(tools, handlers));
+
+		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+		await handlers.get("session_start")?.({ reason: "reload" }, themeContext());
+
+		expect(tools.filter((tool) => tool.name === "review")).toHaveLength(1);
+
+		const unreachableTools: PiToolDefinition[] = [];
+		const unreachableHandlers = new Map<string, PiSessionStartHandler>();
+		const selected: unknown[] = [];
+		createTendPiExtension(
+			{
+				...injectingClient(descriptors),
+				inspect: async () => {
+					throw new TendWireError();
+				},
+			},
+			{ appearance: { read: () => "light" } },
+		)(testPiApi(unreachableTools, unreachableHandlers));
+
+		await unreachableHandlers.get("session_start")?.(
+			{ reason: "startup" },
+			{
+				ui: {
+					getTheme: (name: string) => ({ name }),
+					setTheme: (theme: unknown) => {
+						selected.push(theme);
+						return { success: true };
+					},
+				},
+			},
+		);
+
+		expect(unreachableTools.map((tool) => tool.name)).toEqual([
+			"tend_inspect",
+			"tend_invoke_context_command",
+			"tend_render_artifact",
+			"tend_manage_session",
+			"board_update",
+		]);
+		expect(selected).toEqual([{ name: "tend-paper" }]);
+	});
+
 	test("applies Tend's loaded paper theme by object without persisting over the user's theme", async () => {
 		const tools: PiToolDefinition[] = [];
 		const handlers = new Map<string, PiSessionStartHandler>();
@@ -109,6 +315,7 @@ describe("Tend Pi extension", () => {
 			inspectArtifacts: async () => ({}),
 			invokeContextCommand: async () => ({}),
 			manageArtifact: async () => ({}),
+			listContextCommands: async () => [],
 			manageSession: async () => ({}),
 			reportActivity: async () => ({}),
 		}, { appearance: { read: () => "light" } });
@@ -142,6 +349,7 @@ describe("Tend Pi extension", () => {
 				inspectArtifacts: async () => ({}),
 				invokeContextCommand: async () => ({}),
 				manageArtifact: async () => ({}),
+				listContextCommands: async () => [],
 				manageSession: async () => ({}),
 				reportActivity: async () => ({}),
 			},
@@ -176,6 +384,7 @@ describe("Tend Pi extension", () => {
 			inspectArtifacts: async () => ({}),
 			invokeContextCommand: async () => ({}),
 			manageArtifact: async () => ({}),
+			listContextCommands: async () => [],
 			manageSession: async () => ({}),
 			reportActivity: async () => ({}),
 		}, { appearance: { read: () => "light" } });
@@ -224,6 +433,7 @@ describe("Tend Pi extension", () => {
 				calls.push(command);
 				return { artifactId: "plan", revision: 1 };
 			},
+			listContextCommands: async () => [],
 			manageSession: async (command) => {
 				calls.push(command);
 				return { id: "s2", contextId: "reviewers" };
@@ -342,6 +552,7 @@ describe("Tend Pi extension", () => {
 				inspectArtifacts: async () => ([]),
 				invokeContextCommand: async () => ({}),
 				manageArtifact: async () => ({}),
+				listContextCommands: async () => [],
 				manageSession: async () => ({}),
 				reportActivity: async (activity, signal) => {
 					reports.push({ activity, signal });
@@ -376,9 +587,11 @@ describe("Tend Pi extension", () => {
 			},
 		};
 
-		expect(
-			handlers.get("session_start")?.({}, context as never),
-		).toBeUndefined();
+		const started = handlers.get("session_start")?.({}, context as never);
+		// The first report is dispatched, never awaited: session start hands back
+		// with nothing reported yet.
+		expect(reports).toHaveLength(0);
+		await started;
 		await flushReports();
 		heartbeat();
 		await flushReports();
@@ -409,6 +622,7 @@ describe("Tend Pi extension", () => {
 				inspectArtifacts: async () => ([]),
 				invokeContextCommand: async () => ({}),
 				manageArtifact: async () => ({}),
+				listContextCommands: async () => [],
 				manageSession: async () => ({}),
 				reportActivity: async (activity) => {
 					reports.push(activity);
@@ -489,6 +703,7 @@ describe("Tend Pi extension", () => {
 				inspectArtifacts: async () => ([]),
 				invokeContextCommand: async () => ({}),
 				manageArtifact: async () => ({}),
+				listContextCommands: async () => [],
 				manageSession: async () => ({}),
 				reportActivity: async () => ({}),
 			},
@@ -560,6 +775,7 @@ describe("Tend Pi extension", () => {
 			}
 			return { artifactId: "board", revision: 99 };
 		},
+		listContextCommands: async () => [],
 		manageSession: async () => ({}),
 		reportActivity: async () => ({}),
 	});

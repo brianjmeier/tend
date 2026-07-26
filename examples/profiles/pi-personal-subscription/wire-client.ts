@@ -83,6 +83,7 @@ export interface TendWireClient {
 		},
 		signal?: AbortSignal,
 	): Promise<unknown>;
+	listContextCommands(contextId: string, signal?: AbortSignal): Promise<unknown>;
 	manageSession(
 		command: TendManageSessionCommand,
 		signal?: AbortSignal,
@@ -248,6 +249,14 @@ export function createTendWireClient(dependencies: TendWireClientDependencies): 
 				"POST",
 				`/v1/agent/contexts/${encodeURIComponent(command.contextId)}/commands/${encodeURIComponent(command.commandId)}`,
 				JSON.stringify({ input: command.input, invocationId: command.invocationId }),
+				signal,
+			);
+		},
+		listContextCommands(contextId, signal) {
+			return call(
+				"GET",
+				`/v1/agent/contexts/${encodeURIComponent(contextId)}/commands`,
+				undefined,
 				signal,
 			);
 		},
