@@ -729,8 +729,20 @@ interface PiThemeContext {
 	};
 }
 
+// Pi's own field values, not invented ones: it sends `type: "session_start"` on
+// every session start and `reason` is a closed set, so anything writing one of
+// these events can say so truthfully. The fields stay optional only because
+// `on` below hands the same handler shape to four events and the other three
+// carry no payload — untangling that means overloading `on`, which is a change
+// to every handler map in the tests rather than to this declaration.
+//
+// Loose here is how the tests came to build events pi never sends, which is the
+// same shape of mistake as the omitted `getAllTools`: a hand-written view of
+// someone else's API is only ever as honest as the last person to check it.
 interface PiSessionStartEvent {
-	readonly reason?: string;
+	readonly type?: "session_start";
+	readonly reason?: "startup" | "reload" | "new" | "resume" | "fork";
+	readonly previousSessionFile?: string;
 }
 
 export type PiSessionStartHandler = (

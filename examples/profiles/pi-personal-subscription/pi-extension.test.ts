@@ -173,7 +173,7 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		expect(tools.map((tool) => tool.name)).toEqual([
 			"tend_inspect",
@@ -230,7 +230,7 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		const injected = tools.find((tool) => tool.name === "shout")!;
 		expect(injected.parameters).toEqual({
@@ -262,7 +262,7 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		expect(tools.map((tool) => tool.name)).toEqual([
 			"tend_inspect",
@@ -291,7 +291,7 @@ describe("Tend Pi extension", () => {
 			testPiApi(tools, handlers, { existingTools: ["read", "bash", "edit"] }),
 		);
 
-		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		expect(tools.map((tool) => tool.name)).not.toContain("read");
 		expect(tools.map((tool) => tool.name)).toContain("review");
@@ -312,7 +312,7 @@ describe("Tend Pi extension", () => {
 		// The refusal is unexpected, so it reaches the harness — which renders it
 		// as an extension error rather than leaving a tool silently missing.
 		await expect(
-			handlers.get("session_start")?.({ reason: "startup" }, themeContext()),
+			handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext()),
 		).rejects.toThrow("refused");
 
 		// The command behind the refusal still got its turn.
@@ -339,7 +339,7 @@ describe("Tend Pi extension", () => {
 			);
 			return {
 				tools,
-				started: handlers.get("session_start")?.({ reason: "startup" }, themeContext()),
+				started: handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext()),
 			};
 		};
 
@@ -385,7 +385,7 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		// Wrapping either of these would move the root out from under its own
 		// `#/$defs/...` pointers, so neither is wrapped: only the dialect marker goes.
@@ -408,7 +408,7 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		expect(tools.find((tool) => tool.name === "count")!.parameters).toEqual({
 			type: "object",
@@ -434,8 +434,8 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
-		await handlers.get("session_start")?.({ reason: "reload" }, themeContext());
+		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
+		await handlers.get("session_start")?.({ type: "session_start", reason: "reload" }, themeContext());
 
 		expect(tools.filter((tool) => tool.name === "review")).toHaveLength(1);
 	});
@@ -457,7 +457,7 @@ describe("Tend Pi extension", () => {
 		)(testPiApi(tools, handlers));
 
 		await handlers.get("session_start")?.(
-			{ reason: "startup" },
+			{ type: "session_start", reason: "startup" },
 			{
 				ui: {
 					getTheme: (name: string) => ({ name }),
@@ -496,7 +496,7 @@ describe("Tend Pi extension", () => {
 		const selected: unknown[] = [];
 
 		await handlers.get("session_start")?.(
-			{ reason: "startup" },
+			{ type: "session_start", reason: "startup" },
 			{
 				ui: {
 					getTheme: (name: string) => (name === "tend-paper" ? paperTheme : undefined),
@@ -541,9 +541,9 @@ describe("Tend Pi extension", () => {
 			},
 		};
 
-		handlers.get("session_start")?.({ reason: "startup" }, context);
+		handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context);
 		appearance = "dark";
-		handlers.get("session_start")?.({ reason: "startup" }, context);
+		handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context);
 
 		expect(selected).toEqual([light, dark]);
 	});
@@ -575,7 +575,7 @@ describe("Tend Pi extension", () => {
 		};
 
 		handlers.get("session_start")?.(
-			{ reason: "reload" },
+			{ type: "session_start", reason: "reload" },
 			context,
 		);
 		// Pi's interactive reload restores its configured theme outside the
@@ -759,7 +759,7 @@ describe("Tend Pi extension", () => {
 			},
 		};
 
-		const started = handlers.get("session_start")?.({}, context as never);
+		const started = handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context as never);
 		// The first report is dispatched, never awaited: session start hands back
 		// with nothing reported yet.
 		expect(reports).toHaveLength(0);
@@ -836,7 +836,7 @@ describe("Tend Pi extension", () => {
 		};
 		const context = { isIdle: () => idle, ui };
 
-		handlers.get("session_start")?.({}, context as never);
+		handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context as never);
 		idle = false;
 		handlers.get("agent_start")?.({}, context as never);
 		await flushReports();
@@ -904,9 +904,9 @@ describe("Tend Pi extension", () => {
 		};
 		const context = { isIdle: () => true, ui };
 
-		handlers.get("session_start")?.({}, context as never);
+		handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context as never);
 		const firstWrapper = ui.select;
-		handlers.get("session_start")?.({}, context as never);
+		handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context as never);
 		expect(ui.select).not.toBe(firstWrapper);
 		expect(ui.select).not.toBe(originalSelect);
 		expect(heartbeatStarts).toBe(2);
