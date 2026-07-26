@@ -136,12 +136,14 @@ default and best practices and skills there." Content work, last.
 Slice 2 of the *previous* design (F5 arrival intake) stays queued; Brian
 sequences the two when slice 1 here is done.
 
-## 5. Open questions (kept to the real ones)
+## 5. Decisions (Brian, 2026-07-26) — CLOSED
 
-1. **Consult while the main agent streams?** A consult can take seconds; the
-   injected tool blocks the caller (like any tool). Assumed fine — matches the
-   checker. Flag if not.
-2. **Companion visibility.** Does a companion appear anywhere in the UI (a
-   quiet chip on its session? nothing until it errors)? Recommendation:
-   invisible until it fails, then a session-card issue line; revisit once one
-   exists in anger.
+1. **Consult flow: both, author's choice.** The SDK offers a blocking
+   `consult(input)` (the checker's shape — caller waits for the structured
+   reply) and a fire-and-forget `dispatch(input)` (returns once enqueued;
+   outcome surfaces through the companion's own effects, e.g. the board
+   revision bump). The context author picks per tool. Dispatches join the same
+   per-companion serial queue as consults, so ordering stays predictable.
+2. **Visibility: invisible until it fails.** No chrome while healthy; a failed
+   consult/dispatch surfaces as an issue line on the parent session's card
+   (existing surface). Revisit once a companion exists in anger.
