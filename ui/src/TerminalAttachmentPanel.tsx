@@ -117,6 +117,11 @@ export const createAttachmentTerminal = (appearance: TendAppearance = "light") =
       'ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
     fontSize: 14,
     lineHeight: 1.25,
+    /* Zellij keeps mouse reporting on so the wheel scrolls the transcript, which
+       hands plain drags to zellij instead of xterm. On macOS xterm only yields a
+       local selection for Option+drag, and only when this is set — without it
+       there is no way to select text for Cmd+C. */
+    macOptionClickForcesSelection: true,
     minimumContrastRatio: 4.5,
     theme: attachmentTerminalTheme(appearance),
   })

@@ -95,12 +95,14 @@ fn zellij_attach_command_for_user(
     attachment_id: &str,
     user_id: u32,
 ) -> portable_pty::CommandBuilder {
+    // No `options --mouse-mode` here: in zellij 0.44.3 that flag disables mouse
+    // reporting for ANY value, `true` included (verified against a live client).
+    // Reporting must stay on — without it xterm.js sees an alternate screen with
+    // no scrollback and turns each wheel tick into an Up/Down arrow, which agent
+    // TUIs read as prompt history instead of scrolling their transcript.
     let mut command = portable_pty::CommandBuilder::new("zellij");
     command.arg("attach");
     command.arg(attachment_id);
-    command.arg("options");
-    command.arg("--mouse-mode");
-    command.arg("false");
     command.env("PATH", DAEMON_PATH);
     command.env("ZELLIJ_SOCKET_DIR", format!("/tmp/tend-zellij-{user_id}"));
     command
@@ -194,7 +196,7 @@ const REMOTE_ZELLIJ_SOCKET_DIR: &str = "/tmp/tend-zellij-$(id -u)";
 /// (`~/.local/bin`), not the non-interactive one.
 fn remote_attach_script(attachment_id: &str) -> String {
     format!(
-        "ZELLIJ_SOCKET_DIR={REMOTE_ZELLIJ_SOCKET_DIR} exec zellij attach {attachment_id} options --mouse-mode false"
+        "ZELLIJ_SOCKET_DIR={REMOTE_ZELLIJ_SOCKET_DIR} exec zellij attach {attachment_id}"
     )
 }
 
@@ -1394,9 +1396,6 @@ mod tests {
                 std::ffi::OsString::from("zellij"),
                 std::ffi::OsString::from("attach"),
                 std::ffi::OsString::from("opaque-attachment-id"),
-                std::ffi::OsString::from("options"),
-                std::ffi::OsString::from("--mouse-mode"),
-                std::ffi::OsString::from("false"),
             ]
         );
         assert_eq!(
@@ -1455,9 +1454,6 @@ mod tests {
                 std::ffi::OsString::from("zellij"),
                 std::ffi::OsString::from("attach"),
                 std::ffi::OsString::from("opaque-attachment-id"),
-                std::ffi::OsString::from("options"),
-                std::ffi::OsString::from("--mouse-mode"),
-                std::ffi::OsString::from("false"),
             ]
         );
     }
@@ -1493,7 +1489,7 @@ mod tests {
                 std::ffi::OsString::from("sh"),
                 std::ffi::OsString::from("-lc"),
                 std::ffi::OsString::from(
-                    "'ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-$(id -u) exec zellij attach opaque-attachment-id options --mouse-mode false'"
+                    "'ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-$(id -u) exec zellij attach opaque-attachment-id'"
                 ),
             ]
         );

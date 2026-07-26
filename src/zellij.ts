@@ -93,6 +93,12 @@ const runChecked = (
 
 const kdlString = (value: string): string => JSON.stringify(value)
 
+/* Deliberately carries no `mouse_mode`: a creation layout's mouse_mode never
+   reaches attach clients (verified), so setting it here only looks like it
+   governs the mouse. Wheel scrolling and text selection are decided at attach
+   time — see the comment on `zellij_attach_command_for_user` in
+   src-tauri/src/attachment.rs. (`show_startup_tips`, by contrast, does work
+   from here.) */
 const launchLayout = (launch: SessionTransportLaunch): string => {
   const [executable, ...args] = launch.args
   const environment = Object.entries(launch.env ?? {})
@@ -118,7 +124,6 @@ const launchLayout = (launch: SessionTransportLaunch): string => {
       "}",
       "show_startup_tips false",
       "show_release_notes false",
-      "mouse_mode false",
       "",
     ].join("\n")
   }
@@ -130,7 +135,6 @@ const launchLayout = (launch: SessionTransportLaunch): string => {
     "}",
     "show_startup_tips false",
     "show_release_notes false",
-    "mouse_mode false",
     "",
   ].join("\n")
 }

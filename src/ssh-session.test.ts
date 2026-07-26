@@ -78,7 +78,6 @@ test("an SSH session launch keeps Tend's local Zellij transport and runs the pro
   expect(remoteCommand).toContain("it")
   expect(remoteCommand).toContain("s remote")
   expect(remoteCommand).toContain("COLORFGBG=0;15")
-  expect(remoteCommand).toContain("mouse_mode false")
   expect(remoteCommand).not.toContain("/local/only/capability.json")
   expect(layout).not.toContain('cwd="/Users/example/local-repository"')
 })

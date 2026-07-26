@@ -56,6 +56,26 @@ An opt-in Workers context demonstrates context-owned session preparation,
 generic harness selection, and tracked isolated shallow clones:
 [examples/contexts/workers/README.md](examples/contexts/workers/README.md).
 
+## Terminal interaction
+
+Session terminals run agent TUIs inside Zellij, which is an alternate-screen
+application, so the browser terminal keeps no scrollback of its own. Zellij's
+mouse reporting must stay on: the wheel then scrolls the pane scrollback that
+holds the agent transcript. With reporting off, xterm.js instead turns each wheel
+tick into an Up/Down arrow, which agent TUIs read as prompt history.
+
+Two things keep that working, and both are load-bearing:
+
+- **`src-tauri/src/attachment.rs` passes no attach-time mouse flag.** In zellij
+  0.44.3, `zellij attach <id> options --mouse-mode <value>` disables mouse
+  reporting for *any* value — `true` included. Omitting it is what leaves
+  reporting on. (A `mouse_mode` line in a creation layout has no effect on attach
+  clients either way.) Both verified empirically against a live client.
+- **`macOptionClickForcesSelection` is set on the xterm instance.** With
+  reporting on, plain drags go to zellij, so selecting text for Cmd+C is
+  **Option+drag** on macOS. Shift+drag does not work there — xterm only honors
+  Shift on non-Mac platforms.
+
 ## Execution policy
 
 - Codex implementation/review agents: `gpt-5.6-sol`, `xhigh`, ChatGPT
