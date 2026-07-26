@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { Archive, Check, FolderCode, Leaf, PanelsTopLeft, Pencil, Plus, Reply, RotateCcw, Search, Send, Settings, X } from "lucide-react"
 
 import {
+  reservedBoardArtifactId,
   TendMutationError,
   type TendArtifactDocument,
   type TendArtifactSummary,
@@ -23,6 +24,7 @@ import {
   AttachmentWindowManager,
   type AttachmentWindowManagerHandle,
 } from "./AttachmentWindowManager"
+import type { SessionWindowBoard } from "./SessionAttachmentWindow"
 import type { NativeAppearancePort } from "./appearance"
 import type { DirectorySuggestionsPort } from "./directory-suggestions"
 import { PathField } from "./PathField"
@@ -156,7 +158,7 @@ const contextBoardArtifactView = (
     ? undefined
     : {
         sessionId: surface.contextId,
-        artifactId: RESERVED_BOARD_ARTIFACT_ID,
+        artifactId: reservedBoardArtifactId,
         title: "Board",
         lifecycle: "active",
         revision: surface.view.revision,
@@ -170,16 +172,12 @@ const artifactSeenKey = (sessionId: string, artifactId: string) =>
 const contextActionKey = (contextId: string, actionId: string) =>
   `${contextId}:${actionId}`
 
-// The reserved board is the active artifact whose id is literally "board" — a
-// UI convention, no daemon change. A session with one shows the quiet mono chip.
-const RESERVED_BOARD_ARTIFACT_ID = "board"
-
 const activeBoardSummary = (
   session: TendCanvasSession,
 ): TendArtifactSummary | undefined =>
   session.artifacts?.find(
     (artifact) =>
-      artifact.artifactId === RESERVED_BOARD_ARTIFACT_ID &&
+      artifact.artifactId === reservedBoardArtifactId &&
       artifact.lifecycle === "active",
   )
 
@@ -187,19 +185,26 @@ const activeBoardSummary = (
 const documentHasAsk = (document: TendArtifactDocument): boolean =>
   document.components.some((component) => component.type === "ask")
 
-type BoardAttention = { readonly revision: number; readonly hasAsk: boolean }
+// One session's board as the UI holds it. `hasAsk` drives the chip's attention
+// call; `document` is what the window sidebar renders, and stays undefined
+// while the fetch is in flight or after it failed.
+type SessionBoard = {
+  readonly revision: number
+  readonly hasAsk: boolean
+  readonly document?: TendArtifactDocument
+}
 
-// Attention-call presence for every session that keeps a board. The artifact
-// summary carries no component info, so the board document is fetched lazily —
-// only for sessions whose summary shows the board artifact, and only when its
-// revision changes. Results are cached by (sessionId, revision) so ordinary
-// canvas re-renders never refetch; a fetch failure degrades to "no call".
-const useBoardAttention = (
+// Every session that keeps a board, with its document. The artifact summary
+// carries no component info, so the document is fetched lazily — only for
+// sessions whose summary shows the board artifact, and only when its revision
+// changes. Results are cached by (sessionId, revision) so ordinary canvas
+// re-renders never refetch; a fetch failure degrades to "no call, no document".
+const useSessionBoards = (
   client: TendClientPort,
   snapshot: TendCanvasSnapshot | undefined,
-): Readonly<Record<string, BoardAttention>> => {
+): Readonly<Record<string, SessionBoard>> => {
   const [attention, setAttention] = useState<
-    Readonly<Record<string, BoardAttention>>
+    Readonly<Record<string, SessionBoard>>
   >({})
   const inFlight = useRef(new Set<string>())
 
@@ -219,13 +224,14 @@ const useBoardAttention = (
           (artifacts) => {
             inFlight.current.delete(key)
             const board = artifacts.find(
-              (artifact) => artifact.artifactId === RESERVED_BOARD_ARTIFACT_ID,
+              (artifact) => artifact.artifactId === reservedBoardArtifactId,
             )
             setAttention((current) => ({
               ...current,
               [sessionId]: {
                 revision,
                 hasAsk: board !== undefined && documentHasAsk(board.document),
+                ...(board === undefined ? {} : { document: board.document }),
               },
             }))
           },
@@ -1146,7 +1152,7 @@ export function TendApp({
 
   const availableSettings = state.settings
   const snapshot = state.snapshot
-  const boardAttention = useBoardAttention(client, snapshot)
+  const sessionBoards = useSessionBoards(client, snapshot)
   const sessionMutationCoordinator = useSessionMutationCoordinator(
     client,
     snapshot,
@@ -1173,7 +1179,7 @@ export function TendApp({
     for (const session of context.sessions) {
       const summary = activeBoardSummary(session)
       if (summary === undefined) continue
-      const attention = boardAttention[session.id]
+      const attention = sessionBoards[session.id]
       if (
         attention?.revision === summary.revision &&
         attention.hasAsk &&
@@ -1184,6 +1190,32 @@ export function TendApp({
       }
     }
   }
+
+  // The board each open session window can slide in, keyed by attachmentId
+  // because that is a window's identity. The revision comes from the canvas
+  // snapshot — synchronously, so a window knows at open time which revision it
+  // arrived to — while the document rides the same lazy per-revision fetch the
+  // chip already pays for. Memoized: the manager reveals off this object.
+  const sessionWindowBoards = useMemo(() => {
+    const boards: Record<string, SessionWindowBoard> = {}
+    for (const context of snapshot?.contexts ?? []) {
+      for (const session of context.sessions) {
+        const summary = activeBoardSummary(session)
+        if (summary === undefined) continue
+        const loaded = sessionBoards[session.id]
+        const fresh = loaded?.revision === summary.revision ? loaded : undefined
+        boards[session.attachmentId] = {
+          sessionId: session.id,
+          revision: summary.revision,
+          hasAsk: fresh?.hasAsk ?? false,
+          ...(fresh?.document === undefined
+            ? {}
+            : { document: fresh.document }),
+        }
+      }
+    }
+    return boards
+  }, [snapshot, sessionBoards])
 
   // A context board's chip pulses when its summary carries an unanswered `ask`
   // (attention computed daemon-side) and the user is not engaged with it —
@@ -1552,7 +1584,7 @@ export function TendApp({
   const openBoard = (session: TendCanvasSession) => {
     contextBoardRequest.current += 1
     setContextBoardSurface(null)
-    beginArtifactLoad(session.id, RESERVED_BOARD_ARTIFACT_ID)
+    beginArtifactLoad(session.id, reservedBoardArtifactId)
   }
 
   // Resolve a `session-ref` within one home only — session ids are home-scoped
@@ -1581,6 +1613,38 @@ export function TendApp({
             ? {}
             : { lifecycle: found.lifecycle }),
         }
+  }
+
+  // Session artifacts and session boards resolve refs across every home: their
+  // own home is not carried on the artifact, and ids are unique enough in
+  // practice that a miss is better than a false negative. A miss renders the
+  // "gone" ghost.
+  const resolveSessionRefAnywhere = (sessionId: string) => {
+    const found = snapshot?.contexts
+      .flatMap((context) => context.sessions)
+      .find((session) => session.id === sessionId)
+    return found === undefined
+      ? undefined
+      : {
+          id: found.id,
+          archived: false,
+          ...(found.displayName === undefined
+            ? {}
+            : { displayName: found.displayName }),
+          ...(found.activity === undefined ? {} : { activity: found.activity }),
+          ...(found.lifecycle === undefined
+            ? {}
+            : { lifecycle: found.lifecycle }),
+        }
+  }
+
+  const openSessionAnywhere = (sessionId: string) => {
+    const match = snapshot?.contexts
+      .flatMap((context) =>
+        context.sessions.map((session) => ({ context, session })),
+      )
+      .find((entry) => entry.session.id === sessionId)
+    if (match !== undefined) openSession(match.session, match.context.title)
   }
 
   const openSessionInHome = (sessionId: string, home: string | undefined) => {
@@ -2133,36 +2197,8 @@ export function TendApp({
             )
           }
           onSelect={selectArtifact}
-          resolveSessionRef={(sessionId) => {
-            // Live resolution against the snapshot App already holds. Ids are
-            // home-scoped in the UI; a miss resolves undefined → "gone" ghost.
-            const found = snapshot?.contexts
-              .flatMap((context) => context.sessions)
-              .find((session) => session.id === sessionId)
-            return found === undefined
-              ? undefined
-              : {
-                  id: found.id,
-                  archived: false,
-                  ...(found.displayName === undefined
-                    ? {}
-                    : { displayName: found.displayName }),
-                  ...(found.activity === undefined
-                    ? {}
-                    : { activity: found.activity }),
-                  ...(found.lifecycle === undefined
-                    ? {}
-                    : { lifecycle: found.lifecycle }),
-                }
-          }}
-          onOpenSession={(sessionId) => {
-            const match = snapshot?.contexts
-              .flatMap((context) =>
-                context.sessions.map((session) => ({ context, session })),
-              )
-              .find((entry) => entry.session.id === sessionId)
-            if (match !== undefined) openSession(match.session, match.context.title)
-          }}
+          resolveSessionRef={resolveSessionRefAnywhere}
+          onOpenSession={openSessionAnywhere}
           onClose={() => {
             artifactRequestRevision.current += 1
             setArtifactSurface(null)
@@ -2180,7 +2216,7 @@ export function TendApp({
               ? []
               : [
                   {
-                    artifactId: RESERVED_BOARD_ARTIFACT_ID,
+                    artifactId: reservedBoardArtifactId,
                     title: "Board",
                     lifecycle: "active",
                     revision: contextBoardSurface.view.revision,
@@ -2188,7 +2224,7 @@ export function TendApp({
                   },
                 ]
           }
-          selectedArtifactId={RESERVED_BOARD_ARTIFACT_ID}
+          selectedArtifactId={reservedBoardArtifactId}
           artifact={contextBoardArtifactView(contextBoardSurface)}
           loading={contextBoardSurface.loading}
           error={contextBoardSurface.error}
@@ -2226,6 +2262,12 @@ export function TendApp({
         appearance={appearance}
         appVisible={appVisible}
         snapshot={snapshot}
+        sessionBoards={sessionWindowBoards}
+        onBoardInteract={(sessionId, interaction) =>
+          client.dispatchArtifactInteraction(sessionId, interaction)
+        }
+        onOpenSession={openSessionAnywhere}
+        resolveSessionRef={resolveSessionRefAnywhere}
         onWindowCountChange={(count) => setWindowsOpen(count > 0)}
         onOpenAttachmentsChange={handleOpenAttachmentsChange}
         onClosed={({ attachmentId, retention }) => {

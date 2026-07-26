@@ -54,6 +54,10 @@ export interface TendCanvasSession {
   readonly artifacts?: readonly TendArtifactSummary[]
 }
 
+/** The board is the artifact whose id is literally "board" — a UI convention,
+ * no daemon change. Every board surface in the shell keys off this. */
+export const reservedBoardArtifactId = "board"
+
 export interface TendArtifactSummary {
   readonly artifactId: string
   readonly title: string

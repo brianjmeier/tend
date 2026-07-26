@@ -8,10 +8,20 @@ import {
 } from "react"
 
 import type { TendAppearance } from "./appearance"
-import type { TendCanvasSnapshot, TendClientPort } from "./client"
+import type {
+  TendArtifactInteraction,
+  TendCanvasSnapshot,
+  TendClientPort,
+  TendSessionRefView,
+} from "./client"
 import {
+  boardSidebarWidth,
+  minSessionWindowHeight,
+  minSessionWindowWidth,
   SessionAttachmentWindow,
+  sessionWindowFitsBoard,
   type SessionAttachmentWindowModel,
+  type SessionWindowBoard,
   type SessionWindowGeometry,
   type SessionWindowResizeEdge,
 } from "./SessionAttachmentWindow"
@@ -59,8 +69,8 @@ type WindowResizeCandidate = {
 
 type WindowRect = Pick<SessionWindowGeometry, "x" | "y" | "width" | "height">
 
-const minWindowWidth = 420
-const minWindowHeight = 260
+const minWindowWidth = minSessionWindowWidth
+const minWindowHeight = minSessionWindowHeight
 
 const clampWindowPosition = (
   x: number,
@@ -106,6 +116,22 @@ const resizeWindowRect = (
   return rect
 }
 
+/** Grows a too-narrow window to hold the terminal and the board side by side,
+ * as far as the viewport allows, keeping it on screen. */
+const widenForBoard = (
+  geometry: SessionWindowGeometry,
+): SessionWindowGeometry => {
+  const width = Math.max(
+    geometry.width,
+    Math.min(minWindowWidth + boardSidebarWidth, window.innerWidth - 24),
+  )
+  return {
+    ...geometry,
+    width,
+    ...clampWindowPosition(geometry.x, geometry.y, width, geometry.height),
+  }
+}
+
 export const AttachmentWindowManager = forwardRef<
   AttachmentWindowManagerHandle,
   {
@@ -113,6 +139,17 @@ export const AttachmentWindowManager = forwardRef<
     readonly appearance: TendAppearance
     readonly appVisible: boolean
     readonly snapshot: TendCanvasSnapshot | undefined
+    /** The board each session keeps, keyed by attachmentId. A window slides its
+     * board in when it is calling on arrival or written to while open. */
+    readonly sessionBoards?: Readonly<Record<string, SessionWindowBoard>>
+    readonly onBoardInteract?: (
+      sessionId: string,
+      interaction: TendArtifactInteraction,
+    ) => Promise<void>
+    readonly onOpenSession?: (sessionId: string) => void
+    readonly resolveSessionRef?: (
+      sessionId: string,
+    ) => TendSessionRefView | undefined
     readonly onClosed: (event: AttachmentWindowClosed) => void
     readonly onWindowCountChange?: (count: number) => void
     /** The attachment ids with an open window — the per-session engagement
@@ -127,6 +164,10 @@ export const AttachmentWindowManager = forwardRef<
     appearance,
     appVisible,
     snapshot,
+    sessionBoards,
+    onBoardInteract,
+    onOpenSession,
+    resolveSessionRef,
     onClosed,
     onWindowCountChange,
     onOpenAttachmentsChange,
@@ -139,8 +180,10 @@ export const AttachmentWindowManager = forwardRef<
   const windowResize = useRef<WindowResizeCandidate | null>(null)
   const nextZ = useRef(20)
   const onClosedRef = useRef(onClosed)
+  const sessionBoardsRef = useRef(sessionBoards)
   windowsRef.current = windows
   onClosedRef.current = onClosed
+  sessionBoardsRef.current = sessionBoards
 
   useEffect(() => {
     onWindowCountChange?.(windows.length)
@@ -188,6 +231,44 @@ export const AttachmentWindowManager = forwardRef<
       return changed ? next : current
     })
   }, [snapshot])
+
+  // Reveal on write. A revision this window has not decided about yet slides
+  // the board in; a window that merely arrived onto an already-written board
+  // reveals it only when it is calling — an unanswered `ask`, the same signal
+  // the canvas chip pulses on. Dismissing sets no new seen revision, so the
+  // board stays closed until the next write.
+  useEffect(() => {
+    if (sessionBoards === undefined) return
+    setWindows((current) => {
+      let changed = false
+      const next = current.map((sessionWindow) => {
+        const board = sessionBoards[sessionWindow.attachmentId]
+        // Nothing to decide until the document is in hand: acting on a bare
+        // revision bump would slide an empty column in ahead of its content.
+        if (board?.document === undefined) return sessionWindow
+        if (board.revision !== sessionWindow.boardSeenRevision) {
+          changed = true
+          return {
+            ...sessionWindow,
+            boardOpen: true,
+            boardSeenRevision: board.revision,
+            boardArrivalPending: false,
+          }
+        }
+        if (!sessionWindow.boardArrivalPending) return sessionWindow
+        changed = true
+        return {
+          ...sessionWindow,
+          boardOpen: board.hasAsk,
+          boardArrivalPending: false,
+        }
+      })
+      return changed ? next : current
+    })
+    // `windows` is a dependency because a window that opens between board
+    // updates still has an arrival to decide. The pass returns the identical
+    // array when there is nothing to change, so it converges in one round.
+  }, [sessionBoards, windows])
 
   useEffect(() => {
     const resizeWindow = (event: PointerEvent) => {
@@ -324,6 +405,11 @@ export const AttachmentWindowManager = forwardRef<
         current.length === 1 && window.innerWidth >= width * 2 + 64
       const offset = current.length * 36
       const canvasTop = 56
+      // The revision this window is arriving to, straight off the canvas
+      // snapshot — known now, unlike the document, so a later write can be told
+      // apart from the board that was already there.
+      const boardRevision =
+        sessionBoardsRef.current?.[attachmentId]?.revision
       return [
         ...current,
         {
@@ -333,6 +419,11 @@ export const AttachmentWindowManager = forwardRef<
           retention,
           minimized: false,
           zIndex,
+          boardOpen: false,
+          boardArrivalPending: boardRevision !== undefined,
+          ...(boardRevision === undefined
+            ? {}
+            : { boardSeenRevision: boardRevision }),
           geometry: {
             x: secondWindow
               ? Math.max(24, window.innerWidth - width * 2 - 20)
@@ -465,6 +556,29 @@ export const AttachmentWindowManager = forwardRef<
     )
   }, [])
 
+  const toggleBoard = useCallback((attachmentId: string) => {
+    setWindows((current) =>
+      current.map((sessionWindow) => {
+        if (sessionWindow.attachmentId !== attachmentId) return sessionWindow
+        const board = sessionBoardsRef.current?.[attachmentId]
+        const showing =
+          sessionWindow.boardOpen &&
+          board?.document !== undefined &&
+          sessionWindowFitsBoard(sessionWindow.geometry)
+        if (showing) return { ...sessionWindow, boardOpen: false }
+        // Asking for a board the window is too narrow to hold widens the window
+        // rather than dead-ending on a pulse the click cannot clear.
+        return {
+          ...sessionWindow,
+          boardOpen: true,
+          geometry: sessionWindowFitsBoard(sessionWindow.geometry)
+            ? sessionWindow.geometry
+            : widenForBoard(sessionWindow.geometry),
+        }
+      }),
+    )
+  }, [])
+
   const minimize = useCallback((attachmentId: string) => {
     setWindows((current) =>
       current.map((sessionWindow) =>
@@ -521,6 +635,13 @@ export const AttachmentWindowManager = forwardRef<
           appearance={appearance}
           appVisible={appVisible}
           sessionWindow={sessionWindow}
+          {...(sessionBoards?.[sessionWindow.attachmentId] === undefined
+            ? {}
+            : { board: sessionBoards[sessionWindow.attachmentId] })}
+          onToggleBoard={toggleBoard}
+          {...(onBoardInteract === undefined ? {} : { onBoardInteract })}
+          {...(onOpenSession === undefined ? {} : { onOpenSession })}
+          {...(resolveSessionRef === undefined ? {} : { resolveSessionRef })}
           onRaise={raise}
           onMoveStart={beginMove}
           onResizeStart={beginResize}

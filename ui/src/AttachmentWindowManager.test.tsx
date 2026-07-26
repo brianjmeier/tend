@@ -11,8 +11,10 @@ import {
 } from "./AttachmentWindowManager"
 import {
   createFakeTendClient,
+  type TendArtifactDocument,
   type TendCanvasSnapshot,
 } from "./client"
+import type { SessionWindowBoard } from "./SessionAttachmentWindow"
 
 afterEach(cleanup)
 
@@ -43,6 +45,32 @@ const client = () =>
   createFakeTendClient({
     status: "connecting",
   })
+
+const boardDocument = (text: string): TendArtifactDocument => ({
+  version: 1,
+  rootComponentId: "root",
+  components: [
+    { id: "root", type: "stack", children: ["note"] },
+    { id: "note", type: "note", properties: { text } },
+  ],
+  data: {},
+})
+
+// The board the canvas advertises for `fix-login`. `document: undefined` stands
+// for a revision whose lazy fetch has not landed yet.
+const boards = (
+  revision: number,
+  hasAsk: boolean,
+  text = "Board note",
+  loaded = true,
+): Readonly<Record<string, SessionWindowBoard>> => ({
+  "attachment-fix-login": {
+    sessionId: "fix-login",
+    revision,
+    hasAsk,
+    ...(loaded ? { document: boardDocument(text) } : {}),
+  },
+})
 
 describe("attachment window manager", () => {
   test("opens one default window and reuses a minimized attachment", async () => {
@@ -353,5 +381,150 @@ describe("attachment window manager", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Restore fix-login" }))
     expect(sessionWindow.style.width).toBe(`${openedWidth}px`)
+  })
+
+  // The board sidebar. A window has room for it maximized always, and floating
+  // only when the terminal keeps its minimum beside a full board column — the
+  // default floating window is narrower than that, so these maximize first
+  // except where the narrow path is what is under test.
+  const openMaximized = async (
+    manager: React.RefObject<AttachmentWindowManagerHandle | null>,
+    view: ReturnType<typeof render>,
+  ) => {
+    act(() => {
+      manager.current?.open({
+        attachmentId: "attachment-fix-login",
+        title: "fix-login",
+        contextTitle: "Workers",
+        retention: "canvas",
+      })
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    fireEvent.click(view.getByRole("button", { name: "Maximize fix-login" }))
+  }
+
+  test("arrives onto a calling board revealed and a quiet one closed", async () => {
+    const manager = createRef<AttachmentWindowManagerHandle>()
+    const tendClient = client()
+    const quiet = (
+      <AttachmentWindowManager
+        ref={manager}
+        client={tendClient}
+        appearance="light"
+        appVisible
+        snapshot={snapshot(1, "Workers")}
+        sessionBoards={boards(4, false, "Quiet board")}
+        onClosed={() => {}}
+      />
+    )
+    const view = render(quiet)
+    await openMaximized(manager, view)
+
+    expect(view.queryByText("Quiet board")).toBeNull()
+    const toggle = view.getByRole("button", {
+      name: "Show the board for fix-login",
+    })
+    expect(toggle.classList.contains("board-chip--call")).toBe(false)
+
+    // The same revision, now known to hold an unanswered ask: a window that
+    // opens onto it arrives to a call and shows the board without being asked.
+    cleanup()
+    const calling = render(
+      <AttachmentWindowManager
+        ref={manager}
+        client={tendClient}
+        appearance="light"
+        appVisible
+        snapshot={snapshot(1, "Workers")}
+        sessionBoards={boards(4, true, "Which branch?")}
+        onClosed={() => {}}
+      />,
+    )
+    await openMaximized(manager, calling)
+
+    expect(calling.getByText("Which branch?")).toBeTruthy()
+    expect(
+      calling.getByRole("button", { name: "Hide the board for fix-login" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true")
+  })
+
+  test("slides in on a write and stays dismissed until the next one", async () => {
+    const manager = createRef<AttachmentWindowManagerHandle>()
+    const tendClient = client()
+    const managerWith = (
+      sessionBoards: Readonly<Record<string, SessionWindowBoard>>,
+    ) => (
+      <AttachmentWindowManager
+        ref={manager}
+        client={tendClient}
+        appearance="light"
+        appVisible
+        snapshot={snapshot(1, "Workers")}
+        sessionBoards={sessionBoards}
+        onClosed={() => {}}
+      />
+    )
+    const view = render(managerWith(boards(4, false, "Quiet board")))
+    await openMaximized(manager, view)
+    expect(view.queryByText("Quiet board")).toBeNull()
+
+    view.rerender(managerWith(boards(5, false, "Fresh ink")))
+    expect(view.getByText("Fresh ink")).toBeTruthy()
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Hide the board for fix-login" }),
+    )
+    expect(view.queryByText("Fresh ink")).toBeNull()
+
+    // A snapshot that carries the same revision is not news, however often it
+    // arrives — the dismissal holds.
+    view.rerender(managerWith(boards(5, false, "Fresh ink")))
+    expect(view.queryByText("Fresh ink")).toBeNull()
+
+    view.rerender(managerWith(boards(6, false, "Newer ink")))
+    expect(view.getByText("Newer ink")).toBeTruthy()
+  })
+
+  test("pulses the toggle when a floating window is too narrow, and widens it on request", async () => {
+    const manager = createRef<AttachmentWindowManagerHandle>()
+    const view = render(
+      <AttachmentWindowManager
+        ref={manager}
+        client={client()}
+        appearance="light"
+        appVisible
+        snapshot={snapshot(1, "Workers")}
+        sessionBoards={boards(4, true, "Which branch?")}
+        onClosed={() => {}}
+      />,
+    )
+    act(() => {
+      manager.current?.open({
+        attachmentId: "attachment-fix-login",
+        title: "fix-login",
+        contextTitle: "Workers",
+        retention: "canvas",
+      })
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    const sessionWindow = view.getByRole("dialog", { name: "Session fix-login" })
+    expect(Number.parseInt(sessionWindow.style.width, 10)).toBeLessThan(740)
+    expect(view.queryByText("Which branch?")).toBeNull()
+    const toggle = view.getByRole("button", {
+      name: "Show the board for fix-login, needs you",
+    })
+    expect(toggle.classList.contains("board-chip--call")).toBe(true)
+
+    fireEvent.click(toggle)
+    expect(Number.parseInt(sessionWindow.style.width, 10)).toBe(
+      Math.min(740, window.innerWidth - 24),
+    )
+    expect(view.getByText("Which branch?")).toBeTruthy()
   })
 })

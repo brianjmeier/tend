@@ -1,6 +1,13 @@
 import "./test-dom"
 
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { afterEach, describe, expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 
@@ -4168,6 +4175,82 @@ describe("Tend session board chip", () => {
       expect(
         view.getByRole("button", { name: /Open board for agent-a/ }).className,
       ).not.toContain("board-chip--call"),
+    )
+  })
+
+  test("a calling board rides into the session window and answers on the session's own rail", async () => {
+    const interactions: { sessionId: string; actionId: string }[] = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardChipSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "agent-a",
+                  attachmentId: "attachment-a",
+                  lifecycle: "alive",
+                  artifacts: [boardSummaryFor(6)],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        inspectArtifacts: async () => [
+          {
+            ...boardView("agent-a", 6, true),
+            document: {
+              version: 1,
+              rootComponentId: "root",
+              components: [
+                { id: "root", type: "stack", children: ["ask"] },
+                {
+                  id: "ask",
+                  type: "ask",
+                  properties: {
+                    question: "your call?",
+                    actions: [{ id: "ship", label: "Ship it" }],
+                  },
+                },
+              ],
+              data: {},
+            },
+          },
+        ],
+        dispatchArtifactInteraction: async (sessionId, interaction) => {
+          interactions.push({ sessionId, actionId: interaction.actionId })
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: /Open session agent-a/ }))
+    const sessionWindow = await view.findByRole("dialog", {
+      name: "Session agent-a",
+    })
+    // The default floating window is too narrow to hold both columns, so the
+    // call arrives as a pulse on the titlebar toggle until there is room.
+    fireEvent.click(view.getByRole("button", { name: "Maximize agent-a" }))
+
+    // Same document the chip's fetch already paid for — no second request.
+    const board = await waitFor(() => {
+      const found = sessionWindow.querySelector(".session-window__board")
+      if (found === null) throw new Error("board sidebar not revealed")
+      return found as HTMLElement
+    })
+    expect(board.textContent).toContain("your call?")
+
+    fireEvent.click(within(board).getByRole("button", { name: "Ship it" }))
+    await waitFor(() =>
+      expect(interactions).toEqual([{ sessionId: "agent-a", actionId: "ship" }]),
     )
   })
 

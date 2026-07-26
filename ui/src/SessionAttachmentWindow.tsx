@@ -1,6 +1,13 @@
 import { Maximize2, Minimize2, Minus, X } from "lucide-react"
 
-import type { TendClientPort } from "./client"
+import { ArtifactRenderer } from "./ArtifactPanel"
+import {
+  reservedBoardArtifactId,
+  type TendArtifactDocument,
+  type TendArtifactInteraction,
+  type TendClientPort,
+  type TendSessionRefView,
+} from "./client"
 import type { TendAppearance } from "./appearance"
 import { IconActionButton } from "./controls"
 import { TerminalAttachmentPanel } from "./TerminalAttachmentPanel"
@@ -13,6 +20,16 @@ export type SessionWindowGeometry = {
   readonly maximized: boolean
 }
 
+/** The board a session keeps, as one window sees it. `revision` comes from the
+ * canvas snapshot and is therefore known the instant a window opens; `document`
+ * lands later, when the lazy per-revision fetch resolves (never, if it fails). */
+export type SessionWindowBoard = {
+  readonly sessionId: string
+  readonly revision: number
+  readonly hasAsk: boolean
+  readonly document?: TendArtifactDocument
+}
+
 export type SessionAttachmentWindowModel = {
   readonly attachmentId: string
   readonly title: string
@@ -20,7 +37,29 @@ export type SessionAttachmentWindowModel = {
   readonly geometry: SessionWindowGeometry
   readonly minimized: boolean
   readonly zIndex: number
+  /** The board sidebar is revealed. Only honored where the window has room for
+   * both columns; where it does not, the titlebar toggle pulses instead. */
+  readonly boardOpen: boolean
+  /** The board revision this window has already made a reveal decision about.
+   * Anything newer is a write the user has not seen, and slides the board in. */
+  readonly boardSeenRevision?: number
+  /** The window opened onto an already-written board and is still waiting for
+   * its document to decide whether that board is calling. */
+  readonly boardArrivalPending: boolean
 }
+
+export const minSessionWindowWidth = 420
+export const minSessionWindowHeight = 260
+
+/** The board column's width. The terminal keeps at least the window minimum, so
+ * a floating window narrower than the two together cannot host the sidebar. */
+export const boardSidebarWidth = 320
+
+/** Maximized always has room; floating only when the terminal keeps its
+ * minimum with the board column beside it. */
+export const sessionWindowFitsBoard = (geometry: SessionWindowGeometry) =>
+  geometry.maximized ||
+  geometry.width >= minSessionWindowWidth + boardSidebarWidth
 
 const arrowKeyDeltas: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [-16, 0],
@@ -49,6 +88,7 @@ export function SessionAttachmentWindow({
   appearance,
   appVisible,
   sessionWindow,
+  board,
   onRaise,
   onMoveStart,
   onResizeStart,
@@ -56,12 +96,26 @@ export function SessionAttachmentWindow({
   onResizeBy,
   onMaximize,
   onMinimize,
+  onToggleBoard,
+  onBoardInteract,
+  onOpenSession,
+  resolveSessionRef,
   onClose,
 }: {
   readonly client: TendClientPort
   readonly appearance: TendAppearance
   readonly appVisible: boolean
   readonly sessionWindow: SessionAttachmentWindowModel
+  readonly board?: SessionWindowBoard
+  readonly onToggleBoard: (attachmentId: string) => void
+  readonly onBoardInteract?: (
+    sessionId: string,
+    interaction: TendArtifactInteraction,
+  ) => Promise<void>
+  readonly onOpenSession?: (sessionId: string) => void
+  readonly resolveSessionRef?: (
+    sessionId: string,
+  ) => TendSessionRefView | undefined
   readonly onRaise: (attachmentId: string) => void
   readonly onMoveStart: (
     event: React.PointerEvent<HTMLElement>,
@@ -79,6 +133,15 @@ export function SessionAttachmentWindow({
   readonly onClose: (attachmentId: string) => void
 }) {
   const { geometry } = sessionWindow
+  const boardDocument = board?.document
+  // Room decides where a wanted board goes: into the column, or into a pulse on
+  // the titlebar toggle that says the board has something and the window is too
+  // narrow to show it.
+  const boardVisible =
+    sessionWindow.boardOpen &&
+    boardDocument !== undefined &&
+    sessionWindowFitsBoard(geometry)
+  const boardCalling = sessionWindow.boardOpen && !boardVisible
 
   return (
     <section
@@ -86,7 +149,7 @@ export function SessionAttachmentWindow({
       aria-modal="false"
       className={`session-window${
         geometry.maximized ? " session-window--maximized" : ""
-      }`}
+      }${boardVisible ? " session-window--board" : ""}`}
       aria-label={`Session ${sessionWindow.title}`}
       data-attachment-id={sessionWindow.attachmentId}
       hidden={sessionWindow.minimized}
@@ -140,6 +203,29 @@ export function SessionAttachmentWindow({
           <span className="session-window__session">{sessionWindow.title}</span>
         </h2>
         <div className="session-window__actions">
+          {board === undefined ? null : (
+            <button
+              className={`board-chip session-window__board-toggle${
+                boardCalling ? " board-chip--call" : ""
+              }`}
+              type="button"
+              aria-pressed={boardVisible}
+              aria-label={
+                boardCalling
+                  ? `Show the board for ${sessionWindow.title}, needs you`
+                  : boardVisible
+                    ? `Hide the board for ${sessionWindow.title}`
+                    : `Show the board for ${sessionWindow.title}`
+              }
+              title={boardVisible ? "Hide board" : "Show board"}
+              // The bar owns pointerdown for window dragging; a press on the
+              // toggle must not start one.
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={() => onToggleBoard(sessionWindow.attachmentId)}
+            >
+              board
+            </button>
+          )}
           <IconActionButton
             large
             label={`Return to canvas from ${sessionWindow.title}`}
@@ -177,6 +263,39 @@ export function SessionAttachmentWindow({
         visible={appVisible && !sessionWindow.minimized}
         onTerminated={() => onClose(sessionWindow.attachmentId)}
       />
+      {!boardVisible || board === undefined || boardDocument === undefined ? null : (
+        <aside
+          className="session-window__board"
+          aria-label={`Board for ${sessionWindow.title}`}
+        >
+          <header className="session-window__board-bar">
+            <span>board · revision {board.revision}</span>
+            <IconActionButton
+              label={`Dismiss the board for ${sessionWindow.title}`}
+              title="Dismiss board"
+              onClick={() => onToggleBoard(sessionWindow.attachmentId)}
+            >
+              <X size={16} aria-hidden="true" />
+            </IconActionButton>
+          </header>
+          <div className="session-window__board-surface">
+            <ArtifactRenderer
+              key={`${board.sessionId}:${board.revision}`}
+              artifactId={reservedBoardArtifactId}
+              artifactRevision={board.revision}
+              document={boardDocument}
+              {...(onBoardInteract === undefined
+                ? {}
+                : {
+                    onInteract: (interaction: TendArtifactInteraction) =>
+                      onBoardInteract(board.sessionId, interaction),
+                  })}
+              {...(onOpenSession === undefined ? {} : { onOpenSession })}
+              {...(resolveSessionRef === undefined ? {} : { resolveSessionRef })}
+            />
+          </div>
+        </aside>
+      )}
       {sessionWindowResizeEdges.map((edge) => (
         <span
           key={edge}
