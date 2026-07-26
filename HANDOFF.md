@@ -26,7 +26,18 @@ project once today.
   to tsc. Turning it on surfaced 31 errors, 25 of them test doubles that had
   drifted off the interfaces they stand for.
 - **The wire vocabulary is single-sourced.** `src/wire-vocabulary.ts` (imports
-  nothing, ratcheted), `ui/src/issue-copy.ts` for renderer-side safe copy.
+  nothing, ratcheted against four evasion shapes), `ui/src/issue-copy.ts` for
+  renderer-side safe copy. Two drift bugs fell out of it: a session's fault read
+  differently depending which path it arrived by, and **`wireFailure` stored a
+  remote daemon's sentence verbatim** — an unvalidated wire string in a local
+  error, which is exactly what the hostile decoders exist to prevent, arriving
+  through a side door. It derives from the code now. One small forensic loss
+  worth knowing: a skewed remote's actual wording used to show up in local logs
+  and no longer does. The cheap remedy, if remote-home debugging ever wants it,
+  is logging the discarded sentence at the decode site when it mismatches.
+  Also fixed in passing: `identity-unavailable` and `artifact-already-exists`
+  were **live wire traffic** the renderer rejected, so a real artifact conflict
+  surfaced to the user as "invalid response".
 - **Nine mechanical simplifications**, zero test files touched.
 
 ## Bugs found and fixed (six, none of them the assignment)
@@ -141,14 +152,25 @@ hangs is exactly when you want the fallback. Decide, then pin.
 
 ### 5. Guard the cross-language wire contracts  (task 18)
 
-**The survey's "the Rust shell knows no schema" is wrong for `daemon.rs`.**
-`has_valid_health_identity` byte-matches `(code, message)` pairs, with a
-deliberate `mismatched_safe_message` fixture proving it. Reword TS-side and a
-live-but-degraded daemon probes as `Ambiguous`. And `attachment.rs` owns
-`ATTACHMENT_UNAVAILABLE_MESSAGE` running the *other* direction. `uds.rs` and
-`canvas_stream.rs` genuinely are schema-free — that half holds. Single-sourcing
-**raised** this risk: rewording used to mean touching 3–5 files, and that
-friction was the only thing likely to surface the Rust copy.
+The precise sentence, after two rounds of verification at the Rust source:
+**the shell knows no schema except the health probe's status-issue pairs
+(load-bearing) and the attachment sentence (currently inert).**
+
+- **Load-bearing.** `daemon.rs:160-196` `has_valid_health_identity` matches
+  `(code, message)` **pairs** — the pairing is enforced, not merely presence, and
+  the `mismatched_safe_message` fixture (~:403) feeds it the right code with the
+  wrong sentence and asserts *invalid*. Reword TS-side and the shell stops
+  recognising an unavailable-but-alive daemon; nothing TS-side points at it.
+- **Currently inert.** `attachment.rs:15` owns `ATTACHMENT_UNAVAILABLE_MESSAGE`
+  (Rust produces, TS consumes at `tauri-client.ts:269`, typed literally at
+  `client.ts:28`) — but both branches of that guard return the same
+  `attachmentFailure()`, so drift has no runtime effect **today**. The contract
+  is real and one refactor away from mattering.
+- `uds.rs` and `canvas_stream.rs` genuinely are schema-free — their `matches!`
+  are io-error kinds and URI bytes. Do not soften them.
+
+Single-sourcing **raised** this risk: rewording used to mean touching 3–5 files,
+and that friction was the only thing likely to surface the Rust copy.
 
 ### 6. Board Agent pattern package
 
