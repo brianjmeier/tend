@@ -54,20 +54,32 @@ const source = readFileSync(
   "utf8",
 )
 
+/* The module's own prose discusses imports, so the ratchet reads the code rather
+   than the file: comments come out first, and what is left must contain no
+   module-loading syntax of any shape.
+
+   An earlier version of this matched `import … from` line by line, which is
+   narrower than the property it claimed — a multi-line `import {\n pipe,\n}
+   from "effect"` and a bare `import "effect"` both walked straight past it. */
+const code = source
+  .replace(/\/\*[\s\S]*?\*\//g, "")
+  .replace(/^[ \t]*\/\/.*$/gm, "")
+
 describe("the shared vocabulary stays dependency-free", () => {
   // A shared module is only safe to import from both worlds while it drags
   // neither along: one `effect` import here and the renderer bundle grows a
-  // schema library; one `node:*` import and it stops building at all.
-  test("it declares no imports", () => {
-    const importStatements = source
-      .split("\n")
-      .filter((line) => /^\s*(?:import|export)\b[^\n]*\bfrom\b/.test(line))
-    expect(importStatements).toEqual([])
-  })
-
-  test("it never reaches for a module loader another way", () => {
-    expect(source).not.toMatch(/\brequire\s*\(/)
-    expect(source).not.toMatch(/\bimport\s*\(/)
+  // schema library; one `node:*` import and it stops building at all. Nothing
+  // else gates this — both tsconfigs resolve `effect` happily and no gate
+  // inspects the bundle — so an evader here reaches production.
+  test("it declares no imports, in any shape", () => {
+    // `import x from`, `import {…} from` on any number of lines, and the bare
+    // side-effect `import "…"` all begin a line with the keyword.
+    expect(code).not.toMatch(/^\s*import\b/m)
+    // A re-export is a dependency too, and `export {…} from` can straddle lines
+    // the same way. Every module specifier carries a quote right after `from`.
+    expect(code).not.toMatch(/\bfrom\s*["']/)
+    expect(code).not.toMatch(/\brequire\s*\(/)
+    expect(code).not.toMatch(/\bimport\s*\(/)
   })
 })
 

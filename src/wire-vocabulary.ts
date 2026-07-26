@@ -136,7 +136,31 @@ export const SESSION_ISSUE_WIRE_MESSAGES = {
 
 export type SessionIssueCode = keyof typeof SESSION_ISSUE_WIRE_MESSAGES
 
-/** Why the daemon cannot serve a canvas at all. */
+/**
+ * Why the daemon cannot serve a canvas at all.
+ *
+ * **These three sentences are also hard-coded in Rust, and Rust compares
+ * against them.** `src-tauri/src/daemon.rs:172` (`has_valid_health_identity`)
+ * runs a `matches!` over `(code, message)` *pairs* and accepts only these three
+ * pairings; `daemon.rs:403` has a fixture named `mismatched_safe_message`
+ * proving a valid code with the wrong sentence is rejected. Reword a row here
+ * without editing `daemon.rs` and a daemon that is running and honestly
+ * unavailable stops looking like a valid identity: `probe_tend_health` returns
+ * `SocketProbe::Ambiguous` instead of `Connected`, so Tend can no longer tell a
+ * live-but-degraded daemon from a stale socket.
+ *
+ * Nothing catches that. `bun test` goes red at this module's byte pin, `cargo`
+ * stays green because no Rust build reads this table, and the red says nothing
+ * about Rust. Collapsing the copies made rewording *easier* — it used to mean
+ * touching three to five files, and that friction was the only thing likely to
+ * surface the Rust one — so the warning has to live here, next to the bytes.
+ *
+ * The rest of the Rust shell genuinely is schema-free; `daemon.rs` is the
+ * exception, along with `attachment.rs`, which owns
+ * `"The Tend session attachment is unavailable."` in the other direction —
+ * Rust writes it, `ui/src` compares it, and it is deliberately not in this
+ * module because its source of truth is Rust.
+ */
 export const DAEMON_STATUS_ISSUE_WIRE_MESSAGES = {
   "contexts-unavailable": "The contexts directory is unavailable.",
   "daemon-unavailable": "The Tend daemon is unavailable.",
