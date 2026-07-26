@@ -2,34 +2,19 @@ import {
   TendMutationError,
   type TendMutationErrorCode,
 } from "./client"
-
-const WIRE_MESSAGES: Record<TendMutationErrorCode, string> = {
-  "invalid-session-input": "The session request is invalid.",
-  "context-unavailable": "The destination context is unavailable.",
-  "session-not-found": "The session does not exist.",
-  "session-preparation-failed": "The session could not be prepared.",
-  "session-arrival-refused": "The destination context refused this session.",
-  "program-input-failed": "The session program could not accept input.",
-  "program-close-failed": "The session program could not close.",
-  "session-cleanup-failed": "The session cleanup could not complete.",
-  "artifact-request-invalid": "The Tend artifact request is invalid.",
-  "artifact-not-found": "The Tend artifact is unavailable.",
-  "artifact-revision-conflict": "The Tend artifact revision has changed.",
-  "artifact-archived": "The Tend artifact is archived.",
-  "artifact-store-unavailable": "The Tend artifact store is unavailable.",
-  "registry-unavailable": "The session registry is unavailable.",
-  "zellij-unavailable": "Zellij is unavailable.",
-  "context-action-unavailable": "The requested context action is unavailable.",
-  "context-action-invalid": "The context action request is invalid.",
-  "context-action-failed": "The context action could not complete.",
-  "context-board-unavailable": "The context board is unavailable.",
-  "daemon-unavailable": "The Tend daemon is unavailable.",
-  "protocol-unavailable": "The Tend protocol is unavailable.",
-}
+import {
+  hasExactKeys,
+  isRecord,
+  MUTATION_WIRE_MESSAGES,
+} from "../../src/wire-vocabulary"
 
 const SAFE_MESSAGES: Record<TendMutationErrorCode, string> = {
   "invalid-session-input":
     "Tend could not use that session request. Retry or refresh the canvas.",
+  "identity-unavailable":
+    "Tend could not name a new session. Retry to try again.",
+  "artifact-already-exists":
+    "That artifact already exists. Refresh the canvas and try again.",
   "context-unavailable":
     "That context is not available. Choose another context and retry.",
   "session-not-found":
@@ -102,16 +87,6 @@ export type DaemonRpc = {
   ) => Promise<Result>
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-
-const hasExactKeys = (
-  value: Record<string, unknown>,
-  keys: readonly string[],
-) =>
-  Object.keys(value).length === keys.length &&
-  keys.every((key) => Object.hasOwn(value, key))
-
 const isByte = (value: unknown): value is number =>
   typeof value === "number" &&
   Number.isInteger(value) &&
@@ -119,7 +94,7 @@ const isByte = (value: unknown): value is number =>
   value <= 255
 
 const isErrorCode = (value: unknown): value is TendMutationErrorCode =>
-  typeof value === "string" && Object.hasOwn(WIRE_MESSAGES, value)
+  typeof value === "string" && Object.hasOwn(MUTATION_WIRE_MESSAGES, value)
 
 const mutationError = (code: TendMutationErrorCode) =>
   new TendMutationError(code, SAFE_MESSAGES[code])
@@ -206,7 +181,7 @@ export const createDaemonRpc = (invoke: NativeDaemonInvoke): DaemonRpc => ({
       !isRecord(payload.error) ||
       !hasExactKeys(payload.error, ["code", "message"]) ||
       !isErrorCode(payload.error.code) ||
-      payload.error.message !== WIRE_MESSAGES[payload.error.code]
+      payload.error.message !== MUTATION_WIRE_MESSAGES[payload.error.code]
     ) {
       throw mutationError("protocol-unavailable")
     }

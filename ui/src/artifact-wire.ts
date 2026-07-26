@@ -3,21 +3,12 @@ import type {
   TendArtifactDocument,
   TendArtifactJsonValue,
 } from "./client"
+import { hasExactKeys, isRecord } from "../../src/wire-vocabulary"
 
 // The shell's decoder for an artifact document on the wire. Documents arrive on
 // two paths — fetched artifacts and context boards through the daemon RPC, and
 // a context's inline presentation surface on the canvas snapshot stream — so
 // the strictness lives here once rather than being written twice.
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-
-const hasExactKeys = (
-  value: Record<string, unknown>,
-  keys: readonly string[],
-): boolean =>
-  Object.keys(value).length === keys.length &&
-  keys.every((key) => Object.hasOwn(value, key))
 
 export const isArtifactIdentity = (value: unknown): value is string =>
   typeof value === "string" &&

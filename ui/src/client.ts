@@ -1,3 +1,11 @@
+import type {
+  ContextIssueCode,
+  MutationErrorCode,
+  SessionIssueCode,
+} from "../../src/wire-vocabulary"
+
+export { isSessionAgentStatus, isSessionDisplayName } from "../../src/wire-vocabulary"
+
 export interface TendSettings {
   readonly appearance: "light" | "dark"
   readonly contextsDirectory: string
@@ -116,29 +124,8 @@ export interface TendArtifactInteraction {
   readonly data: Readonly<Record<string, TendArtifactJsonValue>>
 }
 
-export const isSessionDisplayName = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.length > 0 &&
-  value.length <= 80 &&
-  value.trim() === value &&
-  !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value)
-
-const agentStatusEncoder = new TextEncoder()
-
-export const isSessionAgentStatus = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.length > 0 &&
-  value.length <= 160 &&
-  value.trim() === value &&
-  agentStatusEncoder.encode(value).byteLength <= 512 &&
-  !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value)
-
 export interface TendCanvasIssue {
-  readonly code:
-    | "duplicate-context-id"
-    | "context-discovery-failed"
-    | "context-reload-failed"
-    | "context-runtime-failed"
+  readonly code: ContextIssueCode
   readonly message: string
 }
 
@@ -269,7 +256,7 @@ export interface TendSessionView {
   readonly lifecycle?: "starting" | "alive" | "missing"
   readonly activity?: "running" | "idle" | "requires-attention"
   readonly issue?: {
-    readonly code: "zellij-unavailable" | "companion-unavailable"
+    readonly code: SessionIssueCode
     readonly message: string
   }
 }
@@ -280,28 +267,13 @@ export interface TendContextBuilderSession {
   readonly attachmentId: string
 }
 
-export type TendMutationErrorCode =
-  | "invalid-session-input"
-  | "context-unavailable"
-  | "session-not-found"
-  | "session-preparation-failed"
-  | "session-arrival-refused"
-  | "program-input-failed"
-  | "program-close-failed"
-  | "session-cleanup-failed"
-  | "artifact-request-invalid"
-  | "artifact-not-found"
-  | "artifact-revision-conflict"
-  | "artifact-archived"
-  | "artifact-store-unavailable"
-  | "registry-unavailable"
-  | "zellij-unavailable"
-  | "context-action-unavailable"
-  | "context-action-invalid"
-  | "context-action-failed"
-  | "context-board-unavailable"
-  | "daemon-unavailable"
-  | "protocol-unavailable"
+/**
+ * Every code a failed RPC can arrive with. Taken from the shared wire
+ * vocabulary rather than restated here, because a code the daemon can raise and
+ * this list does not name gets reported to the person as "invalid response"
+ * instead of as whatever actually went wrong.
+ */
+export type TendMutationErrorCode = MutationErrorCode
 
 export class TendMutationError extends Error {
   readonly code: TendMutationErrorCode

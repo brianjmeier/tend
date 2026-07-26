@@ -1197,7 +1197,8 @@ describe("Tauri Tend client adapter", () => {
       },
       issue: {
         code: "daemon-unavailable",
-        message: "The Tend daemon is unavailable.",
+        message:
+          "Tend’s local service could not be reached. Retry to reconnect.",
       },
     })
   })

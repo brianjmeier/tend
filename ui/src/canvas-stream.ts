@@ -6,60 +6,41 @@ import type {
   TendCanvasSnapshot,
   TendArtifactSummary,
 } from "./client"
-import { isSessionAgentStatus, isSessionDisplayName } from "./client"
 import { decodeArtifactDocument } from "./artifact-wire"
+import {
+  CONTEXT_ISSUE_SAFE_MESSAGES,
+  DAEMON_STATUS_ISSUE_SAFE_MESSAGES,
+  SESSION_ISSUE_SAFE_MESSAGES,
+} from "./issue-copy"
+import {
+  COMPILED_ROOT_COMPONENTS,
+  CONTEXT_ISSUE_WIRE_MESSAGES,
+  DAEMON_STATUS_ISSUE_WIRE_MESSAGES,
+  hasExactKeys,
+  isRecord,
+  isSessionAgentStatus,
+  isSessionDisplayName,
+  MAXIMUM_INTAKE_COMPONENTS,
+  MAXIMUM_PRESENTATION_COMPONENTS,
+  SESSION_ISSUE_WIRE_MESSAGES,
+  type ContextIssueCode,
+  type DaemonStatusIssueCode,
+  type SessionIssueCode,
+} from "../../src/wire-vocabulary"
 
 const PROTOCOL_VERSION = 1
 const MAX_BUFFERED_TEXT = 1024 * 1024
-// 24 authored components + the compiler's root stack.
-const MAXIMUM_PRESENTATION_DOCUMENT_COMPONENTS = 25
-// 16 authored components + the compiler's root stack. An intake is one question
-// at a door, and it rides the snapshot inline — the cap is what pays for that.
-const MAXIMUM_INTAKE_DOCUMENT_COMPONENTS = 17
 
-const CONTEXT_ISSUE_MESSAGES: Record<TendCanvasIssue["code"], string> = {
-  "duplicate-context-id":
-    "More than one context uses this identity. Give each context a unique identity, then retry.",
-  "context-discovery-failed":
-    "Tend could not read this context source. Check Settings or open its source, then retry.",
-  "context-reload-failed":
-    "The latest context update could not be loaded. The last working version is still active.",
-  "context-runtime-failed":
-    "This context could not start. Its known sessions remain visible.",
-}
-
-const CONTEXT_ISSUE_WIRE_MESSAGES: Record<TendCanvasIssue["code"], string> = {
-  "duplicate-context-id": "Multiple contexts declare the same identity.",
-  "context-discovery-failed": "The contexts directory could not be read.",
-  "context-reload-failed": "The latest context version could not start.",
-  "context-runtime-failed": "Context behavior stopped unexpectedly.",
-}
-
-type SessionIssueCode = NonNullable<TendCanvasSession["issue"]>["code"]
-
-const SESSION_ISSUE_WIRE_MESSAGES: Record<SessionIssueCode, string> = {
-  "zellij-unavailable": "Zellij state is unavailable.",
-  "companion-unavailable": "A companion agent could not answer.",
-}
-
-const SESSION_ISSUE_MESSAGES: Record<SessionIssueCode, string> = {
-  "zellij-unavailable":
-    "The local session engine could not be reached. Check that Tend’s session dependency is available, then retry.",
-  "companion-unavailable":
-    "A companion agent for this session could not answer. The next consult will try again.",
-}
-
-const STATUS_ISSUE_WIRE_MESSAGES: Record<CanvasStreamIssue["code"], string> = {
-  "daemon-unavailable": "The Tend daemon is unavailable.",
-  "registry-unavailable": "The session registry is unavailable.",
-  "contexts-unavailable": "The contexts directory is unavailable.",
-}
+// What the daemon caps is what a context authored; what arrives has the
+// compiler's root stack around it. Both numbers come off the one cap so that
+// raising it in the vocabulary raises it at both ends.
+const MAXIMUM_PRESENTATION_DOCUMENT_COMPONENTS =
+  MAXIMUM_PRESENTATION_COMPONENTS + COMPILED_ROOT_COMPONENTS
+const MAXIMUM_INTAKE_DOCUMENT_COMPONENTS =
+  MAXIMUM_INTAKE_COMPONENTS + COMPILED_ROOT_COMPONENTS
 
 export type CanvasStreamIssue = {
-  readonly code:
-    | "daemon-unavailable"
-    | "registry-unavailable"
-    | "contexts-unavailable"
+  readonly code: DaemonStatusIssueCode
   readonly message: string
 }
 
@@ -73,16 +54,6 @@ export interface CanvasStreamHandlers {
 export interface CanvasStreamConsumer {
   readonly receive: (event: unknown) => void
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-
-const hasExactKeys = (
-  value: Record<string, unknown>,
-  keys: readonly string[],
-): boolean =>
-  Object.keys(value).length === keys.length &&
-  keys.every((key) => Object.hasOwn(value, key))
 
 const isString = (value: unknown): value is string =>
   typeof value === "string"
@@ -116,16 +87,15 @@ const keysWithOptionalContextFields = (
   ...(Object.hasOwn(value, "issue") ? ["issue"] : []),
 ]
 
-const isContextIssueCode = (value: unknown): value is TendCanvasIssue["code"] =>
-  value === "duplicate-context-id" ||
-  value === "context-discovery-failed" ||
-  value === "context-reload-failed" ||
-  value === "context-runtime-failed"
+// Exact-match against the shared table, not a hand-written disjunction of the
+// same four names: a code the daemon gains is a code this decoder gains.
+const isContextIssueCode = (value: unknown): value is ContextIssueCode =>
+  typeof value === "string" &&
+  Object.hasOwn(CONTEXT_ISSUE_WIRE_MESSAGES, value)
 
-const isStatusIssueCode = (value: unknown): value is CanvasStreamIssue["code"] =>
-  value === "daemon-unavailable" ||
-  value === "registry-unavailable" ||
-  value === "contexts-unavailable"
+const isStatusIssueCode = (value: unknown): value is DaemonStatusIssueCode =>
+  typeof value === "string" &&
+  Object.hasOwn(DAEMON_STATUS_ISSUE_WIRE_MESSAGES, value)
 
 const decodeContextIssue = (value: unknown): TendCanvasIssue => {
   if (
@@ -138,7 +108,7 @@ const decodeContextIssue = (value: unknown): TendCanvasIssue => {
   }
   return {
     code: value.code,
-    message: CONTEXT_ISSUE_MESSAGES[value.code],
+    message: CONTEXT_ISSUE_SAFE_MESSAGES[value.code],
   }
 }
 
@@ -156,7 +126,7 @@ const decodeSessionIssue = (
     throw new Error("invalid session issue")
   }
   const code = value.code as SessionIssueCode
-  return { code, message: SESSION_ISSUE_MESSAGES[code] }
+  return { code, message: SESSION_ISSUE_SAFE_MESSAGES[code] }
 }
 
 const decodeArtifactSummary = (value: unknown): TendArtifactSummary => {
@@ -448,25 +418,14 @@ const decodeStatusIssue = (value: unknown): CanvasStreamIssue => {
     !isRecord(value) ||
     !hasExactKeys(value, ["code", "message"]) ||
     !isStatusIssueCode(value.code) ||
-    value.message !== STATUS_ISSUE_WIRE_MESSAGES[value.code]
+    value.message !== DAEMON_STATUS_ISSUE_WIRE_MESSAGES[value.code]
   ) {
     throw new Error("invalid stream issue")
   }
-  if (value.code === "daemon-unavailable") {
-    return {
-        code: "daemon-unavailable",
-        message: "Tend’s local service could not be reached. Retry to reconnect.",
-    }
+  return {
+    code: value.code,
+    message: DAEMON_STATUS_ISSUE_SAFE_MESSAGES[value.code],
   }
-  return value.code === "registry-unavailable"
-    ? {
-        code: "registry-unavailable",
-        message: "Tend could not read its saved session state. Retry to try again.",
-      }
-    : {
-        code: "contexts-unavailable",
-        message: "Tend could not read the contexts folder. Check Settings, then retry.",
-      }
 }
 
 export const createCanvasStreamConsumer = (

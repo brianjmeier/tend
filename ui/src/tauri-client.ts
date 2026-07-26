@@ -1,8 +1,6 @@
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
 
 import {
-  isSessionAgentStatus,
-  isSessionDisplayName,
   type TendAttachmentEvent,
   type TendAttachmentPort,
   type TendArtifactInteraction,
@@ -27,8 +25,19 @@ import {
 } from "./artifact-wire"
 import { createCanvasStreamConsumer } from "./canvas-stream"
 import { createDaemonRpc } from "./daemon-rpc"
+import {
+  DAEMON_STATUS_ISSUE_SAFE_MESSAGES,
+  SESSION_ISSUE_SAFE_MESSAGES,
+} from "./issue-copy"
+import {
+  hasExactKeys,
+  isRecord,
+  isSessionAgentStatus,
+  isSessionDisplayName,
+  SESSION_ISSUE_WIRE_MESSAGES,
+  type SessionIssueCode,
+} from "../../src/wire-vocabulary"
 
-const DAEMON_UNAVAILABLE_MESSAGE = "The Tend daemon is unavailable."
 const ATTACHMENT_UNAVAILABLE_MESSAGE =
   "The Tend session attachment is unavailable."
 const DAEMON_STARTUP_GRACE_MS = 3_000
@@ -140,21 +149,6 @@ const createTauriChannel = (): NativeCanvasChannel => new Channel<unknown>()
 
 const createTauriAttachmentChannel = (): NativeAttachmentChannel =>
   new Channel<unknown>()
-
-const SESSION_ISSUE_MESSAGES = {
-  "zellij-unavailable": "Zellij state is unavailable.",
-  "companion-unavailable": "A companion agent could not answer.",
-} as const
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
-
-const hasExactKeys = (
-  value: Record<string, unknown>,
-  keys: readonly string[],
-): boolean =>
-  Object.keys(value).length === keys.length &&
-  keys.every((key) => Object.hasOwn(value, key))
 
 const isNonEmptyString = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0
@@ -444,7 +438,7 @@ const decodeNativeDaemon = (
     status: "unavailable",
     issue: {
       code: "daemon-unavailable",
-      message: DAEMON_UNAVAILABLE_MESSAGE,
+      message: DAEMON_STATUS_ISSUE_SAFE_MESSAGES["daemon-unavailable"],
     },
   }
 }
@@ -512,11 +506,9 @@ const decodeSessionView = (value: unknown): TendSessionView => {
       (!isRecord(value.issue) ||
         !hasExactKeys(value.issue, ["code", "message"]) ||
         typeof value.issue.code !== "string" ||
-        !Object.hasOwn(SESSION_ISSUE_MESSAGES, value.issue.code) ||
+        !Object.hasOwn(SESSION_ISSUE_WIRE_MESSAGES, value.issue.code) ||
         value.issue.message !==
-          SESSION_ISSUE_MESSAGES[
-            value.issue.code as keyof typeof SESSION_ISSUE_MESSAGES
-          ]))
+          SESSION_ISSUE_WIRE_MESSAGES[value.issue.code as SessionIssueCode]))
   ) {
     throw new Error("invalid session response")
   }
@@ -537,10 +529,10 @@ const decodeSessionView = (value: unknown): TendSessionView => {
       ? {}
       : {
           issue: {
-            code: value.issue.code as keyof typeof SESSION_ISSUE_MESSAGES,
+            code: value.issue.code as SessionIssueCode,
             message:
-              SESSION_ISSUE_MESSAGES[
-                value.issue.code as keyof typeof SESSION_ISSUE_MESSAGES
+              SESSION_ISSUE_SAFE_MESSAGES[
+                value.issue.code as SessionIssueCode
               ],
           },
         }),
