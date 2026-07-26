@@ -2,15 +2,24 @@ import { describe, expect, test } from "bun:test";
 
 import {
 	createTendPiExtension,
+	type PiEventHandler,
+	type PiEventName,
 	type PiExtensionApi,
-	type PiSessionStartHandler,
 	type PiToolDefinition,
 } from "./pi-extension";
 import { type TendArtifactCommand, TendWireError } from "./wire-client";
 
+// The fake's handler store, keyed by event rather than pooled under one handler
+// type. Reading `handlers.agent_start` yields a handler that takes an
+// agent-start payload, so a test cannot quietly feed it a session-start event —
+// which is the mistake this shape exists to make impossible.
+type PiHandlers = {
+	[E in PiEventName]?: PiEventHandler<E>;
+};
+
 function testPiApi(
 	tools: PiToolDefinition[],
-	handlers: Map<string, PiSessionStartHandler>,
+	handlers: PiHandlers,
 	harness: {
 		// Tools the harness already has of its own, as pi reports them.
 		readonly existingTools?: readonly string[];
@@ -33,7 +42,12 @@ function testPiApi(
 						...tools.map((tool) => ({ name: tool.name })),
 					],
 				}),
-		on: (event, handler) => handlers.set(event, handler),
+		// One cast, at the only place a heterogeneous store needs one: pi hands
+		// `on` a handler already matched to its event, and every read below is
+		// typed by event, so the looseness cannot leak past this line.
+		on: (event, handler) => {
+			(handlers as Record<string, unknown>)[event] = handler;
+		},
 	};
 }
 
@@ -44,7 +58,7 @@ const flushReports = async () => {
 describe("Tend Pi extension", () => {
 	test("registers one generic session-management tool beside inspection and context commands", () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const extension = createTendPiExtension({
 			inspect: async () => ({}),
 			inspectArtifacts: async () => ({}),
@@ -150,7 +164,7 @@ describe("Tend Pi extension", () => {
 
 	test("registers the commands its own context offers as tools named by the context", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const calls: unknown[] = [];
 		const extension = createTendPiExtension(
 			injectingClient(
@@ -173,7 +187,7 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
+		await handlers.session_start?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		expect(tools.map((tool) => tool.name)).toEqual([
 			"tend_inspect",
@@ -214,7 +228,7 @@ describe("Tend Pi extension", () => {
 
 	test("wraps a command whose declared input is not an object in one input parameter", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const calls: unknown[] = [];
 		const extension = createTendPiExtension(
 			injectingClient(
@@ -230,7 +244,7 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
+		await handlers.session_start?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		const injected = tools.find((tool) => tool.name === "shout")!;
 		expect(injected.parameters).toEqual({
@@ -250,7 +264,7 @@ describe("Tend Pi extension", () => {
 
 	test("refuses an injected command that shadows a Tend tool or cannot be a tool name", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const extension = createTendPiExtension(
 			injectingClient([
 				{ id: "board_update", description: "Not this one.", inputSchema: { type: "object" } },
@@ -262,7 +276,7 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
+		await handlers.session_start?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		expect(tools.map((tool) => tool.name)).toEqual([
 			"tend_inspect",
@@ -278,7 +292,7 @@ describe("Tend Pi extension", () => {
 
 	test("refuses an injected command that would shadow a tool the harness already has", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const extension = createTendPiExtension(
 			injectingClient([
 				// pi keys its registry by name and the last writer wins, so a command
@@ -291,7 +305,7 @@ describe("Tend Pi extension", () => {
 			testPiApi(tools, handlers, { existingTools: ["read", "bash", "edit"] }),
 		);
 
-		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
+		await handlers.session_start?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		expect(tools.map((tool) => tool.name)).not.toContain("read");
 		expect(tools.map((tool) => tool.name)).toContain("review");
@@ -299,7 +313,7 @@ describe("Tend Pi extension", () => {
 
 	test("a command the harness will not register costs itself, is reported, and takes nothing with it", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const extension = createTendPiExtension(
 			injectingClient([
 				{ id: "update_progress", description: "First.", inputSchema: { type: "object" } },
@@ -312,7 +326,7 @@ describe("Tend Pi extension", () => {
 		// The refusal is unexpected, so it reaches the harness — which renders it
 		// as an extension error rather than leaving a tool silently missing.
 		await expect(
-			handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext()),
+			handlers.session_start?.({ type: "session_start", reason: "startup" }, themeContext()),
 		).rejects.toThrow("refused");
 
 		// The command behind the refusal still got its turn.
@@ -333,13 +347,13 @@ describe("Tend Pi extension", () => {
 		];
 		const start = async (inspect: () => Promise<unknown>) => {
 			const tools: PiToolDefinition[] = [];
-			const handlers = new Map<string, PiSessionStartHandler>();
+			const handlers: PiHandlers = {};
 			createTendPiExtension({ ...injectingClient(descriptors), inspect })(
 				testPiApi(tools, handlers),
 			);
 			return {
 				tools,
-				started: handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext()),
+				started: handlers.session_start?.({ type: "session_start", reason: "startup" }, themeContext()),
 			};
 		};
 
@@ -361,7 +375,7 @@ describe("Tend Pi extension", () => {
 
 	test("a command whose schema may be an object keeps the schema its author declared", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		// What JSONSchema.make emits for a recursive or named schema: a `$ref` root
 		// beside the `$defs` its pointers resolve against.
 		const referencing = {
@@ -385,7 +399,7 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
+		await handlers.session_start?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		// Wrapping either of these would move the root out from under its own
 		// `#/$defs/...` pointers, so neither is wrapped: only the dialect marker goes.
@@ -398,7 +412,7 @@ describe("Tend Pi extension", () => {
 
 	test("a command whose schema cannot be an object is still wrapped, unions included", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const scalarUnion = { anyOf: [{ type: "string" }, { type: "number" }] };
 		const extension = createTendPiExtension(
 			injectingClient([
@@ -408,7 +422,7 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
+		await handlers.session_start?.({ type: "session_start", reason: "startup" }, themeContext());
 
 		expect(tools.find((tool) => tool.name === "count")!.parameters).toEqual({
 			type: "object",
@@ -426,7 +440,7 @@ describe("Tend Pi extension", () => {
 
 	test("injects at the start of a session only, and never twice", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const extension = createTendPiExtension(
 			injectingClient([
 				{ id: "review", description: "Look at the work.", inputSchema: { type: "object" } },
@@ -434,15 +448,15 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, themeContext());
-		await handlers.get("session_start")?.({ type: "session_start", reason: "reload" }, themeContext());
+		await handlers.session_start?.({ type: "session_start", reason: "startup" }, themeContext());
+		await handlers.session_start?.({ type: "session_start", reason: "reload" }, themeContext());
 
 		expect(tools.filter((tool) => tool.name === "review")).toHaveLength(1);
 	});
 
 	test("a session Tend cannot answer for still gets its theme and Tend's own tools", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const selected: unknown[] = [];
 		createTendPiExtension(
 			{
@@ -456,7 +470,7 @@ describe("Tend Pi extension", () => {
 			{ appearance: { read: () => "light" } },
 		)(testPiApi(tools, handlers));
 
-		await handlers.get("session_start")?.(
+		await handlers.session_start?.(
 			{ type: "session_start", reason: "startup" },
 			{
 				ui: {
@@ -481,7 +495,7 @@ describe("Tend Pi extension", () => {
 
 	test("applies Tend's loaded paper theme by object without persisting over the user's theme", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const extension = createTendPiExtension({
 			inspect: async () => ({}),
 			inspectArtifacts: async () => ({}),
@@ -495,7 +509,7 @@ describe("Tend Pi extension", () => {
 		const paperTheme = { name: "tend-paper" };
 		const selected: unknown[] = [];
 
-		await handlers.get("session_start")?.(
+		await handlers.session_start?.(
 			{ type: "session_start", reason: "startup" },
 			{
 				ui: {
@@ -513,7 +527,7 @@ describe("Tend Pi extension", () => {
 
 	test("reads persisted appearance for each new Pi session without restarting Tend's daemon", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		let appearance: "light" | "dark" = "light";
 		const extension = createTendPiExtension(
 			{
@@ -541,16 +555,16 @@ describe("Tend Pi extension", () => {
 			},
 		};
 
-		handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context);
+		handlers.session_start?.({ type: "session_start", reason: "startup" }, context);
 		appearance = "dark";
-		handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context);
+		handlers.session_start?.({ type: "session_start", reason: "startup" }, context);
 
 		expect(selected).toEqual([light, dark]);
 	});
 
 	test("reasserts Tend's in-memory theme before agent work after a reload race", () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const extension = createTendPiExtension({
 			inspect: async () => ({}),
 			inspectArtifacts: async () => ({}),
@@ -574,7 +588,7 @@ describe("Tend Pi extension", () => {
 			},
 		};
 
-		handlers.get("session_start")?.(
+		handlers.session_start?.(
 			{ type: "session_start", reason: "reload" },
 			context,
 		);
@@ -582,7 +596,7 @@ describe("Tend Pi extension", () => {
 		// extension session_start lifecycle. Agent work must reclaim Tend's theme
 		// before it renders messages or tool results.
 		context.ui.setTheme(userTheme);
-		handlers.get("agent_start")?.({}, context);
+		handlers.agent_start?.({}, context);
 
 		expect(selected).toEqual([paperTheme, userTheme, paperTheme]);
 	});
@@ -590,7 +604,7 @@ describe("Tend Pi extension", () => {
 	test("forwards tool calls to the persistent client and returns JSON text", async () => {
 		const calls: unknown[] = [];
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const extension = createTendPiExtension({
 			inspect: async () => ({ contexts: ["working"] }),
 			inspectArtifacts: async () => {
@@ -715,7 +729,7 @@ describe("Tend Pi extension", () => {
 	test("reports running and idle without blocking and heals a failed report on heartbeat", async () => {
 		const reports: Array<{ activity: string; signal: AbortSignal | undefined }> = [];
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		let heartbeat: () => void = () => undefined;
 		let heartbeatStops = 0;
 		const extension = createTendPiExtension(
@@ -759,7 +773,7 @@ describe("Tend Pi extension", () => {
 			},
 		};
 
-		const started = handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context as never);
+		const started = handlers.session_start?.({ type: "session_start", reason: "startup" }, context as never);
 		// The first report is dispatched, never awaited: session start hands back
 		// with nothing reported yet.
 		expect(reports).toHaveLength(0);
@@ -768,10 +782,10 @@ describe("Tend Pi extension", () => {
 		heartbeat();
 		await flushReports();
 		idle = false;
-		handlers.get("agent_start")?.({}, context as never);
+		handlers.agent_start?.({}, context as never);
 		await flushReports();
 		idle = true;
-		handlers.get("agent_end")?.({}, context as never);
+		handlers.agent_end?.({}, context as never);
 		await flushReports();
 
 		expect(reports.map(({ activity }) => activity)).toEqual([
@@ -787,7 +801,7 @@ describe("Tend Pi extension", () => {
 	test("keeps structured UI attention above the latest base state and preserves results and rejections", async () => {
 		const reports: string[] = [];
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		const extension = createTendPiExtension(
 			{
 				inspect: async () => ({}),
@@ -836,15 +850,15 @@ describe("Tend Pi extension", () => {
 		};
 		const context = { isIdle: () => idle, ui };
 
-		handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context as never);
+		handlers.session_start?.({ type: "session_start", reason: "startup" }, context as never);
 		idle = false;
-		handlers.get("agent_start")?.({}, context as never);
+		handlers.agent_start?.({}, context as never);
 		await flushReports();
 		const selected = ui.select();
 		const custom = ui.custom();
 		await flushReports();
 		idle = true;
-		handlers.get("agent_end")?.({}, context as never);
+		handlers.agent_end?.({}, context as never);
 		finishSelect("A");
 		await expect(selected).resolves.toBe("A");
 		await flushReports();
@@ -866,7 +880,7 @@ describe("Tend Pi extension", () => {
 
 	test("replaces one heartbeat and restores exact UI methods on repeated start and shutdown", async () => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		let heartbeatStarts = 0;
 		let heartbeatStops = 0;
 		const extension = createTendPiExtension(
@@ -904,15 +918,15 @@ describe("Tend Pi extension", () => {
 		};
 		const context = { isIdle: () => true, ui };
 
-		handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context as never);
+		handlers.session_start?.({ type: "session_start", reason: "startup" }, context as never);
 		const firstWrapper = ui.select;
-		handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, context as never);
+		handlers.session_start?.({ type: "session_start", reason: "startup" }, context as never);
 		expect(ui.select).not.toBe(firstWrapper);
 		expect(ui.select).not.toBe(originalSelect);
 		expect(heartbeatStarts).toBe(2);
 		expect(heartbeatStops).toBe(1);
 		await expect(ui.select()).resolves.toBe("chosen");
-		handlers.get("session_shutdown")?.({}, context as never);
+		handlers.session_shutdown?.({}, context as never);
 
 		expect(heartbeatStops).toBe(2);
 		expect(ui.select).toBe(originalSelect);
@@ -920,7 +934,7 @@ describe("Tend Pi extension", () => {
 
 	const boardTool = (): PiToolDefinition => {
 		const tools: PiToolDefinition[] = [];
-		const handlers = new Map<string, PiSessionStartHandler>();
+		const handlers: PiHandlers = {};
 		createTendPiExtension(boardClient())(testPiApi(tools, handlers));
 		return tools.find((tool) => tool.name === "board_update")!;
 	};

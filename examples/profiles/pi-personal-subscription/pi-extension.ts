@@ -710,10 +710,10 @@ export interface PiExtensionApi {
 	// because not every harness can answer, and the answer is only used to avoid
 	// taking a name that is already spoken for.
 	getAllTools?(): readonly { readonly name: string }[];
-	on(
-		event: "session_start" | "session_shutdown" | "agent_start" | "agent_end",
-		handler: PiSessionStartHandler,
-	): void;
+	// Each event carries its own payload, so a handler written for one of them
+	// cannot be handed to another. `E` is inferred from the event name at the
+	// call, which is what makes `PiEventPayloads` binding rather than decorative.
+	on<E extends PiEventName>(event: E, handler: PiEventHandler<E>): void;
 }
 
 interface PiThemeContext {
@@ -730,25 +730,49 @@ interface PiThemeContext {
 }
 
 // Pi's own field values, not invented ones: it sends `type: "session_start"` on
-// every session start and `reason` is a closed set, so anything writing one of
-// these events can say so truthfully. The fields stay optional only because
-// `on` below hands the same handler shape to four events and the other three
-// carry no payload — untangling that means overloading `on`, which is a change
-// to every handler map in the tests rather than to this declaration.
+// every session start and `reason` is a closed set. Both are required now that
+// this type describes only the event it is named for — while one handler shape
+// served all four events, requiring them would have made the other three
+// inexpressible, and the fix for that is never to hand a session-start event to
+// an agent-start handler just because the compiler would allow it.
 //
 // Loose here is how the tests came to build events pi never sends, which is the
 // same shape of mistake as the omitted `getAllTools`: a hand-written view of
 // someone else's API is only ever as honest as the last person to check it.
 interface PiSessionStartEvent {
-	readonly type?: "session_start";
-	readonly reason?: "startup" | "reload" | "new" | "resume" | "fork";
+	readonly type: "session_start";
+	readonly reason: "startup" | "reload" | "new" | "resume" | "fork";
 	readonly previousSessionFile?: string;
 }
 
-export type PiSessionStartHandler = (
-	event: PiSessionStartEvent,
+// Pi's other three lifecycle hooks. This extension reads nothing out of their
+// payloads — it reapplies the theme and moves the activity base, both off the
+// context — so the profile models them as carrying no field it will read.
+//
+// `never`-valued rather than `unknown`-valued, and the difference is the whole
+// point: under `Record<string, unknown>` a session-start event is a legal
+// argument here, so the quickest way to silence a required `type` is to stamp
+// `{ type: "session_start" }` onto an agent-start call, which type-checks and
+// lies. This shape refuses it. Whoever first needs a real field off one of
+// these events has to read pi's types and say what it is — the compiler makes
+// that a conversation instead of a shortcut.
+type PiUnreadEvent = Readonly<Record<string, never>>;
+
+interface PiEventPayloads {
+	readonly session_start: PiSessionStartEvent;
+	readonly session_shutdown: PiUnreadEvent;
+	readonly agent_start: PiUnreadEvent;
+	readonly agent_end: PiUnreadEvent;
+}
+
+export type PiEventName = keyof PiEventPayloads;
+
+export type PiEventHandler<E extends PiEventName> = (
+	event: PiEventPayloads[E],
 	context: PiThemeContext,
 ) => void | Promise<void>;
+
+export type PiSessionStartHandler = PiEventHandler<"session_start">;
 
 export interface TendPiActivityRuntime {
 	readonly startHeartbeat: (callback: () => void) => () => void;
