@@ -828,7 +828,7 @@ export const makeCompanionService = ({
       })
 
     const workerKey = (definition: CompanionDefinition): string =>
-      `${definition.sessionId} ${definition.id}`
+      `${definition.sessionId}\u0000${definition.id}`
 
     /* Consults and dispatches share one queue per companion and one worker
        draining it, so ordering is exactly enqueue order and two subprocesses
@@ -896,7 +896,7 @@ export const makeCompanionService = ({
 
     const release = (sessionId: string) =>
       Effect.suspend(() => {
-        const prefix = `${sessionId} `
+        const prefix = `${sessionId}\u0000`
         const stopping = Array.from(workers)
           .filter(([key]) => key.startsWith(prefix))
           .map(([key, worker]) => {
