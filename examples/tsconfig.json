@@ -1,0 +1,21 @@
+{
+  // One project for every example, whatever kind it is: a context, a program
+  // adapter, a profile. Adding a fourth example needs no config change, which
+  // is the property the per-directory configs beside it do not have. Tests are
+  // in scope on purpose — an example's test doubles are how its use of Tend's
+  // types is stated, and they are what drifted while nothing was watching.
+  //
+  // `types: ["bun"]` is inherited rather than narrowed for the profile, which
+  // runs inside pi: the profile's own tests import `bun:test`, so splitting it
+  // would mean two projects over one directory, and Node's globals arrive with
+  // @types/bun either way. What the profile may reach at runtime is a question
+  // for pi, not for this file.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "..",
+    "paths": {
+      "tend": ["src/index.ts"]
+    }
+  },
+  "include": ["**/*.ts"]
+}

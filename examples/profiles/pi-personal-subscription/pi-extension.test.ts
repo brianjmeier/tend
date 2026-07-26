@@ -496,7 +496,7 @@ describe("Tend Pi extension", () => {
 		const selected: unknown[] = [];
 
 		await handlers.get("session_start")?.(
-			{ type: "session_start", reason: "startup" },
+			{ reason: "startup" },
 			{
 				ui: {
 					getTheme: (name: string) => (name === "tend-paper" ? paperTheme : undefined),
@@ -575,7 +575,7 @@ describe("Tend Pi extension", () => {
 		};
 
 		handlers.get("session_start")?.(
-			{ type: "session_start", reason: "reload" },
+			{ reason: "reload" },
 			context,
 		);
 		// Pi's interactive reload restores its configured theme outside the
@@ -716,7 +716,7 @@ describe("Tend Pi extension", () => {
 		const reports: Array<{ activity: string; signal: AbortSignal | undefined }> = [];
 		const tools: PiToolDefinition[] = [];
 		const handlers = new Map<string, PiSessionStartHandler>();
-		let heartbeat = () => undefined;
+		let heartbeat: () => void = () => undefined;
 		let heartbeatStops = 0;
 		const extension = createTendPiExtension(
 			{

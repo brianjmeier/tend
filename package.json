@@ -8,9 +8,10 @@
     "dev": "vite --config ui/vite.config.ts",
     "test": "bun test",
     "test:ui": "bun test ui",
-    "check-types": "bun run check-types:core && bun run check-types:ui",
+    "check-types": "bun run check-types:core && bun run check-types:ui && bun run check-types:examples",
     "check-types:core": "tsc --project tsconfig.json --noEmit",
     "check-types:ui": "tsc --project ui/tsconfig.json --noEmit",
+    "check-types:examples": "tsc --project examples/tsconfig.json --noEmit",
     "tauri": "tauri",
     "tauri:dev": "bun run build:sidecar && tauri dev",
     "tauri:build": "bun run build:sidecar --all-targets && tauri build"

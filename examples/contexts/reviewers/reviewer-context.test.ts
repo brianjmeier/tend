@@ -33,6 +33,8 @@ test("create-review creates one invocation-stable Reviewers session without leak
       }),
     inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    sendInput: () => Effect.dieMessage("sendInput is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
   const invoke = (callerSessionId = "orchestrator-1") =>
@@ -63,7 +65,9 @@ test("create-review creates one invocation-stable Reviewers session without leak
       "Delegate a pull request review to a new isolated Reviewers session.",
   })
   expect(first).toEqual(second)
-  expect(otherCaller.sessionId).not.toBe(first.sessionId)
+  expect((otherCaller as Record<string, unknown>).sessionId).not.toBe(
+    (first as Record<string, unknown>).sessionId,
+  )
   expect(first).toEqual({
     sessionId: expect.stringMatching(/^reviewer-[a-f0-9]{24}$/),
   })
@@ -101,6 +105,8 @@ test("create-review rejects an unbounded pull request reference before creating 
       }),
     inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    sendInput: () => Effect.dieMessage("sendInput is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -147,6 +153,8 @@ test("create-review lets a Reviewer explicitly delegate another review", async (
       }),
     inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    sendInput: () => Effect.dieMessage("sendInput is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -237,7 +245,7 @@ test("the door asks which PR, and the arrival brief is built from the answer", a
         run: () => Effect.void,
         setPresentation: () => Effect.void,
         setBoard: () => Effect.void,
-        setIntake: (components) =>
+        setIntake: (components: readonly unknown[]) =>
           Effect.sync(() => {
             intakes.push([...components])
           }),

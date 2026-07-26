@@ -38,13 +38,21 @@ test("Workers presents Ready and its action creates one caller-identified generi
         }),
       inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
       restore: () => Effect.dieMessage("restore is unused in this test"),
+      sendInput: () => Effect.dieMessage("sendInput is unused in this test"),
+      setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
       transfer: () => Effect.dieMessage("transfer is unused in this test"),
     },
+    companion: () => ({
+      consult: () => Effect.dieMessage("companion is unused in this test"),
+      dispatch: () => Effect.dieMessage("companion is unused in this test"),
+    }),
     run: (effect) => Effect.forkScoped(effect).pipe(Effect.asVoid),
     setPresentation: (presentation) =>
       Effect.sync(() => {
         presentations.push(presentation)
       }),
+    setBoard: () => Effect.dieMessage("setBoard is unused in this test"),
+    setIntake: () => Effect.dieMessage("setIntake is unused in this test"),
   }
 
   await Effect.runPromise(Effect.scoped(definition.setup!(toolkit)))
@@ -136,6 +144,8 @@ test("Workers exposes a generic create-task command with invocation-stable ident
       }),
     inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    sendInput: () => Effect.dieMessage("sendInput is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
   const invoke = (callerSessionId = "orchestrator-1") =>
@@ -160,7 +170,9 @@ test("Workers exposes a generic create-task command with invocation-stable ident
     description: "Delegate a task to a new isolated Workers session.",
   })
   expect(first).toEqual(second)
-  expect(otherCaller.sessionId).not.toBe(first.sessionId)
+  expect((otherCaller as Record<string, unknown>).sessionId).not.toBe(
+    (first as Record<string, unknown>).sessionId,
+  )
   expect(first).toEqual({
     sessionId: expect.stringMatching(/^worker-[a-f0-9]{24}$/),
   })

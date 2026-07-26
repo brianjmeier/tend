@@ -66,6 +66,7 @@ test("the first poll resolves a local-origin Worker's branch before viewing its 
       }),
     sendInput: () => Effect.void,
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -130,6 +131,7 @@ test("a poll with no sessions does not read the Workers manifest or run commands
     inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
     sendInput: () => Effect.void,
     restore: unused,
+    setDisplayName: unused,
     transfer: unused,
   }
 
@@ -176,6 +178,7 @@ test("a poll prunes absent cursor owners while retaining present sessions across
     inspect: () => Effect.succeed({ revision: 1, sessions: inventorySessions }),
     sendInput: () => Effect.void,
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -282,6 +285,7 @@ test("an archived cursor owner survives restore and preserves its comment histor
       }),
     sendInput: () => Effect.void,
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -375,6 +379,7 @@ test("corrupt cursor state aborts a poll without silently baselining comments", 
       }),
     sendInput: () => Effect.void,
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -493,6 +498,7 @@ test("a replacement poller wakes the exact Tend session for a human comment adde
         inputs.push(input)
       }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -608,6 +614,7 @@ test("switching branches preserves sibling PR cursors and wakes for comments rec
         inputs.push(input)
       }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -675,6 +682,7 @@ test("a missing persisted cursor comment treats returned comments as unobserved"
         inputs.push(input)
       }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -808,6 +816,7 @@ test("a new non-bot comment wakes the exact transferred Tend session once", asyn
         inputs.push(input)
       }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -881,6 +890,7 @@ test("a wake failure retains the cursor and retries the human comment", async ()
         : Effect.void
     },
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -1003,6 +1013,7 @@ test("a stalled first session is cancelled and does not block a later merged ses
       }),
     sendInput: () => Effect.void,
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -1045,7 +1056,13 @@ test("an archive failure retains the durable cursor", async () => {
   const manifestPath = join(root, "workers", "manifest.json")
   const cursorPath = join(root, "cursors", "comments.json")
   const sessions: SessionApi = {
-    archive: () => Effect.fail(new Error("archive failed")),
+    archive: () =>
+      Effect.fail(
+        new SessionOperationError(
+          "session-cleanup-failed",
+          "The session cleanup could not complete.",
+        ),
+      ),
     create: () => Effect.dieMessage("create is unused in this test"),
     inspect: () =>
       Effect.succeed({
@@ -1062,6 +1079,7 @@ test("an archive failure retains the durable cursor", async () => {
       }),
     sendInput: () => Effect.void,
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -1144,6 +1162,7 @@ test("a merged PR archives even when its historical comments are malformed", asy
       }),
     sendInput: () => Effect.void,
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -1222,6 +1241,7 @@ test("a merged PR archives the exact session and removes its durable cursor", as
       }),
     sendInput: () => Effect.void,
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -1316,6 +1336,7 @@ test("an archived session's cursor remains restorable after merge cleanup write 
       }),
     sendInput: () => Effect.void,
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -1431,6 +1452,7 @@ test("a stale-owner cleanup write failure preserves at-least-once processing for
         inputAttempts += 1
       }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
   const persisted = {
@@ -1532,6 +1554,7 @@ test("a failed atomic cursor rename removes its temporary file", async () => {
       }),
     sendInput: () => Effect.void,
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -1622,6 +1645,7 @@ test("a cursor write failure is isolated to its session", async () => {
       }),
     sendInput: () => Effect.void,
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
   }
 
@@ -1712,13 +1736,20 @@ test("the optional context schedules polling through the context runtime", async
       create: () => Effect.dieMessage("create is unused during setup"),
       inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
       restore: () => Effect.dieMessage("restore is unused during setup"),
+      sendInput: () => Effect.dieMessage("sendInput is unused during setup"),
+      setDisplayName: () => Effect.dieMessage("setDisplayName is unused during setup"),
       transfer: () => Effect.dieMessage("transfer is unused during setup"),
     },
+    companion: () => ({
+      consult: () => Effect.dieMessage("companion is unused during setup"),
+      dispatch: () => Effect.dieMessage("companion is unused during setup"),
+    }),
     run: (effect) => Effect.forkScoped(effect).pipe(Effect.asVoid),
     setPresentation: (presentation) =>
       Effect.sync(() => {
         presentations.push(presentation)
       }),
+    setBoard: () => Effect.dieMessage("setBoard is unused during setup"),
     setIntake: (components) =>
       Effect.sync(() => {
         ;(intakes as unknown[][]).push([...components])
