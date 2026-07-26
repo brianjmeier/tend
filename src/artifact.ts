@@ -9,6 +9,10 @@ import {
 import { basename, dirname, join } from "node:path"
 import { Cause, Effect, Exit, Schema } from "effect"
 import { SessionIdSchema, isSessionId } from "./session"
+import {
+  ARTIFACT_ERROR_WIRE_MESSAGES,
+  type ArtifactErrorCode,
+} from "./wire-vocabulary"
 
 export type ArtifactJsonValue =
   | null
@@ -112,29 +116,14 @@ export type AgentArtifactCommand =
       readonly expectedRevision: number
     }
 
-export type ArtifactErrorCode =
-  | "artifact-request-invalid"
-  | "artifact-already-exists"
-  | "artifact-not-found"
-  | "artifact-revision-conflict"
-  | "artifact-archived"
-  | "artifact-store-unavailable"
-
-const artifactMessages: Record<ArtifactErrorCode, string> = {
-  "artifact-request-invalid": "The Tend artifact request is invalid.",
-  "artifact-already-exists": "The Tend artifact already exists.",
-  "artifact-not-found": "The Tend artifact is unavailable.",
-  "artifact-revision-conflict": "The Tend artifact revision has changed.",
-  "artifact-archived": "The Tend artifact is archived.",
-  "artifact-store-unavailable": "The Tend artifact store is unavailable.",
-}
+export type { ArtifactErrorCode }
 
 export class ArtifactError {
   readonly _tag = "ArtifactError"
   readonly message: string
 
   constructor(readonly code: ArtifactErrorCode) {
-    this.message = artifactMessages[code]
+    this.message = ARTIFACT_ERROR_WIRE_MESSAGES[code]
   }
 }
 

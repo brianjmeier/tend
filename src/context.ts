@@ -9,6 +9,7 @@ import {
   type SessionLaunchResolver,
   type TendToolkit,
 } from "./session"
+import { MAXIMUM_PRESENTATION_COMPONENTS } from "./wire-vocabulary"
 
 const boundedTrimmedString = (identifier: string, maximumLength: number) =>
   Schema.String.pipe(
@@ -97,17 +98,6 @@ export const ContextPresentationActionSchema = Schema.Struct({
 
 export type ContextPresentationAction =
   typeof ContextPresentationActionSchema.Type
-
-export const MAXIMUM_PRESENTATION_COMPONENTS = 24
-export const MAXIMUM_PRESENTATION_DOCUMENT_BYTES = 8 * 1024
-
-/**
- * An intake is one question at a door, not a form wizard — and unlike a board
- * it rides the snapshot inline, because the drop gesture must not wait on a
- * round trip to a possibly-remote home. The cap is what makes that honest.
- */
-export const MAXIMUM_INTAKE_COMPONENTS = 16
-export const MAXIMUM_INTAKE_DOCUMENT_BYTES = 4 * 1024
 
 export const ContextPresentationSchema = Schema.Struct({
   status: Schema.optional(ContextPresentationStatusSchema),

@@ -27,6 +27,7 @@ import {
 } from "./protocol"
 import {
   SessionOperationError,
+  type SessionOperationErrorCode,
   type SessionApi,
   type SessionInventory,
   type SessionView,
@@ -86,16 +87,10 @@ export interface StartTendClientOptions extends MakeTendClientOptions {
 }
 
 const daemonUnavailable = () =>
-  new SessionOperationError(
-    "daemon-unavailable",
-    "The Tend daemon is unavailable.",
-  )
+  new SessionOperationError("daemon-unavailable")
 
 const protocolUnavailable = () =>
-  new SessionOperationError(
-    "protocol-unavailable",
-    "The Tend protocol is unavailable.",
-  )
+  new SessionOperationError("protocol-unavailable")
 
 const fetchFromSocket = (
   socketPath: string,
@@ -111,12 +106,14 @@ const fetchFromSocket = (
     catch: daemonUnavailable,
   })
 
+/**
+ * A failure a remote daemon reported, restated as a local one. The remote's own
+ * sentence is dropped on purpose: the code is what crossed the wire, and the
+ * sentence that goes with a code is the same on both ends by construction now.
+ */
 const wireFailure = (error: {
-  readonly code: ConstructorParameters<
-    typeof SessionOperationError
-  >[0]
-  readonly message: string
-}) => new SessionOperationError(error.code, error.message)
+  readonly code: SessionOperationErrorCode
+}) => new SessionOperationError(error.code)
 
 const freezeSessionView = (session: SessionView): SessionView =>
   Object.freeze({

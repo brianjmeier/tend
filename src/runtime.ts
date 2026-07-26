@@ -44,15 +44,18 @@ import {
   decodeContextPresentation,
   defineContext,
   decodeContextDefinition,
-  MAXIMUM_INTAKE_COMPONENTS,
-  MAXIMUM_INTAKE_DOCUMENT_BYTES,
-  MAXIMUM_PRESENTATION_COMPONENTS,
-  MAXIMUM_PRESENTATION_DOCUMENT_BYTES,
   type ContextDefinition,
   type ContextPresentation,
   type ContextPresentationAction,
   type ContextToolkit,
 } from "./context"
+import {
+  CONTEXT_ISSUE_WIRE_MESSAGES,
+  MAXIMUM_INTAKE_COMPONENTS,
+  MAXIMUM_INTAKE_DOCUMENT_BYTES,
+  MAXIMUM_PRESENTATION_COMPONENTS,
+  MAXIMUM_PRESENTATION_DOCUMENT_BYTES,
+} from "./wire-vocabulary"
 import {
   ContextCommandError,
   defineContextCommand,
@@ -307,17 +310,17 @@ const createContextPresentationState = (): ContextPresentationState => {
 
 const contextReloadFailedIssue: CanvasIssue = Object.freeze({
   code: "context-reload-failed",
-  message: "The latest context version could not start.",
+  message: CONTEXT_ISSUE_WIRE_MESSAGES["context-reload-failed"],
 })
 
 const contextDiscoveryFailedIssue: CanvasIssue = Object.freeze({
   code: "context-discovery-failed",
-  message: "The contexts directory could not be read.",
+  message: CONTEXT_ISSUE_WIRE_MESSAGES["context-discovery-failed"],
 })
 
 const contextRuntimeFailedIssue: CanvasIssue = Object.freeze({
   code: "context-runtime-failed",
-  message: "Context behavior stopped unexpectedly.",
+  message: CONTEXT_ISSUE_WIRE_MESSAGES["context-runtime-failed"],
 })
 
 export interface StartTendRuntimeOptions {
@@ -1472,10 +1475,7 @@ export const startTendRuntime = ({
             : boundedInteractionData(input.data)
         if (input.data !== undefined && data === undefined) {
           return Effect.fail(
-            new SessionOperationError(
-              "invalid-session-input",
-              "The session request is invalid.",
-            ),
+            new SessionOperationError("invalid-session-input"),
           )
         }
         return sessionService.inspect().pipe(
@@ -1503,10 +1503,7 @@ export const startTendRuntime = ({
                 Cause.isInterruptedOnly(cause)
                   ? Effect.interrupt
                   : Effect.fail(
-                      new SessionOperationError(
-                        "session-arrival-refused",
-                        "The destination context refused this session.",
-                      ),
+                      new SessionOperationError("session-arrival-refused"),
                     ),
               ),
               Effect.asVoid,

@@ -75,10 +75,7 @@ class SessionTransportTimeout {
 }
 
 const programInputFailed = () =>
-  new SessionOperationError(
-    "program-input-failed",
-    "The session program could not accept input.",
-  )
+  new SessionOperationError("program-input-failed")
 
 const executionTargetsEqual = (
   left: SessionRecord["execution"],
@@ -164,10 +161,7 @@ export const startSessionService = ({
         return yield* Effect.interrupt
       }
       return yield* Effect.fail(
-        new SessionOperationError(
-          "registry-unavailable",
-          "The session registry is unavailable.",
-        ),
+        new SessionOperationError("registry-unavailable"),
       )
     }
     let registry = loadedRegistry.value
@@ -181,10 +175,7 @@ export const startSessionService = ({
         .pipe(
           Effect.mapError(
             () =>
-              new SessionOperationError(
-                "daemon-unavailable",
-                "The Tend daemon is unavailable.",
-              ),
+              new SessionOperationError("daemon-unavailable"),
           ),
         )
     }
@@ -236,10 +227,7 @@ export const startSessionService = ({
           throw new Error("identity generation exhausted")
         },
         catch: () =>
-          new SessionOperationError(
-            "identity-unavailable",
-            "A unique session identity is unavailable.",
-          ),
+          new SessionOperationError("identity-unavailable"),
       })
 
     const attemptRegistryReplace = (
@@ -282,10 +270,7 @@ export const startSessionService = ({
     if (defaultAdapterKey !== undefined) {
       if (programAdapterForKey(defaultAdapterKey) === undefined) {
         return yield* Effect.fail(
-          new SessionOperationError(
-            "session-preparation-failed",
-            "The session could not be prepared.",
-          ),
+          new SessionOperationError("session-preparation-failed"),
         )
       }
       const migrated: SessionRegistry = {
@@ -300,10 +285,7 @@ export const startSessionService = ({
         const persisted = yield* attemptRegistryReplace(migrated, true)
         if (!persisted) {
           return yield* Effect.fail(
-            new SessionOperationError(
-              "registry-unavailable",
-              "The session registry is unavailable.",
-            ),
+            new SessionOperationError("registry-unavailable"),
           )
         }
       }
@@ -375,18 +357,12 @@ export const startSessionService = ({
           )(input, { onExcessProperty: "error" }).pipe(
             Effect.mapError(
               () =>
-                new SessionOperationError(
-                  "invalid-session-input",
-                  "The session request is invalid.",
-                ),
+                new SessionOperationError("invalid-session-input"),
             ),
           )
           if (!isContextActive(decoded.contextId)) {
             return yield* Effect.fail(
-              new SessionOperationError(
-                "context-unavailable",
-                "The destination context is unavailable.",
-              ),
+              new SessionOperationError("context-unavailable"),
             )
           }
           const id =
@@ -416,10 +392,7 @@ export const startSessionService = ({
               return yield* Effect.interrupt
             }
             return yield* Effect.fail(
-              new SessionOperationError(
-                "session-preparation-failed",
-                "The session could not be prepared.",
-              ),
+              new SessionOperationError("session-preparation-failed"),
             )
           }
           const resolvedLaunch = yield* Schema.decodeUnknown(
@@ -427,10 +400,7 @@ export const startSessionService = ({
           )(prepared.value, { onExcessProperty: "error" }).pipe(
             Effect.mapError(
               () =>
-                new SessionOperationError(
-                  "session-preparation-failed",
-                  "The session could not be prepared.",
-                ),
+                new SessionOperationError("session-preparation-failed"),
             ),
           )
 
@@ -441,10 +411,7 @@ export const startSessionService = ({
             programAdapterForKey(adapterKey) === undefined
           ) {
             return yield* Effect.fail(
-              new SessionOperationError(
-                "session-preparation-failed",
-                "The session could not be prepared.",
-              ),
+              new SessionOperationError("session-preparation-failed"),
             )
           }
 
@@ -474,10 +441,7 @@ export const startSessionService = ({
               : yield* agentCapabilities.prepare(record.id).pipe(
                   Effect.mapError(
                     () =>
-                      new SessionOperationError(
-                        "daemon-unavailable",
-                        "The Tend daemon is unavailable.",
-                      ),
+                      new SessionOperationError("daemon-unavailable"),
                   ),
                 )
           const previous = registry
@@ -498,10 +462,7 @@ export const startSessionService = ({
               revision += 1
             }
             return yield* Effect.fail(
-              new SessionOperationError(
-                "registry-unavailable",
-                "The session registry is unavailable.",
-              ),
+              new SessionOperationError("registry-unavailable"),
             )
           }
 
@@ -550,10 +511,7 @@ export const startSessionService = ({
             ) {
               revision += 1
               return yield* Effect.fail(
-                new SessionOperationError(
-                  "zellij-unavailable",
-                  "Zellij is unavailable.",
-                ),
+                new SessionOperationError("zellij-unavailable"),
               )
             }
             const rolledBack = yield* attemptRegistryReplace(previous)
@@ -570,12 +528,7 @@ export const startSessionService = ({
             }
             return yield* Effect.fail(
               new SessionOperationError(
-                !rolledBack
-                  ? "registry-unavailable"
-                  : "zellij-unavailable",
-                !rolledBack
-                  ? "The session registry is unavailable."
-                  : "Zellij is unavailable.",
+                !rolledBack ? "registry-unavailable" : "zellij-unavailable",
               ),
             )
           }
@@ -597,10 +550,7 @@ export const startSessionService = ({
           )(input, { onExcessProperty: "error" }).pipe(
             Effect.mapError(
               () =>
-                new SessionOperationError(
-                  "invalid-session-input",
-                  "The session request is invalid.",
-                ),
+                new SessionOperationError("invalid-session-input"),
             ),
           )
           const current = registry.sessions.find(
@@ -644,18 +594,12 @@ export const startSessionService = ({
           )(input, { onExcessProperty: "error" }).pipe(
             Effect.mapError(
               () =>
-                new SessionOperationError(
-                  "invalid-session-input",
-                  "The session request is invalid.",
-                ),
+                new SessionOperationError("invalid-session-input"),
             ),
           )
           if (!isContextActive(decoded.toContextId)) {
             return yield* Effect.fail(
-              new SessionOperationError(
-                "context-unavailable",
-                "The destination context is unavailable.",
-              ),
+              new SessionOperationError("context-unavailable"),
             )
           }
           const current = registry.sessions.find(
@@ -663,10 +607,7 @@ export const startSessionService = ({
           )
           if (current === undefined) {
             return yield* Effect.fail(
-              new SessionOperationError(
-                "session-not-found",
-                "The session does not exist.",
-              ),
+              new SessionOperationError("session-not-found"),
             )
           }
           if (current.contextId === decoded.toContextId) {
@@ -689,10 +630,7 @@ export const startSessionService = ({
               revision += 1
             }
             return yield* Effect.fail(
-              new SessionOperationError(
-                "registry-unavailable",
-                "The session registry is unavailable.",
-              ),
+              new SessionOperationError("registry-unavailable"),
             )
           }
           revision += 1
@@ -708,10 +646,7 @@ export const startSessionService = ({
           )(input, { onExcessProperty: "error" }).pipe(
             Effect.mapError(
               () =>
-                new SessionOperationError(
-                  "invalid-session-input",
-                  "The session request is invalid.",
-                ),
+                new SessionOperationError("invalid-session-input"),
             ),
           )
           const current = registry.sessions.find(
@@ -719,10 +654,7 @@ export const startSessionService = ({
           )
           if (current === undefined) {
             return yield* Effect.fail(
-              new SessionOperationError(
-                "session-not-found",
-                "The session does not exist.",
-              ),
+              new SessionOperationError("session-not-found"),
             )
           }
           const displayName = decoded.displayName ?? undefined
@@ -747,10 +679,7 @@ export const startSessionService = ({
               revision += 1
             }
             return yield* Effect.fail(
-              new SessionOperationError(
-                "registry-unavailable",
-                "The session registry is unavailable.",
-              ),
+              new SessionOperationError("registry-unavailable"),
             )
           }
           revision += 1
@@ -764,10 +693,7 @@ export const startSessionService = ({
       }).pipe(
         Effect.mapError(
           () =>
-            new SessionOperationError(
-              "invalid-session-input",
-              "The session request is invalid.",
-            ),
+            new SessionOperationError("invalid-session-input"),
         ),
       )
 
@@ -780,10 +706,7 @@ export const startSessionService = ({
           )
           if (current === undefined) {
             return yield* Effect.fail(
-              new SessionOperationError(
-                "session-not-found",
-                "The session does not exist.",
-              ),
+              new SessionOperationError("session-not-found"),
             )
           }
           if (!current.archived) {
@@ -794,10 +717,7 @@ export const startSessionService = ({
             programAdapterForKey(current.adapterKey) === undefined
           ) {
             return yield* Effect.fail(
-              new SessionOperationError(
-                "session-preparation-failed",
-                "The session could not be prepared.",
-              ),
+              new SessionOperationError("session-preparation-failed"),
             )
           }
           const replacement: SessionRecord = {
@@ -810,10 +730,7 @@ export const startSessionService = ({
               : yield* agentCapabilities.prepare(replacement.id).pipe(
                   Effect.mapError(
                     () =>
-                      new SessionOperationError(
-                        "daemon-unavailable",
-                        "The Tend daemon is unavailable.",
-                      ),
+                      new SessionOperationError("daemon-unavailable"),
                   ),
                 )
           const next: SessionRegistry = {
@@ -834,10 +751,7 @@ export const startSessionService = ({
               revision += 1
             }
             return yield* Effect.fail(
-              new SessionOperationError(
-                "registry-unavailable",
-                "The session registry is unavailable.",
-              ),
+              new SessionOperationError("registry-unavailable"),
             )
           }
           revision += 1
@@ -854,10 +768,7 @@ export const startSessionService = ({
           )
           if (found === undefined) {
             return yield* Effect.fail(
-              new SessionOperationError(
-                "session-not-found",
-                "The session does not exist.",
-              ),
+              new SessionOperationError("session-not-found"),
             )
           }
           let current: SessionRecord = found
@@ -898,10 +809,7 @@ export const startSessionService = ({
                   revision += 1
                 }
                 return yield* Effect.fail(
-                  new SessionOperationError(
-                    "registry-unavailable",
-                    "The session registry is unavailable.",
-                  ),
+                  new SessionOperationError("registry-unavailable"),
                 )
               }
               current = replacement
@@ -935,10 +843,7 @@ export const startSessionService = ({
                 return yield* Effect.interrupt
               }
               return yield* Effect.fail(
-                new SessionOperationError(
-                  "program-close-failed",
-                  "The session program could not close.",
-                ),
+                new SessionOperationError("program-close-failed"),
               )
             }
             yield* persistArchiveProgress({
@@ -953,10 +858,7 @@ export const startSessionService = ({
             current.archivePhase === undefined
           ) {
             return yield* Effect.fail(
-              new SessionOperationError(
-                "program-close-failed",
-                "The session program could not close.",
-              ),
+              new SessionOperationError("program-close-failed"),
             )
           }
 
@@ -988,10 +890,7 @@ export const startSessionService = ({
                   return yield* Effect.interrupt
                 }
                 return yield* Effect.fail(
-                  new SessionOperationError(
-                    "zellij-unavailable",
-                    "Zellij is unavailable.",
-                  ),
+                  new SessionOperationError("zellij-unavailable"),
                 )
               }
             }
@@ -1016,10 +915,7 @@ export const startSessionService = ({
             if (cleanupSession === undefined) {
               recordVisibleTransportRemoval()
               return yield* Effect.fail(
-                new SessionOperationError(
-                  "session-cleanup-failed",
-                  "The session cleanup could not complete.",
-                ),
+                new SessionOperationError("session-cleanup-failed"),
               )
             }
             const cleaned = yield* Effect.exit(
@@ -1044,10 +940,7 @@ export const startSessionService = ({
                 return yield* Effect.interrupt
               }
               return yield* Effect.fail(
-                new SessionOperationError(
-                  "session-cleanup-failed",
-                  "The session cleanup could not complete.",
-                ),
+                new SessionOperationError("session-cleanup-failed"),
               )
             }
             yield* persistArchiveProgress({
@@ -1084,10 +977,7 @@ export const startSessionService = ({
               revision += 1
             }
             return yield* Effect.fail(
-              new SessionOperationError(
-                "registry-unavailable",
-                "The session registry is unavailable.",
-              ),
+              new SessionOperationError("registry-unavailable"),
             )
           }
           revision += 1

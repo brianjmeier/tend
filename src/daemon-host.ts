@@ -30,6 +30,10 @@ import {
 } from "./artifact"
 import { ContextCommandError } from "./context-command"
 import {
+  CONTEXT_ROUTE_ERROR_WIRE_MESSAGES,
+  type ContextRouteErrorCode,
+} from "./wire-vocabulary"
+import {
   ContextIdSchema,
   CreateSessionInputSchema,
   SendSessionInputSchema,
@@ -246,10 +250,19 @@ const rpcFailure = (error: RpcError, status = 400) =>
   )
 
 const safeProtocolFailure = () =>
-  new SessionOperationError(
-    "protocol-unavailable",
-    "The Tend protocol is unavailable.",
-  )
+  new SessionOperationError("protocol-unavailable")
+
+/**
+ * A context route's own answer to a caller. The routes admit less than the
+ * runtime knows — a context that is gone and an action that no longer exists
+ * are the same answer from out here — so these codes are the route's, and the
+ * sentence for each comes from the shared wire vocabulary the renderer checks
+ * against.
+ */
+const contextRouteFailure = (code: ContextRouteErrorCode): RpcError => ({
+  code,
+  message: CONTEXT_ROUTE_ERROR_WIRE_MESSAGES[code],
+})
 
 const isNormalizedOpaqueIdentity = (
   value: string,
@@ -449,10 +462,7 @@ const decodeRequest = <A, I, R>(
   Effect.tryPromise({
     try: () => request.json() as Promise<unknown>,
     catch: () =>
-      new SessionOperationError(
-        "invalid-session-input",
-        "The session request is invalid.",
-      ),
+      new SessionOperationError("invalid-session-input"),
   }).pipe(
     Effect.flatMap((input) =>
       Schema.decodeUnknown(schema)(input, {
@@ -460,10 +470,7 @@ const decodeRequest = <A, I, R>(
       }).pipe(
         Effect.mapError(
           () =>
-            new SessionOperationError(
-              "invalid-session-input",
-              "The session request is invalid.",
-            ),
+            new SessionOperationError("invalid-session-input"),
         ),
       ),
     ),
@@ -543,15 +550,11 @@ export const serveTendApi = ({
           failure.value.code === "context-unavailable" ||
           failure.value.code === "context-action-unavailable"
         return rpcFailure(
-          unavailable
-            ? {
-                code: "context-action-unavailable",
-                message: "The requested context action is unavailable.",
-              }
-            : {
-                code: "context-action-failed",
-                message: "The context action could not complete.",
-              },
+          contextRouteFailure(
+            unavailable
+              ? "context-action-unavailable"
+              : "context-action-failed",
+          ),
           unavailable ? 400 : 503,
         )
       }
@@ -817,10 +820,7 @@ export const serveTendApi = ({
                   daemonState.value.status !== "ready"
                 ) {
                   return rpcFailure(
-                    new SessionOperationError(
-                      "daemon-unavailable",
-                      "The Tend daemon is unavailable.",
-                    ),
+                    new SessionOperationError("daemon-unavailable"),
                     503,
                   )
                 }
@@ -992,10 +992,7 @@ export const serveTendApi = ({
                   return Option.isSome(failure) &&
                     failure.value instanceof ContextBoardError
                     ? rpcFailure(
-                        {
-                          code: "context-board-unavailable",
-                          message: "The context board is unavailable.",
-                        },
+                        contextRouteFailure("context-board-unavailable"),
                         400,
                       )
                     : rpcFailure(safeProtocolFailure(), 503)
@@ -1011,10 +1008,7 @@ export const serveTendApi = ({
                   daemonState.value.status !== "ready"
                 ) {
                   return rpcFailure(
-                    new SessionOperationError(
-                      "daemon-unavailable",
-                      "The Tend daemon is unavailable.",
-                    ),
+                    new SessionOperationError("daemon-unavailable"),
                     503,
                   )
                 }
@@ -1153,10 +1147,7 @@ export const serveTendApi = ({
                   const data = await decodeContextActionData(request)
                   if (data === invalidContextActionData) {
                     return rpcFailure(
-                      {
-                        code: "context-action-invalid",
-                        message: "The context action request is invalid.",
-                      },
+                      contextRouteFailure("context-action-invalid"),
                       400,
                     )
                   }
@@ -1180,10 +1171,7 @@ export const serveTendApi = ({
                   return Exit.isSuccess(input)
                     ? execute(sessions.create(input.value))
                     : rpcFailure(
-                        new SessionOperationError(
-                          "invalid-session-input",
-                          "The session request is invalid.",
-                        ),
+                        new SessionOperationError("invalid-session-input"),
                       )
                 }
                 if (url.pathname === "/v1/sessions/transfer") {
@@ -1207,10 +1195,7 @@ export const serveTendApi = ({
                         }),
                       )
                     : rpcFailure(
-                        new SessionOperationError(
-                          "invalid-session-input",
-                          "The session request is invalid.",
-                        ),
+                        new SessionOperationError("invalid-session-input"),
                       )
                 }
                 if (url.pathname === "/v1/sessions/input") {
@@ -1224,10 +1209,7 @@ export const serveTendApi = ({
                           .pipe(Effect.as({ delivered: true })),
                       )
                     : rpcFailure(
-                        new SessionOperationError(
-                          "invalid-session-input",
-                          "The session request is invalid.",
-                        ),
+                        new SessionOperationError("invalid-session-input"),
                       )
                 }
                 if (url.pathname === "/v1/sessions/display-name") {
@@ -1240,10 +1222,7 @@ export const serveTendApi = ({
                   return Exit.isSuccess(input)
                     ? execute(sessions.setDisplayName(input.value))
                     : rpcFailure(
-                        new SessionOperationError(
-                          "invalid-session-input",
-                          "The session request is invalid.",
-                        ),
+                        new SessionOperationError("invalid-session-input"),
                       )
                 }
                 if (
@@ -1255,10 +1234,7 @@ export const serveTendApi = ({
                   )
                   if (Exit.isFailure(input)) {
                     return rpcFailure(
-                      new SessionOperationError(
-                        "invalid-session-input",
-                        "The session request is invalid.",
-                      ),
+                      new SessionOperationError("invalid-session-input"),
                     )
                   }
                   return execute(

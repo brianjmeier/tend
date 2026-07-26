@@ -882,10 +882,7 @@ test("a wake failure retains the cursor and retries the human comment", async ()
       inputAttempts += 1
       return inputAttempts === 1
         ? Effect.fail(
-            new SessionOperationError(
-              "program-input-failed",
-              "The session program could not accept input.",
-            ),
+            new SessionOperationError("program-input-failed"),
           )
         : Effect.void
     },

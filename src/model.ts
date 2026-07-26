@@ -26,6 +26,10 @@ import {
   SessionIssueSchema,
   SessionLifecycleSchema,
 } from "./session"
+import {
+  CONTEXT_ISSUE_WIRE_MESSAGES,
+  type ContextIssueCode,
+} from "./wire-vocabulary"
 
 export interface CanvasSession {
   readonly id: string
@@ -107,51 +111,31 @@ export interface CanvasContext {
   readonly issue?: CanvasIssue
 }
 
-export type CanvasIssue =
-  | {
-      readonly code: "duplicate-context-id"
-      readonly message: "Multiple contexts declare the same identity."
-    }
-  | {
-      readonly code: "context-discovery-failed"
-      readonly message: "The contexts directory could not be read."
-    }
-  | {
-      readonly code: "context-reload-failed"
-      readonly message: "The latest context version could not start."
-    }
-  | {
-      readonly code: "context-runtime-failed"
-      readonly message: "Context behavior stopped unexpectedly."
-    }
 
 export interface CanvasSnapshot {
   readonly revision: number
   readonly contexts: readonly CanvasContext[]
 }
 
+/**
+ * What is wrong with a context, on its region. Code and exact sentence both
+ * come from the shared wire vocabulary — the renderer refuses any pairing it
+ * does not find in the same table.
+ */
+const contextIssueSchema = <Code extends ContextIssueCode>(code: Code) =>
+  Schema.Struct({
+    code: Schema.Literal(code),
+    message: Schema.Literal(CONTEXT_ISSUE_WIRE_MESSAGES[code]),
+  })
+
 export const CanvasIssueSchema = Schema.Union(
-  Schema.Struct({
-    code: Schema.Literal("duplicate-context-id"),
-    message: Schema.Literal(
-      "Multiple contexts declare the same identity.",
-    ),
-  }),
-  Schema.Struct({
-    code: Schema.Literal("context-discovery-failed"),
-    message: Schema.Literal("The contexts directory could not be read."),
-  }),
-  Schema.Struct({
-    code: Schema.Literal("context-reload-failed"),
-    message: Schema.Literal(
-      "The latest context version could not start.",
-    ),
-  }),
-  Schema.Struct({
-    code: Schema.Literal("context-runtime-failed"),
-    message: Schema.Literal("Context behavior stopped unexpectedly."),
-  }),
+  contextIssueSchema("duplicate-context-id"),
+  contextIssueSchema("context-discovery-failed"),
+  contextIssueSchema("context-reload-failed"),
+  contextIssueSchema("context-runtime-failed"),
 )
+
+export type CanvasIssue = typeof CanvasIssueSchema.Type
 
 export const CanvasSessionSchema = Schema.Struct({
   id: Schema.String,
@@ -391,7 +375,7 @@ const freezeIntake = (intake: CanvasContextIntake): CanvasContextIntake =>
 
 const duplicateIdentityIssue: CanvasIssue = Object.freeze({
   code: "duplicate-context-id",
-  message: "Multiple contexts declare the same identity.",
+  message: CONTEXT_ISSUE_WIRE_MESSAGES["duplicate-context-id"],
 })
 
 const executionFor = (

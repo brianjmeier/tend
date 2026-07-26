@@ -5,6 +5,10 @@ import {
   SessionOperationErrorCodeSchema,
   SessionViewSchema,
 } from "./session"
+import {
+  DAEMON_STATUS_ISSUE_WIRE_MESSAGES,
+  type DaemonStatusIssueCode,
+} from "./wire-vocabulary"
 
 export const protocolVersion = 1 as const
 
@@ -22,19 +26,22 @@ export const WireErrorSchema = Schema.Struct({
 
 export type WireError = typeof WireErrorSchema.Type
 
+/**
+ * Why the daemon cannot serve a canvas at all. Code and exact sentence both
+ * come from the shared wire vocabulary.
+ */
+const daemonStatusIssueSchema = <Code extends DaemonStatusIssueCode>(
+  code: Code,
+) =>
+  Schema.Struct({
+    code: Schema.Literal(code),
+    message: Schema.Literal(DAEMON_STATUS_ISSUE_WIRE_MESSAGES[code]),
+  })
+
 export const DaemonStatusIssueSchema = Schema.Union(
-  Schema.Struct({
-    code: Schema.Literal("contexts-unavailable"),
-    message: Schema.Literal("The contexts directory is unavailable."),
-  }),
-  Schema.Struct({
-    code: Schema.Literal("daemon-unavailable"),
-    message: Schema.Literal("The Tend daemon is unavailable."),
-  }),
-  Schema.Struct({
-    code: Schema.Literal("registry-unavailable"),
-    message: Schema.Literal("The session registry is unavailable."),
-  }),
+  daemonStatusIssueSchema("contexts-unavailable"),
+  daemonStatusIssueSchema("daemon-unavailable"),
+  daemonStatusIssueSchema("registry-unavailable"),
 )
 
 export type DaemonStatusIssue = typeof DaemonStatusIssueSchema.Type

@@ -1,5 +1,13 @@
 import { isAbsolute } from "node:path"
 import { Effect, Schema } from "effect"
+import {
+  isSessionAgentStatus,
+  isSessionDisplayName,
+  SESSION_ISSUE_WIRE_MESSAGES,
+  SESSION_OPERATION_WIRE_MESSAGES,
+  type SessionIssueCode,
+  type SessionOperationErrorCode,
+} from "./wire-vocabulary"
 
 const trimmedNonEmptyString = Schema.String.pipe(
   Schema.filter(
@@ -170,16 +178,11 @@ export const SessionMutationInputSchema = Schema.Struct({
 
 export type SessionMutationInput = typeof SessionMutationInputSchema.Type
 
-export const SessionDisplayNameSchema = trimmedNonEmptyString.pipe(
-  Schema.filter(
-    (value) =>
-      value.length <= 80 &&
-      !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value),
-    {
-      message: () =>
-        "must be bounded single-line text without control characters",
-    },
-  ),
+export const SessionDisplayNameSchema = Schema.String.pipe(
+  Schema.filter(isSessionDisplayName, {
+    message: () =>
+      "must be bounded single-line text without control characters",
+  }),
 )
 
 export const SetSessionDisplayNameInputSchema = Schema.Struct({
@@ -233,18 +236,10 @@ export const SessionActivitySchema = Schema.Literal(
   "requires-attention",
 )
 
-const agentStatusEncoder = new TextEncoder()
-
 export const SessionAgentStatusSchema = Schema.String.pipe(
-  Schema.filter(
-    (value) =>
-      value.length > 0 &&
-      value.length <= 160 &&
-      value.trim() === value &&
-      agentStatusEncoder.encode(value).byteLength <= 512 &&
-      !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value),
-    { message: () => "must be bounded trimmed single-line text" },
-  ),
+  Schema.filter(isSessionAgentStatus, {
+    message: () => "must be bounded trimmed single-line text",
+  }),
 )
 
 export type SessionAgentStatus = typeof SessionAgentStatusSchema.Type
@@ -253,31 +248,26 @@ export type SessionAgentStatus = typeof SessionAgentStatusSchema.Type
  * What is wrong with a session, in one line on its card. A companion is
  * invisible while it works; the only time it takes room on the canvas is when
  * a consult it was asked for did not come back.
+ *
+ * Both the code and the exact sentence it travels with come from the shared
+ * wire vocabulary, so rewording one is rewording the only copy.
  */
-export type SessionIssue =
-  | {
-      readonly code: "zellij-unavailable"
-      readonly message: "Zellij state is unavailable."
-    }
-  | {
-      readonly code: "companion-unavailable"
-      readonly message: "A companion agent could not answer."
-    }
+const sessionIssueSchema = <Code extends SessionIssueCode>(code: Code) =>
+  Schema.Struct({
+    code: Schema.Literal(code),
+    message: Schema.Literal(SESSION_ISSUE_WIRE_MESSAGES[code]),
+  })
 
 export const SessionIssueSchema = Schema.Union(
-  Schema.Struct({
-    code: Schema.Literal("zellij-unavailable"),
-    message: Schema.Literal("Zellij state is unavailable."),
-  }),
-  Schema.Struct({
-    code: Schema.Literal("companion-unavailable"),
-    message: Schema.Literal("A companion agent could not answer."),
-  }),
+  sessionIssueSchema("zellij-unavailable"),
+  sessionIssueSchema("companion-unavailable"),
 )
+
+export type SessionIssue = typeof SessionIssueSchema.Type
 
 export const companionUnavailableIssue: SessionIssue = Object.freeze({
   code: "companion-unavailable",
-  message: "A companion agent could not answer.",
+  message: SESSION_ISSUE_WIRE_MESSAGES["companion-unavailable"],
 })
 
 export interface SessionView {
@@ -315,34 +305,27 @@ export const SessionInventorySchema = Schema.Struct({
 })
 
 export const SessionOperationErrorCodeSchema = Schema.Literal(
-  "invalid-session-input",
-  "identity-unavailable",
-  "context-unavailable",
-  "session-not-found",
-  "session-preparation-failed",
-  // The destination context's `onSessionArrive` failed, so nothing moved. A
-  // context may refuse an arrival; the move fails visibly and the user's typed
-  // answers survive on the retained retry.
-  "session-arrival-refused",
-  "program-input-failed",
-  "program-close-failed",
-  "session-cleanup-failed",
-  "registry-unavailable",
-  "zellij-unavailable",
-  "daemon-unavailable",
-  "protocol-unavailable",
+  ...(Object.keys(SESSION_OPERATION_WIRE_MESSAGES) as [
+    SessionOperationErrorCode,
+    ...SessionOperationErrorCode[],
+  ]),
 )
 
-export type SessionOperationErrorCode =
-  typeof SessionOperationErrorCodeSchema.Type
+export type { SessionOperationErrorCode }
 
+/**
+ * A session operation that failed, and the one sentence that failure travels
+ * with. The message is derived, never passed in: the renderer accepts a failure
+ * only when the bytes match the code exactly, and fifty call sites each writing
+ * out their own copy of the sentence is fifty chances to be almost right.
+ */
 export class SessionOperationError {
   readonly _tag = "SessionOperationError"
+  readonly message: string
 
-  constructor(
-    readonly code: SessionOperationErrorCode,
-    readonly message: string,
-  ) {}
+  constructor(readonly code: SessionOperationErrorCode) {
+    this.message = SESSION_OPERATION_WIRE_MESSAGES[code]
+  }
 }
 
 export interface SessionApi {
