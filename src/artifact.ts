@@ -353,6 +353,34 @@ export const decodeArtifactInteraction = (
     }),
   )
 
+/**
+ * Bounds a free interaction payload exactly the way `decodeArtifactInteraction`
+ * bounds its `data`: a plain JSON record, no control characters, within the
+ * interaction byte cap. Returns a frozen deep copy, or `undefined` when the
+ * payload is not safe to carry. Shared with the context action rails so both
+ * input paths into trusted code have one discipline.
+ */
+export const boundedInteractionData = (
+  input: unknown,
+): Readonly<Record<string, ArtifactJsonValue>> | undefined => {
+  if (!isPlainRecord(input) || !isJsonValue(input)) return undefined
+  let source: string
+  try {
+    source = JSON.stringify(input)
+  } catch {
+    return undefined
+  }
+  if (
+    /[\u007f\u0085\u2028\u2029]/.test(source) ||
+    new TextEncoder().encode(source).byteLength > maximumInteractionBytes
+  ) {
+    return undefined
+  }
+  return freezeJson(
+    JSON.parse(source) as Record<string, ArtifactJsonValue>,
+  )
+}
+
 export const decodeArtifactDocument = (
   input: unknown,
 ): Effect.Effect<ArtifactDocument, ArtifactError> =>

@@ -7,9 +7,12 @@ import type {
   TendArtifactSummary,
 } from "./client"
 import { isSessionAgentStatus, isSessionDisplayName } from "./client"
+import { decodeArtifactDocument } from "./artifact-wire"
 
 const PROTOCOL_VERSION = 1
 const MAX_BUFFERED_TEXT = 1024 * 1024
+// 24 authored components + the compiler's root stack.
+const MAXIMUM_PRESENTATION_DOCUMENT_COMPONENTS = 25
 
 const CONTEXT_ISSUE_MESSAGES: Record<TendCanvasIssue["code"], string> = {
   "duplicate-context-id":
@@ -261,26 +264,31 @@ const decodePresentationStatus = (
 const decodePresentationAction = (
   value: unknown,
 ): TendCanvasPresentation["actions"][number] => {
+  const labelled = isRecord(value) && Object.hasOwn(value, "label")
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ["id", "label"]) ||
+    !hasExactKeys(value, labelled ? ["id", "label"] : ["id"]) ||
     !isBoundedTrimmedString(value.id, 64) ||
-    !isBoundedTrimmedString(value.label, 80)
+    (labelled && !isBoundedTrimmedString(value.label, 80))
   ) {
     throw new Error("invalid context presentation action")
   }
-  return Object.freeze({ id: value.id, label: value.label })
+  return Object.freeze({
+    id: value.id,
+    ...(labelled ? { label: value.label as string } : {}),
+  })
 }
 
 const decodeContextPresentation = (value: unknown): TendCanvasPresentation => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(
-      value,
-      Object.hasOwn(value, "status")
-        ? ["revision", "status", "text", "actions"]
-        : ["revision", "text", "actions"],
-    ) ||
+    !hasExactKeys(value, [
+      "revision",
+      ...(Object.hasOwn(value, "status") ? ["status"] : []),
+      "text",
+      "actions",
+      ...(Object.hasOwn(value, "document") ? ["document"] : []),
+    ]) ||
     !isSafeIntegerAtLeast(value.revision, 1) ||
     !Array.isArray(value.text) ||
     value.text.length > 8 ||
@@ -301,6 +309,16 @@ const decodeContextPresentation = (value: unknown): TendCanvasPresentation => {
       : { status: decodePresentationStatus(value.status) }),
     text: Object.freeze([...value.text]),
     actions: Object.freeze(actions),
+    // The inline region surface rides the snapshot, bounded by the same cap the
+    // daemon compiles it under (24 authored components plus the root stack).
+    ...(value.document === undefined
+      ? {}
+      : {
+          document: decodeArtifactDocument(
+            value.document,
+            MAXIMUM_PRESENTATION_DOCUMENT_COMPONENTS,
+          ),
+        }),
   })
 }
 

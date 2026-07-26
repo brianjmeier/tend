@@ -147,8 +147,18 @@ export interface TendCanvasPresentation {
   readonly text: readonly string[]
   readonly actions: readonly {
     readonly id: string
-    readonly label: string
+    /**
+     * Present only for the legacy auto-rendered buttons. A presentation that
+     * composes `document` labels its buttons there instead.
+     */
+    readonly label?: string
   }[]
+  /**
+   * The context's own inline surface for its region, compiled daemon-side from
+   * the board vocabulary and rendered by `ArtifactRenderer` in Tend's voice.
+   * Absent leaves the legacy auto-rendered action buttons in place.
+   */
+  readonly document?: TendArtifactDocument
 }
 
 export interface TendCanvasContextExecution {
@@ -268,6 +278,7 @@ export type TendMutationErrorCode =
   | "registry-unavailable"
   | "zellij-unavailable"
   | "context-action-unavailable"
+  | "context-action-invalid"
   | "context-action-failed"
   | "context-board-unavailable"
   | "daemon-unavailable"
@@ -343,9 +354,15 @@ export interface TendClientPort {
     contextId: string,
   ) => Promise<TendContextBoardView>
   readonly startContextBuilder: () => Promise<TendContextBuilderSession>
+  /**
+   * Runs one action a context published. `data` carries the bound input values
+   * of the surface that dispatched it — a component-composed presentation or
+   * board answering with a typed reply. Omitted for a plain button.
+   */
   readonly invokeContextAction: (
     contextId: string,
     actionId: string,
+    data?: Readonly<Record<string, TendArtifactJsonValue>>,
   ) => Promise<void>
   readonly updateSettings: (settings: TendSettings) => Promise<void>
   readonly provisionHome: (host: string) => Promise<TendHomeProvisionResult>
@@ -387,6 +404,7 @@ export interface FakeTendClientOptions {
   readonly invokeContextAction?: (
     contextId: string,
     actionId: string,
+    data?: Readonly<Record<string, TendArtifactJsonValue>>,
   ) => Promise<void>
   readonly updateSettings?: (settings: TendSettings) => Promise<void>
   readonly provisionHome?: (host: string) => Promise<TendHomeProvisionResult>

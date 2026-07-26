@@ -19,6 +19,7 @@ const WIRE_MESSAGES: Record<TendMutationErrorCode, string> = {
   "registry-unavailable": "The session registry is unavailable.",
   "zellij-unavailable": "Zellij is unavailable.",
   "context-action-unavailable": "The requested context action is unavailable.",
+  "context-action-invalid": "The context action request is invalid.",
   "context-action-failed": "The context action could not complete.",
   "context-board-unavailable": "The context board is unavailable.",
   "daemon-unavailable": "The Tend daemon is unavailable.",
@@ -56,6 +57,8 @@ const SAFE_MESSAGES: Record<TendMutationErrorCode, string> = {
     "The local session engine could not be reached. Check that Tend’s session dependency is available, then retry.",
   "context-action-unavailable":
     "That context action is no longer available. Refresh the canvas, then try again.",
+  "context-action-invalid":
+    "The context could not accept this answer. Shorten it, then try again.",
   "context-action-failed":
     "Tend could not run this context action. Retry to try again.",
   "context-board-unavailable":

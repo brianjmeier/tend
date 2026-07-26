@@ -1,8 +1,35 @@
 # Context-controlled UI — intake on arrival (F5) + context-authored region actions (F7)
 
-2026-07-25. Design proposal only; nothing here is implemented. Companion to
-`board-api.md` (§0 is binding here too) and `board-briefs.md`. Findings F5 and
-F7 from the 2026-07-25 local test round.
+2026-07-25. Companion to `board-api.md` (§0 is binding here too) and
+`board-briefs.md`. Findings F5 and F7 from the 2026-07-25 local test round.
+
+**Status: slice 1 (P1 + P2, ships F7) is implemented.** Slice 2 (P3, ships F5)
+is not. Two corrections the implementation forced on this document:
+
+- §7's "no new Rust/uds surface" was wrong for P1. The uds allowlist accepted a
+  context action **only with an empty body** (`uds.rs` `validate_request`), so
+  it now accepts a bounded body on that path — still paths + size, no schema.
+- Presentation actions gained an optional `label` (§2's sketch already writes
+  `actions: [{id, run}]`). Tend's auto-rendered fallback skips an action with
+  no label: it is named by a button in the author's own document.
+- **`ask` carries bound inputs on the session-artifact rail too**, not only on
+  the context rail §2 describes. Reviewed and kept deliberately: `button`
+  already did this on both rails, so gating `ask` to one of them would be the
+  inconsistency, and the payload is bounded identically either way. An agent
+  whose artifact pairs an `ask` with a `text-input` now receives the typed
+  answer instead of `{}`. Locked down by test rather than left implicit.
+
+Known and accepted: an action declared with neither a `label` nor a button in
+the author's document renders nowhere. Validation was deliberately not added —
+label-less actions are also how board buttons reference handlers, so requiring a
+presentation component to name them would be wrong. It degrades silently; a
+dev-mode warning is the right fix if it ever bites.
+
+The wire additions, for the record: `CanvasContextPresentation.document` (the
+compiled surface, inline, ≤24 authored components / 8 KB) and an optional
+`{data}` body on `POST /v1/contexts/:id/actions/:actionId`, bounded exactly like
+artifact interaction data. `examples/contexts/workers` is migrated and is the
+dogfood.
 
 ## 0. The laws this design is checked against
 

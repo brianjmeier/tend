@@ -59,9 +59,15 @@ export interface BoardInputComponent {
  * position path (`c0`, `c0-1`, …), so the same list always compiles
  * identically. Throws on an unknown component type or an over-large tree; the
  * caller validates the result through the artifact document schema.
+ *
+ * `maximumComponents` bounds the authored components (the root stack is not
+ * counted). Boards get the full budget; the presentation strip on a context
+ * region passes a much smaller one — same vocabulary, same compiler, different
+ * size, because a glance strip is not a board.
  */
 export const compileBoardDocument = (
   components: readonly BoardInputComponent[],
+  maximumComponents: number = MAX_BOARD_COMPONENTS,
 ): ArtifactDocument => {
   const compiled: ArtifactDocument["components"][number][] = []
   const walk = (node: BoardInputComponent, id: string): void => {
@@ -73,8 +79,10 @@ export const compileBoardDocument = (
         `Unsupported Tend board component type: ${String(node.type)}`,
       )
     }
-    if (compiled.length + 1 >= MAX_BOARD_COMPONENTS) {
-      throw new Error("A Tend board carries at most 512 components.")
+    if (compiled.length >= maximumComponents) {
+      throw new Error(
+        `A Tend component list carries at most ${maximumComponents} components.`,
+      )
     }
     const childIds: string[] = []
     const children = node.children

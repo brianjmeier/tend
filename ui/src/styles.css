@@ -774,6 +774,26 @@ select:focus-visible {
   margin: 0;
 }
 
+/* A context's own surface on its region. Same renderer as a board, tuned down
+   a size: the region is a glance beside the sessions, not a page. */
+.context-presentation__surface .artifact-document,
+.context-presentation__surface .artifact-stack {
+  gap: 10px;
+}
+
+.context-presentation__surface .artifact-row {
+  align-items: center;
+  gap: 10px;
+}
+
+/* Region rows hug their content instead of stretching to a board's column
+   width — the author's `note` + `button` pair reads as one line. Sizes and
+   tints stay the author's choice; only the spacing is region-scale. */
+.context-presentation__surface .artifact-row > .artifact-component-child {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .context-presentation__actions {
   display: flex;
   flex-wrap: wrap;

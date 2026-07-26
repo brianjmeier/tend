@@ -5,10 +5,8 @@ import {
   isSessionDisplayName,
   type TendAttachmentEvent,
   type TendAttachmentPort,
-  type TendArtifactComponent,
-  type TendArtifactDocument,
-  type TendArtifactJsonValue,
   type TendArtifactInteraction,
+  type TendArtifactJsonValue,
   type TendArtifactView,
   type TendCanvasContext,
   type TendCanvasSnapshot,
@@ -23,6 +21,10 @@ import {
   type TendSettings,
   TendMutationError,
 } from "./client"
+import {
+  decodeArtifactDocument,
+  isArtifactIdentity,
+} from "./artifact-wire"
 import { createCanvasStreamConsumer } from "./canvas-stream"
 import { createDaemonRpc } from "./daemon-rpc"
 
@@ -176,116 +178,12 @@ const isByte = (value: unknown): value is number =>
   value >= 0 &&
   value <= 255
 
-const isArtifactIdentity = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.length > 0 &&
-  value.length <= 128 &&
-  /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value)
-
 const isArtifactTitle = (value: unknown): value is string =>
   typeof value === "string" &&
   value.length > 0 &&
   value.length <= 120 &&
   value.trim() === value &&
   !/[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(value)
-
-const isArtifactComponentType = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.length > 0 &&
-  value.length <= 64 &&
-  /^[a-z][a-z0-9-]*$/.test(value)
-
-const isArtifactJson = (value: unknown): value is TendArtifactJsonValue => {
-  let nodes = 0
-  const visit = (candidate: unknown, depth: number): boolean => {
-    nodes += 1
-    if (nodes > 10_000 || depth > 32) return false
-    if (
-      candidate === null ||
-      typeof candidate === "string" ||
-      typeof candidate === "boolean"
-    ) return true
-    if (typeof candidate === "number") return Number.isFinite(candidate)
-    if (Array.isArray(candidate)) {
-      return candidate.every((entry) => visit(entry, depth + 1))
-    }
-    return isRecord(candidate) &&
-      Object.entries(candidate).every(
-        ([key, entry]) =>
-          key.length <= 128 &&
-          key !== "__proto__" &&
-          visit(entry, depth + 1),
-      )
-  }
-  return visit(value, 0)
-}
-
-const decodeArtifactComponent = (value: unknown): TendArtifactComponent => {
-  if (!isRecord(value)) throw new Error("invalid artifact component")
-  const keys = ["id", "type"]
-  if (Object.hasOwn(value, "properties")) keys.push("properties")
-  if (Object.hasOwn(value, "children")) keys.push("children")
-  if (
-    !hasExactKeys(value, keys) ||
-    !isArtifactIdentity(value.id) ||
-    !isArtifactComponentType(value.type) ||
-    (value.properties !== undefined &&
-      (!isRecord(value.properties) || !isArtifactJson(value.properties))) ||
-    (value.children !== undefined &&
-      (!Array.isArray(value.children) ||
-        value.children.length > 512 ||
-        !value.children.every(isArtifactIdentity)))
-  ) {
-    throw new Error("invalid artifact component")
-  }
-  return Object.freeze({
-    id: value.id,
-    type: value.type,
-    ...(value.properties === undefined
-      ? {}
-      : { properties: Object.freeze({ ...value.properties }) }),
-    ...(value.children === undefined
-      ? {}
-      : { children: Object.freeze([...value.children]) }),
-  })
-}
-
-const decodeArtifactDocument = (value: unknown): TendArtifactDocument => {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, [
-      "version",
-      "rootComponentId",
-      "components",
-      "data",
-    ]) ||
-    value.version !== 1 ||
-    !isArtifactIdentity(value.rootComponentId) ||
-    !Array.isArray(value.components) ||
-    value.components.length > 512 ||
-    !isRecord(value.data) ||
-    !isArtifactJson(value.data)
-  ) {
-    throw new Error("invalid artifact document")
-  }
-  const components = value.components.map(decodeArtifactComponent)
-  const ids = new Set(components.map(({ id }) => id))
-  if (
-    ids.size !== components.length ||
-    !ids.has(value.rootComponentId) ||
-    components.some((component) =>
-      component.children?.some((childId) => !ids.has(childId)),
-    )
-  ) {
-    throw new Error("invalid artifact document")
-  }
-  return Object.freeze({
-    version: 1,
-    rootComponentId: value.rootComponentId,
-    components: Object.freeze(components),
-    data: Object.freeze({ ...value.data }),
-  })
-}
 
 const decodeArtifactView = (
   value: unknown,
@@ -1468,7 +1366,11 @@ export const createTauriTendClient = (
     )
   }
 
-  const invokeContextAction = (contextId: string, actionId: string) => {
+  const invokeContextAction = (
+    contextId: string,
+    actionId: string,
+    data?: Readonly<Record<string, TendArtifactJsonValue>>,
+  ) => {
     const home = homeForContext(contextId)
     const unreachable = unreachableRemoteError(home)
     if (unreachable !== undefined) return Promise.reject(unreachable)
@@ -1476,6 +1378,11 @@ export const createTauriTendClient = (
       {
         method: "POST",
         path: `/v1/contexts/${encodeURIComponent(contextId)}/actions/${encodeURIComponent(actionId)}`,
+        // An action dispatched from a surface with no bound inputs posts no
+        // body at all — the wire an action used before it could carry data.
+        ...(data === undefined || Object.keys(data).length === 0
+          ? {}
+          : { body: { data } }),
         allowedErrorStatuses: CONTEXT_ACTION_ERROR_STATUSES,
         ...(home === undefined ? {} : { home }),
       },

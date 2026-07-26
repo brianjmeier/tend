@@ -30,6 +30,7 @@ import {
   type AgentArtifactCommand,
   type ArtifactDocument,
   type ArtifactInteraction,
+  type ArtifactJsonValue,
   type ArtifactStore,
   type ArtifactView,
 } from "./artifact"
@@ -42,6 +43,8 @@ import {
   decodeContextPresentation,
   defineContext,
   decodeContextDefinition,
+  MAXIMUM_PRESENTATION_COMPONENTS,
+  MAXIMUM_PRESENTATION_DOCUMENT_BYTES,
   type ContextDefinition,
   type ContextPresentation,
   type ContextPresentationAction,
@@ -209,7 +212,10 @@ interface ContextPresentationState {
   readonly action: (
     id: string,
   ) => ContextPresentationAction | undefined
-  readonly replace: (presentation: ContextPresentation) => void
+  readonly replace: (
+    presentation: ContextPresentation,
+    document?: ArtifactDocument,
+  ) => void
   readonly snapshot: () => CanvasContextPresentation | undefined
 }
 
@@ -220,7 +226,7 @@ const createContextPresentationState = (): ContextPresentationState => {
 
   return {
     action: (id) => actions.get(id),
-    replace: (presentation) => {
+    replace: (presentation, document) => {
       revision += 1
       actions = new Map(
         (presentation.actions ?? []).map((action) => [action.id, action]),
@@ -238,9 +244,13 @@ const createContextPresentationState = (): ContextPresentationState => {
         text: Object.freeze([...(presentation.text ?? [])]),
         actions: Object.freeze(
           (presentation.actions ?? []).map((action) =>
-            Object.freeze({ id: action.id, label: action.label }),
+            Object.freeze({
+              id: action.id,
+              ...(action.label === undefined ? {} : { label: action.label }),
+            }),
           ),
         ),
+        ...(document === undefined ? {} : { document }),
       })
     },
     snapshot: () => snapshot,
@@ -298,11 +308,14 @@ export interface TendRuntime {
   ) => Effect.Effect<readonly ArtifactView[], AgentOrchestrationError | ArtifactError>
   /**
    * Invokes one action owned by the currently active trusted context. This
-   * boundary resolves the handler in memory; callers never receive it.
+   * boundary resolves the handler in memory; callers never receive it. `data`
+   * carries the dispatching surface's bound input values, already bounded by
+   * the caller; handlers written without it are unaffected.
    */
   readonly invokePresentationAction: (
     contextId: string,
     actionId: string,
+    data?: Readonly<Record<string, ArtifactJsonValue>>,
   ) => Effect.Effect<void, ContextPresentationActionError>
   /**
    * Serves the full document + revision of a context's board for the region
@@ -742,6 +755,48 @@ const closeOwnedContextScope = (
     ),
   )
 
+const presentationDocumentBytes = (document: ArtifactDocument): number =>
+  new TextEncoder().encode(JSON.stringify(document)).byteLength
+
+/**
+ * Compiles a presentation's authored component list through the board
+ * compiler — one vocabulary, one compiler, one renderer, several mount points.
+ * The region strip is capped far below a board: it sits on the canvas, which
+ * the product promises stays a calm glance. An oversized or invalid list
+ * rejects the whole `setPresentation`, exactly like an invalid presentation.
+ */
+const compilePresentationSurface = (
+  components: readonly unknown[] | undefined,
+): Effect.Effect<ArtifactDocument | undefined, ContextDiscoveryError> =>
+  components === undefined
+    ? Effect.succeed(undefined)
+    : Effect.try({
+        try: () =>
+          compileBoardDocument(
+            components as readonly BoardInputComponent[],
+            MAXIMUM_PRESENTATION_COMPONENTS,
+          ),
+        catch: () =>
+          new ContextDiscoveryError("context presentation is invalid"),
+      }).pipe(
+        Effect.flatMap((compiled) =>
+          decodeArtifactDocument(compiled).pipe(
+            Effect.mapError(
+              () =>
+                new ContextDiscoveryError("context presentation is invalid"),
+            ),
+          ),
+        ),
+        Effect.flatMap((document) =>
+          presentationDocumentBytes(document) >
+          MAXIMUM_PRESENTATION_DOCUMENT_BYTES
+            ? Effect.fail(
+                new ContextDiscoveryError("context presentation is invalid"),
+              )
+            : Effect.succeed(document),
+        ),
+      )
+
 const activateContext = (
   context: LoadedContext,
   ownedScopes: Set<Scope.CloseableScope>,
@@ -781,9 +836,14 @@ const activateContext = (
                 "context presentation is invalid",
               ),
           ),
-          Effect.tap((decoded) =>
+          Effect.flatMap((decoded) =>
+            compilePresentationSurface(decoded.components).pipe(
+              Effect.map((document) => ({ decoded, document })),
+            ),
+          ),
+          Effect.tap(({ decoded, document }) =>
             Effect.sync(() => {
-              presentation.replace(decoded)
+              presentation.replace(decoded, document)
             }),
           ),
           Effect.zipRight(
@@ -1513,6 +1573,7 @@ export const startTendRuntime = ({
     const invokePresentationAction = (
       contextId: string,
       actionId: string,
+      data?: Readonly<Record<string, ArtifactJsonValue>>,
     ): Effect.Effect<void, ContextPresentationActionError> =>
       Effect.suspend(() => {
         const active = activeVersions.get(contextId)
@@ -1530,7 +1591,7 @@ export const startTendRuntime = ({
           )
         }
         return Effect.try({
-          try: action.run,
+          try: () => action.run(data),
           catch: () =>
             new ContextPresentationActionError("context-action-failed"),
         }).pipe(

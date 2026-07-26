@@ -210,7 +210,12 @@ fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
             is_session_artifact_path(path) || is_context_board_path(path)
         }
         (DaemonMethod::Post, "/v1/context-builder/start", Some(body)) => body.is_empty(),
-        (DaemonMethod::Post, path, Some(body)) if body.is_empty() => is_context_action_path(path),
+        // A context action may carry the bound inputs of the surface that
+        // dispatched it. The body stays optional — a plain button still posts
+        // nothing — so both the empty and the bounded form are valid here.
+        (DaemonMethod::Post, path, Some(body)) if is_context_action_path(path) => {
+            body.len() <= MAX_REQUEST_BYTES
+        }
         (DaemonMethod::Post, path, Some(body)) if is_session_artifact_interaction_path(path) => {
             !body.is_empty() && body.len() <= MAX_REQUEST_BYTES
         }
@@ -607,6 +612,18 @@ mod tests {
             }
         }
 
+        // An action may carry the answers of the surface that dispatched it.
+        let answers = br#"{"data":{"task":"fix the flaky suite"}}"#;
+        let bodied = DaemonRequest {
+            method: DaemonMethod::Post,
+            path: "/v1/contexts/workers/actions/start-worker".into(),
+            body: Some(answers.to_vec()),
+        };
+        assert_eq!(validate_request(&bodied), Ok(()));
+        let encoded = encode_request(&bodied).expect("encode bodied context action");
+        let body_start = super::header_end(&encoded).expect("complete request headers");
+        assert_eq!(&encoded[body_start..], answers.as_slice());
+
         for request in [
             DaemonRequest {
                 method: DaemonMethod::Get,
@@ -621,7 +638,7 @@ mod tests {
             DaemonRequest {
                 method: DaemonMethod::Post,
                 path: "/v1/contexts/workers/actions/start-worker".into(),
-                body: Some(br#"{}"#.to_vec()),
+                body: Some(vec![b'x'; MAX_REQUEST_BYTES + 1]),
             },
         ] {
             assert_eq!(

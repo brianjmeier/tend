@@ -104,6 +104,42 @@ const presentedContexts: readonly TendCanvasContext[] = [
       actions: [{ id: "review-next", label: "Review next" }],
     },
   },
+  // The same rail, composed by the context itself: a handwritten line and the
+  // affordance beside it, both rendered in Tend's voice.
+  {
+    id: "reviewers",
+    title: "Reviewers",
+    availability: "active",
+    sessions: [],
+    presentation: {
+      revision: 2,
+      status: { text: "Ready", tone: "positive" },
+      text: [],
+      actions: [{ id: "start-review" }],
+      document: {
+        version: 1,
+        rootComponentId: "root",
+        components: [
+          { id: "root", type: "stack", children: ["c0"] },
+          { id: "c0", type: "row", children: ["c0-0", "c0-1"] },
+          {
+            id: "c0-0",
+            type: "note",
+            properties: {
+              text: "one at a time — it keeps its own checkout",
+              size: "small",
+            },
+          },
+          {
+            id: "c0-1",
+            type: "button",
+            properties: { label: "Start a review", actionId: "start-review" },
+          },
+        ],
+        data: {},
+      },
+    },
+  },
 ]
 
 const namedContexts: readonly TendCanvasContext[] = [

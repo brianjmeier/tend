@@ -24,7 +24,9 @@ import {
   AgentArtifactCommandSchema,
   ArtifactError,
   ArtifactInteractionSchema,
+  boundedInteractionData,
   type ArtifactInteraction,
+  type ArtifactJsonValue,
 } from "./artifact"
 import { ContextCommandError } from "./context-command"
 import {
@@ -273,6 +275,48 @@ const decodeContextActionPath = (
   } catch {
     return undefined
   }
+}
+
+/**
+ * A context action may carry the bound input values of the surface that
+ * dispatched it. The body stays optional — every caller written before this
+ * posts nothing at all — and an empty body means "no data". Anything present is
+ * bounded exactly like artifact interaction data before it reaches trusted
+ * context code.
+ */
+const invalidContextActionData = Symbol("invalid-context-action-data")
+
+const decodeContextActionData = async (
+  request: Request,
+): Promise<
+  | Readonly<Record<string, ArtifactJsonValue>>
+  | undefined
+  | typeof invalidContextActionData
+> => {
+  let body: string
+  try {
+    body = await request.text()
+  } catch {
+    return invalidContextActionData
+  }
+  if (body.length === 0) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(body)
+  } catch {
+    return invalidContextActionData
+  }
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    Array.isArray(parsed) ||
+    Object.keys(parsed).some((key) => key !== "data")
+  ) {
+    return invalidContextActionData
+  }
+  const data = (parsed as { readonly data?: unknown }).data
+  if (data === undefined) return undefined
+  return boundedInteractionData(data) ?? invalidContextActionData
 }
 
 const decodeAgentCommandPath = (
@@ -1055,10 +1099,21 @@ export const serveTendApi = ({
                 const sessions = daemonState.value.runtime.toolkit.sessions
                 const contextAction = decodeContextActionPath(url.pathname)
                 if (contextAction !== undefined) {
+                  const data = await decodeContextActionData(request)
+                  if (data === invalidContextActionData) {
+                    return rpcFailure(
+                      {
+                        code: "context-action-invalid",
+                        message: "The context action request is invalid.",
+                      },
+                      400,
+                    )
+                  }
                   return executeContextAction(
                     daemonState.value.runtime.invokePresentationAction(
                       contextAction.contextId,
                       contextAction.actionId,
+                      data,
                     ),
                   )
                 }

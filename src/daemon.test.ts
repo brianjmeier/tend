@@ -631,6 +631,105 @@ test("the daemon invokes only active context actions through opaque identities",
   }
 })
 
+test("the daemon carries bounded action data into the handler and rejects unsafe bodies", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+  const evidencePath = join(root, "answers.log")
+
+  try {
+    await mkdir(contextsDirectory)
+    const workersDirectory = join(contextsDirectory, "workers")
+    await mkdir(workersDirectory)
+    await writeFile(
+      join(workersDirectory, "tend.context.ts"),
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.setPresentation({",
+        "    actions: [{",
+        `      id: "answer", label: "Answer",`,
+        `      run: (data) => Effect.promise(() => appendFile(${JSON.stringify(evidencePath)}, JSON.stringify(data ?? null) + "\\n")),`,
+        "    }],",
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          yield* nextSnapshotMatching(
+            runtime.snapshots,
+            (snapshot) =>
+              snapshot.contexts[0]?.presentation?.actions[0]?.id === "answer",
+          )
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-action-data",
+            runtime,
+            socketPath,
+          })
+          const invoke = (body?: string) =>
+            Effect.promise(() =>
+              fetch("http://localhost/v1/contexts/workers/actions/answer", {
+                unix: socketPath,
+                method: "POST",
+                ...(body === undefined ? {} : { body }),
+              }).then(async (response) => ({
+                body: await response.json(),
+                status: response.status,
+              })),
+            )
+          const answered = yield* invoke(
+            JSON.stringify({ data: { reply: "ship it" } }),
+          )
+          const bare = yield* invoke()
+          const oversized = yield* invoke(
+            JSON.stringify({ data: { reply: "x".repeat(4 * 1024) } }),
+          )
+          const foreignField = yield* invoke(
+            JSON.stringify({ data: {}, sessionId: "fix-login" }),
+          )
+          return {
+            answered,
+            bare,
+            evidence: yield* Effect.promise(() =>
+              readFile(evidencePath, "utf8"),
+            ),
+            foreignField,
+            oversized,
+          }
+        }),
+      ),
+    )
+
+    expect(result.answered.status).toBe(200)
+    expect(result.bare.status).toBe(200)
+    // A bodied dispatch reaches the handler; a bodiless one still means "no
+    // data", so handlers written before actions carried any keep working.
+    expect(result.evidence).toBe('{"reply":"ship it"}\nnull\n')
+    const invalid = {
+      status: 400,
+      body: {
+        protocolVersion: 1,
+        ok: false,
+        error: {
+          code: "context-action-invalid",
+          message: "The context action request is invalid.",
+        },
+      },
+    }
+    expect(result.oversized).toEqual(invalid)
+    expect(result.foreignField).toEqual(invalid)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("the daemon serves a context board document and hides absent ones behind one safe code", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const contextsDirectory = join(root, "contexts")

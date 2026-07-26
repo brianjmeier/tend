@@ -179,11 +179,15 @@ export function ArtifactRenderer({
   readonly resolveSessionRef?: (
     sessionId: string,
   ) => TendSessionRefView | undefined
-  // Overrides where an action goes. Present for context boards: an `ask`
-  // answer (or plan tick) rides the context action rails — `dispatchAction`
-  // takes just the action id, ignoring the artifact-interaction plumbing.
-  // Absent (session artifacts) leaves the interaction path unchanged.
-  readonly dispatchAction?: (actionId: string) => Promise<void>
+  // Overrides where an action goes. Present for context boards and for a
+  // context's inline region surface: the answer (or plan tick) rides the
+  // context action rails — `dispatchAction` takes the action id and the bound
+  // input values, ignoring the artifact-interaction plumbing. Absent (session
+  // artifacts) leaves the interaction path unchanged.
+  readonly dispatchAction?: (
+    actionId: string,
+    data: Readonly<Record<string, TendArtifactJsonValue>>,
+  ) => Promise<void>
 }) {
   const components = new Map(
     document.components.map((component) => [component.id, component]),
@@ -216,7 +220,7 @@ export function ArtifactRenderer({
       setPendingComponentId(componentId)
       setPendingActionId(actionId)
       setInteractionResult(undefined)
-      void dispatchAction(actionId)
+      void dispatchAction(actionId, data)
         .then(
           () => setInteractionResult({ kind: "sent", text: "Sent." }),
           (error) =>
@@ -823,7 +827,14 @@ export function ArtifactRenderer({
                     !interactionEnabled || pendingComponentId !== undefined
                   }
                   onClick={() =>
-                    dispatchInteraction(component.id, action.id, {})
+                    // An `ask` answers with whatever the surface holds: a
+                    // free-text or select input bound beside the question makes
+                    // this a question with a typed answer, not just a choice.
+                    dispatchInteraction(
+                      component.id,
+                      action.id,
+                      interactionData(),
+                    )
                   }
                 >
                   {pendingComponentId === component.id &&
@@ -981,7 +992,10 @@ export function ArtifactPanel({
   readonly resolveSessionRef?: (
     sessionId: string,
   ) => TendSessionRefView | undefined
-  readonly dispatchAction?: (actionId: string) => Promise<void>
+  readonly dispatchAction?: (
+    actionId: string,
+    data: Readonly<Record<string, TendArtifactJsonValue>>,
+  ) => Promise<void>
   readonly selectedArtifactId?: string
   readonly sessionId: string
   readonly sessionTitle: string

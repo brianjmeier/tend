@@ -462,8 +462,59 @@ test("an ask dispatches its action id with empty data through the interaction pa
   )
 })
 
+/* The session-artifact rail carries an ask's bound inputs too, exactly as a
+   `button` on that rail always has — an ask beside a text-input is a question
+   with a typed answer whoever is listening. */
+test("an ask on a session artifact carries its bound inputs to the agent", async () => {
+  const interactions: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      artifactId="board"
+      artifactRevision={9}
+      document={board(
+        ["reply", "ask"],
+        [
+          {
+            id: "reply",
+            type: "text-input",
+            properties: { label: "what changed?", binding: "summary" },
+          },
+          {
+            id: "ask",
+            type: "ask",
+            properties: {
+              question: "ready to hand back?",
+              actions: [{ id: "hand-back", label: "Hand back" }],
+            },
+          },
+        ],
+      )}
+      onInteract={async (interaction) => {
+        interactions.push(interaction)
+      }}
+    />,
+  )
+
+  fireEvent.input(view.getByLabelText("what changed?"), {
+    target: { value: "retried the flaky spec" },
+  })
+  fireEvent.click(view.getByRole("button", { name: "Hand back" }))
+
+  await waitFor(() =>
+    expect(interactions).toEqual([
+      {
+        artifactId: "board",
+        artifactRevision: 9,
+        componentId: "ask",
+        actionId: "hand-back",
+        data: { summary: "retried the flaky spec" },
+      },
+    ]),
+  )
+})
+
 test("dispatchAction overrides the interaction path, routing only the action id", async () => {
-  const actions: string[] = []
+  const actions: unknown[] = []
   const interactions: unknown[] = []
   const view = render(
     <ArtifactRenderer
@@ -484,8 +535,8 @@ test("dispatchAction overrides the interaction path, routing only the action id"
       onInteract={async (interaction) => {
         interactions.push(interaction)
       }}
-      dispatchAction={async (actionId) => {
-        actions.push(actionId)
+      dispatchAction={async (actionId, data) => {
+        actions.push({ actionId, data })
       }}
     />,
   )
@@ -493,9 +544,49 @@ test("dispatchAction overrides the interaction path, routing only the action id"
   fireEvent.click(view.getByRole("button", { name: "Land" }))
 
   await waitFor(() => expect(view.getByRole("status").textContent).toBe("Sent."))
-  expect(actions).toEqual(["land"])
+  expect(actions).toEqual([{ actionId: "land", data: {} }])
   // The artifact interaction path is never touched when dispatchAction is set.
   expect(interactions).toEqual([])
+})
+
+test("an ask beside a bound input answers with the typed reply, not an empty choice", async () => {
+  const dispatched: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["reply", "ask"],
+        [
+          {
+            id: "reply",
+            type: "text-input",
+            properties: { label: "what should it focus on?", binding: "focus" },
+          },
+          {
+            id: "ask",
+            type: "ask",
+            properties: {
+              question: "hand this one off?",
+              actions: [{ id: "hand-off", label: "Hand off" }],
+            },
+          },
+        ],
+      )}
+      dispatchAction={async (actionId, data) => {
+        dispatched.push({ actionId, data })
+      }}
+    />,
+  )
+
+  fireEvent.input(view.getByLabelText("what should it focus on?"), {
+    target: { value: "the flaky suite" },
+  })
+  fireEvent.click(view.getByRole("button", { name: "Hand off" }))
+
+  await waitFor(() =>
+    expect(dispatched).toEqual([
+      { actionId: "hand-off", data: { focus: "the flaky suite" } },
+    ]),
+  )
 })
 
 test("a session-ref resolves to a live chip and opens the session on click", () => {

@@ -1690,6 +1690,84 @@ describe("Tend application bootstrap", () => {
     )
   })
 
+  test("renders a context's own composed surface and answers with its typed data", async () => {
+    const dispatched: unknown[] = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 8,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [],
+              presentation: {
+                revision: 3,
+                status: { text: "Ready", tone: "positive" },
+                text: [],
+                // No label: the author's button carries the copy.
+                actions: [{ id: "start-worker" }],
+                document: {
+                  version: 1,
+                  rootComponentId: "root",
+                  components: [
+                    { id: "root", type: "stack", children: ["c0", "c1"] },
+                    {
+                      id: "c0",
+                      type: "text-input",
+                      properties: { label: "what should it do?", binding: "task" },
+                    },
+                    {
+                      id: "c1",
+                      type: "button",
+                      properties: {
+                        label: "Start worker",
+                        actionId: "start-worker",
+                      },
+                    },
+                  ],
+                  data: {},
+                },
+              },
+            },
+          ],
+        },
+      },
+      {
+        invokeContextAction: async (contextId, actionId, data) => {
+          dispatched.push({ contextId, actionId, data })
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    const start = view.getByRole("button", { name: "Start worker" })
+    // The context's affordance is rendered in Tend's artifact-action voice,
+    // not the generic compact-action Tend imposed on every action before.
+    expect(start.className).toBe("artifact-action")
+    fireEvent.input(view.getByLabelText("what should it do?"), {
+      target: { value: "fix the flaky suite" },
+    })
+    fireEvent.click(start)
+
+    await waitFor(() =>
+      expect(dispatched).toEqual([
+        {
+          contextId: "workers",
+          actionId: "start-worker",
+          data: { task: "fix the flaky suite" },
+        },
+      ]),
+    )
+  })
+
   test("keeps authored presentation behind a source recovery state", () => {
     const client = createFakeTendClient({
       status: "ready",

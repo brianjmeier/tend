@@ -71,13 +71,37 @@ export const createWorkersContextDefinition = ({
   onSessionCreate: createWorkerLaunchResolver(
     provisionWorkspace,
   ) satisfies ContextSessionCreateHandler,
+  // The region's surface is this context's own composition: a handwritten line
+  // saying what a worker is, and the button beside it. Tend renders both in its
+  // own voice; the copy, the pairing and the placement are the context's.
   setup: ({ sessions, setPresentation }) =>
     setPresentation({
       status: { text: "Ready", tone: "positive" },
+      components: [
+        {
+          type: "row",
+          children: [
+            {
+              type: "note",
+              properties: {
+                text: "spin one up — each gets its own workspace",
+                size: "small",
+                tint: "ink",
+              },
+            },
+            {
+              type: "button",
+              properties: {
+                label: "Start worker",
+                actionId: "start-worker",
+              },
+            },
+          ],
+        },
+      ],
       actions: [
         {
           id: "start-worker",
-          label: "Start worker",
           run: () =>
             sessions
               .create(

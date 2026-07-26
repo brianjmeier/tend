@@ -58,13 +58,36 @@ test("Workers presents Ready and its action creates one caller-identified generi
     text: "Ready",
     tone: "positive",
   })
+  // The region surface is this context's own composition: the affordance's
+  // copy and placement live in the components, and the action is the handler
+  // they name. Tend renders it; Workers means it.
+  expect(presentation.components).toEqual([
+    {
+      type: "row",
+      children: [
+        {
+          type: "note",
+          properties: {
+            text: "spin one up — each gets its own workspace",
+            size: "small",
+            tint: "ink",
+          },
+        },
+        {
+          type: "button",
+          properties: {
+            label: "Start worker",
+            actionId: "start-worker",
+          },
+        },
+      ],
+    },
+  ])
   expect(presentation.actions).toHaveLength(1)
   const action = presentation.actions?.[0]
   if (action === undefined) throw new Error("start action was not set")
-  expect(action).toMatchObject({
-    id: "start-worker",
-    label: "Start worker",
-  })
+  expect(action.id).toBe("start-worker")
+  expect(action.label).toBeUndefined()
 
   await Effect.runPromise(action.run())
   expect(creates).toEqual([

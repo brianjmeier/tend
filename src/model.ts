@@ -1,5 +1,10 @@
 import { Schema } from "effect"
-import { ArtifactSummarySchema, type ArtifactSummary } from "./artifact"
+import {
+  ArtifactDocumentSchema,
+  ArtifactSummarySchema,
+  type ArtifactDocument,
+  type ArtifactSummary,
+} from "./artifact"
 import {
   ContextPresentationActionMetadataSchema,
   ContextPresentationStatusSchema,
@@ -56,8 +61,15 @@ export interface CanvasContextPresentation {
   readonly text: readonly string[]
   readonly actions: readonly {
     readonly id: string
-    readonly label: string
+    readonly label?: string
   }[]
+  /**
+   * The compiled inline surface a context authored for its region, when it
+   * authored one. Unlike a board (summary on the snapshot, document behind a
+   * fetch) this rides inline: it is capped small so the canvas stays a glance,
+   * and the region has nowhere to hide a round trip.
+   */
+  readonly document?: ArtifactDocument
 }
 
 /**
@@ -164,6 +176,7 @@ export const CanvasContextPresentationSchema = Schema.Struct({
       },
     ),
   ),
+  document: Schema.optional(ArtifactDocumentSchema),
 })
 
 export const CanvasContextBoardSchema = Schema.Struct({
@@ -242,7 +255,10 @@ const canvasPresentationsEqual = (
       (action, index) =>
         action.id === right.actions[index]?.id &&
         action.label === right.actions[index]?.label,
-    ))
+    ) &&
+    // The compiled surface is replaced wholesale with its revision, so the
+    // stored document is the same frozen object until the context re-publishes.
+    left.document === right.document)
 
 const canvasContextsEqual = (
   left: readonly CanvasContext[],
@@ -319,9 +335,15 @@ const freezePresentation = (
     text: Object.freeze([...presentation.text]),
     actions: Object.freeze(
       presentation.actions.map((action) =>
-        Object.freeze({ id: action.id, label: action.label }),
+        Object.freeze({
+          id: action.id,
+          ...(action.label === undefined ? {} : { label: action.label }),
+        }),
       ),
     ),
+    ...(presentation.document === undefined
+      ? {}
+      : { document: presentation.document }),
   })
 
 const freezeBoard = (board: CanvasContextBoard): CanvasContextBoard =>

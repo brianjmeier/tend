@@ -89,6 +89,16 @@ describe("Tend visual fixtures", () => {
     })
   })
 
+  test("offers a context-composed region surface beside the Tend-rendered one", () => {
+    const presented = getVisualState("presented")
+    const composed = presented.snapshot?.contexts[1]?.presentation
+
+    expect(composed?.actions).toEqual([{ id: "start-review" }])
+    expect(
+      composed?.document?.components.map((component) => component.type),
+    ).toEqual(["stack", "row", "note", "button"])
+  })
+
   test("shows mutable labels separately from stable session identity", () => {
     const named = getVisualState("named")
 

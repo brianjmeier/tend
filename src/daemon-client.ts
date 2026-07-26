@@ -161,9 +161,17 @@ const freezePresentation = (
     text: Object.freeze([...presentation.text]),
     actions: Object.freeze(
       presentation.actions.map((action) =>
-        Object.freeze({ id: action.id, label: action.label }),
+        Object.freeze({
+          id: action.id,
+          ...(action.label === undefined ? {} : { label: action.label }),
+        }),
       ),
     ),
+    // The context's own composed surface travels with its presentation; a
+    // client reading the canvas sees exactly what the region renders.
+    ...(presentation.document === undefined
+      ? {}
+      : { document: presentation.document }),
   })
 
 const freezeSnapshot = (

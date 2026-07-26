@@ -642,6 +642,32 @@ describe("Tauri Tend client adapter", () => {
     ])
   })
 
+  test("posts a context action's bound answers as the only body field", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
+    const invoke: NativeInvoke = async (command, args) => {
+      calls.push({ command, args })
+      return daemonResponse({
+        protocolVersion: 1,
+        ok: true,
+        result: { ok: true },
+      })
+    }
+    const client = createTauriTendClient(invoke)
+
+    await client.invokeContextAction("workers", "answer", { reply: "ship it" })
+    // An empty answer set stays on the bodiless wire an action already used.
+    await client.invokeContextAction("workers", "answer", {})
+
+    const bodies = calls.map(
+      ({ args }) =>
+        (args?.request as { body: readonly number[] }).body,
+    )
+    expect(new TextDecoder().decode(Uint8Array.from(bodies[0]!))).toBe(
+      JSON.stringify({ data: { reply: "ship it" } }),
+    )
+    expect(bodies[1]).toEqual([])
+  })
+
   test("maps an exact context action failure to fixed safe copy", async () => {
     const client = createTauriTendClient(async () => ({
       status: 400,
@@ -664,6 +690,33 @@ describe("Tauri Tend client adapter", () => {
       client.invokeContextAction("workers", "review-next"),
     ).rejects.toThrow(
       "That context action is no longer available. Refresh the canvas, then try again.",
+    )
+  })
+
+  test("maps a rejected context action body to its own safe copy, not a protocol failure", async () => {
+    const client = createTauriTendClient(async () => ({
+      status: 400,
+      contentType: "application/json; charset=utf-8",
+      body: Array.from(
+        new TextEncoder().encode(
+          JSON.stringify({
+            protocolVersion: 1,
+            ok: false,
+            error: {
+              code: "context-action-invalid",
+              message: "The context action request is invalid.",
+            },
+          }),
+        ),
+      ),
+    }))
+
+    await expect(
+      client.invokeContextAction("workers", "answer", {
+        reply: "x".repeat(4 * 1024),
+      }),
+    ).rejects.toThrow(
+      "The context could not accept this answer. Shorten it, then try again.",
     )
   })
 
@@ -1893,6 +1946,98 @@ describe("Tauri Tend client adapter", () => {
         document: { version: 1 },
       },
     ]
+
+    emit(helloEvent, readyEvent, event)
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
+  })
+
+  test("decodes a context's own inline presentation surface from the canvas stream", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    const event = snapshotEvent(5, 2) as ReturnType<typeof snapshotEvent> & {
+      snapshot: { contexts: Array<Record<string, unknown>> }
+    }
+    event.snapshot.contexts[0]!.presentation = {
+      revision: 3,
+      status: { text: "Ready", tone: "positive" },
+      text: [],
+      // The action carries no label: the button in the document names it.
+      actions: [{ id: "start-worker" }],
+      document: {
+        version: 1,
+        rootComponentId: "root",
+        components: [
+          { id: "root", type: "stack", children: ["c0"] },
+          {
+            id: "c0",
+            type: "button",
+            properties: { label: "Start worker", actionId: "start-worker" },
+          },
+        ],
+        data: {},
+      },
+    }
+
+    emit(helloEvent, readyEvent, event)
+
+    expect(client.getState()).toMatchObject({
+      status: "ready",
+      snapshot: {
+        contexts: [
+          {
+            presentation: {
+              revision: 3,
+              actions: [{ id: "start-worker" }],
+              document: {
+                rootComponentId: "root",
+                components: [
+                  { id: "root", type: "stack", children: ["c0"] },
+                  {
+                    id: "c0",
+                    type: "button",
+                    properties: {
+                      label: "Start worker",
+                      actionId: "start-worker",
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    })
+  })
+
+  test("rejects an inline presentation surface beyond the region's component cap", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    const event = snapshotEvent(5, 2) as ReturnType<typeof snapshotEvent> & {
+      snapshot: { contexts: Array<Record<string, unknown>> }
+    }
+    const overCap = Array.from({ length: 25 }, (_unused, index) => ({
+      id: `c${index}`,
+      type: "note",
+      properties: { text: "x" },
+    }))
+    event.snapshot.contexts[0]!.presentation = {
+      revision: 3,
+      text: [],
+      actions: [],
+      document: {
+        version: 1,
+        rootComponentId: "root",
+        components: [
+          { id: "root", type: "stack", children: overCap.map(({ id }) => id) },
+          ...overCap,
+        ],
+        data: {},
+      },
+    }
 
     emit(helloEvent, readyEvent, event)
 

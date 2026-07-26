@@ -13,11 +13,12 @@ import {
   type TendContextBoardView,
   type TendHomeProvisionResult,
   type TendHomeView,
+  type TendSessionRefView,
   type TendSettings,
 } from "./client"
 import { useRestoreFocus, trapTabKey } from "./a11y"
 import { IconActionButton } from "./controls"
-import { ArtifactPanel } from "./ArtifactPanel"
+import { ArtifactPanel, ArtifactRenderer } from "./ArtifactPanel"
 import {
   AttachmentWindowManager,
   type AttachmentWindowManagerHandle,
@@ -668,6 +669,8 @@ function ContextRegion({
   onContextBoardOpen,
   contextBoardCall,
   seenArtifactRevisions,
+  resolveSessionRef,
+  onOpenSessionRef,
 }: {
   readonly client: TendClientPort
   readonly context: TendCanvasContext
@@ -701,6 +704,16 @@ function ContextRegion({
   readonly onContextBoardOpen: (context: TendCanvasContext) => void
   readonly contextBoardCall: boolean
   readonly seenArtifactRevisions: Readonly<Record<string, number>>
+  // A context may pin a live `session-ref` on its own region surface; both are
+  // resolved in this context's home, exactly like a board's refs.
+  readonly resolveSessionRef: (
+    sessionId: string,
+    home: string | undefined,
+  ) => TendSessionRefView | undefined
+  readonly onOpenSessionRef: (
+    sessionId: string,
+    home: string | undefined,
+  ) => void
 }) {
   const titleId = `context-title-${index}`
   const sessionCount = context.sessions.length
@@ -711,6 +724,12 @@ function ContextRegion({
   const isUnreachable = context.unreachable === true
   const attentionWhileAway = context.attentionWhileAway ?? []
   const presentation = hasProblem ? undefined : context.presentation
+  // The fallback for a context that never composed a surface: actions Tend
+  // labels and places itself. An action without a label is named by a button in
+  // the context's own document and has no button of its own here.
+  const legacyActions = (presentation?.actions ?? []).filter(
+    (action) => action.label !== undefined,
+  )
   const isDropEligible =
     dragVisual !== null &&
     context.id !== dragVisual.sourceContextId &&
@@ -833,15 +852,40 @@ function ContextRegion({
           {/* presentation.text is intentionally not rendered on the canvas:
               explanatory copy competes with the sessions for the glance.
               Status stays (margin note) and actions stay (controls). */}
-          {presentation.actions.length === 0 ? null : (
+          {presentation.document === undefined ? null : (
+            // The context composed its own surface: Tend renders it in Tend's
+            // voice and its buttons dispatch on the same action rails, carrying
+            // whatever the surface's inputs hold. Pending and error states come
+            // from the renderer, so the legacy per-action chrome stays out of
+            // the way here.
+            <div className="context-presentation__surface">
+              <ArtifactRenderer
+                document={presentation.document}
+                resolveSessionRef={(sessionId) =>
+                  resolveSessionRef(sessionId, context.home)
+                }
+                onOpenSession={(sessionId) =>
+                  onOpenSessionRef(sessionId, context.home)
+                }
+                {...(isUnreachable
+                  ? {}
+                  : {
+                      dispatchAction: (actionId, data) =>
+                        client.invokeContextAction(context.id, actionId, data),
+                    })}
+              />
+            </div>
+          )}
+          {presentation.document !== undefined ||
+          legacyActions.length === 0 ? null : (
             <div className="context-presentation__actions">
-              {presentation.actions.map((action) => {
+              {legacyActions.map((action) => {
                 const mutation =
                   contextActionMutations[contextActionKey(context.id, action.id)]
                 const label =
                   mutation?.phase === "pending"
                     ? `${action.label} in progress`
-                    : action.label
+                    : action.label!
                 return (
                   <div className="context-presentation__action" key={action.id}>
                     <button
@@ -1987,6 +2031,8 @@ export function TendApp({
                 onContextBoardOpen={openContextBoard}
                 contextBoardCall={contextBoardCallContexts.has(context.id)}
                 seenArtifactRevisions={seenArtifactRevisions}
+                resolveSessionRef={resolveSessionRefInHome}
+                onOpenSessionRef={openSessionInHome}
               />
             ))}
           </div>
@@ -2154,8 +2200,12 @@ export function TendApp({
               "Context boards dispatch through the context action rails.",
             )
           }}
-          dispatchAction={(actionId) =>
-            client.invokeContextAction(contextBoardSurface.contextId, actionId)
+          dispatchAction={(actionId, data) =>
+            client.invokeContextAction(
+              contextBoardSurface.contextId,
+              actionId,
+              data,
+            )
           }
           onSelect={() => reopenContextBoard(contextBoardSurface.contextId)}
           resolveSessionRef={(sessionId) =>

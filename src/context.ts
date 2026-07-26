@@ -1,4 +1,5 @@
 import { Effect, Schema, Scope } from "effect"
+import type { ArtifactJsonValue } from "./artifact"
 import type { BoardInputComponent } from "./board"
 import type { AnyContextCommand } from "./context-command"
 import {
@@ -59,10 +60,16 @@ export const ContextPresentationStatusSchema = Schema.Struct({
 export type ContextPresentationStatus =
   typeof ContextPresentationStatusSchema.Type
 
-export type ContextPresentationActionHandler = () => Effect.Effect<
-  void,
-  unknown
->
+/**
+ * A presentation action handler. `data` carries the bound input values of the
+ * surface that dispatched it (a `text-input`'s answer, a `select`'s choice) —
+ * absent when the action came from a surface with no inputs, so every handler
+ * written before context actions carried data keeps working untouched.
+ * Handlers are trusted context code and validate their own input.
+ */
+export type ContextPresentationActionHandler = (
+  data?: Readonly<Record<string, ArtifactJsonValue>>,
+) => Effect.Effect<void, unknown>
 
 const ContextPresentationActionHandlerSchema = Schema.declare(
   (input): input is ContextPresentationActionHandler =>
@@ -72,7 +79,10 @@ const ContextPresentationActionHandlerSchema = Schema.declare(
 
 export const ContextPresentationActionMetadataSchema = Schema.Struct({
   id: presentationActionId,
-  label: presentationActionLabel,
+  // Optional: a presentation that composes its own components labels its
+  // buttons there. The label survives only for the legacy auto-rendered
+  // fallback, which skips actions without one.
+  label: Schema.optional(presentationActionLabel),
 })
 
 export type ContextPresentationActionMetadata =
@@ -80,15 +90,36 @@ export type ContextPresentationActionMetadata =
 
 export const ContextPresentationActionSchema = Schema.Struct({
   id: presentationActionId,
-  label: presentationActionLabel,
+  label: Schema.optional(presentationActionLabel),
   run: ContextPresentationActionHandlerSchema,
 })
 
 export type ContextPresentationAction =
   typeof ContextPresentationActionSchema.Type
 
+export const MAXIMUM_PRESENTATION_COMPONENTS = 24
+export const MAXIMUM_PRESENTATION_DOCUMENT_BYTES = 8 * 1024
+
 export const ContextPresentationSchema = Schema.Struct({
   status: Schema.optional(ContextPresentationStatusSchema),
+  /**
+   * The inline surface on this context's region, authored in the same closed
+   * component vocabulary a board uses and compiled by the same daemon-side
+   * compiler. Kept small on purpose: a region strip is a glance, not a board.
+   * Absent leaves today's auto-rendered `actions` buttons in place.
+   */
+  components: Schema.optional(
+    Schema.Array(Schema.Unknown).pipe(
+      Schema.filter(
+        (components) =>
+          components.length <= MAXIMUM_PRESENTATION_COMPONENTS,
+        {
+          message: () =>
+            `must include at most ${MAXIMUM_PRESENTATION_COMPONENTS} components`,
+        },
+      ),
+    ),
+  ),
   text: Schema.optional(
     Schema.Array(ContextPresentationTextBlockSchema).pipe(
       Schema.filter((blocks) => blocks.length <= 8, {
@@ -124,7 +155,10 @@ export interface ContextToolkit extends TendToolkit {
   /**
    * Replaces this context's authored canvas metadata. Action handlers remain
    * inside the trusted context runtime; canvas snapshots include only their
-   * stable identity and label.
+   * stable identity and label. `components` composes the region's inline
+   * surface in the board vocabulary — Tend compiles it daemon-side and renders
+   * it in its own voice; its buttons dispatch through the same action rails,
+   * carrying whatever bound inputs the surface holds.
    */
   readonly setPresentation: (
     presentation: ContextPresentation,

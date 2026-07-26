@@ -5108,6 +5108,156 @@ test("setBoard rejects a component list outside the closed board vocabulary", as
   }
 })
 
+test("a presentation compiles its authored components into the region surface", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.setPresentation({",
+        `    status: { text: "Ready", tone: "positive" },`,
+        "    components: [",
+        `      { type: "row", children: [`,
+        `        { type: "note", properties: { text: "spin one up" } },`,
+        `        { type: "button", properties: { label: "Start worker", actionId: "start-worker" } },`,
+        "      ] },",
+        "    ],",
+        `    actions: [{ id: "start-worker", run: () => Effect.void }],`,
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    const presentation = snapshot.contexts[0]?.presentation
+    // The label lives in the author's components now; the action stays the
+    // handler registry entry the button names.
+    expect(presentation?.actions).toEqual([{ id: "start-worker" }])
+    expect(
+      presentation?.document?.components.map((component) => component.type),
+    ).toEqual(["stack", "note", "button", "row"])
+    expect(presentation?.document?.components[2]).toEqual({
+      id: "c0-1",
+      type: "button",
+      properties: { label: "Start worker", actionId: "start-worker" },
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a presentation surface outside the closed vocabulary or the region cap is rejected whole", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const evidenceFile = join(contextsDirectory, "presentation.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => Effect.gen(function* () {",
+        "    const workflowNamed = yield* Effect.either(",
+        `      toolkit.setPresentation({ components: [{ type: "pull-request" }] }),`,
+        "    )",
+        "    const tooMany = yield* Effect.either(",
+        "      toolkit.setPresentation({",
+        `        components: Array.from({ length: 25 }, () => ({ type: "note", properties: { text: "x" } })),`,
+        "      }),",
+        "    )",
+        // Within the component cap but far past the byte cap: a glance strip
+        // is bounded by weight as well as by count.
+        "    const tooHeavy = yield* Effect.either(",
+        "      toolkit.setPresentation({",
+        `        components: Array.from({ length: 24 }, () => ({ type: "note", properties: { text: "x".repeat(500) } })),`,
+        "      }),",
+        "    )",
+        `    yield* Effect.promise(() => appendFile(${JSON.stringify(evidenceFile)}, workflowNamed._tag + " " + tooMany._tag + " " + tooHeavy._tag + "\\n"))`,
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(await readFile(evidenceFile, "utf8")).toBe("Left Left Left\n")
+    // A rejected surface publishes nothing at all — not a half presentation.
+    expect(snapshot.contexts[0]?.presentation).toBeUndefined()
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a presentation action receives the dispatching surface's data, and none when there is none", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const evidenceFile = join(contextsDirectory, "answers.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { appendFile } from "node:fs/promises"`,
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.setPresentation({",
+        "    actions: [{",
+        `      id: "answer", label: "Answer",`,
+        `      run: (data) => Effect.promise(() => appendFile(${JSON.stringify(evidenceFile)}, JSON.stringify(data ?? null) + "\\n")),`,
+        "    }],",
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          yield* nextSnapshotAfter(runtime, -1)
+          yield* runtime.invokePresentationAction("workers", "answer", {
+            reply: "ship it",
+          })
+          yield* runtime.invokePresentationAction("workers", "answer")
+        }),
+      ),
+    )
+
+    expect(await readFile(evidenceFile, "utf8")).toBe(
+      '{"reply":"ship it"}\nnull\n',
+    )
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
 test("inspecting a context board fails safely when the context or board is absent", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
 
