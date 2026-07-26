@@ -945,6 +945,44 @@ const homesState: TendClientState = {
   ],
 }
 
+/* The eight-home maximum the settings validator allows — the tallest the
+   dialog can ever be, and what proves it fits without scrolling. */
+const maxHomesState: TendClientState = {
+  status: "ready",
+  settings: {
+    ...settings,
+    remoteHomes: [
+      "devbox",
+      "ci-box",
+      "build-arm",
+      "bench-01",
+      "staging",
+      "sandbox",
+      "gpu-north",
+      "spare-box",
+    ],
+  },
+  snapshot: { revision: 9, contexts: populatedContexts },
+  homes: [
+    { id: "ssh:devbox", host: "devbox", status: "connected" },
+    {
+      id: "ssh:ci-box",
+      host: "ci-box",
+      status: "unreachable",
+      issue: {
+        code: "home-daemon-unreachable",
+        message: "Tend could not reach this home’s daemon. Retry to reconnect.",
+      },
+    },
+    { id: "ssh:build-arm", host: "build-arm", status: "connected" },
+    { id: "ssh:bench-01", host: "bench-01", status: "connecting" },
+    { id: "ssh:staging", host: "staging", status: "connected" },
+    { id: "ssh:sandbox", host: "sandbox", status: "connected" },
+    { id: "ssh:gpu-north", host: "gpu-north", status: "connected" },
+    { id: "ssh:spare-box", host: "spare-box", status: "connected" },
+  ],
+}
+
 const visualStates: Readonly<Record<string, TendClientState>> = {
   empty: ready([]),
   populated: ready(populatedContexts),
@@ -965,6 +1003,11 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "context-boards-dark": ready(contextBoardContexts, "dark"),
   dense: ready(denseContexts),
   homes: homesState,
+  "homes-max": maxHomesState,
+  "homes-max-dark": {
+    ...maxHomesState,
+    settings: { ...maxHomesState.settings!, appearance: "dark" },
+  },
   error: ready(errorContexts),
   stale: {
     status: "unavailable",

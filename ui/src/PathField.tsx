@@ -83,7 +83,10 @@ export function PathField({
         event.stopPropagation()
         close()
       } else if (event.key === "Tab") {
-        close()
+        // Shell-style completion: fill the active (or first) suggestion and
+        // keep focus in the field so typing can continue.
+        event.preventDefault()
+        pick(options[activeIndex >= 0 ? activeIndex : 0]!)
       }
     }
     input.addEventListener("keydown", onKeyDown)

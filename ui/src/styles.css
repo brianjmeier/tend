@@ -1029,56 +1029,6 @@ select:focus-visible {
   margin-right: -8px;
 }
 
-.session-card__move {
-  position: relative;
-  display: inline-grid;
-  flex: 0 0 auto;
-}
-
-.session-card__move-toggle[aria-expanded="true"] {
-  color: var(--accent);
-  background: var(--accent-wash);
-}
-
-.session-card__move-menu {
-  position: absolute;
-  z-index: var(--z-menu);
-  top: calc(100% + 8px);
-  right: 0;
-  display: grid;
-  min-width: 200px;
-  gap: 2px;
-  padding: var(--space-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--surface-strong);
-  box-shadow: 0 4px 12px var(--shadow);
-  animation: tend-surface-in var(--motion-fast) var(--ease-out);
-}
-
-.session-card__move-menu button {
-  display: block;
-  overflow: hidden;
-  width: 100%;
-  padding: 9px 12px;
-  border: 0;
-  border-radius: var(--radius-field);
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-  font-family: var(--sans);
-  font-size: 13px;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: var(--transition-hover);
-}
-
-.session-card__move-menu button:hover {
-  color: var(--accent);
-  background: var(--accent-wash);
-}
-
 .session-card--editing {
   cursor: default;
   user-select: auto;
@@ -2050,7 +2000,6 @@ select:focus-visible {
   min-height: 260px;
   grid-template-rows: 56px minmax(0, 1fr);
   overflow: hidden;
-  resize: both;
   border: 1px solid var(--line);
   border-radius: var(--radius-window);
   background: var(--surface);
@@ -2063,18 +2012,30 @@ select:focus-visible {
   inset: 0;
   width: auto !important;
   height: auto !important;
-  resize: none;
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  grid-template-rows: 44px minmax(0, 1fr);
+  /* Matches .app-bar: maximized, this bar stands in for it, and the native
+     traffic lights sit at a fixed window offset tuned for that height — a
+     shorter bar leaves them hanging below the title. */
+  grid-template-rows: 56px minmax(0, 1fr);
+}
+
+.session-window--maximized .session-window__grip {
+  display: none;
 }
 
 /* Maximized chrome is a work surface: compact bar, smaller title and
    controls, so the terminal keeps the room. */
 .session-window--maximized .session-window__bar {
-  min-height: 44px;
+  min-height: 56px;
   padding: 2px 8px 2px 14px;
+}
+
+/* Maximized fills the viewport, so the bar sits under the overlay title
+   bar's traffic lights — clear them like .app-bar does. */
+:root[data-shell="tauri"] .session-window--maximized .session-window__bar {
+  padding-left: 102px;
 }
 
 .session-window--maximized .session-window__bar h2 {
@@ -2145,26 +2106,88 @@ select:focus-visible {
   gap: 2px;
 }
 
-/* Visible affordance over the native bottom-right resize handle. */
-.session-window__resize-grip {
+/* Eight grab regions ring the window. The frame clips its overflow, so they
+   reach inward only: 7px along an edge, 16px square at a corner. */
+.session-window__grip {
   position: absolute;
-  right: 3px;
-  bottom: 3px;
-  width: 14px;
-  height: 14px;
-  border-radius: 0 0 6px 0;
+  touch-action: none;
+}
+
+.session-window__grip--n,
+.session-window__grip--s {
+  right: 16px;
+  left: 16px;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.session-window__grip--e,
+.session-window__grip--w {
+  top: 16px;
+  bottom: 16px;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.session-window__grip--ne,
+.session-window__grip--nw,
+.session-window__grip--se,
+.session-window__grip--sw {
+  width: 16px;
+  height: 16px;
+}
+
+.session-window__grip--n,
+.session-window__grip--ne,
+.session-window__grip--nw {
+  top: 0;
+}
+
+.session-window__grip--s,
+.session-window__grip--se,
+.session-window__grip--sw {
+  bottom: 0;
+}
+
+.session-window__grip--e,
+.session-window__grip--ne,
+.session-window__grip--se {
+  right: 0;
+}
+
+.session-window__grip--w,
+.session-window__grip--nw,
+.session-window__grip--sw {
+  left: 0;
+}
+
+.session-window__grip--nw,
+.session-window__grip--se {
+  cursor: nwse-resize;
+}
+
+.session-window__grip--ne,
+.session-window__grip--sw {
+  cursor: nesw-resize;
+}
+
+/* The bottom-right corner keeps a visible hatch so the window still reads as
+   resizable; the pseudo-element carries the clip so hit testing stays square. */
+.session-window__grip--se::after {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 12px;
+  height: 12px;
   background: repeating-linear-gradient(
     -45deg,
     transparent 0 3px,
     var(--hairline) 3px 4px
   );
   clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  border-radius: 0 0 6px 0;
+  content: "";
   opacity: 0.8;
-  pointer-events: none;
-}
-
-.session-window--maximized .session-window__resize-grip {
-  display: none;
 }
 
 .terminal-panel {
@@ -2240,9 +2263,6 @@ select:focus-visible {
     min-height: 58px;
   }
 
-  .session-window:not(.session-window--maximized) {
-    min-height: 230px;
-  }
 }
 
 .empty-context {
@@ -2278,11 +2298,33 @@ select:focus-visible {
   background: var(--dialog-overlay);
 }
 
+/* `safe center` so a window smaller than the dialog falls back to start
+   alignment instead of cutting off the header. The layer, never the panel, is
+   the last-resort scroller: Settings itself must never grow a scrollbar, but
+   an undersized window still has to be able to reach the actions. */
+.dialog-layer--settings {
+  overflow: auto;
+  padding: 24px;
+  place-items: safe center;
+}
+
+/* Three rows: fixed header, a body that absorbs the leftover height, and a
+   pinned footer. The footer is a sibling of the body, never inside it, so a
+   tall body can never push the actions past the dialog's bottom edge. */
 .paper-dialog {
   display: grid;
   width: min(620px, calc(100vw - 64px));
   max-height: calc(100vh - 56px - 2 * min(14vh, 120px) - 24px);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+/* Settings is the one dialog wide enough to hold two columns, and it centers
+   rather than hanging from the bar so a taller homes list stays on screen. No
+   max-height: the panel is sized by its content, so nothing can be clipped or
+   hidden behind the pinned actions row. */
+.paper-dialog--settings {
+  width: min(940px, calc(100vw - 64px));
+  max-height: none;
   border: 1px solid var(--line);
   border-radius: var(--radius-dialog);
   background: var(--surface);
@@ -2304,16 +2346,39 @@ select:focus-visible {
   font-weight: 500;
 }
 
+/* Settings never scrolls: the dialog is sized to hold its content. Two
+   columns keep it short enough that the eight-home maximum still fits — the
+   left column's height is fixed by construction (appearance + two paths), so
+   only the homes list grows. */
 .settings-form {
   display: grid;
-  gap: 18px;
-  /* visible, not auto: the path-suggest popover must escape the dialog edge
-     instead of scrolling inside it; the form is short enough to never clip. */
-  overflow: visible;
+  align-content: start;
+  align-items: start;
+  gap: 18px 32px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   padding: 22px 24px 24px;
 }
 
+/* Appearance spans both columns so each column below it starts with a label
+   and an input at the same height — the two inputs read as one row. */
+.settings-appearance {
+  grid-column: 1 / -1;
+}
+
+/* The left column is a single grid cell holding its own stack, so the homes
+   list growing beside it never stretches these fields apart. */
+.settings-column {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+}
+
+/* Deliberately no narrow-viewport collapse: stacking would put all eight
+   homes below the paths and overflow the dialog vertically at the 720px
+   minimum window, where two ~300px columns still fit comfortably. */
+
 .settings-form__error {
+  grid-column: 1 / -1;
   margin: 0;
   color: var(--critical-text);
   font-family: var(--mono);
@@ -2323,10 +2388,17 @@ select:focus-visible {
 
 /* Remote homes: firm chrome list, machine-voice provisioning progress. The
    status dot mirrors the canvas dot but is driven by each home's live stream
-   state (positive/neutral/negative). */
+   state (positive/neutral/negative). This is settings chrome, so every word
+   here is print — the hand voice belongs to agents, not to a form. */
+/* 7px matches .path-field's label-to-input gap, so the add input sits at the
+   same height as the contexts-directory input beside it. */
 .settings-homes {
   display: grid;
-  gap: 10px;
+  gap: 7px;
+}
+
+.settings-homes__list {
+  margin-top: 5px;
 }
 
 .settings-homes > span {
@@ -2350,8 +2422,7 @@ select:focus-visible {
 
 .settings-home {
   display: grid;
-  gap: 6px;
-  padding: 10px 12px;
+  gap: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-field);
   background: var(--surface-strong);
@@ -2360,11 +2431,20 @@ select:focus-visible {
 .settings-home__row {
   display: flex;
   align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 12px;
+}
+
+/* Dot and host read as one unit; the actions sit against the right edge. */
+.settings-home__identity {
+  display: flex;
+  overflow: hidden;
+  flex: 1 1 auto;
+  align-items: center;
   gap: 9px;
 }
 
 .settings-home__host {
-  flex: 1 1 auto;
   overflow: hidden;
   font-family: var(--mono);
   font-size: 13px;
@@ -2372,9 +2452,48 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+/* The live stream state, in the same small-caps machine voice the landing
+   demo uses for facts the daemon reports rather than the user typed. */
+.settings-home__status {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.settings-home__status--positive {
+  color: var(--positive-text);
+}
+
+.settings-home__status--negative {
+  color: var(--critical-text);
+}
+
+.settings-home__action {
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-color: color-mix(in srgb, var(--line) 45%, transparent);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.settings-home__remove {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  color: var(--muted);
+}
+
+/* Provisioning output hangs under the row behind a hairline, indented to the
+   host so the stages read as that home's log rather than loose debug text. */
 .settings-home__provision {
   display: grid;
-  gap: 2px;
+  gap: 3px;
+  padding: 8px 12px 9px 32px;
+  border-top: 1px solid var(--hairline);
 }
 
 .settings-home__stage {
@@ -2392,12 +2511,6 @@ select:focus-visible {
 .settings-home-add {
   display: grid;
   gap: 7px;
-}
-
-.settings-home-add__label {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--muted);
 }
 
 .settings-home-add__row {
@@ -2434,7 +2547,10 @@ select:focus-visible {
   gap: 7px;
 }
 
-/* Suggestion popover for path fields: firm chrome, mono data rows. */
+/* Suggestion popover for path fields: firm chrome, mono data rows. Anchored
+   to the field below the input. Nothing in the dialog scrolls, so plain
+   absolute positioning can't be clipped — `position: fixed` here would need
+   JS to track the input's rect, which is what once left it misplaced. */
 .path-suggest {
   position: absolute;
   z-index: var(--z-menu);
@@ -2543,8 +2659,21 @@ select:focus-visible {
 
 .paper-dialog__actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  padding-top: 4px;
+  gap: 10px;
+  padding: 14px 24px 18px;
+  border-top: 1px solid var(--hairline);
+  background: var(--surface);
+  border-radius: 0 0 var(--radius-dialog) var(--radius-dialog);
+}
+
+/* Autosave has no Save button, so the in-flight write reports itself here. */
+.paper-dialog__actions-note {
+  margin-right: auto;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
 }
 
 .paper-button {

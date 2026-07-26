@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
-import { Archive, Check, FolderCode, FolderInput, Leaf, PanelsTopLeft, Pencil, Plus, Reply, RotateCcw, Search, Send, Settings, X } from "lucide-react"
+import { Archive, Check, FolderCode, Leaf, PanelsTopLeft, Pencil, Plus, Reply, RotateCcw, Search, Send, Settings, X } from "lucide-react"
 
 import {
   TendMutationError,
@@ -95,9 +95,23 @@ type ContextBuilderMutation = {
   readonly message?: string
 }
 
+// Settings autosave: every edit persists on its own, so this only reports the
+// in-flight write. `failed` keeps the last attempted values on screen unsaved.
 type SettingsSaveState =
   | { readonly phase: "idle" | "pending" }
   | { readonly phase: "failed"; readonly message: string }
+
+const sameSettings = (a: TendSettings, b: TendSettings) => {
+  const aHomes = a.remoteHomes ?? []
+  const bHomes = b.remoteHomes ?? []
+  return (
+    a.appearance === b.appearance &&
+    a.contextsDirectory === b.contextsDirectory &&
+    a.repositoryPath === b.repositoryPath &&
+    aHomes.length === bHomes.length &&
+    aHomes.every((host, index) => host === bHomes[index])
+  )
+}
 
 type ArchivedSessionsSurface = {
   readonly phase: "loading" | "ready" | "failed"
@@ -272,14 +286,12 @@ type DragVisual = {
 function SessionCard({
   session,
   mutation,
-  moveTargets,
   onArchive,
   onRename,
   onReply,
   onRetryMutation,
   onPointerDown,
   onOpen,
-  onMove,
   onOpenArtifacts,
   onOpenBoard,
   boardCall,
@@ -289,17 +301,12 @@ function SessionCard({
 }: {
   readonly session: TendCanvasSession
   readonly mutation: SessionMutation | undefined
-  readonly moveTargets: readonly {
-    readonly id: string
-    readonly title: string
-  }[]
   readonly onArchive: () => void
   readonly onRename: (displayName: string | null) => Promise<void>
   readonly onReply: (input: string) => Promise<void>
   readonly onRetryMutation: () => void
   readonly onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
   readonly onOpen: () => void
-  readonly onMove: (toContextId: string) => void
   readonly onOpenArtifacts: () => void
   // Opens the session's artifact surface pre-selected to its board artifact.
   readonly onOpenBoard: () => void
@@ -319,9 +326,6 @@ function SessionCard({
   const [replying, setReplying] = useState(false)
   const [replyPending, setReplyPending] = useState(false)
   const [replyError, setReplyError] = useState<string | undefined>()
-  const [moveMenuOpen, setMoveMenuOpen] = useState(false)
-  const moveToggleRef = useRef<HTMLButtonElement>(null)
-  const moveMenuRef = useRef<HTMLDivElement>(null)
   const replyInputRef = useRef<HTMLInputElement>(null)
   const state = visibleSessionState(session)
   const title = session.displayName ?? session.id
@@ -341,21 +345,6 @@ function SessionCard({
         : mutation?.kind === "transfer" && mutation.phase !== "failed"
           ? `Session move in progress for ${session.id}`
         : `Archive ${session.id}`
-
-  useEffect(() => {
-    if (!moveMenuOpen) return
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (
-        event.target instanceof Node &&
-        moveMenuRef.current?.contains(event.target) === false &&
-        moveToggleRef.current?.contains(event.target) === false
-      ) {
-        setMoveMenuOpen(false)
-      }
-    }
-    window.addEventListener("pointerdown", closeOnOutsidePointer)
-    return () => window.removeEventListener("pointerdown", closeOnOutsidePointer)
-  }, [moveMenuOpen])
 
   // React's delegated onKeyDown never fires for input targets under
   // happy-dom, so the reply input owns its Escape natively (see PathField).
@@ -553,9 +542,6 @@ function SessionCard({
       >
       <span className="session-card__body">
         <span className="session-card__title">{title}</span>
-        {session.displayName === undefined ? null : (
-          <span className="session-card__identity">{session.id}</span>
-        )}
         {session.agentStatus === undefined ? null : (
           <span id={agentStatusId} className="session-card__agent-status">
             {session.agentStatus}
@@ -634,51 +620,6 @@ function SessionCard({
       >
         <Pencil size={17} aria-hidden="true" />
       </IconActionButton>
-      {moveTargets.length === 0 ? null : (
-        <div className="session-card__move">
-          <IconActionButton
-            ref={moveToggleRef}
-            className="session-card__move-toggle"
-            label={`Move ${labelledIdentity} to another context`}
-            title="Move to another context"
-            hasPopup="menu"
-            expanded={moveMenuOpen}
-            disabled={actionsBlocked}
-            onClick={() => setMoveMenuOpen((open) => !open)}
-          >
-            <FolderInput size={17} aria-hidden="true" />
-          </IconActionButton>
-          {moveMenuOpen ? (
-            <div
-              ref={moveMenuRef}
-              className="session-card__move-menu"
-              role="menu"
-              aria-label={`Move ${title} to`}
-              onPointerDown={(event) => event.stopPropagation()}
-              onKeyDown={(event) => {
-                if (event.key !== "Escape") return
-                event.stopPropagation()
-                setMoveMenuOpen(false)
-                moveToggleRef.current?.focus()
-              }}
-            >
-              {moveTargets.map((target) => (
-                <button
-                  key={target.id}
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoveMenuOpen(false)
-                    onMove(target.id)
-                  }}
-                >
-                  {target.title}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      )}
       <IconActionButton
         className="session-card__archive"
         label={archiveLabel}
@@ -713,10 +654,8 @@ function ContextRegion({
   wide,
   mutations,
   contextActionMutations,
-  moveTargets,
   onArchive,
   onRetrySessionMutation,
-  onMoveSession,
   onContextAction,
   dragVisual,
   dragTargetId,
@@ -738,13 +677,8 @@ function ContextRegion({
   readonly contextActionMutations: Readonly<
     Record<string, ContextActionMutation>
   >
-  readonly moveTargets: readonly {
-    readonly id: string
-    readonly title: string
-  }[]
   readonly onArchive: (input: ArchiveSessionMutationInput) => void
   readonly onRetrySessionMutation: (sessionId: string) => void
-  readonly onMoveSession: (sessionId: string, toContextId: string) => void
   readonly onContextAction: (contextId: string, actionId: string) => void
   readonly dragVisual: DragVisual | null
   readonly dragTargetId: string | null
@@ -940,7 +874,6 @@ function ContextRegion({
               key={session.id}
               session={session}
               mutation={mutations[session.id]}
-              moveTargets={moveTargets}
               onArchive={() =>
                 onArchive({
                   sessionId: session.id,
@@ -957,7 +890,6 @@ function ContextRegion({
                 onSessionPointerDown(event, session, context.id)
               }
               onOpen={() => onSessionOpen(session, context.title)}
-              onMove={(toContextId) => onMoveSession(session.id, toContextId)}
               onOpenArtifacts={() => onArtifactsOpen(session)}
               onOpenBoard={() => onBoardOpen(session)}
               boardCall={boardCallSessions.has(session.id)}
@@ -1012,11 +944,11 @@ function RemoteHomeAddField({
     return () => input.removeEventListener("keydown", onKeyDown)
   })
 
+  /* No visible label: the "Remote homes" heading above it serves as one,
+     which also lets this input line up with the paths column. The input
+     carries its own aria-label. */
   return (
     <div className="settings-home-add">
-      <label className="settings-home-add__label" htmlFor={inputId}>
-        Add a remote home
-      </label>
       <div className="settings-home-add__row">
         <input
           ref={inputRef}
@@ -1058,6 +990,13 @@ export function TendApp({
   const [settingsSaveState, setSettingsSaveState] = useState<SettingsSaveState>({
     phase: "idle",
   })
+  // The settings as they stood when the dialog opened — what Cancel restores.
+  const settingsBaseline = useRef<TendSettings | null>(null)
+  // Autosave writes overlap; only the newest one may report its outcome.
+  const settingsSaveRevision = useRef(0)
+  // Set between Cancel's pointerdown and click so the field blur it causes
+  // does not autosave the values Cancel is about to throw away.
+  const settingsCancelling = useRef(false)
   const [addHomeError, setAddHomeError] = useState(false)
   const [homeProvisions, setHomeProvisions] = useState<
     Readonly<Record<string, HomeProvisionState>>
@@ -1097,6 +1036,7 @@ export function TendApp({
   const artifactRequestRevision = useRef(0)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const settingsDialogRef = useRef<HTMLElement>(null)
+  const settingsFormRef = useRef<HTMLFormElement>(null)
   const archivedSessionsRef = useRef<HTMLElement>(null)
   const [windowsOpen, setWindowsOpen] = useState(false)
   // Attachment ids with an open terminal window — the per-session half of the
@@ -1233,10 +1173,8 @@ export function TendApp({
         return
       }
       if (settingsDraft !== null) {
-        if (settingsSaveState.phase !== "pending") {
-          setSettingsSaveState({ phase: "idle" })
-          setSettingsDraft(null)
-        }
+        // Escape reads as Done: keep the autosaved changes, flush the rest.
+        closeSettings()
         return
       }
       if (artifactSurface !== null) {
@@ -1280,12 +1218,7 @@ export function TendApp({
         return
       }
       if (event.key === ",") {
-        if (availableSettings !== undefined) {
-          setSettingsSaveState({ phase: "idle" })
-          setAddHomeError(false)
-          setHomeProvisions({})
-          setSettingsDraft({ ...availableSettings })
-        }
+        openSettings()
         event.preventDefault()
         return
       }
@@ -1297,17 +1230,21 @@ export function TendApp({
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [availableSettings])
+  }, [availableSettings, settingsDraft])
 
+  // Keyed on open/closed, not on the draft: autosave replaces the draft on
+  // every commit, and refocusing then would yank the caret out of the field
+  // the user just left.
+  const settingsOpen = settingsDraft !== null
   useEffect(() => {
-    if (settingsDraft === null) return
+    if (!settingsOpen) return
     const dialog = settingsDialogRef.current
     if (!dialog) return
     const target =
       dialog.querySelector<HTMLElement>("input:checked") ??
       dialog.querySelector<HTMLElement>("select, input")
     target?.focus()
-  }, [settingsDraft])
+  }, [settingsOpen])
 
   const archivedSessionsOpen = archivedSessionsSurface !== null
   useEffect(() => {
@@ -1752,6 +1689,110 @@ export function TendApp({
 
   const draftRemoteHomes = settingsDraft?.remoteHomes ?? []
 
+  const openSettings = () => {
+    if (availableSettings === undefined || settingsDraft !== null) return
+    settingsSaveRevision.current += 1
+    settingsCancelling.current = false
+    settingsBaseline.current = { ...availableSettings }
+    setSettingsSaveState({ phase: "idle" })
+    setAddHomeError(false)
+    setHomeProvisions({})
+    setSettingsDraft({ ...availableSettings })
+  }
+
+  // Writes one settings value set and reports whether it landed. Every caller
+  // is an autosave, so the draft advances even when the write fails: the
+  // dialog keeps showing what the user typed, plus the error.
+  const persistSettings = (settings: TendSettings) => {
+    const revision = ++settingsSaveRevision.current
+    setSettingsDraft(settings)
+    setSettingsSaveState({ phase: "pending" })
+    return client.updateSettings(settings).then(
+      () => {
+        if (revision === settingsSaveRevision.current) {
+          setSettingsSaveState({ phase: "idle" })
+        }
+        return true
+      },
+      () => {
+        if (revision === settingsSaveRevision.current) {
+          setSettingsSaveState({
+            phase: "failed",
+            message:
+              "Tend could not save these settings. Check the paths and retry.",
+          })
+        }
+        return false
+      },
+    )
+  }
+
+  // The live form fields plus the given remote homes, which live in draft
+  // state rather than in the form.
+  const readSettingsForm = (
+    remoteHomes: readonly string[],
+  ): TendSettings | null => {
+    const form = settingsFormRef.current
+    if (form === null) return null
+    const fields = new FormData(form)
+    return {
+      appearance: String(fields.get("appearance") ?? "light") as
+        | "light"
+        | "dark",
+      contextsDirectory: String(fields.get("contextsDirectory") ?? ""),
+      repositoryPath: String(fields.get("repositoryPath") ?? ""),
+      ...(remoteHomes.length === 0 ? {} : { remoteHomes: [...remoteHomes] }),
+    }
+  }
+
+  // Autosave entry point: persists only when something actually changed, so a
+  // stray blur or an unchanged Done costs no daemon round trip.
+  const commitSettings = (remoteHomes: readonly string[] = draftRemoteHomes) => {
+    const next = readSettingsForm(remoteHomes)
+    if (next === null || settingsDraft === null) return Promise.resolve(true)
+    if (sameSettings(next, settingsDraft)) return Promise.resolve(true)
+    return persistSettings(next)
+  }
+
+  // Done, X and Escape all land here: flush anything still uncommitted (and
+  // retry a failed autosave) before the dialog may close.
+  const closeSettings = () => {
+    if (settingsDraft === null || settingsSaveState.phase === "pending") return
+    const flushed =
+      settingsSaveState.phase === "failed"
+        ? persistSettings(settingsDraft)
+        : commitSettings()
+    void flushed.then((saved) => {
+      if (!saved) return
+      settingsBaseline.current = null
+      setSettingsSaveState({ phase: "idle" })
+      setSettingsDraft(null)
+    })
+  }
+
+  // Cancel restores the values the dialog opened with and closes. A failed
+  // restore keeps the dialog open rather than claiming it reverted.
+  const cancelSettings = () => {
+    const baseline = settingsBaseline.current
+    if (settingsDraft === null || baseline === null) return
+    const restored = sameSettings(baseline, settingsDraft)
+      ? Promise.resolve(true)
+      : persistSettings(baseline)
+    void restored.then((saved) => {
+      if (!saved) {
+        setSettingsSaveState({
+          phase: "failed",
+          message:
+            "Tend could not restore your previous settings. Retry to try again.",
+        })
+        return
+      }
+      settingsBaseline.current = null
+      setSettingsSaveState({ phase: "idle" })
+      setSettingsDraft(null)
+    })
+  }
+
   const addRemoteHome = (host: string) => {
     const trimmed = host.trim()
     if (
@@ -1763,26 +1804,13 @@ export function TendApp({
       return false
     }
     setAddHomeError(false)
-    setSettingsDraft((draft) =>
-      draft === null
-        ? draft
-        : { ...draft, remoteHomes: [...(draft.remoteHomes ?? []), trimmed] },
-    )
+    void commitSettings([...draftRemoteHomes, trimmed])
     return true
   }
 
   const removeRemoteHome = (host: string) => {
     // Local removal only — this never touches the remote host.
-    setSettingsDraft((draft) =>
-      draft === null
-        ? draft
-        : {
-            ...draft,
-            remoteHomes: (draft.remoteHomes ?? []).filter(
-              (entry) => entry !== host,
-            ),
-          },
-    )
+    void commitSettings(draftRemoteHomes.filter((entry) => entry !== host))
     setHomeProvisions((current) => {
       const { [host]: _removed, ...rest } = current
       return rest
@@ -1802,35 +1830,6 @@ export function TendApp({
           ...current,
           [host]: { phase: "failed" },
         })),
-    )
-  }
-
-  const saveSettings = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (settingsDraft === null || settingsSaveState.phase === "pending") return
-    const form = new FormData(event.currentTarget)
-    const settings: TendSettings = {
-      appearance: String(form.get("appearance") ?? "light") as
-        | "light"
-        | "dark",
-      contextsDirectory: String(form.get("contextsDirectory") ?? ""),
-      repositoryPath: String(form.get("repositoryPath") ?? ""),
-      ...(draftRemoteHomes.length === 0
-        ? {}
-        : { remoteHomes: draftRemoteHomes }),
-    }
-    setSettingsSaveState({ phase: "pending" })
-    void client.updateSettings(settings).then(
-      () => {
-        setSettingsSaveState({ phase: "idle" })
-        setSettingsDraft(null)
-      },
-      () => {
-        setSettingsSaveState({
-          phase: "failed",
-          message: "Tend could not save these settings. Check the paths and retry.",
-        })
-      },
     )
   }
 
@@ -1908,13 +1907,7 @@ export function TendApp({
             aria-label="Settings"
             title="Settings"
             disabled={availableSettings === undefined || settingsDraft !== null}
-            onClick={() => {
-              if (availableSettings === undefined || settingsDraft !== null) return
-              setSettingsSaveState({ phase: "idle" })
-              setAddHomeError(false)
-              setHomeProvisions({})
-              setSettingsDraft({ ...availableSettings })
-            }}
+            onClick={openSettings}
           >
             <Settings size={15} strokeWidth={1.8} aria-hidden="true" />
           </button>
@@ -1980,19 +1973,8 @@ export function TendApp({
                 }
                 mutations={sessionMutations}
                 contextActionMutations={contextActionMutations}
-                moveTargets={(snapshot?.contexts ?? []).flatMap((candidate) =>
-                  candidate.id === context.id ||
-                  candidate.availability !== "active" ||
-                  candidate.issue !== undefined ||
-                  candidate.unreachable === true
-                    ? []
-                    : [{ id: candidate.id, title: candidate.title }],
-                )}
                 onArchive={sessionMutationCoordinator.archive}
                 onRetrySessionMutation={sessionMutationCoordinator.retry}
-                onMoveSession={(sessionId, toContextId) =>
-                  sessionMutationCoordinator.transfer({ sessionId, toContextId })
-                }
                 onContextAction={invokeContextAction}
                 dragVisual={dragVisual}
                 dragTargetId={dragTargetId}
@@ -2207,7 +2189,7 @@ export function TendApp({
       />
       {settingsDraft === null ? null : (
         <div
-          className="dialog-layer"
+          className="dialog-layer dialog-layer--settings"
           onKeyDown={(event) => {
             if (settingsDialogRef.current !== null) {
               trapTabKey(event, settingsDialogRef.current)
@@ -2216,7 +2198,7 @@ export function TendApp({
         >
           <section
             ref={settingsDialogRef}
-            className="paper-dialog"
+            className="paper-dialog paper-dialog--settings"
             role="dialog"
             aria-modal="true"
             aria-labelledby="settings-title"
@@ -2229,20 +2211,36 @@ export function TendApp({
               aria-label="Close Settings"
               title="Close Settings"
               disabled={settingsSaveState.phase === "pending"}
-              onClick={() => {
-                setSettingsSaveState({ phase: "idle" })
-                setSettingsDraft(null)
-              }}
+              onClick={closeSettings}
             >
               <X size={20} aria-hidden="true" />
             </button>
           </header>
+          {/* Autosave: text fields commit when focus leaves them, everything
+              else commits as it is chosen. Nothing here submits. */}
           <form
+            ref={settingsFormRef}
             className="settings-form"
             aria-busy={settingsSaveState.phase === "pending"}
-            onSubmit={saveSettings}
+            onSubmit={(event) => {
+              event.preventDefault()
+              void commitSettings()
+            }}
+            onBlur={() => {
+              // One-shot: it only ever suppresses the single blur that
+              // Cancel's own pointerdown causes.
+              if (settingsCancelling.current) {
+                settingsCancelling.current = false
+                return
+              }
+              void commitSettings()
+            }}
           >
-            <div className="path-field" role="radiogroup" aria-label="Appearance">
+            <div
+              className="path-field settings-appearance"
+              role="radiogroup"
+              aria-label="Appearance"
+            >
               <span>Appearance</span>
               <div className="segmented">
                 <label className="segmented__option">
@@ -2251,7 +2249,7 @@ export function TendApp({
                     name="appearance"
                     value="light"
                     defaultChecked={settingsDraft.appearance === "light"}
-                    disabled={settingsSaveState.phase === "pending"}
+                    onChange={() => void commitSettings()}
                   />
                   <span>Light</span>
                 </label>
@@ -2261,32 +2259,44 @@ export function TendApp({
                     name="appearance"
                     value="dark"
                     defaultChecked={settingsDraft.appearance === "dark"}
-                    disabled={settingsSaveState.phase === "pending"}
+                    onChange={() => void commitSettings()}
                   />
                   <span>Dark</span>
                 </label>
               </div>
             </div>
+            <div className="settings-column">
             <PathField
               label="Contexts directory"
               name="contextsDirectory"
               defaultValue={settingsDraft.contextsDirectory}
-              disabled={settingsSaveState.phase === "pending"}
+              disabled={false}
               suggest={directorySuggestions}
             />
             <PathField
               label="Repository path"
               name="repositoryPath"
               defaultValue={settingsDraft.repositoryPath}
-              disabled={settingsSaveState.phase === "pending"}
+              disabled={false}
               suggest={directorySuggestions}
             />
+            </div>
             <div
               className="settings-homes"
               role="group"
               aria-label="Remote homes"
             >
               <span>Remote homes</span>
+              {/* The add field leads the column so it lands on the same row as
+                  the contexts-directory input beside it, whatever the list
+                  below is doing. */}
+              <RemoteHomeAddField disabled={false} onAdd={addRemoteHome} />
+              {addHomeError ? (
+                <p className="settings-form__error" role="alert">
+                  Enter a valid host alias (letters, numbers, dot, dash,
+                  underscore).
+                </p>
+              ) : null}
               {draftRemoteHomes.length === 0 ? (
                 <p className="settings-homes__empty">No remote homes.</p>
               ) : (
@@ -2299,20 +2309,26 @@ export function TendApp({
                     return (
                       <li key={host} className="settings-home">
                         <div className="settings-home__row">
+                          <span className="settings-home__identity">
+                            <span
+                              className={`status-dot status-dot--${homeStatusTone(
+                                view?.status,
+                              )}`}
+                              aria-hidden="true"
+                            />
+                            <span className="settings-home__host">{host}</span>
+                          </span>
                           <span
-                            className={`status-dot status-dot--${homeStatusTone(
+                            className={`settings-home__status settings-home__status--${homeStatusTone(
                               view?.status,
                             )}`}
-                            aria-hidden="true"
-                          />
-                          <span className="settings-home__host">{host}</span>
+                          >
+                            {view?.status ?? "connecting"}
+                          </span>
                           <button
                             type="button"
-                            className="compact-action"
-                            disabled={
-                              settingsSaveState.phase === "pending" ||
-                              provision?.phase === "pending"
-                            }
+                            className="compact-action settings-home__action"
+                            disabled={provision?.phase === "pending"}
                             onClick={() => setUpRemoteHome(host)}
                           >
                             {provision?.phase === "pending"
@@ -2321,19 +2337,24 @@ export function TendApp({
                           </button>
                           <button
                             type="button"
-                            className="quiet-icon-button"
+                            className="quiet-icon-button settings-home__remove"
                             aria-label={`Remove ${host}`}
                             title={`Remove ${host}`}
-                            disabled={settingsSaveState.phase === "pending"}
                             onClick={() => removeRemoteHome(host)}
                           >
                             <X size={16} aria-hidden="true" />
                           </button>
                         </div>
-                        {provision === undefined ? null : (
+                        {/* Only rendered once a run has something to report,
+                            so a pending or stage-less run leaves no empty
+                            hairline block under the row. */}
+                        {provision === undefined ||
+                        provision.phase === "pending" ||
+                        (provision.phase === "done" &&
+                          provision.result.stages.length === 0) ? null : (
                           <div className="settings-home__provision">
                             {provision.phase === "failed" ? (
-                              <p className="settings-home__stage">
+                              <p className="settings-home__stage settings-home__stage--failed">
                                 could not reach this home
                               </p>
                             ) : provision.phase === "done" ? (
@@ -2361,34 +2382,43 @@ export function TendApp({
                   })}
                 </ul>
               )}
-              <RemoteHomeAddField
-                disabled={settingsSaveState.phase === "pending"}
-                onAdd={addRemoteHome}
-              />
-              {addHomeError ? (
-                <p className="settings-form__error" role="alert">
-                  Enter a valid host alias (letters, numbers, dot, dash,
-                  underscore).
-                </p>
-              ) : null}
             </div>
             {settingsSaveState.phase === "failed" ? (
               <p className="settings-form__error" role="alert">
                 {settingsSaveState.message}
               </p>
             ) : null}
-            <div className="paper-dialog__actions">
-              <button
-                className="paper-button paper-button--accent"
-                type="submit"
-                disabled={settingsSaveState.phase === "pending"}
-              >
-                {settingsSaveState.phase === "pending"
-                  ? "Saving settings…"
-                  : "Save settings"}
-              </button>
-            </div>
           </form>
+          {/* Pinned footer, a sibling of the scrollable form so a tall
+              settings body can never push it outside the dialog. */}
+          <footer className="paper-dialog__actions">
+            <span className="paper-dialog__actions-note" role="status">
+              {settingsSaveState.phase === "pending" ? "Saving…" : ""}
+            </span>
+            <button
+              className="paper-button"
+              type="button"
+              onPointerDown={() => {
+                // Suppress the field blur's autosave: Cancel is about to
+                // restore the values the dialog opened with.
+                settingsCancelling.current = true
+              }}
+              onClick={() => {
+                settingsCancelling.current = false
+                cancelSettings()
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              className="paper-button paper-button--accent"
+              type="button"
+              disabled={settingsSaveState.phase === "pending"}
+              onClick={closeSettings}
+            >
+              Done
+            </button>
+          </footer>
           </section>
         </div>
       )}

@@ -1,5 +1,4 @@
 import { Maximize2, Minimize2, Minus, X } from "lucide-react"
-import { useEffect, useRef } from "react"
 
 import type { TendClientPort } from "./client"
 import type { TendAppearance } from "./appearance"
@@ -30,6 +29,21 @@ const arrowKeyDeltas: Readonly<Record<string, readonly [number, number]>> = {
   ArrowDown: [0, 16],
 }
 
+/** The eight grab regions ringing an unmaximized window. Each letter names an
+ * edge the drag moves; the letters a corner carries move together. */
+export const sessionWindowResizeEdges = [
+  "n",
+  "s",
+  "e",
+  "w",
+  "ne",
+  "nw",
+  "se",
+  "sw",
+] as const
+
+export type SessionWindowResizeEdge = (typeof sessionWindowResizeEdges)[number]
+
 export function SessionAttachmentWindow({
   client,
   appearance,
@@ -37,7 +51,7 @@ export function SessionAttachmentWindow({
   sessionWindow,
   onRaise,
   onMoveStart,
-  onGeometryChange,
+  onResizeStart,
   onMoveBy,
   onResizeBy,
   onMaximize,
@@ -53,9 +67,10 @@ export function SessionAttachmentWindow({
     event: React.PointerEvent<HTMLElement>,
     sessionWindow: SessionAttachmentWindowModel,
   ) => void
-  readonly onGeometryChange: (
-    attachmentId: string,
-    geometry: Pick<SessionWindowGeometry, "width" | "height">,
+  readonly onResizeStart: (
+    event: React.PointerEvent<HTMLElement>,
+    sessionWindow: SessionAttachmentWindowModel,
+    edge: SessionWindowResizeEdge,
   ) => void
   readonly onMoveBy: (attachmentId: string, dx: number, dy: number) => void
   readonly onResizeBy: (attachmentId: string, dw: number, dh: number) => void
@@ -63,50 +78,10 @@ export function SessionAttachmentWindow({
   readonly onMinimize: (attachmentId: string) => void
   readonly onClose: (attachmentId: string) => void
 }) {
-  const element = useRef<HTMLElement>(null)
   const { geometry } = sessionWindow
-
-  useEffect(() => {
-    const node = element.current
-    if (
-      node === null ||
-      sessionWindow.minimized ||
-      geometry.maximized ||
-      typeof ResizeObserver === "undefined"
-    ) {
-      return
-    }
-    let width = geometry.width
-    let height = geometry.height
-    const observer = new ResizeObserver(([entry]) => {
-      // `contentRect` excludes the paper frame. Writing those dimensions back
-      // as border-box dimensions would shrink the window on every observation.
-      const bounds = entry.target.getBoundingClientRect()
-      const nextWidth = Math.round(bounds.width)
-      const nextHeight = Math.round(bounds.height)
-      if (nextWidth < 420 || nextHeight < 260) return
-      if (nextWidth === width && nextHeight === height) return
-      width = nextWidth
-      height = nextHeight
-      onGeometryChange(sessionWindow.attachmentId, {
-        width: nextWidth,
-        height: nextHeight,
-      })
-    })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [
-    geometry.height,
-    geometry.maximized,
-    geometry.width,
-    onGeometryChange,
-    sessionWindow.attachmentId,
-    sessionWindow.minimized,
-  ])
 
   return (
     <section
-      ref={element}
       role="dialog"
       aria-modal="false"
       className={`session-window${
@@ -202,7 +177,15 @@ export function SessionAttachmentWindow({
         visible={appVisible && !sessionWindow.minimized}
         onTerminated={() => onClose(sessionWindow.attachmentId)}
       />
-      <span className="session-window__resize-grip" aria-hidden="true" />
+      {sessionWindowResizeEdges.map((edge) => (
+        <span
+          key={edge}
+          className={`session-window__grip session-window__grip--${edge}`}
+          data-resize-edge={edge}
+          aria-hidden="true"
+          onPointerDown={(event) => onResizeStart(event, sessionWindow, edge)}
+        />
+      ))}
     </section>
   )
 }

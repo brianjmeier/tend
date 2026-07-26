@@ -598,7 +598,7 @@ describe("Tend application bootstrap", () => {
     expect(retries).toBe(1)
   })
 
-  test("applies and persists dark appearance with the two configured paths", async () => {
+  test("autosaves appearance immediately and a path field when focus leaves it", async () => {
     const nativeAppearances: string[] = []
     const nativeAppearance: NativeAppearancePort = {
       apply: async (appearance) => {
@@ -647,26 +647,158 @@ describe("Tend application bootstrap", () => {
     // Two path fields plus the add-a-remote-home field.
     expect(dialog.querySelectorAll('input:not([type="radio"])')).toHaveLength(3)
     expect(dialog.querySelectorAll('input[type="radio"]')).toHaveLength(2)
+    // A toggle commits the moment it is chosen — no Save button involved.
     fireEvent.click(view.getByRole("radio", { name: "Light" }))
-    fireEvent.input(view.getByLabelText("Repository path"), {
-      target: { value: "/Users/brian/dev/tend-work" },
-    })
-    fireEvent.click(view.getByRole("button", { name: "Save settings" }))
-
-    // Flush the updateSettings promise chain so the close renders now instead
-    // of at waitFor's final poll (which previously cost ~4s of idle waiting).
     await act(async () => {})
-    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(nativeAppearances).toEqual(["dark", "light"]))
     expect(document.documentElement.dataset.appearance).toBe("light")
+    expect(savedSettings.current?.appearance).toBe("light")
+    expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
+
+    // A path field commits when focus leaves it, not on every keystroke.
+    const repositoryInput = view.getByLabelText("Repository path")
+    fireEvent.input(repositoryInput, {
+      target: { value: "/Users/brian/dev/tend-work" },
+    })
+    expect(savedSettings.current?.repositoryPath).toBe("/Users/brian/dev/project")
+    fireEvent.blur(repositoryInput)
+    await act(async () => {})
     expect(savedSettings.current).toEqual({
       appearance: "light",
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/tend-work",
     })
+
+    // Done keeps everything and closes.
+    fireEvent.click(view.getByRole("button", { name: "Done" }))
+    await act(async () => {})
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    expect(savedSettings.current?.repositoryPath).toBe("/Users/brian/dev/tend-work")
   })
 
-  test("lists remote homes, provisions one, and saves an added host", async () => {
+  test("reverts every change made since the dialog opened when Cancel is used", async () => {
+    const saves: NonNullable<TendClientState["settings"]>[] = []
+    let state: TendClientState = {
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    }
+    const listeners = new Set<() => void>()
+    const client = {
+      ...createFakeTendClient(state),
+      getState: () => state,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      updateSettings: async (settings: NonNullable<TendClientState["settings"]>) => {
+        saves.push(settings)
+        state = { ...state, settings }
+        for (const listener of listeners) listener()
+      },
+    }
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    fireEvent.click(view.getByRole("radio", { name: "Dark" }))
+    await act(async () => {})
+    fireEvent.input(view.getByLabelText("Repository path"), {
+      target: { value: "/Users/brian/dev/scratch" },
+    })
+    fireEvent.blur(view.getByLabelText("Repository path"))
+    await act(async () => {})
+    fireEvent.input(view.getByLabelText("Add a remote home"), {
+      target: { value: "devbox" },
+    })
+    fireEvent.click(view.getByRole("button", { name: "Add" }))
+    await act(async () => {})
+    expect(state.settings?.appearance).toBe("dark")
+    expect(state.settings?.remoteHomes).toEqual(["devbox"])
+
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }))
+    await act(async () => {})
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+
+    // The pre-open snapshot is what was persisted last, remote homes included.
+    expect(saves.at(-1)).toEqual({
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+    })
+    expect(state.settings?.remoteHomes).toBeUndefined()
+  })
+
+  test("closes with X while keeping the autosaved changes", async () => {
+    const saves: NonNullable<TendClientState["settings"]>[] = []
+    let state: TendClientState = {
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    }
+    const listeners = new Set<() => void>()
+    const client = {
+      ...createFakeTendClient(state),
+      getState: () => state,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      updateSettings: async (settings: NonNullable<TendClientState["settings"]>) => {
+        saves.push(settings)
+        state = { ...state, settings }
+        for (const listener of listeners) listener()
+      },
+    }
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    fireEvent.click(view.getByRole("radio", { name: "Dark" }))
+    await act(async () => {})
+    fireEvent.click(view.getByRole("button", { name: "Close Settings" }))
+    await act(async () => {})
+
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+    expect(state.settings?.appearance).toBe("dark")
+    expect(saves).toHaveLength(1)
+  })
+
+  test("leaves the caret alone when an autosave lands mid-edit", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    const repositoryInput = view.getByLabelText("Repository path")
+    fireEvent.input(repositoryInput, {
+      target: { value: "/Users/brian/dev/tend-work" },
+    })
+    repositoryInput.focus()
+    // Autosaving replaces the settings draft; the dialog must not treat that
+    // as a fresh open and steal focus back to its first control.
+    fireEvent.blur(repositoryInput)
+    await act(async () => {})
+    repositoryInput.focus()
+    await act(async () => {})
+
+    expect(document.activeElement).toBe(repositoryInput)
+  })
+
+  test("lists remote homes, provisions one, and autosaves an added host", async () => {
     const saved: { current: NonNullable<TendClientState["settings"]> | null } = {
       current: null,
     }
@@ -714,16 +846,20 @@ describe("Tend application bootstrap", () => {
     ).toBeTruthy()
     expect(view.getByText("verify-health failed")).toBeTruthy()
 
-    // Add a second home, then save both through updateSettings.
+    // Adding a home commits on the spot — no Save button involved.
     fireEvent.input(view.getByLabelText("Add a remote home"), {
       target: { value: "ci-box" },
     })
     fireEvent.click(view.getByRole("button", { name: "Add" }))
     expect(view.getByText("ci-box")).toBeTruthy()
-
-    fireEvent.click(view.getByRole("button", { name: "Save settings" }))
     await act(async () => {})
     expect(saved.current?.remoteHomes).toEqual(["devbox", "ci-box"])
+
+    // Removing one commits too, and drops that home's provisioning output.
+    fireEvent.click(view.getByRole("button", { name: "Remove devbox" }))
+    await act(async () => {})
+    expect(saved.current?.remoteHomes).toEqual(["ci-box"])
+    expect(view.queryByText("probe-ssh ok")).toBeNull()
   })
 
   test("rejects an invalid remote home with an inline error", async () => {
@@ -801,7 +937,55 @@ describe("Tend application bootstrap", () => {
     expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
   })
 
-  test("keeps Settings open with a retryable error when saving fails", async () => {
+  test("completes a path suggestion with Tab and keeps the caret in the field", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    })
+    const view = render(
+      <TendApp
+        client={client}
+        directorySuggestions={{
+          suggest: async (prefix) =>
+            ["/Users/brian/dev/project", "/Users/brian/dev/tend-work"].filter(
+              (directory) => directory.startsWith(prefix),
+            ),
+        }}
+      />,
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    const repositoryInput = view.getByLabelText(
+      "Repository path",
+    ) as HTMLInputElement
+    repositoryInput.focus()
+    fireEvent.input(repositoryInput, { target: { value: "/Users/brian/dev" } })
+    await waitFor(() => expect(view.getAllByRole("option")).toHaveLength(2))
+
+    // Shell-style completion: Tab with nothing arrowed to takes the first
+    // suggestion, and focus stays put so typing can continue.
+    fireEvent.keyDown(repositoryInput, { key: "Tab" })
+    expect(repositoryInput.value).toBe("/Users/brian/dev/project")
+    expect(view.queryByRole("listbox")).toBeNull()
+    expect(document.activeElement).toBe(repositoryInput)
+
+    // Tab after arrowing takes the active suggestion, not the first one.
+    fireEvent.input(repositoryInput, { target: { value: "/Users/brian/dev" } })
+    await waitFor(() => expect(view.getAllByRole("option")).toHaveLength(2))
+    fireEvent.keyDown(repositoryInput, { key: "ArrowDown" })
+    fireEvent.keyDown(repositoryInput, { key: "ArrowDown" })
+    fireEvent.keyDown(repositoryInput, { key: "Tab" })
+    expect(repositoryInput.value).toBe("/Users/brian/dev/tend-work")
+    expect(view.queryByRole("listbox")).toBeNull()
+    expect(document.activeElement).toBe(repositoryInput)
+  })
+
+  test("surfaces a failed autosave and refuses to close until it lands", async () => {
     let attempts = 0
     let finishRetry: (() => void) | undefined
     const client = createFakeTendClient(
@@ -827,27 +1011,25 @@ describe("Tend application bootstrap", () => {
     const view = render(<TendApp client={client} />)
 
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
-    fireEvent.click(view.getByRole("button", { name: "Save settings" }))
+    fireEvent.click(view.getByRole("radio", { name: "Dark" }))
 
     expect(
       (await view.findByRole("alert")).textContent,
     ).toContain("Tend could not save these settings")
     expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
 
-    fireEvent.click(view.getByRole("button", { name: "Save settings" }))
-    const saving = view.getByRole("button", {
-      name: "Saving settings…",
-    }) as HTMLButtonElement
-    expect(saving.disabled).toBe(true)
+    // Done retries the failed write rather than closing over an unsaved value.
+    fireEvent.click(view.getByRole("button", { name: "Done" }))
+    expect(attempts).toBe(2)
+    const done = view.getByRole("button", { name: "Done" }) as HTMLButtonElement
+    expect(done.disabled).toBe(true)
     const settingsButton = view.getByRole("button", {
       name: "Settings",
     }) as HTMLButtonElement
     expect(settingsButton.disabled).toBe(true)
     fireEvent.click(settingsButton)
-    expect(
-      view.getByRole("button", { name: "Saving settings…" }),
-    ).toBeTruthy()
-    expect(attempts).toBe(2)
+    expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
+
     await act(async () => finishRetry?.())
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     expect(attempts).toBe(2)
@@ -2785,21 +2967,7 @@ describe("Tend application bootstrap", () => {
     expect(view.getByRole("heading", { name: "Reviewers / fix-login" })).toBeTruthy()
   })
 
-  test("tracks observed window geometry and clamps pointer movement to the canvas bounds", async () => {
-    const originalResizeObserver = globalThis.ResizeObserver
-    let publishResize:
-      | ((entries: readonly { readonly target: Element }[]) => void)
-      | undefined
-    globalThis.ResizeObserver = class {
-      constructor(callback: ResizeObserverCallback) {
-        publishResize = (entries) =>
-          callback(entries as ResizeObserverEntry[], this)
-      }
-
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    } as typeof ResizeObserver
+  test("clamps pointer movement of a session window to the canvas bounds", async () => {
     const client = createFakeTendClient({
       status: "ready",
       settings: {
@@ -2826,73 +2994,48 @@ describe("Tend application bootstrap", () => {
       },
     })
 
-    try {
-      const view = render(<TendApp client={client} />)
-      fireEvent.click(
-        view.getByRole("button", { name: "Open session fix-login" }),
-      )
-      await act(async () => {
-        await Promise.resolve()
-      })
-      const sessionWindow = view.getByRole("dialog", {
-        name: "Session fix-login",
-      })
-      sessionWindow.getBoundingClientRect = () =>
-        ({
-          x: 0,
-          y: 0,
-          top: 0,
-          right: 600,
-          bottom: 400,
-          left: 0,
-          width: 600,
-          height: 400,
-          toJSON: () => ({}),
-        }) as DOMRect
-      act(() => publishResize?.([{ target: sessionWindow }]))
-      expect(sessionWindow.style.width).toBe("600px")
-      expect(sessionWindow.style.height).toBe("400px")
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(view.getByRole("button", { name: "Open session fix-login" }))
+    await act(async () => {
+      await Promise.resolve()
+    })
+    const sessionWindow = view.getByRole("dialog", {
+      name: "Session fix-login",
+    })
+    const width = Number.parseInt(sessionWindow.style.width, 10)
+    const height = Number.parseInt(sessionWindow.style.height, 10)
 
-      const bar = sessionWindow.querySelector<HTMLElement>(
-        ".session-window__bar",
-      )!
-      fireEvent.pointerDown(bar, {
-        pointerId: 31,
-        button: 0,
-        clientX: 450,
-        clientY: 150,
-      })
-      fireEvent.pointerMove(window, {
-        pointerId: 31,
-        clientX: -1_000,
-        clientY: -1_000,
-      })
-      expect(sessionWindow.style.left).toBe("12px")
-      expect(sessionWindow.style.top).toBe("68px")
+    const bar = sessionWindow.querySelector<HTMLElement>(
+      ".session-window__bar",
+    )!
+    fireEvent.pointerDown(bar, {
+      pointerId: 31,
+      button: 0,
+      clientX: 450,
+      clientY: 150,
+    })
+    fireEvent.pointerMove(window, {
+      pointerId: 31,
+      clientX: -1_000,
+      clientY: -1_000,
+    })
+    expect(sessionWindow.style.left).toBe("12px")
+    expect(sessionWindow.style.top).toBe("68px")
 
-      fireEvent.pointerMove(window, {
-        pointerId: 31,
-        clientX: 2_000,
-        clientY: 2_000,
-      })
-      expect(sessionWindow.style.left).toBe(
-        `${window.innerWidth - 600 - 12}px`,
-      )
-      expect(sessionWindow.style.top).toBe(
-        `${window.innerHeight - 400 - 12}px`,
-      )
-      fireEvent.pointerUp(window, { pointerId: 31 })
-      fireEvent.pointerMove(window, {
-        pointerId: 31,
-        clientX: -1_000,
-        clientY: -1_000,
-      })
-      expect(sessionWindow.style.left).toBe(
-        `${window.innerWidth - 600 - 12}px`,
-      )
-    } finally {
-      globalThis.ResizeObserver = originalResizeObserver
-    }
+    fireEvent.pointerMove(window, {
+      pointerId: 31,
+      clientX: 2_000,
+      clientY: 2_000,
+    })
+    expect(sessionWindow.style.left).toBe(`${window.innerWidth - width - 12}px`)
+    expect(sessionWindow.style.top).toBe(`${window.innerHeight - height - 12}px`)
+    fireEvent.pointerUp(window, { pointerId: 31 })
+    fireEvent.pointerMove(window, {
+      pointerId: 31,
+      clientX: -1_000,
+      clientY: -1_000,
+    })
+    expect(sessionWindow.style.left).toBe(`${window.innerWidth - width - 12}px`)
   })
 
   test("renames a session without changing its stable identity or open window", async () => {
@@ -3001,7 +3144,13 @@ describe("Tend application bootstrap", () => {
     })
 
     expect(view.getAllByText("Agent-authored follow-up")).toHaveLength(2)
-    expect(view.getByText("fix-login")).toBeTruthy()
+    // A named session no longer prints its raw id, so the stable identity is
+    // asserted through the card's data attribute. A precise selector, not a
+    // text match: card and ref-chip text collide and turn findByText into a
+    // multi-minute retry.
+    expect(
+      view.container.querySelectorAll('.session-card[data-session-id="fix-login"]'),
+    ).toHaveLength(1)
     expect(
       view.getByRole("heading", {
         name: "Workers / Agent-authored follow-up",
@@ -3173,7 +3322,7 @@ const keyboardTestSnapshot: TendCanvasSnapshot = {
 }
 
 describe("Tend keyboard and focus layer", () => {
-  test("closes Settings with Escape and returns focus to its trigger", () => {
+  test("closes Settings with Escape and returns focus to its trigger", async () => {
     const client = createFakeTendClient({
       status: "ready",
       settings: keyboardTestSettings,
@@ -3190,7 +3339,9 @@ describe("Tend keyboard and focus layer", () => {
         document.activeElement.name === "appearance",
     ).toBe(true)
 
+    // Escape reads as Done, so it flushes any uncommitted edit before closing.
     fireEvent.keyDown(window, { key: "Escape" })
+    await act(async () => {})
 
     expect(view.queryByRole("dialog", { name: "Settings" })).toBeNull()
     expect(document.activeElement).toBe(settingsButton)
@@ -3293,7 +3444,9 @@ describe("Tend keyboard and focus layer", () => {
     )
   })
 
-  test("moves a session to another context from the card menu", async () => {
+  // Drag-and-drop is the only way to move a session between contexts; the
+  // redundant per-card move menu is gone.
+  test("offers no move control on a session card", () => {
     const client = createFakeTendClient({
       status: "ready",
       settings: keyboardTestSettings,
@@ -3301,45 +3454,10 @@ describe("Tend keyboard and focus layer", () => {
     })
     const view = render(<TendApp client={client} />)
 
-    fireEvent.click(
-      view.getByRole("button", { name: "Move alpha to another context" }),
-    )
-    expect(view.getByRole("menu", { name: "Move alpha to" })).toBeTruthy()
-    fireEvent.click(view.getByRole("menuitem", { name: "Reviewers" }))
-
-    await waitFor(() =>
-      expect(
-        view.getByText("alpha").closest("[data-context-id]")?.getAttribute(
-          "data-context-id",
-        ),
-      ).toBe("reviewers"),
-    )
-  })
-
-  test("offers only healthy destination contexts and dismisses the menu with Escape", () => {
-    const client = createFakeTendClient({
-      status: "ready",
-      settings: keyboardTestSettings,
-      snapshot: keyboardTestSnapshot,
-    })
-    const view = render(<TendApp client={client} />)
-
-    fireEvent.click(
-      view.getByRole("button", { name: "Move alpha to another context" }),
-    )
-    expect(view.getByRole("menuitem", { name: "Reviewers" })).toBeTruthy()
-    expect(view.queryByRole("menuitem", { name: "Workers" })).toBeNull()
-    expect(view.queryByRole("menuitem", { name: "Broken" })).toBeNull()
-
-    fireEvent.keyDown(
-      view.getByRole("menu", { name: "Move alpha to" }),
-      { key: "Escape" },
-    )
-
+    expect(
+      view.queryByRole("button", { name: "Move alpha to another context" }),
+    ).toBeNull()
     expect(view.queryByRole("menu", { name: "Move alpha to" })).toBeNull()
-    expect(document.activeElement).toBe(
-      view.getByRole("button", { name: "Move alpha to another context" }),
-    )
   })
 
   test("minimizes the topmost session window with Escape", async () => {

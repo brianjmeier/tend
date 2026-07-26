@@ -12,6 +12,8 @@ import type { TendCanvasSnapshot, TendClientPort } from "./client"
 import {
   SessionAttachmentWindow,
   type SessionAttachmentWindowModel,
+  type SessionWindowGeometry,
+  type SessionWindowResizeEdge,
 } from "./SessionAttachmentWindow"
 
 export type AttachmentWindowRetention = "canvas" | "independent"
@@ -46,6 +48,20 @@ type WindowDragCandidate = {
   readonly originY: number
 }
 
+type WindowResizeCandidate = {
+  readonly attachmentId: string
+  readonly pointerId: number
+  readonly edge: SessionWindowResizeEdge
+  readonly startX: number
+  readonly startY: number
+  readonly origin: WindowRect
+}
+
+type WindowRect = Pick<SessionWindowGeometry, "x" | "y" | "width" | "height">
+
+const minWindowWidth = 420
+const minWindowHeight = 260
+
 const clampWindowPosition = (
   x: number,
   y: number,
@@ -55,6 +71,40 @@ const clampWindowPosition = (
   x: Math.max(12, Math.min(window.innerWidth - width - 12, x)),
   y: Math.max(68, Math.min(window.innerHeight - height - 12, y)),
 })
+
+/** Grows the dragged edges by the pointer delta while the opposite edge stays
+ * where it was — the north and west edges therefore move the origin too. */
+const resizeWindowRect = (
+  origin: WindowRect,
+  edge: SessionWindowResizeEdge,
+  dx: number,
+  dy: number,
+): WindowRect => {
+  const right = origin.x + origin.width
+  const bottom = origin.y + origin.height
+  const rect = { ...origin }
+  if (edge.includes("w")) {
+    rect.x = Math.max(12, Math.min(origin.x + dx, right - minWindowWidth))
+    rect.width = right - rect.x
+  }
+  if (edge.includes("n")) {
+    rect.y = Math.max(68, Math.min(origin.y + dy, bottom - minWindowHeight))
+    rect.height = bottom - rect.y
+  }
+  if (edge.includes("e")) {
+    rect.width = Math.max(
+      minWindowWidth,
+      Math.min(window.innerWidth - rect.x - 12, origin.width + dx),
+    )
+  }
+  if (edge.includes("s")) {
+    rect.height = Math.max(
+      minWindowHeight,
+      Math.min(window.innerHeight - rect.y - 12, origin.height + dy),
+    )
+  }
+  return rect
+}
 
 export const AttachmentWindowManager = forwardRef<
   AttachmentWindowManagerHandle,
@@ -86,6 +136,7 @@ export const AttachmentWindowManager = forwardRef<
   const [windows, setWindows] = useState<readonly ManagedAttachmentWindow[]>([])
   const windowsRef = useRef(windows)
   const windowDrag = useRef<WindowDragCandidate | null>(null)
+  const windowResize = useRef<WindowResizeCandidate | null>(null)
   const nextZ = useRef(20)
   const onClosedRef = useRef(onClosed)
   windowsRef.current = windows
@@ -139,6 +190,43 @@ export const AttachmentWindowManager = forwardRef<
   }, [snapshot])
 
   useEffect(() => {
+    const resizeWindow = (event: PointerEvent) => {
+      const candidate = windowResize.current
+      if (candidate === null || event.pointerId !== candidate.pointerId) return
+      event.preventDefault()
+      const rect = resizeWindowRect(
+        candidate.origin,
+        candidate.edge,
+        event.clientX - candidate.startX,
+        event.clientY - candidate.startY,
+      )
+      setWindows((current) => {
+        const target = current.find(
+          (sessionWindow) =>
+            sessionWindow.attachmentId === candidate.attachmentId,
+        )
+        // A pointer that travels past a clamp keeps reporting the same rect;
+        // reusing the state array there keeps the drag from re-rendering.
+        if (
+          target === undefined ||
+          target.geometry.maximized ||
+          (target.geometry.x === rect.x &&
+            target.geometry.y === rect.y &&
+            target.geometry.width === rect.width &&
+            target.geometry.height === rect.height)
+        ) {
+          return current
+        }
+        return current.map((sessionWindow) =>
+          sessionWindow === target
+            ? {
+                ...sessionWindow,
+                geometry: { ...sessionWindow.geometry, ...rect },
+              }
+            : sessionWindow,
+        )
+      })
+    }
     const moveWindow = (event: PointerEvent) => {
       const candidate = windowDrag.current
       if (candidate === null || event.pointerId !== candidate.pointerId) return
@@ -164,23 +252,31 @@ export const AttachmentWindowManager = forwardRef<
         }),
       )
     }
-    const finishWindowMove = (event: PointerEvent) => {
+    const dragWindow = (event: PointerEvent) => {
+      resizeWindow(event)
+      moveWindow(event)
+    }
+    const finishWindowDrag = (event: PointerEvent) => {
       if (windowDrag.current?.pointerId === event.pointerId) {
         windowDrag.current = null
       }
+      if (windowResize.current?.pointerId === event.pointerId) {
+        windowResize.current = null
+      }
     }
-    const clearWindowMove = () => {
+    const clearWindowDrag = () => {
       windowDrag.current = null
+      windowResize.current = null
     }
-    window.addEventListener("pointermove", moveWindow, { passive: false })
-    window.addEventListener("pointerup", finishWindowMove)
-    window.addEventListener("pointercancel", finishWindowMove)
-    window.addEventListener("blur", clearWindowMove)
+    window.addEventListener("pointermove", dragWindow, { passive: false })
+    window.addEventListener("pointerup", finishWindowDrag)
+    window.addEventListener("pointercancel", finishWindowDrag)
+    window.addEventListener("blur", clearWindowDrag)
     return () => {
-      window.removeEventListener("pointermove", moveWindow)
-      window.removeEventListener("pointerup", finishWindowMove)
-      window.removeEventListener("pointercancel", finishWindowMove)
-      window.removeEventListener("blur", clearWindowMove)
+      window.removeEventListener("pointermove", dragWindow)
+      window.removeEventListener("pointerup", finishWindowDrag)
+      window.removeEventListener("pointercancel", finishWindowDrag)
+      window.removeEventListener("blur", clearWindowDrag)
     }
   }, [])
 
@@ -273,24 +369,26 @@ export const AttachmentWindowManager = forwardRef<
     }
   }, [raise])
 
-  const updateGeometry = useCallback((
-    attachmentId: string,
-    nextGeometry: Pick<
-      SessionAttachmentWindowModel["geometry"],
-      "width" | "height"
-    >,
+  const beginResize = useCallback((
+    event: React.PointerEvent<HTMLElement>,
+    sessionWindow: SessionAttachmentWindowModel,
+    edge: SessionWindowResizeEdge,
   ) => {
-    setWindows((current) =>
-      current.map((sessionWindow) =>
-        sessionWindow.attachmentId === attachmentId
-          ? {
-              ...sessionWindow,
-              geometry: { ...sessionWindow.geometry, ...nextGeometry },
-            }
-          : sessionWindow,
-      ),
-    )
-  }, [])
+    if (event.button !== 0 || sessionWindow.geometry.maximized) return
+    event.preventDefault()
+    // Capture keeps a fast drag that outruns the grip on the same gesture.
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    raise(sessionWindow.attachmentId)
+    const { x, y, width, height } = sessionWindow.geometry
+    windowResize.current = {
+      attachmentId: sessionWindow.attachmentId,
+      pointerId: event.pointerId,
+      edge,
+      startX: event.clientX,
+      startY: event.clientY,
+      origin: { x, y, width, height },
+    }
+  }, [raise])
 
   const moveWindowBy = useCallback((
     attachmentId: string,
@@ -336,11 +434,11 @@ export const AttachmentWindowManager = forwardRef<
           geometry: {
             ...sessionWindow.geometry,
             width: Math.max(
-              420,
+              minWindowWidth,
               Math.min(window.innerWidth - x - 12, width + dw),
             ),
             height: Math.max(
-              260,
+              minWindowHeight,
               Math.min(window.innerHeight - y - 12, height + dh),
             ),
           },
@@ -425,7 +523,7 @@ export const AttachmentWindowManager = forwardRef<
           sessionWindow={sessionWindow}
           onRaise={raise}
           onMoveStart={beginMove}
-          onGeometryChange={updateGeometry}
+          onResizeStart={beginResize}
           onMoveBy={moveWindowBy}
           onResizeBy={resizeWindowBy}
           onMaximize={toggleMaximize}
