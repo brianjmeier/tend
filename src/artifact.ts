@@ -724,17 +724,47 @@ export const startArtifactService = ({
       ),
     })
 
+    /**
+     * The three ways to touch a live artifact — update, archive, and delivering
+     * an interaction to one — ask the registry the same question in the same
+     * order: does it exist, is it still active, and is the caller holding the
+     * revision it thinks it is. Answered once, so the three cannot drift.
+     */
+    const resolveMutableArtifact = (
+      sessionId: string,
+      artifactId: string,
+      expectedRevision: number,
+    ): Effect.Effect<
+      { readonly artifact: ArtifactView; readonly index: number },
+      ArtifactError
+    > =>
+      Effect.suspend(() => {
+        const index = indexOf(sessionId, artifactId)
+        if (index === -1) {
+          return Effect.fail(new ArtifactError("artifact-not-found"))
+        }
+        const artifact = registry.artifacts[index]!
+        if (artifact.lifecycle === "archived") {
+          return Effect.fail(new ArtifactError("artifact-archived"))
+        }
+        if (artifact.revision !== expectedRevision) {
+          return Effect.fail(new ArtifactError("artifact-revision-conflict"))
+        }
+        return Effect.succeed({ artifact, index })
+      })
+
     const create = (input: CreateArtifactInput) =>
       semaphore.withPermits(1)(
         Effect.gen(function* () {
+          const existing = indexOf(input.sessionId, input.artifactId)
           if (
             !validateKey(input.sessionId, input.artifactId) ||
             !Schema.is(ArtifactTitleSchema)(input.title) ||
-            indexOf(input.sessionId, input.artifactId) !== -1
+            existing !== -1
           ) {
             return yield* Effect.fail(
               new ArtifactError(
-                indexOf(input.sessionId, input.artifactId) === -1
+                existing === -1
                   ? "artifact-request-invalid"
                   : "artifact-already-exists",
               ),
@@ -784,19 +814,11 @@ export const startArtifactService = ({
               new ArtifactError("artifact-request-invalid"),
             )
           }
-          const index = indexOf(input.sessionId, input.artifactId)
-          if (index === -1) {
-            return yield* Effect.fail(new ArtifactError("artifact-not-found"))
-          }
-          const current = registry.artifacts[index]!
-          if (current.lifecycle === "archived") {
-            return yield* Effect.fail(new ArtifactError("artifact-archived"))
-          }
-          if (current.revision !== input.expectedRevision) {
-            return yield* Effect.fail(
-              new ArtifactError("artifact-revision-conflict"),
-            )
-          }
+          const { artifact: current, index } = yield* resolveMutableArtifact(
+            input.sessionId,
+            input.artifactId,
+            input.expectedRevision,
+          )
           const document =
             input.document === undefined
               ? current.document
@@ -836,19 +858,11 @@ export const startArtifactService = ({
               new ArtifactError("artifact-request-invalid"),
             )
           }
-          const index = indexOf(input.sessionId, input.artifactId)
-          if (index === -1) {
-            return yield* Effect.fail(new ArtifactError("artifact-not-found"))
-          }
-          const current = registry.artifacts[index]!
-          if (current.lifecycle === "archived") {
-            return yield* Effect.fail(new ArtifactError("artifact-archived"))
-          }
-          if (current.revision !== input.expectedRevision) {
-            return yield* Effect.fail(
-              new ArtifactError("artifact-revision-conflict"),
-            )
-          }
+          const { artifact: current, index } = yield* resolveMutableArtifact(
+            input.sessionId,
+            input.artifactId,
+            input.expectedRevision,
+          )
           const updatedAt = now()
           if (!validTimestamp(updatedAt)) {
             return yield* Effect.fail(
@@ -893,19 +907,11 @@ export const startArtifactService = ({
             )
           }
           const decoded = yield* decodeArtifactInteraction(input)
-          const index = indexOf(sessionId, decoded.artifactId)
-          if (index === -1) {
-            return yield* Effect.fail(new ArtifactError("artifact-not-found"))
-          }
-          const artifact = registry.artifacts[index]!
-          if (artifact.lifecycle === "archived") {
-            return yield* Effect.fail(new ArtifactError("artifact-archived"))
-          }
-          if (artifact.revision !== decoded.artifactRevision) {
-            return yield* Effect.fail(
-              new ArtifactError("artifact-revision-conflict"),
-            )
-          }
+          const { artifact } = yield* resolveMutableArtifact(
+            sessionId,
+            decoded.artifactId,
+            decoded.artifactRevision,
+          )
           const component = artifact.document.components.find(
             ({ id }) => id === decoded.componentId,
           )
