@@ -1,11 +1,16 @@
 # Tend handoff — 2026-07-26
 
-Updated after the board-sidebar arc. Working tree clean at `f100bf42`;
-`/Applications/Tend.app` was reinstalled at `028fe7fe` (backup
-`Tend.app.bak-20260726-1631`), so **the installed app is one commit behind the
-artifact fold-in and the discovery route** — reinstall before dogfooding those.
-Gates at close: **598 bun / 87 cargo / 0 fail**, typechecks clean. Run
-everything from `tend/`, never the repo root.
+Updated after the board-sidebar arc. `/Applications/Tend.app` is installed at
+HEAD (backup `Tend.app.bak-20260726-1711`) and running. Gates at close:
+**598 bun / 87 cargo / 0 fail**, typechecks clean. Run everything from
+`tend/`, never the repo root.
+
+**Working style from here (Brian, 2026-07-26): spread the load across
+subagents so the whole queue can move at once.** Subagents are authorized —
+the session default of no-subagents is lifted for this work. Per
+`fable-opus-implementer-strat`: Opus implements, Fable reviews and consults on
+the hard design calls. Independent workstreams get their own git worktree; the
+lead integrates.
 
 Previous handoff (2026-07-17, daemon homes) is superseded; its only open item
 — the devbox-gated phase 5 — is queue item 8 below, and the rest lives in
@@ -22,11 +27,13 @@ Work top to bottom unless Brian reorders.
 
 Shipped `c6198829` (column + reveal rule), `028fe7fe` (resizable splitter),
 `b19b2c35` (folded the session's artifacts in; the Session Artifacts window is
-retired). Captures for Brian's sign-off, light and dark:
-`docs/ui-audit-2026-07-26-board-sidebar/` — **he has not looked yet.** Its
-"Open for Brian" section lists the two things worth a decision (a ~16px
-overhang for wide generic artifacts in a narrow column; width persists for the
-session only).
+retired). **SIGNED OFF by Brian 2026-07-26** — he reviewed all nine captures
+(`docs/ui-audit-2026-07-26-board-sidebar/`, light and dark) and the installed
+app, and said "all this and the images look good". The design is settled; do
+not reopen it. The two items still listed under "Open for Brian" in that
+README (the ~16px overhang where a wide generic artifact meets a narrow
+column, and width persisting for the session only) were not objected to —
+treat them as accepted, not as blockers.
 
 Reveal rule, Brian's call, do not relitigate: a window that *arrives* onto
 already-written work reveals only when the board is calling (unanswered
