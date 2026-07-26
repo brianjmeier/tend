@@ -5,7 +5,10 @@ import { dirname, isAbsolute } from "node:path";
 const MAX_RESPONSE_BYTES = 512 * 1024;
 const MAX_CAPABILITY_BYTES = 4 * 1024;
 
-const SAFE_FAILURES = {
+/* Exported so `wire-parity.test.ts` can ratchet the artifact rows against the
+   core wire vocabulary. A profile cannot import tend, so a copy is the only
+   option; a copy nobody checks is the thing to avoid. */
+export const SAFE_FAILURES = {
 	"agent-request-invalid": "The Tend agent request is invalid.",
 	"agent-unauthorized": "The Tend agent capability is unavailable.",
 	"artifact-already-exists": "The Tend artifact already exists.",
