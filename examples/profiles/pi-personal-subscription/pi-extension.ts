@@ -24,7 +24,12 @@ interface JsonSchema {
 	readonly pattern?: string;
 	readonly const?: string | number;
 	readonly oneOf?: readonly JsonSchema[];
+	readonly anyOf?: readonly JsonSchema[];
 	readonly items?: JsonSchema;
+	// A context command's declared input can arrive as a reference into its own
+	// definitions, so both travel with the schema this extension passes on.
+	readonly $ref?: string;
+	readonly $defs?: Readonly<Record<string, JsonSchema>>;
 }
 
 const sessionDisplayNamePattern =
@@ -701,6 +706,10 @@ export interface PiToolDefinition {
 
 export interface PiExtensionApi {
 	registerTool(tool: PiToolDefinition): void;
+	// Every tool configured for the session, the harness's own included. Optional
+	// because not every harness can answer, and the answer is only used to avoid
+	// taking a name that is already spoken for.
+	getAllTools?(): readonly { readonly name: string }[];
 	on(
 		event: "session_start" | "session_shutdown" | "agent_start" | "agent_end",
 		handler: PiSessionStartHandler,
@@ -920,11 +929,35 @@ async function readOwnContextId(
 	return typeof contextId === "string" && contextId.length > 0 ? contextId : undefined;
 }
 
-// A command's declared input becomes the tool's parameter schema. Most commands
-// take an object, which passes straight through; one that takes a scalar or a
-// list is wrapped in a single `input` parameter, because a tool's parameters are
-// always an object. `$schema` is dropped — it is a dialect marker, and some
-// harnesses reject unknown keys beside the schema they read.
+// A schema that cannot describe an object, whatever else it is: a declared
+// non-object `type`, or a union whose every branch is itself one of those. A
+// schema with no `type` at all — a `$ref` root, a union of structs, a bare
+// `{ properties }` — is not one of these: it may well be an object, and the
+// benefit of the doubt is what keeps it intact below.
+function isDefinitelyNotObject(schema: JsonSchema): boolean {
+	const type = (schema as { readonly type?: unknown }).type;
+	if (typeof type === "string") return type !== "object";
+	if (Array.isArray(type)) return !type.includes("object");
+	const branches = schema.anyOf ?? schema.oneOf;
+	return (
+		Array.isArray(branches) && branches.length > 0 && branches.every(isDefinitelyNotObject)
+	);
+}
+
+// A command's declared input becomes the tool's parameter schema. It is passed
+// on as declared unless it definitively cannot be an object — a string, a
+// number, a list, a union of those — in which case it is wrapped in a single
+// `input` parameter, because a tool's parameters are always an object.
+//
+// The test is "provably not an object", not "not explicitly an object", and the
+// difference matters: `JSONSchema.make` emits `$defs` beside a `$ref` root for a
+// recursive or named schema, and those `#/$defs/...` pointers resolve from the
+// document root. Wrapping such a schema would move the root out from under its
+// own references and leave them dangling. An unwrapped schema is at worst the
+// one the author declared; a rewritten one can be broken.
+//
+// `$schema` is dropped either way — it is a dialect marker, and some harnesses
+// reject unknown keys beside the schema they read.
 function toolParametersFor(inputSchema: JsonSchema): {
 	readonly parameters: JsonSchema;
 	readonly wrapped: boolean;
@@ -932,7 +965,7 @@ function toolParametersFor(inputSchema: JsonSchema): {
 	const { $schema: _dialect, ...schema } = inputSchema as JsonSchema & {
 		readonly $schema?: unknown;
 	};
-	if (schema.type === "object") return { parameters: schema, wrapped: false };
+	if (!isDefinitelyNotObject(schema)) return { parameters: schema, wrapped: false };
 	return {
 		parameters: {
 			type: "object",
@@ -952,13 +985,13 @@ export function createTendPiExtension(
 		const activityRuntime = options.activity ?? defaultActivityRuntime;
 		const appearanceRuntime = options.appearance ?? defaultAppearanceRuntime;
 		let activityBinding: ReturnType<typeof bindActivity> | undefined;
-		// Every name this session already answers to: Tend's own tools first, then
-		// whatever the context injected. A context command may not take a name that
-		// is already taken.
+		// The names this extension has actually put on the session — added after
+		// the harness accepts one, so a rejected registration never leaves a name
+		// looking taken.
 		const registeredToolNames = new Set<string>();
 		const registerTool = (tool: PiToolDefinition) => {
-			registeredToolNames.add(tool.name);
 			pi.registerTool(tool);
+			registeredToolNames.add(tool.name);
 		};
 
 		// P1: a context injects tools into its sessions' agents. At session start
@@ -972,27 +1005,44 @@ export function createTendPiExtension(
 			const descriptors = readCommandDescriptors(
 				await client.listContextCommands(contextId, activityRuntime.timeoutSignal()),
 			);
+			// Every name the session already answers to, asked of the harness rather
+			// than assumed: its own built-in tools and every other extension's, not
+			// just the five above. A harness that cannot say keeps the names this
+			// extension knows it registered. An injected tool that took one of these
+			// would not sit beside it — pi's registry is keyed by name, so the last
+			// writer wins and the shadowed tool is simply gone.
+			const taken = new Set(registeredToolNames);
+			for (const tool of pi.getAllTools?.() ?? []) {
+				if (typeof tool?.name === "string") taken.add(tool.name);
+			}
 			for (const descriptor of descriptors) {
-				if (!isToolName(descriptor.id) || registeredToolNames.has(descriptor.id)) continue;
+				if (!isToolName(descriptor.id) || taken.has(descriptor.id)) continue;
 				const { parameters, wrapped } = toolParametersFor(descriptor.inputSchema);
-				registerTool({
-					name: descriptor.id,
-					label: descriptor.id,
-					description: descriptor.description,
-					parameters,
-					execute: async (toolCallId, callParameters, signal) =>
-						jsonResult(
-							await client.invokeContextCommand(
-								{
-									contextId,
-									commandId: descriptor.id,
-									input: wrapped ? callParameters.input : callParameters,
-									invocationId: toolCallId,
-								},
-								signal,
+				// One command that the harness will not take is one command lost, not
+				// the rest of the listing with it.
+				try {
+					registerTool({
+						name: descriptor.id,
+						label: descriptor.id,
+						description: descriptor.description,
+						parameters,
+						execute: async (toolCallId, callParameters, signal) =>
+							jsonResult(
+								await client.invokeContextCommand(
+									{
+										contextId,
+										commandId: descriptor.id,
+										input: wrapped ? callParameters.input : callParameters,
+										invocationId: toolCallId,
+									},
+									signal,
+								),
 							),
-						),
-				});
+					});
+					taken.add(descriptor.id);
+				} catch {
+					continue;
+				}
 			}
 		};
 		const applyTheme = (context: PiThemeContext) => {

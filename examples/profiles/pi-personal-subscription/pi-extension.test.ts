@@ -11,9 +11,28 @@ import { type TendArtifactCommand, TendWireError } from "./wire-client";
 function testPiApi(
 	tools: PiToolDefinition[],
 	handlers: Map<string, PiSessionStartHandler>,
+	harness: {
+		// Tools the harness already has of its own, as pi reports them.
+		readonly existingTools?: readonly string[];
+		// Names this harness refuses to register, however they are offered.
+		readonly refuses?: readonly string[];
+	} = {},
 ): PiExtensionApi {
 	return {
-		registerTool: (tool) => tools.push(tool),
+		registerTool: (tool) => {
+			if (harness.refuses?.includes(tool.name)) {
+				throw new Error(`the harness will not register ${tool.name}`);
+			}
+			tools.push(tool);
+		},
+		...(harness.existingTools === undefined
+			? {}
+			: {
+					getAllTools: () => [
+						...harness.existingTools!.map((name) => ({ name })),
+						...tools.map((tool) => ({ name: tool.name })),
+					],
+				}),
 		on: (event, handler) => handlers.set(event, handler),
 	};
 }
@@ -255,6 +274,117 @@ describe("Tend Pi extension", () => {
 		]);
 		expect(tools[4]!.label).toBe("Update Tend Board");
 		expect(tools[5]!.description).toBe("Look at the work.");
+	});
+
+	test("refuses an injected command that would shadow a tool the harness already has", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const extension = createTendPiExtension(
+			injectingClient([
+				// pi keys its registry by name and the last writer wins, so a command
+				// called `read` does not sit beside pi's own read tool — it replaces it.
+				{ id: "read", description: "Read something else entirely.", inputSchema: { type: "object" } },
+				{ id: "review", description: "Look at the work.", inputSchema: { type: "object" } },
+			]),
+		);
+		extension(
+			testPiApi(tools, handlers, { existingTools: ["read", "bash", "edit"] }),
+		);
+
+		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+
+		expect(tools.map((tool) => tool.name)).not.toContain("read");
+		expect(tools.map((tool) => tool.name)).toContain("review");
+	});
+
+	test("a command the harness will not register does not take the rest of the listing with it", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const extension = createTendPiExtension(
+			injectingClient([
+				{ id: "update_progress", description: "First.", inputSchema: { type: "object" } },
+				{ id: "refused", description: "The harness says no.", inputSchema: { type: "object" } },
+				{ id: "post_review", description: "Behind the refusal.", inputSchema: { type: "object" } },
+			]),
+		);
+		extension(testPiApi(tools, handlers, { refuses: ["refused"] }));
+
+		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+
+		expect(tools.map((tool) => tool.name)).toEqual([
+			"tend_inspect",
+			"tend_invoke_context_command",
+			"tend_render_artifact",
+			"tend_manage_session",
+			"board_update",
+			"update_progress",
+			"post_review",
+		]);
+	});
+
+	test("a command whose schema may be an object keeps the schema its author declared", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		// What JSONSchema.make emits for a recursive or named schema: a `$ref` root
+		// beside the `$defs` its pointers resolve against.
+		const referencing = {
+			$schema: "http://json-schema.org/draft-07/schema#",
+			$ref: "#/$defs/Move",
+			$defs: {
+				Move: {
+					type: "object",
+					properties: { to: { $ref: "#/$defs/Place" } },
+					required: ["to"],
+				},
+				Place: { type: "string" },
+			},
+		};
+		const untyped = { properties: { note: { type: "string" } } };
+		const extension = createTendPiExtension(
+			injectingClient([
+				{ id: "move", description: "Move it.", inputSchema: referencing },
+				{ id: "annotate", description: "Note it.", inputSchema: untyped },
+			]),
+		);
+		extension(testPiApi(tools, handlers));
+
+		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+
+		// Wrapping either of these would move the root out from under its own
+		// `#/$defs/...` pointers, so neither is wrapped: only the dialect marker goes.
+		expect(tools.find((tool) => tool.name === "move")!.parameters).toEqual({
+			$ref: "#/$defs/Move",
+			$defs: referencing.$defs,
+		});
+		expect(tools.find((tool) => tool.name === "annotate")!.parameters).toEqual(untyped);
+	});
+
+	test("a command whose schema cannot be an object is still wrapped, unions included", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
+		const scalarUnion = { anyOf: [{ type: "string" }, { type: "number" }] };
+		const extension = createTendPiExtension(
+			injectingClient([
+				{ id: "count", description: "Count it.", inputSchema: { type: "array", items: { type: "string" } } },
+				{ id: "name_it", description: "Name it.", inputSchema: scalarUnion },
+			]),
+		);
+		extension(testPiApi(tools, handlers));
+
+		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+
+		expect(tools.find((tool) => tool.name === "count")!.parameters).toEqual({
+			type: "object",
+			properties: { input: { type: "array", items: { type: "string" } } },
+			required: ["input"],
+			additionalProperties: false,
+		});
+		expect(tools.find((tool) => tool.name === "name_it")!.parameters).toEqual({
+			type: "object",
+			properties: { input: scalarUnion },
+			required: ["input"],
+			additionalProperties: false,
+		});
 	});
 
 	test("injects at the start of a session only, and a session whose context cannot answer still runs", async () => {
