@@ -89,12 +89,10 @@ const visibleSessionState = (session: TendCanvasSession) => {
   return undefined
 }
 
-type ContextActionMutation = {
-  readonly phase: "pending" | "failed"
-  readonly message?: string
-}
-
-type ContextBuilderMutation = {
+// A write the user started against a context — invoking one of its actions, or
+// starting the Context Builder. Both report the same two things: it is in
+// flight, or it failed and here is what to say. Success is the absence of one.
+type ContextMutation = {
   readonly phase: "pending" | "failed"
   readonly message?: string
 }
@@ -807,7 +805,7 @@ function ContextRegion({
   readonly wide: boolean
   readonly mutations: Readonly<Record<string, SessionMutation>>
   readonly contextActionMutations: Readonly<
-    Record<string, ContextActionMutation>
+    Record<string, ContextMutation>
   >
   readonly onArchive: (input: ArchiveSessionMutationInput) => void
   readonly onRetrySessionMutation: (sessionId: string) => void
@@ -1170,7 +1168,7 @@ export function TendApp({
   >({})
   const [canvasSearch, setCanvasSearch] = useState("")
   const [contextActionMutations, setContextActionMutations] = useState<
-    Readonly<Record<string, ContextActionMutation>>
+    Readonly<Record<string, ContextMutation>>
   >({})
   const contextActionLocks = useRef(new Set<string>())
   const contextBuilderLock = useRef(false)
@@ -1194,7 +1192,7 @@ export function TendApp({
   const [dragVisual, setDragVisual] = useState<DragVisual | null>(null)
   const [dragTargetId, setDragTargetId] = useState<string | null>(null)
   const [contextBuilderMutation, setContextBuilderMutation] =
-    useState<ContextBuilderMutation | null>(null)
+    useState<ContextMutation | null>(null)
   const [detachedContextBuilder, setDetachedContextBuilder] = useState(false)
   const [archivedSessionsSurface, setArchivedSessionsSurface] =
     useState<ArchivedSessionsSurface | null>(null)
@@ -1278,30 +1276,36 @@ export function TendApp({
     snapshot,
   )
   const sessionMutations = sessionMutationCoordinator.mutations
-  const visibleContexts = filterCanvasContexts(
-    snapshot?.contexts ?? [],
-    canvasSearch,
+  const visibleContexts = useMemo(
+    () => filterCanvasContexts(snapshot?.contexts ?? [], canvasSearch),
+    [snapshot, canvasSearch],
   )
   const appearance = availableSettings?.appearance ?? "light"
   // A board's chip pulses only when its document holds an unanswered `ask` and
   // the user is not engaged with that session — engaged meaning its terminal
   // window is open, which is where the board itself now lives. The suppression
   // is UI-side per the attention model: the daemon carries nothing about it.
-  const boardCallSessions = new Set<string>()
-  for (const context of snapshot?.contexts ?? []) {
-    for (const session of context.sessions) {
-      const summary = activeBoardSummary(session)
-      if (summary === undefined) continue
-      const loaded = sessionArtifacts[session.id]
-      if (
-        loaded?.fingerprint === artifactFingerprint(session) &&
-        loaded.hasAsk &&
-        !openAttachmentIds.has(session.attachmentId)
-      ) {
-        boardCallSessions.add(session.id)
+  //
+  // Memoized because `artifactFingerprint` sorts, and dragging a card runs this
+  // component at pointer rate — none of which touches these three inputs.
+  const boardCallSessions = useMemo(() => {
+    const calling = new Set<string>()
+    for (const context of snapshot?.contexts ?? []) {
+      for (const session of context.sessions) {
+        const summary = activeBoardSummary(session)
+        if (summary === undefined) continue
+        const loaded = sessionArtifacts[session.id]
+        if (
+          loaded?.fingerprint === artifactFingerprint(session) &&
+          loaded.hasAsk &&
+          !openAttachmentIds.has(session.attachmentId)
+        ) {
+          calling.add(session.id)
+        }
       }
     }
-  }
+    return calling
+  }, [snapshot, sessionArtifacts, openAttachmentIds])
 
   // What each open session window can slide in, keyed by attachmentId because
   // that is a window's identity. The fingerprint comes from the canvas snapshot
@@ -1332,15 +1336,18 @@ export function TendApp({
   // engaged meaning that context's board surface is open. Suppression is
   // UI-side, exactly like the session board attention model.
   const engagedBoardContextId = contextBoardSurface?.contextId
-  const contextBoardCallContexts = new Set<string>()
-  for (const context of snapshot?.contexts ?? []) {
-    if (
-      context.board?.attention === true &&
-      context.id !== engagedBoardContextId
-    ) {
-      contextBoardCallContexts.add(context.id)
+  const contextBoardCallContexts = useMemo(() => {
+    const calling = new Set<string>()
+    for (const context of snapshot?.contexts ?? []) {
+      if (
+        context.board?.attention === true &&
+        context.id !== engagedBoardContextId
+      ) {
+        calling.add(context.id)
+      }
     }
-  }
+    return calling
+  }, [snapshot, engagedBoardContextId])
 
   useEffect(() => {
     document.documentElement.dataset.appearance = appearance
