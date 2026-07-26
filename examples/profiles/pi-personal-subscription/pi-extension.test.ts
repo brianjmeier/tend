@@ -297,7 +297,7 @@ describe("Tend Pi extension", () => {
 		expect(tools.map((tool) => tool.name)).toContain("review");
 	});
 
-	test("a command the harness will not register does not take the rest of the listing with it", async () => {
+	test("a command the harness will not register costs itself, is reported, and takes nothing with it", async () => {
 		const tools: PiToolDefinition[] = [];
 		const handlers = new Map<string, PiSessionStartHandler>();
 		const extension = createTendPiExtension(
@@ -309,8 +309,13 @@ describe("Tend Pi extension", () => {
 		);
 		extension(testPiApi(tools, handlers, { refuses: ["refused"] }));
 
-		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
+		// The refusal is unexpected, so it reaches the harness — which renders it
+		// as an extension error rather than leaving a tool silently missing.
+		await expect(
+			handlers.get("session_start")?.({ reason: "startup" }, themeContext()),
+		).rejects.toThrow("refused");
 
+		// The command behind the refusal still got its turn.
 		expect(tools.map((tool) => tool.name)).toEqual([
 			"tend_inspect",
 			"tend_invoke_context_command",
@@ -320,6 +325,38 @@ describe("Tend Pi extension", () => {
 			"update_progress",
 			"post_review",
 		]);
+	});
+
+	test("an unreachable Tend stays quiet, but a malformed answer reaches the harness", async () => {
+		const descriptors = [
+			{ id: "review", description: "Look at the work.", inputSchema: { type: "object" } },
+		];
+		const start = async (inspect: () => Promise<unknown>) => {
+			const tools: PiToolDefinition[] = [];
+			const handlers = new Map<string, PiSessionStartHandler>();
+			createTendPiExtension({ ...injectingClient(descriptors), inspect })(
+				testPiApi(tools, handlers),
+			);
+			return {
+				tools,
+				started: handlers.get("session_start")?.({ reason: "startup" }, themeContext()),
+			};
+		};
+
+		// Tend unreachable, unauthorized, or between context versions: expected
+		// unavailability, and the session carries on without a word.
+		const unreachable = await start(async () => {
+			throw new TendWireError();
+		});
+		await expect(unreachable.started).resolves.toBeUndefined();
+		expect(unreachable.tools.map((tool) => tool.name)).not.toContain("review");
+
+		// A shape nobody planned for is a bug, not unavailability, and pi's
+		// extension-error surface is the only thing that will ever say so.
+		const malformed = await start(async () => {
+			throw new TypeError("self is not an object");
+		});
+		await expect(malformed.started).rejects.toThrow("self is not an object");
 	});
 
 	test("a command whose schema may be an object keeps the schema its author declared", async () => {
@@ -387,34 +424,39 @@ describe("Tend Pi extension", () => {
 		});
 	});
 
-	test("injects at the start of a session only, and a session whose context cannot answer still runs", async () => {
+	test("injects at the start of a session only, and never twice", async () => {
 		const tools: PiToolDefinition[] = [];
 		const handlers = new Map<string, PiSessionStartHandler>();
-		const descriptors = [
-			{ id: "review", description: "Look at the work.", inputSchema: { type: "object" } },
-		];
-		const extension = createTendPiExtension(injectingClient(descriptors));
+		const extension = createTendPiExtension(
+			injectingClient([
+				{ id: "review", description: "Look at the work.", inputSchema: { type: "object" } },
+			]),
+		);
 		extension(testPiApi(tools, handlers));
 
 		await handlers.get("session_start")?.({ reason: "startup" }, themeContext());
 		await handlers.get("session_start")?.({ reason: "reload" }, themeContext());
 
 		expect(tools.filter((tool) => tool.name === "review")).toHaveLength(1);
+	});
 
-		const unreachableTools: PiToolDefinition[] = [];
-		const unreachableHandlers = new Map<string, PiSessionStartHandler>();
+	test("a session Tend cannot answer for still gets its theme and Tend's own tools", async () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers = new Map<string, PiSessionStartHandler>();
 		const selected: unknown[] = [];
 		createTendPiExtension(
 			{
-				...injectingClient(descriptors),
+				...injectingClient([
+					{ id: "review", description: "Look at the work.", inputSchema: { type: "object" } },
+				]),
 				inspect: async () => {
 					throw new TendWireError();
 				},
 			},
 			{ appearance: { read: () => "light" } },
-		)(testPiApi(unreachableTools, unreachableHandlers));
+		)(testPiApi(tools, handlers));
 
-		await unreachableHandlers.get("session_start")?.(
+		await handlers.get("session_start")?.(
 			{ reason: "startup" },
 			{
 				ui: {
@@ -427,7 +469,7 @@ describe("Tend Pi extension", () => {
 			},
 		);
 
-		expect(unreachableTools.map((tool) => tool.name)).toEqual([
+		expect(tools.map((tool) => tool.name)).toEqual([
 			"tend_inspect",
 			"tend_invoke_context_command",
 			"tend_render_artifact",

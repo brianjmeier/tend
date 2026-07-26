@@ -1015,11 +1015,13 @@ export function createTendPiExtension(
 			for (const tool of pi.getAllTools?.() ?? []) {
 				if (typeof tool?.name === "string") taken.add(tool.name);
 			}
+			// pi's registerTool is a map write and never refuses; another harness
+			// might. One that does costs its own command and not the ones behind it,
+			// and is still reported once the listing has been given its full chance.
+			const refused: string[] = [];
 			for (const descriptor of descriptors) {
 				if (!isToolName(descriptor.id) || taken.has(descriptor.id)) continue;
 				const { parameters, wrapped } = toolParametersFor(descriptor.inputSchema);
-				// One command that the harness will not take is one command lost, not
-				// the rest of the listing with it.
 				try {
 					registerTool({
 						name: descriptor.id,
@@ -1041,8 +1043,13 @@ export function createTendPiExtension(
 					});
 					taken.add(descriptor.id);
 				} catch {
-					continue;
+					refused.push(descriptor.id);
 				}
+			}
+			if (refused.length > 0) {
+				throw new Error(
+					`Tend could not register these context commands as tools: ${refused.join(", ")}.`,
+				);
 			}
 		};
 		const applyTheme = (context: PiThemeContext) => {
@@ -1056,10 +1063,22 @@ export function createTendPiExtension(
 			activityBinding?.dispose();
 			activityBinding = bindActivity(client, context, activityRuntime);
 			applyTheme(context);
-			// Discovery is a courtesy, not a precondition: a session whose daemon
-			// cannot answer still gets its theme, its activity, and Tend's own
-			// tools. It simply carries no injected ones.
-			await registerContextCommandTools().catch(() => undefined);
+			// Session start waits for discovery, deliberately: the harness awaits
+			// this handler, so the injected tools are there before the session is
+			// usable rather than racing it. The cost is a bounded wait when Tend is
+			// unresponsive — two requests, each with its own short timeout — never
+			// an open-ended one.
+			//
+			// Tend being unreachable, unauthorized, or between context versions is
+			// expected and stays quiet: the session keeps its theme, its activity,
+			// and Tend's own tools, and simply carries no injected ones. Anything
+			// else — a malformed answer, a mistake in this file — is not expected
+			// and is left to reach the harness's extension-error surface, which is
+			// the only thing that tells anyone a tool is missing and why.
+			await registerContextCommandTools().catch((error: unknown) => {
+				if (error instanceof TendWireError) return;
+				throw error;
+			});
 		});
 		pi.on("agent_start", (_event, context) => {
 			applyTheme(context);
