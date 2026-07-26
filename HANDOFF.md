@@ -5,12 +5,25 @@ HEAD (backup `Tend.app.bak-20260726-1711`) and running. Gates at close:
 **598 bun / 87 cargo / 0 fail**, typechecks clean. Run everything from
 `tend/`, never the repo root.
 
-**Working style from here (Brian, 2026-07-26): spread the load across
-subagents so the whole queue can move at once.** Subagents are authorized —
-the session default of no-subagents is lifted for this work. Per
-`fable-opus-implementer-strat`: Opus implements, Fable reviews and consults on
-the hard design calls. Independent workstreams get their own git worktree; the
-lead integrates.
+**Start the next session as an orchestrator (Brian, 2026-07-26).** The rest of
+this queue is meant to be spread across subagents so it can move at once —
+Brian's call, and he wants that orchestration to begin in a *fresh* session
+rather than trailing the end of the implementation one. Subagents are
+authorized for it; the session default of no-subagents is lifted for this
+work. Per `fable-opus-implementer-strat`: Opus implements, Fable reviews and
+consults on the hard design calls. Give independent workstreams their own git
+worktree and integrate as they land.
+
+Sensible first fan-out, all three independent enough to run at once (the
+middle two both touch `src/runtime.ts`, so keep them in separate worktrees and
+expect to merge by hand):
+
+1. **P1 pi glue** — `examples/profiles/pi-personal-subscription/`. The daemon
+   half is shipped; see item 2 below for the one wrinkle.
+2. **F5 arrival intake** — queue item 6 below.
+3. **P2 `toolkit.companion`** — queue item 3 below. The largest of the three;
+   `~/.pi/agent/extensions/permission-bash.ts` is the reference implementation
+   to crib from.
 
 Previous handoff (2026-07-17, daemon homes) is superseded; its only open item
 — the devbox-gated phase 5 — is queue item 8 below, and the rest lives in
