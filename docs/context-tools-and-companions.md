@@ -4,7 +4,8 @@
 board-authoring hardening (`d838f9c3`). Product direction settled with Brian in
 conversation; his decisions are quoted where they are load-bearing.
 
-**Status: DESIGN.** Nothing here is built. Slices at the end.
+**Status: P1 half-built (discovery landed, pi glue open), P2 BUILT.** Slices at
+the end; §6 records what P2 actually became.
 
 ## 0. What this is, in one paragraph
 
@@ -147,3 +148,63 @@ sequences the two when slice 1 here is done.
 2. **Visibility: invisible until it fails.** No chrome while healthy; a failed
    consult/dispatch surfaces as an issue line on the parent session's card
    (existing surface). Revisit once a companion exists in anger.
+
+## 6. What P2 became (built 2026-07-26)
+
+`src/companion.ts` holds the primitive; `toolkit.companion(definition)` hands
+it to context code. The shape is the design's, with the details the design left
+open resolved as follows.
+
+**The queue.** One `Queue` per `(sessionId, companionId)` with one worker fiber
+draining it. `consult` offers a job and awaits its `Deferred`; `dispatch`
+offers the same job and returns. Ordering is therefore exactly enqueue order
+for both — a semaphore would have been shorter but would have let two forked
+dispatches race for the permit.
+
+**Rotation.** The worker holds the conversation id and a consult count, mints a
+fresh id at 50, and resets. A rotation is invisible to the caller: the next
+consult simply opens a new pi conversation with the same base prompt.
+
+**Bounded evidence.** `consult` takes a string or `{request, transcript}`. The
+transcript is bounded on the checker's numbers (60 entries, 2k per entry, 20k
+total) and attached under explicit delimiters. Tend does *not* diff it against
+earlier consults — the conversation already carries what was said, and a cursor
+over caller-supplied arrays would be a guess.
+
+**Runners.** `pi` is the persistent runner: `--mode json -p --session-id
+<conversation> --session-dir <dir> --system-prompt <base>`, assistant text
+lifted out of the JSONL. `codex` is ephemeral, exactly as the permission
+checker's codex reviewer is: base prompt and JSON contract, no prior turns.
+`runner.extensions` passes through the harness's tool surface (for pi, the
+`--extension` paths a profile already hands its sessions) — without it a
+`board` grant would have no tools to spend itself on.
+
+**Failure handling.** Up to three attempts per model, the second and third
+carrying a terse "return only the JSON" follow-up into the same conversation; a
+terminal model error (`type: "error"`, or `willRetry: false`) breaks straight
+to `fallbackModel`, because retrying an exhausted model is only waiting.
+
+**The grant.** Capability tokens now carry grants, not just identity:
+`metadata`, `board`, `control`. A session's own agent holds all three. A
+companion holds `metadata` always and `board` when its context asked for it.
+Routes declare what they need and the default is `control`, so a route that
+says nothing is closed to companions by construction — that is the property
+worth keeping as routes are added.
+
+**The home.** `SessionService.locate` reads the session's execution target out
+of the registry; a remote consult goes over the same `bash --login -c` path a
+remote session launch uses and keeps its conversation under
+`<workingDirectory>/.tend/companions`. It runs *without* a capability there,
+because the capability file is local and the ssh launch path already strips it
+for the same reason. Closing that gap is daemon-homes phase 5's business, not
+this slice's.
+
+**Cleanup.** Session archive stops the worker, fails whatever was queued, and
+revokes the companion grant files along with the session's own.
+
+**Visibility.** As decided: nothing while healthy, one issue line on the parent
+session's card when a consult or dispatch fails, cleared by the next answer.
+Captures: `docs/ui-audit-2026-07-26-companion/`.
+
+Still open, deliberately: the structured interaction-delivery rail (see
+`HANDOFF.md`, "Known-ugly") is *not* built — see the note there.

@@ -1087,6 +1087,56 @@ const intakeContexts: readonly TendCanvasContext[] = [
   },
 ]
 
+/* A companion is invisible until it fails. This is the whole of what a failure
+   looks like: one line on the card of the session it accompanies, beside a
+   session whose own companion is working and shows nothing. */
+const companionContexts: readonly TendCanvasContext[] = [
+  {
+    id: "workers",
+    title: "Workers",
+    availability: "active",
+    sessions: [
+      {
+        id: "Add buy endpoint",
+        attachmentId: "workers-buy-endpoint",
+        lifecycle: "alive",
+        agentStatus: "drafting the board",
+        activity: "running",
+      },
+      {
+        id: "Add cancel button",
+        attachmentId: "workers-cancel-button",
+        lifecycle: "alive",
+        activity: "idle",
+        issue: {
+          code: "companion-unavailable",
+          message:
+            "A companion agent for this session could not answer. The next consult will try again.",
+        },
+      },
+      {
+        id: "Add cancel endpoint",
+        attachmentId: "workers-cancel-endpoint",
+        lifecycle: "alive",
+        activity: "idle",
+      },
+    ],
+  },
+  {
+    id: "pr-reviewers",
+    title: "PR Reviewers",
+    availability: "active",
+    sessions: [
+      {
+        id: "PR #123 · Fix login button",
+        attachmentId: "reviewers-login",
+        lifecycle: "alive",
+        activity: "running",
+      },
+    ],
+  },
+]
+
 const ready = (
   contexts: readonly TendCanvasContext[],
   appearance: "light" | "dark" = "light",
@@ -1179,6 +1229,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "intake-dark": ready(intakeContexts, "dark"),
   "context-boards": ready(contextBoardContexts),
   "context-boards-dark": ready(contextBoardContexts, "dark"),
+  companion: ready(companionContexts),
+  "companion-dark": ready(companionContexts, "dark"),
   dense: ready(denseContexts),
   homes: homesState,
   "homes-max": maxHomesState,
