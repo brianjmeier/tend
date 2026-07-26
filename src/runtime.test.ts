@@ -7786,3 +7786,81 @@ test("a companion that cannot answer wears an issue on its session's card", asyn
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("a missing transport keeps the issue line a failing companion would have taken", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-companion-precedence-"))
+  const contextsDirectory = join(root, "contexts")
+  let consults = 0
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      companionContextSource("dispatch"),
+    )
+
+    const observed = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            repositoryPath: root,
+            companions: {
+              runner: {
+                run: () =>
+                  Effect.sync(() => {
+                    consults += 1
+                    return {
+                      exitCode: 1,
+                      stdout: "",
+                      stderr: "pi is missing",
+                    }
+                  }),
+              },
+            },
+            sessions: {
+              generateId: () => "companion-zellij",
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                create: () => Effect.void,
+                // Zellij state is unavailable, so every session carries the
+                // transport issue while the companion is failing underneath it.
+                list: Effect.fail(new SessionTransportCloseError()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 1,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "worker-1",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          yield* runtime.invokeContextCommand({
+            callerSessionId: "worker-1",
+            contextId: "workers",
+            commandId: "ask",
+            input: {},
+            invocationId: "invocation-1",
+          })
+          // Give the dispatched consult time to fail and report.
+          yield* Effect.sleep("50 millis")
+          const inventory = yield* runtime.toolkit.sessions.inspect()
+          return inventory.sessions[0]?.issue
+        }),
+      ),
+    )
+
+    // Without this the test would pass on a consult that never ran.
+    expect(consults).toBeGreaterThan(0)
+    expect(observed).toEqual({
+      code: "zellij-unavailable",
+      message: "Zellij state is unavailable.",
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

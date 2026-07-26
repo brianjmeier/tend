@@ -1137,6 +1137,41 @@ const companionContexts: readonly TendCanvasContext[] = [
   },
 ]
 
+/* The precedence rule, illustrated: `Add buy endpoint` has BOTH a missing
+   transport and a failing companion and shows only the transport line, beside
+   a session whose companion alone has failed. A session view carries one issue
+   and one only, so this is the whole of what "precedence" can mean here. */
+const companionTransportContexts: readonly TendCanvasContext[] = [
+  {
+    id: "workers",
+    title: "Workers",
+    availability: "active",
+    sessions: [
+      {
+        id: "Add buy endpoint",
+        attachmentId: "workers-buy-endpoint",
+        lifecycle: "missing",
+        issue: {
+          code: "zellij-unavailable",
+          message:
+            "The local session engine could not be reached. Check that Tend’s session dependency is available, then retry.",
+        },
+      },
+      {
+        id: "Add cancel button",
+        attachmentId: "workers-cancel-button",
+        lifecycle: "alive",
+        activity: "idle",
+        issue: {
+          code: "companion-unavailable",
+          message:
+            "A companion agent for this session could not answer. The next consult will try again.",
+        },
+      },
+    ],
+  },
+]
+
 const ready = (
   contexts: readonly TendCanvasContext[],
   appearance: "light" | "dark" = "light",
@@ -1231,6 +1266,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "context-boards-dark": ready(contextBoardContexts, "dark"),
   companion: ready(companionContexts),
   "companion-dark": ready(companionContexts, "dark"),
+  "companion-transport": ready(companionTransportContexts),
+  "companion-transport-dark": ready(companionTransportContexts, "dark"),
   dense: ready(denseContexts),
   homes: homesState,
   "homes-max": maxHomesState,
