@@ -128,7 +128,19 @@ test("Zellij closes exactly one named session without a shell", async () => {
   ])
 })
 
-test("Zellij sends text then Enter to one exact session without a shell", async () => {
+const paneListing = [
+  "PANE_ID TYPE TITLE",
+  "plugin_0 plugin (.) - zellij:link",
+  "terminal_3 terminal a pane the user opened later",
+  "terminal_1 terminal /usr/bin/env pi",
+  "",
+].join("\n")
+
+// Zellij routes an unaddressed `write-chars` to the focused pane *of an
+// attached client*. A session nobody is watching has no client, so the write
+// is dropped while the CLI still exits 0 — silent loss. Addressing the pane
+// makes delivery independent of who is looking.
+test("Zellij sends text then Enter to the session's own program pane", async () => {
   const calls: Array<readonly string[]> = []
   const runner: CommandRunner = {
     run: (args) =>
@@ -136,7 +148,7 @@ test("Zellij sends text then Enter to one exact session without a shell", async 
         calls.push(args)
         return {
           exitCode: 0,
-          stdout: "",
+          stdout: args.includes("list-panes") ? paneListing : "",
           stderr: "",
         }
       }),
@@ -155,7 +167,17 @@ test("Zellij sends text then Enter to one exact session without a shell", async 
       "--session",
       "tend-zellij-1",
       "action",
+      "list-panes",
+    ],
+    [
+      "zellij",
+      "--session",
+      "tend-zellij-1",
+      "action",
       "write-chars",
+      "--pane-id",
+      "terminal_1",
+      "--",
       "Please inspect Tend first.",
     ],
     [
@@ -164,13 +186,42 @@ test("Zellij sends text then Enter to one exact session without a shell", async 
       "tend-zellij-1",
       "action",
       "write",
+      "--pane-id",
+      "terminal_1",
       "13",
     ],
   ])
 })
 
+test("Zellij input fails loudly when the session exposes no terminal pane", async () => {
+  const calls: Array<readonly string[]> = []
+  const runner: CommandRunner = {
+    run: (args) =>
+      Effect.sync(() => {
+        calls.push(args)
+        return {
+          exitCode: 0,
+          stdout: "PANE_ID TYPE TITLE\nplugin_0 plugin (.) - zellij:link\n",
+          stderr: "",
+        }
+      }),
+  }
+
+  const result = await Effect.runPromise(
+    makeZellijSessionTransport({ runner })
+      .sendInput!("tend-zellij-1", "nobody can receive this")
+      .pipe(Effect.either),
+  )
+
+  expect(result).toMatchObject({
+    _tag: "Left",
+    left: { _tag: "SessionTransportInputError" },
+  })
+  expect(calls).toHaveLength(1)
+})
+
 test("Zellij input fails without retry when either write action fails", async () => {
-  for (const failingCall of [1, 2]) {
+  for (const failingCall of [2, 3]) {
     const calls: Array<readonly string[]> = []
     const runner: CommandRunner = {
       run: (args) =>
@@ -178,7 +229,7 @@ test("Zellij input fails without retry when either write action fails", async ()
           calls.push(args)
           return {
             exitCode: calls.length === failingCall ? 1 : 0,
-            stdout: "",
+            stdout: args.includes("list-panes") ? paneListing : "",
             stderr: "private failure detail",
           }
         }),

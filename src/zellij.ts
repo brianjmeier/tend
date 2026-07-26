@@ -248,6 +248,26 @@ const runInputAction = (
     ),
   )
 
+/* The session's program pane, read out of `zellij action list-panes`.
+   An unaddressed `write-chars` lands on the focused pane *of an attached
+   client*: a session nobody is watching has no client, so Zellij drops the
+   write and still exits 0 — input lost with no error anywhere. Addressing the
+   pane makes delivery independent of who is looking, and independent of which
+   pane a watching human happens to have focused. Zellij pane ids only ever
+   climb, so the lowest terminal id is the pane the launch layout opened — the
+   one running the session's program. */
+const programPaneId = (listing: string): string | undefined =>
+  listing
+    .split("\n")
+    .flatMap((line) => {
+      const [paneId] = line.trim().split(/\s+/, 1)
+      const index = /^terminal_(\d+)$/.exec(paneId ?? "")?.[1]
+      return index === undefined
+        ? []
+        : [{ paneId: paneId!, index: Number(index) }]
+    })
+    .sort((left, right) => left.index - right.index)[0]?.paneId
+
 const createWithLayout = (
   runner: CommandRunner,
   launch: SessionTransportLaunch,
@@ -332,15 +352,30 @@ export const makeZellijSessionTransport = ({
     ),
   ),
   sendInput: (zellijSessionId, input) =>
-    runInputAction(runner, zellijSessionId, [
-      "write-chars",
-      input,
-    ]).pipe(
-      Effect.zipRight(
+    runInputAction(runner, zellijSessionId, ["list-panes"]).pipe(
+      Effect.flatMap(({ stdout }) => {
+        const paneId = programPaneId(stdout)
+        return paneId === undefined
+          ? Effect.fail(new ZellijTransportError())
+          : Effect.succeed(paneId)
+      }),
+      Effect.flatMap((paneId) =>
         runInputAction(runner, zellijSessionId, [
-          "write",
-          "13",
-        ]),
+          "write-chars",
+          "--pane-id",
+          paneId,
+          "--",
+          input,
+        ]).pipe(
+          Effect.zipRight(
+            runInputAction(runner, zellijSessionId, [
+              "write",
+              "--pane-id",
+              paneId,
+              "13",
+            ]),
+          ),
+        ),
       ),
       Effect.asVoid,
       Effect.mapError(() => new SessionTransportInputError()),
