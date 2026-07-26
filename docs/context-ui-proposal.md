@@ -3,8 +3,31 @@
 2026-07-25. Companion to `board-api.md` (§0 is binding here too) and
 `board-briefs.md`. Findings F5 and F7 from the 2026-07-25 local test round.
 
-**Status: slice 1 (P1 + P2, ships F7) is implemented.** Slice 2 (P3, ships F5)
-is not. Two corrections the implementation forced on this document:
+**Status: both slices are implemented.** Slice 2 (P3, ships F5) landed
+2026-07-26; captures in `ui-audit-2026-07-26-arrival-intake/`. Corrections
+slice 2 forced on this document:
+
+- §7's "no new Rust/uds surface" was **right this time**: `validate_request`
+  already accepts a non-empty bounded body on `POST /v1/sessions/transfer`, so
+  the answers ride the wire a move already used. No `uds.rs` change.
+- The transfer gained a `SessionOperationError` code of its own,
+  `session-arrival-refused`, rather than reusing `session-preparation-failed`.
+  Nothing was prepared when a context refuses an arrival, and the retry copy
+  should not claim otherwise.
+- **An intake that decodes badly is a protocol violation, not a degraded
+  intake.** §2 step 2's "fails to decode → transfer fires immediately" is
+  implemented where it can be honest: at `setIntake`, which refuses an invalid
+  or oversized list whole, leaving the context with no intake and a drop onto
+  it unchanged. The canvas-stream decoder stays as strict as every other field,
+  because the daemon compiled and capped the document before it reached the
+  wire. An intake whose document holds no authored component also asks nothing
+  and moves straight through.
+- `ArtifactRenderer` gained `onDataChange`, because the intake's commit
+  affordance is Tend's own Move rather than a `button` in the author's
+  document — the renderer has to report what it holds instead of only sending
+  it on dispatch.
+
+Corrections slice 1 forced on this document:
 
 - §7's "no new Rust/uds surface" was wrong for P1. The uds allowlist accepted a
   context action **only with an empty body** (`uds.rs` `validate_request`), so
@@ -26,10 +49,12 @@ presentation component to name them would be wrong. It degrades silently; a
 dev-mode warning is the right fix if it ever bites.
 
 The wire additions, for the record: `CanvasContextPresentation.document` (the
-compiled surface, inline, ≤24 authored components / 8 KB) and an optional
-`{data}` body on `POST /v1/contexts/:id/actions/:actionId`, bounded exactly like
-artifact interaction data. `examples/contexts/workers` is migrated and is the
-dogfood.
+compiled surface, inline, ≤24 authored components / 8 KB), `CanvasContext.intake`
+(`{revision, document}`, inline, ≤16 authored components / 4 KB), an optional
+`{data}` body on `POST /v1/contexts/:id/actions/:actionId`, and an optional
+`data` field on `POST /v1/sessions/transfer` — both bounded exactly like
+artifact interaction data. `examples/contexts/workers` is the slice 1 dogfood;
+`reviewers` and `pr-babysitters` are slice 2's.
 
 ## 0. The laws this design is checked against
 
