@@ -1,0 +1,77 @@
+{
+  "why": [
+    "The build identity rule is implemented twice, once per language, and the two",
+    "must agree. Rust's `is_build_identity` (src-tauri/src/daemon.rs) decides",
+    "whether the shell JOINS a daemon at all; TypeScript's `isBuildIdentity`",
+    "(src/wire-vocabulary.ts) decides whether the renderer calls a hello corrupt",
+    "or names it as skew. A daemon the shell accepts and the renderer rejects is",
+    "reported as corrupt data; one the shell rejects never reaches the renderer to",
+    "be named at all. Either way the person is told the wrong thing.",
+    "",
+    "This table is the agreement. Both sides run every case and must return the",
+    "verdict recorded here — so the pin is on BEHAVIOUR, not on source text. A",
+    "text match is what disarmed the last cross-language pin in this repo: the",
+    "file still contained the literal, inside a comment explaining why it was",
+    "wrong. A comment cannot satisfy a table.",
+    "",
+    "Adding a case is how the rule changes. Change one implementation without the",
+    "other and whichever gate you run goes red naming the other language."
+  ],
+  "cases": [
+    { "value": "0.1.0", "accepted": true, "why": "the shipped shape" },
+    { "value": "a", "accepted": true, "why": "one alphanumeric is enough" },
+    {
+      "value": "0.1.0+deadbeef",
+      "accepted": true,
+      "why": "a stamped build; + and . and - are the allowed punctuation"
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "accepted": true,
+      "why": "64 characters, exactly at the cap"
+    },
+    { "value": "", "accepted": false, "why": "a daemon that named nothing" },
+    {
+      "value": "-1.0",
+      "accepted": false,
+      "why": "a leading dash would read as an ssh option if this ever reached argv"
+    },
+    { "value": ".1.0", "accepted": false, "why": "must begin alphanumeric" },
+    { "value": "_x", "accepted": false, "why": "underscore is not in the set" },
+    {
+      "value": "a b",
+      "accepted": false,
+      "why": "whitespace splits an argument"
+    },
+    {
+      "value": "a\tb",
+      "accepted": false,
+      "why": "a tab is whitespace too, and easy to miss by eye"
+    },
+    {
+      "value": "0:1",
+      "accepted": false,
+      "why": "a colon re-splits an -L specification into a different, valid forward"
+    },
+    {
+      "value": "é",
+      "accepted": false,
+      "why": "outside ASCII on both sides"
+    },
+    {
+      "value": "0.1.0é",
+      "accepted": false,
+      "why": "one non-ASCII character anywhere is enough"
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "accepted": false,
+      "why": "65 characters, one past the cap"
+    },
+    {
+      "value": "ééééééééééééééééééééééééééééééééé",
+      "accepted": false,
+      "why": "SAME VERDICT, DIFFERENT REASONS — keep this case. 33 characters is 33 UTF-16 units, so TypeScript's length check PASSES and its charset check rejects; it is 66 bytes, so Rust's len() check rejects before the charset is consulted. Making one side match the other's reasoning would look tidier and would break the agreement, because the two rules are equivalent in verdict rather than in structure."
+    }
+  ]
+}

@@ -8,6 +8,7 @@ import { Effect } from "effect"
 import { startTendDaemon } from "./index"
 import {
   DAEMON_STATUS_ISSUE_WIRE_MESSAGES,
+  isBuildIdentity,
   TEND_BUILD_ID,
 } from "./wire-vocabulary"
 
@@ -35,6 +36,15 @@ import {
    sources and compares. Its mirror lives on the Rust side
    (`src-tauri/src/wire_vocabulary.rs`) so the same drift is caught by whichever
    gate the person happens to run.
+
+   This file and `src-tauri/src/wire_vocabulary.rs` are deliberately a pair, and
+   collapsing them would undo the point. They assert overlapping facts and look
+   like duplication to anyone counting lines. Each gate has to catch its own
+   direction: whoever rewords a `.ts` file runs `bun`, whoever rewords a `.rs`
+   file runs `cargo`, and a single ratchet leaves the other language's edit
+   unguarded — which is exactly what happened to the single-sided pin this
+   repository already had. The duplication is the mechanism, not an accident of
+   it.
 
    Every parser here fails loudly when it cannot find what it came for. A
    ratchet that silently finds nothing is worse than no ratchet, because it
@@ -180,7 +190,54 @@ const rustStructFields = (name: string): readonly string[] => {
   return fields
 }
 
+/** The shared verdict table, and the guard that it still has teeth. */
+const buildIdentityCases = (): ReadonlyArray<{
+  readonly value: string
+  readonly accepted: boolean
+}> => {
+  const parsed: unknown = JSON.parse(
+    readFileSync(new URL("./build-identity-cases.json", import.meta.url), "utf8"),
+  )
+  const cases =
+    typeof parsed === "object" && parsed !== null && "cases" in parsed
+      ? (parsed as { cases: ReadonlyArray<{ value: string; accepted: boolean }> })
+          .cases
+      : []
+  if (
+    cases.length === 0 ||
+    !cases.some((entry) => entry.accepted) ||
+    !cases.some((entry) => !entry.accepted)
+  ) {
+    throw new Error(
+      "src/build-identity-cases.json must carry cases of both verdicts. A table " +
+        "with only accepts, only rejects, or nothing at all agrees with any " +
+        "implementation and pins none.",
+    )
+  }
+  return cases
+}
+
 describe("the build a daemon says it is", () => {
+  /* The rule is implemented twice, once per language, and the two decide
+     different things with the same answer: Rust gates whether the shell joins a
+     daemon at all, TypeScript gates whether the renderer calls its hello corrupt
+     or names it as skew. Nothing pinned them together until this — the §6
+     ratchets were built against the daemon-status sentences and the attachment
+     sentence, both of which predate the fingerprint, so the rule added
+     afterwards went in unguarded.
+
+     The pin is on verdicts rather than on source text, deliberately. A text
+     match is what disarmed the last cross-language pin here: the file still
+     contained the literal, inside a comment explaining why it was wrong. */
+  test("TypeScript returns the shared table's verdict for every case", () => {
+    for (const { value, accepted } of buildIdentityCases()) {
+      expect({ value, accepted: isBuildIdentity(value) }).toEqual({
+        value,
+        accepted,
+      })
+    }
+  })
+
   /* The fingerprint is only worth carrying while it moves when a build moves,
      and the one thing in this repository that already marks a release is the
      application version. Pinning them together means bumping the version bumps

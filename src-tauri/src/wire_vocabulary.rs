@@ -18,6 +18,15 @@
 //! reword used to mean touching several files, and the friction was the only
 //! thing likely to surface the Rust copy.
 //!
+//! **This module and `src/wire-contracts.test.ts` are deliberately a pair, and
+//! collapsing them would undo the point.** They assert overlapping facts and
+//! look like duplication to anyone counting lines. Each gate has to catch its
+//! own direction: whoever rewords a `.rs` file runs `cargo`, whoever rewords a
+//! `.ts` file runs `bun`, and a single ratchet leaves the other language's edit
+//! unguarded — which is exactly what happened to the single-sided pin this
+//! repository already had. The duplication is the mechanism, not an accident of
+//! it.
+//!
 //! So this module reads the TypeScript sources at compile time — `include_str!`
 //! is the load-bearing part, because it makes editing a `.ts` file rebuild this
 //! crate — and hands the parsed literals to tests in both `daemon.rs` and
@@ -25,6 +34,7 @@
 //! they came for: a ratchet that silently finds nothing is worse than none.
 
 const WIRE_VOCABULARY_SOURCE: &str = include_str!("../../src/wire-vocabulary.ts");
+const BUILD_IDENTITY_CASES: &str = include_str!("../../src/build-identity-cases.json");
 const TAURI_CLIENT_SOURCE: &str = include_str!("../../ui/src/tauri-client.ts");
 const CLIENT_SOURCE: &str = include_str!("../../ui/src/client.ts");
 
@@ -119,4 +129,43 @@ pub(crate) fn renderer_attachment_sentences() -> Vec<(&'static str, String)> {
          reader, do not delete the check."
     );
     found
+}
+
+/// The shared build-identity verdict table.
+///
+/// The rule is implemented twice — `daemon.rs::is_build_identity` decides
+/// whether the shell joins a daemon at all, `wire-vocabulary.ts`'s
+/// `isBuildIdentity` decides whether the renderer calls its hello corrupt or
+/// names it as skew — and the two have to agree. This is the agreement, held as
+/// data both languages run rather than as source text either can quote: a
+/// comment describing a literal is what disarmed the last cross-language pin in
+/// this repository, and a comment cannot satisfy a table.
+///
+/// `include_str!` is again the load-bearing part — editing the JSON rebuilds
+/// this crate, so the comparison cannot go stale.
+pub(crate) fn build_identity_cases() -> Vec<(String, bool)> {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        value: String,
+        accepted: bool,
+    }
+    #[derive(serde::Deserialize)]
+    struct Table {
+        cases: Vec<Case>,
+    }
+
+    let table: Table = serde_json::from_str(BUILD_IDENTITY_CASES)
+        .expect("src/build-identity-cases.json is not the shape both sides read");
+    assert!(
+        table.cases.iter().any(|case| case.accepted)
+            && table.cases.iter().any(|case| !case.accepted),
+        "src/build-identity-cases.json must carry cases of both verdicts. A table \
+         with only accepts, only rejects, or nothing at all agrees with any \
+         implementation and pins none."
+    );
+    table
+        .cases
+        .into_iter()
+        .map(|case| (case.value, case.accepted))
+        .collect()
 }
