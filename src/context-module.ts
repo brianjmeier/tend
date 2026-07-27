@@ -75,6 +75,19 @@ const contextRuntimeModules = new Map([
   ],
 ])
 
+/**
+ * The bundler refuses a value this surface does not export — but only once the
+ * value is *used*. An import specifier nothing references is elided before
+ * exports are resolved, so `import { ContextCommandError } from "tend"` with no
+ * use of it builds clean and says nothing.
+ *
+ * That is not a hole, because the other half covers it: `check-types` maps
+ * `"tend"` at `context-surface.ts`, where an unexported name fails whether it is
+ * used or not. Used values are caught here, unused ones there, and the pair is
+ * complete. Worth knowing before someone writes a test that imports a forbidden
+ * name to prove this guard works, watches it pass, and concludes the guard is
+ * broken — it is the sabotage that was elided, not the plugin that was asleep.
+ */
 export const contextBuildPlugin: Bun.BunPlugin = {
   name: "tend-context-runtime",
   setup(build) {

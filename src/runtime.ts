@@ -46,6 +46,7 @@ import {
 import {
   decodeContextPresentation,
   decodeContextDefinition,
+  describeContextDefinitionFailure,
   type ContextDefinition,
   type ContextPresentation,
   type ContextPresentationAction,
@@ -621,10 +622,13 @@ const loadContext = (
       const definition = yield* decodeContextDefinition(module.default, {
         onExcessProperty: "error",
       }).pipe(
+        // The schema knows which property and why; discarding that left an
+        // author with one sentence that reads the same for a typo'd key, a
+        // missing title and a handler that is not a function.
         Effect.mapError(
-          () =>
+          (error) =>
             new ContextDiscoveryError(
-              "context definition is invalid",
+              describeContextDefinitionFailure(error),
               fingerprint,
             ),
         ),
