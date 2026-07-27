@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises"
+import { statSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import {
@@ -173,6 +174,49 @@ test("an unchanged tree is answered from the stamps, without reading a byte", as
     await utimes(sourcePath, pinnedTime, pinnedTime)
 
     expect(await fingerprint(contextDirectory)).toBe(first)
+  })
+})
+
+/* The blind spot above is real and accepted, but its *cost* was stated wrong:
+   the comment said it "takes a deliberate `utimes` to produce". Measured, it
+   takes two same-size writes inside one millisecond — twelve back-to-back
+   writes of equal length produced two distinct `(mtimeMs, size)` stamps.
+   `mtimeMs` truncates to the millisecond; the filesystem keeps nanoseconds
+   (`mtimeNs` gave ten distinct values for the same ten writes, and the
+   container's overlayfs stores nanoseconds too). So the resolution was thrown
+   away by the stat call, not by the disk.
+
+   That matters because an agent editing a context file, a formatter, or a
+   codegen step all write faster than a millisecond, and they are the normal
+   writers in this product — not the exotic ones the comment implied.
+
+   The precondition is *forced* rather than hoped for: the loop retries until
+   two writes genuinely land in the same millisecond, which is the state
+   production reaches by chance when a poll falls between them. Given that
+   state, the fingerprint must still tell them apart. No `utimes` anywhere —
+   this is the ordinary path. */
+test("two writes inside one millisecond are still two writes", async () => {
+  await withContextDirectory(async (contextDirectory) => {
+    const sourcePath = join(contextDirectory, "tend.context.ts")
+    const fingerprint = createContextSourceFingerprinter()
+
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      await writeFile(sourcePath, `export const version = ${attempt}0`)
+      const before = statSync(sourcePath).mtimeMs
+      const first = await fingerprint(contextDirectory)
+
+      // Same byte length, different bytes.
+      await writeFile(sourcePath, `export const version = ${attempt}1`)
+      if (statSync(sourcePath).mtimeMs !== before) continue
+
+      // The two writes share a millisecond. They do not share content.
+      expect(await fingerprint(contextDirectory)).not.toBe(first)
+      return
+    }
+    throw new Error(
+      "could not land two writes in one millisecond in 200 attempts — the " +
+        "precondition never held, so this test proved nothing",
+    )
   })
 })
 

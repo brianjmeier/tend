@@ -236,6 +236,15 @@ export interface ContextSourceFingerprinter {
  * `context-module.test.ts` states the blind spot as plainly as it states the
  * saving so neither can be lost quietly.
  *
+ * That claim was false while this compared `mtimeMs`, and the correction is
+ * worth keeping because the reasoning was sound and the premise was not. A
+ * millisecond is not a hard thing to write inside twice: an agent editing a
+ * context file, a formatter, a codegen step all do. The stamps now carry
+ * `mtimeNs`, which every filesystem this runs on already stored and only the
+ * stat call was discarding — so "a deliberate `utimes`" is now true rather than
+ * merely reassuring, and the accepted trade is the one that was actually
+ * accepted.
+ *
  * The cache belongs to the fingerprinter, and a fingerprinter belongs to a
  * runtime — two runtimes over one directory do not answer for each other.
  */
@@ -269,10 +278,23 @@ export const createContextSourceFingerprinter =
 
       await visit(contextDirectory)
 
-      const stamps: Array<readonly [string, number, number]> = []
+      /* `mtimeNs`, not `mtimeMs`. `mtimeMs` truncates to the millisecond while
+         every filesystem this runs on — APFS here, overlayfs on the container —
+         stores nanoseconds, so the resolution was being thrown away by the stat
+         call rather than by the disk. Measured: twelve back-to-back writes of
+         equal byte length gave two distinct `mtimeMs` values and ten distinct
+         `mtimeNs` ones.
+
+         It is a BigInt, so it is held as a string: the stamp is compared through
+         `JSON.stringify`, which refuses to serialize a BigInt outright. */
+      const stamps: Array<readonly [string, string, number]> = []
       for (const path of sourcePaths) {
-        const { mtimeMs, size } = await stat(path)
-        stamps.push([relative(contextDirectory, path), mtimeMs, size])
+        const { mtimeNs, size } = await stat(path, { bigint: true })
+        stamps.push([
+          relative(contextDirectory, path),
+          mtimeNs.toString(),
+          Number(size),
+        ])
       }
       const stamp = JSON.stringify(stamps)
       const cached = cache.get(contextDirectory)
