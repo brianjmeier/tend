@@ -38,21 +38,33 @@ pub(crate) fn forwarded_socket_path(homes_directory: &Path, host: &str) -> PathB
 
 /// The remote home directory, out of whatever the resolving command printed.
 ///
-/// The value becomes the right-hand side of an `-L` forward, so it is believed
-/// only when it cannot corrupt one: a colon would silently re-split the
-/// specification into a different forward, a newline would end the argument,
-/// and a relative answer is the very bug this resolution exists to remove.
-/// Login shells print banners, so the answer is the *last* non-empty line.
+/// **Read by sentinel prefix, not by position.** A positional read — "the last
+/// non-empty line" — survives noise that arrives before the value and not noise
+/// that arrives after it, and noise is unordered: a trailing banner, a `cd`
+/// message, a version print at the end of an rc file. This mattered more than
+/// it looked: sshd's non-login bash sources `~/.bashrc`, measured on the
+/// container by planting an echo above Debian's non-interactive guard, after
+/// which `ssh host -- echo "$HOME"` answers the banner *and* the path. That
+/// guard is a convention rather than a promise, and nvm's installer writes
+/// above it.
+///
+/// The value then becomes the right-hand side of an `-L` forward, so it is
+/// believed only when it cannot corrupt one: a colon would silently re-split
+/// the specification into a different *valid* forward, whitespace would split
+/// the argument, and a relative answer is the very bug this resolution exists
+/// to remove.
+pub(crate) const REMOTE_HOME_SENTINEL: &str = "TEND_HOME=";
+
 pub(crate) fn parse_remote_home(stdout: &str) -> Option<String> {
     let candidate = stdout
         .lines()
-        .rev()
-        .map(str::trim)
-        .find(|line| !line.is_empty())?;
+        .find_map(|line| line.trim().strip_prefix(REMOTE_HOME_SENTINEL))
+        .map(str::trim)?;
     let usable = candidate.starts_with('/')
         && candidate.len() <= 4096
         && !candidate.contains(':')
-        && !candidate.contains('\0');
+        && !candidate.contains('\0')
+        && !candidate.chars().any(char::is_whitespace);
     usable.then(|| candidate.to_owned())
 }
 
@@ -112,7 +124,14 @@ fn tunnel_command(
 /// an ensure pass, where provisioning's calls do not.
 fn resolve_remote_home_command(host: &str) -> std::process::Command {
     let mut arguments = vec!["-o".to_owned(), "ConnectTimeout=10".to_owned()];
-    arguments.extend(crate::ssh::remote_arguments(host, &["echo", "\"$HOME\""]));
+    /* Non-login *and* sentinel, deliberately both. Non-login skips `.profile`;
+       it does not skip `.bashrc`, which sshd's bash sources for a remote
+       command. The sentinel is what makes the answer findable whatever else
+       either of them prints. */
+    arguments.extend(crate::ssh::remote_arguments(
+        host,
+        &["printf", "'TEND_HOME=%s\\n'", "\"$HOME\""],
+    ));
     let mut command = daemon::daemon_command(Path::new("ssh"), arguments);
     command.stdout(std::process::Stdio::piped());
     command
@@ -491,10 +510,35 @@ mod tests {
                 "BatchMode=yes",
                 "devbox",
                 "--",
-                "echo",
+                "printf",
+                "'TEND_HOME=%s\\n'",
                 "\"$HOME\"",
             ],
         );
+    }
+
+    /// Noise *after* the value is what kills a positional read, and it is not
+    /// hypothetical: sshd's non-login bash sources `~/.bashrc`, measured on the
+    /// container by putting an echo above Debian's non-interactive guard —
+    /// `ssh host -- echo "$HOME"` then answers
+    /// `[bashrc] sourced above the guard\n/home/brian_theoai_ai`. The guard is
+    /// the only reason the plain form ever looked clean, and nvm's installer
+    /// writes above it. A trailing banner is the same hazard with the order
+    /// reversed, and a prefix does not care where the line lands.
+    #[test]
+    fn the_home_is_found_by_its_sentinel_wherever_the_noise_falls() {
+        for noisy in [
+            "TEND_HOME=/home/brian\n",
+            "[bashrc] loaded\nTEND_HOME=/home/brian\n",
+            "TEND_HOME=/home/brian\n[profile] goodbye\n",
+            "[nvm] loaded\nTEND_HOME=/home/brian\nyou have mail\n",
+        ] {
+            assert_eq!(
+                parse_remote_home(noisy),
+                Some("/home/brian".into()),
+                "missed the sentinel in {noisy:?}",
+            );
+        }
     }
 
     /// A home directory with a trailing slash must not produce a doubled one:
@@ -516,21 +560,30 @@ mod tests {
     /// is refused rather than joined onto.
     #[test]
     fn only_a_usable_absolute_home_directory_is_believed() {
-        assert_eq!(parse_remote_home("/home/brian\n"), Some("/home/brian".into()));
-        // rc-file noise on stdout: the answer is the last line, not the first.
         assert_eq!(
-            parse_remote_home("Welcome to devbox!\n/home/brian\n"),
+            parse_remote_home("TEND_HOME=  /home/brian  \n"),
             Some("/home/brian".into()),
         );
-        assert_eq!(parse_remote_home("  /home/brian  \n"), Some("/home/brian".into()));
         for refused in [
+            // No sentinel at all: a host that answered something else entirely,
+            // which is not a home directory just because it is the only line.
             "",
             "   ",
-            ".tend",
-            "home/brian",
-            "/home/bri:an",
-            "/home/brian\u{0}x",
-            "$HOME",
+            "/home/brian\n",
+            "[bashrc] loaded\n",
+            // Sentinel present, value unusable.
+            "TEND_HOME=",
+            "TEND_HOME=.tend",
+            "TEND_HOME=home/brian",
+            // A colon would re-split the -L specification into a different,
+            // *valid* forward — the same silent shape as the bug this resolution
+            // exists to remove.
+            "TEND_HOME=/home/bri:an",
+            // Internal whitespace splits the -L argument in two.
+            "TEND_HOME=/home/bri an",
+            "TEND_HOME=/home/bri\tan",
+            "TEND_HOME=/home/brian\u{0}x",
+            "TEND_HOME=$HOME",
         ] {
             assert_eq!(parse_remote_home(refused), None, "accepted {refused:?}");
         }
