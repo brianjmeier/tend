@@ -784,6 +784,18 @@ const discoverContexts = (
       (entryPath) => !first.discoveredEntryPaths.has(entryPath),
     )
     if (lostSomething) {
+      // Sweeping a second time is cheap and it is idempotent, and neither is
+      // obvious from here — both rest on `loadContext`, two screens up.
+      // A context the first pass loaded is handed back on an unchanged
+      // fingerprint without being rebuilt; one the first pass failed is failed
+      // again from `loadFailures` without being built at all. The fingerprint
+      // is recomputed either way, and that is only cheap because an unchanged
+      // tree is answered from its stamps rather than read.
+      //
+      // Which is to say: if any of those three ever stops holding, this second
+      // look stops being free — and the place it will be noticed is here,
+      // rather than in whichever of them changed.
+      //
       // The two readings are **merged, never swapped**. A rename makes the old
       // entry path vanish, so a good sweep of one still counts as a loss and
       // the confirming look runs often — and a version that replaced the first
