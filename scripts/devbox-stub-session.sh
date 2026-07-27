@@ -55,13 +55,26 @@ TOKEN="$(capability_field token)"
 say_line "capability file: $CAPABILITY"
 say_line "socket: $SOCKET"
 
+# Prints the response, and says so when the daemon REJECTED it. curl exits 0 on
+# an HTTP error, so without asking for the status a 400 looks exactly like a
+# 200 from in here: the pane would show a rejection body and no indication that
+# anything went wrong. The checklist catches this from outside, but a human
+# reading the pane is the other audience and deserves the same news.
 post() {
-  curl --silent --show-error --max-time 10 \
+  local body status
+  body="$(curl --silent --show-error --max-time 10 \
     --unix-socket "$SOCKET" \
     --header "authorization: Bearer $TOKEN" \
     --header "content-type: application/json" \
     --data-binary @- \
-    "http://localhost$1"
+    --write-out '\n%{http_code}' \
+    "http://localhost$1")"
+  status="${body##*$'\n'}"
+  printf '%s\n' "${body%$'\n'*}"
+  case "$status" in
+    2*) ;;
+    *) printf '[stub] the daemon REJECTED %s with HTTP %s\n' "$1" "$status" >&2 ;;
+  esac
 }
 
 set_status() {
