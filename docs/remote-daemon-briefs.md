@@ -37,8 +37,25 @@ manually in this phase (spawn-over-ssh is phase 3).
    - Tunnel command (pure function, unit-tested on argv):
      `ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -o StreamLocalBindUnlink=yes -L <local.sock>:.tend/tend.sock <host>`
      Notes: plain `ssh`, not autossh (not installed everywhere); our ensure loop
-     is the retry mechanism. Relative remote path `.tend/tend.sock` resolves
-     against the remote home directory — do not guess an absolute `$HOME`.
+     is the retry mechanism.
+
+     **Corrected 2026-07-27 — this brief was wrong, and the code obeyed it.** It
+     said the relative remote path `.tend/tend.sock` resolves against the remote
+     home directory, and told the implementer not to guess an absolute `$HOME`.
+     **sshd resolves a relative remote socket path against its own working
+     directory, `/`.** So every home forwarded to `/.tend/tend.sock` and no
+     daemon home has ever worked. Measured against a real sshd one variable at a
+     time: relative gets the connection closed with no reply; absolute answers
+     `status: ready`; and relative starts working the moment a symlink exists at
+     `/.tend` — the path, not the syntax.
+
+     Four phases and a green cargo suite missed it because the *local* bind
+     succeeds either way, so `ExitOnForwardFailure` never trips: the tunnel
+     stays alive and healthy-looking while the probe is refused, and the ensure
+     loop reports `home-daemon-unreachable` for a daemon answering perfectly
+     well on the far side. `homes.rs` now asks the host once per run
+     (`echo "$HOME"`) and forwards absolutely.
+
      Spawn like `daemon.rs::daemon_command` (process_group(0), null stdio,
      fixed PATH). Before spawning, remove a stale `<local.sock>` file.
    - Ensure state machine per home (pure, unit-tested):

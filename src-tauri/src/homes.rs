@@ -36,10 +36,38 @@ pub(crate) fn forwarded_socket_path(homes_directory: &Path, host: &str) -> PathB
     homes_directory.join(format!("{host}.sock"))
 }
 
+/// The remote home directory, out of whatever the resolving command printed.
+///
+/// The value becomes the right-hand side of an `-L` forward, so it is believed
+/// only when it cannot corrupt one: a colon would silently re-split the
+/// specification into a different forward, a newline would end the argument,
+/// and a relative answer is the very bug this resolution exists to remove.
+/// Login shells print banners, so the answer is the *last* non-empty line.
+pub(crate) fn parse_remote_home(stdout: &str) -> Option<String> {
+    let candidate = stdout
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
+    let usable = candidate.starts_with('/')
+        && candidate.len() <= 4096
+        && !candidate.contains(':')
+        && !candidate.contains('\0');
+    usable.then(|| candidate.to_owned())
+}
+
 /// Argv (after `ssh`) for a plain unix-socket forward. Our ensure loop is the
-/// retry mechanism, so this stays plain `ssh`. The relative remote path
-/// `.tend/tend.sock` resolves against the remote home directory.
-pub(crate) fn tunnel_arguments(local_socket: &Path, host: &str) -> Vec<String> {
+/// retry mechanism, so this stays plain `ssh`.
+///
+/// The remote path must be **absolute**. sshd resolves a relative remote socket
+/// path against its own working directory, `/`, not against the user's home —
+/// so `.tend/tend.sock` forwarded to `/.tend/tend.sock` and every remote home
+/// was unreachable while looking merely unlucky.
+pub(crate) fn tunnel_arguments(
+    local_socket: &Path,
+    host: &str,
+    remote_home: &str,
+) -> Vec<String> {
     vec![
         "-N".into(),
         "-o".into(),
@@ -53,13 +81,49 @@ pub(crate) fn tunnel_arguments(local_socket: &Path, host: &str) -> Vec<String> {
         "-o".into(),
         "StreamLocalBindUnlink=yes".into(),
         "-L".into(),
-        format!("{}:.tend/tend.sock", local_socket.to_string_lossy()),
+        format!(
+            "{}:{}/.tend/tend.sock",
+            local_socket.to_string_lossy(),
+            // `$HOME` of `/` would otherwise produce `//.tend/…`, which is not
+            // the same path to every sshd.
+            remote_home.trim_end_matches('/'),
+        ),
         host.into(),
     ]
 }
 
-fn tunnel_command(local_socket: &Path, host: &str) -> std::process::Command {
-    daemon::daemon_command(Path::new("ssh"), tunnel_arguments(local_socket, host))
+fn tunnel_command(
+    local_socket: &Path,
+    host: &str,
+    remote_home: &str,
+) -> std::process::Command {
+    daemon::daemon_command(
+        Path::new("ssh"),
+        tunnel_arguments(local_socket, host, remote_home),
+    )
+}
+
+/// Asks the host where its home directory is.
+///
+/// `echo "$HOME"` rather than `pwd`: `$HOME` comes from the account and cannot
+/// be moved by a `cd` in someone's shell rc, and the quotes reach the remote
+/// shell intact because nothing local ever interprets this argv. `ConnectTimeout`
+/// is explicit here and not in `ssh::remote_arguments` because this call blocks
+/// an ensure pass, where provisioning's calls do not.
+fn resolve_remote_home_command(host: &str) -> std::process::Command {
+    let mut arguments = vec!["-o".to_owned(), "ConnectTimeout=10".to_owned()];
+    arguments.extend(crate::ssh::remote_arguments(host, &["echo", "\"$HOME\""]));
+    let mut command = daemon::daemon_command(Path::new("ssh"), arguments);
+    command.stdout(std::process::Stdio::piped());
+    command
+}
+
+fn resolve_remote_home(host: &str) -> Option<String> {
+    let output = resolve_remote_home_command(host).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    parse_remote_home(&String::from_utf8_lossy(&output.stdout))
 }
 
 /// Create the homes directory and remove any stale forwarded-socket file left by
@@ -210,6 +274,15 @@ impl HomeView {
 #[derive(Default)]
 struct HomeRuntime {
     tunnel: Option<Child>,
+    /// Where this host's home directory is, asked once per app run.
+    ///
+    /// It is a property of the account rather than of the connection, so a
+    /// tunnel dying is no reason to ask again — and re-asking on every death
+    /// would spend an ssh round trip precisely when the network is the thing
+    /// that is unreliable. `retain` drops it with the rest of the runtime when
+    /// a home leaves settings, and a `$HOME` that genuinely moves mid-run is
+    /// resolved by restarting Tend.
+    remote_home: Option<String>,
     last_spawn_attempt: Option<Instant>,
     last_daemon_start_attempt: Option<Instant>,
     tunnel_failures: u32,
@@ -259,7 +332,20 @@ impl HomeManager {
                 let Ok(local_socket) = prepare_tunnel_socket(homes_directory, host) else {
                     return HomeView::unavailable(host, HomeIssue::tunnel_unavailable());
                 };
-                match tunnel_command(&local_socket, host).spawn() {
+                /* The forward needs an absolute remote path, so the host has to
+                   be asked before the tunnel can be built. Asked here rather
+                   than on every ensure because this is the only branch that
+                   needs it, and it is the branch already about to open an ssh
+                   connection anyway. */
+                if runtime.remote_home.is_none() {
+                    runtime.remote_home = resolve_remote_home(host);
+                }
+                let Some(remote_home) = runtime.remote_home.clone() else {
+                    // Could not reach the host to ask. That is the same failure
+                    // the tunnel itself would report, named the same way.
+                    return HomeView::unavailable(host, HomeIssue::tunnel_unavailable());
+                };
+                match tunnel_command(&local_socket, host, &remote_home).spawn() {
                     Ok(child) => {
                         runtime.tunnel = Some(child);
                         runtime.last_spawn_attempt = Some(Instant::now());
@@ -317,7 +403,8 @@ mod tests {
 
     use super::{
         HOME_STARTUP_GRACE, HomeAction, HomeIssue, HomeManager, HomeRuntime, HomeView, MAX_TUNNEL_FAILURES,
-        forwarded_socket_path, home_ensure_action, parse_home_id, prepare_tunnel_socket,
+        forwarded_socket_path, home_ensure_action, parse_home_id, parse_remote_home,
+        prepare_tunnel_socket, resolve_remote_home_command,
         should_issue_daemon_start, spawned_tunnel_view, started_daemon_view, tunnel_arguments,
     };
     use crate::daemon::SocketProbe;
@@ -339,10 +426,31 @@ mod tests {
         );
     }
 
+    /// The old name of this test was `…_without_guessing_an_absolute_remote_home`
+    /// and it pinned `-L <local>:.tend/tend.sock`, on the phase-1 brief's word
+    /// that "the relative remote path resolves against the remote home
+    /// directory". It does not. **sshd resolves a relative remote socket path
+    /// against its own working directory, `/`** — so every home has been
+    /// forwarding to `/.tend/tend.sock`, which exists nowhere.
+    ///
+    /// Measured against a real sshd, one variable at a time: the relative form
+    /// gets the connection closed with no reply, the absolute form answers
+    /// `status: ready`, and the relative form starts working the instant a
+    /// symlink exists at `/.tend` — the path, not the syntax.
+    ///
+    /// Nothing caught it because the *local* bind succeeds either way, so
+    /// `ExitOnForwardFailure` never trips: the tunnel process stays alive and
+    /// healthy-looking while the probe is refused, and the ensure loop settles
+    /// on `home-daemon-unreachable` for a daemon that is answering perfectly
+    /// well on the far side. A live box reported as a corpse.
     #[test]
-    fn the_tunnel_forwards_a_unix_socket_without_guessing_an_absolute_remote_home() {
+    fn the_tunnel_forwards_to_an_absolute_remote_socket_path() {
         assert_eq!(
-            tunnel_arguments(Path::new("/data/homes/devbox.sock"), "devbox"),
+            tunnel_arguments(
+                Path::new("/data/homes/devbox.sock"),
+                "devbox",
+                "/home/brian",
+            ),
             vec![
                 "-N",
                 "-o",
@@ -356,10 +464,76 @@ mod tests {
                 "-o",
                 "StreamLocalBindUnlink=yes",
                 "-L",
-                "/data/homes/devbox.sock:.tend/tend.sock",
+                "/data/homes/devbox.sock:/home/brian/.tend/tend.sock",
                 "devbox",
             ],
         );
+    }
+
+    /// The question asked of the host, pinned as argv because that is the only
+    /// part of the resolution that can be tested without an sshd. `$HOME` is
+    /// quoted so the *remote* shell expands it — nothing local interprets this
+    /// argv, so the quotes travel — and `ConnectTimeout` is present because
+    /// this call blocks an ensure pass.
+    #[test]
+    fn the_host_is_asked_where_its_home_is_with_a_bounded_connect() {
+        let command = resolve_remote_home_command("devbox");
+        let arguments: Vec<_> = command
+            .get_args()
+            .map(|argument| argument.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            arguments,
+            vec![
+                "-o",
+                "ConnectTimeout=10",
+                "-o",
+                "BatchMode=yes",
+                "devbox",
+                "--",
+                "echo",
+                "\"$HOME\"",
+            ],
+        );
+    }
+
+    /// A home directory with a trailing slash must not produce a doubled one:
+    /// `//.tend/tend.sock` is a different path to sshd on some systems, and
+    /// `$HOME=/` is exactly the shape that would produce it.
+    #[test]
+    fn a_trailing_slash_on_the_remote_home_does_not_double() {
+        let arguments = tunnel_arguments(Path::new("/l.sock"), "devbox", "/");
+        assert!(
+            arguments.contains(&"/l.sock:/.tend/tend.sock".to_owned()),
+            "{arguments:?}"
+        );
+    }
+
+    /// What may be believed as a remote home directory. The value becomes the
+    /// right-hand side of an `-L` forward, so a colon would silently re-split
+    /// the specification into a different forward, and a newline would end the
+    /// argument. A relative answer is the bug this whole change is about, so it
+    /// is refused rather than joined onto.
+    #[test]
+    fn only_a_usable_absolute_home_directory_is_believed() {
+        assert_eq!(parse_remote_home("/home/brian\n"), Some("/home/brian".into()));
+        // rc-file noise on stdout: the answer is the last line, not the first.
+        assert_eq!(
+            parse_remote_home("Welcome to devbox!\n/home/brian\n"),
+            Some("/home/brian".into()),
+        );
+        assert_eq!(parse_remote_home("  /home/brian  \n"), Some("/home/brian".into()));
+        for refused in [
+            "",
+            "   ",
+            ".tend",
+            "home/brian",
+            "/home/bri:an",
+            "/home/brian\u{0}x",
+            "$HOME",
+        ] {
+            assert_eq!(parse_remote_home(refused), None, "accepted {refused:?}");
+        }
     }
 
     #[test]
