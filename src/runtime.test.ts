@@ -35,6 +35,7 @@ import {
   MINIMAL_LINE_ADAPTER_KEY,
   minimalLineProgramAdapter,
 } from "../examples/program-adapters/minimal-line"
+import { expectFrozen } from "./test-frozen"
 
 const writeRawContext = async (
   contextsDirectory: string,
@@ -312,12 +313,10 @@ test("adding a valid context publishes one revisioned canvas region", async () =
         },
       ],
     })
-    expect([
-      Object.isFrozen(snapshot),
-      Object.isFrozen(snapshot.contexts),
-      Object.isFrozen(snapshot.contexts[0]),
-      Object.isFrozen(snapshot.contexts[0]?.sessions),
-    ]).toEqual([true, true, true, true])
+    expectFrozen(snapshot)
+    expectFrozen(snapshot.contexts)
+    expectFrozen(snapshot.contexts[0])
+    expectFrozen(snapshot.contexts[0]?.sessions)
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
   }
@@ -1526,10 +1525,8 @@ test("creating a session starts it in the one configured repository path", async
         },
       ],
     })
-    expect([
-      Object.isFrozen(result.snapshot.contexts[0]?.sessions),
-      Object.isFrozen(result.snapshot.contexts[0]?.sessions[0]),
-    ]).toEqual([true, true])
+    expectFrozen(result.snapshot.contexts[0]?.sessions)
+    expectFrozen(result.snapshot.contexts[0]?.sessions[0])
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
   }
