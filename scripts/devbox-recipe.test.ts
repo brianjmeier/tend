@@ -181,6 +181,26 @@ describe("the containerized devbox runs the app's own provisioning recipe", () =
     expect(shell).toContain('$remote_home/.tend/tend.sock"')
     expect(shell).not.toMatch(/-L "\$SOCKET:\.tend/)
 
+    // Both must read the answer off the SAME sentinel. Asking is half of it;
+    // finding the answer inside output an rc file has already written to is the
+    // other half, and the two sides have to agree on the marker or the
+    // container certifies a recipe the app does not follow.
+    //
+    // Read from the Rust constant's declaration and from the shell's own
+    // extraction, never by searching file text: `TEND_HOME=` appears in the
+    // comments explaining it on both sides, which is exactly how the earlier
+    // version of this ratchet came to be satisfied by prose.
+    const rustSentinel = rustStringConstant(homes, "REMOTE_HOME_SENTINEL")
+    // Scoped to the assignment that resolves the *home*, because the script now
+    // reads more than one value this way — an unscoped match found the
+    // architecture's sentinel and compared the wrong pair.
+    const homeAssignment = /remote_home="\$\(([\s\S]*?)\)"/.exec(shell)?.[1] ?? ""
+    const shellSentinel = /s\/\^([A-Za-z_]+=)\/\//.exec(homeAssignment)?.[1]
+    expect({ rustSentinel, shellSentinel }).toEqual({
+      rustSentinel: "TEND_HOME=",
+      shellSentinel: "TEND_HOME=",
+    })
+
     // And both ask the far side rather than guessing — that is the whole fix.
     expect(homes.includes('$HOME') || rustAsksForHome).toBe(true)
     expect(shell).toContain('"$HOME"')
