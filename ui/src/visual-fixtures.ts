@@ -6,6 +6,10 @@ import type {
   TendClientState,
   TendContextBoardView,
 } from "./client"
+import {
+  HOME_BUILD_SKEW_ISSUE,
+  LOCAL_BUILD_SKEW_ISSUE,
+} from "./tauri-client"
 
 const settings = {
   appearance: "light",
@@ -1248,6 +1252,54 @@ const maxHomesState: TendClientState = {
   ],
 }
 
+/* Build skew, in both directions. The sentences come from `tauri-client.ts`
+   rather than being retyped here: these captures exist to be read as the copy
+   that ships, and a fixture that can drift from it would be showing Brian
+   something nobody will ever see.
+
+   The retained snapshot is the honest shape — the canvas the skewed daemon last
+   served stays on screen, which is what makes the sentence in the app bar the
+   only thing telling anyone why nothing is moving. */
+const buildSkewState: TendClientState = {
+  status: "unavailable",
+  settings,
+  snapshot: { revision: 7, contexts: populatedContexts },
+  issue: LOCAL_BUILD_SKEW_ISSUE,
+}
+
+/* One home on a foreign build beside one that is genuinely unreachable, so the
+   two can be compared at a glance. That comparison is the point of the capture:
+   as of this commit they are indistinguishable on screen. */
+const homeBuildSkewState: TendClientState = {
+  status: "ready",
+  settings: { ...settings, remoteHomes: ["devbox", "ci-box"] },
+  snapshot: {
+    revision: 9,
+    contexts: [
+      ...populatedContexts,
+      ...remoteHomeContexts,
+      ...unreachableHomeContexts,
+    ],
+  },
+  homes: [
+    {
+      id: "ssh:devbox",
+      host: "devbox",
+      status: "unreachable",
+      issue: HOME_BUILD_SKEW_ISSUE,
+    },
+    {
+      id: "ssh:ci-box",
+      host: "ci-box",
+      status: "unreachable",
+      issue: {
+        code: "home-daemon-unreachable",
+        message: "Tend could not reach this home’s daemon. Retry to reconnect.",
+      },
+    },
+  ],
+}
+
 const visualStates: Readonly<Record<string, TendClientState>> = {
   empty: ready([]),
   populated: ready(populatedContexts),
@@ -1278,6 +1330,16 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "homes-max-dark": {
     ...maxHomesState,
     settings: { ...maxHomesState.settings!, appearance: "dark" },
+  },
+  "build-skew": buildSkewState,
+  "build-skew-dark": {
+    ...buildSkewState,
+    settings: { ...buildSkewState.settings!, appearance: "dark" },
+  },
+  "home-build-skew": homeBuildSkewState,
+  "home-build-skew-dark": {
+    ...homeBuildSkewState,
+    settings: { ...homeBuildSkewState.settings!, appearance: "dark" },
   },
   error: ready(errorContexts),
   stale: {
