@@ -95,7 +95,6 @@ import {
   SessionTransportCloseError,
   SessionTransportCreateError,
 } from "./session"
-import { discoverSshHosts } from "./ssh-config"
 import type {
   SessionApi,
   SessionAgentStatus,
@@ -1805,25 +1804,10 @@ export const startTendRuntime = ({
             }) satisfies ContextBuilderSessionView
           }
 
-          const availableSshHosts = yield* discoverSshHosts().pipe(
-            Effect.catchAll(() => Effect.succeed([])),
-          )
-          const configuredSshTargets = Array.from(
-            new Map(
-              currentDefinitions.flatMap((definition) => {
-                const target = definition.sessionExecution
-                return target === undefined
-                  ? []
-                  : [[JSON.stringify(target), target] as const]
-              }),
-            ).values(),
-          )
           const builder = createContextBuilderSessionLaunch({
             ...(contextBuilderAdapter === undefined
               ? {}
               : { adapter: contextBuilderAdapter }),
-            availableSshHosts,
-            configuredSshTargets,
             contextsDirectory,
             repositoryPath,
           })

@@ -1,8 +1,5 @@
 import { Schema } from "effect"
-import {
-  SessionAttachmentIdSchema,
-  type SshSessionExecutionTarget,
-} from "./session"
+import { SessionAttachmentIdSchema } from "./session"
 
 export const CONTEXT_BUILDER_SESSION_ID = "context-builder"
 export const CONTEXT_BUILDER_SESSION_NAME = "Context Builder"
@@ -63,17 +60,11 @@ export interface ContextBuilderSessionLaunch {
 
 export interface CreateContextBuilderSessionLaunchOptions {
   readonly adapter?: ProgramLaunchAdapter
-  readonly availableSshHosts?: readonly string[]
-  readonly configuredSshTargets?: readonly SshSessionExecutionTarget[]
   readonly contextsDirectory: string
   readonly repositoryPath: string
 }
 
-const createContextBuilderPrompt = (
-  contextsDirectory: string,
-  availableSshHosts: readonly string[],
-  configuredSshTargets: readonly SshSessionExecutionTarget[],
-): string => `
+const createContextBuilderPrompt = (contextsDirectory: string): string => `
 You are Tend's Context Builder. Tend is a personal canvas of contexts and
 sessions. Begin by interviewing the user, one concise question at a time, to
 understand the context they want and the behavior it should own. Confirm the
@@ -88,35 +79,15 @@ Do not create, edit, move, or delete files outside that exact directory. Do not
 create or manage a worktree. Do not overwrite an existing context without the
 user's explicit agreement.
 
-Tend can keep its local Zellij attachment while running a context's session
-program through autossh and a persistent Zellij session on an SSH host. These
-literal host aliases were discovered from the user's SSH config, including its
-Include files:
-${JSON.stringify(availableSshHosts)}
-
-A context opts in by declaring sessionExecution with kind "ssh", one of those
-host aliases, an absolute workingDirectory on that host, and an optional argv
-commandPrefix such as ["nix", "develop", "--command"]. Authentication, user,
-identity files, proxy commands, and keepalive policy remain in OpenSSH config;
-never copy private credential contents into context code. The executable,
-argument paths, environment paths, command prefix, and working directory must
-exist on the remote host; do not reuse machine-specific local absolute paths.
-Tend does not forward its local agent-capability file, so explain that Tend
-agent tools are unavailable inside the remote program until a separate bridge
-is configured.
-
-These SSH targets are already configured by existing contexts:
-${JSON.stringify(configuredSshTargets)}
-
-If exactly one SSH host is already configured, assume the user's contexts run
-on that same machine and use that target as the default for this new context.
-Tell the user about that assumption before proceeding and let them choose local
-execution or another listed host. If several hosts are already configured, ask
-which one to use. If none is configured, list the available aliases and ask
-whether this context's sessions should run locally or on one of them. When no
-literal aliases are available, explain that and keep execution local unless the
-user first configures an SSH alias. Keep the Context Builder session itself
-local.
+A context's sessions run on the machine its daemon runs on, and everything a
+session needs — its working directory, its programs, its Tend agent capability
+— is native to that machine. So a context whose work belongs on another machine
+belongs on that machine's home: the user adds the host under Settings → Remote
+homes, sets it up, and this context is written into that home's contexts
+directory instead. If it is not obvious where this context's work belongs, ask,
+and say that moving it later means moving the directory. Do not declare an
+execution target in the context itself; there is nothing to configure beyond
+where the files live. Keep the Context Builder session itself local.
 
 When the interview is complete, create one child directory for the new context
 and put its conventional entry in tend.context.ts. The entry must default-export
@@ -129,8 +100,6 @@ and report the files you created.
 
 export const createContextBuilderSessionLaunch = ({
   adapter = piContextBuilderAdapter,
-  availableSshHosts = [],
-  configuredSshTargets = [],
   contextsDirectory,
   repositoryPath,
 }: CreateContextBuilderSessionLaunchOptions): ContextBuilderSessionLaunch => ({
@@ -138,10 +107,6 @@ export const createContextBuilderSessionLaunch = ({
   name: CONTEXT_BUILDER_SESSION_NAME,
   cwd: repositoryPath,
   launch: adapter.launch({
-    initialPrompt: createContextBuilderPrompt(
-      contextsDirectory,
-      availableSshHosts,
-      configuredSshTargets,
-    ),
+    initialPrompt: createContextBuilderPrompt(contextsDirectory),
   }),
 })

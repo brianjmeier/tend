@@ -60,6 +60,27 @@ test("the Context Builder interviews before writing one stably identified contex
   expect(initialPrompt).toMatch(/must not\s+be derived from its directory/)
 })
 
+test("the Context Builder sends work that belongs elsewhere to a remote home, and never offers an SSH execution target", () => {
+  let initialPrompt = ""
+  const adapter: ProgramLaunchAdapter = {
+    launch: (request) => {
+      initialPrompt = request.initialPrompt
+      return { executable: "example-agent", args: [] }
+    },
+  }
+
+  createContextBuilderSessionLaunch({
+    adapter,
+    contextsDirectory: "/Users/example/.config/tend/contexts",
+    repositoryPath: "/Users/example/dev/project",
+  })
+
+  expect(initialPrompt).not.toMatch(/ssh/i)
+  expect(initialPrompt).not.toMatch(/sessionExecution/)
+  expect(initialPrompt).toMatch(/Remote\s+homes/i)
+  expect(initialPrompt).toMatch(/settings/i)
+})
+
 test("the v1 adapter starts Pi with the interview prompt and Tend terminal capabilities", () => {
   const result = createContextBuilderSessionLaunch({
     contextsDirectory: "/Users/example/.config/tend/contexts",

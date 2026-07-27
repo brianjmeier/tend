@@ -14,10 +14,6 @@ import {
   type CommandRunner,
   type SessionTransportLaunch,
 } from "./index"
-import {
-  createContextBuilderSessionLaunch,
-  type ProgramLaunchAdapter,
-} from "./context-builder"
 
 test("an SSH session launch keeps Tend's local Zellij transport and runs the program through autossh and remote Zellij", async () => {
   const calls: Array<readonly string[]> = []
@@ -281,35 +277,4 @@ test("SSH host discovery follows Includes and lists only literal selectable alia
   } finally {
     await rm(root, { recursive: true, force: true })
   }
-})
-
-test("the Context Builder lists SSH hosts and announces the one existing remote target as its default", () => {
-  let initialPrompt = ""
-  const adapter: ProgramLaunchAdapter = {
-    launch: (request) => {
-      initialPrompt = request.initialPrompt
-      return { executable: "example-agent", args: [] }
-    },
-  }
-
-  createContextBuilderSessionLaunch({
-    adapter,
-    contextsDirectory: "/Users/example/.config/tend/contexts",
-    repositoryPath: "/Users/example/dev/project",
-    availableSshHosts: ["dev-brian", "orb"],
-    configuredSshTargets: [
-      {
-        kind: "ssh",
-        host: "dev-brian",
-        workingDirectory: "/home/example/project",
-        commandPrefix: ["nix", "develop", "--command"],
-      },
-    ],
-  })
-
-  expect(initialPrompt).toContain("dev-brian")
-  expect(initialPrompt).toContain("orb")
-  expect(initialPrompt).toMatch(/already configured/i)
-  expect(initialPrompt).toMatch(/default/i)
-  expect(initialPrompt).toMatch(/tell the user/i)
 })
