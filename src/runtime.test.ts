@@ -7276,12 +7276,13 @@ test("an intake past its cap is refused whole and never reaches the snapshot", a
   }
 })
 
-/* What this actually drives is `toolkit.sessions.transfer` — the programmatic
-   rail — so it says so. The door's route lands on the same runtime call, which
-   is exactly why data riding a programmatic transfer is not a special case: the
-   field is one field, and the hook cannot tell which hand filled it. The old
-   name claimed the user's door and never went near it. */
-test("a transfer that carries data hands it to the receiving context, whichever rail sent it", async () => {
+/* This drives `toolkit.sessions.transfer` and nothing else, so it claims the
+   programmatic rail and nothing else. The door's `POST /v1/sessions/transfer`
+   has its own coverage in `daemon.test.ts` ("the transfer route carries a
+   door's answers in and refuses an unbounded one") — both land on this same
+   runtime call, which is why data on a programmatic transfer needs no special
+   case, but "both rails" is a claim this body does not check. */
+test("data on a programmatic transfer reaches the receiving context's arrival handler", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
   const evidenceFile = join(contextsDirectory, "arrivals.jsonl")
 
