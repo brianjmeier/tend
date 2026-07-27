@@ -335,26 +335,39 @@ export const AttachmentWindowManager = forwardRef<
       const candidate = windowDrag.current
       if (candidate === null || event.pointerId !== candidate.pointerId) return
       event.preventDefault()
-      setWindows((current) =>
-        current.map((sessionWindow) => {
-          if (sessionWindow.attachmentId !== candidate.attachmentId) {
-            return sessionWindow
-          }
-          const { width, height } = sessionWindow.geometry
-          return {
-            ...sessionWindow,
-            geometry: {
-              ...sessionWindow.geometry,
-              ...clampWindowPosition(
-                candidate.originX + event.clientX - candidate.startX,
-                candidate.originY + event.clientY - candidate.startY,
-                width,
-                height,
-              ),
-            },
-          }
-        }),
-      )
+      setWindows((current) => {
+        const target = current.find(
+          (sessionWindow) =>
+            sessionWindow.attachmentId === candidate.attachmentId,
+        )
+        if (target === undefined) return current
+        const { width, height } = target.geometry
+        const position = clampWindowPosition(
+          candidate.originX + event.clientX - candidate.startX,
+          candidate.originY + event.clientY - candidate.startY,
+          width,
+          height,
+        )
+        // A pointer that travels past a clamp keeps reporting the same origin;
+        // reusing the state array there keeps the drag from re-rendering the
+        // terminal. It also keeps `windows` from changing identity, which is
+        // what re-fires the effect that reports open attachments outward —
+        // `map` returns a fresh array even when every element is untouched.
+        if (
+          target.geometry.x === position.x &&
+          target.geometry.y === position.y
+        ) {
+          return current
+        }
+        return current.map((sessionWindow) =>
+          sessionWindow === target
+            ? {
+                ...sessionWindow,
+                geometry: { ...sessionWindow.geometry, ...position },
+              }
+            : sessionWindow,
+        )
+      })
     }
     // The board grows toward the left, so a leftward drag is a wider board.
     const resizeBoard = (event: PointerEvent) => {

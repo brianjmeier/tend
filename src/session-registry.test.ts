@@ -12,6 +12,7 @@ import { join } from "node:path"
 import { Effect } from "effect"
 import { makeJsonSessionRegistryStore } from "./index"
 import {
+  makeMemorySessionRegistryStore,
   nodeSessionRegistryFileSystem,
   type SessionRegistryFileSystem,
 } from "./session-registry"
@@ -334,4 +335,49 @@ test("a registry failure after rename leaves the complete replacement readable",
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+
+/* Most of the suite runs on the memory store, so whatever it accepts is what
+   those tests are really standing on. It used to accept anything at all — no
+   schema, no duplicate check, no sort — while the JSON store validated and
+   re-sorted every write. That gap is only ever discovered by the first
+   registry that reaches disk. These pin the two stores to the same answer. */
+test("the memory store refuses and orders a registry exactly as the JSON store does", async () => {
+  const session = (id: string, zellijSessionId: string) => ({
+    id,
+    zellijSessionId,
+    contextId: "workers",
+    archived: false,
+  })
+
+  const store = makeMemorySessionRegistryStore()
+
+  // Sorted on write, so a readback is ordered the way the file would be.
+  await Effect.runPromise(
+    store.replace({
+      version: 1 as const,
+      sessions: [session("beta", "zellij-b"), session("alpha", "zellij-a")],
+    }),
+  )
+  expect(
+    (await Effect.runPromise(store.load)).sessions.map(({ id }) => id),
+  ).toEqual(["alpha", "beta"])
+
+  // Two sessions claiming one id, and two claiming one zellij session: the
+  // registry the JSON store rejects, rejected here too.
+  for (const sessions of [
+    [session("alpha", "zellij-a"), session("alpha", "zellij-c")],
+    [session("alpha", "zellij-a"), session("gamma", "zellij-a")],
+  ]) {
+    const refused = await Effect.runPromise(
+      store.replace({ version: 1 as const, sessions }).pipe(Effect.either),
+    )
+    expect(refused._tag).toBe("Left")
+  }
+
+  // And a refused write leaves the last good registry in place.
+  expect(
+    (await Effect.runPromise(store.load)).sessions.map(({ id }) => id),
+  ).toEqual(["alpha", "beta"])
 })

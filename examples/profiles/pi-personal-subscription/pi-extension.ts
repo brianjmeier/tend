@@ -77,7 +77,13 @@ const artifactDocumentSchema: JsonSchema = {
 // session's board surface (a UI convention, no daemon change).
 const BOARD_ARTIFACT_ID = "board";
 const BOARD_ARTIFACT_TITLE = "Board";
-const MAX_BOARD_COMPONENTS = 512;
+// What an author may write: the daemon decodes a document of at most 512
+// components *including* the root stack this compiler wraps every list in, so
+// the authored budget is one less. The core copy derives this from the decoder's
+// own bound; a profile is a self-contained file that cannot import from `src/`,
+// so it carries the number and `board-parity.test.ts` is what keeps the two
+// honest — it compiles a full list through both copies and decodes the result.
+const MAX_BOARD_COMPONENTS = 511;
 const MAX_BOARD_CONFLICT_RETRIES = 3;
 const MAX_REPORTED_PROBLEMS = 12;
 
@@ -372,16 +378,44 @@ const boardComponentRules: Readonly<Record<string, ComponentRule>> = {
 	},
 	divider: { properties: {} },
 	"text-input": { properties: bindingRules, aliases: bindingAliases },
+	// A `select` starts unselected wherever it is mounted — a board, a context's
+	// region strip, the intake at a door. An answer nobody gave is not an answer,
+	// so an author who wants one already in the box names it with `value`.
 	select: {
 		properties: {
 			...bindingRules,
+			// An option with no name would wear the same empty value as the
+			// unselected state the renderer shows, so choosing "no answer yet" would
+			// submit the author's option and nothing downstream could tell them
+			// apart. An empty label names nothing anyway.
 			options: rule(
 				true,
-				"a non-empty list of strings",
-				(value) => Array.isArray(value) && value.length > 0 && isStringList(value),
+				"a non-empty list of non-empty strings",
+				(value) =>
+					Array.isArray(value) &&
+					value.length > 0 &&
+					isStringList(value) &&
+					value.every((option) => option !== ""),
 			),
+			value: rule(false, "a string", isString),
 		},
-		aliases: { ...bindingAliases, choices: "options", values: "options" },
+		aliases: {
+			...bindingAliases,
+			choices: "options",
+			values: "options",
+			default: "value",
+			selected: "value",
+			preselect: "value",
+		},
+		also: (properties) => {
+			const preselected = properties.value;
+			const options = properties.options;
+			return typeof preselected === "string" &&
+				Array.isArray(options) &&
+				!options.includes(preselected)
+				? "`value` preselects an option, so it must be one of `options`"
+				: undefined;
+		},
 	},
 	checkbox: { properties: bindingRules, aliases: bindingAliases },
 	button: {
@@ -417,7 +451,7 @@ const BOARD_COMPONENTS_DESCRIPTION = [
 	"Ordered board components. Each is { type, properties?, children? }. * marks a required property; everything else listed is optional; unknown properties are an error.",
 	"HAND: note{text*,size:small|regular|large,tint:ink|green|brick} plan{items*:[{text*,state*:open|done|crossed,why,actionId}],title} pin{text*,title} sketch{idiom*:boxes-arrows|ring|underline|margin-arrow,labels} ask{question*,actions:[{id*,label*}]} session-ref{sessionId*,label,note} context-ref{contextId*,label,note} group{title,collapsed}.",
 	"PRINT: heading{text*,level:1-4} prose{text*} markdown{text*} callout{title,text,tone:neutral|positive|warning|critical — needs title or text} code{code*,language} table{columns*,rows*} list{items*} metric{label*,value*} chart{items*:[{label*,value*}]} diagram{nodes*,label} image{source*:data-URI,alt*} divider{}.",
-	"INPUTS: text-input{label*,binding*} select{label*,binding*,options*} checkbox{label*,binding*} button{label*,actionId*}.",
+	"INPUTS: text-input{label*,binding*} select{label*,binding*,options*,value — a select starts unselected unless `value` names one of its options} checkbox{label*,binding*} button{label*,actionId*}.",
 	"LAYOUT is composition: stack{} and row{} nest via children. Only stack, row, group, prose, markdown, callout take children — every other type is a leaf and children on it are an error. A row's child may carry weight (positive number) for proportional width.",
 	"ASK: inputs are SIBLINGS of the ask in the same list, never its children. Whichever button or ask action the user presses carries every bound value on the board, keyed by its binding.",
 	"INTERACTIVE PLAN: give a plan item an actionId and the user can tick it themselves; the tick dispatches that actionId with data { item: the item's text, checked: true|false } plus the bound values. Items without actionId stay static authored state, and a crossed item is never checkable.",
@@ -559,7 +593,9 @@ interface BoardInputComponent {
 //
 // `MAX_BOARD_COMPONENTS` bounds the authored components; the root stack this
 // wraps them in is not one of them, which is why the guard reads `>=` against
-// the length before the push rather than counting the root in.
+// the length before the push rather than counting the root in — and why the
+// budget is one under what the daemon's decoder accepts, since the decoder does
+// count the root.
 export function compileBoardDocument(
 	components: readonly BoardInputComponent[],
 ): TendArtifactDocument {

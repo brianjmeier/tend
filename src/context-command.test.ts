@@ -4,14 +4,17 @@ import {
   ContextCommandError,
   defineContextCommand,
   prepareContextCommands,
-  type TendToolkit,
+  type ContextRuntimeToolkit,
 } from "./index"
 import { decodeContextDefinition, defineContext } from "./context"
+import { expectFrozen } from "./test-frozen"
 
 const unusedSessionOperation = () =>
   Effect.dieMessage("session operation is unused")
 
-const toolkit: TendToolkit = {
+// Every member dies rather than returning a quiet nothing: a command that
+// reaches for one of these in a test that did not mean it to should say so.
+const toolkit: ContextRuntimeToolkit = {
   sessions: {
     archive: unusedSessionOperation,
     create: unusedSessionOperation,
@@ -20,6 +23,9 @@ const toolkit: TendToolkit = {
     sendInput: unusedSessionOperation,
     setDisplayName: unusedSessionOperation,
     transfer: unusedSessionOperation,
+  },
+  companion: () => {
+    throw new Error("companion is unused")
   },
 }
 
@@ -52,6 +58,33 @@ test("a valid typed context command prepares an agent-safe input descriptor", as
   ])
 })
 
+/* A command id is the name an agent types to call it, so it has to be usable as
+   a tool name. An id with a space in it reaches the agent's tool list as a name
+   nothing can call, and the author finds out from a session that quietly cannot
+   reach the command. `defineContextCommand` is where the author is standing, so
+   that is where the refusal belongs. */
+test("an id that cannot be a tool name is refused where the author wrote it", () => {
+  const declare = (id: string) => () =>
+    defineContextCommand({
+      id,
+      description: "Run one safe command.",
+      input: Schema.Struct({}),
+      output: Schema.Null,
+      run: () => Effect.succeed(null),
+    })
+
+  expect(declare("sync report")).toThrow(/sync report/)
+  expect(declare("sync.report")).toThrow()
+  expect(declare("-leading-hyphen")).toThrow()
+  expect(declare("")).toThrow()
+  expect(declare(`x${"y".repeat(64)}`)).toThrow()
+
+  expect(declare("sync_report")().id).toBe("sync_report")
+  expect(declare("sync-report")().id).toBe("sync-report")
+  expect(declare("_private")().id).toBe("_private")
+  expect(declare(`x${"y".repeat(63)}`)().id).toBe(`x${"y".repeat(63)}`)
+})
+
 test("command preparation rejects unsafe, duplicate, or excessive declarations with one fixed error", async () => {
   const valid = defineContextCommand({
     id: "safe-command",
@@ -64,6 +97,11 @@ test("command preparation rejects unsafe, duplicate, or excessive declarations w
     [{ ...valid, id: "" }],
     [{ ...valid, id: " padded " }],
     [{ ...valid, id: `x${"y".repeat(64)}` }],
+    // The daemon holds the same line `defineContextCommand` does, for a
+    // declaration that reached it without passing through the constructor.
+    [{ ...valid, id: "sync report" }],
+    [{ ...valid, id: "sync.report" }],
+    [{ ...valid, id: "-leading-hyphen" }],
     [{ ...valid, description: "" }],
     [{ ...valid, description: `x${"y".repeat(256)}` }],
     [valid, { ...valid }],
@@ -186,7 +224,7 @@ test("prepared commands snapshot validated behavior and immutable descriptors", 
 
   expect(result).toBe("original")
   expect(Object.isFrozen(prepared.descriptors)).toBe(true)
-  expect(Object.isFrozen(prepared.descriptors[0])).toBe(true)
+  expectFrozen(prepared.descriptors[0])
 })
 
 test("invocation rejects a schema-valid but non-JSON output with fixed safe copy", async () => {

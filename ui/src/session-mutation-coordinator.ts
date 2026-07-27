@@ -55,6 +55,17 @@ export function useSessionMutationCoordinator(
   >({})
   const locks = useRef(new Set<string>())
 
+  // Watches for the snapshot that proves a mutation landed. It has to depend on
+  // `mutations` as well as `snapshot`, because the two facts it needs — "the
+  // request has replied" and "the canvas agrees" — arrive from different places
+  // in either order. A confirming publish that beats the reply finds the
+  // mutation still `pending`, skips it, and would never be looked at again if
+  // only the snapshot could wake this.
+  //
+  // Depending on state that this effect also sets is safe here precisely
+  // because of the `changed ? next : current` return below: a pass that
+  // confirms nothing hands back the identical object, React bails out of the
+  // re-render, and the loop ends rather than feeding itself.
   useEffect(() => {
     if (snapshot === undefined) return
     setMutations((current) => {
@@ -76,7 +87,7 @@ export function useSessionMutationCoordinator(
       }
       return changed ? next : current
     })
-  }, [snapshot])
+  }, [snapshot, mutations])
 
   const run = (sessionId: string, intent: SessionMutationIntent) => {
     if (locks.current.has(sessionId)) return

@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test"
+import { Effect } from "effect"
 
+import { decodeArtifactDocument } from "./artifact"
 import {
   BoardValidationError,
   boardComponentTypes,
   boardDocumentHasAsk,
   compileBoardDocument,
+  maximumAuthoredBoardComponents,
 } from "./board"
 
 const problemsOf = (components: readonly unknown[]): readonly string[] => {
@@ -117,6 +120,61 @@ test("only the container types take children", () => {
   ).toBe(4)
 })
 
+/* A `select` starts unselected, so the only way an author gets a preselected
+   option is to say so. `value` is that word, and an option the list does not
+   offer is a mistake the author can still fix. */
+test("a select preselects with `value`, and only with an option it offers", () => {
+  const document = compileBoardDocument([
+    {
+      type: "select",
+      properties: {
+        label: "changelog",
+        binding: "changelog",
+        options: ["draft", "full"],
+        value: "full",
+      },
+    },
+  ])
+  expect(document.components[1]?.properties?.value).toBe("full")
+
+  expect(
+    problemsOf([
+      {
+        type: "select",
+        properties: {
+          label: "changelog",
+          binding: "changelog",
+          options: ["draft", "full"],
+          value: "none",
+        },
+      },
+    ]),
+  ).toEqual([
+    "select at components[0]: `value` preselects an option, so it must be one of `options`.",
+  ])
+})
+
+/* An unselected select shows an empty option meaning "no answer yet", so an
+   author's own empty option would be indistinguishable from it — picking the
+   blank would submit the author's option and nobody could tell. An empty label
+   names nothing anyway, so it is refused where it is still fixable. */
+test("a select cannot offer an option with no name", () => {
+  expect(
+    problemsOf([
+      {
+        type: "select",
+        properties: {
+          label: "changelog",
+          binding: "changelog",
+          options: ["", "full"],
+        },
+      },
+    ]),
+  ).toEqual([
+    "select at components[0]: property `options` must be a non-empty list of non-empty strings.",
+  ])
+})
+
 test("a workflow-named component type is still refused, with the vocabulary", () => {
   const problems = problemsOf([{ type: "pull-request", properties: {} }])
   expect(problems[0]).toContain("components[0]: unknown component type `pull-request`")
@@ -158,4 +216,35 @@ test("an oversized list is still refused by the component budget", () => {
       4,
     ),
   ).toThrow("at most 4 components")
+})
+
+/* The compiler is sugar over the artifact document, so its budget is only
+   honest if what it accepts is what the decoder accepts. Both sides were tested
+   and neither was wrong alone — the compiler's tests compiled, the artifact
+   tests decoded, and nobody composed them, so a board of exactly the advertised
+   maximum compiled happily and was then refused by `decodeArtifactDocument`
+   with `context board is invalid` and no reason. This test lives across that
+   seam on purpose, and reads the number from the compiler rather than restating
+   it: whatever we advertise has to survive the whole path. */
+test("a board at the advertised maximum compiles and decodes", async () => {
+  const listOf = (count: number) =>
+    Array.from({ length: count }, (_unused, index) => ({
+      type: "note" as const,
+      properties: { text: `component ${index}` },
+    }))
+
+  const document = compileBoardDocument(listOf(maximumAuthoredBoardComponents))
+  // The root stack the compiler wraps the list in is the overhead the authored
+  // budget has to leave room for.
+  expect(document.components).toHaveLength(maximumAuthoredBoardComponents + 1)
+
+  const decoded = await Effect.runPromise(
+    Effect.either(decodeArtifactDocument(document)),
+  )
+  expect(decoded._tag).toBe("Right")
+
+  // And the refusal quotes the number an author actually gets.
+  expect(() =>
+    compileBoardDocument(listOf(maximumAuthoredBoardComponents + 1)),
+  ).toThrow(`at most ${maximumAuthoredBoardComponents} components`)
 })

@@ -17,12 +17,14 @@ import {
   CONTEXT_ISSUE_WIRE_MESSAGES,
   DAEMON_STATUS_ISSUE_WIRE_MESSAGES,
   hasExactKeys,
+  isBuildIdentity,
   isRecord,
   isSessionAgentStatus,
   isSessionDisplayName,
   MAXIMUM_INTAKE_COMPONENTS,
   MAXIMUM_PRESENTATION_COMPONENTS,
   SESSION_ISSUE_WIRE_MESSAGES,
+  TEND_BUILD_ID,
   type ContextIssueCode,
   type DaemonStatusIssueCode,
   type SessionIssueCode,
@@ -48,6 +50,14 @@ export interface CanvasStreamHandlers {
   readonly onSnapshot: (snapshot: TendCanvasSnapshot) => void
   readonly onUnavailable: (issue: CanvasStreamIssue) => void
   readonly onProtocolFailure: () => void
+  /**
+   * The daemon is healthy and speaking a Tend this renderer was not built
+   * from. Separate from `onProtocolFailure` because the two want opposite
+   * responses: corrupt data is worth retrying, and a different build is not —
+   * it will say exactly the same thing on every attempt until somebody
+   * replaces the daemon.
+   */
+  readonly onBuildSkew: (buildId: string) => void
   readonly onClosed: () => void
 }
 
@@ -446,6 +456,14 @@ export const createCanvasStreamConsumer = (
     handlers.onProtocolFailure()
   }
 
+  /* Latches the same way a protocol failure does: nothing later in this stream
+     can be trusted, and re-reporting it on every buffered line would be noise. */
+  const buildSkew = (buildId: string) => {
+    if (failed) return
+    failed = true
+    handlers.onBuildSkew(buildId)
+  }
+
   const acceptWireEvent = (value: unknown) => {
     if (!isRecord(value) || value.protocolVersion !== PROTOCOL_VERSION) {
       throw new Error("invalid canvas event")
@@ -458,13 +476,23 @@ export const createCanvasStreamConsumer = (
           "type",
           "daemonInstanceId",
           "streamId",
+          "buildId",
           "sequence",
         ]) ||
         !isProtocolIdentity(value.daemonInstanceId) ||
         !isProtocolIdentity(value.streamId) ||
+        !isBuildIdentity(value.buildId) ||
         value.sequence !== 0
       ) {
         throw new Error("invalid hello")
+      }
+      /* Shape first, then whose build it is. A malformed identity is a daemon
+         talking nonsense and belongs on the corruption path; a well-formed one
+         that simply is not ours is a different Tend, and saying so is the only
+         way anybody learns which fix to apply. */
+      if (value.buildId !== TEND_BUILD_ID) {
+        buildSkew(value.buildId)
+        return
       }
       daemonInstanceId = value.daemonInstanceId
       streamId = value.streamId

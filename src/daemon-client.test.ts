@@ -4,12 +4,15 @@ import {
   decodeContextBuilderSessionResponse,
   makeCanvasEventDecoder,
 } from "./daemon-client"
+import { TEND_BUILD_ID } from "./wire-vocabulary"
+import { expectFrozen } from "./test-frozen"
 
 const hello = {
   protocolVersion: 1,
   type: "hello",
   daemonInstanceId: "daemon-1",
   streamId: "stream-1",
+  buildId: TEND_BUILD_ID,
   sequence: 0,
 } as const
 
@@ -178,7 +181,7 @@ test("the canvas protocol requires one opaque attachment identity for every sess
     attachmentId: "opaque-attachment-1",
     lifecycle: "alive",
   })
-  expect(Object.isFrozen(decoded.contexts[0]?.sessions[0])).toBe(true)
+  expectFrozen(decoded.contexts[0]?.sessions[0])
 
   for (const attachmentId of [
     undefined,
@@ -254,10 +257,10 @@ test("the canvas protocol exposes immutable action metadata but never handlers",
   const presentation = decoded.contexts[0]?.presentation
   expect(presentation).toEqual(event.snapshot.contexts[0]?.presentation)
   expect(Object.isFrozen(presentation)).toBe(true)
-  expect(Object.isFrozen(presentation?.status)).toBe(true)
-  expect(Object.isFrozen(presentation?.text)).toBe(true)
-  expect(Object.isFrozen(presentation?.actions)).toBe(true)
-  expect(Object.isFrozen(presentation?.actions[0])).toBe(true)
+  expectFrozen(presentation?.status)
+  expectFrozen(presentation?.text)
+  expectFrozen(presentation?.actions)
+  expectFrozen(presentation?.actions[0])
 
   const unsafeEvent = {
     ...event,

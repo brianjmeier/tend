@@ -2860,6 +2860,18 @@ select:focus-visible {
   color: var(--muted);
 }
 
+/* Why a home is unreachable, under its row. Shares the provision block's inset
+   and hairline so a home showing both reads as one column, and takes the
+   critical tone because this is always a fault rather than progress. */
+.settings-home__issue {
+  margin: 0;
+  padding: 8px 12px 9px 32px;
+  border-top: 1px solid var(--hairline);
+  color: var(--critical-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 /* Provisioning output hangs under the row behind a hairline, indented to the
    host so the stages read as that home's log rather than loose debug text. */
 .settings-home__provision {

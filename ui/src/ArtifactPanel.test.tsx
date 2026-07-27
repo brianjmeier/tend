@@ -3,6 +3,10 @@ import "./test-dom"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { afterEach, expect, test } from "bun:test"
 
+import {
+  compileBoardDocument,
+  maximumAuthoredBoardComponents,
+} from "../../src/board"
 import { ArtifactRenderer } from "./ArtifactPanel"
 import {
   TendMutationError,
@@ -587,6 +591,141 @@ test("an ask beside a bound input answers with the typed reply, not an empty cho
       { actionId: "hand-off", data: { focus: "the flaky suite" } },
     ]),
   )
+})
+
+/* The third leg of the same path. A board at the advertised maximum has to
+   compile, decode, *and* render — and this renderer's 512 budget counts the root
+   stack, exactly as the decoder does. `src/board.test.ts` covers the first two
+   legs; if the authored budget ever stops leaving room for the root, the last
+   component an author wrote is replaced by "the rest of this board was skipped"
+   and nothing else goes red. The real compiler is used here on purpose: a
+   hand-built fixture would be free to disagree with it. */
+test("a board at the advertised maximum renders every component an author wrote", () => {
+  const document = compileBoardDocument(
+    Array.from({ length: maximumAuthoredBoardComponents }, (_unused, index) => ({
+      type: "note" as const,
+      properties: { text: `component ${index}` },
+    })),
+  ) as unknown as TendArtifactDocument
+
+  const view = render(<ArtifactRenderer document={document} />)
+
+  expect(view.container.querySelectorAll(".artifact-component-fallback")).toHaveLength(0)
+  expect(view.getByText(`component ${maximumAuthoredBoardComponents - 1}`)).toBeTruthy()
+})
+
+/* A `select` used to answer with its first option whether or not anyone had
+   looked at it, so a door that asked "which PR?" reported the top of the list as
+   the user's choice. It starts unselected instead — board and door alike — and
+   an author who wants an answer already in the box says so with `value`. */
+test("a bound select answers nothing until it is chosen", async () => {
+  const dispatched: unknown[] = []
+  const reported: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["priority", "apply"],
+        [
+          {
+            id: "priority",
+            type: "select",
+            properties: {
+              label: "Priority",
+              binding: "priority",
+              options: ["low", "high"],
+            },
+          },
+          {
+            id: "apply",
+            type: "button",
+            properties: { label: "Apply", actionId: "apply" },
+          },
+        ],
+      )}
+      dispatchAction={async (actionId, data) => {
+        dispatched.push({ actionId, data })
+      }}
+      onDataChange={(data) => reported.push(data)}
+    />,
+  )
+
+  const field = view.getByRole("combobox", { name: "Priority" }) as HTMLSelectElement
+  expect(field.value).toBe("")
+  expect(reported.at(-1)).toEqual({})
+
+  fireEvent.click(view.getByRole("button", { name: "Apply" }))
+  await waitFor(() => expect(dispatched).toEqual([{ actionId: "apply", data: {} }]))
+
+  fireEvent.change(field, { target: { value: "high" } })
+  expect(reported.at(-1)).toEqual({ priority: "high" })
+
+  // And back to unanswered: the blank stays in the list, so a user who picked by
+  // accident can take it back rather than being stuck with a choice.
+  fireEvent.change(field, { target: { value: "" } })
+  expect(reported.at(-1)).toEqual({})
+})
+
+/* The board compiler refuses an option with no name, but a session artifact
+   reaches this renderer without passing through it. Two options carrying the
+   same empty value would make the unselected blank and the author's own option
+   indistinguishable — picking "no answer" would submit theirs. The renderer
+   refuses the list instead of rendering something it cannot report honestly. */
+test("a select offering an option with no name renders nothing to mistake it for", () => {
+  const reported: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["priority"],
+        [
+          {
+            id: "priority",
+            type: "select",
+            properties: {
+              label: "Priority",
+              binding: "priority",
+              options: ["", "high"],
+            },
+          },
+        ],
+      )}
+      onDataChange={(data) => reported.push(data)}
+    />,
+  )
+
+  expect(view.container.querySelector("select")).toBeNull()
+  expect(
+    view.container.querySelector(".artifact-component-fallback")?.textContent,
+  ).toContain("options")
+  expect(reported.at(-1)).toEqual({})
+})
+
+test("a select the author preselected with `value` starts on it", () => {
+  const reported: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["priority"],
+        [
+          {
+            id: "priority",
+            type: "select",
+            properties: {
+              label: "Priority",
+              binding: "priority",
+              options: ["low", "high"],
+              value: "high",
+            },
+          },
+        ],
+      )}
+      onDataChange={(data) => reported.push(data)}
+    />,
+  )
+
+  expect(
+    (view.getByRole("combobox", { name: "Priority" }) as HTMLSelectElement).value,
+  ).toBe("high")
+  expect(reported.at(-1)).toEqual({ priority: "high" })
 })
 
 test("a session-ref resolves to a live chip and opens the session on click", () => {

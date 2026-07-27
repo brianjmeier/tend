@@ -1,5 +1,5 @@
 import { Cause, Effect, JSONSchema, Schema } from "effect"
-import type { TendToolkit } from "./session"
+import type { ContextRuntimeToolkit } from "./session"
 
 export interface ContextCommandCaller {
   readonly sessionId: string
@@ -10,7 +10,7 @@ export interface ContextCommandInvocation<CommandInput> {
   readonly input: CommandInput
   readonly caller: ContextCommandCaller
   readonly invocationId: string
-  readonly toolkit: TendToolkit
+  readonly toolkit: ContextRuntimeToolkit
 }
 
 export interface ContextCommand<
@@ -48,7 +48,7 @@ export interface ContextCommandInvokeRequest {
   readonly input: unknown
   readonly caller: ContextCommandCaller
   readonly invocationId: string
-  readonly toolkit: TendToolkit
+  readonly toolkit: ContextRuntimeToolkit
 }
 
 export type ContextCommandErrorCode =
@@ -65,6 +65,22 @@ const errorMessage: Record<ContextCommandErrorCode, string> = {
   "context-command-failed": "The context command could not complete.",
   "context-command-output-invalid": "The context command output is invalid.",
 }
+
+/**
+ * A command id becomes the name of a tool in an agent's session, so it has to
+ * be usable as one: letters, digits, underscore and hyphen, up to 64
+ * characters, never opening with a hyphen. `sync report` reaches the agent as a
+ * name nothing can type.
+ *
+ * What this deliberately cannot catch: a command named for a tool pi already
+ * ships. `registerTool` is a map write, so the context's command wins and the
+ * agent silently loses the built-in. The daemon has no view of pi's tool list —
+ * that guard lives in the profile, beside the registry that knows.
+ */
+const contextCommandIdPattern = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/
+
+const isContextCommandId = (id: unknown): id is string =>
+  typeof id === "string" && contextCommandIdPattern.test(id)
 
 const maximumMetadataBytes = 64 * 1024
 const maximumResultBytes = 64 * 1024
@@ -142,7 +158,14 @@ export const defineContextCommand = <
   EncodedInput,
   CommandOutput,
   EncodedOutput
-> => command
+> => {
+  if (!isContextCommandId(command.id)) {
+    throw new Error(
+      `A context command id has to be usable as a tool name: letters, digits, \`_\` and \`-\`, at most 64 characters, not opening with \`-\`. \`${String(command.id)}\` is not.`,
+    )
+  }
+  return command
+}
 
 export const prepareContextCommands = (
   commands: readonly AnyContextCommand[],
@@ -154,11 +177,7 @@ export const prepareContextCommands = (
       const commandsById = new Map<string, AnyContextCommand>()
       const descriptors = commands.map((command) => {
         if (
-          typeof command.id !== "string" ||
-          command.id.length === 0 ||
-          command.id.length > 64 ||
-          command.id.trim() !== command.id ||
-          command.id.includes("\0") ||
+          !isContextCommandId(command.id) ||
           ids.has(command.id) ||
           typeof command.description !== "string" ||
           command.description.length === 0 ||

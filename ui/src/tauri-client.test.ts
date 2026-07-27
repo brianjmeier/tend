@@ -6,6 +6,7 @@ import {
   type TauriTendClientOptions,
 } from "./tauri-client"
 import { TendMutationError } from "./client"
+import { TEND_BUILD_ID } from "../../src/wire-vocabulary"
 
 const makeCanvasHarness = (
   options: Pick<TauriTendClientOptions, "waitBeforeConnectionRecovery"> = {},
@@ -47,6 +48,7 @@ const helloEvent = {
   type: "hello",
   daemonInstanceId: "daemon-1",
   streamId: "stream-1",
+  buildId: TEND_BUILD_ID,
   sequence: 0,
 } as const
 
@@ -1234,6 +1236,7 @@ describe("Tauri Tend client adapter", () => {
         type: "hello",
         daemonInstanceId: "daemon-1",
         streamId: "stream-1",
+        buildId: TEND_BUILD_ID,
         sequence: 0,
       },
       {
@@ -1316,6 +1319,41 @@ describe("Tauri Tend client adapter", () => {
       status: "unavailable",
       issue: { code: "protocol-unavailable" },
     })
+  })
+
+  /* A daemon left over from an earlier install answers protocol 1, passes the
+     shell's health probe, and gets adopted — and then speaks a canvas the
+     renderer was not built for. Without a build fingerprint that arrives as
+     "invalid canvas data", which is what a corrupted stream looks like, so the
+     one fix that works — replace the daemon — is the one nothing suggests. */
+  test("names a local daemon on a foreign Tend build instead of calling its data corrupt", async () => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    emit({ ...helloEvent, buildId: "0.0.9-someone-elses-build" })
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "daemon-build-skew" },
+    })
+  })
+
+  test("still calls a hello with no usable build identity what it is — corruption", async () => {
+    const { buildId: _omitted, ...helloWithoutBuildId } = helloEvent
+    for (const hello of [
+      helloWithoutBuildId,
+      { ...helloEvent, buildId: "" },
+      { ...helloEvent, buildId: " 0.1.0" },
+      { ...helloEvent, buildId: "a".repeat(65) },
+    ]) {
+      const { client, emit } = makeCanvasHarness()
+      await client.start()
+      emit(hello)
+      expect(client.getState()).toMatchObject({
+        status: "unavailable",
+        issue: { code: "protocol-unavailable" },
+      })
+    }
   })
 
   test("carries a context's intake whole and refuses one past its cap", async () => {
@@ -2531,7 +2569,14 @@ describe("Tauri Tend client daemon homes", () => {
     snapshotSequence = 2,
   ) => {
     const events: unknown[] = [
-      { protocolVersion: 1, type: "hello", daemonInstanceId, streamId, sequence: 0 },
+      {
+        protocolVersion: 1,
+        type: "hello",
+        daemonInstanceId,
+        streamId,
+        buildId: TEND_BUILD_ID,
+        sequence: 0,
+      },
       {
         protocolVersion: 1,
         type: "status",
@@ -2554,7 +2599,10 @@ describe("Tauri Tend client daemon homes", () => {
     return events
   }
 
-  const bootstrapResult = (remoteHomes: readonly unknown[]) => ({
+  const bootstrapResult = (
+    remoteHomes: readonly unknown[],
+    daemon: unknown = { status: "joined" },
+  ) => ({
     protocolVersion: 1,
     socketPath: "/private/tmp/tend.sock",
     settings: {
@@ -2562,13 +2610,15 @@ describe("Tauri Tend client daemon homes", () => {
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/project",
     },
-    daemon: { status: "joined" },
+    daemon,
     remoteHomes,
     loginAutostartEnabled: false,
   })
 
   interface HomeHarnessOptions {
     readonly remoteHomes: readonly unknown[]
+    /** The local daemon's bootstrap verdict; defaults to a healthy join. */
+    readonly daemon?: unknown
     readonly onDaemonRequest?: (args: Record<string, unknown>) => unknown
     readonly onHomeEnsure?: (host: string) => unknown
     readonly waitBeforeConnectionRecovery?: (attempt: number) => Promise<void>
@@ -2589,7 +2639,8 @@ describe("Tauri Tend client daemon homes", () => {
     }> = []
     const otherCalls: string[] = []
     const invoke: NativeInvoke = async (command, args) => {
-      if (command === "native_bootstrap") return bootstrapResult(options.remoteHomes)
+      if (command === "native_bootstrap")
+        return bootstrapResult(options.remoteHomes, options.daemon)
       if (command === "native_canvas_stream") {
         streams.push({
           home: args?.home as string | undefined,
@@ -2707,6 +2758,171 @@ describe("Tauri Tend client daemon homes", () => {
     expect(
       (harness.client.getState().snapshot?.revision ?? 0) > firstRevision,
     ).toBe(true)
+  })
+
+  /* The local daemon is the default home and the zero-config path, and Brian
+     settled on 2026-07-17 that it stays mandatory. That is a scope decision —
+     remote-only Tend is not a goal — not a claim that remote homes may only
+     exist beside a healthy local one. The decision directly above it in the
+     same list chose direct per-home bridges over a local-daemon proxy for the
+     stated reason that a proxy "makes the local daemon a single point of
+     failure for exactly the machine you want to be able to close". Setting up
+     remote homes only after the local daemon reports itself healthy rebuilds
+     that single point of failure at bootstrap, which is the one place the
+     person cannot route around: the streams never open, the ensure loop never
+     starts, and nothing but the local daemon recovering can begin either. */
+  test("sets up remote homes even when the local daemon is unavailable at bootstrap", async () => {
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+      daemon: {
+        status: "unavailable",
+        issue: {
+          code: "daemon-unavailable",
+          message: "The Tend daemon is unavailable.",
+        },
+      },
+    })
+    await harness.client.start()
+
+    // The local canvas is genuinely unavailable and says so.
+    expect(harness.client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "daemon-unavailable" },
+    })
+
+    // The home's stream is open regardless, and its canvas arrives.
+    expect(harness.streamsFor("ssh:devbox").length).toBe(1)
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+    const state = harness.client.getState()
+    expect(state.snapshot?.contexts.map((context) => context.id)).toEqual([
+      "pr-medics",
+    ])
+    expect(state.homes).toEqual([
+      { id: "ssh:devbox", host: "devbox", status: "connected" },
+    ])
+
+  })
+
+  test("keeps supervising an unreachable home while the local daemon is unavailable", async () => {
+    // The stream is only half the subsystem. Re-ensure is what brings a home
+    // back, it only ever visits unreachable homes, and it walks `remoteOrder` —
+    // which stays empty when the homes were never set up. So without the fix a
+    // home that is down at launch stays down for the session, with the one
+    // thing that could recover it never running.
+    let visible = false
+    const listeners = new Set<(next: boolean) => void>()
+    const harness = makeHomeHarness({
+      remoteHomes: [
+        {
+          host: "devbox",
+          status: "unavailable",
+          issue: {
+            code: "home-daemon-unreachable",
+            message: "The Tend daemon on this host is unreachable.",
+          },
+        },
+      ],
+      daemon: {
+        status: "unavailable",
+        issue: {
+          code: "daemon-unavailable",
+          message: "The Tend daemon is unavailable.",
+        },
+      },
+      waitBeforePeriodicReensure: () => Promise.resolve(),
+      visibility: {
+        subscribe: (listener) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        isVisible: () => visible,
+      },
+    })
+    await harness.client.start()
+
+    visible = true
+    for (const listener of listeners) listener(true)
+    await tick()
+    expect(harness.homeEnsures).toEqual(["devbox"])
+  })
+
+  test("shows a remote home's contexts before the local daemon has published", async () => {
+    // The merge only ever built a snapshot when the local one existed, so
+    // everything a remote home sent while local was still connecting was
+    // computed and then dropped on the floor.
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+
+    const state = harness.client.getState()
+    expect(state.snapshot?.contexts.map((context) => context.id)).toEqual([
+      "pr-medics",
+    ])
+    expect(state.snapshot?.contexts[0]?.home).toBe("ssh:devbox")
+    expect(state.homes).toEqual([
+      { id: "ssh:devbox", host: "devbox", status: "connected" },
+    ])
+  })
+
+  test("keeps a remote home's contexts when the local daemon never publishes at all", async () => {
+    // This is the durable form, and the reason the drop is not a startup
+    // blink. `localState.snapshot` is undefined exactly while no local
+    // snapshot has ever arrived — after the first one every later state
+    // carries `lastSnapshot` forward. A local daemon on a foreign build never
+    // sends a first one, and is deliberately never retried, so without this
+    // a healthy remote home's contexts stay invisible for the whole session
+    // while Settings goes on listing that home as connected.
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+    harness.emitTo(undefined, [
+      {
+        protocolVersion: 1,
+        type: "hello",
+        daemonInstanceId: "local-1",
+        streamId: "local-stream",
+        buildId: "0.0.9-someone-elses-build",
+        sequence: 0,
+      },
+    ])
+
+    const state = harness.client.getState()
+    expect(state).toMatchObject({
+      status: "unavailable",
+      issue: { code: "daemon-build-skew" },
+    })
+    // The local canvas is genuinely unknown; the remote one is not.
+    expect(state.snapshot?.contexts.map((context) => context.id)).toEqual([
+      "pr-medics",
+    ])
+  })
+
+  test("publishes no snapshot at all when neither local nor remote has one", async () => {
+    // The guard stays a guard: with nothing to show, "connecting" must not be
+    // dressed up as an empty canvas.
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+
+    const state = harness.client.getState()
+    expect(state.snapshot).toBeUndefined()
+    expect(state.homes).toEqual([
+      { id: "ssh:devbox", host: "devbox", status: "connecting" },
+    ])
   })
 
   test("isolates a remote home failure from the local canvas and overall status", async () => {
@@ -3130,6 +3346,74 @@ describe("Tauri Tend client daemon homes", () => {
     for (const listener of listeners) listener(true)
     await tick()
     expect(harness.homeEnsures).toEqual(["devbox"])
+  })
+
+  /* The realistic remote failure once a home provisions itself: the box runs a
+     Tend the laptop no longer speaks. Every symptom of that is a decode
+     rejection, which is indistinguishable from a corrupted stream — so the home
+     was marked unreachable and re-ensured every thirty seconds forever, each
+     pass producing the identical rejection. Re-ensuring a tunnel that is
+     perfectly healthy cannot fix a build, and nothing on screen said which one
+     it was. */
+  test("names a remote home on a foreign Tend build rather than calling its stream corrupt", async () => {
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo("ssh:devbox", [
+      {
+        protocolVersion: 1,
+        type: "hello",
+        daemonInstanceId: "devbox-1",
+        streamId: "devbox-stream",
+        sequence: 0,
+        buildId: "0.0.9-someone-elses-build",
+      },
+    ])
+
+    expect(harness.client.getState().homes?.[0]).toMatchObject({
+      host: "devbox",
+      status: "unreachable",
+      issue: { code: "home-daemon-outdated" },
+    })
+  })
+
+  test("stops re-ensuring a home whose only problem is a different Tend build", async () => {
+    let visible = true
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+      waitBeforePeriodicReensure: () => Promise.resolve(),
+      waitBeforeConnectionRecovery: () => Promise.resolve(),
+      visibility: {
+        subscribe: () => () => undefined,
+        isVisible: () => visible,
+      },
+    })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo("ssh:devbox", [
+      {
+        protocolVersion: 1,
+        type: "hello",
+        daemonInstanceId: "devbox-1",
+        streamId: "devbox-stream",
+        sequence: 0,
+        buildId: "0.0.9-someone-elses-build",
+      },
+    ])
+
+    // Several turns of the periodic loop: an unreachable home would have been
+    // re-ensured on every one of them.
+    for (let turn = 0; turn < 5; turn += 1) await tick()
+    expect(harness.homeEnsures).toEqual([])
+    expect(visible).toBe(true)
   })
 
   test("surfaces only sessions that became requires-attention while away", async () => {

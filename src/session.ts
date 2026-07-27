@@ -1,5 +1,10 @@
 import { isAbsolute } from "node:path"
 import { Effect, Schema } from "effect"
+// Type-only, and it has to stay that way: `companion.ts` imports
+// `SessionIdSchema` from here as a value, so a value import back would close a
+// runtime cycle. `import type` is erased, so the emitted module graph stays
+// one-directional.
+import type { CompanionDefinition, CompanionHandle } from "./companion"
 import {
   isSessionAgentStatus,
   isSessionDisplayName,
@@ -161,8 +166,9 @@ export const TransferSessionInputSchema = Schema.Struct({
   sessionId: SessionIdSchema,
   toContextId: ContextIdSchema,
   /**
-   * Intake answers riding a user-gesture move into the destination context's
-   * arrival handler. Opaque at this layer on purpose: the payload is bounded
+   * What a move hands the destination context's arrival handler — the answers
+   * typed at the door on a user gesture, or whatever a context passes when it
+   * transfers a session itself. Opaque at this layer on purpose: the payload is bounded
    * exactly like artifact interaction data at the two edges that own those
    * bounds — the transfer route and the runtime's arrival hook — and the
    * registry never stores it. A moved session keeps no memory of the question.
@@ -351,8 +357,42 @@ export interface SessionApi {
   ) => Effect.Effect<SessionView, SessionOperationError>
 }
 
+/**
+ * What any holder of a Tend session surface can do, in-process or across the
+ * wire. `daemon-client.ts` publishes exactly this to a client talking to a
+ * daemon over a socket, which is why nothing daemon-local may join it.
+ */
 export interface TendToolkit {
   readonly sessions: SessionApi
+}
+
+/**
+ * What code running *inside* a context's own runtime holds: everything a wire
+ * client can do, plus the things that only exist where the context lives. A
+ * command's `run`, an arrival handler, and a context's `setup` all get this.
+ *
+ * The split is not ceremony. A companion is declared in the daemon that runs
+ * the context — there is no wire route for "declare a companion" and there
+ * should not be, so a client-side toolkit cannot honour one. Putting
+ * `companion` on `TendToolkit` would have made the wire client's type promise
+ * something its implementation could not do, which is the same species of lie
+ * as a fake gentler than production.
+ */
+export interface ContextRuntimeToolkit extends TendToolkit {
+  /**
+   * Declares a persistent companion agent alongside one of this context's
+   * sessions — one conversation per `(sessionId, id)`. The handle is cheap and
+   * idempotent: declaring the same companion twice reaches the same
+   * conversation and the same serial queue. Nothing runs until the first
+   * `consult` or `dispatch`, and an invalid definition fails on the effect the
+   * author runs rather than throwing out of setup.
+   *
+   * Reachable from a command because a command is where an agent's question
+   * arrives, and answering it is the obvious thing to want a companion for. It
+   * was the one place that could not: authors were stashing `setup`'s toolkit
+   * in a module-level variable and closing over it.
+   */
+  readonly companion: (definition: CompanionDefinition) => CompanionHandle
 }
 
 export interface SessionTransportLaunch {

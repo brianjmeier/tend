@@ -33,6 +33,7 @@ export interface StartTendDaemonOptions {
   readonly contextBuilderAdapter?: ProgramLaunchAdapter
   readonly daemonInstanceId?: string
   readonly registryPath: string
+  readonly reloadInterval?: Duration.DurationInput
   readonly repositoryPath: string
   readonly retryDelay?: Duration.DurationInput
   readonly sessions?: {
@@ -87,6 +88,7 @@ export const startTendDaemon = ({
   contextsDirectory,
   daemonInstanceId = crypto.randomUUID(),
   registryPath,
+  reloadInterval,
   repositoryPath,
   retryDelay = "1 second",
   sessions,
@@ -138,6 +140,7 @@ export const startTendDaemon = ({
               ...(contextBuilderAdapter === undefined
                 ? {}
                 : { contextBuilderAdapter }),
+              ...(reloadInterval === undefined ? {} : { reloadInterval }),
               repositoryPath,
               sessions: {
                 agentCapabilities,

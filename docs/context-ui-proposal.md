@@ -209,9 +209,14 @@ onSessionArrive?: (arrival: {
 
 Runs in the **receiving** context's trusted runtime, at the runtime's
 existing transfer choke point, for **every** transfer in — user drag or
-another context's `toolkit.sessions.transfer`. Programmatic arrivals carry no
-`data` (agents with data to hand over already have typed context commands);
-handlers must treat `data` as optional.
+another context's `toolkit.sessions.transfer`. **A programmatic transfer MAY
+carry `data` too**: `transfer` takes the same optional field the user path
+does, bounded identically, and the hook hands it on unchanged — a context
+moving a session it already knows something about has no reason to be made to
+open a second door. Nothing supplies `data` by default, so handlers treat it as
+optional on either rail. (This corrects an earlier draft of this section, which
+said programmatic arrivals carry none; the code has always passed the field
+through, and decision 3 of 2026-07-26 keeps it.)
 
 Ordering: the hook runs **before** the registry commit; if it fails, the
 transfer fails, nothing moved, and the UI's existing mutation

@@ -965,6 +965,152 @@ test("agent capability identity is refreshed and applied after context launch pr
   ])
 })
 
+/* Capability provisioning belongs to the machine that runs the program, and a
+   capability this daemon mints only works on this daemon's machine: the file
+   carries local permissions and the socket path inside it is a local path. A
+   session whose launch names an execution target is provisioned by whatever
+   daemon lives there — which, for a daemon home, is that home's own daemon, and
+   for an ssh target is nobody.
+
+   Minting one anyway is not merely wasted work: it registers a live token in
+   `resolveCaller` for a program that can never present it, and it leaves the
+   context's own forged value one transport layer away from travelling. */
+test("a session that runs on another machine is issued no capability here", async () => {
+  const events: string[] = []
+  const launches: unknown[] = []
+  const agentCapabilities: AgentCapabilityManager = {
+    refresh: (sessionIds) =>
+      Effect.sync(() => {
+        events.push(`refresh:${sessionIds.join(",")}`)
+      }),
+    prepare: (sessionId) =>
+      Effect.sync(() => {
+        events.push(`prepare:${sessionId}`)
+        return {
+          capabilityFilePath: `/private/capabilities/${sessionId}.json`,
+        }
+      }),
+    revoke: (sessionId) =>
+      Effect.sync(() => {
+        events.push(`revoke:${sessionId}`)
+      }),
+    prepareCompanion: () => Effect.die("not used"),
+    resolveCaller: () => Effect.die("not used"),
+  }
+  const service = await Effect.runPromise(
+    startService({
+      agentCapabilities,
+      resolveLaunch: () =>
+        Effect.succeed({
+          executable: "generic-harness",
+          args: [],
+          execution: {
+            kind: "ssh" as const,
+            host: "devbox",
+            workingDirectory: "/home/brian/monorepo",
+          },
+          env: {
+            CONTEXT_VALUE: "kept",
+            TEND_AGENT_CAPABILITY_FILE: "/forged/by-context",
+          },
+        }),
+      transport: {
+        create: (launch) =>
+          Effect.sync(() => {
+            events.push("transport")
+            launches.push(launch)
+          }),
+        list: Effect.succeed(new Set()),
+      },
+    }),
+  )
+
+  await Effect.runPromise(
+    service.create({
+      id: "worker-1",
+      contextId: "workers",
+      launch: { executable: "requested", args: [] },
+    }),
+  )
+
+  expect(events).toEqual(["refresh:", "transport"])
+  /* And the context's forged path does not ride along. The ssh transport strips
+     this key too, but a value that survives only because the last layer removes
+     it is one refactor away from being a credential a context wrote itself. */
+  expect(launches).toEqual([
+    {
+      zellijSessionId: "tend-zellij-1",
+      args: ["generic-harness"],
+      cwd: "/configured/repository",
+      execution: {
+        kind: "ssh",
+        host: "devbox",
+        workingDirectory: "/home/brian/monorepo",
+      },
+      env: { CONTEXT_VALUE: "kept" },
+    },
+  ])
+})
+
+/* The mint site was not the only place that provisioned unconditionally.
+   Startup refreshes every non-archived session's capability, which re-mints one
+   for each — so a daemon restart put the phantom token back for every session
+   living on another machine, and the fix at `create` would have looked correct
+   while lasting exactly until the next restart.
+
+   Excluding them also lets `refresh`'s own sweep delete the files, since a
+   capability for a program on another machine is one nothing can ever use. */
+test("startup refreshes capabilities only for sessions this daemon runs", async () => {
+  const refreshed: string[][] = []
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "local-worker",
+          zellijSessionId: "tend-local-worker",
+          contextId: "workers",
+          archived: false,
+        },
+        {
+          id: "remote-medic",
+          zellijSessionId: "tend-remote-medic",
+          contextId: "medics",
+          archived: false,
+          execution: {
+            kind: "ssh",
+            host: "devbox",
+            workingDirectory: "/home/brian/monorepo",
+          },
+        },
+      ],
+    }),
+  )
+  const agentCapabilities: AgentCapabilityManager = {
+    refresh: (sessionIds) =>
+      Effect.sync(() => {
+        refreshed.push([...sessionIds])
+      }),
+    prepare: () => Effect.die("not used"),
+    revoke: () => Effect.void,
+    prepareCompanion: () => Effect.die("not used"),
+    resolveCaller: () => Effect.die("not used"),
+  }
+  await Effect.runPromise(
+    startService({
+      agentCapabilities,
+      store,
+      transport: {
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-local-worker", "tend-remote-medic"])),
+      },
+    }),
+  )
+
+  expect(refreshed).toEqual([["local-worker"]])
+})
+
 test("agent capabilities follow durable session restore and archive lifecycle", async () => {
   const events: string[] = []
   const store = makeMemorySessionRegistryStore()

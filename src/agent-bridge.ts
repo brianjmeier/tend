@@ -98,6 +98,28 @@ export const applyAgentCapabilityEnvironment = (
     [TEND_AGENT_CAPABILITY_FILE_ENV]: capabilityFilePath,
   })
 
+/**
+ * The same rule as `applyAgentCapabilityEnvironment` in the case where there is
+ * nothing to apply: whatever else is in this environment, the capability
+ * variable is Tend's to write and nobody else's.
+ *
+ * Silence is not enough. A context composes a launch environment, so it can put
+ * a path of its choosing under this name — and when nothing overwrites it, that
+ * path is what the program reads. Every caller of `applyAgentCapabilityEnvironment`
+ * needs a partner for the branch where no capability was minted, or the
+ * not-minting quietly promotes the context's value to the real one.
+ */
+export const withoutAgentCapabilityEnvironment = (
+  environment: Readonly<Record<string, string>> | undefined,
+): Readonly<Record<string, string>> | undefined => {
+  if (environment === undefined) return undefined
+  if (!Object.hasOwn(environment, TEND_AGENT_CAPABILITY_FILE_ENV)) {
+    return environment
+  }
+  const { [TEND_AGENT_CAPABILITY_FILE_ENV]: _removed, ...rest } = environment
+  return Object.freeze(rest)
+}
+
 const isSafeAbsolutePath = (value: unknown): value is string =>
   typeof value === "string" &&
   value.length > 0 &&

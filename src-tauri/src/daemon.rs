@@ -105,11 +105,19 @@ pub struct DaemonCoordinator {
     last_spawn_attempt: Mutex<Option<Instant>>,
 }
 
+/* `deny_unknown_fields` makes these two structs a schema in the strongest
+   sense: a field the daemon gains and Rust does not know about is not ignored,
+   it fails the whole decode — `probe_tend_health` answers `Ambiguous`, the
+   ensure loop refuses to join, and Tend reports its own healthy daemon as
+   unavailable. No fixture in this file can catch that, because every fixture
+   here is hand-written to match. `wire-contracts.test.ts` compares these field
+   lists against the keys a real running daemon answers with. */
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct AvailableHealth {
     protocol_version: u8,
     daemon_instance_id: String,
+    build_id: String,
     status: AvailableHealthStatus,
 }
 
@@ -125,6 +133,7 @@ enum AvailableHealthStatus {
 struct UnavailableHealth {
     protocol_version: u8,
     daemon_instance_id: String,
+    build_id: String,
     status: UnavailableHealthStatus,
     issue: HealthIssue,
 }
@@ -142,13 +151,39 @@ struct HealthIssue {
     message: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 enum HealthIssueCode {
     ContextsUnavailable,
     DaemonUnavailable,
     RegistryUnavailable,
 }
+
+/// The one place Rust spells the daemon's status sentences.
+///
+/// These bytes are a copy. `src/wire-vocabulary.ts` owns
+/// `DAEMON_STATUS_ISSUE_WIRE_MESSAGES`, and the shell accepts a running-but-
+/// degraded daemon as a valid identity only when the sentence it sends matches
+/// the pairing below exactly. Reword either side alone and the shell stops
+/// being able to tell a live-but-degraded daemon from a stale socket — silently,
+/// because no Rust build reads the TypeScript and no TypeScript build reads
+/// this. `the_daemon_status_sentences_match_the_shared_wire_vocabulary` reads
+/// the TypeScript table and compares it to this array, so the copy cannot drift
+/// without a gate naming the other side.
+const HEALTH_ISSUE_WIRE_MESSAGES: [(HealthIssueCode, &str); 3] = [
+    (
+        HealthIssueCode::ContextsUnavailable,
+        "The contexts directory is unavailable.",
+    ),
+    (
+        HealthIssueCode::DaemonUnavailable,
+        "The Tend daemon is unavailable.",
+    ),
+    (
+        HealthIssueCode::RegistryUnavailable,
+        "The session registry is unavailable.",
+    ),
+];
 
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
@@ -157,40 +192,53 @@ enum HealthResponse {
     Unavailable(UnavailableHealth),
 }
 
+/* Shape only, never equality against the shell's own build. Which Tend a home
+   runs is a question the renderer answers, because it is the side that can say
+   so on screen and offer the fix; the shell only needs to know it is talking to
+   something that is a Tend daemon at all. Comparing here as well would make the
+   ensure loop refuse to join a skewed daemon, and then the renderer could never
+   read a `hello` from it to name the skew. */
+fn is_build_identity(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || "._+-".contains(character))
+        && value
+            .chars()
+            .next()
+            .is_some_and(|first| first.is_ascii_alphanumeric())
+}
+
 fn has_valid_health_identity(response: &HealthResponse) -> bool {
-    let (protocol_version, daemon_instance_id, issue_is_valid) = match response {
+    let (protocol_version, daemon_instance_id, build_id, issue_is_valid) = match response {
         HealthResponse::Available(health) => {
             let _ = &health.status;
             (
                 health.protocol_version,
                 health.daemon_instance_id.as_str(),
+                health.build_id.as_str(),
                 true,
             )
         }
         HealthResponse::Unavailable(health) => {
             let _ = &health.status;
-            let issue_is_valid = matches!(
-                (&health.issue.code, health.issue.message.as_str()),
-                (
-                    HealthIssueCode::ContextsUnavailable,
-                    "The contexts directory is unavailable."
-                ) | (
-                    HealthIssueCode::DaemonUnavailable,
-                    "The Tend daemon is unavailable."
-                ) | (
-                    HealthIssueCode::RegistryUnavailable,
-                    "The session registry is unavailable."
-                )
-            );
+            let issue_is_valid = HEALTH_ISSUE_WIRE_MESSAGES
+                .iter()
+                .any(|(code, message)| {
+                    *code == health.issue.code && *message == health.issue.message
+                });
             (
                 health.protocol_version,
                 health.daemon_instance_id.as_str(),
+                health.build_id.as_str(),
                 issue_is_valid,
             )
         }
     };
     protocol_version == 1
         && issue_is_valid
+        && is_build_identity(build_id)
         && !daemon_instance_id.is_empty()
         && daemon_instance_id.trim() == daemon_instance_id
 }
@@ -320,10 +368,38 @@ mod tests {
     };
 
     use super::{
-        DAEMON_PATH, EnsureAction, SocketProbe, daemon_arguments, daemon_command, ensure_action,
-        probe_tend_health,
+        DAEMON_PATH, EnsureAction, HEALTH_ISSUE_WIRE_MESSAGES, SocketProbe, daemon_arguments,
+        daemon_command, ensure_action, probe_tend_health,
     };
-    use crate::settings::TendSettings;
+    use crate::{settings::TendSettings, wire_vocabulary};
+
+    /// The shell's copy of the daemon-status sentences must stay byte-identical
+    /// to the TypeScript table that owns them. `include_str!` is what makes this
+    /// a ratchet rather than a comment: editing `src/wire-vocabulary.ts` forces
+    /// this crate to rebuild, so the comparison cannot go stale.
+    #[test]
+    fn the_daemon_status_sentences_match_the_shared_wire_vocabulary() {
+        let shared = wire_vocabulary::daemon_status_issue_wire_messages();
+        let ours: Vec<(String, String)> = HEALTH_ISSUE_WIRE_MESSAGES
+            .iter()
+            .map(|(code, message)| {
+                let encoded = serde_json::to_string(code).expect("serialize health issue code");
+                (
+                    encoded.trim_matches('"').to_owned(),
+                    (*message).to_owned(),
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            ours, shared,
+            "src-tauri/src/daemon.rs and src/wire-vocabulary.ts disagree about the daemon's \
+             status sentences. has_valid_health_identity compares (code, message) PAIRS byte for \
+             byte, so whichever side was reworded alone has to be brought back into line — a \
+             mismatch makes probe_tend_health answer Ambiguous for a daemon that is running and \
+             honestly unavailable, and Tend can no longer tell it from a stale socket."
+        );
+    }
 
     #[test]
     fn a_second_bootstrap_does_not_spawn_during_the_startup_grace_period() {
@@ -361,7 +437,7 @@ mod tests {
             let (mut stream, _) = listener.accept().expect("accept health probe");
             let mut request = [0_u8; 1024];
             let _ = stream.read(&mut request).expect("read health probe");
-            let body = br#"{"protocolVersion":1,"daemonInstanceId":"not-tend","status":"ready","extra":true}"#;
+            let body = br#"{"protocolVersion":1,"daemonInstanceId":"not-tend","buildId":"0.1.0","status":"ready","extra":true}"#;
             write!(
                 stream,
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -380,9 +456,9 @@ mod tests {
     #[test]
     fn health_identity_requires_protocol_one_and_a_trimmed_nonempty_daemon_id() {
         for body in [
-            r#"{"protocolVersion":2,"daemonInstanceId":"daemon-1","status":"ready"}"#,
-            r#"{"protocolVersion":1,"daemonInstanceId":"","status":"ready"}"#,
-            r#"{"protocolVersion":1,"daemonInstanceId":" daemon-1","status":"ready"}"#,
+            r#"{"protocolVersion":2,"daemonInstanceId":"daemon-1","buildId":"0.1.0","status":"ready"}"#,
+            r#"{"protocolVersion":1,"daemonInstanceId":"","buildId":"0.1.0","status":"ready"}"#,
+            r#"{"protocolVersion":1,"daemonInstanceId":" daemon-1","buildId":"0.1.0","status":"ready"}"#,
         ] {
             let health = serde_json::from_str(body).expect("decode health shape");
             assert!(
@@ -391,20 +467,48 @@ mod tests {
             );
         }
         let valid = serde_json::from_str(
-            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","status":"starting"}"#,
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"0.1.0","status":"starting"}"#,
         )
         .expect("decode valid health");
         assert!(super::has_valid_health_identity(&valid));
         let contexts_unavailable = serde_json::from_str(
-            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","status":"unavailable","issue":{"code":"contexts-unavailable","message":"The contexts directory is unavailable."}}"#,
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"0.1.0","status":"unavailable","issue":{"code":"contexts-unavailable","message":"The contexts directory is unavailable."}}"#,
         )
         .expect("decode contexts-unavailable health");
         assert!(super::has_valid_health_identity(&contexts_unavailable));
         let mismatched_safe_message = serde_json::from_str(
-            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","status":"unavailable","issue":{"code":"contexts-unavailable","message":"The Tend daemon is unavailable."}}"#,
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"0.1.0","status":"unavailable","issue":{"code":"contexts-unavailable","message":"The Tend daemon is unavailable."}}"#,
         )
         .expect("decode structurally valid mismatched health");
         assert!(!super::has_valid_health_identity(&mismatched_safe_message));
+    }
+
+    /// A daemon that will not say which Tend it is cannot be one this shell
+    /// knows how to talk to. The absent case is stricter than the malformed
+    /// one on purpose: `build_id` is a required field, so a health body without
+    /// it fails to decode at all, which `probe_tend_health` already reads as
+    /// `Ambiguous`.
+    #[test]
+    fn a_daemon_that_names_no_build_is_not_a_valid_tend_identity() {
+        assert!(
+            serde_json::from_str::<super::HealthResponse>(
+                r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","status":"ready"}"#,
+            )
+            .is_err(),
+            "a health body with no buildId decoded"
+        );
+        for body in [
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"","status":"ready"}"#,
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":" 0.1.0","status":"ready"}"#,
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"-0.1.0","status":"ready"}"#,
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"0.1.0 (dev)","status":"ready"}"#,
+        ] {
+            let health = serde_json::from_str(body).expect("decode health shape");
+            assert!(
+                !super::has_valid_health_identity(&health),
+                "accepted {body}"
+            );
+        }
     }
 
     #[test]

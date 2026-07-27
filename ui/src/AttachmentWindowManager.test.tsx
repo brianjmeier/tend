@@ -499,6 +499,119 @@ describe("attachment window manager", () => {
     expect(view.getByText("Newer ink")).toBeTruthy()
   })
 
+  test("a move that lands where the window already is changes nothing downstream", async () => {
+    // `resizeWindow` and `resizeBoard` each bail to the value they were given
+    // when a pointer past a clamp keeps reporting the same result, and each
+    // says in a comment why: re-rendering a window mid-drag re-renders the
+    // terminal inside it. `moveWindow` did the `current.map(...)` without the
+    // check, so every pointermove against a clamp produced a fresh array and a
+    // fresh window object.
+    //
+    // The array is what escapes: `windows` is a dependency of the effect that
+    // reports open attachments outward, so an unchanged drag re-fired it on
+    // every move. App happens to bail on an equivalent set, which is the only
+    // reason this is churn rather than a loop — a guard the manager should not
+    // be relying on a consumer to hold.
+    const manager = createRef<AttachmentWindowManagerHandle>()
+    const reports: string[][] = []
+    const view = render(
+      <AttachmentWindowManager
+        ref={manager}
+        client={client()}
+        appearance="light"
+        appVisible
+        snapshot={snapshot(1, "Workers")}
+        onOpenAttachmentsChange={(ids) => reports.push([...ids])}
+        onClosed={() => {}}
+      />,
+    )
+    act(() => {
+      manager.current?.open({
+        attachmentId: "attachment-fix-login",
+        title: "fix-login",
+        contextTitle: "Workers",
+        retention: "independent",
+      })
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    const frame = view.getByRole("group", {
+      name: /^Window frame for fix-login/,
+    })
+    const windowElement = view.getByRole("dialog", {
+      name: "Session fix-login",
+    })
+    fireEvent.pointerDown(frame, {
+      pointerId: 7,
+      button: 0,
+      clientX: 400,
+      clientY: 400,
+    })
+    // Far past the top-left clamp, three times. Every one of these resolves to
+    // the same clamped origin.
+    fireEvent.pointerMove(window, { pointerId: 7, clientX: -9000, clientY: -9000 })
+    const clamped = {
+      left: windowElement.style.left,
+      top: windowElement.style.top,
+    }
+    const reportsAfterClamping = reports.length
+
+    fireEvent.pointerMove(window, { pointerId: 7, clientX: -9100, clientY: -9100 })
+    fireEvent.pointerMove(window, { pointerId: 7, clientX: -9200, clientY: -9200 })
+    fireEvent.pointerUp(window, { pointerId: 7 })
+
+    // The window has not moved...
+    expect(windowElement.style.left).toBe(clamped.left)
+    expect(windowElement.style.top).toBe(clamped.top)
+    // ...so nothing about the open attachments was worth saying again.
+    expect(reports.length).toBe(reportsAfterClamping)
+  })
+
+  test("a move that actually moves still moves", async () => {
+    const manager = createRef<AttachmentWindowManagerHandle>()
+    const view = render(
+      <AttachmentWindowManager
+        ref={manager}
+        client={client()}
+        appearance="light"
+        appVisible
+        snapshot={snapshot(1, "Workers")}
+        onClosed={() => {}}
+      />,
+    )
+    act(() => {
+      manager.current?.open({
+        attachmentId: "attachment-fix-login",
+        title: "fix-login",
+        contextTitle: "Workers",
+        retention: "independent",
+      })
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    const frame = view.getByRole("group", {
+      name: /^Window frame for fix-login/,
+    })
+    const windowElement = view.getByRole("dialog", {
+      name: "Session fix-login",
+    })
+    const before = windowElement.style.left
+    fireEvent.pointerDown(frame, {
+      pointerId: 8,
+      button: 0,
+      clientX: 400,
+      clientY: 400,
+    })
+    fireEvent.pointerMove(window, { pointerId: 8, clientX: 460, clientY: 400 })
+    fireEvent.pointerUp(window, { pointerId: 8 })
+
+    expect(windowElement.style.left).not.toBe(before)
+  })
+
   test("drags the board wider, clamps it, and carries the width to the next window", async () => {
     const manager = createRef<AttachmentWindowManagerHandle>()
     const view = render(

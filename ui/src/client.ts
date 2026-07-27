@@ -306,6 +306,14 @@ export type TendClientState =
           | "protocol-unavailable"
           | "registry-unavailable"
           | "contexts-unavailable"
+          /**
+           * The renderer's own conclusion, not a code any daemon sends: the
+           * local daemon is healthy and was built from a different Tend. It
+           * sits beside the wire codes because the canvas is equally
+           * unavailable either way — but unlike them it is never retried, so
+           * whoever renders it must not offer a retry as the fix.
+           */
+          | "daemon-build-skew"
         readonly message: string
       }
       readonly snapshot?: TendCanvasSnapshot
@@ -409,16 +417,70 @@ export interface FakeTendClientOptions {
   readonly attachment?: TendAttachmentPort
 }
 
+/* The fake used to hand the app whatever object a test wrote — unfrozen, with
+   every untouched context carried across publishes **by reference**. Production
+   does the opposite: a snapshot arrives as JSON, the canvas-stream decoder walks
+   it into a wholly new deeply frozen graph, and the client layer merges homes on
+   top of that. Nothing survives a publish by identity, and nothing the app holds
+   can be written to. A fake steadier than the thing it stands for is not a
+   convenience, it is a blind spot — it is why the intake panel could compare its
+   document by object identity, close itself mid-typing whenever any agent
+   anywhere printed a line, and have no test able to see it.
+
+   Rebuilt through JSON rather than by hand: the round trip cannot forget a
+   nested field the way a hand-written copy can, and it also refuses anything a
+   snapshot could never really hold — `undefined` in an array, a function, a
+   cycle.
+
+   Note what this deliberately does *not* do: re-run `decodeSnapshot`. That
+   decodes the **wire**, and this port sits one step later — after the client
+   layer has stamped `home`, `unreachable` and `attentionWhileAway`, which the
+   wire decoder rejects on purpose. Nor is the decoder idempotent: it accepts an
+   issue only with its *wire* sentence and hands back the *safe* one, so its own
+   output will not go through it twice. Running it here would have meant
+   rewriting eight tests into a vocabulary this boundary does not speak, four of
+   them the very tests covering the shell-assigned fields. Freezing and
+   rebuilding is the property production actually has here; wire validation
+   belongs to `canvas-stream.test.ts`, which does it against the wire. */
+const deepFreeze = <Value>(value: Value): Value => {
+  if (typeof value !== "object" || value === null || Object.isFrozen(value)) {
+    return value
+  }
+  for (const child of Object.values(value)) deepFreeze(child)
+  return Object.freeze(value)
+}
+
+/**
+ * What a publish has to survive before a test may believe it. Exported so the
+ * harnesses in `App.test.tsx` that publish snapshots themselves — rather than
+ * through this fake — hold the same line from the same implementation, instead
+ * of each carrying its own JSON round trip that can drift from this one.
+ *
+ * Parity target: `canvas-stream.ts`'s `decodeSnapshot` (the `Object.freeze` at
+ * its return, and the 17 in that file). This is the freeze-and-rebuild half of
+ * what it does, deliberately without the wire validation — see
+ * `createFakeTendClient` below for why that half cannot live here.
+ */
+export const asProductionRepublishes = (
+  snapshot: TendCanvasSnapshot,
+): TendCanvasSnapshot =>
+  deepFreeze(JSON.parse(JSON.stringify(snapshot)) as TendCanvasSnapshot)
+
+const throughTheCodec = asProductionRepublishes
+
 export const createFakeTendClient = (
   initialState: TendClientState,
   options: FakeTendClientOptions = {},
 ): TendClientPort => {
-  let state = initialState
+  let state =
+    initialState.snapshot === undefined
+      ? initialState
+      : { ...initialState, snapshot: throughTheCodec(initialState.snapshot) }
   const listeners = new Set<() => void>()
 
   const publishSnapshot = (snapshot: TendCanvasSnapshot) => {
     if (state.snapshot === undefined) return
-    state = { ...state, snapshot }
+    state = { ...state, snapshot: throughTheCodec(snapshot) }
     for (const listener of listeners) listener()
   }
 

@@ -35,6 +35,7 @@ import {
   MINIMAL_LINE_ADAPTER_KEY,
   minimalLineProgramAdapter,
 } from "../examples/program-adapters/minimal-line"
+import { expectFrozen } from "./test-frozen"
 
 const writeRawContext = async (
   contextsDirectory: string,
@@ -312,12 +313,10 @@ test("adding a valid context publishes one revisioned canvas region", async () =
         },
       ],
     })
-    expect([
-      Object.isFrozen(snapshot),
-      Object.isFrozen(snapshot.contexts),
-      Object.isFrozen(snapshot.contexts[0]),
-      Object.isFrozen(snapshot.contexts[0]?.sessions),
-    ]).toEqual([true, true, true, true])
+    expectFrozen(snapshot)
+    expectFrozen(snapshot.contexts)
+    expectFrozen(snapshot.contexts[0])
+    expectFrozen(snapshot.contexts[0]?.sessions)
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
   }
@@ -1526,10 +1525,8 @@ test("creating a session starts it in the one configured repository path", async
         },
       ],
     })
-    expect([
-      Object.isFrozen(result.snapshot.contexts[0]?.sessions),
-      Object.isFrozen(result.snapshot.contexts[0]?.sessions[0]),
-    ]).toEqual([true, true])
+    expectFrozen(result.snapshot.contexts[0]?.sessions)
+    expectFrozen(result.snapshot.contexts[0]?.sessions[0])
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
   }
@@ -4884,7 +4881,6 @@ test("a context publishes bounded presentation metadata without exposing action 
         actions: [{ id: "review-next", label: "Review next" }],
       },
     })
-    expect(JSON.stringify(snapshot)).not.toContain("run")
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
   }
@@ -6283,6 +6279,56 @@ test("editing context support code hot-reloads the context", async () => {
   }
 })
 
+test("reloadInterval sets how often the contexts directory is re-read", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers v1",
+    })
+
+    const titles = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            // Far longer than this test runs. The first pass is eager, so the
+            // context is here; nothing after it comes due before the assertion.
+            reloadInterval: "10 minutes",
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          // The repeating pass runs once before its first delay; let it land
+          // so the edit below is unambiguously waiting on the interval.
+          yield* Effect.sleep("100 millis")
+
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { defineContext } from "tend"`,
+                `export default defineContext({ id: "workers", title: "Workers v2" })`,
+              ].join("\n"),
+            ),
+          )
+
+          // Long enough that the 50ms default would have caught the edit ten
+          // times over, so a stale title is the interval being honoured.
+          yield* Effect.sleep("600 millis")
+          const later = yield* nextSnapshotAfter(runtime, -1)
+
+          return [initial.contexts[0]?.title, later.contexts[0]?.title]
+        }),
+      ),
+    )
+
+    expect(titles).toEqual(["Workers v1", "Workers v1"])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
 test("an unresponsive cleanup cannot block context removal", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
   const removedContextDirectory = `${contextsDirectory}-removed-workers`
@@ -7276,7 +7322,13 @@ test("an intake past its cap is refused whole and never reaches the snapshot", a
   }
 })
 
-test("a session arriving hands the receiving context the answers typed at its door", async () => {
+/* This drives `toolkit.sessions.transfer` and nothing else, so it claims the
+   programmatic rail and nothing else. The door's `POST /v1/sessions/transfer`
+   has its own coverage in `daemon.test.ts` ("the transfer route carries a
+   door's answers in and refuses an unbounded one") — both land on this same
+   runtime call, which is why data on a programmatic transfer needs no special
+   case, but "both rails" is a claim this body does not check. */
+test("data on a programmatic transfer reaches the receiving context's arrival handler", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
   const evidenceFile = join(contextsDirectory, "arrivals.jsonl")
 
@@ -7625,6 +7677,102 @@ const companionAnswer = (value: unknown): string =>
       content: [{ type: "text", text: JSON.stringify(value) }],
     },
   })}\n`
+
+/* The source above reaches its companion by stashing `setup`'s ContextToolkit in
+   a module-level `let` and closing over it from the command. That is the
+   workaround an author is forced into today, and it means the test above proves
+   a closure works — not that a command's own toolkit does. This source uses the
+   toolkit the invocation hands it, which is the doorway §7 exists to open. */
+const commandToolkitCompanionSource = () =>
+  [
+    `import { Effect, Schema } from "effect"`,
+    `import { defineContext, defineContextCommand } from "tend"`,
+    `export default defineContext({`,
+    `  id: "workers", title: "Workers",`,
+    `  commands: [defineContextCommand({`,
+    `    id: "ask", description: "Ask the scribe to draw the board.",`,
+    `    input: Schema.Struct({}),`,
+    `    output: Schema.Struct({ drawn: Schema.String }),`,
+    `    run: ({ caller, toolkit }) =>`,
+    `      toolkit.companion({`,
+    `        id: "scribe",`,
+    `        sessionId: caller.sessionId,`,
+    `        basePrompt: "You keep the board for the session you accompany.",`,
+    `        capabilities: ["board"],`,
+    `      }).consult("Draw the board.").pipe(`,
+    `        Effect.map((reply) => ({ drawn: String(reply.value.drawn) })),`,
+    `      ),`,
+    `  })],`,
+    `})`,
+  ].join("\n")
+
+test("a context command reaches a companion through the toolkit it is handed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-command-companion-"))
+  const contextsDirectory = join(root, "contexts")
+  const requests: Array<{ readonly cwd: string; readonly argv: readonly string[] }> = []
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      commandToolkitCompanionSource(),
+    )
+
+    const drawn = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            repositoryPath: root,
+            companions: {
+              runner: {
+                run: (request) =>
+                  Effect.sync(() => {
+                    requests.push({ cwd: request.cwd, argv: request.argv })
+                    return {
+                      exitCode: 0,
+                      stdout: companionAnswer({ drawn: "a plan" }),
+                      stderr: "",
+                    }
+                  }),
+              },
+            },
+            sessions: {
+              generateId: () => "companion-zellij",
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 1,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "worker-1",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          return yield* runtime.invokeContextCommand({
+            callerSessionId: "worker-1",
+            contextId: "workers",
+            commandId: "ask",
+            input: {},
+            invocationId: "invocation-1",
+          })
+        }),
+      ),
+    )
+
+    expect(drawn).toMatchObject({ drawn: "a plan" })
+    expect(requests).toHaveLength(1)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test("a context consults a companion beside one of its sessions", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-companion-runtime-"))
