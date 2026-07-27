@@ -120,12 +120,35 @@ tunnel_up() {
   mkdir -p "$HOMES_DIR"
   tunnel_down >/dev/null 2>&1 || true
   rm -f "$SOCKET"
+  # Read the value off a SENTINEL line, not off stdout as a whole. A login
+  # shell prints whatever the box's rc files print — nvm, conda, direnv — and
+  # `printf %s "$HOME"` alone returns that noise with the answer glued to the
+  # end of it. Measured against this container's `.profile`:
+  #
+  #   printf %s "$HOME"            → "[profile] nvm loaded\n/home/<user>"
+  #   printf "TEND_HOME=%s\n" …    → "[profile] nvm loaded\nTEND_HOME=/home/<user>"
+  #
+  # The sentinel survives noise on either side of it; "the last non-empty line"
+  # only survives noise that happens to come first. Neither the script nor the
+  # sentinel contains a single quote, so the `sh -lc '…'` wrapping stays sound.
   local remote_home
-  remote_home="$(login_shell 'printf %s "$HOME"')"
-  if [ -z "$remote_home" ]; then
-    stage "tunnel" "FAILED — remote \$HOME came back empty"
-    return 1
-  fi
+  remote_home="$(login_shell 'printf "TEND_HOME=%s\n" "$HOME"' \
+    | sed -n 's/^TEND_HOME=//p' | head -n 1)"
+  case "$remote_home" in
+    /*) ;;
+    *)
+      stage "tunnel" "FAILED — remote \$HOME did not resolve to an absolute path"
+      return 1
+      ;;
+  esac
+  # A colon would be read as a field separator by -L and silently reshape the
+  # forward; whitespace would split the argument.
+  case "$remote_home" in
+    *:*|*[[:space:]]*)
+      stage "tunnel" "FAILED — remote \$HOME contains a colon or whitespace"
+      return 1
+      ;;
+  esac
   # Detached stdio: a backgrounded ssh that inherits the caller's stdout holds
   # the pipe open forever, so `./devbox-provision.sh | tail` never returns.
   ssh -N \

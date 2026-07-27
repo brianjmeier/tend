@@ -19,6 +19,23 @@ const root = join(import.meta.dir, "..")
 const read = (path: string): Promise<string> =>
   readFile(join(root, path), "utf8")
 
+/*
+ * Shell source with its comment lines removed.
+ *
+ * Every assertion below asks whether a literal appears in the script, and a
+ * comment explaining a literal contains that literal. This file passed once on
+ * exactly that: the harness's `$HOME` resolution changed, and the assertion
+ * pinning the old form stayed green because the new code's comment quoted the
+ * old form while explaining why it had been replaced. A ratchet satisfied by
+ * prose is worse than none — it reports that it is watching something it is
+ * not.
+ */
+const executable = (source: string): string =>
+  source
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("#"))
+    .join("\n")
+
 // The literal between the first pair of double quotes on a `const NAME: &str =`
 // line, un-escaped back to what Rust actually holds.
 const rustStringConstant = (source: string, name: string): string => {
@@ -47,7 +64,7 @@ const shellSingleQuoted = (source: string, name: string): string => {
 describe("the containerized devbox runs the app's own provisioning recipe", () => {
   test("every remote script matches src-tauri/src/provision.rs verbatim", async () => {
     const rust = await read("src-tauri/src/provision.rs")
-    const shell = await read("scripts/devbox-provision.sh")
+    const shell = executable(await read("scripts/devbox-provision.sh"))
 
     for (const name of [
       "CREATE_ROOT_SCRIPT",
@@ -63,7 +80,7 @@ describe("the containerized devbox runs the app's own provisioning recipe", () =
 
   test("the arch mapping covers exactly the unames the Rust accepts", async () => {
     const rust = await read("src-tauri/src/provision.rs")
-    const shell = await read("scripts/devbox-provision.sh")
+    const shell = executable(await read("scripts/devbox-provision.sh"))
 
     // Every uname the Rust maps must be a case the shell also maps, to the
     // same triple. A new supported architecture that only lands in one of them
@@ -95,7 +112,7 @@ describe("the containerized devbox runs the app's own provisioning recipe", () =
 
   test("the tunnel carries the same ssh options homes.rs builds", async () => {
     const homes = await read("src-tauri/src/homes.rs")
-    const shell = await read("scripts/devbox-provision.sh")
+    const shell = executable(await read("scripts/devbox-provision.sh"))
 
     // The options are what make the tunnel behave the way the ensure loop
     // expects — ExitOnForwardFailure so a dead forward is a dead process,
@@ -131,12 +148,12 @@ describe("the containerized devbox runs the app's own provisioning recipe", () =
     expect(homes).toContain(":.tend/tend.sock")
     expect(shell).not.toContain(':.tend/tend.sock"')
     expect(shell).toContain('$remote_home/.tend/tend.sock"')
-    expect(shell).toContain('printf %s "$HOME"')
+    expect(shell).toContain('printf "TEND_HOME=%s')
   })
 
   test("the health probe asks for the path daemon.rs probes", async () => {
     const daemon = await read("src-tauri/src/daemon.rs")
-    const shell = await read("scripts/devbox-provision.sh")
+    const shell = executable(await read("scripts/devbox-provision.sh"))
     expect(daemon).toContain('"/v1/health"')
     expect(shell).toContain("/v1/health")
   })
