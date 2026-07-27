@@ -1,4 +1,4 @@
-import { Effect, Schema, Scope } from "effect"
+import { Effect, ParseResult, Schema, Scope } from "effect"
 import type { ArtifactJsonValue } from "./artifact"
 import type { BoardInputComponent } from "./board"
 import type { AnyContextCommand } from "./context-command"
@@ -286,3 +286,73 @@ export const defineContext = (
 export const decodeContextDefinition = Schema.decodeUnknown(
   ContextDefinitionSchema,
 )
+
+const maximumReportedIssues = 6
+const maximumReasonLength = 120
+
+/**
+ * `commands[0].id` — the way an author would say where they are looking, and
+ * the way they would navigate there in an editor.
+ */
+const pathOf = (path: ReadonlyArray<PropertyKey>): string =>
+  path.reduce<string>(
+    (rendered, key) =>
+      typeof key === "number"
+        ? `${rendered}[${key}]`
+        : rendered === ""
+          ? String(key)
+          : `${rendered}.${String(key)}`,
+    "",
+  )
+
+const shortened = (reason: string): string =>
+  reason.length <= maximumReasonLength
+    ? reason
+    : `${reason.slice(0, maximumReasonLength - 1).trimEnd()}…`
+
+/**
+ * One line an author can act on, out of a `ParseError` that is 806 characters
+ * for a single stray key.
+ *
+ * The copy decision, since this is the first schema failure Tend words itself:
+ * **say where and say what, and say nothing about the schema.** Effect's own
+ * rendering leads with the entire expected shape — every optional, the nested
+ * `sessionExecution` union — and reaches the finding on its last two lines. An
+ * author does not need the shape described back to them; they wrote it. They
+ * need the property and the problem, which is the same contract the board
+ * compiler already keeps ("select at components[0]: …"), so this reads like the
+ * rest of Tend rather than like a decoder.
+ *
+ * Three things this drops on purpose:
+ *
+ * - **The `undefined` arm of an optional.** Every failure inside an optional
+ *   field is reported twice, once for the real shape and once as "Expected
+ *   undefined, actual […]" — an artifact of `Schema.optional`, never anything
+ *   the author did.
+ * - **A root-level structural expectation.** When the value is not an object at
+ *   all, the issue's own message *is* the 806-character dump, so it is the one
+ *   case that must not be quoted.
+ * - **The tail, past six issues** — but never silently: a truncated list that
+ *   does not say it was truncated reads as a complete one.
+ */
+export const describeContextDefinitionFailure = (
+  error: ParseResult.ParseError,
+): string => {
+  const issues = ParseResult.ArrayFormatter.formatErrorSync(error)
+    .filter(({ message }) => !message.startsWith("Expected undefined, actual"))
+    .map(({ path, message }) => ({ where: pathOf(path), reason: message }))
+
+  const named = issues.filter(({ where }) => where !== "")
+  if (named.length === 0) {
+    return "context definition is invalid: the default export is not a context definition"
+  }
+
+  const shown = named
+    .slice(0, maximumReportedIssues)
+    .map(({ where, reason }) => `${where} ${shortened(reason)}`)
+  const remaining = named.length - shown.length
+
+  return `context definition is invalid: ${shown.join("; ")}${
+    remaining > 0 ? `; and ${remaining} more` : ""
+  }`
+}
