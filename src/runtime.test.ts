@@ -7276,7 +7276,12 @@ test("an intake past its cap is refused whole and never reaches the snapshot", a
   }
 })
 
-test("a session arriving hands the receiving context the answers typed at its door", async () => {
+/* What this actually drives is `toolkit.sessions.transfer` — the programmatic
+   rail — so it says so. The door's route lands on the same runtime call, which
+   is exactly why data riding a programmatic transfer is not a special case: the
+   field is one field, and the hook cannot tell which hand filled it. The old
+   name claimed the user's door and never went near it. */
+test("a transfer that carries data hands it to the receiving context, whichever rail sent it", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
   const evidenceFile = join(contextsDirectory, "arrivals.jsonl")
 
