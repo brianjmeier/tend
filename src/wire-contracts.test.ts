@@ -43,8 +43,23 @@ import {
 const rustSource = (name: string): string =>
   readFileSync(new URL(`../src-tauri/src/${name}`, import.meta.url), "utf8")
 
+/* Comments are stripped before anything is matched, and that is load-bearing
+   rather than tidy. `rendererAttachmentSentences` reports "the renderer spells
+   no attachment sentence at all" when it finds none — so with comments in
+   scope, deleting the renderer's real comparison and leaving a comment that
+   quotes the sentence kept this suite green while nothing compared anything.
+   Verified by doing exactly that: the guard stayed green until this line
+   existed. `rustStructFields` already excluded `//` lines for the same reason;
+   this extends the care to the other direction. */
+const withoutComments = (source: string): string =>
+  source
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(^|[^:])\/\/[^\n]*/gm, "$1")
+
 const rendererSource = (name: string): string =>
-  readFileSync(new URL(`../ui/src/${name}`, import.meta.url), "utf8")
+  withoutComments(
+    readFileSync(new URL(`../ui/src/${name}`, import.meta.url), "utf8"),
+  )
 
 const kebabCase = (variant: string): string =>
   variant

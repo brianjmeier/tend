@@ -952,6 +952,14 @@ function ContextRegion({
               {context.issue?.message ??
                 "Tend could not load this context’s source. Its known sessions remain visible."}
             </span>
+            {/* The author's own sentence, under Tend's. Machine print, small
+                and quiet: it is a quotation from the context file, not
+                something Tend is saying. */}
+            {context.issue?.detail === undefined ? null : (
+              <span className="context-load-error__detail">
+                {context.issue.detail}
+              </span>
+            )}
           </div>
           <div className="context-load-error__actions">
             <button

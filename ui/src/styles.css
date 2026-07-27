@@ -720,6 +720,16 @@ select:focus-visible {
   font-weight: 600;
 }
 
+/* A quotation from the context's own file, so it is quieter than the sentence
+   Tend says above it and it wraps rather than truncating — the property name is
+   usually at the end, and a clipped one is worth nothing. The parent is already
+   mono; this only steps the weight down. */
+.context-load-error__detail {
+  color: color-mix(in oklab, var(--error-text) 78%, transparent);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .context-load-error__actions {
   display: flex;
   flex: 0 0 auto;

@@ -54,6 +54,7 @@ import {
 } from "./context"
 import {
   CONTEXT_ISSUE_WIRE_MESSAGES,
+  isContextIssueDetail,
   MAXIMUM_INTAKE_COMPONENTS,
   MAXIMUM_INTAKE_DOCUMENT_BYTES,
   MAXIMUM_PRESENTATION_COMPONENTS,
@@ -123,6 +124,18 @@ interface LoadedContext {
 
 interface DiscoveredContext extends LoadedContext {
   readonly loadFailed: boolean
+  /**
+   * Why it failed, in the words the failure itself produced. Carried on the
+   * discovery result because the issue is assembled per context id further
+   * down, and this is the only place that still knows the sentence.
+   */
+  readonly loadFailureDetail?: string
+}
+
+/** What a failed load leaves behind: which source, and what was wrong with it. */
+interface ContextLoadFailure {
+  readonly fingerprint: string
+  readonly message: string
 }
 
 interface ActiveContextVersion {
@@ -244,10 +257,15 @@ const createContextPresentationState = (): ContextPresentationState => {
   }
 }
 
-const contextReloadFailedIssue: CanvasIssue = Object.freeze({
-  code: "context-reload-failed",
-  message: CONTEXT_ISSUE_WIRE_MESSAGES["context-reload-failed"],
-})
+const contextReloadFailedIssue = (detail?: string): CanvasIssue =>
+  Object.freeze({
+    code: "context-reload-failed" as const,
+    message: CONTEXT_ISSUE_WIRE_MESSAGES["context-reload-failed"],
+    // The sentence the failure itself produced — "commands[0].id is missing" —
+    // carried only when it is short and single-line enough to render. The
+    // coded message above is unaffected either way.
+    ...(isContextIssueDetail(detail) ? { detail } : {}),
+  })
 
 const contextDiscoveryFailedIssue: CanvasIssue = Object.freeze({
   code: "context-discovery-failed",
@@ -649,7 +667,7 @@ const discoverContexts = (
   contextsDirectory: string,
   buildDirectory: string,
   loadedContexts: Map<string, LoadedContext>,
-  loadFailures: Map<string, string>,
+  loadFailures: Map<string, ContextLoadFailure>,
   activeEntryPaths: ReadonlySet<string>,
   fingerprintContextSources: ContextSourceFingerprinter,
 ) =>
@@ -687,7 +705,7 @@ const discoverContexts = (
         entryPath,
         buildDirectory,
         previous,
-        loadFailures.get(entryPath),
+        loadFailures.get(entryPath)?.fingerprint,
         fingerprintContextSources,
       ).pipe(
         Effect.either,
@@ -698,13 +716,22 @@ const discoverContexts = (
         contexts.push({ ...result.right, loadFailed: false })
       } else {
         if (result.left.fingerprint !== undefined) {
-          loadFailures.set(entryPath, result.left.fingerprint)
+          // The message travelled this far and was dropped here, which is why
+          // every improvement to it has so far been invisible.
+          loadFailures.set(entryPath, {
+            fingerprint: result.left.fingerprint,
+            message: result.left.message,
+          })
         }
         if (
           previous !== undefined &&
           activeEntryPaths.has(entryPath)
         ) {
-          contexts.push({ ...previous, loadFailed: true })
+          contexts.push({
+            ...previous,
+            loadFailed: true,
+            loadFailureDetail: result.left.message,
+          })
         } else if (previous !== undefined) {
           loadedContexts.delete(entryPath)
         }
@@ -1049,7 +1076,7 @@ export const startTendRuntime = ({
     const failedFingerprints = new Map<string, string>()
     const runtimeFailedIds = new Set<string>()
     const loadedContexts = new Map<string, LoadedContext>()
-    const loadFailures = new Map<string, string>()
+    const loadFailures = new Map<string, ContextLoadFailure>()
     const fingerprintContextSources = createContextSourceFingerprinter()
     let currentDefinitions: ContextDefinition[] = []
     let currentIssues = new Map<string, CanvasIssue>()
@@ -1679,7 +1706,13 @@ export const startTendRuntime = ({
               candidate.loadFailed ||
               failedFingerprints.get(id) === candidate.fingerprint
             ) {
-              issues.set(id, contextReloadFailedIssue)
+              issues.set(
+                id,
+                contextReloadFailedIssue(
+                  candidate.loadFailureDetail ??
+                    loadFailures.get(candidate.entryPath)?.message,
+                ),
+              )
               if (!activeVersions.has(id)) {
                 unavailableContextIds.add(id)
               }
