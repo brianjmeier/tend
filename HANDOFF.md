@@ -254,6 +254,12 @@ daemon-teardown bug was exactly this, and it read as load-dependence for a day.
   `deny_unknown_fields` is what turns a non-Tend socket answering plausible JSON
   into `Ambiguous` rather than `Connected`. No test would catch its removal —
   every fixture supplies a valid status. The reason is now in the code.
+- **The attachment guard is better than it was and weaker than it reads.** The
+  comment hole is closed by stripping, but the claim it enforces is only
+  "*somewhere* in the renderer this sentence is spelled and matches Rust" — not
+  "the comparison site still exists". **Deleting one of the two comparisons still
+  passes.** Worth tightening if anyone is in that file; the format-string
+  technique does not transfer, because the sentence is a bare `const`.
 - `daemon.test.ts` imports the wire client from `examples/profiles/` — a core
   gate depending on a userland file authors are told to copy.
 - Live-config drift: `~/.config/tend/{contexts,profiles}` are copies of
