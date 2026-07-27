@@ -372,6 +372,9 @@ const boardComponentRules: Readonly<Record<string, ComponentRule>> = {
 	},
 	divider: { properties: {} },
 	"text-input": { properties: bindingRules, aliases: bindingAliases },
+	// A `select` starts unselected wherever it is mounted — a board, a context's
+	// region strip, the intake at a door. An answer nobody gave is not an answer,
+	// so an author who wants one already in the box names it with `value`.
 	select: {
 		properties: {
 			...bindingRules,
@@ -380,8 +383,25 @@ const boardComponentRules: Readonly<Record<string, ComponentRule>> = {
 				"a non-empty list of strings",
 				(value) => Array.isArray(value) && value.length > 0 && isStringList(value),
 			),
+			value: rule(false, "a string", isString),
 		},
-		aliases: { ...bindingAliases, choices: "options", values: "options" },
+		aliases: {
+			...bindingAliases,
+			choices: "options",
+			values: "options",
+			default: "value",
+			selected: "value",
+			preselect: "value",
+		},
+		also: (properties) => {
+			const preselected = properties.value;
+			const options = properties.options;
+			return typeof preselected === "string" &&
+				Array.isArray(options) &&
+				!options.includes(preselected)
+				? "`value` preselects an option, so it must be one of `options`"
+				: undefined;
+		},
 	},
 	checkbox: { properties: bindingRules, aliases: bindingAliases },
 	button: {
@@ -417,7 +437,7 @@ const BOARD_COMPONENTS_DESCRIPTION = [
 	"Ordered board components. Each is { type, properties?, children? }. * marks a required property; everything else listed is optional; unknown properties are an error.",
 	"HAND: note{text*,size:small|regular|large,tint:ink|green|brick} plan{items*:[{text*,state*:open|done|crossed,why,actionId}],title} pin{text*,title} sketch{idiom*:boxes-arrows|ring|underline|margin-arrow,labels} ask{question*,actions:[{id*,label*}]} session-ref{sessionId*,label,note} context-ref{contextId*,label,note} group{title,collapsed}.",
 	"PRINT: heading{text*,level:1-4} prose{text*} markdown{text*} callout{title,text,tone:neutral|positive|warning|critical — needs title or text} code{code*,language} table{columns*,rows*} list{items*} metric{label*,value*} chart{items*:[{label*,value*}]} diagram{nodes*,label} image{source*:data-URI,alt*} divider{}.",
-	"INPUTS: text-input{label*,binding*} select{label*,binding*,options*} checkbox{label*,binding*} button{label*,actionId*}.",
+	"INPUTS: text-input{label*,binding*} select{label*,binding*,options*,value — a select starts unselected unless `value` names one of its options} checkbox{label*,binding*} button{label*,actionId*}.",
 	"LAYOUT is composition: stack{} and row{} nest via children. Only stack, row, group, prose, markdown, callout take children — every other type is a leaf and children on it are an error. A row's child may carry weight (positive number) for proportional width.",
 	"ASK: inputs are SIBLINGS of the ask in the same list, never its children. Whichever button or ask action the user presses carries every bound value on the board, keyed by its binding.",
 	"INTERACTIVE PLAN: give a plan item an actionId and the user can tick it themselves; the tick dispatches that actionId with data { item: the item's text, checked: true|false } plus the bound values. Items without actionId stay static authored state, and a crossed item is never checkable.",

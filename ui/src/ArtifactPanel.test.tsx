@@ -589,6 +589,86 @@ test("an ask beside a bound input answers with the typed reply, not an empty cho
   )
 })
 
+/* A `select` used to answer with its first option whether or not anyone had
+   looked at it, so a door that asked "which PR?" reported the top of the list as
+   the user's choice. It starts unselected instead — board and door alike — and
+   an author who wants an answer already in the box says so with `value`. */
+test("a bound select answers nothing until it is chosen", async () => {
+  const dispatched: unknown[] = []
+  const reported: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["priority", "apply"],
+        [
+          {
+            id: "priority",
+            type: "select",
+            properties: {
+              label: "Priority",
+              binding: "priority",
+              options: ["low", "high"],
+            },
+          },
+          {
+            id: "apply",
+            type: "button",
+            properties: { label: "Apply", actionId: "apply" },
+          },
+        ],
+      )}
+      dispatchAction={async (actionId, data) => {
+        dispatched.push({ actionId, data })
+      }}
+      onDataChange={(data) => reported.push(data)}
+    />,
+  )
+
+  const field = view.getByRole("combobox", { name: "Priority" }) as HTMLSelectElement
+  expect(field.value).toBe("")
+  expect(reported.at(-1)).toEqual({})
+
+  fireEvent.click(view.getByRole("button", { name: "Apply" }))
+  await waitFor(() => expect(dispatched).toEqual([{ actionId: "apply", data: {} }]))
+
+  fireEvent.change(field, { target: { value: "high" } })
+  expect(reported.at(-1)).toEqual({ priority: "high" })
+
+  // And back to unanswered: the blank stays in the list, so a user who picked by
+  // accident can take it back rather than being stuck with a choice.
+  fireEvent.change(field, { target: { value: "" } })
+  expect(reported.at(-1)).toEqual({})
+})
+
+test("a select the author preselected with `value` starts on it", () => {
+  const reported: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["priority"],
+        [
+          {
+            id: "priority",
+            type: "select",
+            properties: {
+              label: "Priority",
+              binding: "priority",
+              options: ["low", "high"],
+              value: "high",
+            },
+          },
+        ],
+      )}
+      onDataChange={(data) => reported.push(data)}
+    />,
+  )
+
+  expect(
+    (view.getByRole("combobox", { name: "Priority" }) as HTMLSelectElement).value,
+  ).toBe("high")
+  expect(reported.at(-1)).toEqual({ priority: "high" })
+})
+
 test("a session-ref resolves to a live chip and opens the session on click", () => {
   const opened: string[] = []
   const resolveSessionRef = (sessionId: string): TendSessionRefView | undefined =>

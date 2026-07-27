@@ -117,6 +117,40 @@ test("only the container types take children", () => {
   ).toBe(4)
 })
 
+/* A `select` starts unselected, so the only way an author gets a preselected
+   option is to say so. `value` is that word, and an option the list does not
+   offer is a mistake the author can still fix. */
+test("a select preselects with `value`, and only with an option it offers", () => {
+  const document = compileBoardDocument([
+    {
+      type: "select",
+      properties: {
+        label: "changelog",
+        binding: "changelog",
+        options: ["draft", "full"],
+        value: "full",
+      },
+    },
+  ])
+  expect(document.components[1]?.properties?.value).toBe("full")
+
+  expect(
+    problemsOf([
+      {
+        type: "select",
+        properties: {
+          label: "changelog",
+          binding: "changelog",
+          options: ["draft", "full"],
+          value: "none",
+        },
+      },
+    ]),
+  ).toEqual([
+    "select at components[0]: `value` preselects an option, so it must be one of `options`.",
+  ])
+})
+
 test("a workflow-named component type is still refused, with the vocabulary", () => {
   const problems = problemsOf([{ type: "pull-request", properties: {} }])
   expect(problems[0]).toContain("components[0]: unknown component type `pull-request`")

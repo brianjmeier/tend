@@ -331,14 +331,34 @@ const boardComponentRules: Readonly<Record<string, ComponentRule>> = {
   },
   divider: { properties: {} },
   "text-input": { properties: bindingRules, aliases: bindingAliases },
+  // A `select` starts unselected wherever it is mounted — a board, a context's
+  // region strip, the intake at a door. An answer nobody gave is not an answer,
+  // so an author who wants one already in the box names it with `value`.
   select: {
     properties: {
       ...bindingRules,
       options: rule(true, "a non-empty list of strings", (value) =>
         Array.isArray(value) && value.length > 0 && isStringList(value),
       ),
+      value: rule(false, "a string", isString),
     },
-    aliases: { ...bindingAliases, choices: "options", values: "options" },
+    aliases: {
+      ...bindingAliases,
+      choices: "options",
+      values: "options",
+      default: "value",
+      selected: "value",
+      preselect: "value",
+    },
+    also: (properties) => {
+      const preselected = properties.value
+      const options = properties.options
+      return typeof preselected === "string" &&
+        Array.isArray(options) &&
+        !options.includes(preselected)
+        ? "`value` preselects an option, so it must be one of `options`"
+        : undefined
+    },
   },
   checkbox: { properties: bindingRules, aliases: bindingAliases },
   button: {

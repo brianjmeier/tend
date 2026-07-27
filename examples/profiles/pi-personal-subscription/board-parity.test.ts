@@ -177,6 +177,28 @@ test("the whole battery compiles identically as one board", () => {
   expect(compileWithProfile(components)).toEqual(compileWithCore(components))
 })
 
+/* `minimalValid` holds one instance per type, so the optional properties that
+   carry meaning ride here instead. A `select` starts unselected in both copies;
+   `value` is the only way an author preselects, and it has to survive
+   compilation identically or the door and the board disagree. */
+test("a select's preselected `value` compiles identically in both copies", () => {
+  const components = [
+    {
+      type: "select",
+      properties: {
+        label: "Priority",
+        binding: "priority",
+        options: ["low", "high"],
+        value: "high",
+      },
+    },
+  ] as never[]
+
+  const viaCore = compileWithCore(components)
+  expect(compileWithProfile(components)).toEqual(viaCore)
+  expect(viaCore.components[1]?.properties?.value).toBe("high")
+})
+
 describe("both copies reject the same boards with the same problems", () => {
   const invalid: Readonly<Record<string, readonly Component[]>> = {
     // The exact board a live agent authored on 2026-07-25: near-miss property
@@ -216,6 +238,17 @@ describe("both copies reject the same boards with the same problems", () => {
         type: "pin",
         properties: { text: "receipt" },
         children: [{ type: "note", properties: { text: "inner" } }],
+      },
+    ],
+    "a select preselecting an option it does not offer": [
+      {
+        type: "select",
+        properties: {
+          label: "Priority",
+          binding: "priority",
+          options: ["low"],
+          value: "high",
+        },
       },
     ],
     "a poisoned binding": [
