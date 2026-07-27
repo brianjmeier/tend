@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
+import { MINIMUM_ZELLIJ_VERSION } from "../src/zellij"
 
 /*
  * `scripts/devbox-provision.sh` runs Settings → "Set up" without the GUI, which
@@ -30,6 +31,26 @@ const read = (path: string): Promise<string> =>
  * prose is worse than none — it reports that it is watching something it is
  * not.
  */
+/*
+ * The format string inside `tunnel_arguments` that composes the `-L` value,
+ * with comment lines removed first so a doc comment quoting the old form
+ * cannot be mistaken for the code.
+ */
+const tunnelForwardFormat = (homes: string): string => {
+  const from = homes.indexOf("pub(crate) fn tunnel_arguments")
+  if (from < 0) throw new Error("homes.rs no longer defines tunnel_arguments")
+  const body = homes.slice(from, homes.indexOf("\nfn ", from))
+  const code = body
+    .split("\n")
+    .filter((line) => !line.trimStart().startsWith("//"))
+    .join("\n")
+  const literal = /"([^"\n]*\.tend\/tend\.sock)"/.exec(code)?.[1]
+  if (literal === undefined) {
+    throw new Error("tunnel_arguments no longer composes a .tend/tend.sock path")
+  }
+  return literal
+}
+
 const executable = (source: string): string =>
   source
     .split("\n")
@@ -113,6 +134,12 @@ describe("the containerized devbox runs the app's own provisioning recipe", () =
   test("the tunnel carries the same ssh options homes.rs builds", async () => {
     const homes = await read("src-tauri/src/homes.rs")
     const shell = executable(await read("scripts/devbox-provision.sh"))
+    // The Rust asks for $HOME somewhere in the home-resolution path; which file
+    // owns that script is cap's business, so accept either.
+    const rustAsksForHome = [
+      await read("src-tauri/src/homes.rs"),
+      await read("src-tauri/src/provision.rs"),
+    ].some((source) => executable(source).includes("$HOME"))
 
     // The options are what make the tunnel behave the way the ensure loop
     // expects — ExitOnForwardFailure so a dead forward is a dead process,
@@ -132,23 +159,31 @@ describe("the containerized devbox runs the app's own provisioning recipe", () =
         inShell: true,
       })
     }
-    // ── one pinned, deliberate divergence ────────────────────────────────
-    // homes.rs forwards to the RELATIVE remote path `.tend/tend.sock` on the
-    // stated assumption that it resolves against the remote home directory.
-    // Measured against the container (Debian bookworm, OpenSSH 9.2) it does
-    // not: sshd resolves it against `/`, the local bind still succeeds so
-    // ExitOnForwardFailure never trips, and every connection through the
-    // forward is closed — a home stuck on `home-daemon-unreachable` with a
-    // healthy daemon behind it. The harness therefore resolves $HOME over ssh
-    // and forwards to an absolute path.
+    // ── the forward itself: both sides absolute, and both must ask ─────────
     //
-    // This assertion pins the divergence rather than hiding it. When homes.rs
-    // stops building the relative form, this fails — which is the signal to
-    // re-align the two and delete this block.
-    expect(homes).toContain(":.tend/tend.sock")
-    expect(shell).not.toContain(':.tend/tend.sock"')
+    // This assertion used to be `homes.includes(":.tend/tend.sock")` — a
+    // substring match over the whole file. It could not tell code from
+    // commentary, so when the relative-path bug was fixed the guard stayed
+    // GREEN, satisfied by the doc comment the fix added *explaining the bug*.
+    // The better the next person documents a defect, the more securely a
+    // text-matching guard reports that the defect is gone.
+    //
+    // So it reads the format string that actually composes the `-L` value, and
+    // asks the one question that matters: is what follows the colon
+    // interpolated, or is it a bare relative path? A comment cannot answer
+    // that, because a comment is not the format string.
+    const forwardFormat = tunnelForwardFormat(homes)
+    expect({ format: forwardFormat, interpolatedAfterColon: /:\{/.test(forwardFormat) })
+      .toEqual({ format: forwardFormat, interpolatedAfterColon: true })
+    expect(forwardFormat).toContain("/.tend/tend.sock")
+
+    // The shell side composes the same path from the same answer.
     expect(shell).toContain('$remote_home/.tend/tend.sock"')
-    expect(shell).toContain('printf "TEND_HOME=%s')
+    expect(shell).not.toMatch(/-L "\$SOCKET:\.tend/)
+
+    // And both ask the far side rather than guessing — that is the whole fix.
+    expect(homes.includes('$HOME') || rustAsksForHome).toBe(true)
+    expect(shell).toContain('"$HOME"')
   })
 
   test("the health probe asks for the path daemon.rs probes", async () => {
@@ -157,4 +192,55 @@ describe("the containerized devbox runs the app's own provisioning recipe", () =
     expect(daemon).toContain('"/v1/health"')
     expect(shell).toContain("/v1/health")
   })
+})
+
+/*
+ * The zellij version is the third residue class biting: "the real box's own
+ * facts". It lived only in prose, so a host with an older zellij produced a 503
+ * that read as Tend's fault. `src/zellij.ts` now owns the minimum as a measured
+ * constant; these keep every other copy of the number honest against it.
+ */
+describe("the zellij version is pinned in one place and echoed nowhere stale", () => {
+  test("the container installs a zellij at least as new as the daemon requires", async () => {
+    const dockerfile = executable(
+      await read("scripts/devbox-container/Dockerfile"),
+    )
+    const pinned = /ARG ZELLIJ_VERSION=v(\d+)\.(\d+)\.(\d+)/.exec(dockerfile)
+    if (pinned === null) throw new Error("the Dockerfile no longer pins a zellij version")
+    const installed = [pinned[1], pinned[2], pinned[3]].map(Number)
+    const required = MINIMUM_ZELLIJ_VERSION.split(".").map(Number)
+
+    // A stand-in older than the minimum would fail every session create for a
+    // reason that has nothing to do with the code under test — which is exactly
+    // how this was found.
+    const atLeast =
+      installed[0]! > required[0]! ||
+      (installed[0] === required[0] &&
+        (installed[1]! > required[1]! ||
+          (installed[1] === required[1] && installed[2]! >= required[2]!)))
+    expect({
+      installed: installed.join("."),
+      required: MINIMUM_ZELLIJ_VERSION,
+      atLeast,
+    }).toEqual({
+      installed: installed.join("."),
+      required: MINIMUM_ZELLIJ_VERSION,
+      atLeast: true,
+    })
+  })
+
+  /*
+   * There is deliberately NO guard here that scans prose for old version
+   * numbers. The first version of one did, and it went red on
+   * devbox-container.md — which names 0.43.1 correctly, as the version that
+   * FAILS. A text scan cannot tell "the version that broke this" from "the
+   * version to install", so the guard would have punished the documentation for
+   * being specific, and the cheapest way back to green would be to stop writing
+   * down which version broke. That is the same trap as a guard satisfied by a
+   * comment, arriving from the other side.
+   *
+   * The number that must not drift is the one machines read: the Dockerfile pin
+   * above, and the constant in src/zellij.ts the daemon enforces. Prose is free
+   * to discuss any version it likes.
+   */
 })

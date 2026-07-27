@@ -273,6 +273,72 @@ const programPaneId = (listing: string): string | undefined =>
     })
     .sort((left, right) => left.index - right.index)[0]?.paneId
 
+/*
+ * The zellij version Tend needs, and how it is known.
+ *
+ * Session creation runs `zellij --layout-string …`. A zellij without that flag
+ * answers "error: Found argument '--layout-string' which wasn't expected"
+ * followed by its usage text, the create fails, and the context action returns
+ * a bare 503 — a version problem wearing the costume of a Tend defect. It cost
+ * a day against a container and would cost more against a box nobody can log
+ * into.
+ *
+ * The boundary is MEASURED rather than inherited from prose. Each release was
+ * run with the flag:
+ *
+ *     0.43.1  rejects   0.44.0  rejects   0.44.1  accepts
+ *     0.44.2  accepts   0.44.3  accepts
+ *
+ * So the minimum is 0.44.1. The repo's prose named 0.44.3 — the version it
+ * happens to be verified against, which is a different and weaker claim, and
+ * pinning it as the minimum would refuse two releases that work.
+ */
+export const MINIMUM_ZELLIJ_VERSION = "0.44.1"
+
+const MINIMUM_ZELLIJ_PARTS: readonly [number, number, number] = [0, 44, 1]
+
+/** The three version numbers out of `zellij --version` output, if it is one. */
+export const parseZellijVersion = (
+  output: string,
+): readonly [number, number, number] | undefined => {
+  const match = /(\d+)\.(\d+)\.(\d+)/.exec(output.trim())
+  if (match === null) return undefined
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+/**
+ * The sentence to say when a host's zellij is too old, or `undefined` when it
+ * is new enough — or when the output is not a version at all, because a missing
+ * zellij is a different failure with its own message and claiming skew for it
+ * would send the reader after the wrong thing.
+ */
+export const zellijVersionProblem = (output: string): string | undefined => {
+  const found = parseZellijVersion(output)
+  if (found === undefined) return undefined
+  for (let index = 0; index < 3; index += 1) {
+    const theirs = found[index]!
+    const needed = MINIMUM_ZELLIJ_PARTS[index]!
+    if (theirs > needed) return undefined
+    if (theirs < needed) {
+      return `This host's zellij is ${found.join(".")}; Tend needs ${MINIMUM_ZELLIJ_VERSION} or newer, because it creates sessions with --layout-string. Upgrade zellij on this host.`
+    }
+  }
+  return undefined
+}
+
+/**
+ * Ask the host's zellij its version and return the skew sentence if there is
+ * one. Never fails: an unreachable or missing zellij yields `undefined`, since
+ * that is a different problem and this one only speaks about versions.
+ */
+export const zellijVersionSkew = (
+  runner: CommandRunner,
+): Effect.Effect<string | undefined, never> =>
+  runner.run(["zellij", "--version"]).pipe(
+    Effect.map(({ stdout }) => zellijVersionProblem(stdout)),
+    Effect.catchAll(() => Effect.succeed(undefined)),
+  )
+
 const createWithLayout = (
   runner: CommandRunner,
   launch: SessionTransportLaunch,
@@ -297,6 +363,12 @@ const createWithLayout = (
     ) {
       return yield* Effect.interrupt
     }
+    // The create failed. Before discarding it as "Zellij is unavailable",
+    // find out whether this host's zellij is simply too old — that answer is
+    // the difference between a 503 nobody can act on and a sentence naming the
+    // fix. Asking costs one subprocess on a path that has already failed.
+    const skew = yield* zellijVersionSkew(runner)
+    if (skew !== undefined) console.error(`[tend] ${skew}`)
     return yield* cleanupFailedCreate(
       runner,
       launch.zellijSessionId,

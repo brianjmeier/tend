@@ -44,6 +44,11 @@ START_DAEMON_SCRIPT='if ! kill -0 "$(cat ~/.tend/tend.sock.lock 2>/dev/null)" 2>
 # script in literal single quotes rather than relying on local quoting.
 remote() { ssh -o BatchMode=yes "$HOST" -- "$@"; }
 login_shell() { ssh -o BatchMode=yes "$HOST" -- sh -lc "'$1'"; }
+# For stages whose stdout we do not read: a login shell prints whatever the
+# box's rc files print, and interleaving `[profile] nvm loaded` with the stage
+# report makes the output hard to read. stderr is kept — that is where a real
+# failure speaks — and the exit code still decides the stage.
+login_shell_quiet() { login_shell "$1" >/dev/null; }
 
 stage() { printf '%-14s %s\n' "$1" "$2"; }
 
@@ -56,8 +61,19 @@ provision() {
   fi
 
   # ── detect-arch ─────────────────────────────────────────────────────────────
+  # Sentinel, for the same reason the $HOME resolve uses one — and this is not
+  # hypothetical here. A non-login `ssh host -- uname -sm` still sources
+  # .bashrc, and Debian's stock guard only silences dotfiles that respect it;
+  # nvm's installer writes ABOVE it. Caught for real on this container while it
+  # briefly carried such a line:
+  #
+  #   detect-arch    FAILED — unsupported: [bashrc] sourced above the guard
+  #   Linux x86_64
+  #
+  # The architecture was fine. Reading the whole of stdout is what was broken.
   local uname triple
-  if ! uname="$(remote uname -sm)"; then
+  if ! uname="$(remote sh -c "'printf \"TEND_UNAME=%s\\n\" \"\$(uname -sm)\"'" \
+    | sed -n 's/^TEND_UNAME=//p' | head -n 1)"; then
     stage "detect-arch" "FAILED"; return 1
   fi
   case "$(echo "$uname" | tr -d '\r')" in
@@ -75,19 +91,19 @@ provision() {
   fi
 
   # ── create-root ─────────────────────────────────────────────────────────────
-  if login_shell "$CREATE_ROOT_SCRIPT"; then stage "create-root" "ok"; else
+  if login_shell_quiet "$CREATE_ROOT_SCRIPT"; then stage "create-root" "ok"; else
     stage "create-root" "FAILED"; return 1
   fi
 
   # ── push-binary (streamed over stdin, never written to a temp path) ─────────
-  if login_shell "$PUSH_BINARY_SCRIPT" < "$binary"; then
+  if login_shell_quiet "$PUSH_BINARY_SCRIPT" < "$binary"; then
     stage "push-binary" "ok ($(wc -c < "$binary" | tr -d ' ') bytes)"
   else
     stage "push-binary" "FAILED"; return 1
   fi
 
   # ── start-daemon (lock-guarded; never kills anything) ───────────────────────
-  if login_shell "$START_DAEMON_SCRIPT"; then stage "start-daemon" "ok"; else
+  if login_shell_quiet "$START_DAEMON_SCRIPT"; then stage "start-daemon" "ok"; else
     stage "start-daemon" "FAILED"; return 1
   fi
 
@@ -113,9 +129,17 @@ provision() {
 # reports `home-daemon-unreachable` forever with a perfectly healthy daemon on
 # the other side.
 #
-# So this script resolves $HOME over ssh and forwards to an absolute path. That
-# is a divergence from the Rust, and `devbox-recipe.test.ts` pins it as one:
-# when homes.rs is fixed, that test fails and these two are re-aligned.
+# So this script resolves $HOME over ssh and forwards to an absolute path — and
+# homes.rs now does the same, so the two agree and `devbox-recipe.test.ts`
+# checks them for equality rather than pinning a divergence.
+#
+# The resolve deliberately uses `remote`, NOT `login_shell`. This container's
+# login profile prints `[profile] nvm loaded` on stdout, so the login form
+# returned "[profile] nvm loaded\n/home/<user>" — non-empty, so the guard below
+# passed, and the forward became `<banner>/.tend/tend.sock`. That is what made
+# this script's own tunnel stage fail on the run that found it. A non-login
+# shell runs no profile, which is also what homes.rs does; the last-line
+# defence stays as well, because the next box's rc may print from anywhere.
 tunnel_up() {
   mkdir -p "$HOMES_DIR"
   tunnel_down >/dev/null 2>&1 || true

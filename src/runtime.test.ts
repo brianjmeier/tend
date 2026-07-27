@@ -120,6 +120,39 @@ const nextSnapshotMatching = (
     Effect.timeout("2 seconds"),
   )
 
+/**
+ * Points the process temp directory at a private one for the duration of `body`.
+ *
+ * A runtime creates its build directory with `mkdtemp` under `tmpdir()`, and
+ * the only way a test can find that directory is to enumerate `tmpdir()` for
+ * the `tend-context-builds-` prefix. That enumeration reads a namespace shared
+ * with every other process on the machine — including another agent's Tend
+ * suite — so the test could pick up a directory it does not own and then
+ * `readdir` it after its real owner had removed it. The result was an ENOENT
+ * defect, one-off, only under load, and indistinguishable from noise:
+ *
+ *     ENOENT: no such file or directory, scandir '/…/T/tend-context-builds-Jn95S2'
+ *
+ * `mkdtemp` prevented a name *collision*; it never prevented *enumeration* of
+ * a sibling. With a private root the enumeration can only ever see this test's
+ * own runtime, whatever else is running.
+ */
+const withPrivateTmpdir = async <A>(body: () => Promise<A>): Promise<A> => {
+  const privateRoot = await mkdtemp(join(tmpdir(), "tend-private-tmp-"))
+  const previous = process.env.TMPDIR
+  process.env.TMPDIR = privateRoot
+  try {
+    return await body()
+  } finally {
+    if (previous === undefined) {
+      delete process.env.TMPDIR
+    } else {
+      process.env.TMPDIR = previous
+    }
+    await rm(privateRoot, { recursive: true, force: true })
+  }
+}
+
 const listContextBuildDirectories = async (): Promise<Set<string>> =>
   new Set(
     (await readdir(tmpdir(), { withFileTypes: true }))
@@ -6577,6 +6610,9 @@ test("a broken edit after a context identity change preserves the new last-good 
 })
 
 test("repeated edits during a duplicate conflict activate only the latest candidate", async () => {
+  // Hermetic on purpose: this is the one test that finds the runtime's build
+  // directory by enumerating the temp directory, so it must not be sharing one.
+  await withPrivateTmpdir(async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
   const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
   const existingBuildDirectories = await listContextBuildDirectories()
@@ -6705,6 +6741,7 @@ test("repeated edits during a duplicate conflict activate only the latest candid
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
   }
+  })
 })
 
 test("moving an unchanged context preserves ownership through its next edit and removal", async () => {
