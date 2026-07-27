@@ -32,6 +32,7 @@ import {
   type TendCanvasState,
 } from "./index"
 import { artifactStorePathForRegistry } from "./daemon"
+import { TEND_BUILD_ID } from "./wire-vocabulary"
 import {
   makeAgentCapabilityManager,
   readAgentCapability,
@@ -1937,11 +1938,13 @@ test("the production daemon binds before initialization and recovers in place", 
     expect(result.starting).toEqual({
       protocolVersion: 1,
       daemonInstanceId: "daemon-recovery",
+      buildId: TEND_BUILD_ID,
       status: "starting",
     })
     expect(result.unavailable).toEqual({
       protocolVersion: 1,
       daemonInstanceId: "daemon-recovery",
+      buildId: TEND_BUILD_ID,
       status: "unavailable",
       issue: {
         code: "registry-unavailable",
@@ -1951,6 +1954,7 @@ test("the production daemon binds before initialization and recovers in place", 
     expect(result.ready).toEqual({
       protocolVersion: 1,
       daemonInstanceId: "daemon-recovery",
+      buildId: TEND_BUILD_ID,
       status: "ready",
     })
     expect(result.inventory.sessions).toEqual([])
@@ -2035,6 +2039,7 @@ test("a missing contexts directory has a precise safe daemon status and recovers
     expect(result.unavailable).toEqual({
       protocolVersion: 1,
       daemonInstanceId: "daemon-context-recovery",
+      buildId: TEND_BUILD_ID,
       status: "unavailable",
       issue: {
         code: "contexts-unavailable",
@@ -2045,6 +2050,7 @@ test("a missing contexts directory has a precise safe daemon status and recovers
     expect(result.ready).toEqual({
       protocolVersion: 1,
       daemonInstanceId: "daemon-context-recovery",
+      buildId: TEND_BUILD_ID,
       status: "ready",
     })
   } finally {

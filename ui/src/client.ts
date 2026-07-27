@@ -306,6 +306,14 @@ export type TendClientState =
           | "protocol-unavailable"
           | "registry-unavailable"
           | "contexts-unavailable"
+          /**
+           * The renderer's own conclusion, not a code any daemon sends: the
+           * local daemon is healthy and was built from a different Tend. It
+           * sits beside the wire codes because the canvas is equally
+           * unavailable either way — but unlike them it is never retried, so
+           * whoever renders it must not offer a retry as the fix.
+           */
+          | "daemon-build-skew"
         readonly message: string
       }
       readonly snapshot?: TendCanvasSnapshot

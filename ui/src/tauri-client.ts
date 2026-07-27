@@ -60,6 +60,30 @@ const HOME_ISSUE_SAFE_MESSAGES = {
     "Tend could not open the SSH connection to this home. Retry to reconnect.",
 } as const
 
+/**
+ * Build skew is the renderer's own conclusion, in both directions — the daemon
+ * cannot report it, because a daemon able to tell it is the wrong build would
+ * already be the right one. So these two codes are absent from
+ * `HOME_ISSUE_WIRE_MESSAGES` and never arrive from native: they are what the
+ * renderer says after comparing a `hello`'s build identity against its own.
+ *
+ * `home-daemon-outdated` is the name the phase-3 brief reserved for exactly
+ * this, and its fix is the one that brief named too — re-run Set up, which
+ * pushes the binary again. Neither issue is ever retried, so neither sentence
+ * offers a retry.
+ */
+const HOME_BUILD_SKEW_ISSUE = {
+  code: "home-daemon-outdated",
+  message:
+    "This home runs a different Tend build. Set it up again from Settings to update it.",
+} as const
+
+const LOCAL_BUILD_SKEW_ISSUE = {
+  code: "daemon-build-skew",
+  message:
+    "Tend’s local service runs a different Tend build. Quit Tend and open it again to replace it.",
+} as const
+
 type HomeIssueCode = keyof typeof HOME_ISSUE_WIRE_MESSAGES
 
 export interface NativeHomeView {
@@ -635,6 +659,14 @@ export const createTauriTendClient = (
     // Session ids to surface with the "while you were away" note; pruned as each
     // stops requiring attention (there is no context-level "seen" suppression).
     attentionWhileAway?: ReadonlySet<string>
+    /**
+     * This home's daemon is healthy and runs a different Tend build. It is
+     * `unreachable` to the UI because none of its surfaces can be trusted, but
+     * it is deliberately not *retried*: re-ensuring a tunnel that is already
+     * up, every thirty seconds, forever, cannot change which binary is on the
+     * far end. Only an explicit `retry()` or a re-provision clears it.
+     */
+    buildSkewed: boolean
   }
 
   // `localState` is what today's single-home logic produces; `state` is the
@@ -888,6 +920,17 @@ export const createTauriTendClient = (
           ),
         )
       },
+      /* The daemon outlives the application, and the shell joins any daemon
+         whose health probe passes — so a build left running by a previous
+         install gets adopted, answers protocol 1, and then speaks a canvas
+         this renderer was not built for. Naming it is the whole fix: the
+         person needs to replace the daemon, and no amount of retrying does
+         that. */
+      onBuildSkew: () => {
+        if (!isCurrent()) return
+        finishAutomaticRecovery()
+        publish(unavailableState(LOCAL_BUILD_SKEW_ISSUE, settings))
+      },
       onClosed: () => {
         if (!isCurrent()) return
         if (lastSnapshot !== undefined) {
@@ -963,6 +1006,18 @@ export const createTauriTendClient = (
     // The capped short-backoff retries own the first two attempts; the periodic
     // loop owns steady-state recovery so a home never gets stuck permanently.
     runPeriodicReensure()
+  }
+
+  const markRemoteBuildSkew = (host: string) => {
+    const home = remoteHomes.get(host)
+    if (home === undefined) return
+    home.status = "unreachable"
+    home.issue = HOME_BUILD_SKEW_ISSUE
+    home.buildSkewed = true
+    // No `runPeriodicReensure()` and no `scheduleRemoteRecovery()`: this home's
+    // tunnel is fine, and re-establishing it changes nothing. `retry()` and a
+    // re-provision are the two things that can.
+    renderMerged()
   }
 
   const scheduleRemoteRecovery = (host: string) => {
@@ -1056,6 +1111,16 @@ export const createTauriTendClient = (
         )
         scheduleRemoteRecovery(host)
       },
+      /* The realistic failure once a home provisions itself: the box runs a
+         Tend the laptop no longer speaks. Every symptom of that used to arrive
+         as a decode rejection — indistinguishable from corruption — so the home
+         was re-ensured every thirty seconds forever, each pass re-establishing
+         a tunnel that was never the problem and producing the identical
+         rejection. Named here, and deliberately not scheduled for recovery. */
+      onBuildSkew: () => {
+        if (!isCurrent()) return
+        markRemoteBuildSkew(host)
+      },
       onClosed: () => {
         if (!isCurrent()) return
         markRemoteUnreachable(host, defaultRemoteIssue())
@@ -1077,9 +1142,14 @@ export const createTauriTendClient = (
       )
   }
 
+  // What the periodic loop exists to recover. A build-skewed home is
+  // `unreachable` to the UI and *not* recoverable by re-ensuring, so it must
+  // not keep the loop alive — otherwise one skewed home spins a 30s timer for
+  // the life of the window, and every pass says the same thing.
   const hasUnreachableHome = () => {
     for (const host of remoteOrder) {
-      if (remoteHomes.get(host)?.status === "unreachable") return true
+      const home = remoteHomes.get(host)
+      if (home?.status === "unreachable" && !home.buildSkewed) return true
     }
     return false
   }
@@ -1088,7 +1158,13 @@ export const createTauriTendClient = (
   // the tunnel, and on any non-unavailable result restart its canvas stream.
   const reensureUnreachableHome = async (host: string) => {
     const home = remoteHomes.get(host)
-    if (home === undefined || home.status !== "unreachable") return
+    if (
+      home === undefined ||
+      home.status !== "unreachable" ||
+      home.buildSkewed
+    ) {
+      return
+    }
     let ensured: NativeHomeView | undefined
     try {
       ensured = decodeNativeHomeView(await invoke("native_home_ensure", { host }))
@@ -1157,6 +1233,7 @@ export const createTauriTendClient = (
         recoveryAttempts: 0,
         recovering: false,
         pendingReconnectDiff: false,
+        buildSkewed: false,
       })
     }
     for (const view of views) {
@@ -1174,6 +1251,9 @@ export const createTauriTendClient = (
       if (home !== undefined && home.status === "unreachable") {
         home.recoveryAttempts = 0
         home.recovering = false
+        // An explicit retry is the person saying "I changed something" — which
+        // is the only thing that can resolve skew, so it gets another look.
+        home.buildSkewed = false
         startRemoteStream(host)
       }
     }
@@ -1235,6 +1315,7 @@ export const createTauriTendClient = (
         recoveryAttempts: 0,
         recovering: false,
         pendingReconnectDiff: false,
+        buildSkewed: false,
       })
       added.push(host)
     }

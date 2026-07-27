@@ -8,6 +8,7 @@ import {
 import {
   DAEMON_STATUS_ISSUE_WIRE_MESSAGES,
   type DaemonStatusIssueCode,
+  isBuildIdentity,
 } from "./wire-vocabulary"
 
 export const protocolVersion = 1 as const
@@ -17,6 +18,15 @@ const protocolIdentity = Schema.String.pipe(
     (value) => value.length > 0 && value.trim() === value,
     { message: () => "must be a non-empty trimmed string" },
   ),
+)
+
+/* Shape only, deliberately not `Schema.Literal(TEND_BUILD_ID)`. A reader that
+   refuses to decode a foreign build's hello cannot then say which build it was,
+   and naming the build is the whole reason to carry one. */
+const buildIdentity = Schema.String.pipe(
+  Schema.filter(isBuildIdentity, {
+    message: () => "must be a Tend build identity",
+  }),
 )
 
 export const WireErrorSchema = Schema.Struct({
@@ -79,6 +89,7 @@ export const CanvasHelloEventSchema = Schema.Struct({
   type: Schema.Literal("hello"),
   daemonInstanceId: protocolIdentity,
   streamId: protocolIdentity,
+  buildId: buildIdentity,
   sequence: Schema.Literal(0),
 })
 

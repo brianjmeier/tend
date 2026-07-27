@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs"
+import { mkdir, mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, expect, test } from "bun:test"
+import { Effect } from "effect"
 
-import { DAEMON_STATUS_ISSUE_WIRE_MESSAGES } from "./wire-vocabulary"
+import { startTendDaemon } from "./index"
+import {
+  DAEMON_STATUS_ISSUE_WIRE_MESSAGES,
+  TEND_BUILD_ID,
+} from "./wire-vocabulary"
 
 /* The Rust shell knows almost no schema, and that is on purpose: `uds.rs` moves
    bytes and `canvas_stream.rs` moves frames, neither knowing a field name. Two
@@ -125,6 +133,61 @@ const rendererAttachmentSentences = (): ReadonlyArray<
   return found
 }
 
+/**
+ * The `#[serde(...)]` field names of a Rust struct, in declaration order, with
+ * `rename_all = "camelCase"` applied — the exact keys the shell will accept.
+ */
+const rustStructFields = (name: string): readonly string[] => {
+  const declaration = new RegExp(
+    String.raw`struct ${name}\s*\{([\s\S]*?)\n\}`,
+  ).exec(rustSource("daemon.rs"))
+  if (declaration === null) {
+    throw new Error(
+      `src-tauri/src/daemon.rs no longer declares \`struct ${name}\`. That ` +
+        "struct decodes /v1/health with `deny_unknown_fields`, so this ratchet " +
+        "has to be repointed at wherever it moved — not deleted.",
+    )
+  }
+  const fields = [
+    ...declaration[1]!.matchAll(/^\s*(?!\/\/)([a-z][a-z0-9_]*)\s*:/gm),
+  ].map((field) =>
+    field[1]!.replace(/_([a-z0-9])/g, (_, character: string) =>
+      character.toUpperCase(),
+    ),
+  )
+  if (fields.length === 0) {
+    throw new Error(
+      `no fields could be read out of \`struct ${name}\` in ` +
+        "src-tauri/src/daemon.rs, so this ratchet can no longer see what the " +
+        "shell accepts.",
+    )
+  }
+  return fields
+}
+
+describe("the build a daemon says it is", () => {
+  /* The fingerprint is only worth carrying while it moves when a build moves,
+     and the one thing in this repository that already marks a release is the
+     application version. Pinning them together means bumping the version bumps
+     the build identity — and, just as importantly, that the constant cannot be
+     edited on its own into something no build ever answers with. */
+  test("the build identity is the application's version", () => {
+    const configuration: unknown = JSON.parse(
+      readFileSync(
+        new URL("../src-tauri/tauri.conf.json", import.meta.url),
+        "utf8",
+      ),
+    )
+    const version =
+      typeof configuration === "object" &&
+      configuration !== null &&
+      "version" in configuration
+        ? configuration.version
+        : undefined
+    expect(version).toBe(TEND_BUILD_ID)
+  })
+})
+
 describe("the two schemas the Rust shell does know", () => {
   test("daemon.rs pairs each health issue code with the vocabulary's sentence", () => {
     expect(daemonHealthPairs()).toEqual({ ...DAEMON_STATUS_ISSUE_WIRE_MESSAGES })
@@ -136,6 +199,61 @@ describe("the two schemas the Rust shell does know", () => {
     const owned = attachmentSentence()
     for (const [file, sentence] of rendererAttachmentSentences()) {
       expect([file, sentence]).toEqual([file, owned])
+    }
+  })
+
+  /* The health structs carry `deny_unknown_fields`, which turns a field the
+     daemon *gains* into a hard decode failure rather than something ignored:
+     `probe_tend_health` answers Ambiguous, the ensure loop refuses to join, and
+     Tend reports its own perfectly healthy daemon as unavailable. Every fixture
+     on the Rust side is hand-written to match the struct, so `cargo test` is
+     structurally incapable of noticing — it would go green while the
+     application could not start.
+
+     This is the only assertion in the suite that runs a real daemon, and that
+     is the point: the keys under test are the ones a daemon actually answers
+     with, not the ones anyone believed it answers with. */
+  test("the health keys a real daemon answers with are the ones Rust accepts", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-wire-contract-"))
+    try {
+      const contextsDirectory = join(root, "contexts")
+      await mkdir(contextsDirectory)
+      const health = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const socketPath = join(root, "tend.sock")
+            yield* startTendDaemon({
+              contextsDirectory,
+              daemonInstanceId: "daemon-wire-contract",
+              registryPath: join(root, "sessions.json"),
+              repositoryPath: root,
+              sessions: {
+                transport: {
+                  create: () => Effect.void,
+                  list: Effect.succeed(new Set<string>()),
+                },
+              },
+              socketPath,
+            })
+            return yield* Effect.promise(() =>
+              fetch("http://localhost/v1/health", { unix: socketPath }).then(
+                (response) => response.json() as Promise<Record<string, unknown>>,
+              ),
+            )
+          }),
+        ),
+      )
+
+      expect(Object.keys(health).sort()).toEqual(
+        [...rustStructFields("AvailableHealth")].sort(),
+      )
+      // The daemon's unavailable body is its available one plus the issue, and
+      // Rust's second struct has to admit exactly that.
+      expect([...rustStructFields("UnavailableHealth")].sort()).toEqual(
+        [...rustStructFields("AvailableHealth"), "issue"].sort(),
+      )
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
   })
 })

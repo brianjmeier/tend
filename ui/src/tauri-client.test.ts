@@ -6,6 +6,7 @@ import {
   type TauriTendClientOptions,
 } from "./tauri-client"
 import { TendMutationError } from "./client"
+import { TEND_BUILD_ID } from "../../src/wire-vocabulary"
 
 const makeCanvasHarness = (
   options: Pick<TauriTendClientOptions, "waitBeforeConnectionRecovery"> = {},
@@ -47,6 +48,7 @@ const helloEvent = {
   type: "hello",
   daemonInstanceId: "daemon-1",
   streamId: "stream-1",
+  buildId: TEND_BUILD_ID,
   sequence: 0,
 } as const
 
@@ -1234,6 +1236,7 @@ describe("Tauri Tend client adapter", () => {
         type: "hello",
         daemonInstanceId: "daemon-1",
         streamId: "stream-1",
+        buildId: TEND_BUILD_ID,
         sequence: 0,
       },
       {
@@ -1316,6 +1319,41 @@ describe("Tauri Tend client adapter", () => {
       status: "unavailable",
       issue: { code: "protocol-unavailable" },
     })
+  })
+
+  /* A daemon left over from an earlier install answers protocol 1, passes the
+     shell's health probe, and gets adopted — and then speaks a canvas the
+     renderer was not built for. Without a build fingerprint that arrives as
+     "invalid canvas data", which is what a corrupted stream looks like, so the
+     one fix that works — replace the daemon — is the one nothing suggests. */
+  test("names a local daemon on a foreign Tend build instead of calling its data corrupt", async () => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    emit({ ...helloEvent, buildId: "0.0.9-someone-elses-build" })
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "daemon-build-skew" },
+    })
+  })
+
+  test("still calls a hello with no usable build identity what it is — corruption", async () => {
+    const { buildId: _omitted, ...helloWithoutBuildId } = helloEvent
+    for (const hello of [
+      helloWithoutBuildId,
+      { ...helloEvent, buildId: "" },
+      { ...helloEvent, buildId: " 0.1.0" },
+      { ...helloEvent, buildId: "a".repeat(65) },
+    ]) {
+      const { client, emit } = makeCanvasHarness()
+      await client.start()
+      emit(hello)
+      expect(client.getState()).toMatchObject({
+        status: "unavailable",
+        issue: { code: "protocol-unavailable" },
+      })
+    }
   })
 
   test("carries a context's intake whole and refuses one past its cap", async () => {
@@ -2531,7 +2569,14 @@ describe("Tauri Tend client daemon homes", () => {
     snapshotSequence = 2,
   ) => {
     const events: unknown[] = [
-      { protocolVersion: 1, type: "hello", daemonInstanceId, streamId, sequence: 0 },
+      {
+        protocolVersion: 1,
+        type: "hello",
+        daemonInstanceId,
+        streamId,
+        buildId: TEND_BUILD_ID,
+        sequence: 0,
+      },
       {
         protocolVersion: 1,
         type: "status",
@@ -3130,6 +3175,74 @@ describe("Tauri Tend client daemon homes", () => {
     for (const listener of listeners) listener(true)
     await tick()
     expect(harness.homeEnsures).toEqual(["devbox"])
+  })
+
+  /* The realistic remote failure once a home provisions itself: the box runs a
+     Tend the laptop no longer speaks. Every symptom of that is a decode
+     rejection, which is indistinguishable from a corrupted stream — so the home
+     was marked unreachable and re-ensured every thirty seconds forever, each
+     pass producing the identical rejection. Re-ensuring a tunnel that is
+     perfectly healthy cannot fix a build, and nothing on screen said which one
+     it was. */
+  test("names a remote home on a foreign Tend build rather than calling its stream corrupt", async () => {
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo("ssh:devbox", [
+      {
+        protocolVersion: 1,
+        type: "hello",
+        daemonInstanceId: "devbox-1",
+        streamId: "devbox-stream",
+        sequence: 0,
+        buildId: "0.0.9-someone-elses-build",
+      },
+    ])
+
+    expect(harness.client.getState().homes?.[0]).toMatchObject({
+      host: "devbox",
+      status: "unreachable",
+      issue: { code: "home-daemon-outdated" },
+    })
+  })
+
+  test("stops re-ensuring a home whose only problem is a different Tend build", async () => {
+    let visible = true
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+      waitBeforePeriodicReensure: () => Promise.resolve(),
+      waitBeforeConnectionRecovery: () => Promise.resolve(),
+      visibility: {
+        subscribe: () => () => undefined,
+        isVisible: () => visible,
+      },
+    })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    harness.emitTo("ssh:devbox", [
+      {
+        protocolVersion: 1,
+        type: "hello",
+        daemonInstanceId: "devbox-1",
+        streamId: "devbox-stream",
+        sequence: 0,
+        buildId: "0.0.9-someone-elses-build",
+      },
+    ])
+
+    // Several turns of the periodic loop: an unreachable home would have been
+    // re-ensured on every one of them.
+    for (let turn = 0; turn < 5; turn += 1) await tick()
+    expect(harness.homeEnsures).toEqual([])
+    expect(visible).toBe(true)
   })
 
   test("surfaces only sessions that became requires-attention while away", async () => {

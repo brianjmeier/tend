@@ -4,12 +4,14 @@ import {
   decodeContextBuilderSessionResponse,
   makeCanvasEventDecoder,
 } from "./daemon-client"
+import { TEND_BUILD_ID } from "./wire-vocabulary"
 
 const hello = {
   protocolVersion: 1,
   type: "hello",
   daemonInstanceId: "daemon-1",
   streamId: "stream-1",
+  buildId: TEND_BUILD_ID,
   sequence: 0,
 } as const
 
