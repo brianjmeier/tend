@@ -17,6 +17,10 @@
 #     nothing to protect proves nothing.
 #   * ~/.local/bin holds other binaries the contract says never to modify.
 #   * The login user is not root and has a real login shell.
+#   * The login shell PRINTS on startup (`[profile] nvm loaded`). A dev box has
+#     nvm/conda/direnv banners in its rc files; a silent one lets anything that
+#     reads a value off a login shell's stdout appear to work. This caught two
+#     bugs the day it was added — one of them in this harness.
 #
 # The username matches the devbox's (`brian_theoai_ai`) so $HOME has the same
 # shape and nothing accidentally passes on a shorter path.
@@ -98,7 +102,9 @@ RUN set -eu; \
     echo 'old-generation tend session log' > "$HOME/.pi/sessions/2026-05-01.log"; \
     printf '%s\n' '[user]' '  name = Brian Meier' > "$HOME/.gitconfig"; \
     printf '%s\n' 'set number' 'syntax on' > "$HOME/.vimrc"; \
-    printf '%s\n' '# devbox bashrc (decoy)' 'alias ll="ls -la"' >> "$HOME/.bashrc"
+    printf '%s\n' '# devbox bashrc (decoy)' 'alias ll="ls -la"' >> "$HOME/.bashrc"; \
+    printf '%s\n' 'echo "[profile] nvm loaded"' >> "$HOME/.profile"; \
+    printf '%s\n' 'echo "[motd] welcome to the devbox"' >> "$HOME/.bashrc"
 
 # Other binaries in ~/.local/bin the contract says are never modified.
 RUN set -eu; \
