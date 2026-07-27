@@ -1,3 +1,4 @@
+import { maximumArtifactComponents } from "./artifact"
 import type { ArtifactDocument, ArtifactJsonValue } from "./artifact"
 
 // The daemon-side board compiler. It is the authority for the closed board
@@ -15,7 +16,15 @@ import type { ArtifactDocument, ArtifactJsonValue } from "./artifact"
 // where the author still has a chance to fix it, with a message that names the
 // component, the problem, and the fix.
 
-const MAX_BOARD_COMPONENTS = 512
+/**
+ * What an author may write, which is the decoder's budget minus this
+ * compiler's own structural overhead: the root `stack` it wraps every list in.
+ * Derived rather than restated, because restating it is what let the compiler
+ * advertise 512, accept 512, emit 513, and have the decoder refuse the result —
+ * the author was told a number one larger than the one they got, and heard
+ * about it as `context board is invalid` with no reason attached.
+ */
+export const maximumAuthoredBoardComponents = maximumArtifactComponents - 1
 const MAX_REPORTED_PROBLEMS = 12
 
 // The types that render their children. Everything else is a leaf: the renderer
@@ -543,13 +552,14 @@ export interface BoardInputComponent {
  * document schema.
  *
  * `maximumComponents` bounds the authored components (the root stack is not
- * counted). Boards get the full budget; the presentation strip on a context
- * region passes a much smaller one — same vocabulary, same compiler, different
- * size, because a glance strip is not a board.
+ * counted, which is why the default is one under what the decoder accepts —
+ * the decoder does count it). Boards get the full budget; the presentation
+ * strip on a context region passes a much smaller one — same vocabulary, same
+ * compiler, different size, because a glance strip is not a board.
  */
 export const compileBoardDocument = (
   components: readonly BoardInputComponent[],
-  maximumComponents: number = MAX_BOARD_COMPONENTS,
+  maximumComponents: number = maximumAuthoredBoardComponents,
 ): ArtifactDocument => {
   const compiled: ArtifactDocument["components"][number][] = []
   const problems: string[] = []

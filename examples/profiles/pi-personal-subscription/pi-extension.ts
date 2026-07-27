@@ -77,7 +77,13 @@ const artifactDocumentSchema: JsonSchema = {
 // session's board surface (a UI convention, no daemon change).
 const BOARD_ARTIFACT_ID = "board";
 const BOARD_ARTIFACT_TITLE = "Board";
-const MAX_BOARD_COMPONENTS = 512;
+// What an author may write: the daemon decodes a document of at most 512
+// components *including* the root stack this compiler wraps every list in, so
+// the authored budget is one less. The core copy derives this from the decoder's
+// own bound; a profile is a self-contained file that cannot import from `src/`,
+// so it carries the number and `board-parity.test.ts` is what keeps the two
+// honest — it compiles a full list through both copies and decodes the result.
+const MAX_BOARD_COMPONENTS = 511;
 const MAX_BOARD_CONFLICT_RETRIES = 3;
 const MAX_REPORTED_PROBLEMS = 12;
 
@@ -587,7 +593,9 @@ interface BoardInputComponent {
 //
 // `MAX_BOARD_COMPONENTS` bounds the authored components; the root stack this
 // wraps them in is not one of them, which is why the guard reads `>=` against
-// the length before the push rather than counting the root in.
+// the length before the push rather than counting the root in — and why the
+// budget is one under what the daemon's decoder accepts, since the decoder does
+// count the root.
 export function compileBoardDocument(
 	components: readonly BoardInputComponent[],
 ): TendArtifactDocument {

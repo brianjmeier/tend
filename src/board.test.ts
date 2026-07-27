@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test"
+import { Effect } from "effect"
 
+import { decodeArtifactDocument } from "./artifact"
 import {
   BoardValidationError,
   boardComponentTypes,
   boardDocumentHasAsk,
   compileBoardDocument,
+  maximumAuthoredBoardComponents,
 } from "./board"
 
 const problemsOf = (components: readonly unknown[]): readonly string[] => {
@@ -213,4 +216,35 @@ test("an oversized list is still refused by the component budget", () => {
       4,
     ),
   ).toThrow("at most 4 components")
+})
+
+/* The compiler is sugar over the artifact document, so its budget is only
+   honest if what it accepts is what the decoder accepts. Both sides were tested
+   and neither was wrong alone — the compiler's tests compiled, the artifact
+   tests decoded, and nobody composed them, so a board of exactly the advertised
+   maximum compiled happily and was then refused by `decodeArtifactDocument`
+   with `context board is invalid` and no reason. This test lives across that
+   seam on purpose, and reads the number from the compiler rather than restating
+   it: whatever we advertise has to survive the whole path. */
+test("a board at the advertised maximum compiles and decodes", async () => {
+  const listOf = (count: number) =>
+    Array.from({ length: count }, (_unused, index) => ({
+      type: "note" as const,
+      properties: { text: `component ${index}` },
+    }))
+
+  const document = compileBoardDocument(listOf(maximumAuthoredBoardComponents))
+  // The root stack the compiler wraps the list in is the overhead the authored
+  // budget has to leave room for.
+  expect(document.components).toHaveLength(maximumAuthoredBoardComponents + 1)
+
+  const decoded = await Effect.runPromise(
+    Effect.either(decodeArtifactDocument(document)),
+  )
+  expect(decoded._tag).toBe("Right")
+
+  // And the refusal quotes the number an author actually gets.
+  expect(() =>
+    compileBoardDocument(listOf(maximumAuthoredBoardComponents + 1)),
+  ).toThrow(`at most ${maximumAuthoredBoardComponents} components`)
 })

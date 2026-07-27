@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test"
+import { Effect } from "effect"
 
+import { decodeArtifactDocument } from "../../../src/artifact"
 import {
   BoardValidationError as CoreBoardValidationError,
   boardComponentTypes,
@@ -155,8 +157,15 @@ const rejectionOf = (compile: () => unknown): Rejection => {
 /* Both copies bound the *authored* components; the root stack they wrap the list
    in is not one of them. So a list of exactly this many compiles and one more is
    refused, and the cap cannot be read off either copy without agreeing with the
-   other. Moving it in one copy fails both tests below. */
-const MAX_AUTHORED_COMPONENTS = 512
+   other. Moving it in one copy fails both tests below.
+
+   511, not 512, and the difference is the whole point: the compiled document
+   carries the root stack too, and `decodeArtifactDocument` counts it against a
+   maximum of 512. The core copy derives this (`maximumArtifactComponents - 1`);
+   the profile cannot import from `src/`, which is why the copy exists at all,
+   so it carries a literal — and this file is the only thing holding the two
+   numbers together. */
+const MAX_AUTHORED_COMPONENTS = 511
 
 test("the battery covers every type in the vocabulary", () => {
   expect(Object.keys(minimalValid).sort()).toEqual(
@@ -288,12 +297,19 @@ describe("both copies bound a list at the same size", () => {
       properties: { text: `component ${index}` },
     }))
 
-  test(`a list of exactly ${MAX_AUTHORED_COMPONENTS} compiles identically`, () => {
+  test(`a list of exactly ${MAX_AUTHORED_COMPONENTS} compiles identically, and decodes`, async () => {
     const components = listOf(MAX_AUTHORED_COMPONENTS) as never[]
     const viaCore = compileWithCore(components)
     expect(compileWithProfile(components)).toEqual(viaCore)
     // The root stack is the one component neither copy counts against the cap.
     expect(viaCore.components).toHaveLength(MAX_AUTHORED_COMPONENTS + 1)
+    // The profile's boards cross the wire and are decoded by the daemon, so a
+    // full one has to survive the decoder as well as the compiler. That is the
+    // seam the cap was wrong on, and this copy is the one that actually sends.
+    const decoded = await Effect.runPromise(
+      Effect.either(decodeArtifactDocument(compileWithProfile(components))),
+    )
+    expect(decoded._tag).toBe("Right")
   })
 
   test("one component past the cap is refused the same way by both", () => {

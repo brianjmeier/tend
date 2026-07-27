@@ -3,6 +3,10 @@ import "./test-dom"
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { afterEach, expect, test } from "bun:test"
 
+import {
+  compileBoardDocument,
+  maximumAuthoredBoardComponents,
+} from "../../src/board"
 import { ArtifactRenderer } from "./ArtifactPanel"
 import {
   TendMutationError,
@@ -587,6 +591,27 @@ test("an ask beside a bound input answers with the typed reply, not an empty cho
       { actionId: "hand-off", data: { focus: "the flaky suite" } },
     ]),
   )
+})
+
+/* The third leg of the same path. A board at the advertised maximum has to
+   compile, decode, *and* render — and this renderer's 512 budget counts the root
+   stack, exactly as the decoder does. `src/board.test.ts` covers the first two
+   legs; if the authored budget ever stops leaving room for the root, the last
+   component an author wrote is replaced by "the rest of this board was skipped"
+   and nothing else goes red. The real compiler is used here on purpose: a
+   hand-built fixture would be free to disagree with it. */
+test("a board at the advertised maximum renders every component an author wrote", () => {
+  const document = compileBoardDocument(
+    Array.from({ length: maximumAuthoredBoardComponents }, (_unused, index) => ({
+      type: "note" as const,
+      properties: { text: `component ${index}` },
+    })),
+  ) as unknown as TendArtifactDocument
+
+  const view = render(<ArtifactRenderer document={document} />)
+
+  expect(view.container.querySelectorAll(".artifact-component-fallback")).toHaveLength(0)
+  expect(view.getByText(`component ${maximumAuthoredBoardComponents - 1}`)).toBeTruthy()
 })
 
 /* A `select` used to answer with its first option whether or not anyone had
