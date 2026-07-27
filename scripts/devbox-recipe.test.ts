@@ -107,7 +107,9 @@ describe("the containerized devbox runs the app's own provisioning recipe", () =
     // same triple. A new supported architecture that only lands in one of them
     // is the drift this catches.
     const pairs = [
-      ...rust.matchAll(/"(Linux [a-z0-9_]+)"(?:\s*\|\s*"(Linux [a-z0-9_]+)")?\s*=>\s*Ok\("([a-z0-9_-]+)"\)/g),
+      ...rust.matchAll(
+        /"(Linux [a-z0-9_]+)"(?:\s*\|\s*"(Linux [a-z0-9_]+)")?\s*=>\s*(?:Ok|Some)\("([a-z0-9_-]+)"\)/g,
+      ),
     ].flatMap((match) => {
       const triple = match[3]!
       return [match[1], match[2]]
@@ -195,7 +197,15 @@ describe("the containerized devbox runs the app's own provisioning recipe", () =
     // reads more than one value this way — an unscoped match found the
     // architecture's sentinel and compared the wrong pair.
     const homeAssignment = /remote_home="\$\(([\s\S]*?)\)"/.exec(shell)?.[1] ?? ""
-    const shellSentinel = /s\/\^([A-Za-z_]+=)\/\//.exec(homeAssignment)?.[1]
+    // Either shape counts: the sentinel inlined in a sed, or named as the first
+    // argument to the shared reader. What is pinned is WHICH sentinel the home
+    // resolution uses, not how the script spells the read — the helper exists
+    // precisely so more than one caller can share the technique.
+    const shellSentinel =
+      /s\/\^([A-Za-z_]+=)\/\//.exec(homeAssignment)?.[1] ??
+      (/remote_value\s+([A-Za-z_]+)\s/.exec(homeAssignment)?.[1] !== undefined
+        ? `${/remote_value\s+([A-Za-z_]+)\s/.exec(homeAssignment)![1]}=`
+        : undefined)
     expect({ rustSentinel, shellSentinel }).toEqual({
       rustSentinel: "TEND_HOME=",
       shellSentinel: "TEND_HOME=",
@@ -203,7 +213,9 @@ describe("the containerized devbox runs the app's own provisioning recipe", () =
 
     // And both ask the far side rather than guessing — that is the whole fix.
     expect(homes.includes('$HOME') || rustAsksForHome).toBe(true)
-    expect(shell).toContain('"$HOME"')
+    // The shell asks through its one noise-proof reader rather than inlining
+    // the dance twice; the call site is what names $HOME now.
+    expect(shell).toContain("remote_value TEND_HOME '$HOME'")
   })
 
   test("the health probe asks for the path daemon.rs probes", async () => {

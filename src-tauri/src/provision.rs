@@ -38,12 +38,20 @@ pub(crate) fn start_daemon_arguments(host: &str) -> Vec<String> {
 
 /// Map `uname -sm` output to the bundled Linux daemon target triple. Anything
 /// else fails detect-arch with the raw output as the stage detail.
+/// SEARCH the output for a line naming a supported host, rather than matching
+/// the whole of it. See the rule in `ssh.rs`: this reads a value off a stream
+/// another writer also uses, and the far side's rc files are that writer.
+/// Exact-matching the blob answered "unsupported architecture" for a host whose
+/// architecture was fine and whose `.bashrc` merely said hello.
 pub(crate) fn target_triple_for_uname(uname: &str) -> Result<&'static str, ()> {
-    match uname.trim() {
-        "Linux x86_64" => Ok("x86_64-unknown-linux-gnu"),
-        "Linux aarch64" | "Linux arm64" => Ok("aarch64-unknown-linux-gnu"),
-        _ => Err(()),
-    }
+    uname
+        .lines()
+        .find_map(|line| match line.trim() {
+            "Linux x86_64" => Some("x86_64-unknown-linux-gnu"),
+            "Linux aarch64" | "Linux arm64" => Some("aarch64-unknown-linux-gnu"),
+            _ => None,
+        })
+        .ok_or(())
 }
 
 /// The bundled daemon file name for a detected target triple.
@@ -199,6 +207,29 @@ mod tests {
         detect_arch_arguments, probe_ssh_arguments, provision_home, push_binary_arguments,
         start_daemon_arguments, target_triple_for_uname,
     };
+
+    #[test]
+    fn a_banner_before_the_uname_does_not_become_an_unsupported_cpu() {
+        // sshd's non-login bash sources ~/.bashrc, and Debian's stock guard
+        // only silences dotfiles that respect it — nvm's installer writes
+        // above it. Observed for real against the container:
+        //
+        //   detect-arch    FAILED — unsupported: [bashrc] sourced above the guard
+        //   Linux x86_64
+        //
+        // The architecture was fine. Reading the whole blob was what was broken.
+        assert_eq!(
+            target_triple_for_uname("[profile] nvm loaded\nLinux x86_64\n"),
+            Ok("x86_64-unknown-linux-gnu"),
+        );
+        assert_eq!(
+            target_triple_for_uname("Linux aarch64\ntrailing banner\n"),
+            Ok("aarch64-unknown-linux-gnu"),
+        );
+        // And a host Tend genuinely cannot serve is still refused, however
+        // chatty it is.
+        assert!(target_triple_for_uname("[motd] hello\nDarwin arm64\n").is_err());
+    }
 
     #[test]
     fn each_stage_has_the_exact_ssh_argv_the_devbox_recipe_expects() {

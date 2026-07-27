@@ -50,6 +50,26 @@ login_shell() { ssh -o BatchMode=yes "$HOST" -- sh -lc "'$1'"; }
 # failure speaks — and the exit code still decides the stage.
 login_shell_quiet() { login_shell "$1" >/dev/null; }
 
+# Read a VALUE off a remote shell that is also printing things of its own.
+#
+# The rule is stated in full in src-tauri/src/ssh.rs: search or sentinel, never
+# position. A path or a uname has no shape this script can recognise from here,
+# so it takes the sentinel branch — the value rides a named line and is read by
+# prefix, which survives noise on either side of it. "The last non-empty line"
+# only survives noise that comes first, and noise is unordered.
+#
+# The sentinel NAME is a parameter, not baked in, because the remote command
+# this sends has to be the one homes.rs sends — the harness's whole claim is
+# that it runs the app's recipe, and a tidier generic sentinel would quietly
+# have made it run a different command. devbox-recipe.test.ts pins the two
+# together and caught exactly that.
+#
+# $1 is the sentinel name, $2 a shell expression evaluated on the far side.
+remote_value() {
+  login_shell "printf \"$1=%s\\n\" \"$2\"" \
+    | sed -n "s/^$1=//p" | head -n 1
+}
+
 stage() { printf '%-14s %s\n' "$1" "$2"; }
 
 provision() {
@@ -61,19 +81,8 @@ provision() {
   fi
 
   # ── detect-arch ─────────────────────────────────────────────────────────────
-  # Sentinel, for the same reason the $HOME resolve uses one — and this is not
-  # hypothetical here. A non-login `ssh host -- uname -sm` still sources
-  # .bashrc, and Debian's stock guard only silences dotfiles that respect it;
-  # nvm's installer writes ABOVE it. Caught for real on this container while it
-  # briefly carried such a line:
-  #
-  #   detect-arch    FAILED — unsupported: [bashrc] sourced above the guard
-  #   Linux x86_64
-  #
-  # The architecture was fine. Reading the whole of stdout is what was broken.
   local uname triple
-  if ! uname="$(remote sh -c "'printf \"TEND_UNAME=%s\\n\" \"\$(uname -sm)\"'" \
-    | sed -n 's/^TEND_UNAME=//p' | head -n 1)"; then
+  if ! uname="$(remote_value TEND_ARCH '$(uname -sm)')"; then
     stage "detect-arch" "FAILED"; return 1
   fi
   case "$(echo "$uname" | tr -d '\r')" in
@@ -144,20 +153,8 @@ tunnel_up() {
   mkdir -p "$HOMES_DIR"
   tunnel_down >/dev/null 2>&1 || true
   rm -f "$SOCKET"
-  # Read the value off a SENTINEL line, not off stdout as a whole. A login
-  # shell prints whatever the box's rc files print — nvm, conda, direnv — and
-  # `printf %s "$HOME"` alone returns that noise with the answer glued to the
-  # end of it. Measured against this container's `.profile`:
-  #
-  #   printf %s "$HOME"            → "[profile] nvm loaded\n/home/<user>"
-  #   printf "TEND_HOME=%s\n" …    → "[profile] nvm loaded\nTEND_HOME=/home/<user>"
-  #
-  # The sentinel survives noise on either side of it; "the last non-empty line"
-  # only survives noise that happens to come first. Neither the script nor the
-  # sentinel contains a single quote, so the `sh -lc '…'` wrapping stays sound.
   local remote_home
-  remote_home="$(login_shell 'printf "TEND_HOME=%s\n" "$HOME"' \
-    | sed -n 's/^TEND_HOME=//p' | head -n 1)"
+  remote_home="$(remote_value TEND_HOME '$HOME')"
   case "$remote_home" in
     /*) ;;
     *)

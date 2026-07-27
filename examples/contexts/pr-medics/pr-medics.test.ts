@@ -446,3 +446,79 @@ describe("the fleet board", () => {
     }
   })
 })
+
+/*
+ * pr-fleet and pr-medics are siblings, not copies. They descend from one
+ * workflow and have deliberately diverged: pr-fleet routes fixes by complexity,
+ * pr-medics dropped that and grew a wake path and a medic cap. The handoff calls
+ * them "ungoverned, with no ratchet", and bug 4 was exactly what that costs —
+ * each copy holding a fix the other lacked, in a file with a shared ancestor and
+ * nothing watching.
+ *
+ * A parity ratchet would be wrong: it would forbid the divergence that is the
+ * point of having two examples. But their PURE CORE is byte-identical today,
+ * measured rather than assumed, and that is the part where a one-sided fix is a
+ * silent bug rather than a feature. So the identical stay identical, and the one
+ * that legitimately differs is named here rather than left to be discovered.
+ */
+describe("the pr-fleet/pr-medics shared core", () => {
+  const sharedPureFunctions = [
+    "ciVerdict",
+    "failingCheckNames",
+    "applyObservation",
+    "fingerprint",
+  ] as const
+
+  // Deliberately NOT in the list above. pr-fleet's returns a `complexity` for
+  // its model routing; pr-medics dropped that when it dropped the routing.
+  const sanctionedDivergence = ["classifyPullRequest"] as const
+
+  const bodyOf = (source: string, name: string): string => {
+    const from = source.indexOf(`export const ${name} = `)
+    if (from < 0) throw new Error(`neither fork still exports ${name}`)
+    const end = source.indexOf("\n}", from)
+    const body = source.slice(from, end < 0 ? undefined : end + 2)
+    // Comments are not the contract — a fork may explain itself differently.
+    return body
+      .split("\n")
+      .filter((line) => !line.trimStart().startsWith("//"))
+      .join("\n")
+      .trim()
+  }
+
+  test("every function the two forks share is still byte-identical", async () => {
+    const medics = await readFile(join(import.meta.dir, "pr-medics.ts"), "utf8")
+    const fleet = await readFile(
+      join(import.meta.dir, "..", "pr-fleet", "pr-fleet.ts"),
+      "utf8",
+    )
+    for (const name of sharedPureFunctions) {
+      const drifted = bodyOf(medics, name) !== bodyOf(fleet, name)
+      expect({
+        name,
+        drifted,
+        fix: "these two drifted; either port the fix or move the function to the exception list",
+      }).toEqual({
+        name,
+        drifted: false,
+        fix: "these two drifted; either port the fix or move the function to the exception list",
+      })
+    }
+  })
+
+  test("the sanctioned divergence is still a divergence", async () => {
+    // If these converge, the exception has become a lie and the function should
+    // move into the guarded list — where a later one-sided fix would be caught.
+    const medics = await readFile(join(import.meta.dir, "pr-medics.ts"), "utf8")
+    const fleet = await readFile(
+      join(import.meta.dir, "..", "pr-fleet", "pr-fleet.ts"),
+      "utf8",
+    )
+    for (const name of sanctionedDivergence) {
+      expect({ name, differs: bodyOf(medics, name) !== bodyOf(fleet, name) }).toEqual({
+        name,
+        differs: true,
+      })
+    }
+  })
+})

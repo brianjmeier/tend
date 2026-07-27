@@ -1,5 +1,32 @@
 //! Shared argv builders for the plain `ssh` invocations that provisioning and
-//! remote attachments both issue. The tunnel forward in `homes.rs` is a
+//! remote attachments both issue.
+//!
+//! # Search for what you want; never read it by position
+//!
+//! Anything run through here shares its stdout with the remote shell's startup
+//! files. sshd's non-login bash sources `~/.bashrc`, and Debian's stock guard
+//! only silences dotfiles that respect it — nvm's installer writes above it, so
+//! a normal developer box prints banners in front of your answer. Two bugs came
+//! from forgetting that, both of them silent in the ways that cost the most:
+//!
+//! * the remote `$HOME` came back as `"[profile] nvm loaded\n/home/user"` and
+//!   was spliced whole into an `-L` forward;
+//! * `uname -sm` came back with a banner in front and `detect-arch` reported an
+//!   **unsupported CPU** for a host whose CPU was fine.
+//!
+//! The code that never had the bug is `attachment.rs`, which finds the session
+//! by scanning for a line shaped like a session entry. That is the difference,
+//! and it is the rule: **search survives an unrelated writer on the stream;
+//! position cannot.** So when a new remote command needs an answer back:
+//!
+//! 1. prefer a value you can *recognise* — scan the lines for the one that
+//!    matches a known shape, as `target_triple_for_uname` does;
+//! 2. if the answer has no recognisable shape (a path, a name), print it behind
+//!    a sentinel — `printf "TEND_HOME=%s\n" "$HOME"` — and read it by prefix.
+//!    A sentinel survives noise on *either* side, where "the last non-empty
+//!    line" only survives noise that comes first;
+//! 3. only ever exact-match the whole output when you also control what runs on
+//!    the far side, which over ssh you do not. The tunnel forward in `homes.rs` is a
 //! genuinely different shape (`-N`/`-L`, no remote command) and stays there;
 //! this module owns only the `-o BatchMode=yes <host> -- …` base and the
 //! single-quoted `sh -lc` login-shell wrapping that the two call sites share.
