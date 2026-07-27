@@ -142,13 +142,39 @@ struct HealthIssue {
     message: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 enum HealthIssueCode {
     ContextsUnavailable,
     DaemonUnavailable,
     RegistryUnavailable,
 }
+
+/// The one place Rust spells the daemon's status sentences.
+///
+/// These bytes are a copy. `src/wire-vocabulary.ts` owns
+/// `DAEMON_STATUS_ISSUE_WIRE_MESSAGES`, and the shell accepts a running-but-
+/// degraded daemon as a valid identity only when the sentence it sends matches
+/// the pairing below exactly. Reword either side alone and the shell stops
+/// being able to tell a live-but-degraded daemon from a stale socket — silently,
+/// because no Rust build reads the TypeScript and no TypeScript build reads
+/// this. `the_daemon_status_sentences_match_the_shared_wire_vocabulary` reads
+/// the TypeScript table and compares it to this array, so the copy cannot drift
+/// without a gate naming the other side.
+const HEALTH_ISSUE_WIRE_MESSAGES: [(HealthIssueCode, &str); 3] = [
+    (
+        HealthIssueCode::ContextsUnavailable,
+        "The contexts directory is unavailable.",
+    ),
+    (
+        HealthIssueCode::DaemonUnavailable,
+        "The Tend daemon is unavailable.",
+    ),
+    (
+        HealthIssueCode::RegistryUnavailable,
+        "The session registry is unavailable.",
+    ),
+];
 
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
@@ -169,19 +195,11 @@ fn has_valid_health_identity(response: &HealthResponse) -> bool {
         }
         HealthResponse::Unavailable(health) => {
             let _ = &health.status;
-            let issue_is_valid = matches!(
-                (&health.issue.code, health.issue.message.as_str()),
-                (
-                    HealthIssueCode::ContextsUnavailable,
-                    "The contexts directory is unavailable."
-                ) | (
-                    HealthIssueCode::DaemonUnavailable,
-                    "The Tend daemon is unavailable."
-                ) | (
-                    HealthIssueCode::RegistryUnavailable,
-                    "The session registry is unavailable."
-                )
-            );
+            let issue_is_valid = HEALTH_ISSUE_WIRE_MESSAGES
+                .iter()
+                .any(|(code, message)| {
+                    *code == health.issue.code && *message == health.issue.message
+                });
             (
                 health.protocol_version,
                 health.daemon_instance_id.as_str(),
@@ -320,10 +338,38 @@ mod tests {
     };
 
     use super::{
-        DAEMON_PATH, EnsureAction, SocketProbe, daemon_arguments, daemon_command, ensure_action,
-        probe_tend_health,
+        DAEMON_PATH, EnsureAction, HEALTH_ISSUE_WIRE_MESSAGES, SocketProbe, daemon_arguments,
+        daemon_command, ensure_action, probe_tend_health,
     };
-    use crate::settings::TendSettings;
+    use crate::{settings::TendSettings, wire_vocabulary};
+
+    /// The shell's copy of the daemon-status sentences must stay byte-identical
+    /// to the TypeScript table that owns them. `include_str!` is what makes this
+    /// a ratchet rather than a comment: editing `src/wire-vocabulary.ts` forces
+    /// this crate to rebuild, so the comparison cannot go stale.
+    #[test]
+    fn the_daemon_status_sentences_match_the_shared_wire_vocabulary() {
+        let shared = wire_vocabulary::daemon_status_issue_wire_messages();
+        let ours: Vec<(String, String)> = HEALTH_ISSUE_WIRE_MESSAGES
+            .iter()
+            .map(|(code, message)| {
+                let encoded = serde_json::to_string(code).expect("serialize health issue code");
+                (
+                    encoded.trim_matches('"').to_owned(),
+                    (*message).to_owned(),
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            ours, shared,
+            "src-tauri/src/daemon.rs and src/wire-vocabulary.ts disagree about the daemon's \
+             status sentences. has_valid_health_identity compares (code, message) PAIRS byte for \
+             byte, so whichever side was reworded alone has to be brought back into line — a \
+             mismatch makes probe_tend_health answer Ambiguous for a daemon that is running and \
+             honestly unavailable, and Tend can no longer tell it from a stale socket."
+        );
+    }
 
     #[test]
     fn a_second_bootstrap_does_not_spawn_during_the_startup_grace_period() {

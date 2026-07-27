@@ -7,6 +7,11 @@ mod provision;
 mod settings;
 mod ssh;
 mod uds;
+/* Only the wire-contract ratchets read the renderer's and the daemon's
+   TypeScript sources, and reading them is a test-time concern — the shipped
+   shell must not carry a copy of either. */
+#[cfg(test)]
+mod wire_vocabulary;
 
 use std::{
     collections::HashMap,

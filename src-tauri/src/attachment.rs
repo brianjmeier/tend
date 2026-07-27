@@ -723,13 +723,33 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        AttachmentBackend, AttachmentIssue, AttachmentManager, AttachmentProcess,
-        AttachmentSpawnRequest, NativeAttachmentEvent, OUTPUT_CHUNK_BYTES, SpawnedAttachment,
-        remote_attach_command_for_host, remote_borderless_command_for_host,
+        ATTACHMENT_UNAVAILABLE_MESSAGE, AttachmentBackend, AttachmentIssue, AttachmentManager,
+        AttachmentProcess, AttachmentSpawnRequest, NativeAttachmentEvent, OUTPUT_CHUNK_BYTES,
+        SpawnedAttachment, remote_attach_command_for_host, remote_borderless_command_for_host,
         remote_list_command_for_host, zellij_attach_command_after_borderless_attempt,
         zellij_attach_command_for_user, zellij_attach_command_from_listing,
         zellij_borderless_command_for_user, zellij_list_command_for_user,
     };
+    use crate::wire_vocabulary;
+
+    /// This sentence runs the other way: Rust owns it, the renderer compares
+    /// against it. `ui/src/tauri-client.ts` accepts a `failed` attachment event
+    /// only when `issue.message` matches byte for byte, and falls back to
+    /// synthesising the same failure when it does not — so a reword here does
+    /// not break anything loudly. It just stops the renderer from ever
+    /// recognising a real failure event as the one it already knows about.
+    #[test]
+    fn the_attachment_sentence_matches_the_one_the_renderer_compares_against() {
+        for (path, sentence) in wire_vocabulary::renderer_attachment_sentences() {
+            assert_eq!(
+                sentence, ATTACHMENT_UNAVAILABLE_MESSAGE,
+                "{path} spells the attachment failure sentence differently from \
+                 ATTACHMENT_UNAVAILABLE_MESSAGE in src-tauri/src/attachment.rs. Rust writes that \
+                 sentence and the renderer's hand-rolled decoder requires an exact match, so \
+                 whichever side was reworded alone has to be brought back into line."
+            );
+        }
+    }
 
     #[derive(Debug, Default)]
     struct FakeProcess;
