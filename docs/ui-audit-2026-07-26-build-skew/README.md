@@ -15,52 +15,56 @@ what is captured cannot drift from what ships.
 | The local daemon runs a different Tend build | `01` | `02` |
 | One home on a foreign build beside one genuinely unreachable | `03` | `04` |
 
+**Recaptured** after the two fixes described below. The first round of these
+captures is what surfaced them.
+
 ## What the captures show
 
-- **The local case reads.** `01`–`02`: one line in the app bar, in the same
-  critical slot `daemon-unavailable` has always used — "Tend's local service
-  runs a different Tend build. Quit Tend and open it again to replace it." It
-  names the state and the one action that resolves it. No new component, no new
-  region.
+- **The local case names the state and the one action that resolves it.**
+  `01`–`02`: a single line in the app bar, in the same critical slot
+  `daemon-unavailable` has always used — "Tend's local service runs a different
+  Tend build. Quit Tend and open it again to replace it."
+- **No retry button beside it.** Retry re-bootstraps and re-probes, which cannot
+  change which binary is on the far end — the same reason the ensure loop
+  deliberately stops retrying a skewed home. Offering it here pointed at the one
+  action guaranteed not to work, so for this code alone the affordance is gone.
+  Every other unavailable code keeps it.
 - **The canvas stays.** The snapshot the skewed daemon last served is still on
-  screen underneath. That is deliberate and it is what makes the sentence
-  load-bearing: nothing else on the page indicates anything is wrong, because
-  everything still looks normal. Without the line a person sees a canvas that
-  has quietly stopped moving.
-- **Dark is not a second design.** `02` is the same line in the same slot; the
-  critical tone survives the theme flip without a separate treatment.
+  screen underneath, which is what makes the sentence load-bearing: nothing else
+  on the page indicates anything is wrong, because everything still looks
+  normal. Without the line a person sees a canvas that has quietly stopped
+  moving.
+- **Two unreachable homes now say different things.** `03`–`04`: `devbox` is on
+  a foreign build and `ci-box` is genuinely down. Both rows still read
+  `UNREACHABLE` with a red dot — that part is accurate, they *are* both
+  unreachable — and each now carries its own reason underneath, in the critical
+  tone, sharing the provisioning block's inset so a home with both reads as one
+  column.
+- **A connected home carries no issue line at all**, so the section stays quiet
+  when nothing is wrong.
+- **Dark is not a second design.** `02` and `04` are the same treatments through
+  the theme flip, with no separate styling.
 
-## The finding — the remote sentence has nowhere to go
+## What the first round found
 
-`03`–`04` are the reason to look at this set. `devbox` is on a foreign build and
-`ci-box` is genuinely unreachable, and **they are identical on screen**: same
-red dot, same `UNREACHABLE`, same `Set up` button. `HOME_BUILD_SKEW_ISSUE`'s
-sentence — "This home runs a different Tend build. Set it up again from Settings
-to update it." — appears nowhere.
+These captures were taken before the fixes, and the pair is why both exist.
 
-This is not a regression from the fingerprint work; it is a gap the fingerprint
-inherited. `TendHomeView.issue` is carried in client state, decoded, and
-asserted in tests, and **`App.tsx` never renders it**. The only `issue.message`
-render sites are `state.issue` in the app bar (App.tsx:2060), the session card
-(`:696`), and the context region (`:952`). A home's has no site at all.
+A home's `issue.message` was rendered **nowhere**. `TendHomeView.issue` was
+decoded, carried through the canvas merge, and asserted in
+`tauri-client.test.ts` — and `App.tsx` had no site for it. The only
+`issue.message` sites were the app bar, the session card and the context region.
+So `devbox` and `ci-box` were pixel-identical rows: same dot, same
+`UNREACHABLE`, same `Set up`, and the skew sentence unreachable to a person.
 
-So the fingerprint's promise holds in two of three places. Skew is
-distinguishable from corruption *in the client state*, and the retry loop
-correctly stops for it — that part is real and tested. But the person looking at
-Settings still cannot tell "this box runs a different Tend" from "this box is
-down", which is precisely the misreading the fingerprint exists to prevent.
+That gap predated the fingerprint and the fingerprint inherited it. Skew was
+distinguishable from corruption in the client state and the retry loop correctly
+stopped for it — and someone in Settings still could not tell "different build"
+from "box is down", which is the exact misreading the work exists to prevent. A
+promise kept in client state and broken in the only surface a person consults is
+not kept.
 
-Closing it is small — render `view.issue.message` under the row, in the slot
-`settings-home__provision` already occupies — but it places new user-facing copy
-in a dialog Brian has signed off on, so it is a design decision rather than a
-mechanical fix, and it is left for that decision rather than taken unilaterally.
-It is the same shape as the open queue item about context schema errors having
-no wire to travel on: the better sentence exists and no one can read it.
-
-## Smaller note
-
-`01`–`02` still offer the circular retry affordance beside a sentence that says
-to quit and reopen. Retrying is harmless — it re-bootstraps and re-probes — but
-it is the wrong suggestion for this one code, and the button is generic to the
-`connection-issue` slot. Worth a decision alongside the one above rather than a
-silent exception.
+The fix renders `view.issue.message` **for any home issue**, not for skew alone:
+every home issue had the same problem, and a skew-only fix would have left the
+hole open under the next code. `App.test.tsx` pins it with two homes that are
+both unreachable for different reasons, so the test fails if the two ever
+collapse back into one indistinguishable row.

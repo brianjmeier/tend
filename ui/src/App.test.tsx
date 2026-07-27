@@ -514,6 +514,129 @@ describe("Tend application bootstrap", () => {
     expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
   })
 
+  /* `TendHomeView.issue` is decoded, carried through the merge, and asserted in
+     `tauri-client.test.ts` — and until now `App.tsx` rendered it nowhere. The
+     only `issue.message` sites were the app bar, the session card and the
+     context region, so a home's issue was a sentence no person could reach.
+
+     What that cost: a home on a foreign Tend build and a home that is simply
+     down were the same row on screen — same dot, same word, same button — which
+     is exactly the confusion the build fingerprint exists to end. This asserts
+     the general property rather than the skew case, because every home issue
+     had the same problem and a skew-only fix would leave the hole open under
+     the next code. */
+  test("says why a remote home is unreachable, whatever the reason", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+        remoteHomes: ["devbox", "ci-box"],
+      },
+      homes: [
+        {
+          id: "ssh:devbox",
+          host: "devbox",
+          status: "unreachable",
+          issue: {
+            code: "home-daemon-outdated",
+            message:
+              "This home runs a different Tend build. Set it up again from Settings to update it.",
+          },
+        },
+        {
+          id: "ssh:ci-box",
+          host: "ci-box",
+          status: "unreachable",
+          issue: {
+            code: "home-daemon-unreachable",
+            message: "Tend could not reach this home’s daemon. Retry to reconnect.",
+          },
+        },
+      ],
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    await act(async () => {})
+
+    // Two homes, both "unreachable", telling the person different things.
+    expect(
+      view.getByText(
+        "This home runs a different Tend build. Set it up again from Settings to update it.",
+      ),
+    ).toBeTruthy()
+    expect(
+      view.getByText("Tend could not reach this home’s daemon. Retry to reconnect."),
+    ).toBeTruthy()
+  })
+
+  test("a connected home carries no issue line at all", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+        remoteHomes: ["devbox"],
+      },
+      homes: [{ id: "ssh:devbox", host: "devbox", status: "connected" }],
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    await act(async () => {})
+
+    expect(view.container.querySelector(".settings-home__issue")).toBeNull()
+  })
+
+  /* Retry re-bootstraps and re-probes, which cannot change which binary is on
+     the far end — the same reason the ensure loop correctly stops retrying a
+     skewed home. Offering it beside a sentence that says to quit and reopen
+     points at the one action that will not work. */
+  test("offers no retry for a daemon on a different build", () => {
+    const client = createFakeTendClient({
+      status: "unavailable",
+      issue: {
+        code: "daemon-build-skew",
+        message:
+          "Tend’s local service runs a different Tend build. Quit Tend and open it again to replace it.",
+      },
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByRole("alert").textContent).toContain(
+      "Quit Tend and open it again",
+    )
+    expect(view.queryByRole("button", { name: "Retry connection" })).toBeNull()
+  })
+
+  test("still offers retry for a daemon that is merely unavailable", () => {
+    const client = createFakeTendClient({
+      status: "unavailable",
+      issue: {
+        code: "daemon-unavailable",
+        message: "Tend’s local service could not be reached. Retry to reconnect.",
+      },
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByRole("button", { name: "Retry connection" })).toBeTruthy()
+  })
+
   test("renders a healthy canvas quietly with the Tend leaf brand", () => {
     const client = createFakeTendClient({
       status: "ready",

@@ -2058,15 +2058,22 @@ export function TendApp({
           <div className="connection-issue" role="alert">
             <span className="connection-issue__dot" aria-hidden="true" />
             <span>{state.issue.message}</span>
-            <button
-              className="quiet-icon-button"
-              type="button"
-              aria-label="Retry connection"
-              title="Retry connection"
-              onClick={() => void client.retry()}
-            >
-              <RotateCcw size={17} aria-hidden="true" />
-            </button>
+            {/* Retry re-bootstraps and re-probes, which cannot change which
+                binary is on the far end — the same reason the ensure loop
+                deliberately stops retrying a skewed home. Offering it beside a
+                sentence that says to quit and reopen points at the one action
+                that will not work. */}
+            {state.issue.code === "daemon-build-skew" ? null : (
+              <button
+                className="quiet-icon-button"
+                type="button"
+                aria-label="Retry connection"
+                title="Retry connection"
+                onClick={() => void client.retry()}
+              >
+                <RotateCcw size={17} aria-hidden="true" />
+              </button>
+            )}
           </div>
         ) : null}
         <label className="canvas-search">
@@ -2532,6 +2539,20 @@ export function TendApp({
                             <X size={16} aria-hidden="true" />
                           </button>
                         </div>
+                        {/* Why this home is not reachable, in its own words.
+                            The status word says only *that* it is unreachable,
+                            so without this every reason looked identical — a
+                            home on a foreign Tend build and a home that is
+                            simply down were the same row, which is the exact
+                            confusion the build fingerprint exists to end.
+                            Rendered for any issue rather than for skew alone:
+                            the codes differ, having nowhere to say them does
+                            not. */}
+                        {view?.issue === undefined ? null : (
+                          <p className="settings-home__issue">
+                            {view.issue.message}
+                          </p>
+                        )}
                         {/* Only rendered once a run has something to report,
                             so a pending or stage-less run leaves no empty
                             hairline block under the row. */}
