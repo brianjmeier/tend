@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Deferred, Effect, Fiber, Option, Schema } from "effect"
 import {
+  boundedInteractionData,
   decodeArtifactInteraction,
   makeJsonArtifactStore,
   startArtifactService,
@@ -676,4 +677,60 @@ test("artifact documents reject duplicate, missing, or executable component stru
       left: { code: "artifact-request-invalid" },
     })
   }
+})
+
+/* `boundedInteractionData` guards every intake answer riding a transfer
+   (`runtime.ts`'s arrival hook) and every context-action payload
+   (`daemon-host.ts`) — which is every route by which untrusted input reaches
+   trusted context code — and it had no direct test at all. Its behaviour was
+   covered only incidentally, through callers that would still look fine if the
+   guard quietly weakened. These pin each rule it enforces. */
+test("a bounded interaction payload admits only plain JSON a context can trust", () => {
+  // Accepted, and handed back as a frozen deep copy rather than the input.
+  const input = { pr: "479", focus: { area: "retry" }, tags: ["a", "b"] }
+  const bounded = boundedInteractionData(input)
+  expect(bounded).toEqual(input)
+  expect(Object.isFrozen(bounded)).toBe(true)
+  expect(Object.isFrozen(bounded?.focus)).toBe(true)
+  expect(Object.isFrozen(bounded?.tags)).toBe(true)
+  expect(bounded).not.toBe(input)
+  expect(bounded?.focus).not.toBe(input.focus)
+  // A caller mutating what it handed over cannot reach what the context holds.
+  input.focus.area = "changed"
+  expect((bounded?.focus as { area: string }).area).toBe("retry")
+
+  // Not a plain record.
+  expect(boundedInteractionData(undefined)).toBeUndefined()
+  expect(boundedInteractionData(null)).toBeUndefined()
+  expect(boundedInteractionData("pr=479")).toBeUndefined()
+  expect(boundedInteractionData(["pr"])).toBeUndefined()
+  expect(boundedInteractionData(new Map())).toBeUndefined()
+
+  // A record whose prototype is neither Object.prototype nor null is refused,
+  // so a class instance cannot reach a handler expecting plain data.
+  class Payload {
+    readonly pr = "479"
+  }
+  expect(boundedInteractionData(new Payload())).toBeUndefined()
+
+  // Values JSON cannot carry faithfully.
+  expect(boundedInteractionData({ n: Number.NaN })).toBeUndefined()
+  expect(boundedInteractionData({ n: Number.POSITIVE_INFINITY })).toBeUndefined()
+  expect(boundedInteractionData({ run: () => undefined })).toBeUndefined()
+  expect(boundedInteractionData({ big: 1n })).toBeUndefined()
+
+  // A cycle throws inside JSON.stringify and has to come back as a refusal.
+  const cyclic: Record<string, unknown> = {}
+  cyclic.self = cyclic
+  expect(boundedInteractionData(cyclic)).toBeUndefined()
+
+  // The four characters the wire refuses, in a value and in a key alike.
+  for (const character of ["\u007f", "\u0085", "\u2028", "\u2029"]) {
+    expect(boundedInteractionData({ note: `bad${character}` })).toBeUndefined()
+    expect(boundedInteractionData({ [`bad${character}`]: "x" })).toBeUndefined()
+  }
+
+  // The cap is 3 KB of *serialised* payload, not a count of values.
+  expect(boundedInteractionData({ note: "x".repeat(3 * 1024 - 32) })).toBeDefined()
+  expect(boundedInteractionData({ note: "x".repeat(3 * 1024) })).toBeUndefined()
 })
