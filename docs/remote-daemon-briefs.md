@@ -216,13 +216,16 @@ loop can respawn a dead remote daemon.
 
 Blocked on: phases 1–3 live-verified against dev-brian (needs the box started).
 
-1. Migrate `examples/contexts/pr-medics/` to a plain local-execution context
-   intended to live in the devbox home's `~/.tend/contexts/` (delete the
-   `@tend-status` relay; agents use the native capability file).
-2. `context-builder.ts` prompt: stop offering `sessionExecution kind:"ssh"`
-   for new contexts; describe remote homes instead ("create this context on a
-   remote home from Settings"). Schema support stays (existing contexts keep
-   working) — removal is a later cleanup once no context uses it.
+1. **Done.** `examples/contexts/pr-medics/` is a plain local-execution context;
+   the relay and the ssh hop are gone from the tree and one bash program reads
+   the native capability file. A test runs that program against a fake `gh` and
+   a fake agent socket. What is live-only: the same program on a real devbox
+   home, against real GitHub.
+2. **Done.** The Context Builder never mentions ssh; it says a context belongs
+   on the machine its work belongs on, added from Settings → Remote homes. The
+   host list and the configured-target list went with the prompt text. Schema
+   support stays (existing contexts keep working) — removal is a later cleanup
+   once no context uses it.
 3. Docs: update `remote-daemon-plan.md` status, `agent-boards-plan.md` remote
    note, HANDOFF.md; memory update.
 

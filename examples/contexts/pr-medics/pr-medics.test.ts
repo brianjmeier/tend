@@ -1,19 +1,29 @@
 import { describe, expect, test } from "bun:test"
+import { Effect } from "effect"
 import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   applyObservation,
+  buildFleetBoard,
   ciVerdict,
   classifyPullRequest,
   DEFAULT_WAKE_THRESHOLD,
+  DISPATCH_WORST_ACTION_ID,
   EMPTY_DEBOUNCE_STATE,
   fingerprint,
   nextSnapshotFailureCount,
   shouldWakeTriage,
+  type FleetBoardEntry,
   type PullRequestSnapshot,
 } from "./pr-medics"
 import { MEDIC_PROGRAM_SOURCE } from "./medic-programs"
+// The compiler a context board is validated by, and the structural copy the pi
+// `board_update` tool compiles with. `board-parity.test.ts` is the ratchet that
+// keeps the two honest; this file asks both of them about one real board.
+import { boardComponentTypes, compileBoardDocument } from "../../../src/board"
+import { decodeArtifactDocument } from "../../../src/artifact"
+import { compileBoardDocument as compileWithBoardUpdate } from "../../profiles/pi-personal-subscription/pi-extension"
 
 const snapshot = (
   overrides: Partial<PullRequestSnapshot>,
@@ -272,6 +282,154 @@ describe("the medic program", () => {
     } finally {
       server.stop(true)
       await rm(directory, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("the fleet board", () => {
+  const entry = (
+    overrides: Partial<PullRequestSnapshot>,
+    medicSessionId?: string,
+  ): FleetBoardEntry => ({
+    pullRequest: classifyPullRequest(snapshot(overrides)),
+    ...(medicSessionId === undefined ? {} : { medicSessionId }),
+  })
+
+  const failing = (number: number, checks: readonly string[]) => ({
+    number,
+    title: `pull request ${number}`,
+    statusCheckRollup: checks.map((name) => ({ name, conclusion: "FAILURE" })),
+  })
+
+  const fleet: readonly FleetBoardEntry[] = [
+    entry(failing(2862, ["ADR Approval Gate", "unit"]), "session-2862"),
+    entry(failing(2871, ["typecheck"])),
+    entry({
+      number: 2880,
+      latestReviews: [
+        { author: { login: "alanpog" }, state: "APPROVED" },
+        { author: { login: "coderabbitai" }, state: "APPROVED" },
+      ],
+    }),
+    entry({ number: 2884, isDraft: true, baseRefName: "feature/base" }),
+  ]
+
+  test("it compiles through the daemon compiler and the board_update compiler alike", () => {
+    const components = buildFleetBoard(fleet, true)
+    const compiled = compileBoardDocument(components)
+    expect(compileWithBoardUpdate(components)).toEqual(compiled)
+    expect(compiled.rootComponentId).toBe("root")
+  })
+
+  test("every medic out on a PR becomes a live reference the renderer resolves", () => {
+    const compiled = compileBoardDocument(buildFleetBoard(fleet, true))
+    const references = compiled.components.filter(
+      (component) => component.type === "session-ref",
+    )
+    expect(references.map((component) => component.properties?.sessionId)).toEqual([
+      "session-2862",
+    ])
+    const groups = compiled.components.filter(
+      (component) => component.type === "group",
+    )
+    expect(groups.map((component) => component.properties?.title)).toEqual([
+      "#2862 — pull request 2862",
+    ])
+  })
+
+  test("the failing checks arrive as a machine-print receipt", () => {
+    const compiled = compileBoardDocument(buildFleetBoard(fleet, true))
+    const pins = compiled.components.filter(
+      (component) => component.type === "pin",
+    )
+    expect(pins).toHaveLength(1)
+    expect(pins[0]?.properties?.text).toBe("ADR Approval Gate, unit")
+  })
+
+  test("the PRs no medic is on are one plan, whatever the fleet's shape", () => {
+    const compiled = compileBoardDocument(buildFleetBoard(fleet, true))
+    const plans = compiled.components.filter(
+      (component) => component.type === "plan",
+    )
+    expect(plans).toHaveLength(1)
+    const items = plans[0]?.properties?.items as readonly {
+      text: string
+      state: string
+    }[]
+    expect(items.map((item) => item.text)).toEqual([
+      "#2871 needs-fix",
+      "#2880 merge-ready",
+      "#2884 stacked-draft",
+    ])
+    // A draft stacked on another branch is deliberately left alone.
+    expect(items[2]?.state).toBe("crossed")
+  })
+
+  test("it asks for a medic only when one could actually be dispatched", () => {
+    const asking = compileBoardDocument(buildFleetBoard(fleet, true))
+    const ask = asking.components.find(
+      (component) => component.type === "ask",
+    )
+    expect(ask?.properties?.question).toContain("#2871")
+    expect(ask?.properties?.actions).toEqual([
+      { id: DISPATCH_WORST_ACTION_ID, label: "dispatch a medic" },
+    ])
+
+    const full = compileBoardDocument(buildFleetBoard(fleet, false))
+    expect(
+      full.components.some((component) => component.type === "ask"),
+    ).toBe(false)
+  })
+
+  test("an empty fleet still says so in the author's own hand", () => {
+    const compiled = compileBoardDocument(buildFleetBoard([], true))
+    const notes = compiled.components.filter(
+      (component) => component.type === "note",
+    )
+    expect(notes.length).toBeGreaterThanOrEqual(1)
+    expect(
+      compiled.components.some((component) => component.type === "ask"),
+    ).toBe(false)
+  })
+
+  /*
+   * A `plan` takes at most 64 items and a board at most 512 components, and
+   * both throw rather than truncate. A fleet is whatever GitHub returns, so a
+   * board that compiles for four PRs and refuses for eighty would fail inside
+   * the watcher's catch-all — the canvas would just stop updating.
+   */
+  test("a fleet far past the vocabulary's bounds compiles, and says what it left out", async () => {
+    const crowd = Array.from({ length: 200 }, (_, index) =>
+      index % 2 === 0
+        ? entry(failing(3000 + index, ["unit"]), `session-${index}`)
+        : entry(failing(3000 + index, ["unit"])),
+    )
+    const components = buildFleetBoard(crowd, true)
+    const compiled = compileBoardDocument(components)
+    // Compiling is only half of setBoard: the document is then decoded through
+    // the artifact schema, which counts the root the compiler does not.
+    await Effect.runPromise(decodeArtifactDocument(compiled))
+    const groups = compiled.components.filter((c) => c.type === "group")
+    expect(groups).toHaveLength(24)
+    const plan = compiled.components.find((c) => c.type === "plan")
+    const items = plan?.properties?.items as readonly { text: string }[]
+    expect(items).toHaveLength(64)
+    expect(items[63]?.text).toBe("…and 37 more, not shown")
+    expect(
+      compiled.components.some(
+        (c) =>
+          c.type === "note" &&
+          String(c.properties?.text).includes("76 more medics out"),
+      ),
+    ).toBe(true)
+  })
+
+  test("nothing on it names a workflow concept", () => {
+    const compiled = compileBoardDocument(buildFleetBoard(fleet, true))
+    for (const component of compiled.components) {
+      expect(
+        component.id === "root" || boardComponentTypes.has(component.type),
+      ).toBe(true)
     }
   })
 })

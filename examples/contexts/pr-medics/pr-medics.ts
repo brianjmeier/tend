@@ -4,10 +4,21 @@ import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { Duration, Effect, Either, Schedule, Schema } from "effect"
-import type { ContextDefinition, SessionApi, SessionLaunch } from "tend"
+import type {
+  ContextDefinition,
+  ContextToolkit,
+  SessionApi,
+  SessionLaunch,
+} from "tend"
 import { MEDIC_PROGRAM_SOURCE } from "./medic-programs"
 
 export const PR_MEDICS_CONTEXT_ID = "pr-medics"
+
+/**
+ * The one action this context answers on the rails a presentation button and a
+ * board `ask` share: dispatch a medic to whichever PR most needs one.
+ */
+export const DISPATCH_WORST_ACTION_ID = "dispatch-worst"
 
 // ── What this context is ───────────────────────────────────────────────────────
 //
@@ -277,6 +288,167 @@ export const shouldWakeTriage = (
   consecutiveFailures: number,
   threshold: number = DEFAULT_WAKE_THRESHOLD,
 ): boolean => consecutiveFailures === threshold
+
+// ── The fleet board (pure) ─────────────────────────────────────────────────────
+//
+// Tend's board vocabulary is domain-free: note, plan, pin, sketch, ask,
+// session-ref, group, and composition for layout. It knows nothing about pull
+// requests and never will. Everything that makes this a *fleet* board is
+// authored right here, in userland — the group titles, the handwriting, which
+// Tend session id belongs under which heading — which is the whole claim
+// board-api.md §0 makes, tested against one real workflow.
+
+type BoardComponents = Parameters<ContextToolkit["setBoard"]>[0]
+type BoardComponent = BoardComponents[number]
+
+/** One classified pull request, plus the live medic on it if there is one. */
+export interface FleetBoardEntry {
+  readonly pullRequest: ClassifiedPullRequest
+  readonly medicSessionId?: string
+}
+
+// A `plan` takes at most 64 items and a board at most 512 components, and both
+// refuse rather than truncate. The fleet is whatever GitHub returns, so the
+// bounds are held here — and what falls outside them is said out loud, because
+// a board that quietly showed the first two dozen would read as the whole
+// fleet.
+const MAXIMUM_BOARD_GROUPS = 24
+const MAXIMUM_PLAN_ITEMS = 64
+
+const headline = (entries: readonly FleetBoardEntry[]): string => {
+  if (entries.length === 0) return "nothing open — the fleet is quiet"
+  const count = (bucket: PrBucket): number =>
+    entries.filter((entry) => entry.pullRequest.bucket === bucket).length
+  return `${entries.length} open · ${count("needs-fix")} need a fix · ${count("merge-ready")} look mergeable`
+}
+
+const why = (pullRequest: ClassifiedPullRequest): string =>
+  pullRequest.failingChecks.length > 0
+    ? `${pullRequest.bucket} — ci failing`
+    : `${pullRequest.bucket} — ci ${pullRequest.verdict}`
+
+const medicGroup = (
+  pullRequest: ClassifiedPullRequest,
+  medicSessionId: string,
+): BoardComponent => {
+  const children: BoardComponent[] = [
+    {
+      type: "session-ref",
+      properties: {
+        sessionId: medicSessionId,
+        label: `medic #${pullRequest.number}`,
+        note: why(pullRequest),
+      },
+    },
+  ]
+  if (pullRequest.failingChecks.length > 0) {
+    children.push({
+      type: "pin",
+      properties: {
+        title: "failing checks",
+        text: pullRequest.failingChecks.join(", "),
+      },
+    })
+  }
+  return {
+    type: "group",
+    properties: { title: `#${pullRequest.number} — ${pullRequest.title}` },
+    children,
+  }
+}
+
+const planItem = (
+  pullRequest: ClassifiedPullRequest,
+): Readonly<Record<string, string>> => ({
+  text: `#${pullRequest.number} ${pullRequest.bucket}`,
+  // A draft stacked on another branch is deliberately left alone until its
+  // base lands, which is what a crossed item means.
+  state: pullRequest.bucket === "stacked-draft" ? "crossed" : "open",
+  why: why(pullRequest),
+})
+
+/**
+ * The fleet board: one group per PR a medic is out on, holding that medic's
+ * live reference and its failing checks as a printed receipt; one plan for
+ * everything nobody is on; and — only when a medic could actually be sent —
+ * an `ask` that dispatches through the same context action a presentation
+ * button uses. Pure, so the shape is unit-tested against the compiler that
+ * validates it.
+ */
+export const buildFleetBoard = (
+  entries: readonly FleetBoardEntry[],
+  canDispatch = false,
+): BoardComponents => {
+  const components: BoardComponent[] = [
+    { type: "note", properties: { text: headline(entries), tint: "ink" } },
+  ]
+
+  const attended = entries.filter(
+    (entry) => entry.medicSessionId !== undefined,
+  )
+  for (const entry of attended.slice(0, MAXIMUM_BOARD_GROUPS)) {
+    components.push(medicGroup(entry.pullRequest, entry.medicSessionId!))
+  }
+  if (attended.length === 0) {
+    components.push({
+      type: "note",
+      properties: { text: "no medic is out right now", tint: "ink" },
+    })
+  } else if (attended.length > MAXIMUM_BOARD_GROUPS) {
+    components.push({
+      type: "note",
+      properties: {
+        text: `…and ${attended.length - MAXIMUM_BOARD_GROUPS} more medics out, not shown`,
+        tint: "ink",
+      },
+    })
+  }
+
+  const unattended = entries.filter(
+    (entry) => entry.medicSessionId === undefined,
+  )
+  if (unattended.length > 0) {
+    const fits = unattended.length <= MAXIMUM_PLAN_ITEMS
+    const shown = unattended.slice(
+      0,
+      fits ? MAXIMUM_PLAN_ITEMS : MAXIMUM_PLAN_ITEMS - 1,
+    )
+    components.push({
+      type: "plan",
+      properties: {
+        title: "nobody is on these",
+        items: [
+          ...shown.map((entry) => planItem(entry.pullRequest)),
+          ...(fits
+            ? []
+            : [
+                {
+                  text: `…and ${unattended.length - shown.length} more, not shown`,
+                  state: "open",
+                },
+              ]),
+        ],
+      },
+    })
+  }
+
+  const worst = unattended.find(
+    (entry) => entry.pullRequest.bucket === "needs-fix",
+  )
+  if (canDispatch && worst !== undefined) {
+    components.push({
+      type: "ask",
+      properties: {
+        question: `#${worst.pullRequest.number} needs a fix and no medic is on it — dispatch one?`,
+        actions: [
+          { id: DISPATCH_WORST_ACTION_ID, label: "dispatch a medic" },
+        ],
+      },
+    })
+  }
+
+  return components
+}
 
 // ── Command runner ─────────────────────────────────────────────────────────────
 
@@ -655,6 +827,8 @@ export const createPrMedicsContextDefinition = ({
     }[]
   }) => Effect.Effect<void, unknown>
 
+  type SetBoard = ContextToolkit["setBoard"]
+
   const medicCapacity = (
     state: MedicsState,
     live: ReadonlySet<string>,
@@ -662,6 +836,19 @@ export const createPrMedicsContextDefinition = ({
     maxMedics -
     Object.values(state.medicSessions).filter((sessionId) => live.has(sessionId))
       .length
+
+  /** Which live medic, if any, is on each PR — the board's whole input. */
+  const fleetBoardEntries = (
+    classified: readonly ClassifiedPullRequest[],
+    state: MedicsState,
+    onIt: ReadonlySet<string>,
+  ): readonly FleetBoardEntry[] =>
+    classified.map((pullRequest) => {
+      const sessionId = state.medicSessions[String(pullRequest.number)]
+      return sessionId !== undefined && onIt.has(sessionId)
+        ? { pullRequest, medicSessionId: sessionId }
+        : { pullRequest }
+    })
 
   const pollOnce = (
     sessions: SessionApi,
@@ -671,6 +858,7 @@ export const createPrMedicsContextDefinition = ({
       label: string
       run: () => Effect.Effect<void, unknown>
     }[],
+    setBoard: SetBoard,
   ): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
       const fleet = yield* snapshotFleet()
@@ -690,6 +878,9 @@ export const createPrMedicsContextDefinition = ({
         if (result.changed) changedNumbers.push(entry.number)
       }
       const live = yield* liveSessionIds(sessions)
+      // The medics on the fleet right now: those already alive, plus any this
+      // poll just dispatched — the inventory was read before them.
+      const onIt = new Set(live)
       let capacity = medicCapacity(state, live)
       for (const entry of classified) {
         if (capacity <= 0) break
@@ -700,11 +891,20 @@ export const createPrMedicsContextDefinition = ({
           (changedNumbers.includes(entry.number) || neverDispatched)
         if (actionable) {
           const next = yield* dispatchMedic(sessions, state, entry, live)
-          if (next !== state) capacity -= 1
+          if (next !== state) {
+            capacity -= 1
+            onIt.add(next.medicSessions[String(entry.number)]!)
+          }
           state = next
         }
       }
       yield* Effect.tryPromise(() => writeMedicsState(statePath, state))
+      yield* setBoard(
+        buildFleetBoard(
+          fleetBoardEntries(classified, state, onIt),
+          capacity > 0,
+        ),
+      )
       const counts = new Map<PrBucket, number>()
       for (const entry of classified) {
         counts.set(entry.bucket, (counts.get(entry.bucket) ?? 0) + 1)
@@ -836,7 +1036,7 @@ export const createPrMedicsContextDefinition = ({
           ),
       },
     ],
-    setup: ({ run, sessions, setPresentation }) =>
+    setup: ({ run, sessions, setBoard, setPresentation }) =>
       Effect.gen(function* () {
         yield* Effect.tryPromise(installPrograms)
         const dispatchWorst = (): Effect.Effect<void, unknown> =>
@@ -856,10 +1056,21 @@ export const createPrMedicsContextDefinition = ({
             if (medicCapacity(state, live) <= 0) return
             const next = yield* dispatchMedic(sessions, state, target, live)
             yield* Effect.tryPromise(() => writeMedicsState(statePath, next))
+            // The board answers the ask that sent us here, so it redraws now
+            // rather than at the next poll two minutes away.
+            const onIt = new Set(live)
+            const dispatched = next.medicSessions[String(target.number)]
+            if (dispatched !== undefined) onIt.add(dispatched)
+            yield* setBoard(
+              buildFleetBoard(
+                fleetBoardEntries(classified, next, onIt),
+                medicCapacity(next, onIt) > 0,
+              ),
+            )
           })
         const presentationActions = [
           {
-            id: "dispatch-worst",
+            id: DISPATCH_WORST_ACTION_ID,
             label: "dispatch medic: worst PR",
             run: dispatchWorst,
           },
@@ -871,7 +1082,12 @@ export const createPrMedicsContextDefinition = ({
         let consecutiveFailures = 0
         const tick = Effect.gen(function* () {
           const outcome = yield* Effect.either(
-            pollOnce(sessions, setPresentation, presentationActions),
+            pollOnce(
+              sessions,
+              setPresentation,
+              presentationActions,
+              setBoard,
+            ),
           )
           consecutiveFailures = nextSnapshotFailureCount(
             consecutiveFailures,

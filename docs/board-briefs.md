@@ -178,8 +178,25 @@ Fixtures + QC (acceptance = the landing vignettes):
    session-artifact route tests); UI chip/attention/suppression; context
    `ask` → context action dispatch; remote-home routing.
 
-## Step 4 — first real producer (BLOCKED on devbox / phase 5)
+## Step 4 — first real producer (SHIPPED, one assertion still live-only)
 
-pr-medics keeps a fleet board: grouped session-refs per PR + handwritten
-triage notes, authored via `board_update` from the devbox home. Do not start
-before daemon-homes phase 5 live verification.
+pr-medics keeps a fleet board: one `group` per PR a medic is out on, holding
+that medic's live `session-ref` and its failing checks as a `pin` receipt; a
+`plan` for everything nobody is on; an `ask` — only when a medic could actually
+be dispatched — whose action is the same context action the presentation button
+runs. It is authored by `buildFleetBoard`, a pure function in the context, and
+written through `toolkit.setBoard` from the watcher and again the moment the ask
+is answered.
+
+`setBoard` takes the list `board_update` takes and compiles it with the same
+compiler, so the local proof is: the same list is compiled by `src/board.ts` and
+by the pi profile's copy and the documents compared, then decoded through the
+artifact schema `setBoard` decodes with. What remains live-only is that the
+board *renders* on a canvas fed by a devbox home — the chip, the resolved refs,
+the ask dispatching back. Nothing about the authoring is unproven.
+
+The bounds are the interesting part: a `plan` takes at most 64 items and a board
+at most 512 components, and both refuse rather than truncate, so a fleet of 200
+open PRs would have failed inside the watcher's catch-all and simply stopped
+updating the board. The producer holds both bounds itself and says what it left
+out.

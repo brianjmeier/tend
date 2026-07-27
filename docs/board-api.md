@@ -221,11 +221,14 @@ both already exist; the board just names which handler.
    chip + session-window tab placement (plan decision 2's recommendation).
 3. **Context boards** — `toolkit.setBoard` + context chip + action-rail
    interactions.
-4. **First real producer** — pr-medics (post phase 5, living on the devbox
-   home) keeps a fleet board: grouped session-refs per PR + handwritten
-   triage notes. This is the dogfood proof that the primitives carry a real
-   workflow with zero domain features — and it exercises remote authoring
-   natively.
+4. **First real producer** — pr-medics keeps a fleet board: grouped
+   session-refs per PR + handwritten triage notes, authored by a pure function
+   in the context and written through `toolkit.setBoard`. This is the dogfood
+   proof that the primitives carry a real workflow with zero domain features:
+   every workflow word on it — the group titles, the plan items, the ask — is a
+   string the context wrote, and the vocabulary it used is the same closed one
+   `board_update` accepts. Shipped; the remaining proof is a live render from a
+   devbox home.
 5. `tend board` CLI verb + `context-ref` when pulled by need.
 
 ## 5. Open decisions (small, for Brian)
