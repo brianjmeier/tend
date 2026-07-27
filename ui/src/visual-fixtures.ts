@@ -177,6 +177,10 @@ const presentedContexts: readonly TendCanvasContext[] = [
             properties: {
               label: "changelog",
               binding: "changelog",
+              // This one the author preselected; the door's select in the
+              // `intake` state names no `value` and starts on nothing. Both
+              // halves of the rule are on screen in one capture round.
+              value: "full",
               options: ["draft", "full"],
             },
           },

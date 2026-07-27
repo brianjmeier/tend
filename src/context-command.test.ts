@@ -52,6 +52,33 @@ test("a valid typed context command prepares an agent-safe input descriptor", as
   ])
 })
 
+/* A command id is the name an agent types to call it, so it has to be usable as
+   a tool name. An id with a space in it reaches the agent's tool list as a name
+   nothing can call, and the author finds out from a session that quietly cannot
+   reach the command. `defineContextCommand` is where the author is standing, so
+   that is where the refusal belongs. */
+test("an id that cannot be a tool name is refused where the author wrote it", () => {
+  const declare = (id: string) => () =>
+    defineContextCommand({
+      id,
+      description: "Run one safe command.",
+      input: Schema.Struct({}),
+      output: Schema.Null,
+      run: () => Effect.succeed(null),
+    })
+
+  expect(declare("sync report")).toThrow(/sync report/)
+  expect(declare("sync.report")).toThrow()
+  expect(declare("-leading-hyphen")).toThrow()
+  expect(declare("")).toThrow()
+  expect(declare(`x${"y".repeat(64)}`)).toThrow()
+
+  expect(declare("sync_report")().id).toBe("sync_report")
+  expect(declare("sync-report")().id).toBe("sync-report")
+  expect(declare("_private")().id).toBe("_private")
+  expect(declare(`x${"y".repeat(63)}`)().id).toBe(`x${"y".repeat(63)}`)
+})
+
 test("command preparation rejects unsafe, duplicate, or excessive declarations with one fixed error", async () => {
   const valid = defineContextCommand({
     id: "safe-command",
@@ -64,6 +91,11 @@ test("command preparation rejects unsafe, duplicate, or excessive declarations w
     [{ ...valid, id: "" }],
     [{ ...valid, id: " padded " }],
     [{ ...valid, id: `x${"y".repeat(64)}` }],
+    // The daemon holds the same line `defineContextCommand` does, for a
+    // declaration that reached it without passing through the constructor.
+    [{ ...valid, id: "sync report" }],
+    [{ ...valid, id: "sync.report" }],
+    [{ ...valid, id: "-leading-hyphen" }],
     [{ ...valid, description: "" }],
     [{ ...valid, description: `x${"y".repeat(256)}` }],
     [valid, { ...valid }],

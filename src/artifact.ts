@@ -250,7 +250,16 @@ interface ArtifactRegistry {
 const maximumDocumentBytes = 256 * 1024
 const maximumSessionInspectionBytes = 384 * 1024
 const maximumArtifactsPerSession = 512
-const maximumComponents = 512
+/**
+ * Every component in a decoded document, the root included. Exported because
+ * the board compiler is sugar over this document and has to derive its authored
+ * budget from this number instead of restating it — it was restated once, and
+ * the two disagreed by exactly the root stack the compiler adds. This bound is
+ * generic across agent-authored artifacts and is not to be widened to make room
+ * for one producer's wrapper.
+ */
+export const maximumArtifactComponents = 512
+const maximumComponents = maximumArtifactComponents
 const maximumChildren = 512
 const maximumJsonDepth = 32
 const maximumJsonNodes = 10_000

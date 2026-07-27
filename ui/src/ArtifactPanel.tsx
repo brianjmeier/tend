@@ -399,6 +399,21 @@ export function ArtifactRenderer({
       : undefined
   }
 
+  const selectOptions = (
+    component: TendArtifactComponent,
+  ): readonly string[] | undefined => {
+    const options = component.properties?.options
+    // An empty option would collide with the empty value an unselected select
+    // carries, so picking "no answer yet" would report the author's option
+    // instead. The board compiler refuses that list; a session artifact reaches
+    // this renderer without passing through it, so the check lives here too.
+    return Array.isArray(options) &&
+      options.length > 0 &&
+      options.every((option) => typeof option === "string" && option !== "")
+      ? (options as readonly string[])
+      : undefined
+  }
+
   const controlValue = (
     component: TendArtifactComponent,
     binding: string,
@@ -408,14 +423,19 @@ export function ArtifactRenderer({
       return typeof current === "string" ? current : ""
     }
     if (component.type === "checkbox") return current === true
-    const options = component.properties?.options
-    return component.type === "select" &&
-      Array.isArray(options) &&
-      options.length > 0 &&
-      options.every((option) => typeof option === "string")
-      ? typeof current === "string" && options.includes(current)
-        ? current
-        : options[0]
+    if (component.type !== "select") return undefined
+    const options = selectOptions(component)
+    if (options === undefined) return undefined
+    if (typeof current === "string") {
+      // The blank choice is a real one: it takes an accidental pick back.
+      return options.includes(current) ? current : undefined
+    }
+    // Untouched, so the author's `value` still stands — and where there is
+    // none, the select holds nothing and answers nothing. A first option
+    // nobody looked at used to ride out as the user's choice.
+    const preselected = component.properties?.value
+    return typeof preselected === "string" && options.includes(preselected)
+      ? preselected
       : undefined
   }
 
@@ -761,28 +781,28 @@ export function ArtifactRenderer({
     if (component.type === "select") {
       const label = stringProperty(component, "label")
       const binding = bindingFor(component)
-      const options = component.properties?.options
-      if (
-        label === undefined ||
-        binding === undefined ||
-        !Array.isArray(options) ||
-        options.length === 0 ||
-        !options.every((option) => typeof option === "string")
-      ) {
+      const options = selectOptions(component)
+      if (label === undefined || binding === undefined || options === undefined) {
         return componentFallback(
           undefined,
-          needs("select", "`label`, `binding`, and a non-empty `options` list"),
+          needs(
+            "select",
+            "`label`, `binding`, and an `options` list of non-empty strings",
+          ),
         )
       }
-      const value = controlValue(component, binding) as string
+      const value = controlValue(component, binding)
       return (
         <label className="artifact-field">
           <span>{label}</span>
           <select
             disabled={pendingComponentId !== undefined}
-            value={value}
+            // Empty until someone chooses. The blank stays in the list once they
+            // have, so the choice is theirs to take back.
+            value={typeof value === "string" ? value : ""}
             onChange={(event) => updateLocalData(binding, event.currentTarget.value)}
           >
+            <option value="">Choose…</option>
             {options.map((option) => <option key={option} value={option}>{option}</option>)}
           </select>
         </label>

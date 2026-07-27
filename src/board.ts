@@ -1,3 +1,4 @@
+import { maximumArtifactComponents } from "./artifact"
 import type { ArtifactDocument, ArtifactJsonValue } from "./artifact"
 
 // The daemon-side board compiler. It is the authority for the closed board
@@ -15,7 +16,15 @@ import type { ArtifactDocument, ArtifactJsonValue } from "./artifact"
 // where the author still has a chance to fix it, with a message that names the
 // component, the problem, and the fix.
 
-const MAX_BOARD_COMPONENTS = 512
+/**
+ * What an author may write, which is the decoder's budget minus this
+ * compiler's own structural overhead: the root `stack` it wraps every list in.
+ * Derived rather than restated, because restating it is what let the compiler
+ * advertise 512, accept 512, emit 513, and have the decoder refuse the result —
+ * the author was told a number one larger than the one they got, and heard
+ * about it as `context board is invalid` with no reason attached.
+ */
+export const maximumAuthoredBoardComponents = maximumArtifactComponents - 1
 const MAX_REPORTED_PROBLEMS = 12
 
 // The types that render their children. Everything else is a leaf: the renderer
@@ -331,14 +340,41 @@ const boardComponentRules: Readonly<Record<string, ComponentRule>> = {
   },
   divider: { properties: {} },
   "text-input": { properties: bindingRules, aliases: bindingAliases },
+  // A `select` starts unselected wherever it is mounted — a board, a context's
+  // region strip, the intake at a door. An answer nobody gave is not an answer,
+  // so an author who wants one already in the box names it with `value`.
   select: {
     properties: {
       ...bindingRules,
-      options: rule(true, "a non-empty list of strings", (value) =>
-        Array.isArray(value) && value.length > 0 && isStringList(value),
+      // An option with no name would wear the same empty value as the
+      // unselected state the renderer shows, so choosing "no answer yet" would
+      // submit the author's option and nothing downstream could tell them
+      // apart. An empty label names nothing anyway.
+      options: rule(true, "a non-empty list of non-empty strings", (value) =>
+        Array.isArray(value) &&
+        value.length > 0 &&
+        isStringList(value) &&
+        value.every((option) => option !== ""),
       ),
+      value: rule(false, "a string", isString),
     },
-    aliases: { ...bindingAliases, choices: "options", values: "options" },
+    aliases: {
+      ...bindingAliases,
+      choices: "options",
+      values: "options",
+      default: "value",
+      selected: "value",
+      preselect: "value",
+    },
+    also: (properties) => {
+      const preselected = properties.value
+      const options = properties.options
+      return typeof preselected === "string" &&
+        Array.isArray(options) &&
+        !options.includes(preselected)
+        ? "`value` preselects an option, so it must be one of `options`"
+        : undefined
+    },
   },
   checkbox: { properties: bindingRules, aliases: bindingAliases },
   button: {
@@ -516,13 +552,14 @@ export interface BoardInputComponent {
  * document schema.
  *
  * `maximumComponents` bounds the authored components (the root stack is not
- * counted). Boards get the full budget; the presentation strip on a context
- * region passes a much smaller one — same vocabulary, same compiler, different
- * size, because a glance strip is not a board.
+ * counted, which is why the default is one under what the decoder accepts —
+ * the decoder does count it). Boards get the full budget; the presentation
+ * strip on a context region passes a much smaller one — same vocabulary, same
+ * compiler, different size, because a glance strip is not a board.
  */
 export const compileBoardDocument = (
   components: readonly BoardInputComponent[],
-  maximumComponents: number = MAX_BOARD_COMPONENTS,
+  maximumComponents: number = maximumAuthoredBoardComponents,
 ): ArtifactDocument => {
   const compiled: ArtifactDocument["components"][number][] = []
   const problems: string[] = []

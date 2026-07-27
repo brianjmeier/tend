@@ -1375,9 +1375,11 @@ export const startTendRuntime = ({
      * the user typed. Handlers own their idempotence across retries, the same
      * discipline `onSessionCreate`/`onSessionCleanup` document.
      *
-     * `data` is the intake answers, present only on the user path. A
-     * programmatic arrival carries none — agents with something to hand over
-     * have typed context commands — so every handler reads it as optional.
+     * `data` is what the transfer carried: the answers typed at the door on the
+     * user path, and whatever a context chose to hand over on the programmatic
+     * one — `toolkit.sessions.transfer` takes the same optional field, bounded
+     * the same way. Nothing supplies it by default, so every handler reads it as
+     * optional whichever rail the arrival came in on.
      */
     const announceArrival = (
       input: TransferSessionInput,

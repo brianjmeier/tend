@@ -161,8 +161,9 @@ export const TransferSessionInputSchema = Schema.Struct({
   sessionId: SessionIdSchema,
   toContextId: ContextIdSchema,
   /**
-   * Intake answers riding a user-gesture move into the destination context's
-   * arrival handler. Opaque at this layer on purpose: the payload is bounded
+   * What a move hands the destination context's arrival handler — the answers
+   * typed at the door on a user gesture, or whatever a context passes when it
+   * transfers a session itself. Opaque at this layer on purpose: the payload is bounded
    * exactly like artifact interaction data at the two edges that own those
    * bounds — the transfer route and the runtime's arrival hook — and the
    * registry never stores it. A moved session keeps no memory of the question.
