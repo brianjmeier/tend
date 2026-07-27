@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
+import { MINIMUM_ZELLIJ_VERSION } from "../src/zellij"
 
 /*
  * `scripts/devbox-provision.sh` runs Settings → "Set up" without the GUI, which
@@ -191,4 +192,55 @@ describe("the containerized devbox runs the app's own provisioning recipe", () =
     expect(daemon).toContain('"/v1/health"')
     expect(shell).toContain("/v1/health")
   })
+})
+
+/*
+ * The zellij version is the third residue class biting: "the real box's own
+ * facts". It lived only in prose, so a host with an older zellij produced a 503
+ * that read as Tend's fault. `src/zellij.ts` now owns the minimum as a measured
+ * constant; these keep every other copy of the number honest against it.
+ */
+describe("the zellij version is pinned in one place and echoed nowhere stale", () => {
+  test("the container installs a zellij at least as new as the daemon requires", async () => {
+    const dockerfile = executable(
+      await read("scripts/devbox-container/Dockerfile"),
+    )
+    const pinned = /ARG ZELLIJ_VERSION=v(\d+)\.(\d+)\.(\d+)/.exec(dockerfile)
+    if (pinned === null) throw new Error("the Dockerfile no longer pins a zellij version")
+    const installed = [pinned[1], pinned[2], pinned[3]].map(Number)
+    const required = MINIMUM_ZELLIJ_VERSION.split(".").map(Number)
+
+    // A stand-in older than the minimum would fail every session create for a
+    // reason that has nothing to do with the code under test — which is exactly
+    // how this was found.
+    const atLeast =
+      installed[0]! > required[0]! ||
+      (installed[0] === required[0] &&
+        (installed[1]! > required[1]! ||
+          (installed[1] === required[1] && installed[2]! >= required[2]!)))
+    expect({
+      installed: installed.join("."),
+      required: MINIMUM_ZELLIJ_VERSION,
+      atLeast,
+    }).toEqual({
+      installed: installed.join("."),
+      required: MINIMUM_ZELLIJ_VERSION,
+      atLeast: true,
+    })
+  })
+
+  /*
+   * There is deliberately NO guard here that scans prose for old version
+   * numbers. The first version of one did, and it went red on
+   * devbox-container.md — which names 0.43.1 correctly, as the version that
+   * FAILS. A text scan cannot tell "the version that broke this" from "the
+   * version to install", so the guard would have punished the documentation for
+   * being specific, and the cheapest way back to green would be to stop writing
+   * down which version broke. That is the same trap as a guard satisfied by a
+   * comment, arriving from the other side.
+   *
+   * The number that must not drift is the one machines read: the Dockerfile pin
+   * above, and the constant in src/zellij.ts the daemon enforces. Prose is free
+   * to discuss any version it likes.
+   */
 })

@@ -61,8 +61,19 @@ provision() {
   fi
 
   # ── detect-arch ─────────────────────────────────────────────────────────────
+  # Sentinel, for the same reason the $HOME resolve uses one — and this is not
+  # hypothetical here. A non-login `ssh host -- uname -sm` still sources
+  # .bashrc, and Debian's stock guard only silences dotfiles that respect it;
+  # nvm's installer writes ABOVE it. Caught for real on this container while it
+  # briefly carried such a line:
+  #
+  #   detect-arch    FAILED — unsupported: [bashrc] sourced above the guard
+  #   Linux x86_64
+  #
+  # The architecture was fine. Reading the whole of stdout is what was broken.
   local uname triple
-  if ! uname="$(remote uname -sm)"; then
+  if ! uname="$(remote sh -c "'printf \"TEND_UNAME=%s\\n\" \"\$(uname -sm)\"'" \
+    | sed -n 's/^TEND_UNAME=//p' | head -n 1)"; then
     stage "detect-arch" "FAILED"; return 1
   fi
   case "$(echo "$uname" | tr -d '\r')" in
