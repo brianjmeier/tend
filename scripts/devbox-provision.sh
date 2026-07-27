@@ -44,6 +44,11 @@ START_DAEMON_SCRIPT='if ! kill -0 "$(cat ~/.tend/tend.sock.lock 2>/dev/null)" 2>
 # script in literal single quotes rather than relying on local quoting.
 remote() { ssh -o BatchMode=yes "$HOST" -- "$@"; }
 login_shell() { ssh -o BatchMode=yes "$HOST" -- sh -lc "'$1'"; }
+# For stages whose stdout we do not read: a login shell prints whatever the
+# box's rc files print, and interleaving `[profile] nvm loaded` with the stage
+# report makes the output hard to read. stderr is kept — that is where a real
+# failure speaks — and the exit code still decides the stage.
+login_shell_quiet() { login_shell "$1" >/dev/null; }
 
 stage() { printf '%-14s %s\n' "$1" "$2"; }
 
@@ -75,19 +80,19 @@ provision() {
   fi
 
   # ── create-root ─────────────────────────────────────────────────────────────
-  if login_shell "$CREATE_ROOT_SCRIPT"; then stage "create-root" "ok"; else
+  if login_shell_quiet "$CREATE_ROOT_SCRIPT"; then stage "create-root" "ok"; else
     stage "create-root" "FAILED"; return 1
   fi
 
   # ── push-binary (streamed over stdin, never written to a temp path) ─────────
-  if login_shell "$PUSH_BINARY_SCRIPT" < "$binary"; then
+  if login_shell_quiet "$PUSH_BINARY_SCRIPT" < "$binary"; then
     stage "push-binary" "ok ($(wc -c < "$binary" | tr -d ' ') bytes)"
   else
     stage "push-binary" "FAILED"; return 1
   fi
 
   # ── start-daemon (lock-guarded; never kills anything) ───────────────────────
-  if login_shell "$START_DAEMON_SCRIPT"; then stage "start-daemon" "ok"; else
+  if login_shell_quiet "$START_DAEMON_SCRIPT"; then stage "start-daemon" "ok"; else
     stage "start-daemon" "FAILED"; return 1
   fi
 
@@ -128,12 +133,32 @@ tunnel_up() {
   mkdir -p "$HOMES_DIR"
   tunnel_down >/dev/null 2>&1 || true
   rm -f "$SOCKET"
+  # Read the value off a SENTINEL line, not off stdout as a whole. A login
+  # shell prints whatever the box's rc files print — nvm, conda, direnv — and
+  # `printf %s "$HOME"` alone returns that noise with the answer glued to the
+  # end of it. Measured against this container's `.profile`:
+  #
+  #   printf %s "$HOME"            → "[profile] nvm loaded\n/home/<user>"
+  #   printf "TEND_HOME=%s\n" …    → "[profile] nvm loaded\nTEND_HOME=/home/<user>"
+  #
+  # The sentinel survives noise on either side of it; "the last non-empty line"
+  # only survives noise that happens to come first. Neither the script nor the
+  # sentinel contains a single quote, so the `sh -lc '…'` wrapping stays sound.
   local remote_home
-  remote_home="$(remote echo '"$HOME"' | grep -v '^[[:space:]]*$' | tail -1)"
+  remote_home="$(login_shell 'printf "TEND_HOME=%s\n" "$HOME"' \
+    | sed -n 's/^TEND_HOME=//p' | head -n 1)"
   case "$remote_home" in
     /*) ;;
     *)
-      stage "tunnel" "FAILED — remote \$HOME came back as '$remote_home'"
+      stage "tunnel" "FAILED — remote \$HOME did not resolve to an absolute path"
+      return 1
+      ;;
+  esac
+  # A colon would be read as a field separator by -L and silently reshape the
+  # forward; whitespace would split the argument.
+  case "$remote_home" in
+    *:*|*[[:space:]]*)
+      stage "tunnel" "FAILED — remote \$HOME contains a colon or whitespace"
       return 1
       ;;
   esac

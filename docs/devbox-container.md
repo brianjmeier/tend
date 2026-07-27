@@ -18,6 +18,12 @@ residue* rather than buried.
 ./scripts/devbox-container.sh up          # build, start, wait for ssh
 ./scripts/devbox-provision.sh provision   # the six stages of Settings → "Set up"
 
+# the board the stub posts: pr-medics' fleet board, compiled by src/board.ts.
+# Without this file the stub prints "skipping the board rail" and carries on —
+# the run still passes everything else, and the board line quietly proves
+# nothing. Generate it first.
+bun run scripts/devbox-board-fixture.ts placeholder > /tmp/board.json
+
 TEND_DEVBOX_HOST=tend-devbox-local \
 TEND_DEVBOX_CLONE_SOURCE=/opt/seed/michiadas \
 TEND_DEVBOX_CODEX_STUB="$PWD/scripts/devbox-stub-session.sh" \
@@ -191,8 +197,14 @@ dependency.
   not on the real box, this is the first suspect. `TEND_DEVBOX_PLATFORM=linux/arm64`
   gives a native, faster, less arch-faithful box — the trade is stated, not
   chosen silently.
-- **`push-binary` takes minutes**, not seconds: 106 MB through an emulated sshd.
-  One-time, and worth knowing before someone assumes the harness has hung.
+- **`push-binary` is not slow, and an earlier version of this document said it
+  was.** 106 MB through an emulated sshd sounds like it should be, and the first
+  run took ten minutes — but that was the backgrounded tunnel holding the
+  caller's pipe open long after provisioning had finished, not the transfer. A
+  cold run measured end to end — destroy the image and the ssh config, rebuild,
+  provision, install the kit, run the checklist — is **57 seconds**. The claim
+  was a guess dressed as a measurement, which is the thing this harness exists
+  to stop, so it is corrected rather than quietly deleted.
 
 ## Two findings the container produced
 
