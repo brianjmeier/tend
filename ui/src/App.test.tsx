@@ -14,6 +14,7 @@ import { readFile } from "node:fs/promises"
 import { TendApp } from "./App"
 import type { NativeAppearancePort } from "./appearance"
 import {
+  asProductionRepublishes,
   createFakeTendClient,
   type FakeTendClientOptions,
   TendMutationError,
@@ -24,11 +25,21 @@ import {
 } from "./client"
 import type { MainWindowVisibilityPort } from "./main-window-visibility"
 
+/* This harness publishes snapshots itself instead of going through the fake, so
+   the fake's rebuild-and-freeze did not reach it: every test driven from here
+   was still being handed the very object it had written, unfrozen, sharing
+   every untouched context with the publish before it. Production shares nothing
+   across a publish and freezes what it hands over, so these six tests now get
+   the same treatment from the same helper — one implementation, not a second
+   round trip that can drift from the first. */
 const createSnapshotPublishingClient = (
   initialState: TendClientState,
   options: FakeTendClientOptions = {},
 ) => {
-  let state = initialState
+  let state =
+    initialState.snapshot === undefined
+      ? initialState
+      : { ...initialState, snapshot: asProductionRepublishes(initialState.snapshot) }
   const listeners = new Set<() => void>()
   const baseClient = createFakeTendClient(initialState, options)
 
@@ -42,7 +53,7 @@ const createSnapshotPublishingClient = (
       },
     },
     publishSnapshot: (snapshot: TendCanvasSnapshot) => {
-      state = { ...state, snapshot }
+      state = { ...state, snapshot: asProductionRepublishes(snapshot) }
       for (const listener of listeners) listener()
     },
   }
@@ -652,6 +663,48 @@ describe("Tend application bootstrap", () => {
     expect(view.getByLabelText("Tend").querySelector("svg")).not.toBeNull()
     expect(view.getByRole("main", { name: "Tend canvas" })).toBeTruthy()
     expect(view.queryByText("Connected")).toBeNull()
+  })
+
+  /* Locks the composition rather than a fix: the canvas is driven by the
+     snapshot alone, with no gate on the client's status. Two separate repairs
+     depend on that — remote contexts surviving the merge when there is no local
+     snapshot, and remote homes being set up at all when the local daemon is
+     unavailable at bootstrap. Both deliver exactly nothing if a
+     `status === "ready"` gate ever grows in front of the canvas, and it would
+     look entirely reasonable to whoever added it. This passes today; it exists
+     so that stops being quiet. */
+  test("still shows a remote home's contexts while the local daemon is unavailable", () => {
+    const client = createFakeTendClient({
+      status: "unavailable",
+      issue: {
+        code: "daemon-unavailable",
+        message: "Tend could not reach its daemon. Your last canvas is still here.",
+      },
+      snapshot: {
+        revision: 4,
+        contexts: [
+          {
+            id: "pr-medics",
+            title: "PR Medics",
+            availability: "active",
+            home: "ssh:devbox",
+            sessions: [],
+          },
+        ],
+      },
+      homes: [{ id: "ssh:devbox", host: "devbox", status: "connected" }],
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByRole("region", { name: "PR Medics" })).toBeTruthy()
+    expect(view.getByRole("alert").textContent).toContain(
+      "Tend could not reach its daemon",
+    )
   })
 
   test("offers an actionable retry when Tend cannot reach the daemon", () => {
@@ -2304,6 +2357,30 @@ describe("Tend application bootstrap", () => {
     }
 
     expect(transfers).toEqual([])
+
+    /* Positive control, in the same test and against the same state: a release
+       is only evidence of *rejection* if an unrejected one would have gone
+       through. Without this, deleting the drop handler outright leaves this test
+       green — nothing transferred, which is exactly what it asked for. The
+       session now carries `replacement-attachment`, so a fresh drag matching it
+       is the valid case. */
+    document.elementFromPoint = () => destination
+    try {
+      fireEvent.pointerDown(card, {
+        pointerId: 7,
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+      })
+      fireEvent.pointerMove(window, { pointerId: 7, clientX: 130, clientY: 130 })
+      fireEvent.pointerUp(window, { pointerId: 7, clientX: 140, clientY: 140 })
+    } finally {
+      document.elementFromPoint = elementFromPoint
+    }
+
+    expect(transfers).toEqual([
+      { sessionId: "fix-login", toContextId: "reviewers" },
+    ])
   })
 
   test("validates and transfers a drag through a replacement client", async () => {
@@ -2430,6 +2507,16 @@ describe("Tend application bootstrap", () => {
               },
               sessions: [],
             },
+            /* An eligible destination, added for the positive control below.
+               Without one this canvas offered nowhere a drop could legally land,
+               so "no transfers" was guaranteed by the fixture and told us
+               nothing about the three refusals it is named for. */
+            {
+              id: "reviewers",
+              title: "Reviewers",
+              availability: "active",
+              sessions: [],
+            },
           ],
         },
       },
@@ -2479,6 +2566,28 @@ describe("Tend application bootstrap", () => {
     }
 
     expect(transfers).toEqual([])
+
+    /* Positive control: three refused destinations prove nothing unless an
+       eligible one is accepted by the same code on the same card. Deleting the
+       drop handler satisfies "no transfers" perfectly, and did. */
+    document.elementFromPoint = () =>
+      view.getByRole("region", { name: "Reviewers" })
+    try {
+      fireEvent.pointerDown(card, {
+        pointerId: 18,
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+      })
+      fireEvent.pointerMove(window, { pointerId: 18, clientX: 130, clientY: 130 })
+      fireEvent.pointerUp(window, { pointerId: 18, clientX: 140, clientY: 140 })
+    } finally {
+      document.elementFromPoint = elementFromPoint
+    }
+
+    expect(transfers).toEqual([
+      { sessionId: "fix-login", toContextId: "reviewers" },
+    ])
   })
 
   test("removes a drop highlight when its destination becomes ineligible", () => {
@@ -2910,6 +3019,27 @@ describe("Tend application bootstrap", () => {
     })
 
     expect(transfers).toBe(0)
+
+    /* Positive control: "released over nothing" and "the release does nothing"
+       are the same observation until a release over something is shown to work.
+       This one lands on Reviewers and must transfer. */
+    const destination = view.getByRole("region", { name: "Reviewers" })
+    const elementFromPoint = document.elementFromPoint
+    document.elementFromPoint = () => destination
+    try {
+      fireEvent.pointerDown(card, {
+        pointerId: 12,
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+      })
+      fireEvent.pointerMove(window, { pointerId: 12, clientX: 130, clientY: 130 })
+      fireEvent.pointerUp(window, { pointerId: 12, clientX: 140, clientY: 140 })
+    } finally {
+      document.elementFromPoint = elementFromPoint
+    }
+
+    expect(transfers).toBe(1)
     expect(view.queryByRole("status", { name: "Moving fix-login" })).toBeNull()
     expect(card.classList.contains("session-card--dragging")).toBe(false)
   })
@@ -4695,7 +4825,10 @@ describe("the question a context asks at its door", () => {
       // One unrelated agent goes quiet. Same canvas, same intake, new objects.
       tick: (edit?: (snapshot: TendCanvasSnapshot) => void) => {
         const current = published ?? client.getState().snapshot!
-        const next = JSON.parse(
+        // Same helper the fake and the publishing harness use, so all three
+        // agree on what a publish costs. `edit` runs before the freeze, since a
+        // test tailoring the next snapshot is standing in for the daemon.
+        const edited = JSON.parse(
           JSON.stringify({
             ...current,
             revision: current.revision + 1,
@@ -4709,7 +4842,8 @@ describe("the question a context asks at its door", () => {
             })),
           }),
         ) as TendCanvasSnapshot
-        edit?.(next)
+        edit?.(edited)
+        const next = asProductionRepublishes(edited)
         published = next
         for (const listener of listeners) listener()
       },

@@ -353,6 +353,34 @@ const freezeJson = <A extends ArtifactJsonValue>(value: A): A => {
   return Object.freeze(value)
 }
 
+/**
+ * The serialised form of a value, when that value is something Tend is willing
+ * to carry across the trust boundary: JSON that round-trips, free of the four
+ * characters the wire refuses, within `maximumBytes`. `undefined` when it is
+ * not — including when `JSON.stringify` throws on a cycle.
+ *
+ * Returns the *source*, not a parsed copy, because the two callers do not agree
+ * on what to parse and should not be made to. `decodeArtifactInteraction`
+ * measures the whole envelope; `boundedInteractionData` measures only the data
+ * record. Sharing the parse would have silently changed one of those scopes,
+ * which is the sort of thing a shared helper is supposed to prevent, not cause.
+ */
+const boundedJsonWithin = (
+  value: unknown,
+  maximumBytes: number,
+): string | undefined => {
+  let source: string
+  try {
+    source = JSON.stringify(value)
+  } catch {
+    return undefined
+  }
+  return /[\u007f\u0085\u2028\u2029]/.test(source) ||
+    new TextEncoder().encode(source).byteLength > maximumBytes
+    ? undefined
+    : source
+}
+
 export const decodeArtifactInteraction = (
   input: unknown,
 ): Effect.Effect<ArtifactInteraction, ArtifactError> =>
@@ -364,16 +392,9 @@ export const decodeArtifactInteraction = (
       if (!isPlainRecord(decoded.data) || !isJsonValue(decoded.data)) {
         return Effect.fail(new ArtifactError("artifact-request-invalid"))
       }
-      let source: string
-      try {
-        source = JSON.stringify(decoded)
-      } catch {
-        return Effect.fail(new ArtifactError("artifact-request-invalid"))
-      }
-      if (
-        /[\u007f\u0085\u2028\u2029]/.test(source) ||
-        new TextEncoder().encode(source).byteLength > maximumInteractionBytes
-      ) {
+      // The whole envelope is what must fit here, not just its data.
+      const source = boundedJsonWithin(decoded, maximumInteractionBytes)
+      if (source === undefined) {
         return Effect.fail(new ArtifactError("artifact-request-invalid"))
       }
       const copy = JSON.parse(source) as ArtifactInteraction
@@ -386,28 +407,21 @@ export const decodeArtifactInteraction = (
  * Bounds a free interaction payload exactly the way `decodeArtifactInteraction`
  * bounds its `data`: a plain JSON record, no control characters, within the
  * interaction byte cap. Returns a frozen deep copy, or `undefined` when the
- * payload is not safe to carry. Shared with the context action rails so both
- * input paths into trusted code have one discipline.
+ * payload is not safe to carry. The rule itself is `boundedJsonWithin` above,
+ * which this and `decodeArtifactInteraction` now genuinely share — the claim
+ * that they had "one discipline" used to sit over two hand-maintained copies of
+ * it.
  */
 export const boundedInteractionData = (
   input: unknown,
 ): Readonly<Record<string, ArtifactJsonValue>> | undefined => {
   if (!isPlainRecord(input) || !isJsonValue(input)) return undefined
-  let source: string
-  try {
-    source = JSON.stringify(input)
-  } catch {
-    return undefined
-  }
-  if (
-    /[\u007f\u0085\u2028\u2029]/.test(source) ||
-    new TextEncoder().encode(source).byteLength > maximumInteractionBytes
-  ) {
-    return undefined
-  }
-  return freezeJson(
-    JSON.parse(source) as Record<string, ArtifactJsonValue>,
-  )
+  // Only the data record is measured here — this payload arrives without an
+  // envelope, so the caller's budget is the whole of it.
+  const source = boundedJsonWithin(input, maximumInteractionBytes)
+  return source === undefined
+    ? undefined
+    : freezeJson(JSON.parse(source) as Record<string, ArtifactJsonValue>)
 }
 
 export const decodeArtifactDocument = (

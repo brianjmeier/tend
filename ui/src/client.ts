@@ -450,8 +450,23 @@ const deepFreeze = <Value>(value: Value): Value => {
   return Object.freeze(value)
 }
 
-const throughTheCodec = (snapshot: TendCanvasSnapshot): TendCanvasSnapshot =>
+/**
+ * What a publish has to survive before a test may believe it. Exported so the
+ * harnesses in `App.test.tsx` that publish snapshots themselves — rather than
+ * through this fake — hold the same line from the same implementation, instead
+ * of each carrying its own JSON round trip that can drift from this one.
+ *
+ * Parity target: `canvas-stream.ts`'s `decodeSnapshot` (the `Object.freeze` at
+ * its return, and the 17 in that file). This is the freeze-and-rebuild half of
+ * what it does, deliberately without the wire validation — see
+ * `createFakeTendClient` below for why that half cannot live here.
+ */
+export const asProductionRepublishes = (
+  snapshot: TendCanvasSnapshot,
+): TendCanvasSnapshot =>
   deepFreeze(JSON.parse(JSON.stringify(snapshot)) as TendCanvasSnapshot)
+
+const throughTheCodec = asProductionRepublishes
 
 export const createFakeTendClient = (
   initialState: TendClientState,
