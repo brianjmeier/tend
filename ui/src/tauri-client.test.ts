@@ -1338,10 +1338,26 @@ describe("Tauri Tend client adapter", () => {
     })
   })
 
-  test("still calls a hello with no usable build identity what it is — corruption", async () => {
+  /* A daemon too old to carry a build id at all is the *common* skew, not an
+     exotic one: the daemon outlives the GUI and the shell joins any protocol-1
+     daemon, so upgrading Tend while yesterday's daemon still runs is the
+     ordinary upgrade path. Reporting that as corrupt data sent the person
+     looking for a broken stream instead of a stale daemon. */
+  test("names a daemon too old to carry a build id as skew, not corruption", async () => {
     const { buildId: _omitted, ...helloWithoutBuildId } = helloEvent
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    emit(helloWithoutBuildId)
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "daemon-build-skew" },
+    })
+  })
+
+  test("still calls a hello with an unusable build identity what it is — corruption", async () => {
     for (const hello of [
-      helloWithoutBuildId,
       { ...helloEvent, buildId: "" },
       { ...helloEvent, buildId: " 0.1.0" },
       { ...helloEvent, buildId: "a".repeat(65) },
@@ -3372,6 +3388,34 @@ describe("Tauri Tend client daemon homes", () => {
         streamId: "devbox-stream",
         sequence: 0,
         buildId: "0.0.9-someone-elses-build",
+      },
+    ])
+
+    expect(harness.client.getState().homes?.[0]).toMatchObject({
+      host: "devbox",
+      status: "unreachable",
+      issue: { code: "home-daemon-outdated" },
+    })
+  })
+
+  test("names a remote home too old to carry a build id as skew too", async () => {
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+    harness.emitTo(
+      undefined,
+      orderedHomeEvents("local-1", "local-stream", 4, [localContext()]),
+    )
+    // No buildId at all — a daemon pushed before the fingerprint existed, which
+    // is what a home provisioned last week actually runs.
+    harness.emitTo("ssh:devbox", [
+      {
+        protocolVersion: 1,
+        type: "hello",
+        daemonInstanceId: "devbox-1",
+        streamId: "devbox-stream",
+        sequence: 0,
       },
     ])
 

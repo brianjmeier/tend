@@ -469,29 +469,53 @@ export const createCanvasStreamConsumer = (
       throw new Error("invalid canvas event")
     }
     if (value.type === "hello") {
+      /* A daemon built before the fingerprint existed sends no `buildId` at
+         all, and that is the *common* skew rather than an exotic one: the
+         daemon outlives the GUI and the shell joins any protocol-1 daemon, so
+         upgrading Tend while yesterday's daemon still runs is the ordinary
+         upgrade path. Both shapes are accepted here so that absence can be
+         named as skew instead of reported as a broken stream. */
+      const carriesBuildId = Object.hasOwn(value, "buildId")
       if (
         daemonInstanceId !== undefined ||
-        !hasExactKeys(value, [
-          "protocolVersion",
-          "type",
-          "daemonInstanceId",
-          "streamId",
-          "buildId",
-          "sequence",
-        ]) ||
+        !hasExactKeys(
+          value,
+          carriesBuildId
+            ? [
+                "protocolVersion",
+                "type",
+                "daemonInstanceId",
+                "streamId",
+                "buildId",
+                "sequence",
+              ]
+            : [
+                "protocolVersion",
+                "type",
+                "daemonInstanceId",
+                "streamId",
+                "sequence",
+              ],
+        ) ||
         !isProtocolIdentity(value.daemonInstanceId) ||
         !isProtocolIdentity(value.streamId) ||
-        !isBuildIdentity(value.buildId) ||
+        (carriesBuildId && !isBuildIdentity(value.buildId)) ||
         value.sequence !== 0
       ) {
         throw new Error("invalid hello")
       }
-      /* Shape first, then whose build it is. A malformed identity is a daemon
-         talking nonsense and belongs on the corruption path; a well-formed one
-         that simply is not ours is a different Tend, and saying so is the only
-         way anybody learns which fix to apply. */
-      if (value.buildId !== TEND_BUILD_ID) {
-        buildSkew(value.buildId)
+      /* Shape first, then whose build it is. A *malformed* identity is a daemon
+         talking nonsense and belongs on the corruption path; an absent one, or
+         a well-formed one that simply is not ours, is a different Tend — and
+         saying so is the only way anybody learns which fix to apply.
+
+         One comparison covers both: a daemon that named no build is not this
+         build either. Naming absence separately read better and tested worse —
+         deleting that branch left the suite green, because this line already
+         did its job. */
+      const reportedBuildId = carriesBuildId ? (value.buildId as string) : ""
+      if (reportedBuildId !== TEND_BUILD_ID) {
+        buildSkew(reportedBuildId)
         return
       }
       daemonInstanceId = value.daemonInstanceId

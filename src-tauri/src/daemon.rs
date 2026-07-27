@@ -117,7 +117,10 @@ pub struct DaemonCoordinator {
 struct AvailableHealth {
     protocol_version: u8,
     daemon_instance_id: String,
-    build_id: String,
+    /// Absent on a daemon built before the fingerprint existed. That is skew,
+    /// and skew is the renderer's to name — so it must decode and join here, or
+    /// the renderer never receives a `hello` to name it from.
+    build_id: Option<String>,
     status: AvailableHealthStatus,
 }
 
@@ -133,7 +136,7 @@ enum AvailableHealthStatus {
 struct UnavailableHealth {
     protocol_version: u8,
     daemon_instance_id: String,
-    build_id: String,
+    build_id: Option<String>,
     status: UnavailableHealthStatus,
     issue: HealthIssue,
 }
@@ -217,7 +220,7 @@ fn has_valid_health_identity(response: &HealthResponse) -> bool {
             (
                 health.protocol_version,
                 health.daemon_instance_id.as_str(),
-                health.build_id.as_str(),
+                health.build_id.as_deref(),
                 true,
             )
         }
@@ -231,14 +234,17 @@ fn has_valid_health_identity(response: &HealthResponse) -> bool {
             (
                 health.protocol_version,
                 health.daemon_instance_id.as_str(),
-                health.build_id.as_str(),
+                health.build_id.as_deref(),
                 issue_is_valid,
             )
         }
     };
     protocol_version == 1
         && issue_is_valid
-        && is_build_identity(build_id)
+        // Absent is allowed — an old daemon that names no build is still a Tend
+        // daemon, and the renderer is what says so. Present-but-malformed is
+        // not: that is a daemon talking nonsense.
+        && build_id.is_none_or(is_build_identity)
         && !daemon_instance_id.is_empty()
         && daemon_instance_id.trim() == daemon_instance_id
 }
@@ -488,15 +494,28 @@ mod tests {
     /// one on purpose: `build_id` is a required field, so a health body without
     /// it fails to decode at all, which `probe_tend_health` already reads as
     /// `Ambiguous`.
+    /// A daemon too old to carry a build id is the *common* case of skew, not an
+    /// exotic one: the daemon outlives the GUI and the shell joins any
+    /// protocol-1 daemon it finds, so upgrading Tend while yesterday's daemon is
+    /// still running is the ordinary upgrade path.
+    ///
+    /// It therefore has to decode and count as a valid identity. Refusing it
+    /// here made `probe_tend_health` answer `Ambiguous`, the ensure loop refuse
+    /// to join, and a healthy daemon get reported as unreachable — which is
+    /// precisely the corpse-for-a-live-box failure the fingerprint exists to
+    /// remove. Naming it as skew is the renderer's job, and the renderer never
+    /// gets to see it unless the shell joins first.
+    #[test]
+    fn a_daemon_too_old_to_name_its_build_is_still_a_tend_daemon() {
+        let health = serde_json::from_str::<super::HealthResponse>(
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","status":"ready"}"#,
+        )
+        .expect("a health body with no buildId must still decode");
+        assert!(super::has_valid_health_identity(&health));
+    }
+
     #[test]
     fn a_daemon_that_names_no_build_is_not_a_valid_tend_identity() {
-        assert!(
-            serde_json::from_str::<super::HealthResponse>(
-                r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","status":"ready"}"#,
-            )
-            .is_err(),
-            "a health body with no buildId decoded"
-        );
         for body in [
             r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"","status":"ready"}"#,
             r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":" 0.1.0","status":"ready"}"#,
