@@ -6768,6 +6768,125 @@ test("repeated edits during a duplicate conflict activate only the latest candid
   })
 })
 
+test("a context renamed between the listing and the walk is not retired", async () => {
+  // The straddle is two syscalls apart: `readdir` names the directories, and
+  // each entry file is checked after. A rename in between leaves the listing
+  // naming a directory that has gone and omitting the one that arrived, so the
+  // sweep finds nothing and retires a context whose code never changed —
+  // running the author's cleanup, and then their setup all over again.
+  //
+  // The rename is performed *inside* that window rather than by handing the
+  // sweep a doctored listing. A listing that was never true is not the race;
+  // one that was true when it was read is, and only the real shape lets the
+  // confirming look see what it would really see.
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      lifecycleContextSource({
+        id: "workers",
+        title: "Workers v1",
+        version: "v1",
+        evidenceFile: lifecycleEvidence,
+      }),
+    )
+
+    let renameInsideTheWindow = false
+    const onContextsListed = async () => {
+      if (!renameInsideTheWindow) return
+      renameInsideTheWindow = false
+      await rename(
+        join(contextsDirectory, "workers"),
+        join(contextsDirectory, "renamed-workers"),
+      )
+    }
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            onContextsListed,
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+
+          renameInsideTheWindow = true
+          // Long enough for several sweeps at the default cadence, so a
+          // retirement that was merely late still lands inside the window.
+          yield* Effect.sleep("300 millis")
+          const evidence = yield* Effect.promise(() =>
+            readFile(lifecycleEvidence, "utf8"),
+          )
+          const settled = yield* nextSnapshotAfter(runtime, -1)
+          return { evidence, settled }
+        }),
+      ),
+    )
+
+    // Set up once, and never torn down: the context moved, it did not go away.
+    expect(result.evidence).toBe("setup v1\n")
+    expect(result.settled.contexts.map((context) => context.title)).toEqual([
+      "Workers v1",
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a context whose entry file is deleted is still retired", async () => {
+  // The other side of the confirming look, and the reason it re-lists rather
+  // than simply believing a context is still there. A directory that is still
+  // listed and has lost its entry file is genuinely gone: both readings agree,
+  // and the context retires exactly as it did before. Rescuing that would
+  // trade one silent wrong for another.
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const lifecycleEvidence = join(contextsDirectory, "lifecycle.log")
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      lifecycleContextSource({
+        id: "workers",
+        title: "Workers v1",
+        version: "v1",
+        evidenceFile: lifecycleEvidence,
+      }),
+    )
+
+    const evidence = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+
+          const removed = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.revision > initial.revision &&
+              snapshot.contexts.length === 0,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            unlink(join(contextsDirectory, "workers", "tend.context.ts")),
+          )
+          yield* removed
+
+          return yield* Effect.promise(() =>
+            readFile(lifecycleEvidence, "utf8"),
+          )
+        }),
+      ),
+    )
+
+    expect(evidence).toBe("setup v1\ncleanup v1\n")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
 test("moving an unchanged context preserves ownership through its next edit and removal", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
   const removedContextDirectory = await mkdtemp(
