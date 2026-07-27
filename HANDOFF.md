@@ -41,15 +41,80 @@ under a typecheck gate for the first time (31 errors, 25 of them drifted test
 doubles) · the wire vocabulary single-sourced in `src/wire-vocabulary.ts` ·
 nine mechanical simplifications with zero test files touched.
 
-**Six bugs fixed, none of them the assignment**: a context command named `read`
-silently *replaced* pi's core tool · `catchAllCause` outside `Effect.forever`
-killed the companion worker while its queue kept accepting · the intake panel
-compared documents by object identity and ate the user's typing · `git clone`
-argv missing `--` before a repo path · the two board compilers off by one, in
-the one file a ratchet guards · `PathField` attached a native listener in a
-*passive* effect, so Tab walked focus out of the field.
+## Six bugs fixed, none of them the assignment
 
-**Three lessons, each found in several unrelated places:**
+Kept in full because the mechanisms recur — each is a class, not an incident.
+
+**1. A context command could silently replace pi's core tools.**
+`registerTool` is a Map write (`loader.js:138`) that never throws, and
+`_refreshToolRegistry` seeds the registry with pi's built-ins then `set()`s
+extension tools over them. So a context command named `read` did not collide with
+pi's read tool — it *replaced* it for the whole session, and the agent silently
+lost the ability to read a file. The guard could not see it because the profile's
+**hand-written** `PiExtensionApi` had simply omitted `getAllTools()` — a
+capability pi has, invisible because nobody wrote it down. Fixed by consulting
+`pi.getAllTools?.() ?? []`, declared *optional* so a harness that cannot
+enumerate degrades to the narrower guard instead of breaking.
+
+**2. The companion worker could die and strand its queue forever.**
+`companion.ts` had `Effect.forkDaemon(Effect.forever(take→serve).pipe(catchAllCause(…)))`
+— the `catchAllCause` **outside** the `forever`, so it ended the loop instead of
+protecting the iteration. Reachable: `serve` yields `onOutcome` → `publishModel`
+(`runtime.ts:1298-1305`) → `artifactService.inspectSession(...).pipe(Effect.orDie)`,
+and `artifact-store-unavailable` is a real error `orDie` turns into a defect. The
+dead worker stayed in the `workers` map, `Queue.offer` kept accepting, and every
+later `consult` blocked on `Deferred.await` — the 90s timeout is per-subprocess,
+not await-side. **The consult that triggers it succeeds**, because `serve` settles
+its deferred before calling `onOutcome`: a failure with no first victim. Fixed by
+moving `catchAllCause` inside the loop (re-raising on `Cause.isInterruptedOnly`),
+plus an `ensuring` that removes the map entry — guarded by queue identity so it
+cannot delete a successor — and fails whatever queued behind it.
+
+**3. The intake panel closed mid-typing and discarded the user's answers.**
+`App.tsx` kept the panel only while `context.intake?.document ===
+intakeSurface.document` — **object identity**. But `decodeSnapshot` rebuilds a
+fresh object graph on every publish with no structural sharing, and snapshots
+republish whenever any session's `activity` or `agentStatus` changes
+(`model.ts:325-330`). So any agent anywhere printing a line closed an open door
+and threw away what the user had typed. **No test could have caught it:**
+`createFakeTendClient` republishes via spread and reuses untouched context
+objects *by reference*, so the fake is strictly more stable than the decoder it
+stands for. Fixed by comparing `revision` — **and** by deduping
+structurally-equal documents in `createContextIntakeState.replace`, because
+otherwise a watcher polling `setIntake` (the proposal's own recommended pattern
+for refreshing a `select`'s options) still closes the panel on every tick.
+
+**4. A repository path starting with `-` parsed as a `git clone` flag.**
+`worker-workspaces.ts` passed `repositoryPath` into argv with no `--` ahead of
+it. The Reviewers provisioner — the same clone, forked and edited separately —
+always had the guard. **Each copy held a fix the other lacked:** Workers skips
+LFS smudging, Reviewers guards the argv. Two files with a shared ancestor and no
+ratchet between them.
+
+**5. The two board compilers disagreed, and the ratchet was structurally blind.**
+Core: `compiled.length >= maximumComponents`. Profile: `compiled.length + 1 >=
+MAX_BOARD_COMPONENTS`. At n=512 core accepted and the profile rejected — while
+its message claimed "at most 512" — with two different sentences at n=513, so an
+agent reading the refusal could not tell which copy spoke. `board-parity.test.ts`
+could not see it: `problemsOf` catches only `BoardValidationError` and **rethrows
+everything else**, and the size cap throws a plain `Error`, so a case added to
+the battery would have been rethrown rather than compared. Fixed the boundary and
+the wording, then added `rejectionOf` beside `problemsOf` — it compares the
+refusal **channel** as well as the content, which is what makes the axis
+reachable at all.
+
+**6. `PathField` lost focus out of the field on Tab, ~20% of the time.**
+It registers a **native** keydown listener (React's delegated keydown never
+reaches an input under happy-dom, and Escape must stop before the dialog's window
+handler). That listener closes over `open`/`options`/`activeIndex` from the render
+that attached it — and it was attached by a **passive** effect, which React
+schedules *after* the commit rather than running *with* it. So there is a beat
+where the popover is on screen and the listener still believes it is closed:
+every key falls through, and Tab, which the field means to swallow, walks focus
+out instead of completing. `useLayoutEffect` closes the beat — DOM and listener
+change together. Had been failing since before this session.
+
+## Three lessons, each found in several unrelated places
 
 1. **The fakes skip the codec.** `createFakeTendClient` never freezes where
    production freezes 17×; readback fakes hand back the object just written; the
