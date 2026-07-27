@@ -106,7 +106,7 @@ import type {
   SessionLaunchResolver,
   SessionTransport,
   SessionView,
-  TendToolkit,
+  ContextRuntimeToolkit,
   TransferSessionInput,
 } from "./session"
 
@@ -364,7 +364,7 @@ export interface TendRuntime {
     ContextBuilderSessionView,
     SessionOperationError
   >
-  readonly toolkit: TendToolkit
+  readonly toolkit: ContextRuntimeToolkit
 }
 
 export interface AgentTeamContext {
@@ -1415,7 +1415,7 @@ export const startTendRuntime = ({
                 sessionId: input.sessionId,
                 fromContextId: session.contextId,
                 ...(data === undefined ? {} : { data }),
-                toolkit: { sessions: sessionApi },
+                toolkit: { sessions: sessionApi, companion: companions.companion },
               }),
             ).pipe(
               Effect.catchAllCause((cause) =>
@@ -1974,7 +1974,7 @@ export const startTendRuntime = ({
             currentContextId: caller.contextId,
           },
           invocationId: request.invocationId,
-          toolkit: { sessions: sessionApi },
+          toolkit: { sessions: sessionApi, companion: companions.companion },
         })
       })
 
@@ -2132,6 +2132,6 @@ export const startTendRuntime = ({
       reportProgramActivity,
       snapshots: snapshots.changes,
       startContextBuilder,
-      toolkit: { sessions: sessionApi },
+      toolkit: { sessions: sessionApi, companion: companions.companion },
     }
   })

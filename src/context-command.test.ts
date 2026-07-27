@@ -4,7 +4,7 @@ import {
   ContextCommandError,
   defineContextCommand,
   prepareContextCommands,
-  type TendToolkit,
+  type ContextRuntimeToolkit,
 } from "./index"
 import { decodeContextDefinition, defineContext } from "./context"
 import { expectFrozen } from "./test-frozen"
@@ -12,7 +12,9 @@ import { expectFrozen } from "./test-frozen"
 const unusedSessionOperation = () =>
   Effect.dieMessage("session operation is unused")
 
-const toolkit: TendToolkit = {
+// Every member dies rather than returning a quiet nothing: a command that
+// reaches for one of these in a test that did not mean it to should say so.
+const toolkit: ContextRuntimeToolkit = {
   sessions: {
     archive: unusedSessionOperation,
     create: unusedSessionOperation,
@@ -21,6 +23,9 @@ const toolkit: TendToolkit = {
     sendInput: unusedSessionOperation,
     setDisplayName: unusedSessionOperation,
     transfer: unusedSessionOperation,
+  },
+  companion: () => {
+    throw new Error("companion is unused")
   },
 }
 

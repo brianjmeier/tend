@@ -8,6 +8,13 @@ const testExtensions = {
   tend: "/profiles/tend/pi-extension.ts",
 }
 
+// This context declares no companion; a call here is a test reaching for
+// something it did not mean to, and should say so rather than return a
+// convenient nothing.
+const unusedCompanion = (): never => {
+  throw new Error("companion is unused")
+}
+
 test("create-review creates one invocation-stable Reviewers session without leaking transport identity", async () => {
   const creates: CreateSessionInput[] = []
   const definition = createReviewersContextDefinition({
@@ -49,7 +56,7 @@ test("create-review creates one invocation-stable Reviewers session without leak
         currentContextId: "planning",
       },
       invocationId: "pi/tool-call/review-42",
-      toolkit: { sessions },
+      toolkit: { sessions, companion: unusedCompanion },
     })
 
   const first = await Effect.runPromise(invoke())
@@ -119,7 +126,7 @@ test("create-review rejects an unbounded pull request reference before creating 
         currentContextId: "planning",
       },
       invocationId: "pi/tool-call/invalid-review",
-      toolkit: { sessions },
+      toolkit: { sessions, companion: unusedCompanion },
     }),
   )
 
@@ -167,7 +174,7 @@ test("create-review lets a Reviewer explicitly delegate another review", async (
         currentContextId: "reviewers",
       },
       invocationId: "recursive-review",
-      toolkit: { sessions },
+      toolkit: { sessions, companion: unusedCompanion },
     }),
   )
 
@@ -268,7 +275,7 @@ test("the door asks which PR, and the arrival brief is built from the answer", a
       sessionId: "reviewer-42",
       fromContextId: "workers",
       data: { pr: "michiadas/tend#42", instructions: "concurrency" },
-      toolkit: { sessions },
+      toolkit: { sessions, companion: unusedCompanion },
     }) as Effect.Effect<void, never>,
   )
   // A programmatic arrival brings no answers and is accepted in silence.
@@ -276,7 +283,7 @@ test("the door asks which PR, and the arrival brief is built from the answer", a
     definition.onSessionArrive!({
       sessionId: "reviewer-43",
       fromContextId: "workers",
-      toolkit: { sessions },
+      toolkit: { sessions, companion: unusedCompanion },
     }) as Effect.Effect<void, never>,
   )
 
