@@ -2599,7 +2599,10 @@ describe("Tauri Tend client daemon homes", () => {
     return events
   }
 
-  const bootstrapResult = (remoteHomes: readonly unknown[]) => ({
+  const bootstrapResult = (
+    remoteHomes: readonly unknown[],
+    daemon: unknown = { status: "joined" },
+  ) => ({
     protocolVersion: 1,
     socketPath: "/private/tmp/tend.sock",
     settings: {
@@ -2607,13 +2610,15 @@ describe("Tauri Tend client daemon homes", () => {
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/project",
     },
-    daemon: { status: "joined" },
+    daemon,
     remoteHomes,
     loginAutostartEnabled: false,
   })
 
   interface HomeHarnessOptions {
     readonly remoteHomes: readonly unknown[]
+    /** The local daemon's bootstrap verdict; defaults to a healthy join. */
+    readonly daemon?: unknown
     readonly onDaemonRequest?: (args: Record<string, unknown>) => unknown
     readonly onHomeEnsure?: (host: string) => unknown
     readonly waitBeforeConnectionRecovery?: (attempt: number) => Promise<void>
@@ -2634,7 +2639,8 @@ describe("Tauri Tend client daemon homes", () => {
     }> = []
     const otherCalls: string[] = []
     const invoke: NativeInvoke = async (command, args) => {
-      if (command === "native_bootstrap") return bootstrapResult(options.remoteHomes)
+      if (command === "native_bootstrap")
+        return bootstrapResult(options.remoteHomes, options.daemon)
       if (command === "native_canvas_stream") {
         streams.push({
           home: args?.home as string | undefined,
@@ -2752,6 +2758,82 @@ describe("Tauri Tend client daemon homes", () => {
     expect(
       (harness.client.getState().snapshot?.revision ?? 0) > firstRevision,
     ).toBe(true)
+  })
+
+  test("shows a remote home's contexts before the local daemon has published", async () => {
+    // The merge only ever built a snapshot when the local one existed, so
+    // everything a remote home sent while local was still connecting was
+    // computed and then dropped on the floor.
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+
+    const state = harness.client.getState()
+    expect(state.snapshot?.contexts.map((context) => context.id)).toEqual([
+      "pr-medics",
+    ])
+    expect(state.snapshot?.contexts[0]?.home).toBe("ssh:devbox")
+    expect(state.homes).toEqual([
+      { id: "ssh:devbox", host: "devbox", status: "connected" },
+    ])
+  })
+
+  test("keeps a remote home's contexts when the local daemon never publishes at all", async () => {
+    // This is the durable form, and the reason the drop is not a startup
+    // blink. `localState.snapshot` is undefined exactly while no local
+    // snapshot has ever arrived — after the first one every later state
+    // carries `lastSnapshot` forward. A local daemon on a foreign build never
+    // sends a first one, and is deliberately never retried, so without this
+    // a healthy remote home's contexts stay invisible for the whole session
+    // while Settings goes on listing that home as connected.
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+    harness.emitTo(undefined, [
+      {
+        protocolVersion: 1,
+        type: "hello",
+        daemonInstanceId: "local-1",
+        streamId: "local-stream",
+        buildId: "0.0.9-someone-elses-build",
+        sequence: 0,
+      },
+    ])
+
+    const state = harness.client.getState()
+    expect(state).toMatchObject({
+      status: "unavailable",
+      issue: { code: "daemon-build-skew" },
+    })
+    // The local canvas is genuinely unknown; the remote one is not.
+    expect(state.snapshot?.contexts.map((context) => context.id)).toEqual([
+      "pr-medics",
+    ])
+  })
+
+  test("publishes no snapshot at all when neither local nor remote has one", async () => {
+    // The guard stays a guard: with nothing to show, "connecting" must not be
+    // dressed up as an empty canvas.
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+    })
+    await harness.client.start()
+
+    const state = harness.client.getState()
+    expect(state.snapshot).toBeUndefined()
+    expect(state.homes).toEqual([
+      { id: "ssh:devbox", host: "devbox", status: "connecting" },
+    ])
   })
 
   test("isolates a remote home failure from the local canvas and overall status", async () => {

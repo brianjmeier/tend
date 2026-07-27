@@ -751,17 +751,26 @@ export const createTauriTendClient = (
       }
     }
     const frozenHomes = Object.freeze(homes)
-    if (localState.snapshot === undefined) {
+    // A remote home's contexts are worth showing whether or not the local
+    // daemon has anything to say. `localState.snapshot` is undefined exactly
+    // until the first local snapshot arrives — every state after that carries
+    // `lastSnapshot` forward — so a local daemon that never publishes, which a
+    // build-skewed one never does and is deliberately never retried, used to
+    // take every healthy home's canvas down with it while Settings went on
+    // listing those homes as connected.
+    //
+    // Nothing to show is still nothing: with no local snapshot and no remote
+    // context, the state keeps no `snapshot` key at all, so "connecting" is
+    // never dressed up as an empty canvas.
+    const localContexts = localState.snapshot?.contexts ?? []
+    if (localState.snapshot === undefined && remoteContexts.length === 0) {
       state = { ...localState, homes: frozenHomes }
     } else {
       state = {
         ...localState,
         snapshot: Object.freeze({
           revision: ++mergedRevision,
-          contexts: Object.freeze([
-            ...localState.snapshot.contexts,
-            ...remoteContexts,
-          ]),
+          contexts: Object.freeze([...localContexts, ...remoteContexts]),
         }),
         homes: frozenHomes,
       }
