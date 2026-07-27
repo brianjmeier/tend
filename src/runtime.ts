@@ -42,7 +42,7 @@ import {
   createContextSourceFingerprinter,
   loadContextModule,
   type ContextSourceFingerprinter,
-} from "./context-build"
+} from "./context-module"
 import {
   decodeContextPresentation,
   decodeContextDefinition,

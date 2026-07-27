@@ -220,7 +220,7 @@ export interface ContextSourceFingerprinter {
  * **A write that preserves both the byte length and the modification time is
  * therefore invisible.** That is a chosen trade, not an oversight: it takes a
  * deliberate `utimes` to produce, an editor saving a file does not, and
- * `context-build.test.ts` states the blind spot as plainly as it states the
+ * `context-module.test.ts` states the blind spot as plainly as it states the
  * saving so neither can be lost quietly.
  *
  * The cache belongs to the fingerprinter, and a fingerprinter belongs to a

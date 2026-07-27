@@ -16,12 +16,12 @@
   //
   // It maps the context surface, not the whole package. Only two names exist
   // inside a bundled context — `defineContext` and `defineContextCommand`,
-  // injected by src/context-build.ts — and src/context-surface.ts is the file
+  // injected by src/context-module.ts — and src/context-surface.ts is the file
   // that says so: it exports those two as values and everything else an author
   // may name as a type, which the bundler never sees. Pointing this at
   // src/index.ts is what used to let a value import typecheck and then die in
   // the daemon as a bare "context build failed". Keep it in step with
-  // ../tsconfig.json; context-build.test.ts reads both and refuses a
+  // ../tsconfig.json; context-module.test.ts reads both and refuses a
   // disagreement.
   "extends": "../../tsconfig.json",
   "compilerOptions": {

@@ -2,7 +2,7 @@
  * The module a context author imports as `tend`.
  *
  * A context is bundled by the daemon, not resolved against `node_modules`, and
- * the only names that survive that bundle are the ones `src/context-build.ts`
+ * the only names that survive that bundle are the ones `src/context-module.ts`
  * synthesizes: `defineContext` and `defineContextCommand`. Everything else the
  * package exports — clients, daemons, stores, error classes — exists in the
  * Tend process, not in a context's. Importing one used to typecheck against
@@ -18,7 +18,7 @@
  * `contextRuntimeValueExports` is `Object.keys` of this module's namespace, and
  * a namespace has a key for a value export and none for a type export. Adding a
  * value here injects it into every context; adding a type costs nothing at
- * runtime. `context-build.test.ts` holds the tsconfig mapping to the same line.
+ * runtime. `context-module.test.ts` holds the tsconfig mapping to the same line.
  */
 
 export { defineContext } from "./context"

@@ -7,7 +7,7 @@ import {
   contextRuntimeValueExports,
   createContextSourceFingerprinter,
   loadContextModule,
-} from "./context-build"
+} from "./context-module"
 
 const repositoryRoot = resolve(import.meta.dir, "..")
 

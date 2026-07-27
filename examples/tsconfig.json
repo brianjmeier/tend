@@ -12,11 +12,11 @@
   // for pi, not for this file.
   //
   // `tend` maps at the context surface rather than the whole package, because
-  // only the names src/context-build.ts injects exist inside a bundled context
+  // only the names src/context-module.ts injects exist inside a bundled context
   // and src/context-surface.ts is the file that says which those are. The
   // profile and the program adapters reach Tend by relative import, so nothing
   // under examples/ wants the wider surface. Keep this in step with
-  // contexts/tsconfig.json — context-build.test.ts reads both and refuses a
+  // contexts/tsconfig.json — context-module.test.ts reads both and refuses a
   // disagreement.
   "extends": "../tsconfig.json",
   "compilerOptions": {
