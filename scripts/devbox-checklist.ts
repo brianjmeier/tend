@@ -55,6 +55,43 @@ const check = (line: string, ok: boolean, detail: string): boolean => {
   return ok
 }
 
+/*
+ * Every checklist line this driver knows how to run, in order.
+ *
+ * It exists so an ABORTED run cannot be read as a partial pass. Pointed at a
+ * socket with no daemon behind it, the first version threw at the first fetch
+ * and printed a stack trace: no verdict lines, no summary, exit 1. That is
+ * honest enough when it dies on check one — but a throw on check seven would
+ * have printed six PASSes, a stack, and no total, and a reader skimming the top
+ * sees six passes. "Did not run" and "passed" have to be different words.
+ */
+const CHECKLIST = [
+  "Home joins",
+  "Context appears",
+  "Board chip",
+  "Start a session",
+  "Session scope",
+  "Board live refs",
+  "Agent board rail",
+  "Capability rail",
+  "Ask archives sessions",
+] as const
+
+const summarise = (aborted?: unknown): never => {
+  const failed = results.filter((result) => !result.ok)
+  const unrun = CHECKLIST.length - results.length
+  if (aborted !== undefined) {
+    console.log(`\nABORTED  ${String(aborted).slice(0, 300)}`)
+  }
+  console.log(
+    `\n${results.length - failed.length}/${CHECKLIST.length} checks passed` +
+      (unrun > 0 ? `, ${unrun} never ran` : ""),
+  )
+  process.exit(failed.length === 0 && unrun === 0 ? 0 : 1)
+}
+
+
+
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -110,6 +147,9 @@ const contexts = (state: Json): Json[] =>
 const sessionsOf = (context: Json): Json[] =>
   ((context.sessions as Json[] | undefined) ?? []) as Json[]
 
+// Wrapped so a throw becomes a verdict rather than a stack trace with some
+// PASS lines above it. Top-level await is legal inside a try block.
+try {
 // ── 1. Home joins ────────────────────────────────────────────────────────────
 const health = await call("/v1/health")
 check(
@@ -228,8 +268,8 @@ check(
     `board back to placeholder: ${JSON.stringify(wrappedBoard.body).includes("no codex sessions yet")}`,
 )
 
-const failed = results.filter((result) => !result.ok)
-console.log(
-  `\n${results.length - failed.length}/${results.length} checks passed`,
-)
-process.exit(failed.length === 0 ? 0 : 1)
+} catch (error) {
+  summarise(error)
+}
+
+summarise()
