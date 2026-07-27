@@ -194,10 +194,17 @@ worth keeping as routes are added.
 **The home.** `SessionService.locate` reads the session's execution target out
 of the registry; a remote consult goes over the same `bash --login -c` path a
 remote session launch uses and keeps its conversation under
-`<workingDirectory>/.tend/companions`. It runs *without* a capability there,
-because the capability file is local and the ssh launch path already strips it
-for the same reason. Closing that gap is daemon-homes phase 5's business, not
-this slice's.
+`<workingDirectory>/.tend/companions`.
+
+Provisioning belongs to whatever runs the program. A capability carries local
+permissions and a local socket path, so only a daemon on the executing machine
+can mint one that works. On a **daemon home** that daemon is the one running the
+consult, so a board-granted companion there gets a real capability with nothing
+extra built — remote residency dissolved this question rather than answering it.
+An **ssh execution target** has no daemon at all, so a consult runs there with no
+capability; the same rule now governs a session launch, which used to mint a
+credential the transport then threw away. Teaching ssh to forward one was
+rejected in `remote-daemon-plan.md`, so retiring that model is the answer.
 
 **Cleanup.** Session archive stops the worker, fails whatever was queued, and
 revokes the companion grant files along with the session's own.

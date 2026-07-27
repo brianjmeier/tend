@@ -622,11 +622,21 @@ export const makeCompanionService = ({
       readonly prompt: string
     }) =>
       Effect.gen(function* () {
+        /* Capability provisioning belongs to whatever runs the program, and a
+           companion already inherits where its context runs — so the rule here
+           is the one `session-service.ts` applies to a session launch, for the
+           same reason: the capability file carries local permissions and the
+           socket path written inside it is a local path, so only a daemon on
+           the executing machine can mint one that works.
+
+           On a *daemon home* that daemon is the one running this code, so
+           `remote` is false and a board-granted companion gets a working
+           capability with nothing extra built — which is how remote residency
+           dissolved this question rather than answering it. `remote` is true
+           only for an ssh execution target, which has no daemon to do the
+           provisioning; that model is being retired rather than taught to
+           forward a credential. */
         const remote = home.execution !== undefined
-        /* The capability file is a local path with local permissions, which is
-           why the ssh launch path strips it from a remote session too. A
-           companion on a remote home keeps its conversation and its contract,
-           not its capability — the same trade a remote session already makes. */
         const capability =
           capabilities === undefined || remote
             ? undefined
