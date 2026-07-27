@@ -72,13 +72,13 @@ const HOME_ISSUE_SAFE_MESSAGES = {
  * pushes the binary again. Neither issue is ever retried, so neither sentence
  * offers a retry.
  */
-const HOME_BUILD_SKEW_ISSUE = {
+export const HOME_BUILD_SKEW_ISSUE = {
   code: "home-daemon-outdated",
   message:
     "This home runs a different Tend build. Set it up again from Settings to update it.",
 } as const
 
-const LOCAL_BUILD_SKEW_ISSUE = {
+export const LOCAL_BUILD_SKEW_ISSUE = {
   code: "daemon-build-skew",
   message:
     "Tend’s local service runs a different Tend build. Quit Tend and open it again to replace it.",
