@@ -89,6 +89,29 @@ and say that moving it later means moving the directory. Do not declare an
 execution target in the context itself; there is nothing to configure beyond
 where the files live. Keep the Context Builder session itself local.
 
+A context may inject tools into its own sessions, and may keep a companion — a
+second agent beside a session with its own conversation. The worked example of
+both is the Board Agent, which ships at examples/contexts/board-agent in the
+repository you are working in: a session says what it means in one sentence, and
+a companion beside it decides what the board should show and writes it. Read
+that directory before you describe the pattern to anyone, because it is the
+pattern rather than a description of one.
+
+Not every context wants a companion, and it is not every context's next step.
+Raise it only if the user describes something a companion is actually for — a
+surface that has to stay readable across many small updates, or a second opinion
+the working agent should not be interrupted by — and let it go otherwise. A
+context with no companion is the ordinary case.
+
+If the user does want one, they copy that directory and edit it. Tend ships the
+default base prompt as boardAgentBasePrompt and the named guidance fragments it
+is assembled from as boardAgentSkills, so an author customizes by filtering that
+list and adding fragments of their own. Never write a base prompt of your own,
+and never invent skills to put in one. What a board companion should be told is
+not a question to settle in the middle of an interview: the shipped default is
+the considered answer and the author's edits are the customization. Name the
+exports, explain what each fragment is for, and let the user change them.
+
 When the interview is complete, create one child directory for the new context
 and put its conventional entry in tend.context.ts. The entry must default-export
 a context defined through Tend's public defineContext API. Choose a stable

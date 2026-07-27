@@ -78,8 +78,15 @@ Check each in light AND dark (append `-dark` where the state exists):
 
 ## 4. Context board + codex locally (devbox rehearsal, scoped)
 
-Rehearses the exact devbox test with your LOCAL codex (0.144.4) and a scratch
-clone — never your working repo.
+Rehearses the devbox test with your LOCAL codex and a scratch clone — **never
+your working repo**. That constraint is not a nicety: the context starts an
+agent with a real subscription in whatever directory you point it at.
+
+Most of what this section used to prove is now proven without you, against the
+container in `devbox-container.md`: the context loading on a remote daemon, its
+board carrying a live `session-ref`, the ask archiving sessions, the board
+returning to its placeholder. **What is left here is the part a container cannot
+have** — a real codex on your subscription, and your eyes on the canvas.
 
 13. ☐ `git clone git@github.com:brianjmeier/michiadas.git /tmp/tend-smoke-michiadas`
 14. ☐ Copy `examples/contexts/codex-smoke/` → `~/.config/tend/contexts/` and
@@ -97,45 +104,90 @@ clone — never your working repo.
 18. ☐ Cleanup: remove the context folder from `~/.config/tend/contexts/` and
     delete `/tmp/tend-smoke-michiadas`.
 
-## 5. Daemon homes with a fake remote (optional, ~30 min, the deep one)
+Steps 14, 15 and 17 are the ones worth your attention — they are the **rendering**
+of things already verified as data. If the board chip, the RUNNING stamp or the
+ghosting look wrong, that is new information; if the archive simply works, the
+container already said so.
 
-Federation over a real ssh tunnel without a devbox: the "remote" is your own
-Mac via `ssh localhost`. Needs System Settings → Sharing → **Remote Login ON**
-(turn it off after).
+## 5. Daemon homes against a real remote
 
-19. ☐ Ensure `ssh localhost true` works non-interactively (key auth).
-20. ☐ Create the fake remote home root — same layout the devbox will use:
-    `mkdir -p ~/.tend/contexts` then start a second daemon:
+Two ways, and they cover different things. **Prefer the container**: it is a
+real Linux host with a real sshd, it is unkind on purpose, and its outage is
+scriptable. The `ssh localhost` variant survives only for what the container
+cannot be — your own Mac, reached over macOS's sshd.
+
+### 5a. The container (preferred, ~10 min, repeatable)
+
+Full instructions in `devbox-container.md`; the short form:
+
+19. ☐ `./scripts/devbox-container.sh up` then `./scripts/devbox-provision.sh provision`.
+    *All seven stages report ok, ending in `verify-health ok {"status":"ready"}`.
+    Expect push-binary to take minutes — 106 MB through an emulated sshd.*
+20. ☐ Settings → Remote homes → add `tend-devbox-local`. *Status dot goes
+    connected; the canvas merges the home's contexts.* This is the step the
+    headless driver cannot do for you, and the reason to run this at all.
+21. ☐ Install the kit against it (the `TEND_DEVBOX_*` invocation in
+    `devbox-container.md`) and start a session from the context region.
+    *Terminal attaches over ssh into the container's zellij; the session's
+    agent status appears on its card, written by the session itself through
+    the capability the home's daemon minted.*
+22. ☐ Outage drill: `./scripts/devbox-container.sh pause`. *Within ~30s the home
+    goes unreachable; its contexts stay rendered behind the `unreachable`
+    stamp, actions disabled, terminal attach shows the failure copy; the local
+    home is unaffected.* Then `unpause`: *the home self-recovers, the daemon is
+    the same instance, the session is still alive with its status intact.*
+23. ☐ Teardown with the scope check, which is the real assertion:
+    `devbox-scope-check.sh capture` → `devbox-uninstall.sh` → `verify`.
+    *`Uninstall PASS`, and `PASS: every protected path and every
+    default-namespace session is untouched` — six live decoy sessions and every
+    protected byte survived.*
+
+Three traps, each of which cost a day when it was not written down: the image
+pins **zellij 0.44.3** and an older one fails every session creation with
+zellij's usage text; packing the repo from macOS needs `COPYFILE_DISABLE=1` or
+AppleDouble files are collected as tests; and the emulated CPU has no AVX, so
+Bun warns on every daemon start.
+
+### 5b. `ssh localhost` (the Mac-to-Mac variant, ~30 min)
+
+Only worth running for what 5a cannot be: macOS's own sshd, and a home whose
+filesystem is APFS. Needs System Settings → Sharing → **Remote Login ON** (off
+after). Both daemons share one zellij namespace on a single machine — unique to
+this rehearsal, and fine.
+
+24. ☐ `ssh localhost true` works non-interactively (key auth). Then
+    `mkdir -p ~/.tend/contexts` and start a second daemon:
     `bun run src/daemon-sidecar.ts --socket-path ~/.tend/tend.sock
     --contexts-directory ~/.tend/contexts --repository-path "$HOME"
     --registry-path ~/.tend/session-registry.json` (leave it running).
-21. ☐ Settings → Remote homes → add `localhost`, Save. *Status dot goes
-    connected (tunnel up, probe joined). The canvas merges the second
-    daemon's (empty) context list; local contexts unchanged.*
-22. ☐ Drop a copy of codex-smoke into `~/.tend/contexts/` (repo param
-    `/tmp/tend-smoke-michiadas`). *Context appears on the canvas carrying the
-    `localhost` home badge.* Start its codex session: *terminal attaches
-    THROUGH ssh (`ssh -t localhost … zellij attach`) — the full remote
-    terminal path. Caveat: both daemons share one zellij namespace on a
-    single machine; that's unique to this rehearsal, fine.*
-23. ☐ Offline drill: Ctrl-C the second daemon. *Within ~30s the home goes
-    unreachable; its contexts stay rendered behind the `unreachable` stamp,
-    actions disabled, terminal attach shows the failure copy; local home
-    unaffected.* Restart the daemon command: *home self-recovers (visibility-
-    gated re-ensure); if a session flipped to requires-attention while down
-    you'd get the "while you were away" note.*
-24. ☐ Self-heal drill: with the tunnel alive, kill ONLY the daemon again and
-    wait: *the shell's ensure loop issues the lock-guarded start-daemon over
-    ssh — the daemon comes back without you touching anything.*
-25. ☐ Cleanup: remove `localhost` from Remote homes (kills the tunnel), stop
-    the daemon if still running, `rm -r ~/.tend`, Remote Login OFF.
+25. ☐ Settings → Remote homes → add `localhost`, Save. *Status dot connected;
+    the canvas merges the second daemon's context list.* Drop a copy of
+    codex-smoke into `~/.tend/contexts/` pointed at `/tmp/tend-smoke-michiadas`
+    and start its session. *Terminal attaches THROUGH ssh — the full remote
+    terminal path.*
+26. ☐ Self-heal drill: with the tunnel alive, kill ONLY the daemon. *The ensure
+    loop issues the lock-guarded start-daemon over ssh and it comes back
+    without you touching anything.*
+27. ☐ Cleanup: remove `localhost` from Remote homes, stop the daemon, remove
+    `~/.tend`, Remote Login OFF.
 
-## 6. What this plan cannot cover (devbox-only, later)
+## 6. What no local run can cover (devbox-only)
 
-Provisioning's push-binary/detect-arch against real Linux, codex on the
-devbox, cross-machine latency, lid-close-with-real-remote, and the uninstaller
-— all in `devbox-test-plan.md` once you've run `gcloud auth login` and started
-dev-brian.
+Shorter than it was. The container now covers provisioning against real Linux,
+`detect-arch` and `push-binary` against a real x86_64 box, the uninstaller
+against real pre-existing state, and an outage the daemon recovers from.
+
+What is genuinely left for `dev-brian`:
+
+- **codex on the devbox** — its auth is a personal subscription and the kit
+  never copies credentials, so the container runs a stub instead.
+- **Cross-machine latency**, and one sleep/wake over the gcloud IAP
+  `ProxyCommand` at its real RTT. The ensure loop's grace windows are tuned
+  against that, not against a loopback socket, and `docker pause` cannot
+  reproduce a proxy process restarting.
+- **The box's own facts** — its sshd version and config, its zellij version,
+  whether ~30 real sessions behave like six. The zellij version is exactly this
+  class and it bit inside a day.
 
 Findings → tell Claude the step numbers; anything reproducible in the harness
 gets fixed against the same state names.
