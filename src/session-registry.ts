@@ -197,13 +197,31 @@ export const makeJsonSessionRegistryStore = (
   replace: (registry) => replaceRegistry(path, registry, fileSystem),
 })
 
+/**
+ * The in-memory store most of the suite runs on. It validates and re-sorts on
+ * write, exactly as the JSON store does, because the alternative is a store
+ * that accepts registries the real one refuses — tests standing on something
+ * more forgiving than the thing it stands for, which is how a fake becomes a
+ * blind spot with a green checkmark.
+ *
+ * `load` hands back what was stored, so the sort is observable on readback and
+ * not only on disk.
+ */
 export const makeMemorySessionRegistryStore = (): SessionRegistryStore => {
   let registry = emptyRegistry()
   return {
     load: Effect.sync(() => registry),
     replace: (replacement) =>
-      Effect.sync(() => {
-        registry = replacement
-      }),
+      validateRegistry(replacement).pipe(
+        Effect.map((validated) => ({
+          ...validated,
+          sessions: [...validated.sessions].sort((left, right) =>
+            left.id.localeCompare(right.id),
+          ),
+        })),
+        Effect.map((validated) => {
+          registry = validated
+        }),
+      ),
   }
 }
