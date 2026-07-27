@@ -72,6 +72,26 @@ already run and therefore changes probabilities. That is not a trap.
 Both the claim and its correction came from the same agent, who went and checked
 an instrument it had already condemned.
 
+## And its twin
+
+The reference-point family has a sibling, and they are the same mistake in
+different clothes:
+
+- **The reference point that is not where you think it is** — a `main` that has
+  moved, a `HEAD` that never held the work, a branch state read at assignment
+  time, a regex that matched the first of two sentinels.
+- **The instrument that changes the thing it measures** — a listing injected to
+  model a race that was never the race, a `-t` filter, a mutation test run before
+  committing, a suite measured against a worktree still being written.
+
+> Both announce themselves as a wrong answer rather than as a wrong method, which
+> is why they cost so much, and why they were caught only by going back to check
+> something already believed.
+
+That last clause is the whole method. **Every finding tonight came from someone
+re-examining something they already believed** — a merged fix, a passing guard, a
+working instrument, their own commit from two hours earlier.
+
 ## What a guard is worth
 
 Nine tests were found today named for behaviour they don't assert. That is not a
@@ -183,16 +203,27 @@ now closed, `uds.rs` excluded because HTTP framing has defined offsets.
 
 ## Open
 
-**Every intermittent recorded that night is closed** — two mechanisms in
-`repeated edits`, the rename race, and the daemon teardown. If the suite goes red
-under load again, it is something new rather than one of the four.
+1. **One unexplained failure, seen once.** `the production daemon binds before
+   initialization and recovers in place` failed at 257ms in a gate run, then three
+   clean runs; the commit under test was whitespace and a moved comment. Four
+   intermittents *were* closed that night — two mechanisms in `repeated edits`,
+   the rename race, the daemon teardown — so by the standard the person who
+   closed them set, **this is something new rather than one of the four**.
+   `dec123` measured the same test at 0/8 in isolation, failing only inside a
+   full-suite run, which is where to start. Do not fold it into the closed four.
 
-1. **The suite is ~4× slower under saturation** — measured at load average 219 on
+2. **The suite is ~4× slower under saturation** — measured at load average 219 on
    16 cores, with four agents competing. That alone no longer reddens it, but
    treat a slow run's failure as a finding rather than as noise, and **capture the
    name**. No poison cascades were ever found (`grep "test() inside another test"`
    was 0 throughout), so the documented bun gotcha is *not* what was happening.
-2. **The remaining live checks** — the three residues above.
+3. **`discoverContexts` takes seven positional parameters, two of them mutated
+   outputs**, and **the reload loop's interaction with `activeVersions` is
+   unsurveyed** — deliberately, by the one person who knows the surrounding code
+   best: *"a survey by someone who has spent the night inside the two functions
+   upstream of it is the survey most likely to mistake familiarity for
+   understanding."* It wants fresh eyes, not more familiar ones.
+4. **The remaining live checks** — the three residues above.
 
 **`Scope.extend` onto a *closing* scope hangs rather than failing.** That is
 Effect's behaviour, not ours, and nothing else in the tree does it today — but
