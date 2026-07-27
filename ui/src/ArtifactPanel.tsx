@@ -403,9 +403,13 @@ export function ArtifactRenderer({
     component: TendArtifactComponent,
   ): readonly string[] | undefined => {
     const options = component.properties?.options
+    // An empty option would collide with the empty value an unselected select
+    // carries, so picking "no answer yet" would report the author's option
+    // instead. The board compiler refuses that list; a session artifact reaches
+    // this renderer without passing through it, so the check lives here too.
     return Array.isArray(options) &&
       options.length > 0 &&
-      options.every((option) => typeof option === "string")
+      options.every((option) => typeof option === "string" && option !== "")
       ? (options as readonly string[])
       : undefined
   }
@@ -781,7 +785,10 @@ export function ArtifactRenderer({
       if (label === undefined || binding === undefined || options === undefined) {
         return componentFallback(
           undefined,
-          needs("select", "`label`, `binding`, and a non-empty `options` list"),
+          needs(
+            "select",
+            "`label`, `binding`, and an `options` list of non-empty strings",
+          ),
         )
       }
       const value = controlValue(component, binding)

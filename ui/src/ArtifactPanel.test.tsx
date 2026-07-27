@@ -640,6 +640,40 @@ test("a bound select answers nothing until it is chosen", async () => {
   expect(reported.at(-1)).toEqual({})
 })
 
+/* The board compiler refuses an option with no name, but a session artifact
+   reaches this renderer without passing through it. Two options carrying the
+   same empty value would make the unselected blank and the author's own option
+   indistinguishable — picking "no answer" would submit theirs. The renderer
+   refuses the list instead of rendering something it cannot report honestly. */
+test("a select offering an option with no name renders nothing to mistake it for", () => {
+  const reported: unknown[] = []
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        ["priority"],
+        [
+          {
+            id: "priority",
+            type: "select",
+            properties: {
+              label: "Priority",
+              binding: "priority",
+              options: ["", "high"],
+            },
+          },
+        ],
+      )}
+      onDataChange={(data) => reported.push(data)}
+    />,
+  )
+
+  expect(view.container.querySelector("select")).toBeNull()
+  expect(
+    view.container.querySelector(".artifact-component-fallback")?.textContent,
+  ).toContain("options")
+  expect(reported.at(-1)).toEqual({})
+})
+
 test("a select the author preselected with `value` starts on it", () => {
   const reported: unknown[] = []
   const view = render(

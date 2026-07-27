@@ -251,6 +251,16 @@ describe("both copies reject the same boards with the same problems", () => {
         },
       },
     ],
+    "a select offering an option with no name": [
+      {
+        type: "select",
+        properties: {
+          label: "Priority",
+          binding: "priority",
+          options: ["", "high"],
+        },
+      },
+    ],
     "a poisoned binding": [
       {
         type: "text-input",

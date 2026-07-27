@@ -151,6 +151,27 @@ test("a select preselects with `value`, and only with an option it offers", () =
   ])
 })
 
+/* An unselected select shows an empty option meaning "no answer yet", so an
+   author's own empty option would be indistinguishable from it — picking the
+   blank would submit the author's option and nobody could tell. An empty label
+   names nothing anyway, so it is refused where it is still fixable. */
+test("a select cannot offer an option with no name", () => {
+  expect(
+    problemsOf([
+      {
+        type: "select",
+        properties: {
+          label: "changelog",
+          binding: "changelog",
+          options: ["", "full"],
+        },
+      },
+    ]),
+  ).toEqual([
+    "select at components[0]: property `options` must be a non-empty list of non-empty strings.",
+  ])
+})
+
 test("a workflow-named component type is still refused, with the vocabulary", () => {
   const problems = problemsOf([{ type: "pull-request", properties: {} }])
   expect(problems[0]).toContain("components[0]: unknown component type `pull-request`")

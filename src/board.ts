@@ -337,8 +337,15 @@ const boardComponentRules: Readonly<Record<string, ComponentRule>> = {
   select: {
     properties: {
       ...bindingRules,
-      options: rule(true, "a non-empty list of strings", (value) =>
-        Array.isArray(value) && value.length > 0 && isStringList(value),
+      // An option with no name would wear the same empty value as the
+      // unselected state the renderer shows, so choosing "no answer yet" would
+      // submit the author's option and nothing downstream could tell them
+      // apart. An empty label names nothing anyway.
+      options: rule(true, "a non-empty list of non-empty strings", (value) =>
+        Array.isArray(value) &&
+        value.length > 0 &&
+        isStringList(value) &&
+        value.every((option) => option !== ""),
       ),
       value: rule(false, "a string", isString),
     },
