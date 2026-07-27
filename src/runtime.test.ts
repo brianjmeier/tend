@@ -5865,6 +5865,12 @@ test("a context build failure keeps the last working version active", async () =
           issue: {
             code: "context-reload-failed",
             message: "The latest context version could not start.",
+            /* The bundler's own sentence, riding beside the coded message
+               rather than replacing it. It was built and dropped inside
+               `loadContext` before this, which is why every improvement to it
+               had been invisible. */
+            detail:
+              "context build failed: Expected identifier but found end of file",
           },
         },
       ],
@@ -6556,6 +6562,12 @@ test("a broken edit after a context identity change preserves the new last-good 
         issue: {
           code: "context-reload-failed",
           message: "The latest context version could not start.",
+          /* The bundler's own sentence, riding beside the coded message
+          rather than replacing it. It was built and dropped inside
+          `loadContext` before this, which is why every improvement to it
+          had been invisible. */
+          detail:
+          "context build failed: Expected identifier but found end of file",
         },
       },
     ])

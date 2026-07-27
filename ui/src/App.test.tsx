@@ -5067,3 +5067,75 @@ describe("the question a context asks at its door", () => {
     )
   })
 })
+
+
+/* The canvas has always said "Context update needs attention" and left the
+   author to go looking. The detail is the sentence the failure itself produced,
+   shown under Tend's own, so a broken context is fixable without opening a log.
+   Tend's sentence stays first and stays Tend's — the detail is a quotation. */
+test("a context failure shows the sentence that explains it, under Tend's own", () => {
+  const client = createFakeTendClient({
+    status: "ready",
+    settings: {
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+    },
+    snapshot: {
+      revision: 3,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          availability: "active",
+          sessions: [],
+          issue: {
+            code: "context-reload-failed",
+            message:
+              "The latest context update could not be loaded. The last working version is still active.",
+            detail: "commands[0].id is missing",
+          },
+        },
+      ],
+    },
+  })
+
+  const view = render(<TendApp client={client} />)
+
+  expect(view.getByText("Context update needs attention")).toBeTruthy()
+  expect(view.getByText("commands[0].id is missing")).toBeTruthy()
+})
+
+test("a context failure with nothing to add says only what Tend knows", () => {
+  const client = createFakeTendClient({
+    status: "ready",
+    settings: {
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+    },
+    snapshot: {
+      revision: 3,
+      contexts: [
+        {
+          id: "workers",
+          title: "Workers",
+          availability: "active",
+          sessions: [],
+          issue: {
+            code: "context-reload-failed",
+            message:
+              "The latest context update could not be loaded. The last working version is still active.",
+          },
+        },
+      ],
+    },
+  })
+
+  const view = render(<TendApp client={client} />)
+
+  expect(view.getByText("Context update needs attention")).toBeTruthy()
+  expect(
+    view.container.querySelector(".context-load-error__detail"),
+  ).toBeNull()
+})

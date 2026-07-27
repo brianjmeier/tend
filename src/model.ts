@@ -28,6 +28,7 @@ import {
 } from "./session"
 import {
   CONTEXT_ISSUE_WIRE_MESSAGES,
+  isContextIssueDetail,
   type ContextIssueCode,
 } from "./wire-vocabulary"
 
@@ -122,10 +123,23 @@ export interface CanvasSnapshot {
  * come from the shared wire vocabulary — the renderer refuses any pairing it
  * does not find in the same table.
  */
+const ContextIssueDetailSchema = Schema.String.pipe(
+  Schema.filter(isContextIssueDetail, {
+    message: () => "must be bounded trimmed single-line text",
+  }),
+)
+
 const contextIssueSchema = <Code extends ContextIssueCode>(code: Code) =>
   Schema.Struct({
     code: Schema.Literal(code),
     message: Schema.Literal(CONTEXT_ISSUE_WIRE_MESSAGES[code]),
+    /**
+     * The one sentence from the context's own author — which property, and
+     * why. Additive and optional: `message` stays the coded literal the
+     * renderer re-supplies from its own table, so the code keeps driving the
+     * copy and the chrome whether or not a detail came with it.
+     */
+    detail: Schema.optional(ContextIssueDetailSchema),
   })
 
 export const CanvasIssueSchema = Schema.Union(

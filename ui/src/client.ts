@@ -127,6 +127,12 @@ export interface TendArtifactInteraction {
 export interface TendCanvasIssue {
   readonly code: ContextIssueCode
   readonly message: string
+  /**
+   * The failure's own sentence, from the context's author — which property and
+   * why. Optional, bounded and single-line; `message` remains the copy the
+   * renderer supplies for the code, so chrome never depends on this being here.
+   */
+  readonly detail?: string
 }
 
 export interface TendCanvasPresentation {

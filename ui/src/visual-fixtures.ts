@@ -80,6 +80,9 @@ const errorContexts: readonly TendCanvasContext[] = populatedContexts.map(
             code: "context-reload-failed" as const,
             message:
               "The latest context update could not be loaded. The last working version is still active.",
+            // The failure's own sentence, quoted under Tend's. This fixture
+            // carries one so the two-voice layout is what gets reviewed.
+            detail: "commands[0].id is missing",
           },
         },
 )
@@ -1342,6 +1345,7 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
     settings: { ...homeBuildSkewState.settings!, appearance: "dark" },
   },
   error: ready(errorContexts),
+  "error-dark": ready(errorContexts, "dark"),
   stale: {
     status: "unavailable",
     settings,

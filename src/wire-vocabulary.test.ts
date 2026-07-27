@@ -14,6 +14,7 @@ import {
   ARTIFACT_ERROR_WIRE_MESSAGES,
   COMPILED_ROOT_COMPONENTS,
   CONTEXT_ISSUE_WIRE_MESSAGES,
+  isContextIssueDetail,
   CONTEXT_ROUTE_ERROR_WIRE_MESSAGES,
   DAEMON_STATUS_ISSUE_WIRE_MESSAGES,
   MAXIMUM_INTAKE_COMPONENTS,
@@ -233,4 +234,28 @@ describe("the document caps", () => {
     expect(MAXIMUM_PRESENTATION_COMPONENTS).toBe(24)
     expect(MAXIMUM_INTAKE_COMPONENTS).toBe(16)
   })
+})
+
+
+/* The detail beside a context issue is the only place a sentence written in a
+   context file reaches the canvas. The code still drives the copy and the
+   chrome — the detail is additive, and this is the bound that lets it be shown
+   at all. Same discipline as `agentStatus`, for the same reason. */
+test("a context issue detail is bounded, single-line and trimmed", () => {
+  expect(isContextIssueDetail("commands[0].id is missing")).toBe(true)
+  expect(isContextIssueDetail("x".repeat(240))).toBe(true)
+
+  expect(isContextIssueDetail("")).toBe(false)
+  expect(isContextIssueDetail(" padded ")).toBe(false)
+  expect(isContextIssueDetail("x".repeat(241))).toBe(false)
+  expect(isContextIssueDetail(undefined)).toBe(false)
+  expect(isContextIssueDetail(42)).toBe(false)
+  // The characters that would let an author's sentence break the line it is
+  // rendered on, or carry a terminal escape onto the canvas.
+  for (const character of ["\n", "\r", "\u0000", "\u001b", "\u007f", "\u0085", "\u2028", "\u2029"]) {
+    expect(isContextIssueDetail(`before${character}after`)).toBe(false)
+  }
+  // Bounded in bytes too, so a line of astral-plane characters cannot be long
+  // in memory while short in code points.
+  expect(isContextIssueDetail("🙂".repeat(240))).toBe(false)
 })

@@ -69,6 +69,28 @@ export const isSessionDisplayName = (value: unknown): value is string =>
   value.trim() === value &&
   !lineBreakingCharacter.test(value)
 
+/**
+ * The one sentence a context's own author gets onto the canvas.
+ *
+ * A context issue's `message` stays a coded literal the renderer supplies on
+ * its own authority — the code drives the copy and the chrome, and that does
+ * not change. This is additive: the detail says *which property and why*, in
+ * words that came out of a context file, so a failing context is fixable
+ * without reading the daemon's logs.
+ *
+ * Bounded like `agentStatus` and for the same reason: it is text from outside
+ * the renderer, rendered on one line. 240 characters is the formatter's six
+ * issues at a readable length; the byte cap stops a line of astral-plane
+ * characters being short in code points and long in memory.
+ */
+export const isContextIssueDetail = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 240 &&
+  value.trim() === value &&
+  agentStatusEncoder.encode(value).byteLength <= 768 &&
+  !lineBreakingCharacter.test(value)
+
 /** What an agent says it is doing, in one line on the session's card. */
 export const isSessionAgentStatus = (value: unknown): value is string =>
   typeof value === "string" &&

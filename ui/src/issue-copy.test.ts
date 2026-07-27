@@ -285,3 +285,99 @@ describe("the arriving document cap is the authored cap plus the root stack", ()
     expect(received.snapshots).toEqual([])
   })
 })
+
+
+/* The context issue's `detail` is the one sentence written in a context file
+   that reaches the canvas. These pin the three things that make that safe: the
+   renderer still speaks its own copy, the detail arrives only when it is
+   something the daemon would have sent, and a malformed one is a protocol
+   violation rather than a field to quietly drop. */
+const snapshotWithContextIssue = (issue: unknown) => ({
+  protocolVersion: 1,
+  type: "snapshot",
+  daemonInstanceId: "daemon-1",
+  streamId: "stream-1",
+  sequence: 2,
+  snapshot: {
+    revision: 1,
+    contexts: [
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "active",
+        sessions: [],
+        issue,
+      },
+    ],
+  },
+})
+
+test("a context issue detail rides beside the renderer's own sentence", () => {
+  const received = feed([
+    hello,
+    ready,
+    snapshotWithContextIssue({
+      code: "context-reload-failed",
+      message: CONTEXT_ISSUE_WIRE_MESSAGES["context-reload-failed"],
+      detail: "commands[0].id is missing",
+    }),
+  ])
+
+  expect(received.protocolFailures).toBe(0)
+  const [snapshot] = received.snapshots as ReadonlyArray<{
+    contexts: ReadonlyArray<{ issue?: { message: string; detail?: string } }>
+  }>
+  const issue = snapshot?.contexts[0]?.issue
+  // The copy is still the renderer's, keyed by code — never the daemon's words.
+  expect(issue?.message).toBe(
+    CONTEXT_ISSUE_SAFE_MESSAGES["context-reload-failed"],
+  )
+  expect(issue?.message).not.toBe(
+    CONTEXT_ISSUE_WIRE_MESSAGES["context-reload-failed"],
+  )
+  // And the author's sentence arrives intact beside it.
+  expect(issue?.detail).toBe("commands[0].id is missing")
+})
+
+test("a context issue without a detail is unchanged", () => {
+  const received = feed([
+    hello,
+    ready,
+    snapshotWithContextIssue({
+      code: "context-reload-failed",
+      message: CONTEXT_ISSUE_WIRE_MESSAGES["context-reload-failed"],
+    }),
+  ])
+
+  expect(received.protocolFailures).toBe(0)
+  const [snapshot] = received.snapshots as ReadonlyArray<{
+    contexts: ReadonlyArray<{ issue?: { detail?: string } }>
+  }>
+  expect(snapshot?.contexts[0]?.issue).not.toHaveProperty("detail")
+})
+
+test("a detail the daemon would never have sent fails the stream", () => {
+  for (const detail of [
+    "",
+    " padded ",
+    "x".repeat(241),
+    "two\nlines",
+    "escape\u001b[31m",
+    42,
+  ]) {
+    const received = feed([
+      hello,
+      ready,
+      snapshotWithContextIssue({
+        code: "context-reload-failed",
+        message: CONTEXT_ISSUE_WIRE_MESSAGES["context-reload-failed"],
+        detail,
+      }),
+    ])
+
+    // Not "drop the detail and carry on": the daemon bounds this before it
+    // sends, so a detail that fails here did not come from our daemon.
+    expect(received.protocolFailures).toBe(1)
+    expect(received.snapshots).toHaveLength(0)
+  }
+})

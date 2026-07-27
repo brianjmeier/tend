@@ -19,6 +19,7 @@ import {
   hasExactKeys,
   isBuildIdentity,
   isRecord,
+  isContextIssueDetail,
   isSessionAgentStatus,
   isSessionDisplayName,
   MAXIMUM_INTAKE_COMPONENTS,
@@ -110,15 +111,26 @@ const isStatusIssueCode = (value: unknown): value is DaemonStatusIssueCode =>
 const decodeContextIssue = (value: unknown): TendCanvasIssue => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ["code", "message"]) ||
+    !hasExactKeys(
+      value,
+      Object.hasOwn(value, "detail")
+        ? ["code", "message", "detail"]
+        : ["code", "message"],
+    ) ||
     !isContextIssueCode(value.code) ||
-    value.message !== CONTEXT_ISSUE_WIRE_MESSAGES[value.code]
+    value.message !== CONTEXT_ISSUE_WIRE_MESSAGES[value.code] ||
+    // Present-but-unusable is a protocol violation, not a detail to drop: the
+    // daemon bounds this before it is sent, so anything else is not our daemon.
+    (value.detail !== undefined && !isContextIssueDetail(value.detail))
   ) {
     throw new Error("invalid context issue")
   }
   return {
     code: value.code,
+    // Still the renderer's own copy, keyed by code. The detail is additive and
+    // never becomes the sentence Tend speaks in.
     message: CONTEXT_ISSUE_SAFE_MESSAGES[value.code],
+    ...(value.detail === undefined ? {} : { detail: value.detail }),
   }
 }
 
