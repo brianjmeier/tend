@@ -1,5 +1,5 @@
 import { Cause, Effect, JSONSchema, Schema } from "effect"
-import type { TendToolkit } from "./session"
+import type { ContextRuntimeToolkit } from "./session"
 
 export interface ContextCommandCaller {
   readonly sessionId: string
@@ -10,7 +10,7 @@ export interface ContextCommandInvocation<CommandInput> {
   readonly input: CommandInput
   readonly caller: ContextCommandCaller
   readonly invocationId: string
-  readonly toolkit: TendToolkit
+  readonly toolkit: ContextRuntimeToolkit
 }
 
 export interface ContextCommand<
@@ -48,7 +48,7 @@ export interface ContextCommandInvokeRequest {
   readonly input: unknown
   readonly caller: ContextCommandCaller
   readonly invocationId: string
-  readonly toolkit: TendToolkit
+  readonly toolkit: ContextRuntimeToolkit
 }
 
 export type ContextCommandErrorCode =

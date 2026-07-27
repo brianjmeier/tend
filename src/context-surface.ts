@@ -65,9 +65,31 @@ export type {
   SessionMutationInput,
   SessionView,
   SshSessionExecutionTarget,
+  ContextRuntimeToolkit,
   TendToolkit,
   TransferSessionInput,
 } from "./session"
+
+/**
+ * A companion is declared through `toolkit.companion(...)`, so an author needs
+ * these to name what they are passing and what comes back. Types only, like
+ * everything else here — including `CompanionError`, which a handler recognises
+ * by its `code` (`companion-unavailable`, …) rather than by `instanceof`. The
+ * class is a value, and a value export would inject it into every context
+ * bundle for the sake of an `instanceof` nobody needs.
+ */
+export type {
+  CompanionCapability,
+  CompanionConsultInput,
+  CompanionDefinition,
+  CompanionError,
+  CompanionErrorCode,
+  CompanionHandle,
+  CompanionInput,
+  CompanionJsonValue,
+  CompanionReply,
+  CompanionRunner,
+} from "./companion"
 
 export type {
   ArtifactComponent,

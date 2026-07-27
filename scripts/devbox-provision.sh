@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+#
+# shellcheck disable=SC2016  # ~ and $HOME inside the remote scripts expand on the DEVBOX by design
+#
+# devbox-provision.sh — Settings → Remote homes → "Set up", without the GUI.
+#
+# The app owns this flow (src-tauri/src/provision.rs + homes.rs) and drives it
+# from a button this agent cannot click. This script runs the SAME six stages
+# with the SAME argv against a host, so everything below the button can be
+# exercised headlessly:
+#
+#   probe-ssh → detect-arch → create-root → push-binary → start-daemon
+#   → tunnel → verify-health
+#
+# The argv here is not a paraphrase. `scripts/devbox-recipe.test.ts` reads this
+# file and src-tauri/src/{provision,homes,ssh}.rs and fails if the two drift, so
+# a change to the Rust recipe makes this script red rather than quietly wrong.
+#
+# It is a stand-in for the button, NOT a replacement: the app additionally
+# renders the staged progress, the home's status dot and the merged canvas.
+# Those stay live-only. See docs/devbox-container.md.
+
+set -euo pipefail
+
+HOST="${TEND_DEVBOX_HOST:-tend-devbox-local}"
+# Deliberately NOT the app's own homes directory. Two writers on one forwarded
+# socket path is a race with no upside; point this at the app's directory only
+# when the app is closed.
+HOMES_DIR="${TEND_DEVBOX_HOMES_DIR:-$HOME/.config/tend-devbox-container/homes}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+RESOURCES="$REPO_ROOT/src-tauri/resources"
+
+SOCKET="$HOMES_DIR/$HOST.sock"
+TUNNEL_PID_FILE="$HOMES_DIR/$HOST.tunnel.pid"
+
+# ── The recipe, verbatim from src-tauri/src/provision.rs ──────────────────────
+CREATE_ROOT_SCRIPT='mkdir -p ~/.tend/bin ~/.tend/contexts'
+PUSH_BINARY_SCRIPT='cat > ~/.tend/bin/tend-daemon.new && chmod +x ~/.tend/bin/tend-daemon.new && mv ~/.tend/bin/tend-daemon.new ~/.tend/bin/tend-daemon'
+START_DAEMON_SCRIPT='if ! kill -0 "$(cat ~/.tend/tend.sock.lock 2>/dev/null)" 2>/dev/null; then cd ~ && setsid ~/.tend/bin/tend-daemon --socket-path ~/.tend/tend.sock --contexts-directory ~/.tend/contexts --repository-path "$HOME" --registry-path ~/.tend/session-registry.json < /dev/null >> ~/.tend/daemon.log 2>&1 & fi'
+
+# `-o BatchMode=yes <host> -- …`, and login-shell scripts arriving as ONE
+# already-quoted word — ssh's far side re-parses, which is why ssh.rs wraps the
+# script in literal single quotes rather than relying on local quoting.
+remote() { ssh -o BatchMode=yes "$HOST" -- "$@"; }
+login_shell() { ssh -o BatchMode=yes "$HOST" -- sh -lc "'$1'"; }
+
+stage() { printf '%-14s %s\n' "$1" "$2"; }
+
+provision() {
+  mkdir -p "$HOMES_DIR"
+
+  # ── probe-ssh ───────────────────────────────────────────────────────────────
+  if remote true; then stage "probe-ssh" "ok"; else
+    stage "probe-ssh" "FAILED — host unreachable"; return 1
+  fi
+
+  # ── detect-arch ─────────────────────────────────────────────────────────────
+  local uname triple
+  if ! uname="$(remote uname -sm)"; then
+    stage "detect-arch" "FAILED"; return 1
+  fi
+  case "$(echo "$uname" | tr -d '\r')" in
+    "Linux x86_64") triple="x86_64-unknown-linux-gnu" ;;
+    "Linux aarch64"|"Linux arm64") triple="aarch64-unknown-linux-gnu" ;;
+    *) stage "detect-arch" "FAILED — unsupported: $uname"; return 1 ;;
+  esac
+  stage "detect-arch" "ok ($uname → $triple)"
+
+  local binary="$RESOURCES/tend-daemon-$triple"
+  if [ ! -f "$binary" ]; then
+    stage "push-binary" "FAILED — $binary is missing."
+    echo "   Build it first:  bun run build:sidecar --all-targets" >&2
+    return 1
+  fi
+
+  # ── create-root ─────────────────────────────────────────────────────────────
+  if login_shell "$CREATE_ROOT_SCRIPT"; then stage "create-root" "ok"; else
+    stage "create-root" "FAILED"; return 1
+  fi
+
+  # ── push-binary (streamed over stdin, never written to a temp path) ─────────
+  if login_shell "$PUSH_BINARY_SCRIPT" < "$binary"; then
+    stage "push-binary" "ok ($(wc -c < "$binary" | tr -d ' ') bytes)"
+  else
+    stage "push-binary" "FAILED"; return 1
+  fi
+
+  # ── start-daemon (lock-guarded; never kills anything) ───────────────────────
+  if login_shell "$START_DAEMON_SCRIPT"; then stage "start-daemon" "ok"; else
+    stage "start-daemon" "FAILED"; return 1
+  fi
+
+  tunnel_up
+  verify_health
+}
+
+# ── the tunnel: homes.rs::tunnel_arguments, with ONE deliberate divergence ────
+#
+# homes.rs forwards to the RELATIVE remote path `.tend/tend.sock`, on the stated
+# assumption that it "resolves against the remote home directory". It does not.
+# sshd resolves a relative remote socket path against ITS OWN working directory,
+# which is `/`. Measured against this container (Debian bookworm, OpenSSH 9.2):
+#
+#   -L local.sock:.tend/tend.sock                        → connection closed, no reply
+#   -L local.sock:/home/<user>/.tend/tend.sock           → 200 {"status":"ready"}
+#   -L local.sock:.tend/tend.sock, with a symlink placed
+#      at /.tend/tend.sock                               → 200 {"status":"ready"}
+#
+# The third line is the proof of mechanism: the same relative forward starts
+# working the moment the path exists at the filesystem root. The local bind
+# succeeds either way, so ExitOnForwardFailure never trips and the home simply
+# reports `home-daemon-unreachable` forever with a perfectly healthy daemon on
+# the other side.
+#
+# So this script resolves $HOME over ssh and forwards to an absolute path. That
+# is a divergence from the Rust, and `devbox-recipe.test.ts` pins it as one:
+# when homes.rs is fixed, that test fails and these two are re-aligned.
+tunnel_up() {
+  mkdir -p "$HOMES_DIR"
+  tunnel_down >/dev/null 2>&1 || true
+  rm -f "$SOCKET"
+  local remote_home
+  remote_home="$(login_shell 'printf %s "$HOME"')"
+  if [ -z "$remote_home" ]; then
+    stage "tunnel" "FAILED — remote \$HOME came back empty"
+    return 1
+  fi
+  # Detached stdio: a backgrounded ssh that inherits the caller's stdout holds
+  # the pipe open forever, so `./devbox-provision.sh | tail` never returns.
+  ssh -N \
+    -o BatchMode=yes \
+    -o ExitOnForwardFailure=yes \
+    -o ServerAliveInterval=15 \
+    -o ServerAliveCountMax=2 \
+    -o StreamLocalBindUnlink=yes \
+    -L "$SOCKET:$remote_home/.tend/tend.sock" \
+    "$HOST" </dev/null >/dev/null 2>&1 &
+  echo $! > "$TUNNEL_PID_FILE"
+  local attempt
+  for attempt in $(seq 1 40); do
+    [ -S "$SOCKET" ] && { stage "tunnel" "ok ($SOCKET)"; return 0; }
+    sleep 0.25
+  done
+  stage "tunnel" "FAILED — no forwarded socket after 10s"
+  return 1
+}
+
+tunnel_down() {
+  if [ -f "$TUNNEL_PID_FILE" ]; then
+    local pid
+    pid="$(cat "$TUNNEL_PID_FILE")"
+    kill "$pid" 2>/dev/null || true
+    rm -f "$TUNNEL_PID_FILE"
+    echo "-- tunnel pid $pid stopped"
+  fi
+  rm -f "$SOCKET"
+}
+
+# ── verify-health: GET /v1/health, the same probe daemon.rs makes ─────────────
+verify_health() {
+  local attempt body
+  for attempt in $(seq 1 20); do
+    if body="$(curl --silent --max-time 2 --unix-socket "$SOCKET" \
+      http://localhost/v1/health 2>/dev/null)" && [ -n "$body" ]; then
+      stage "verify-health" "ok $body"
+      return 0
+    fi
+    sleep 0.5
+  done
+  stage "verify-health" "FAILED — no healthy response in 10s"
+  echo "   remote daemon log:" >&2
+  login_shell 'tail -20 ~/.tend/daemon.log' >&2 || true
+  return 1
+}
+
+case "${1:-provision}" in
+  provision) provision ;;
+  tunnel-up) tunnel_up ;;
+  tunnel-down) tunnel_down ;;
+  health) verify_health ;;
+  socket) echo "$SOCKET" ;;
+  *)
+    echo "usage: $0 [provision|tunnel-up|tunnel-down|health|socket]" >&2
+    exit 64
+    ;;
+esac

@@ -9,6 +9,13 @@ import type {
 import { createWorkersContextDefinition } from "./worker-context"
 import type { WorkerHarnessAdapter } from "./worker-session"
 
+// This context declares no companion; a call here is a test reaching for
+// something it did not mean to, and should say so rather than return a
+// convenient nothing.
+const unusedCompanion = (): never => {
+  throw new Error("companion is unused")
+}
+
 test("Workers presents Ready and its action creates one caller-identified generic session", async () => {
   const creates: CreateSessionInput[] = []
   const presentations: ContextPresentation[] = []
@@ -157,7 +164,7 @@ test("Workers exposes a generic create-task command with invocation-stable ident
         currentContextId: "planning",
       },
       invocationId: "pi/tool-call/42",
-      toolkit: { sessions },
+      toolkit: { sessions, companion: unusedCompanion },
     })
 
   const first = await Effect.runPromise(invoke())
