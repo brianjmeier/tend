@@ -2760,6 +2760,95 @@ describe("Tauri Tend client daemon homes", () => {
     ).toBe(true)
   })
 
+  /* The local daemon is the default home and the zero-config path, and Brian
+     settled on 2026-07-17 that it stays mandatory. That is a scope decision —
+     remote-only Tend is not a goal — not a claim that remote homes may only
+     exist beside a healthy local one. The decision directly above it in the
+     same list chose direct per-home bridges over a local-daemon proxy for the
+     stated reason that a proxy "makes the local daemon a single point of
+     failure for exactly the machine you want to be able to close". Setting up
+     remote homes only after the local daemon reports itself healthy rebuilds
+     that single point of failure at bootstrap, which is the one place the
+     person cannot route around: the streams never open, the ensure loop never
+     starts, and nothing but the local daemon recovering can begin either. */
+  test("sets up remote homes even when the local daemon is unavailable at bootstrap", async () => {
+    const harness = makeHomeHarness({
+      remoteHomes: [{ host: "devbox", status: "joined" }],
+      daemon: {
+        status: "unavailable",
+        issue: {
+          code: "daemon-unavailable",
+          message: "The Tend daemon is unavailable.",
+        },
+      },
+    })
+    await harness.client.start()
+
+    // The local canvas is genuinely unavailable and says so.
+    expect(harness.client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "daemon-unavailable" },
+    })
+
+    // The home's stream is open regardless, and its canvas arrives.
+    expect(harness.streamsFor("ssh:devbox").length).toBe(1)
+    harness.emitTo(
+      "ssh:devbox",
+      orderedHomeEvents("devbox-1", "devbox-stream", 2, [remoteContext()]),
+    )
+    const state = harness.client.getState()
+    expect(state.snapshot?.contexts.map((context) => context.id)).toEqual([
+      "pr-medics",
+    ])
+    expect(state.homes).toEqual([
+      { id: "ssh:devbox", host: "devbox", status: "connected" },
+    ])
+
+  })
+
+  test("keeps supervising an unreachable home while the local daemon is unavailable", async () => {
+    // The stream is only half the subsystem. Re-ensure is what brings a home
+    // back, it only ever visits unreachable homes, and it walks `remoteOrder` —
+    // which stays empty when the homes were never set up. So without the fix a
+    // home that is down at launch stays down for the session, with the one
+    // thing that could recover it never running.
+    let visible = false
+    const listeners = new Set<(next: boolean) => void>()
+    const harness = makeHomeHarness({
+      remoteHomes: [
+        {
+          host: "devbox",
+          status: "unavailable",
+          issue: {
+            code: "home-daemon-unreachable",
+            message: "The Tend daemon on this host is unreachable.",
+          },
+        },
+      ],
+      daemon: {
+        status: "unavailable",
+        issue: {
+          code: "daemon-unavailable",
+          message: "The Tend daemon is unavailable.",
+        },
+      },
+      waitBeforePeriodicReensure: () => Promise.resolve(),
+      visibility: {
+        subscribe: (listener) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        isVisible: () => visible,
+      },
+    })
+    await harness.client.start()
+
+    visible = true
+    for (const listener of listeners) listener(true)
+    await tick()
+    expect(harness.homeEnsures).toEqual(["devbox"])
+  })
+
   test("shows a remote home's contexts before the local daemon has published", async () => {
     // The merge only ever built a snapshot when the local one existed, so
     // everything a remote home sent while local was still connecting was

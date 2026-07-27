@@ -531,6 +531,48 @@ describe("Tend application bootstrap", () => {
     expect(view.queryByText("Connected")).toBeNull()
   })
 
+  /* Locks the composition rather than a fix: the canvas is driven by the
+     snapshot alone, with no gate on the client's status. Two separate repairs
+     depend on that — remote contexts surviving the merge when there is no local
+     snapshot, and remote homes being set up at all when the local daemon is
+     unavailable at bootstrap. Both deliver exactly nothing if a
+     `status === "ready"` gate ever grows in front of the canvas, and it would
+     look entirely reasonable to whoever added it. This passes today; it exists
+     so that stops being quiet. */
+  test("still shows a remote home's contexts while the local daemon is unavailable", () => {
+    const client = createFakeTendClient({
+      status: "unavailable",
+      issue: {
+        code: "daemon-unavailable",
+        message: "Tend could not reach its daemon. Your last canvas is still here.",
+      },
+      snapshot: {
+        revision: 4,
+        contexts: [
+          {
+            id: "pr-medics",
+            title: "PR Medics",
+            availability: "active",
+            home: "ssh:devbox",
+            sessions: [],
+          },
+        ],
+      },
+      homes: [{ id: "ssh:devbox", host: "devbox", status: "connected" }],
+      settings: {
+        appearance: "light",
+        contextsDirectory: "/Users/brian/.config/tend/contexts",
+        repositoryPath: "/Users/brian/dev/project",
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(view.getByRole("region", { name: "PR Medics" })).toBeTruthy()
+    expect(view.getByRole("alert").textContent).toContain(
+      "Tend could not reach its daemon",
+    )
+  })
+
   test("offers an actionable retry when Tend cannot reach the daemon", () => {
     let retries = 0
     const client = createFakeTendClient(

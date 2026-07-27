@@ -1370,6 +1370,17 @@ export const createTauriTendClient = (
     ) {
       return false
     }
+    // Remote homes are set up once, from the first bootstrap that got far
+    // enough to read them. Their streams are independent of the local stream's
+    // recovery cycles — including the cycle that never begins because the local
+    // daemon is unavailable. Doing this after the check below made the local
+    // daemon a bootstrap-time single point of failure for the remote
+    // subsystem: no streams, no ensure loop, and no way back except the local
+    // daemon recovering. That is the failure mode direct per-home bridges were
+    // chosen over a local-daemon proxy to avoid.
+    if (remoteOrder.length === 0 && result.remoteHomes.length > 0) {
+      setupRemoteHomes(result.remoteHomes)
+    }
     if (result.daemon.status === "unavailable") {
       if (silentRecovery !== undefined) return false
       publish(unavailableState(result.daemon.issue, result.settings))
@@ -1389,11 +1400,6 @@ export const createTauriTendClient = (
         ? now() + DAEMON_STARTUP_GRACE_MS
         : undefined,
     )
-    // Remote homes are set up once, from the first bootstrap. Their streams
-    // are independent of the local stream's recovery cycles.
-    if (remoteOrder.length === 0 && result.remoteHomes.length > 0) {
-      setupRemoteHomes(result.remoteHomes)
-    }
     return true
   }
 
