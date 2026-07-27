@@ -128,11 +128,27 @@ test("Zellij closes exactly one named session without a shell", async () => {
   ])
 })
 
+/* `terminal_2` and `terminal_10`, deliberately. Production picks the *lowest*
+   terminal id by comparing the parsed numbers, because zellij ids climb past 9.
+   The pair that used to be here — `terminal_1` and `terminal_3` — ordered the
+   same way whether you compared numbers or strings, so a regression to a
+   lexicographic comparator agreed with production on the fixture and disagreed
+   with it on any real session that had opened ten panes: input routed to a pane
+   the user happened to open, `write-chars` exits 0, nothing red anywhere. These
+   two disagree, so the comparator has to be the numeric one.
+
+   Not the same claim as "a regression to bare `.sort()`". The array holds
+   `{paneId, index}` objects, so an argument-less `.sort()` stringifies every
+   element to `[object Object]`, compares equal, and — being stable — simply
+   keeps listing order. The old fixture caught *that* only because the listing
+   happened to put the user's pane first; reorder these two lines and the catch
+   evaporates. Ordering the listing so the program pane is not first is part of
+   the fixture, not incidental. */
 const paneListing = [
   "PANE_ID TYPE TITLE",
   "plugin_0 plugin (.) - zellij:link",
-  "terminal_3 terminal a pane the user opened later",
-  "terminal_1 terminal /usr/bin/env pi",
+  "terminal_10 terminal a pane the user opened later",
+  "terminal_2 terminal /usr/bin/env pi",
   "",
 ].join("\n")
 
@@ -176,7 +192,7 @@ test("Zellij sends text then Enter to the session's own program pane", async () 
       "action",
       "write-chars",
       "--pane-id",
-      "terminal_1",
+      "terminal_2",
       "--",
       "Please inspect Tend first.",
     ],
@@ -187,7 +203,7 @@ test("Zellij sends text then Enter to the session's own program pane", async () 
       "action",
       "write",
       "--pane-id",
-      "terminal_1",
+      "terminal_2",
       "13",
     ],
   ])

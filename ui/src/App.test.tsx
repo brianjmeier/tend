@@ -124,6 +124,21 @@ describe("Tend application bootstrap", () => {
       expect(view.getByText("alpha")).not.toBeNull()
       expect(view.getByRole("region", { name: "Reviewers" })).not.toBeNull()
     })
+
+    /* "without mutating its snapshot" was in this test's name and in nothing it
+       checked: it filtered, cleared, and confirmed what came back on screen. A
+       filter that narrowed the snapshot in place failed it only because the
+       cleared search then had nothing to restore — the symptom, two steps
+       downstream. One that merely stamped a computed field onto a context, which
+       renders identically, passed outright.
+
+       The fake now hands over a deeply frozen graph, as production does, so such
+       a write throws where it happens. This asserts the same thing from the
+       other side, so the claim in the name is checked here too and not only by
+       the fake's strictness. */
+    const [workers] = client.getState().snapshot!.contexts
+    expect(Object.isFrozen(workers)).toBe(true)
+    expect(workers!.sessions.map(({ id }) => id)).toEqual(["alpha", "beta"])
   })
 
   test("keeps a context's active sessions for a context match and announces an empty search", async () => {

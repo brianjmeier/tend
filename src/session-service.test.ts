@@ -1052,6 +1052,65 @@ test("a session that runs on another machine is issued no capability here", asyn
   ])
 })
 
+/* The mint site was not the only place that provisioned unconditionally.
+   Startup refreshes every non-archived session's capability, which re-mints one
+   for each — so a daemon restart put the phantom token back for every session
+   living on another machine, and the fix at `create` would have looked correct
+   while lasting exactly until the next restart.
+
+   Excluding them also lets `refresh`'s own sweep delete the files, since a
+   capability for a program on another machine is one nothing can ever use. */
+test("startup refreshes capabilities only for sessions this daemon runs", async () => {
+  const refreshed: string[][] = []
+  const store = makeMemorySessionRegistryStore()
+  await Effect.runPromise(
+    store.replace({
+      version: 1,
+      sessions: [
+        {
+          id: "local-worker",
+          zellijSessionId: "tend-local-worker",
+          contextId: "workers",
+          archived: false,
+        },
+        {
+          id: "remote-medic",
+          zellijSessionId: "tend-remote-medic",
+          contextId: "medics",
+          archived: false,
+          execution: {
+            kind: "ssh",
+            host: "devbox",
+            workingDirectory: "/home/brian/monorepo",
+          },
+        },
+      ],
+    }),
+  )
+  const agentCapabilities: AgentCapabilityManager = {
+    refresh: (sessionIds) =>
+      Effect.sync(() => {
+        refreshed.push([...sessionIds])
+      }),
+    prepare: () => Effect.die("not used"),
+    revoke: () => Effect.void,
+    prepareCompanion: () => Effect.die("not used"),
+    resolveCaller: () => Effect.die("not used"),
+  }
+  await Effect.runPromise(
+    startService({
+      agentCapabilities,
+      store,
+      transport: {
+        create: () => Effect.die("not used"),
+        list: Effect.succeed(new Set(["tend-local-worker", "tend-remote-medic"])),
+      },
+    }),
+  )
+
+  expect(refreshed).toEqual([["local-worker"]])
+})
+
 test("agent capabilities follow durable session restore and archive lifecycle", async () => {
   const events: string[] = []
   const store = makeMemorySessionRegistryStore()

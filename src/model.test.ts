@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import { createTendModel } from "./model"
+import { expectFrozen } from "./test-frozen"
 
 test("replacing contexts with the same semantic state is a no-op", () => {
   const model = createTendModel()
@@ -28,7 +29,7 @@ test("canvas snapshots deeply freeze context failures", () => {
     new Set(["workers"]),
   )
 
-  expect(Object.isFrozen(snapshot.contexts[0]?.issue)).toBe(true)
+  expectFrozen(snapshot.contexts[0]?.issue)
 })
 
 test("canvas snapshots carry only immutable context presentation metadata", () => {
@@ -63,17 +64,11 @@ test("canvas snapshots carry only immutable context presentation metadata", () =
       actions: [{ id: "review-next", label: "Review next" }],
     },
   })
-  expect(Object.isFrozen(snapshot.contexts[0]?.presentation)).toBe(true)
-  expect(Object.isFrozen(snapshot.contexts[0]?.presentation?.status)).toBe(
-    true,
-  )
-  expect(Object.isFrozen(snapshot.contexts[0]?.presentation?.text)).toBe(true)
-  expect(Object.isFrozen(snapshot.contexts[0]?.presentation?.actions)).toBe(
-    true,
-  )
-  expect(
-    Object.isFrozen(snapshot.contexts[0]?.presentation?.actions[0]),
-  ).toBe(true)
+  expectFrozen(snapshot.contexts[0]?.presentation)
+  expectFrozen(snapshot.contexts[0]?.presentation?.status)
+  expectFrozen(snapshot.contexts[0]?.presentation?.text)
+  expectFrozen(snapshot.contexts[0]?.presentation?.actions)
+  expectFrozen(snapshot.contexts[0]?.presentation?.actions[0])
 })
 
 test("canvas snapshots carry an immutable context board summary and bump on change", () => {
@@ -95,7 +90,7 @@ test("canvas snapshots carry an immutable context board summary and bump on chan
     sessions: [],
     board: { revision: 1, attention: true },
   })
-  expect(Object.isFrozen(first.contexts[0]?.board)).toBe(true)
+  expectFrozen(first.contexts[0]?.board)
 
   const unchanged = model.replaceContexts(
     [{ id: "workers", title: "Workers" }],
@@ -284,9 +279,7 @@ test("canvas snapshots publish bounded artifact summaries without documents", ()
   expect(JSON.stringify(first)).not.toContain("document")
   expect(revised.revision).toBe(first.revision + 1)
   expect(revised.contexts[0]?.sessions[0]?.artifacts?.[0]?.revision).toBe(2)
-  expect(Object.isFrozen(revised.contexts[0]?.sessions[0]?.artifacts)).toBe(
-    true,
-  )
+  expectFrozen(revised.contexts[0]?.sessions[0]?.artifacts)
 })
 
 test("canvas snapshots expose only the UI-safe execution target", () => {
@@ -308,7 +301,7 @@ test("canvas snapshots expose only the UI-safe execution target", () => {
     kind: "ssh",
     host: "devbox",
   })
-  expect(Object.isFrozen(snapshot.contexts[0]?.execution)).toBe(true)
+  expectFrozen(snapshot.contexts[0]?.execution)
 
   const unchanged = model.replaceContexts([
     {
