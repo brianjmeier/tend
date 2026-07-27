@@ -7,14 +7,16 @@
  * times a second, and only the answer "yes" ever reaches the second.
  *
  * A context is bundled, not resolved, so `effect` and `tend` are not packages
- * on disk: the plugin below synthesizes them.
+ * on disk: the plugin below synthesizes them. `tend` is synthesized *from*
+ * `./context-surface`, the module the tsconfigs map `"tend"` at, so the names a
+ * context may import and the names it actually receives are one list read twice
+ * rather than two lists that agree until they don't.
  */
 
 import * as EffectModule from "effect"
 import { readFile, readdir, stat } from "node:fs/promises"
 import { extname, join, relative } from "node:path"
-import { defineContext } from "./context"
-import { defineContextCommand } from "./context-command"
+import * as contextSurface from "./context-surface"
 
 /** What counts as a context's source — a change to one of these is a reload. */
 export const contextSourceExtensions = new Set([
@@ -30,10 +32,7 @@ export const contextSourceExtensions = new Set([
 const effectRuntimeSymbol = Symbol.for("tend.context.effect-runtime")
 const tendRuntimeSymbol = Symbol.for("tend.context.tend-runtime")
 Reflect.set(globalThis, effectRuntimeSymbol, EffectModule)
-Reflect.set(globalThis, tendRuntimeSymbol, {
-  defineContext,
-  defineContextCommand,
-})
+Reflect.set(globalThis, tendRuntimeSymbol, contextSurface)
 
 const runtimeModuleSource = (
   symbolKey: string,
@@ -49,9 +48,16 @@ const runtimeModuleSource = (
     ),
 ].join("\n")
 
-/** The names a bundled context receives from `tend`. */
+/**
+ * The names a bundled context receives from `tend` — read off
+ * `./context-surface` rather than restated, which is the whole reason that
+ * module exports its two functions as values and everything else as types. A
+ * module namespace has a key for a value export and none for a type export, so
+ * the injection list *is* the authored surface, and neither can move without
+ * the other.
+ */
 export const contextRuntimeValueExports: readonly string[] = Object.freeze(
-  Object.keys({ defineContext, defineContextCommand }),
+  Object.keys(contextSurface),
 )
 
 const contextRuntimeModules = new Map([
@@ -64,10 +70,7 @@ const contextRuntimeModules = new Map([
   ],
   [
     "tend",
-    runtimeModuleSource(
-      "tend.context.tend-runtime",
-      { defineContext, defineContextCommand },
-    ),
+    runtimeModuleSource("tend.context.tend-runtime", contextSurface),
   ],
 ])
 
@@ -88,7 +91,17 @@ export const contextBuildPlugin: Bun.BunPlugin = {
   },
 }
 
-/** Bundles one context entry, or rejects with why it could not be bundled. */
+/**
+ * Bundles one context entry, or rejects with what the bundler actually said.
+ *
+ * Bun names the file, the line, and the symbol — `No matching export in
+ * "tend-context-runtime:tend" for import "ContextCommandError"` — and that
+ * sentence is the difference between fixing an import and guessing at one. It
+ * arrives either as an `AggregateError` of build messages or, when the build
+ * merely fails, in `logs`; both flatten to a single line here so the caller has
+ * one string to carry, and a bundler that says nothing at all still leaves the
+ * old sentence behind rather than an empty one.
+ */
 export const buildContextModule = async (
   entryPath: string,
 ): Promise<Bun.BuildArtifact> => {
@@ -103,14 +116,31 @@ export const buildContextModule = async (
       sourcemap: "none",
       target: "bun",
     })
-  } catch {
-    throw new Error("context build failed")
+  } catch (error) {
+    throw new Error(describeBuildFailure(error))
   }
   const output = build.outputs[0]
   if (!build.success || output === undefined) {
-    throw new Error("context build failed")
+    throw new Error(describeBuildFailure(build.logs))
   }
   return output
+}
+
+const describeBuildFailure = (reason: unknown): string => {
+  const messages = buildMessagesOf(reason)
+    .map((message) => String(message).trim())
+    .filter((message) => message.length > 0)
+  return messages.length === 0
+    ? "context build failed"
+    : `context build failed: ${messages.join("; ")}`
+}
+
+const buildMessagesOf = (reason: unknown): readonly unknown[] => {
+  if (Array.isArray(reason)) return reason
+  if (reason instanceof AggregateError && Array.isArray(reason.errors)) {
+    return reason.errors
+  }
+  return reason === undefined || reason === null ? [] : [reason]
 }
 
 export type ContextSourceFingerprinter = (

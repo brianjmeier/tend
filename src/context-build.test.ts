@@ -1,8 +1,17 @@
 import { expect, test } from "bun:test"
-import { mkdtemp, rm, stat, utimes, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { createContextSourceFingerprinter } from "./context-build"
+import { join, resolve } from "node:path"
+import {
+  buildContextModule,
+  contextRuntimeValueExports,
+  createContextSourceFingerprinter,
+} from "./context-build"
+
+const repositoryRoot = resolve(import.meta.dir, "..")
+
+/** A timestamp nothing else moves, so a stamp comparison stays exact. */
+const pinnedTime = new Date("2026-07-26T00:00:00.000Z")
 
 const withContextDirectory = async (
   run: (contextDirectory: string) => Promise<void>,
@@ -15,11 +24,82 @@ const withContextDirectory = async (
   }
 }
 
+/**
+ * The module `"tend"` resolves to, read off the tsconfig that declares it
+ * rather than named here — so the ratchet below breaks if the mapping moves
+ * and the bundler's injection list does not follow.
+ */
+const mappedTendModule = async (tsconfigPath: string): Promise<string> => {
+  const source = await readFile(join(repositoryRoot, tsconfigPath), "utf8")
+  const mapping = /"tend"\s*:\s*\[\s*"([^"]+)"\s*\]/.exec(source)
+  if (mapping?.[1] === undefined) {
+    throw new Error(`${tsconfigPath} no longer maps "tend" at anything`)
+  }
+  return join(repositoryRoot, mapping[1])
+}
+
+test("the names a context receives from `tend` are the mapped module's value exports", async () => {
+  // Both configs map the package: the outer one is what `check-types` reads,
+  // the inner one is what `bun test` resolves example contexts through.
+  const mapped = await Promise.all([
+    mappedTendModule("examples/tsconfig.json"),
+    mappedTendModule("examples/contexts/tsconfig.json"),
+  ])
+  expect(new Set(mapped).size).toBe(1)
+
+  const surface: Record<string, unknown> = await import(mapped[0]!)
+  expect(Object.keys(surface).sort()).toEqual([
+    ...contextRuntimeValueExports,
+  ].sort())
+})
+
+test("a context importing a name `tend` does not export is told which name", async () => {
+  await withContextDirectory(async (contextDirectory) => {
+    const entryPath = join(contextDirectory, "tend.context.ts")
+    await writeFile(
+      entryPath,
+      [
+        `import { ContextCommandError, defineContext } from "tend"`,
+        `export default defineContext({ id: "x", title: "X" })`,
+        `export const unused = ContextCommandError`,
+      ].join("\n"),
+    )
+
+    const failure = await buildContextModule(entryPath).then(
+      () => undefined,
+      (error: unknown) => error,
+    )
+
+    expect(failure).toBeInstanceOf(Error)
+    // Bun's own sentence, not a sentence about Bun: it names the symbol the
+    // author got wrong, which is the entire reason to pass it through.
+    expect((failure as Error).message).toContain("No matching export")
+    expect((failure as Error).message).toContain("ContextCommandError")
+  })
+})
+
+test("a context that does build is bundled without complaint", async () => {
+  await withContextDirectory(async (contextDirectory) => {
+    const entryPath = join(contextDirectory, "tend.context.ts")
+    await writeFile(
+      entryPath,
+      [
+        `import { defineContext } from "tend"`,
+        `export default defineContext({ id: "x", title: "X" })`,
+      ].join("\n"),
+    )
+    const output = await buildContextModule(entryPath)
+    expect(await output.text()).toContain("defineContext")
+  })
+})
+
 test("an unchanged tree is answered from the stamps, without reading a byte", async () => {
   await withContextDirectory(async (contextDirectory) => {
     const sourcePath = join(contextDirectory, "tend.context.ts")
     await writeFile(sourcePath, "export const version = 1")
-    const { atime, mtime } = await stat(sourcePath)
+    // Both timestamps below are set rather than observed, so the comparison
+    // does not depend on how finely the filesystem under /tmp keeps time.
+    await utimes(sourcePath, pinnedTime, pinnedTime)
 
     const fingerprint = createContextSourceFingerprinter()
     const first = await fingerprint(contextDirectory)
@@ -27,11 +107,11 @@ test("an unchanged tree is answered from the stamps, without reading a byte", as
     // Same byte length, same modification time, different bytes. This is the
     // trade decision 7 accepted, stated out loud: the pre-check compares size
     // and mtime, so a write preserving both is invisible and the context does
-    // not reload. It takes a deliberate `utimes` to produce — an editor writing
-    // a file moves the mtime — and the alternative is hashing every source
+    // not reload. It takes a deliberate `utimes` to produce — saving a file in
+    // an editor moves the mtime — and the alternative is hashing every source
     // file of every context several times a second, forever.
     await writeFile(sourcePath, "export const version = 2")
-    await utimes(sourcePath, atime, mtime)
+    await utimes(sourcePath, pinnedTime, pinnedTime)
 
     expect(await fingerprint(contextDirectory)).toBe(first)
   })
@@ -60,8 +140,7 @@ test("a touched-but-unedited file keeps its fingerprint", async () => {
     const fingerprint = createContextSourceFingerprinter()
     const first = await fingerprint(contextDirectory)
 
-    const touched = new Date(Date.now() + 5_000)
-    await utimes(sourcePath, touched, touched)
+    await utimes(sourcePath, pinnedTime, pinnedTime)
     expect(await fingerprint(contextDirectory)).toBe(first)
   })
 })
@@ -70,13 +149,13 @@ test("each fingerprinter caches on its own, so one runtime cannot answer for ano
   await withContextDirectory(async (contextDirectory) => {
     const sourcePath = join(contextDirectory, "tend.context.ts")
     await writeFile(sourcePath, "export const version = 1")
-    const { atime, mtime } = await stat(sourcePath)
+    await utimes(sourcePath, pinnedTime, pinnedTime)
 
     const first = createContextSourceFingerprinter()
     const before = await first(contextDirectory)
 
     await writeFile(sourcePath, "export const version = 2")
-    await utimes(sourcePath, atime, mtime)
+    await utimes(sourcePath, pinnedTime, pinnedTime)
 
     // A fingerprinter that never saw the old tree has nothing to short-circuit
     // against, so it reads and sees the truth.
@@ -97,7 +176,11 @@ test("the fingerprint follows nested sources and ignores files that are not sour
     await writeFile(join(contextDirectory, "NOTES.md"), "not source")
     expect(await fingerprint(contextDirectory)).toBe(first)
 
-    await Bun.write(join(nested, "helper.ts"), "export const b = 2")
+    // A longer edit, because these writes land microseconds apart and mtime
+    // here is whole milliseconds: a same-length rewrite inside one tick is
+    // precisely the blind spot the test above pins, and this test is asking a
+    // different question.
+    await Bun.write(join(nested, "helper.ts"), "export const b = 22")
     expect(await fingerprint(contextDirectory)).not.toBe(first)
   })
 })

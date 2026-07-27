@@ -10,11 +10,19 @@
   // would mean two projects over one directory, and Node's globals arrive with
   // @types/bun either way. What the profile may reach at runtime is a question
   // for pi, not for this file.
+  //
+  // `tend` maps at the context surface rather than the whole package, because
+  // only the names src/context-build.ts injects exist inside a bundled context
+  // and src/context-surface.ts is the file that says which those are. The
+  // profile and the program adapters reach Tend by relative import, so nothing
+  // under examples/ wants the wider surface. Keep this in step with
+  // contexts/tsconfig.json — context-build.test.ts reads both and refuses a
+  // disagreement.
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "baseUrl": "..",
     "paths": {
-      "tend": ["src/index.ts"]
+      "tend": ["src/context-surface.ts"]
     }
   },
   "include": ["**/*.ts"]
