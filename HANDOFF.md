@@ -86,7 +86,55 @@ Third: **three separate tests were named for behavior they do not assert.**
 wire text. `companion.test.ts:293` names the missing-binary case and asserts the
 wrong code for it, because the fake cannot produce the right one.
 
-## The ordered queue
+## THE GOAL: Tend usable for real work
+
+Brian, 2026-07-26: *"I want to get a new session working on a bunch of things we
+have on the backlog so this project is usable for work. That requires full
+devbox support, so phase 5."*
+
+So the arc below is ordered by that, not by what is most interesting. **Phase 5
+is the headline and everything else is either a prerequisite for it or can run
+beside it.** The settled decisions are all implementable today with no gate.
+
+### 0. Devbox / daemon homes phase 5 — THE PRIORITY
+
+**Gated on one thing only: Brian starts the box.** `gcloud auth login` if
+needed → start the instance → confirm `ssh dev-brian true`. Nothing else in this
+document is blocked on anything.
+
+Run `docs/devbox-test-plan.md`'s runbook in order — the **scope contract in §2 of
+that plan is law**, and `./scripts/devbox-uninstall.sh` is the off switch:
+
+1. Start the box. 2. Tend → Settings → Remote homes → add `dev-brian` → **Set
+up** → wait for healthy. 3. `./scripts/devbox-test-setup.sh` from `tend/`.
+4. The test checklist. 5. Uninstall when done.
+
+Then phase 5 proper (`docs/remote-daemon-briefs.md` §Phase 5):
+
+- Migrate `examples/contexts/pr-medics/` to a plain local-execution context
+  living in the devbox home's `~/.tend/contexts/` — **delete the `@tend-status`
+  relay**; agents use the native capability file.
+- `context-builder.ts` prompt: stop offering `sessionExecution kind:"ssh"`;
+  describe remote homes instead. Schema support stays for now; removal is a
+  later cleanup once nothing uses it.
+- Docs + memory.
+
+**Phase 5 grew two items from today's settled decisions — do them here:**
+
+- **Capability provisioning belongs to the execution target** (decision 6). This
+  is the one that makes remote *actually* work rather than mostly work: today a
+  remote session launch and a remote companion consult both run with **no
+  capability**, so anything needing one silently does nothing. A daemon home can
+  mint on its own side where an ssh target cannot — which is exactly why
+  retiring `kind:"ssh"` and fixing this are the same job.
+- **The build fingerprint** (decision 4). `hello` and `/v1/health` carry a build
+  id; a protocol failure from a foreign build says "this home runs a different
+  Tend build" instead of retrying every 30s forever. Version skew between a
+  self-provisioning devbox and the local app is the realistic failure, and right
+  now it is indistinguishable from corruption.
+
+Then **board step 4** — the pr-medics fleet board via `board_update`, the
+dogfood producer that has been waiting on live verification since 2026-07-17.
 
 ### 1. Decisions — SETTLED by Brian 2026-07-26, do not relitigate
 
@@ -205,6 +253,18 @@ The precise sentence, after two rounds of verification at the Rust source:
 Single-sourcing **raised** this risk: rewording used to mean touching 3–5 files,
 and that friction was the only thing likely to surface the Rust copy.
 
+### 5b. Implement the eight settled decisions
+
+Not gated, not sequenced against each other, and small enough to fan out. Sizes
+are rough: **1** id rule (daemon + one test) · **2** select default + `value`
+(renderer, ~10 lines, and the vocabulary doc) · **3** doc amendment only ·
+**4** build fingerprint — *do it in §0, it is remote work* · **5** companion
+rotation on redefinition · **6** *belongs to §0* · **7** mtime pre-check +
+`reloadInterval` option · **8** the `tend` surface module + legible build error.
+
+Decisions 4 and 6 live in §0 because they are what make remote usable. The other
+six are ordinary local work and a good first fan-out for a fresh session.
+
 ### 6. Board Agent pattern package
 
 Base prompt + skills + an example context wiring a per-session board companion.
@@ -222,13 +282,7 @@ base prompts. Content work, deliberately last.
 ### 8. Remaining local test plan
 
 `docs/local-test-plan.md` §4 (codex rehearsal on a scratch clone — never the
-working repo) and §5 (fake-remote drill, optional).
-
-### 9. Devbox arc — gated on Brian (`gcloud auth login` + start dev-brian)
-
-`docs/devbox-test-plan.md` → daemon-homes phase 5 (retire `kind:"ssh"`, migrate
-pr-medics off the `@tend-status` relay) → board step 4. The scope contract in the
-plan is binding; the uninstaller is the off switch.
+working repo) and §5 (fake-remote drill, optional). §§0–3 are done.
 
 ## Known-ugly, deliberate
 
