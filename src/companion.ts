@@ -337,6 +337,11 @@ export const parseCompanionReply = (
   if (start < 0 || end <= start) return undefined
   try {
     const parsed: unknown = JSON.parse(text.slice(start, end + 1))
+    /* The null and array checks cannot fire through this slice — it always
+       begins at a `{`, so `JSON.parse` returns an object or throws. They stay
+       as the guard for the shape this function promises rather than for the
+       one the slice happens to produce; a change to the slicing must not
+       silently widen what counts as an answer. */
     return typeof parsed === "object" &&
       parsed !== null &&
       !Array.isArray(parsed)
@@ -372,7 +377,7 @@ const contentToText = (content: unknown): string => {
 }
 
 /** pi speaks JSONL on stdout; the assistant's text is what we contracted on. */
-const extractPiRun = (stdout: string): ExtractedRun => {
+export const extractPiRun = (stdout: string): ExtractedRun => {
   let text = ""
   let modelError: string | undefined
   for (const line of stdout.split("\n")) {

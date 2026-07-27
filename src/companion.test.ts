@@ -3,6 +3,7 @@ import { Cause, Deferred, Effect, Exit, Fiber } from "effect"
 import { TEND_AGENT_CAPABILITY_FILE_ENV } from "./agent-bridge"
 import {
   boundTranscript,
+  extractPiRun,
   makeCompanionService,
   MAXIMUM_CONSULTS_PER_CONVERSATION,
   MAXIMUM_TRANSCRIPT_CHARACTERS,
@@ -585,11 +586,94 @@ test("releasing a session stops every companion on it", async () => {
   expect(codes).toEqual(["companion-unavailable", "companion-unavailable"])
 })
 
+/* End to end, the shape a real model produces when it explains itself before
+   answering twice: two objects, no parse, all three attempts burned against the
+   same model, and a refusal that names the diagnostics rather than a hang. */
+test("a model that answers with two objects is refused after every attempt", async () => {
+  const runner = recordingRunner(() =>
+    Effect.succeed({
+      exitCode: 0,
+      stdout: answer({ decision: "draw" }).trimEnd() + "\n" + answer({ also: "this" }),
+      stderr: "",
+    }),
+  )
+  const exit = await withService({ locate: localHome, runner }, (service) =>
+    Effect.exit(service.companion(scribe).consult("Draw the board.")),
+  )
+
+  expect(failureOf(exit)).toMatchObject({ code: "companion-reply-invalid" })
+  expect(runner.requests).toHaveLength(3)
+})
+
+/* `extractPiRun` is the file's actual parsing boundary — every consult's stdout
+   goes through it — and it had no direct test at all. It was reached only via
+   the one stdout shape the fixtures happen to emit, so five of its branches
+   were unreachable from the suite: `willRetry === false` with no error type,
+   the object-form error, the fallback when an error carries no detail,
+   accumulation across several `message_end` events, plain-string content, and
+   non-JSON lines. */
+test.each([
+  [
+    "accumulates every assistant message_end in order",
+    `${JSON.stringify({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "one" }] } })}
+${JSON.stringify({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "two" }] } })}`,
+    { text: "one\ntwo\n" },
+  ],
+  [
+    "takes content given as a plain string",
+    JSON.stringify({ type: "message_end", message: { role: "assistant", content: "plain" } }),
+    { text: "plain\n" },
+  ],
+  [
+    "ignores a message_end that is not the assistant's",
+    JSON.stringify({ type: "message_end", message: { role: "user", content: "mine" } }),
+    { text: "" },
+  ],
+  [
+    "skips lines that are not JSON at all",
+    `not json\n${JSON.stringify({ type: "message_end", message: { role: "assistant", content: "kept" } })}`,
+    { text: "kept\n" },
+  ],
+  [
+    "reads a model error given as a string",
+    JSON.stringify({ type: "error", error: "overloaded" }),
+    { text: "", modelError: "overloaded" },
+  ],
+  [
+    "reads a model error given as an object",
+    JSON.stringify({ type: "error", error: { message: "rate limited" } }),
+    { text: "", modelError: "rate limited" },
+  ],
+  [
+    "names an error that carries no detail",
+    JSON.stringify({ type: "error", error: 7 }),
+    { text: "", modelError: "the model failed" },
+  ],
+  [
+    "treats a run that will not retry as a model error",
+    JSON.stringify({ willRetry: false }),
+    { text: "", modelError: "the model failed" },
+  ],
+])("extractPiRun %s", (_name, stdout, expected) => {
+  expect(extractPiRun(stdout as string)).toEqual(expected as never)
+})
+
 test("only a single JSON object counts as an answer", () => {
   expect(parseCompanionReply('prose {"decision":"draw"} more')).toEqual({
     decision: "draw",
   })
+  /* This reads as array rejection and is not: the slice runs from the first
+     `{` to the last `}`, so a bare array has no object to find at all. The
+     array guard inside cannot fire through that slice. What it actually pins
+     is that a reply with no object in it is not an answer. */
   expect(parseCompanionReply("[1, 2]")).toBeUndefined()
+  /* The realistic failure the caps and retries are for: a model that emits two
+     objects. The slice spans both, `JSON.parse` throws on the gap between
+     them, and the reply is refused. */
+  expect(parseCompanionReply('{"decision":"draw"} {"also":"this"}')).toBeUndefined()
+  expect(parseCompanionReply('{"nested":{"ok":true}}')).toEqual({
+    nested: { ok: true },
+  })
   expect(parseCompanionReply("no object here")).toBeUndefined()
 })
 
