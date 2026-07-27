@@ -41,6 +41,7 @@ import {
   createDefaultTendWireClient,
   TendWireError,
 } from "../examples/profiles/pi-personal-subscription/wire-client"
+import { expectFrozen } from "./test-frozen"
 
 const writeContext = async (
   contextsDirectory: string,
@@ -297,13 +298,11 @@ test("one persistent Unix-socket client uses the daemon session API and receives
     expect(result.socketMode).toBe(0o600)
     expect(result.directoryMode).toBe(0o700)
     expect(result.lockMode).toBe(0o600)
-    expect([
-      Object.isFrozen(result.created),
-      Object.isFrozen(result.snapshot),
-      Object.isFrozen(result.snapshot.contexts),
-      Object.isFrozen(result.snapshot.contexts[0]),
-      Object.isFrozen(result.snapshot.contexts[0]?.sessions),
-    ]).toEqual([true, true, true, true, true])
+    expectFrozen(result.created)
+    expectFrozen(result.snapshot)
+    expectFrozen(result.snapshot.contexts)
+    expectFrozen(result.snapshot.contexts[0])
+    expectFrozen(result.snapshot.contexts[0]?.sessions)
     expect(
       JSON.parse(await readFile(registryPath, "utf8")),
     ).toMatchObject({

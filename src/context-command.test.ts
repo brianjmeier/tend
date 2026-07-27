@@ -7,6 +7,7 @@ import {
   type TendToolkit,
 } from "./index"
 import { decodeContextDefinition, defineContext } from "./context"
+import { expectFrozen } from "./test-frozen"
 
 const unusedSessionOperation = () =>
   Effect.dieMessage("session operation is unused")
@@ -218,7 +219,7 @@ test("prepared commands snapshot validated behavior and immutable descriptors", 
 
   expect(result).toBe("original")
   expect(Object.isFrozen(prepared.descriptors)).toBe(true)
-  expect(Object.isFrozen(prepared.descriptors[0])).toBe(true)
+  expectFrozen(prepared.descriptors[0])
 })
 
 test("invocation rejects a schema-valid but non-JSON output with fixed safe copy", async () => {
