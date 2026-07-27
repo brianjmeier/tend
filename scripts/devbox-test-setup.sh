@@ -21,7 +21,16 @@
 set -euo pipefail
 
 # ── The one place to change the target host ────────────────────────────────────
-DEV_HOST="dev-brian"
+# The containerized stand-in (scripts/devbox-container.sh) sets these; unset,
+# every default is the real devbox exactly as before.
+DEV_HOST="${TEND_DEVBOX_HOST:-dev-brian}"
+# Where the test clone comes from. The container has no GitHub credentials and
+# must never be given any, so it clones from a seed repo baked into the image.
+CLONE_SOURCE="${TEND_DEVBOX_CLONE_SOURCE:-}"
+# A substitute for the codex binary. codex needs Brian's personal subscription
+# auth, which the kit never copies, so the stand-in installs a stub at the same
+# path instead — see scripts/devbox-stub-session.sh.
+CODEX_STUB="${TEND_DEVBOX_CODEX_STUB:-}"
 
 SSH=(ssh -o BatchMode=yes "$DEV_HOST")
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -67,7 +76,10 @@ if [ -e "$CLONE" ]; then
   exit 0
 fi
 mkdir -p "$HOME/.tend/test"
-if command -v gh >/dev/null 2>&1 && gh repo clone brianjmeier/michiadas "$CLONE"; then
+if [ -n "${CLONE_SOURCE:-}" ]; then
+  git clone -q "$CLONE_SOURCE" "$CLONE" || { echo "!! clone from $CLONE_SOURCE failed" >&2; exit 1; }
+  echo "   cloned from $CLONE_SOURCE"
+elif command -v gh >/dev/null 2>&1 && gh repo clone brianjmeier/michiadas "$CLONE"; then
   echo "   cloned via gh"
 elif git clone git@github.com:brianjmeier/michiadas.git "$CLONE"; then
   echo "   cloned via git ssh"
@@ -78,7 +90,13 @@ fi
 record "$CLONE"
 '
 echo "   \$ ssh $DEV_HOST bash -s   # clone-if-absent brianjmeier/michiadas"
-"${SSH[@]}" bash -s <<<"$CLONE_REMOTE"
+if [ -n "$CLONE_SOURCE" ]; then
+  echo "   (cloning from $CLONE_SOURCE — no GitHub credentials involved)"
+  "${SSH[@]}" bash -s <<<"CLONE_SOURCE='$CLONE_SOURCE'
+$CLONE_REMOTE"
+else
+  "${SSH[@]}" bash -s <<<"$CLONE_REMOTE"
+fi
 echo
 
 # ── Step 3: codex binary ───────────────────────────────────────────────────────
@@ -137,14 +155,42 @@ chmod +x "$BIN"
 echo "   installed codex at $BIN"
 record "$BIN"
 '
-echo "   \$ ssh $DEV_HOST bash -s   # install-codex-if-needed"
-"${SSH[@]}" bash -s <<<"$CODEX_REMOTE"
+if [ -n "$CODEX_STUB" ]; then
+  echo "   installing the stub session program instead of codex"
+  echo "   (codex auth is a personal subscription; the kit never copies credentials)"
+  if [ ! -f "$CODEX_STUB" ]; then
+    echo "!! Stub not found at $CODEX_STUB" >&2
+    exit 1
+  fi
+  "${SSH[@]}" 'mkdir -p "$HOME/.tend/bin"'
+  scp -o BatchMode=yes "$CODEX_STUB" "$DEV_HOST:.tend/bin/codex" >/dev/null
+  if [ -n "${TEND_DEVBOX_STUB_BOARD:-}" ] && [ -f "${TEND_DEVBOX_STUB_BOARD}" ]; then
+    scp -o BatchMode=yes "$TEND_DEVBOX_STUB_BOARD" "$DEV_HOST:.tend/bin/board.json" >/dev/null
+    echo "   installed the fleet board document beside it"
+  fi
+  "${SSH[@]}" bash -s <<'STUB_RECORD'
+set -eu
+MANIFEST="$HOME/.tend/setup-manifest.txt"
+chmod +x "$HOME/.tend/bin/codex"
+mkdir -p "$HOME/.tend"
+for f in "$HOME/.tend/bin/codex" "$HOME/.tend/bin/board.json"; do
+  [ -e "$f" ] || continue
+  grep -qxF "$f" "$MANIFEST" 2>/dev/null || echo "$f" >> "$MANIFEST"
+done
+STUB_RECORD
+  echo "   ok: stub installed at ~/.tend/bin/codex"
+else
+  echo "   \$ ssh $DEV_HOST bash -s   # install-codex-if-needed"
+  "${SSH[@]}" bash -s <<<"$CODEX_REMOTE"
+fi
 echo
 
 # ── Step 4: codex auth (operator step — never copy credentials) ────────────────
 echo "-- Step 4: codex auth (~/.codex/auth.json)"
-echo "   \$ ssh $DEV_HOST 'test -f ~/.codex/auth.json'"
-if "${SSH[@]}" 'test -f "$HOME/.codex/auth.json"'; then
+if [ -n "$CODEX_STUB" ]; then
+  echo "   skipped: the stub session program needs no auth, and the kit never"
+  echo "   copies credentials to a stand-in."
+elif "${SSH[@]}" 'test -f "$HOME/.codex/auth.json"'; then
   echo "   ok: ~/.codex/auth.json present"
 else
   echo "   ~/.codex/auth.json is ABSENT. codex sessions need it. Do ONE of:"
@@ -165,7 +211,12 @@ if [ ! -d "$CONTEXT_SRC" ]; then
 fi
 echo "   \$ ssh $DEV_HOST 'mkdir -p ~/.tend/contexts/codex-smoke'"
 "${SSH[@]}" 'mkdir -p "$HOME/.tend/contexts/codex-smoke"'
-if command -v rsync >/dev/null 2>&1; then
+# rsync has to exist on BOTH sides. The original check asked only the Mac,
+# which is the wrong machine: rsync's remote half runs on the devbox, and a box
+# without it failed with `rsync: command not found` followed by an unexplained
+# "unexpected end of file" — the scp fallback right there and never reached.
+if command -v rsync >/dev/null 2>&1 \
+   && "${SSH[@]}" 'command -v rsync >/dev/null 2>&1'; then
   echo "   \$ rsync -az $CONTEXT_SRC/ $DEV_HOST:~/.tend/contexts/codex-smoke/"
   rsync -az -e "ssh -o BatchMode=yes" "$CONTEXT_SRC/" "$DEV_HOST:.tend/contexts/codex-smoke/"
 else

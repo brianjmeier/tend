@@ -16,7 +16,9 @@
 set -euo pipefail
 
 # ── The one place to change the target host ────────────────────────────────────
-DEV_HOST="dev-brian"
+# Unset, this is the real devbox exactly as before; the containerized stand-in
+# sets TEND_DEVBOX_HOST.
+DEV_HOST="${TEND_DEVBOX_HOST:-dev-brian}"
 
 SSH=(ssh -o BatchMode=yes "$DEV_HOST")
 
