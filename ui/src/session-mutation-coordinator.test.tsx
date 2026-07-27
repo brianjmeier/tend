@@ -153,6 +153,93 @@ describe("session mutation coordinator", () => {
     expect(view.result.current.isLocked("fix-login")).toBe(false)
   })
 
+  test("a snapshot that confirms before the RPC replies still releases the card", async () => {
+    // Every other test here resolves the request first and then delivers the
+    // confirming snapshot. The daemon does not owe us that order: it applies
+    // the move, publishes, and replies, and the publish can win. When it does,
+    // the confirmation arrives while the mutation is still "pending" — a phase
+    // the watcher skips — and the phase it is waiting for is set afterwards by
+    // the reply, which is not a snapshot change and so wakes nothing.
+    let finishTransfer: (() => void) | undefined
+    const client = {
+      archiveSession: async (sessionId: string) =>
+        sessionView(sessionId, "workers", true),
+      transferSession: (sessionId: string, toContextId: string) =>
+        new Promise<TendSessionView>((resolve) => {
+          finishTransfer = () =>
+            resolve(sessionView(sessionId, toContextId, false))
+        }),
+    }
+    const view = renderHook(
+      ({ snapshot }) => useSessionMutationCoordinator(client, snapshot),
+      { initialProps: { snapshot: snapshotWithSession(1, "workers") } },
+    )
+
+    act(() => {
+      view.result.current.transfer({
+        sessionId: "fix-login",
+        toContextId: "reviewers",
+      })
+    })
+    expect(view.result.current.isLocked("fix-login")).toBe(true)
+
+    // The move has already happened and been published; the reply is still in
+    // flight.
+    view.rerender({ snapshot: snapshotWithSession(2, "reviewers") })
+    await act(async () => {
+      finishTransfer?.()
+      await Promise.resolve()
+    })
+
+    // The session is where the user dropped it and the snapshot proves it, so
+    // the card is done waiting — no further publish required.
+    await waitFor(() =>
+      expect(view.result.current.mutations["fix-login"]).toBeUndefined(),
+    )
+    expect(view.result.current.isLocked("fix-login")).toBe(false)
+  })
+
+  test("a later publish also releases a card the racing reply left waiting", async () => {
+    // Companion to the test above, and the reason this bug reads as a sticky
+    // card rather than a dead one: the watcher runs on every snapshot, so the
+    // next publish for any reason at all clears the lock. On a busy canvas
+    // that is moments; on a quiet one the card stays frozen until something
+    // unrelated happens to move. This passes before and after the fix — it is
+    // the escape hatch, not the fix.
+    let finishTransfer: (() => void) | undefined
+    const client = {
+      archiveSession: async (sessionId: string) =>
+        sessionView(sessionId, "workers", true),
+      transferSession: (sessionId: string, toContextId: string) =>
+        new Promise<TendSessionView>((resolve) => {
+          finishTransfer = () =>
+            resolve(sessionView(sessionId, toContextId, false))
+        }),
+    }
+    const view = renderHook(
+      ({ snapshot }) => useSessionMutationCoordinator(client, snapshot),
+      { initialProps: { snapshot: snapshotWithSession(1, "workers") } },
+    )
+
+    act(() => {
+      view.result.current.transfer({
+        sessionId: "fix-login",
+        toContextId: "reviewers",
+      })
+    })
+    view.rerender({ snapshot: snapshotWithSession(2, "reviewers") })
+    await act(async () => {
+      finishTransfer?.()
+      await Promise.resolve()
+    })
+
+    view.rerender({ snapshot: snapshotWithSession(3, "reviewers") })
+    await waitFor(() =>
+      expect(view.result.current.mutations["fix-login"]).toBeUndefined(),
+    )
+    expect(view.result.current.isLocked("fix-login")).toBe(false)
+  })
+
   test("a refused arrival keeps the answers the user typed for the retry", async () => {
     const attempts: Array<{
       sessionId: string
