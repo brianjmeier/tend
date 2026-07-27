@@ -122,7 +122,8 @@ Full instructions in `devbox-container.md`; the short form:
 
 19. ☐ `./scripts/devbox-container.sh up` then `./scripts/devbox-provision.sh provision`.
     *All seven stages report ok, ending in `verify-health ok {"status":"ready"}`.
-    Expect push-binary to take minutes — 106 MB through an emulated sshd.*
+    From a destroyed image the whole thing — build, provision, kit, checklist —
+    is about a minute.*
 20. ☐ Settings → Remote homes → add `tend-devbox-local`. *Status dot goes
     connected; the canvas merges the home's contexts.* This is the step the
     headless driver cannot do for you, and the reason to run this at all.
