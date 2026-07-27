@@ -11,7 +11,7 @@
  */
 
 import * as EffectModule from "effect"
-import { readFile, readdir } from "node:fs/promises"
+import { readFile, readdir, stat } from "node:fs/promises"
 import { extname, join, relative } from "node:path"
 import { defineContext } from "./context"
 import { defineContextCommand } from "./context-command"
@@ -117,31 +117,72 @@ export type ContextSourceFingerprinter = (
   contextDirectory: string,
 ) => Promise<string>
 
-/** Answers "did this context's source change" for the reload loop. */
+/**
+ * Answers "did this context's source change" for the reload loop.
+ *
+ * The honest answer — hash every byte — reads every source file of every
+ * context several times a second for an answer that is almost always "no". So
+ * the walk collects each file's size and modification time first, and a tree
+ * whose stamps match the last look is answered from the cache with nothing
+ * read.
+ *
+ * **A write that preserves both the byte length and the modification time is
+ * therefore invisible.** That is a chosen trade, not an oversight: it takes a
+ * deliberate `utimes` to produce, an editor saving a file does not, and
+ * `context-build.test.ts` states the blind spot as plainly as it states the
+ * saving so neither can be lost quietly.
+ *
+ * The cache belongs to the fingerprinter, and a fingerprinter belongs to a
+ * runtime — two runtimes over one directory do not answer for each other.
+ */
 export const createContextSourceFingerprinter =
-  (): ContextSourceFingerprinter =>
-  async (contextDirectory: string): Promise<string> => {
-    const sources: Array<readonly [string, string]> = []
+  (): ContextSourceFingerprinter => {
+    const cache = new Map<
+      string,
+      { readonly stamp: string; readonly fingerprint: string }
+    >()
 
-    const visit = async (directory: string): Promise<void> => {
-      const entries = await readdir(directory, { withFileTypes: true })
-      entries.sort((left, right) => left.name.localeCompare(right.name))
-      for (const entry of entries) {
-        const path = join(directory, entry.name)
-        if (entry.isDirectory()) {
-          await visit(path)
-        } else if (
-          entry.isFile() &&
-          contextSourceExtensions.has(extname(entry.name))
-        ) {
-          sources.push([
-            relative(contextDirectory, path),
-            await readFile(path, "utf8"),
-          ])
+    return async (contextDirectory: string): Promise<string> => {
+      const sourcePaths: string[] = []
+
+      const visit = async (directory: string): Promise<void> => {
+        const entries = await readdir(directory, { withFileTypes: true })
+        entries.sort((left, right) => left.name.localeCompare(right.name))
+        for (const entry of entries) {
+          const path = join(directory, entry.name)
+          if (entry.isDirectory()) {
+            await visit(path)
+          } else if (
+            entry.isFile() &&
+            contextSourceExtensions.has(extname(entry.name))
+          ) {
+            sourcePaths.push(path)
+          }
         }
       }
-    }
 
-    await visit(contextDirectory)
-    return String(Bun.hash(JSON.stringify(sources)))
+      await visit(contextDirectory)
+
+      const stamps: Array<readonly [string, number, number]> = []
+      for (const path of sourcePaths) {
+        const { mtimeMs, size } = await stat(path)
+        stamps.push([relative(contextDirectory, path), mtimeMs, size])
+      }
+      const stamp = JSON.stringify(stamps)
+      const cached = cache.get(contextDirectory)
+      if (cached?.stamp === stamp) {
+        return cached.fingerprint
+      }
+
+      const sources: Array<readonly [string, string]> = []
+      for (const path of sourcePaths) {
+        sources.push([
+          relative(contextDirectory, path),
+          await readFile(path, "utf8"),
+        ])
+      }
+      const fingerprint = String(Bun.hash(JSON.stringify(sources)))
+      cache.set(contextDirectory, { stamp, fingerprint })
+      return fingerprint
+    }
   }

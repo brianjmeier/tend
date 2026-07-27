@@ -272,6 +272,13 @@ export interface StartTendRuntimeOptions {
   }
   readonly contextBuilderAdapter?: ProgramLaunchAdapter
   readonly contextsDirectory: string
+  /**
+   * How often the contexts directory is re-read for edits. It sits out here
+   * rather than under `sessions` because it governs contexts, exactly as
+   * `sessions.reconcileInterval` governs sessions — the pair of them are the
+   * two cadences a runtime keeps.
+   */
+  readonly reloadInterval?: Duration.DurationInput
   readonly repositoryPath?: string
   readonly sessions?: {
     readonly activityLeaseDuration?: Duration.DurationInput
@@ -1011,6 +1018,7 @@ export const startTendRuntime = ({
   companions: companionOptions,
   contextBuilderAdapter,
   contextsDirectory,
+  reloadInterval = "50 millis",
   repositoryPath = process.cwd(),
   sessions: sessionOptions,
 }: StartTendRuntimeOptions): Effect.Effect<
@@ -1677,7 +1685,7 @@ export const startTendRuntime = ({
     yield* reload
     yield* reload.pipe(
       Effect.catchAll(() => publishContextDiscoveryFailure),
-      Effect.repeat(Schedule.spaced("50 millis")),
+      Effect.repeat(Schedule.spaced(reloadInterval)),
       Effect.forkScoped,
     )
     yield* sessionService.reconcile.pipe(

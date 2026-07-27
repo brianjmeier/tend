@@ -6283,6 +6283,56 @@ test("editing context support code hot-reloads the context", async () => {
   }
 })
 
+test("reloadInterval sets how often the contexts directory is re-read", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers v1",
+    })
+
+    const titles = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            // Far longer than this test runs. The first pass is eager, so the
+            // context is here; nothing after it comes due before the assertion.
+            reloadInterval: "10 minutes",
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          // The repeating pass runs once before its first delay; let it land
+          // so the edit below is unambiguously waiting on the interval.
+          yield* Effect.sleep("100 millis")
+
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { defineContext } from "tend"`,
+                `export default defineContext({ id: "workers", title: "Workers v2" })`,
+              ].join("\n"),
+            ),
+          )
+
+          // Long enough that the 50ms default would have caught the edit ten
+          // times over, so a stale title is the interval being honoured.
+          yield* Effect.sleep("600 millis")
+          const later = yield* nextSnapshotAfter(runtime, -1)
+
+          return [initial.contexts[0]?.title, later.contexts[0]?.title]
+        }),
+      ),
+    )
+
+    expect(titles).toEqual(["Workers v1", "Workers v1"])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
 test("an unresponsive cleanup cannot block context removal", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
   const removedContextDirectory = `${contextsDirectory}-removed-workers`
