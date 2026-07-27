@@ -5,26 +5,27 @@ import { basename, dirname, join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { Duration, Effect, Either, Schedule, Schema } from "effect"
 import type { ContextDefinition, SessionApi, SessionLaunch } from "tend"
-import { MEDIC_RELAY_SOURCE, MEDIC_REMOTE_SOURCE } from "./medic-programs"
+import { MEDIC_PROGRAM_SOURCE } from "./medic-programs"
 
 export const PR_MEDICS_CONTEXT_ID = "pr-medics"
 
 // ── What this context is ───────────────────────────────────────────────────────
 //
-// The remote-execution successor to the pr-fleet example, closing the three
-// gaps its README verdict named:
+// The successor to the pr-fleet example, closing the gaps its README verdict
+// named:
 //
 //   durability      → the fleet watcher lives in the Tend daemon, not a chat
 //                     session; the transcript's improvised monitors died twice
 //                     with client restarts
-//   remote medics   → each actionable PR gets a "medic" session whose real
-//                     work runs on a remote devbox over one-shot ssh, off the
-//                     laptop, next to the repo clone
-//   handwritten     → Tend never forwards the agent capability file to SSH
-//   status          → remotes, so the medic launch is a local relay that
-//                     bridges "@tend-status" marker lines from the remote
-//                     stream to the agent API — the session handwrites its
-//                     own status while the work happens elsewhere
+//   where it runs   → nowhere in particular. The context is plain local
+//                     execution and installs by copy into a daemon's contexts
+//                     directory — a laptop's, or a remote home's
+//                     `~/.tend/contexts/`, which is how the medics end up on
+//                     the devbox next to the repo clone
+//   handwritten     → each medic handwrites its own status through the
+//                     session's native agent capability. The daemon that
+//                     spawned it minted that capability on the same machine,
+//                     so there is nothing to bridge
 //   wake path       → "state I cannot classify" is itself an event: repeated
 //                     fleet-snapshot failures dispatch one reasoning (triage)
 //                     session instead of silently retrying forever
@@ -410,8 +411,6 @@ const appendAuditRecord = async (
 export interface CreatePrMedicsContextDefinitionOptions {
   readonly repository: string
   readonly author?: string
-  /** Literal `~/.ssh/config` alias of the machine medics run on. */
-  readonly host: string
   /** Reviewers eligible for review requests. Requests never go elsewhere. */
   readonly reviewerPool: readonly string[]
   /**
@@ -422,12 +421,12 @@ export interface CreatePrMedicsContextDefinitionOptions {
   readonly githubMutations?: "disabled" | "enabled"
   /** Most medic sessions allowed to run at once. */
   readonly maxMedics?: number
-  /** Absolute path of the bun executable used for the local relay. */
-  readonly bunExecutable?: string
+  /** Absolute path of the bash executable that runs the medic program. */
+  readonly bashExecutable?: string
   /**
-   * Builds the launch for a medic session. Defaults to the local status
-   * relay running the read-only remote diagnosis over ssh; override to run a
-   * full agent harness instead (keep the relay if it should report status).
+   * Builds the launch for a medic session. Defaults to the read-only diagnosis
+   * program, which handwrites its status through the session's own agent
+   * capability; override to run a full agent harness instead.
    */
   readonly medicLaunch?: (pullRequest: ClassifiedPullRequest) => SessionLaunch
   /**
@@ -451,11 +450,10 @@ const triageBrief = (repository: string, failures: number): string =>
 export const createPrMedicsContextDefinition = ({
   repository,
   author = "@me",
-  host,
   reviewerPool,
   githubMutations = "disabled",
   maxMedics = 2,
-  bunExecutable = "bun",
+  bashExecutable = "bash",
   medicLaunch,
   triageLaunch,
   wakeThreshold = DEFAULT_WAKE_THRESHOLD,
@@ -466,27 +464,18 @@ export const createPrMedicsContextDefinition = ({
   const statePath = join(stateDirectory, "medics.json")
   const auditPath = join(stateDirectory, "audit.jsonl")
   const programsDirectory = join(stateDirectory, "programs")
-  const relayPath = join(programsDirectory, "medic-relay.js")
-  const remoteScriptPath = join(programsDirectory, "medic-remote.sh")
+  const medicProgramPath = join(programsDirectory, "medic.sh")
 
   const installPrograms = async (): Promise<void> => {
     await mkdir(programsDirectory, { recursive: true })
-    await writeFile(relayPath, MEDIC_RELAY_SOURCE, "utf8")
-    await writeFile(remoteScriptPath, MEDIC_REMOTE_SOURCE, "utf8")
+    await writeFile(medicProgramPath, MEDIC_PROGRAM_SOURCE, "utf8")
   }
 
   const resolveMedicLaunch =
     medicLaunch ??
     ((pullRequest: ClassifiedPullRequest): SessionLaunch => ({
-      executable: bunExecutable,
-      args: [
-        "run",
-        relayPath,
-        host,
-        repository,
-        String(pullRequest.number),
-        remoteScriptPath,
-      ],
+      executable: bashExecutable,
+      args: [medicProgramPath, repository, String(pullRequest.number)],
     }))
 
   const resolveTriageLaunch =
