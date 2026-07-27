@@ -161,11 +161,30 @@ export const loadContextModule = async (
  */
 const describeFailure = (heading: string, reason: unknown): string => {
   const messages = failureMessagesOf(reason)
-    .map((message) => String(message).trim())
+    .map((message) => messageTextOf(message).trim())
     .filter((message) => message.length > 0)
   return messages.length === 0
     ? heading
     : `${heading}: ${messages.join("; ")}`
+}
+
+/**
+ * The text of a thrown thing, without the class name in front of it.
+ * `String(error)` would render "Error: …" and Bun's own build messages
+ * "BuildMessage: …", which is a word about the machinery wedged into the
+ * middle of a sentence addressed to an author.
+ */
+const messageTextOf = (value: unknown): string => {
+  if (typeof value === "string") return value
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "message" in value &&
+    typeof (value as { readonly message: unknown }).message === "string"
+  ) {
+    return (value as { readonly message: string }).message
+  }
+  return String(value)
 }
 
 const describeBuildFailure = (reason: unknown): string =>
