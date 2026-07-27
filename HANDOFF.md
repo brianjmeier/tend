@@ -1,10 +1,7 @@
 # Tend handoff — 2026-07-26
 
-**Goal, Brian's words:** get a session working the backlog *"so this project is
-usable for work. That requires full devbox support, so phase 5."* The queue is
-ordered by that.
-
-**The box is started.** Nothing in this document is gated on anything.
+Work the queue in order. **Every item states what "done" means** — no item is
+finished on judgement, and none is gated: the devbox is started.
 
 Gates, run from `tend/` (never the repo root, and use absolute paths — a zoxide
 `cd` shim hijacks bare relative `cd`): **683 bun / 87 cargo / 0 fail**,
@@ -132,7 +129,16 @@ passing suite, because a test asserts what someone thought to check.
 
 ## The queue
 
-### 0. Devbox / daemon homes phase 5 — the priority, now unblocked
+### 0. Devbox / daemon homes phase 5
+
+**Done when:** `docs/devbox-test-plan.md`'s test checklist passes end to end
+against a live `dev-brian`; `examples/contexts/pr-medics/` runs from the devbox
+home's `~/.tend/contexts/` with **no `@tend-status` relay in the tree**;
+`context-builder.ts` no longer offers `sessionExecution kind:"ssh"`; a remote
+companion with `capabilities: ["board"]` writes a board that appears in the UI;
+a daemon on a foreign build reports a named skew issue rather than a repeating
+protocol failure; and the pr-medics fleet board renders from `board_update`.
+Then `./scripts/devbox-uninstall.sh` leaves the box as it was found.
 
 Run `docs/devbox-test-plan.md`'s runbook in order. **Its §2 scope contract is
 law**; `./scripts/devbox-uninstall.sh` is the off switch.
@@ -197,9 +203,20 @@ Phase 5 proper (`docs/remote-daemon-briefs.md` §Phase 5):
 
 ### 2. Implement decisions 1, 2, 3, 5, 7, 8
 
+**Done when:** each has a test that fails against the current code and passes
+after — `defineContextCommand("sync report")` rejected at declaration; a bound
+`select` submits nothing until chosen and honours `value`; §2 of
+`context-ui-proposal.md` matches the code; a companion redeclared with a changed
+`basePrompt` runs the new one on its next consult; `reloadInterval` is an option
+and an unchanged tree does no hashing; `import { ContextCommandError } from
+"tend"` fails `check-types` naming the symbol.
+
 Ungated, unsequenced, small — a good first fan-out. (4 and 6 live in §0.)
 
 ### 3. Three verified bugs  (task 15)
+
+**Done when:** each has a test that reproduces it against current code before the
+fix. All three are currently untested in the failing direction.
 
 - **Mutation coordinator race** — `session-mutation-coordinator.ts:58-79`. A
   confirming snapshot that beats the RPC leaves `locks.current` set: the card
@@ -213,6 +230,11 @@ Ungated, unsequenced, small — a good first fan-out. (4 and 6 live in §0.)
 
 ### 4. Make the fakes stop skipping the codec  (task 16)
 
+**Done when:** `zellij.test.ts` fails if the pane sort is changed to `.sort()`;
+`createFakeTendClient` freezes and rebuilds, and `App.test.tsx:70`'s
+"without mutating its snapshot" would fail if the canvas mutated one; and
+`expectFrozen` rejects `undefined` at all six call sites.
+
 Cheapest first: `zellij.test.ts:134`'s pane fixture is `terminal_1`/`terminal_3`,
 both single-digit, so lexicographic sorting gives production's numeric answer —
 a regression routes input to the wrong pane, exits 0, suite green. **Two
@@ -222,12 +244,21 @@ and an `expectFrozen` helper — `model.test.ts:15-31` asserts only
 
 ### 5. Harden `companion.ts`'s error channel  (task 17)
 
+**Done when:** a runner that fails produces `companion-unavailable` under test;
+`companion.test.ts:293` asserts the code production actually raises; the service
+`timeout` is exercised by a test that fails if `Effect.timeout` is deleted; and
+the fallback-on-timeout question is decided and pinned either way.
+
 The test adapter can never fail, so no production failure path is reachable.
 Likely defect inside it: an out-of-band failure — spawn, mkdir, or the 90s
 timeout — abandons the consult on the first attempt and never tries the fallback
 model, where an in-band model error correctly does. Decide, then pin.
 
 ### 6. Guard the cross-language wire contracts  (task 18)
+
+**Done when:** rewording a daemon-status sentence in `wire-vocabulary.ts` makes
+something red that names `daemon.rs`, and rewording `ATTACHMENT_UNAVAILABLE_MESSAGE`
+in `attachment.rs` makes something red that names the TS side.
 
 The precise claim: **the shell knows no schema except the health probe's
 status-issue pairs (load-bearing) and the attachment sentence (currently
@@ -236,6 +267,10 @@ owns its sentence in the other direction. `uds.rs`/`canvas_stream.rs` genuinely
 are schema-free — don't soften them. Single-sourcing **raised** this risk.
 
 ### 7. Board Agent pattern package
+
+**Done when:** a context command can reach a companion (`TendToolkit`), companion
+types are exported from `src/index.ts`, and an example context ships a working
+per-session board companion an author can copy.
 
 Base prompt + skills + an example context. **Blocked on a real gap:** `companion`
 lives on `ContextToolkit` only, so a context *command* (whose toolkit is
