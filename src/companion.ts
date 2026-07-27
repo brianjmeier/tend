@@ -9,6 +9,7 @@ import {
   Effect,
   Exit,
   Fiber,
+  Option,
   Queue,
   Schema,
   Scope,
@@ -576,6 +577,53 @@ interface CompanionJob {
 interface CompanionWorker {
   readonly queue: Queue.Queue<CompanionJob>
   readonly fiber: Fiber.RuntimeFiber<void, never>
+  /**
+   * What the companion was declared as the last time it was declared. A worker
+   * outlives any one declaration, so this is what lets `enqueue` notice that
+   * the definition in hand is a different one.
+   */
+  signature: string
+  /** Hands a changed definition to the worker and rotates its conversation. */
+  readonly redeclare: (definition: CompanionDefinition) => void
+}
+
+/**
+ * Why a subprocess run ended without an answer, in the one distinction that
+ * changes what to do next.
+ *
+ * A `timeout` is the model failing to answer, which is exactly what an in-band
+ * model error already means — and the fallback model exists for that. An
+ * `out-of-band` failure is environmental: the binary is missing, the directory
+ * is unwritable, the output could not be read. Running the same binary again
+ * with a different `--model` is latency spent on a certain second failure.
+ */
+class CompanionRunFailure {
+  readonly _tag = "CompanionRunFailure"
+  constructor(readonly kind: "timeout" | "out-of-band") {}
+}
+
+/**
+ * A definition's identity for redeclaration, stable against key order.
+ *
+ * `JSON.stringify` alone would make `{id, basePrompt}` and `{basePrompt, id}`
+ * different companions, so an author who wrote the same declaration twice with
+ * the fields in a different order would rotate the conversation for no reason.
+ */
+const definitionSignature = (value: unknown): string => {
+  if (Array.isArray(value)) {
+    return `[${value.map(definitionSignature).join(",")}]`
+  }
+  if (typeof value === "object" && value !== null) {
+    return `{${Object.entries(value)
+      .filter(([, entry]) => entry !== undefined)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(
+        ([key, entry]) =>
+          `${JSON.stringify(key)}:${definitionSignature(entry)}`,
+      )
+      .join(",")}}`
+  }
+  return JSON.stringify(value) ?? "null"
 }
 
 const normalizeInput = (
@@ -695,14 +743,16 @@ export const makeCompanionService = ({
               : { execution: home.execution }),
           })
           .pipe(
-            Effect.timeout(timeout),
-            Effect.mapError(
-              () =>
-                new CompanionError(
-                  "companion-unavailable",
-                  "the consult could not run",
-                ),
-            ),
+            /* Order matters: the runner's own failure is mapped first, so what
+               `timeoutFail` adds is only ever the hang. Collapsing both into
+               one error — which is what a single `mapError` after `timeout`
+               did — is what made a model that never answers indistinguishable
+               from a binary that is not installed. */
+            Effect.mapError(() => new CompanionRunFailure("out-of-band")),
+            Effect.timeoutFail({
+              duration: timeout,
+              onTimeout: () => new CompanionRunFailure("timeout"),
+            }),
           )
         const extracted = codex
           ? { text: result.stdout }
@@ -741,25 +791,65 @@ export const makeCompanionService = ({
         )
         const models = configured.length === 0 ? [undefined] : configured
         const diagnostics: string[] = []
+        let timedOut = false
         for (const model of models) {
           for (
             let attempt = 1;
             attempt <= MAXIMUM_ATTEMPTS_PER_MODEL;
             attempt += 1
           ) {
-            const run = yield* runOnce({
-              conversationId,
-              definition,
-              home,
-              model,
-              prompt: buildPrompt({
+            const attempted = yield* Effect.exit(
+              runOnce({
+                conversationId,
                 definition,
-                input,
-                // A codex consult carries no conversation, so the terse retry
-                // would arrive with nothing to retry against.
-                retry: attempt > 1 && definition.runner?.kind !== "codex",
+                home,
+                model,
+                prompt: buildPrompt({
+                  definition,
+                  input,
+                  // A codex consult carries no conversation, so the terse retry
+                  // would arrive with nothing to retry against.
+                  retry: attempt > 1 && definition.runner?.kind !== "codex",
+                }),
               }),
-            })
+            )
+            if (Exit.isFailure(attempted)) {
+              if (Cause.isInterruptedOnly(attempted.cause)) {
+                return yield* Effect.interrupt
+              }
+              const failure = Cause.failureOption(attempted.cause)
+              const error = Option.isSome(failure) ? failure.value : undefined
+              if (!(error instanceof CompanionRunFailure)) {
+                // A capability that could not be minted is already the right
+                // error; it is not a run outcome and does not retry.
+                return yield* Effect.fail(
+                  error instanceof CompanionError
+                    ? error
+                    : new CompanionError(
+                        "companion-unavailable",
+                        "the consult could not run",
+                      ),
+                )
+              }
+              if (error.kind === "out-of-band") {
+                return yield* Effect.fail(
+                  new CompanionError(
+                    "companion-unavailable",
+                    "the consult could not run",
+                  ),
+                )
+              }
+              /* A hang is the model failing to answer, so it moves to the next
+                 model rather than retrying the same one — three attempts at a
+                 model that hangs is three timeouts of waiting before the
+                 fallback ever runs. */
+              timedOut = true
+              diagnostics.push(
+                `model=${model ?? "default"} attempt=${attempt} timeout`,
+              )
+              break
+            }
+            const run = attempted.value
             const value = parseCompanionReply(run.text)
             if (value !== undefined) {
               return Object.freeze({ value, text: run.text })
@@ -778,9 +868,12 @@ export const makeCompanionService = ({
             if (run.modelError !== undefined) break
           }
         }
+        /* A consult where a model hung did not produce a bad answer, it
+           produced no answer — and "the reply was invalid" would send whoever
+           reads the diagnostics looking for a reply that never arrived. */
         return yield* Effect.fail(
           new CompanionError(
-            "companion-reply-invalid",
+            timedOut ? "companion-unavailable" : "companion-reply-invalid",
             truncate(diagnostics.join(" | "), 2_000),
           ),
         )
@@ -802,16 +895,26 @@ export const makeCompanionService = ({
         Effect.catchAllCause(() => Effect.void),
       )
 
-    const startWorker = (definition: CompanionDefinition) =>
+    const startWorker = (declared: CompanionDefinition) =>
       Effect.gen(function* () {
         const queue = yield* Queue.unbounded<CompanionJob>()
         let conversationId = generateConversationId()
         let consults = 0
+        /* The worker outlives any one declaration, so what it runs is the
+           latest definition rather than the one it was started with. Holding
+           the first would mean an author's edited base prompt was silently
+           ignored for the life of the session. */
+        let definition = declared
+        let rotatePending = false
         const serve = (job: CompanionJob) =>
           Effect.gen(function* () {
-            if (consults >= MAXIMUM_CONSULTS_PER_CONVERSATION) {
+            if (
+              rotatePending ||
+              consults >= MAXIMUM_CONSULTS_PER_CONVERSATION
+            ) {
               conversationId = generateConversationId()
               consults = 0
+              rotatePending = false
             }
             const outcome = yield* Effect.exit(
               runConsult(definition, job.input, conversationId),
@@ -878,7 +981,19 @@ export const makeCompanionService = ({
             ),
           ),
         )
-        return { queue, fiber }
+        return {
+          queue,
+          fiber,
+          signature: definitionSignature(declared),
+          redeclare: (next: CompanionDefinition) => {
+            definition = next
+            /* Decision 5: a changed definition is a different agent, so the
+               prior turns are not its turns. They drop, and the next consult
+               opens a fresh conversation — the same mechanism rotation already
+               uses at the consult ceiling. */
+            rotatePending = true
+          },
+        }
       })
 
     const workerKey = (definition: CompanionDefinition): string =>
@@ -909,6 +1024,17 @@ export const makeCompanionService = ({
             yield* stop(created)
             worker = existing
           }
+        }
+        /* Decision 5. The worker is keyed by session and companion id, so a
+           redeclaration finds the one already running — and without this it
+           would go on serving the definition it was started with, ignoring an
+           edited base prompt for the life of the session with nothing on
+           screen to say so. A changed definition is a different agent: it
+           takes over the queue and opens a fresh conversation. */
+        const signature = definitionSignature(definition)
+        if (worker.signature !== signature) {
+          worker.signature = signature
+          worker.redeclare(definition)
         }
         const reply = yield* Deferred.make<CompanionReply, CompanionError>()
         const accepted = yield* Queue.offer(worker.queue, { input, reply })
