@@ -71,6 +71,12 @@ pub(crate) fn parse_remote_home(stdout: &str) -> Option<String> {
 /// Argv (after `ssh`) for a plain unix-socket forward. Our ensure loop is the
 /// retry mechanism, so this stays plain `ssh`.
 ///
+/// The cheapest proof of that, if it is ever doubted again: put a socket at
+/// `/tmp/x.sock` on the far side and forward to the *relative* `tmp/x.sock`.
+/// It works — which it can only do if sshd resolved the relative path against
+/// `/`. No root, and nothing written to the filesystem root, unlike proving it
+/// by symlinking `/.tend`.
+///
 /// The remote path must be **absolute**. sshd resolves a relative remote socket
 /// path against its own working directory, `/`, not against the user's home —
 /// so `.tend/tend.sock` forwarded to `/.tend/tend.sock` and every remote home
@@ -562,6 +568,20 @@ mod tests {
     fn only_a_usable_absolute_home_directory_is_believed() {
         assert_eq!(
             parse_remote_home("TEND_HOME=  /home/brian  \n"),
+            Some("/home/brian".into()),
+        );
+        // Noise on *both* sides of the answer, which is the half a positional
+        // read can never survive. These are measured bytes, not an invented
+        // shape: with a `trap "echo …" EXIT` in `.bashrc` — what direnv, conda
+        // and ssh-agent cleanups all install, and which bash runs even for a
+        // non-login remote command — this host answered exactly this. Taking
+        // the last non-empty line yields `[direnv] unloading`, which is not
+        // absolute, so the home would be refused a tunnel outright and in
+        // silence, with a healthy daemon behind it.
+        assert_eq!(
+            parse_remote_home(
+                "[bashrc] sourced above the guard\nTEND_HOME=/home/brian\n[direnv] unloading\n"
+            ),
             Some("/home/brian".into()),
         );
         for refused in [
