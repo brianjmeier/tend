@@ -36,9 +36,20 @@ ssh-keygen -A >/dev/null
 # no pty tricks that would produce a different kind of session.
 seed_sessions() {
   local index
+  # Each decoy runs `sleep infinity`, because a background session with only a
+  # shell in it exits the moment it finds no tty and lists as
+  # "(EXITED - attach to resurrect)". The real box's ~30 sessions are alive, and
+  # a namespace full of corpses would let a bug that kills live sessions pass.
+  # Via a layout FILE, not --layout-string: the layout contains double quotes,
+  # and threading those through `su -c "…"` breaks the outer quoting silently —
+  # the sessions simply never appear and the count reads 0.
+  local layout_file=/tmp/tend-decoy-layout.kdl
+  printf '%s\n' 'layout {' '    pane command="sleep" {' '        args "infinity"' '    }' '}' \
+    > "$layout_file"
+  chmod 644 "$layout_file"
   for index in $(seq 1 "$DECOY_SESSIONS"); do
     su - "$DEVBOX_USER" -c \
-      "zellij attach --create-background decoy-${index} >/dev/null 2>&1" || true
+      "zellij --layout $layout_file attach --create-background decoy-${index} >/dev/null 2>&1" || true
   done
   local count
   count="$(su - "$DEVBOX_USER" -c \

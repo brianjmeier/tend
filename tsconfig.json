@@ -6,7 +6,14 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["bun"]
+    "types": ["bun"],
+    // The package the daemon synthesizes at build time. examples/ and
+    // examples/contexts/ each map it already; mapping it here too is what lets
+    // anything under scripts/ reach a context's own code — the devbox board
+    // fixture compiles the pr-medics fleet board rather than imitating it.
+    "paths": {
+      "tend": ["./src/index.ts"]
+    }
   },
   "include": ["src/**/*.ts", "scripts/**/*.ts"]
 }

@@ -26,7 +26,13 @@ FROM debian:bookworm-slim
 ARG TARGETARCH
 ARG DEVBOX_USER=brian_theoai_ai
 ARG DEVBOX_UID=1000
-ARG ZELLIJ_VERSION=v0.43.1
+# 0.44.3, because that is the version this codebase is verified against and the
+# one whose flags src/zellij.ts uses. Nothing in the repo pins it mechanically —
+# it is recorded in prose in docs/local-test-findings-2026-07-25.md (F15) and in
+# a comment in src-tauri/src/attachment.rs — so a stand-in that guesses gets a
+# failure that reads like a Tend bug. 0.43.1 has no `--layout-string` at all,
+# and every session creation fails with zellij's usage text.
+ARG ZELLIJ_VERSION=v0.44.3
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -115,7 +121,8 @@ RUN set -eu; \
     echo 'seed' > tend/SEED; \
     git add -A; \
     git commit -qm "seed"; \
-    chmod -R a+rX /opt/seed
+    chmod -R a+rX /opt/seed; \
+    chown -R "${DEVBOX_USER}" /opt/seed
 
 COPY entrypoint.sh /usr/local/bin/tend-devbox-entrypoint
 RUN chmod +x /usr/local/bin/tend-devbox-entrypoint
