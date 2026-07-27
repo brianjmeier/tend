@@ -133,10 +133,14 @@ test("refresh rotates active sessions and removes only stale Tend capability fil
           .pipe(Effect.map(({ sessionId }) => sessionId)),
       ),
     ).toBe("active-session")
-    expect(await readdir(directoryPath)).toEqual([
-      basename(active.capabilityFilePath),
-      "user-notes.txt",
-    ])
+    // Sorted, because the claim is WHICH files survive, not what order the
+    // filesystem hands them back. Unsorted this passes on APFS and fails on
+    // ext4/overlayfs, where readdir order is hash-derived — so it was green on
+    // every Mac and red the first time the suite ran on Linux, which is where
+    // a remote home runs it.
+    expect((await readdir(directoryPath)).sort()).toEqual(
+      [basename(active.capabilityFilePath), "user-notes.txt"].sort(),
+    )
     expect(
       await stat(stale.capabilityFilePath).then(
         () => "present",
