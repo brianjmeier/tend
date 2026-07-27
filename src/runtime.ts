@@ -2,13 +2,10 @@ import {
   mkdir,
   mkdtemp,
   readdir,
-  readFile,
   rm,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { dirname, extname, join, relative } from "node:path"
-import { pathToFileURL } from "node:url"
-import * as EffectModule from "effect"
+import { dirname, join } from "node:path"
 import {
   Cause,
   Duration,
@@ -41,8 +38,13 @@ import {
   type BoardInputComponent,
 } from "./board"
 import {
+  buildContextModule,
+  createContextSourceFingerprinter,
+  loadContextModule,
+  type ContextSourceFingerprinter,
+} from "./context-build"
+import {
   decodeContextPresentation,
-  defineContext,
   decodeContextDefinition,
   type ContextDefinition,
   type ContextPresentation,
@@ -58,7 +60,6 @@ import {
 } from "./wire-vocabulary"
 import {
   ContextCommandError,
-  defineContextCommand,
   prepareContextCommands,
   type ContextCommandDescriptor,
   type PreparedContextCommands,
@@ -111,71 +112,6 @@ import type {
 
 const contextEntryFilename = "tend.context.ts"
 const contextBuilderControlId = "__tend_context_builder__"
-const contextSourceExtensions = new Set([
-  ".cjs",
-  ".js",
-  ".json",
-  ".jsx",
-  ".mjs",
-  ".ts",
-  ".tsx",
-])
-
-const effectRuntimeSymbol = Symbol.for("tend.context.effect-runtime")
-const tendRuntimeSymbol = Symbol.for("tend.context.tend-runtime")
-Reflect.set(globalThis, effectRuntimeSymbol, EffectModule)
-Reflect.set(globalThis, tendRuntimeSymbol, {
-  defineContext,
-  defineContextCommand,
-})
-
-const runtimeModuleSource = (
-  symbolKey: string,
-  runtime: Readonly<Record<string, unknown>>,
-) => [
-  `const runtime = globalThis[globalThis.Symbol.for(${JSON.stringify(symbolKey)})]`,
-  `if (runtime === undefined) throw new Error("Tend context runtime is unavailable.")`,
-  ...Object.keys(runtime)
-    .filter((name) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name))
-    .map(
-      (name) =>
-        `export const ${name} = runtime[${JSON.stringify(name)}]`,
-    ),
-].join("\n")
-
-const contextRuntimeModules = new Map([
-  [
-    "effect",
-    runtimeModuleSource(
-      "tend.context.effect-runtime",
-      EffectModule,
-    ),
-  ],
-  [
-    "tend",
-    runtimeModuleSource(
-      "tend.context.tend-runtime",
-      { defineContext, defineContextCommand },
-    ),
-  ],
-])
-
-const contextBuildPlugin: Bun.BunPlugin = {
-  name: "tend-context-runtime",
-  setup(build) {
-    build.onResolve({ filter: /^(effect|tend)$/ }, ({ path }) => ({
-      namespace: "tend-context-runtime",
-      path,
-    }))
-    build.onLoad(
-      { filter: /.*/, namespace: "tend-context-runtime" },
-      ({ path }) => ({
-        contents: contextRuntimeModules.get(path) ?? "",
-        loader: "js",
-      }),
-    )
-  },
-}
 
 interface LoadedContext {
   readonly artifactDirectory: string
@@ -335,6 +271,13 @@ export interface StartTendRuntimeOptions {
   }
   readonly contextBuilderAdapter?: ProgramLaunchAdapter
   readonly contextsDirectory: string
+  /**
+   * How often the contexts directory is re-read for edits. It sits out here
+   * rather than under `sessions` because it governs contexts, exactly as
+   * `sessions.reconcileInterval` governs sessions — the pair of them are the
+   * two cadences a runtime keeps.
+   */
+  readonly reloadInterval?: Duration.DurationInput
   readonly repositoryPath?: string
   readonly sessions?: {
     readonly activityLeaseDuration?: Duration.DurationInput
@@ -586,34 +529,6 @@ export class ContextDiscoveryError {
   ) {}
 }
 
-const fingerprintContextSources = async (
-  contextDirectory: string,
-): Promise<string> => {
-  const sources: Array<readonly [string, string]> = []
-
-  const visit = async (directory: string): Promise<void> => {
-    const entries = await readdir(directory, { withFileTypes: true })
-    entries.sort((left, right) => left.name.localeCompare(right.name))
-    for (const entry of entries) {
-      const path = join(directory, entry.name)
-      if (entry.isDirectory()) {
-        await visit(path)
-      } else if (
-        entry.isFile() &&
-        contextSourceExtensions.has(extname(entry.name))
-      ) {
-        sources.push([
-          relative(contextDirectory, path),
-          await readFile(path, "utf8"),
-        ])
-      }
-    }
-  }
-
-  await visit(contextDirectory)
-  return String(Bun.hash(JSON.stringify(sources)))
-}
-
 const removeArtifactDirectory = (directory: string) =>
   Effect.promise(() =>
     rm(directory, { recursive: true, force: true }),
@@ -641,6 +556,7 @@ const loadContext = (
   buildDirectory: string,
   previous: LoadedContext | undefined,
   failedFingerprint: string | undefined,
+  fingerprintContextSources: ContextSourceFingerprinter,
 ) =>
   Effect.gen(function* () {
     const fingerprint = yield* Effect.tryPromise({
@@ -668,26 +584,17 @@ const loadContext = (
         ),
     })
     return yield* Effect.gen(function* () {
-      const build = yield* Effect.tryPromise({
-        try: () =>
-          Bun.build({
-            entrypoints: [entryPath],
-            format: "esm",
-            packages: "bundle",
-            plugins: [contextBuildPlugin],
-            splitting: false,
-            sourcemap: "none",
-            target: "bun",
-          }),
-        catch: () =>
-          new ContextDiscoveryError("context build failed", fingerprint),
+      const output = yield* Effect.tryPromise({
+        try: () => buildContextModule(entryPath),
+        // The bundler names the file, the line, and the symbol; a context
+        // author reads that off the failed effect the same way the board
+        // compiler already reports a bad component.
+        catch: (error) =>
+          new ContextDiscoveryError(
+            error instanceof Error ? error.message : "context build failed",
+            fingerprint,
+          ),
       })
-      const output = build.outputs[0]
-      if (!build.success || output === undefined) {
-        return yield* Effect.fail(
-          new ContextDiscoveryError("context build failed", fingerprint),
-        )
-      }
       const artifactPath = join(artifactDirectory, "context.mjs")
       yield* Effect.tryPromise({
         try: () => Bun.write(artifactPath, output),
@@ -698,13 +605,15 @@ const loadContext = (
           ),
       })
       const module = yield* Effect.tryPromise({
-        try: () =>
-          import(pathToFileURL(artifactPath).href) as Promise<{
-            readonly default?: unknown
-          }>,
-        catch: () =>
+        try: () => loadContextModule(artifactPath),
+        // A context declares its commands while the module evaluates, so a
+        // rejected command id arrives here and not at the bundler. The author
+        // needs the id they got wrong, not the news that something failed.
+        catch: (error) =>
           new ContextDiscoveryError(
-            "context entry could not be loaded",
+            error instanceof Error
+              ? error.message
+              : "context entry could not be loaded",
             fingerprint,
           ),
       })
@@ -738,6 +647,7 @@ const discoverContexts = (
   loadedContexts: Map<string, LoadedContext>,
   loadFailures: Map<string, string>,
   activeEntryPaths: ReadonlySet<string>,
+  fingerprintContextSources: ContextSourceFingerprinter,
 ) =>
   Effect.gen(function* () {
     const entries = yield* Effect.tryPromise({
@@ -774,6 +684,7 @@ const discoverContexts = (
         buildDirectory,
         previous,
         loadFailures.get(entryPath),
+        fingerprintContextSources,
       ).pipe(
         Effect.either,
       )
@@ -795,6 +706,11 @@ const discoverContexts = (
         }
       }
     }
+    // The sweep is the only thing that knows what is still on disk, so it is
+    // the only thing that can tell the fingerprinter what to stop remembering.
+    fingerprintContextSources.retain(
+      new Set(Array.from(discoveredEntryPaths, dirname)),
+    )
     for (const entryPath of loadedContexts.keys()) {
       if (!discoveredEntryPaths.has(entryPath)) {
         loadedContexts.delete(entryPath)
@@ -1108,6 +1024,7 @@ export const startTendRuntime = ({
   companions: companionOptions,
   contextBuilderAdapter,
   contextsDirectory,
+  reloadInterval = "50 millis",
   repositoryPath = process.cwd(),
   sessions: sessionOptions,
 }: StartTendRuntimeOptions): Effect.Effect<
@@ -1129,6 +1046,7 @@ export const startTendRuntime = ({
     const runtimeFailedIds = new Set<string>()
     const loadedContexts = new Map<string, LoadedContext>()
     const loadFailures = new Map<string, string>()
+    const fingerprintContextSources = createContextSourceFingerprinter()
     let currentDefinitions: ContextDefinition[] = []
     let currentIssues = new Map<string, CanvasIssue>()
     let currentUnavailableContextIds = new Set<string>()
@@ -1590,6 +1508,7 @@ export const startTendRuntime = ({
         new Set(
           Array.from(activeVersions.values(), ({ entryPath }) => entryPath),
         ),
+        fingerprintContextSources,
       ),
     ).pipe(
       Effect.flatMap((contexts) =>
@@ -1772,7 +1691,7 @@ export const startTendRuntime = ({
     yield* reload
     yield* reload.pipe(
       Effect.catchAll(() => publishContextDiscoveryFailure),
-      Effect.repeat(Schedule.spaced("50 millis")),
+      Effect.repeat(Schedule.spaced(reloadInterval)),
       Effect.forkScoped,
     )
     yield* sessionService.reconcile.pipe(
