@@ -51,14 +51,26 @@ today, in seven forms:
 - a branch state read at assignment time, stale by construction
 - a regex matching the first of two sentinels in one file
 - a suite run against a worktree the agent was still editing
-- `-t` isolation: `daemon.test.ts`'s `concurrent client recovery` **passes
-  unfiltered and hangs filtered**, deterministically. A control that changes the
-  thing it is controlling for. Anything reproduced with `-t` needs confirming
-  without it.
 - a test seam modelling a listing that was *never* true, where the real race is a
   listing that **was** true when read and stopped being true before it was walked
 
 The error never announces itself as that class. It just looks like a wrong answer.
+
+**A correction, kept because it is the best specimen in the file.** An earlier
+version of this handoff said `-t` isolation *manufactures* failures in
+`daemon.test.ts` — that the instrument lies. It does not. Extracting the test to
+a standalone file with **no filter anywhere** hung it 3 times in 4. Running a test
+without its siblings genuinely raises the odds of a real race, and the sibling
+that appeared to fix it was only changing the timing. `-t` was the messenger.
+
+The true observation was that a `-t` result differs from an unfiltered one; the
+false generalisation was that the tool is untrustworthy — which would have taught
+the next reader to distrust a working instrument. What survives is ordinary care:
+**a `-t` result wants confirming unfiltered**, because `-t` changes what has
+already run and therefore changes probabilities. That is not a trap.
+
+Both the claim and its correction came from the same agent, who went and checked
+an instrument it had already condemned.
 
 ## What a guard is worth
 
@@ -171,18 +183,22 @@ now closed, `uds.rs` excluded because HTTP framing has defined offsets.
 
 ## Open
 
-1. **Task 36 — a daemon test that passes only because of a sibling.**
-   `concurrent client recovery joins one daemon start` passes 18/18 in
-   `daemon.test.ts`, hangs 3/3 under `-t`, and passes when either `agent routes
-   authenticate exact sessions` or `a running agent survives token rotation` runs
-   with it. What those two provide is unknown; guessing is the trap. **Confirm any
-   isolation without `-t`.** `dec78` owns it.
-2. **The suite is 4× slower under saturation and ~1/3 of runs go red**, with the
-   failing name essentially random — measured at load average 219 on 16 cores.
-   Not a defect in any test, and no amount of re-running fixes it. No poison
-   cascades were found (`grep "test() inside another test"` was 0 throughout), so
-   the documented bun gotcha is *not* what is happening here.
-3. **The remaining live checks** — the three residues above.
+**Every intermittent recorded that night is closed** — two mechanisms in
+`repeated edits`, the rename race, and the daemon teardown. If the suite goes red
+under load again, it is something new rather than one of the four.
+
+1. **The suite is ~4× slower under saturation** — measured at load average 219 on
+   16 cores, with four agents competing. That alone no longer reddens it, but
+   treat a slow run's failure as a finding rather than as noise, and **capture the
+   name**. No poison cascades were ever found (`grep "test() inside another test"`
+   was 0 throughout), so the documented bun gotcha is *not* what was happening.
+2. **The remaining live checks** — the three residues above.
+
+**`Scope.extend` onto a *closing* scope hangs rather than failing.** That is
+Effect's behaviour, not ours, and nothing else in the tree does it today — but
+any handler extending a scope it does not own can be made to hang by closing that
+scope underneath it, and the symptom is a timeout with **no error at all**. The
+daemon-teardown bug was exactly this, and it read as load-dependence for a day.
 
 ## Known-ugly, deliberate
 
