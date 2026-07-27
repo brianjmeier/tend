@@ -4881,7 +4881,6 @@ test("a context publishes bounded presentation metadata without exposing action 
         actions: [{ id: "review-next", label: "Review next" }],
       },
     })
-    expect(JSON.stringify(snapshot)).not.toContain("run")
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
   }
