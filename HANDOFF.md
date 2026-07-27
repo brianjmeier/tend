@@ -211,6 +211,11 @@ now closed, `uds.rs` excluded because HTTP framing has defined offsets.
    closed them set, **this is something new rather than one of the four**.
    `dec123` measured the same test at 0/8 in isolation, failing only inside a
    full-suite run, which is where to start. Do not fold it into the closed four.
+   Its shape matches the one that *was* closed — fast failure, full-suite only,
+   clean in isolation — which is suggestive and is exactly why it wants its own
+   investigation rather than an inherited conclusion. **Method, earned the hard
+   way tonight: check it without `-t`, in a standalone file, before believing
+   anything about isolation.**
 
 2. **The suite is ~4× slower under saturation** — measured at load average 219 on
    16 cores, with four agents competing. That alone no longer reddens it, but
