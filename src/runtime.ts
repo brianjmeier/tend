@@ -291,6 +291,18 @@ export interface StartTendRuntimeOptions {
   readonly contextBuilderAdapter?: ProgramLaunchAdapter
   readonly contextsDirectory: string
   /**
+   * Runs inside a sweep, after the contexts directory has been listed and
+   * before its entries are walked.
+   *
+   * This exists for tests, and for one specific kind. The sweep's race is a
+   * time-of-check one, and the window between those two syscalls is the only
+   * place a test can stand in order to produce it. Injecting the *listing*
+   * instead models something that cannot happen — a listing that was never
+   * true — rather than the one that does, which is a listing that was true
+   * when it was read and had stopped being true by the time it was walked.
+   */
+  readonly onContextsListed?: () => Promise<void>
+  /**
    * How often the contexts directory is re-read for edits. It sits out here
    * rather than under `sessions` because it governs contexts, exactly as
    * `sessions.reconcileInterval` governs sessions — the pair of them are the
@@ -670,10 +682,17 @@ const discoverContexts = (
   loadFailures: Map<string, ContextLoadFailure>,
   activeEntryPaths: ReadonlySet<string>,
   fingerprintContextSources: ContextSourceFingerprinter,
+  onContextsListed: (() => Promise<void>) | undefined,
 ) =>
   Effect.gen(function* () {
-    const entries = yield* Effect.tryPromise({
-      try: () => readdir(contextsDirectory, { withFileTypes: true }),
+    const listDirectories = Effect.tryPromise({
+      try: () =>
+        readdir(contextsDirectory, { withFileTypes: true }).then((entries) =>
+          entries
+            .filter((entry) => entry.isDirectory())
+            .map((entry) => entry.name)
+            .sort((left, right) => left.localeCompare(right)),
+        ),
       catch: () =>
         new ContextDiscoveryError(
           "contexts directory is unavailable",
@@ -681,16 +700,15 @@ const discoverContexts = (
           "contexts-directory",
         ),
     })
-    const contextDirectories = entries
-      .filter((entry) => entry.isDirectory())
-      .sort((left, right) => left.name.localeCompare(right.name))
 
+    const sweep = (contextDirectories: readonly string[]) =>
+      Effect.gen(function* () {
     const contexts: DiscoveredContext[] = []
     const discoveredEntryPaths = new Set<string>()
-    for (const directory of contextDirectories) {
+    for (const directoryName of contextDirectories) {
       const entryPath = join(
         contextsDirectory,
-        directory.name,
+        directoryName,
         contextEntryFilename,
       )
       const entryExists = yield* Effect.promise(() =>
@@ -737,19 +755,70 @@ const discoverContexts = (
         }
       }
     }
+    return { contexts, discoveredEntryPaths }
+      })
+
+    const listing = yield* listDirectories
+    if (onContextsListed !== undefined) {
+      yield* Effect.promise(() => onContextsListed())
+    }
+    const first = yield* sweep(listing)
+    let swept = first
+
+    // A context that was loaded and is now nowhere is usually gone. Sometimes
+    // it only *moved*: `readdir` and the per-directory entry check are two
+    // syscalls, and a rename between them leaves the listing naming a
+    // directory that no longer exists while omitting the one that does. The
+    // sweep then finds nothing, the context is retired, and the next sweep
+    // sets it up again — running an author's cleanup and setup for a rename
+    // that changed none of their code.
+    //
+    // So a loss is confirmed before it is acted on, and only by re-listing:
+    // asking the same entry path again would answer "still gone" in both
+    // cases. A listing that comes back the same means the loss is real; one
+    // that comes back different means the first was stale, and the second
+    // reading is the one to believe. Once, not until it settles — a directory
+    // being renamed repeatedly is not a reason to sweep forever, and the next
+    // tick is fifty milliseconds away.
+    const lostSomething = Array.from(loadedContexts.keys()).some(
+      (entryPath) => !first.discoveredEntryPaths.has(entryPath),
+    )
+    if (lostSomething) {
+      const second = yield* sweep(yield* listDirectories)
+        // The two readings are **merged, never swapped**. A rename makes the
+        // old entry path vanish, so something is "lost" on every good sweep of
+        // one — which means the confirming look runs often, and if it replaced
+        // the first reading then a stale answer *there* would throw away a
+        // perfectly good sweep. Taking the union makes the confirmation
+        // monotone: it can rescue a context, and it cannot retire one.
+      const merged = new Map(
+        first.contexts.map((context) => [context.entryPath, context]),
+      )
+      for (const context of second.contexts) {
+        merged.set(context.entryPath, context)
+      }
+      swept = {
+        contexts: Array.from(merged.values()),
+        discoveredEntryPaths: new Set([
+          ...first.discoveredEntryPaths,
+          ...second.discoveredEntryPaths,
+        ]),
+      }
+    }
+
     // The sweep is the only thing that knows what is still on disk, so it is
     // the only thing that can tell the fingerprinter what to stop remembering.
     fingerprintContextSources.retain(
-      new Set(Array.from(discoveredEntryPaths, dirname)),
+      new Set(Array.from(swept.discoveredEntryPaths, dirname)),
     )
     for (const entryPath of loadedContexts.keys()) {
-      if (!discoveredEntryPaths.has(entryPath)) {
+      if (!swept.discoveredEntryPaths.has(entryPath)) {
         loadedContexts.delete(entryPath)
         loadFailures.delete(entryPath)
       }
     }
 
-    return contexts
+    return swept.contexts
   })
 
 const closeContextScope = (
@@ -1055,6 +1124,7 @@ export const startTendRuntime = ({
   companions: companionOptions,
   contextBuilderAdapter,
   contextsDirectory,
+  onContextsListed,
   reloadInterval = "50 millis",
   repositoryPath = process.cwd(),
   sessions: sessionOptions,
@@ -1542,6 +1612,7 @@ export const startTendRuntime = ({
           Array.from(activeVersions.values(), ({ entryPath }) => entryPath),
         ),
         fingerprintContextSources,
+        onContextsListed,
       ),
     ).pipe(
       Effect.flatMap((contexts) =>
