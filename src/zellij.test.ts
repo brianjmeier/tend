@@ -1,11 +1,16 @@
-import { expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import { Cause, Effect, Exit } from "effect"
 import {
   makeZellijSessionTransport,
   type CommandResult,
   type CommandRunner,
 } from "./index"
-import { makeBunCommandRunner } from "./zellij"
+import {
+  makeBunCommandRunner,
+  MINIMUM_ZELLIJ_VERSION,
+  parseZellijVersion,
+  zellijVersionProblem,
+} from "./zellij"
 
 test("the Zellij runner uses one short user-scoped socket directory", async () => {
   const result = await Effect.runPromise(
@@ -318,7 +323,11 @@ test("a failed Zellij create discards the reservation only after cleanup succeed
       .pipe(Effect.either),
   )
 
-  expect(calls).toHaveLength(2)
+  // create → version probe → cleanup. The probe is the diagnosis: a create can
+  // fail because this host's zellij is too old to take --layout-string, and
+  // without asking, that arrives as a bare "Zellij is unavailable".
+  expect(calls).toHaveLength(3)
+  expect(calls[1]).toEqual(["zellij", "--version"])
   expect(calls[0]).toEqual([
     "zellij",
     "--layout-string",
@@ -334,7 +343,7 @@ test("a failed Zellij create discards the reservation only after cleanup succeed
     "--create-background",
     "tend-zellij-1",
   ])
-  expect(calls[1]).toEqual([
+  expect(calls[2]).toEqual([
     "zellij",
     "kill-session",
     "tend-zellij-1",
@@ -376,8 +385,12 @@ test("a failed Zellij create retains the reservation when cleanup is uncertain",
       reservation: "retain",
     },
   })
-  expect(calls).toHaveLength(2)
-  expect(calls[1]).toEqual([
+  // create → version probe → cleanup. The probe is the diagnosis: a create can
+  // fail because this host's zellij is too old to take --layout-string, and
+  // without asking, that arrives as a bare "Zellij is unavailable".
+  expect(calls).toHaveLength(3)
+  expect(calls[1]).toEqual(["zellij", "--version"])
+  expect(calls[2]).toEqual([
     "zellij",
     "kill-session",
     "tend-zellij-1",
@@ -409,4 +422,53 @@ test("an interrupted Zellij create stays interrupted without killing an uncertai
     "--create-background",
     "tend-zellij-1",
   ])
+})
+
+/*
+ * The version this codebase needs lived only in prose — a line in
+ * docs/local-test-findings-2026-07-25.md and a comment in attachment.rs — so a
+ * host with an older zellij produced zellij's own usage text, a failed session
+ * create, and a 503 that reads as Tend's fault. It cost a day inside the
+ * container and would cost more on a devbox nobody can log into.
+ *
+ * The boundary is measured, not assumed: `--layout-string` is REJECTED by
+ * 0.44.0 and accepted by 0.44.1, tested by running each release.
+ */
+describe("the zellij version Tend needs", () => {
+  test("the minimum is the measured one, not the one prose happened to name", () => {
+    expect(MINIMUM_ZELLIJ_VERSION).toBe("0.44.1")
+  })
+
+  test("it reads the version out of what `zellij --version` actually prints", () => {
+    expect(parseZellijVersion("zellij 0.44.3")).toEqual([0, 44, 3])
+    expect(parseZellijVersion("zellij 0.44.3\n")).toEqual([0, 44, 3])
+    expect(parseZellijVersion("zellij 1.0.0")).toEqual([1, 0, 0])
+    expect(parseZellijVersion("")).toBeUndefined()
+    expect(parseZellijVersion("command not found")).toBeUndefined()
+  })
+
+  test("older versions are named as skew; new enough ones say nothing", () => {
+    // The two the measurement actually straddles.
+    expect(zellijVersionProblem("zellij 0.44.0")).toContain("0.44.0")
+    expect(zellijVersionProblem("zellij 0.44.0")).toContain("0.44.1")
+    expect(zellijVersionProblem("zellij 0.43.1")).toContain("0.43.1")
+    expect(zellijVersionProblem("zellij 0.44.1")).toBeUndefined()
+    expect(zellijVersionProblem("zellij 0.44.3")).toBeUndefined()
+    expect(zellijVersionProblem("zellij 1.2.0")).toBeUndefined()
+  })
+
+  test("an unreadable version is not reported as skew", () => {
+    // A missing zellij is a different failure with its own message; claiming
+    // skew for it would send the reader after the wrong thing.
+    expect(zellijVersionProblem("")).toBeUndefined()
+    expect(zellijVersionProblem("zsh: command not found: zellij")).toBeUndefined()
+  })
+
+  test("the message says which host, which version, and what to do", () => {
+    const problem = zellijVersionProblem("zellij 0.43.1")
+    expect(problem).toMatch(/zellij/i)
+    expect(problem).toMatch(/0\.43\.1/)
+    expect(problem).toMatch(/0\.44\.1/)
+    expect(problem).toMatch(/upgrade|older|needs/i)
+  })
 })
