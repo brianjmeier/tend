@@ -703,59 +703,59 @@ const discoverContexts = (
 
     const sweep = (contextDirectories: readonly string[]) =>
       Effect.gen(function* () {
-    const contexts: DiscoveredContext[] = []
-    const discoveredEntryPaths = new Set<string>()
-    for (const directoryName of contextDirectories) {
-      const entryPath = join(
-        contextsDirectory,
-        directoryName,
-        contextEntryFilename,
-      )
-      const entryExists = yield* Effect.promise(() =>
-        Bun.file(entryPath).exists(),
-      )
-      if (!entryExists) {
-        continue
-      }
-      discoveredEntryPaths.add(entryPath)
-      const previous = loadedContexts.get(entryPath)
-      const result = yield* loadContext(
-        entryPath,
-        buildDirectory,
-        previous,
-        loadFailures.get(entryPath)?.fingerprint,
-        fingerprintContextSources,
-      ).pipe(
-        Effect.either,
-      )
-      if (result._tag === "Right") {
-        loadFailures.delete(entryPath)
-        loadedContexts.set(entryPath, result.right)
-        contexts.push({ ...result.right, loadFailed: false })
-      } else {
-        if (result.left.fingerprint !== undefined) {
-          // The message travelled this far and was dropped here, which is why
-          // every improvement to it has so far been invisible.
-          loadFailures.set(entryPath, {
-            fingerprint: result.left.fingerprint,
-            message: result.left.message,
-          })
+      const contexts: DiscoveredContext[] = []
+      const discoveredEntryPaths = new Set<string>()
+      for (const directoryName of contextDirectories) {
+        const entryPath = join(
+          contextsDirectory,
+          directoryName,
+          contextEntryFilename,
+        )
+        const entryExists = yield* Effect.promise(() =>
+          Bun.file(entryPath).exists(),
+        )
+        if (!entryExists) {
+          continue
         }
-        if (
-          previous !== undefined &&
-          activeEntryPaths.has(entryPath)
-        ) {
-          contexts.push({
-            ...previous,
-            loadFailed: true,
-            loadFailureDetail: result.left.message,
-          })
-        } else if (previous !== undefined) {
-          loadedContexts.delete(entryPath)
+        discoveredEntryPaths.add(entryPath)
+        const previous = loadedContexts.get(entryPath)
+        const result = yield* loadContext(
+          entryPath,
+          buildDirectory,
+          previous,
+          loadFailures.get(entryPath)?.fingerprint,
+          fingerprintContextSources,
+        ).pipe(
+          Effect.either,
+        )
+        if (result._tag === "Right") {
+          loadFailures.delete(entryPath)
+          loadedContexts.set(entryPath, result.right)
+          contexts.push({ ...result.right, loadFailed: false })
+        } else {
+          if (result.left.fingerprint !== undefined) {
+            // The message travelled this far and was dropped here, which is why
+            // every improvement to it has so far been invisible.
+            loadFailures.set(entryPath, {
+              fingerprint: result.left.fingerprint,
+              message: result.left.message,
+            })
+          }
+          if (
+            previous !== undefined &&
+            activeEntryPaths.has(entryPath)
+          ) {
+            contexts.push({
+              ...previous,
+              loadFailed: true,
+              loadFailureDetail: result.left.message,
+            })
+          } else if (previous !== undefined) {
+            loadedContexts.delete(entryPath)
+          }
         }
       }
-    }
-    return { contexts, discoveredEntryPaths }
+      return { contexts, discoveredEntryPaths }
       })
 
     const listing = yield* listDirectories
@@ -784,13 +784,13 @@ const discoverContexts = (
       (entryPath) => !first.discoveredEntryPaths.has(entryPath),
     )
     if (lostSomething) {
+      // The two readings are **merged, never swapped**. A rename makes the old
+      // entry path vanish, so a good sweep of one still counts as a loss and
+      // the confirming look runs often — and a version that replaced the first
+      // reading could be raced itself and throw away a perfectly good sweep.
+      // The union is monotone: the confirmation can rescue a context, and it
+      // cannot retire one.
       const second = yield* sweep(yield* listDirectories)
-        // The two readings are **merged, never swapped**. A rename makes the
-        // old entry path vanish, so something is "lost" on every good sweep of
-        // one — which means the confirming look runs often, and if it replaced
-        // the first reading then a stale answer *there* would throw away a
-        // perfectly good sweep. Taking the union makes the confirmation
-        // monotone: it can rescue a context, and it cannot retire one.
       const merged = new Map(
         first.contexts.map((context) => [context.entryPath, context]),
       )
