@@ -183,10 +183,17 @@ export const startSessionService = ({
     }
     let registry = loadedRegistry.value
     if (agentCapabilities !== undefined) {
+      /* The same rule as the mint sites, and the one that makes them hold: a
+         refresh re-mints for every session it is handed, so listing a session
+         that runs elsewhere would put its unusable credential back on every
+         restart. Leaving it out also lets this sweep delete the file. */
       yield* agentCapabilities
         .refresh(
           registry.sessions
-            .filter(({ archived }) => !archived)
+            .filter(
+              ({ archived, execution }) =>
+                !archived && runsOnThisMachine(execution),
+            )
             .map(({ id }) => id),
         )
         .pipe(
