@@ -129,9 +129,17 @@ provision() {
 # reports `home-daemon-unreachable` forever with a perfectly healthy daemon on
 # the other side.
 #
-# So this script resolves $HOME over ssh and forwards to an absolute path. That
-# is a divergence from the Rust, and `devbox-recipe.test.ts` pins it as one:
-# when homes.rs is fixed, that test fails and these two are re-aligned.
+# So this script resolves $HOME over ssh and forwards to an absolute path — and
+# homes.rs now does the same, so the two agree and `devbox-recipe.test.ts`
+# checks them for equality rather than pinning a divergence.
+#
+# The resolve deliberately uses `remote`, NOT `login_shell`. This container's
+# login profile prints `[profile] nvm loaded` on stdout, so the login form
+# returned "[profile] nvm loaded\n/home/<user>" — non-empty, so the guard below
+# passed, and the forward became `<banner>/.tend/tend.sock`. That is what made
+# this script's own tunnel stage fail on the run that found it. A non-login
+# shell runs no profile, which is also what homes.rs does; the last-line
+# defence stays as well, because the next box's rc may print from anywhere.
 tunnel_up() {
   mkdir -p "$HOMES_DIR"
   tunnel_down >/dev/null 2>&1 || true
