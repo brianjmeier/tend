@@ -164,6 +164,29 @@ test("each fingerprinter caches on its own, so one runtime cannot answer for ano
   })
 })
 
+test("a context that is no longer on disk is dropped from the cache", async () => {
+  // The cache is keyed by directory and a directory can be deleted, so the
+  // sweep tells the fingerprinter what still exists. Without that, every
+  // context a long-running daemon ever saw stays remembered.
+  await withContextDirectory(async (contextDirectory) => {
+    const sourcePath = join(contextDirectory, "tend.context.ts")
+    await writeFile(sourcePath, "export const version = 1")
+    await utimes(sourcePath, pinnedTime, pinnedTime)
+
+    const fingerprint = createContextSourceFingerprinter()
+    const before = await fingerprint(contextDirectory)
+
+    await writeFile(sourcePath, "export const version = 2")
+    await utimes(sourcePath, pinnedTime, pinnedTime)
+    // Still remembered, so the stamp-preserving edit is still invisible.
+    expect(await fingerprint(contextDirectory)).toBe(before)
+
+    fingerprint.retain(new Set())
+    // Forgotten, so it reads and sees the truth.
+    expect(await fingerprint(contextDirectory)).not.toBe(before)
+  })
+})
+
 test("the fingerprint follows nested sources and ignores files that are not source", async () => {
   await withContextDirectory(async (contextDirectory) => {
     const nested = join(contextDirectory, "support")

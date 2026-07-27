@@ -705,6 +705,11 @@ const discoverContexts = (
         }
       }
     }
+    // The sweep is the only thing that knows what is still on disk, so it is
+    // the only thing that can tell the fingerprinter what to stop remembering.
+    fingerprintContextSources.retain(
+      new Set(Array.from(discoveredEntryPaths, dirname)),
+    )
     for (const entryPath of loadedContexts.keys()) {
       if (!discoveredEntryPaths.has(entryPath)) {
         loadedContexts.delete(entryPath)

@@ -143,9 +143,15 @@ const buildMessagesOf = (reason: unknown): readonly unknown[] => {
   return reason === undefined || reason === null ? [] : [reason]
 }
 
-export type ContextSourceFingerprinter = (
-  contextDirectory: string,
-) => Promise<string>
+export interface ContextSourceFingerprinter {
+  (contextDirectory: string): Promise<string>
+  /**
+   * Narrows the cache to the directories a sweep just found. Contexts are
+   * created and deleted while the daemon runs, and a cache keyed by directory
+   * otherwise remembers every one of them for as long as the process lives.
+   */
+  readonly retain: (contextDirectories: ReadonlySet<string>) => void
+}
 
 /**
  * Answers "did this context's source change" for the reload loop.
@@ -172,7 +178,9 @@ export const createContextSourceFingerprinter =
       { readonly stamp: string; readonly fingerprint: string }
     >()
 
-    return async (contextDirectory: string): Promise<string> => {
+    const fingerprint = async (
+      contextDirectory: string,
+    ): Promise<string> => {
       const sourcePaths: string[] = []
 
       const visit = async (directory: string): Promise<void> => {
@@ -211,8 +219,18 @@ export const createContextSourceFingerprinter =
           await readFile(path, "utf8"),
         ])
       }
-      const fingerprint = String(Bun.hash(JSON.stringify(sources)))
-      cache.set(contextDirectory, { stamp, fingerprint })
-      return fingerprint
+      const hashed = String(Bun.hash(JSON.stringify(sources)))
+      cache.set(contextDirectory, { stamp, fingerprint: hashed })
+      return hashed
     }
+
+    return Object.assign(fingerprint, {
+      retain: (contextDirectories: ReadonlySet<string>) => {
+        for (const contextDirectory of cache.keys()) {
+          if (!contextDirectories.has(contextDirectory)) {
+            cache.delete(contextDirectory)
+          }
+        }
+      },
+    })
   }
