@@ -2238,24 +2238,31 @@ test("concurrent client recovery joins one daemon start", async () => {
           )
           const ensureStarted = yield* Deferred.make<void>()
           const allowStart = yield* Deferred.make<void>()
-          const client = yield* startTendClient({
-            ensureDaemon: () =>
-              Effect.gen(function* () {
-                starts += 1
-                yield* Deferred.succeed(ensureStarted, undefined)
-                yield* Deferred.await(allowStart)
-                yield* Scope.extend(
-                  serveTendApi({
-                    daemonInstanceId: "daemon-recovered",
-                    runtime,
-                    socketPath,
-                  }),
-                  daemonScope,
-                )
-              }).pipe(Effect.asVoid),
-            reconnectDelay: "10 millis",
-            socketPath,
-          })
+          // The client gets its own scope so it can be stopped *before* the
+          // daemon it talks to. Closing them the other way round is what made
+          // this test hang: see the teardown below.
+          const clientScope = yield* Scope.make()
+          const client = yield* Scope.extend(
+            startTendClient({
+              ensureDaemon: () =>
+                Effect.gen(function* () {
+                  starts += 1
+                  yield* Deferred.succeed(ensureStarted, undefined)
+                  yield* Deferred.await(allowStart)
+                  yield* Scope.extend(
+                    serveTendApi({
+                      daemonInstanceId: "daemon-recovered",
+                      runtime,
+                      socketPath,
+                    }),
+                    daemonScope,
+                  )
+                }).pipe(Effect.asVoid),
+              reconnectDelay: "10 millis",
+              socketPath,
+            }),
+            clientScope,
+          )
           const first = yield* client.toolkit.sessions
             .inspect()
             .pipe(Effect.fork)
@@ -2269,6 +2276,15 @@ test("concurrent client recovery joins one daemon start", async () => {
             Fiber.join(first),
             Fiber.join(second),
           ])
+          // Order matters, and this test hung for a year's worth of sessions
+          // because it was the other way round. With the daemon torn down
+          // first, the client is still reconnecting every 10ms: it finds the
+          // socket gone, calls `ensureDaemon` a second time, and that handler
+          // extends a scope which is at that moment closing — which never
+          // returns. Whether the reconnect tick lands inside the teardown
+          // window is a coin toss, which is why this presented as load and why
+          // running a sibling test first changed the answer.
+          yield* Scope.close(clientScope, Exit.succeed(undefined))
           yield* Scope.close(daemonScope, Exit.succeed(undefined))
           return {
             firstInventory,
