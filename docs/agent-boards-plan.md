@@ -53,11 +53,18 @@ Two separate subsystems share the word "canvas". They are asymmetric by design:
 daemon-side handlers (`src/runtime.ts:1416-1451`). Actively used by pr-medics, pr-fleet,
 pr-babysitters, workers. This is *not* board material (agents can't touch it) — leave as-is.
 
-### Remote wrinkle
+### Remote wrinkle — closed by daemon homes
 
-`kind:"ssh"` execution strips the agent capability from remote sessions; pr-medics bridges
-agent status via `@tend-status` marker lines relayed locally. Any board API has the same
-problem on remotes — the flagship fleet use case cannot POST to the socket directly.
+This said `kind:"ssh"` execution strips the agent capability from remote
+sessions, so pr-medics had to bridge its status through stdout markers relayed
+locally, and any board API would hit the same wall: the flagship fleet use case
+could not POST to the socket at all.
+
+A daemon home removes the wall rather than working around it. The daemon and the
+session share a machine, so the capability is native and a remote agent posts
+directly. pr-medics is now a plain local-execution context with no relay, and
+its fleet board is written by the context itself through `toolkit.setBoard`.
+`kind:"ssh"` is retired for new contexts.
 
 ## 2. The gap between artifacts and "boards"
 
