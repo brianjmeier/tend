@@ -6,6 +6,7 @@ import {
   buildContextModule,
   contextRuntimeValueExports,
   createContextSourceFingerprinter,
+  loadContextModule,
 } from "./context-build"
 
 const repositoryRoot = resolve(import.meta.dir, "..")
@@ -75,6 +76,55 @@ test("a context importing a name `tend` does not export is told which name", asy
     // author got wrong, which is the entire reason to pass it through.
     expect((failure as Error).message).toContain("No matching export")
     expect((failure as Error).message).toContain("ContextCommandError")
+  })
+})
+
+test("a context that throws while evaluating is quoted, not summarised", async () => {
+  // A context command is declared during module evaluation, so a rejected
+  // command id lands here rather than at the bundler. This is the fact an
+  // author needs and the one a summary destroys: "context entry could not be
+  // loaded" reads the same for a typo'd id, a missing file, and a bad import.
+  await withContextDirectory(async (contextDirectory) => {
+    const artifactPath = join(contextDirectory, "context.mjs")
+    await writeFile(
+      artifactPath,
+      `throw new Error("A context command id has to be usable as a tool name. \\\`sync report\\\` is not.")`,
+    )
+
+    const failure = await loadContextModule(artifactPath).then(
+      () => undefined,
+      (error: unknown) => error,
+    )
+
+    expect(failure).toBeInstanceOf(Error)
+    expect((failure as Error).message).toContain(
+      "A context command id has to be usable as a tool name.",
+    )
+    expect((failure as Error).message).toContain("sync report")
+  })
+})
+
+test("failing to build and failing to run the top level stay different sentences", async () => {
+  // An author has two very different jobs depending on which of these it is,
+  // so passing the underlying error through must not collapse them into one.
+  await withContextDirectory(async (contextDirectory) => {
+    const entryPath = join(contextDirectory, "tend.context.ts")
+    await writeFile(entryPath, `import { nope } from "tend"\nexport default nope`)
+    const buildFailure = await buildContextModule(entryPath).then(
+      () => undefined,
+      (error: unknown) => error as Error,
+    )
+
+    const artifactPath = join(contextDirectory, "context.mjs")
+    await writeFile(artifactPath, `throw new Error("top level said no")`)
+    const loadFailure = await loadContextModule(artifactPath).then(
+      () => undefined,
+      (error: unknown) => error as Error,
+    )
+
+    expect(buildFailure?.message).toContain("context build failed")
+    expect(loadFailure?.message).toContain("context entry could not be loaded")
+    expect(loadFailure?.message).not.toContain("context build failed")
   })
 })
 

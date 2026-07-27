@@ -16,6 +16,7 @@
 import * as EffectModule from "effect"
 import { readFile, readdir, stat } from "node:fs/promises"
 import { extname, join, relative } from "node:path"
+import { pathToFileURL } from "node:url"
 import * as contextSurface from "./context-surface"
 
 /** What counts as a context's source — a change to one of these is a reload. */
@@ -126,16 +127,51 @@ export const buildContextModule = async (
   return output
 }
 
-const describeBuildFailure = (reason: unknown): string => {
-  const messages = buildMessagesOf(reason)
+/**
+ * Imports a bundled context, or rejects with what its top level threw.
+ *
+ * A context's commands are declared while the module evaluates, so a rejected
+ * command id — and anything else an author's top level throws — surfaces here
+ * rather than at the bundler. Summarising it away is not a crash but a
+ * **downgrade**: "context entry could not be loaded" is perfectly accurate and
+ * reads identically for a typo'd id, a missing file and a bad import, which
+ * leaves the one fact worth having on the floor.
+ *
+ * The two sentences stay distinct on purpose. Failing to *build* and failing to
+ * *run the top level* are different jobs for whoever has to fix it, so the
+ * prefix says which happened before the underlying message says why.
+ */
+export const loadContextModule = async (
+  artifactPath: string,
+): Promise<{ readonly default?: unknown }> => {
+  try {
+    return (await import(pathToFileURL(artifactPath).href)) as {
+      readonly default?: unknown
+    }
+  } catch (error) {
+    throw new Error(describeFailure("context entry could not be loaded", error))
+  }
+}
+
+/**
+ * One sentence out of whatever was thrown, under a heading that says which
+ * step failed. A bundler that says nothing, and a module that throws something
+ * with no message, both leave the heading standing alone rather than trailing
+ * an empty colon.
+ */
+const describeFailure = (heading: string, reason: unknown): string => {
+  const messages = failureMessagesOf(reason)
     .map((message) => String(message).trim())
     .filter((message) => message.length > 0)
   return messages.length === 0
-    ? "context build failed"
-    : `context build failed: ${messages.join("; ")}`
+    ? heading
+    : `${heading}: ${messages.join("; ")}`
 }
 
-const buildMessagesOf = (reason: unknown): readonly unknown[] => {
+const describeBuildFailure = (reason: unknown): string =>
+  describeFailure("context build failed", reason)
+
+const failureMessagesOf = (reason: unknown): readonly unknown[] => {
   if (Array.isArray(reason)) return reason
   if (reason instanceof AggregateError && Array.isArray(reason.errors)) {
     return reason.errors

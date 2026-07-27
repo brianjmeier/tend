@@ -6,7 +6,6 @@ import {
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { pathToFileURL } from "node:url"
 import {
   Cause,
   Duration,
@@ -41,6 +40,7 @@ import {
 import {
   buildContextModule,
   createContextSourceFingerprinter,
+  loadContextModule,
   type ContextSourceFingerprinter,
 } from "./context-build"
 import {
@@ -606,13 +606,15 @@ const loadContext = (
           ),
       })
       const module = yield* Effect.tryPromise({
-        try: () =>
-          import(pathToFileURL(artifactPath).href) as Promise<{
-            readonly default?: unknown
-          }>,
-        catch: () =>
+        try: () => loadContextModule(artifactPath),
+        // A context declares its commands while the module evaluates, so a
+        // rejected command id arrives here and not at the bundler. The author
+        // needs the id they got wrong, not the news that something failed.
+        catch: (error) =>
           new ContextDiscoveryError(
-            "context entry could not be loaded",
+            error instanceof Error
+              ? error.message
+              : "context entry could not be loaded",
             fingerprint,
           ),
       })
