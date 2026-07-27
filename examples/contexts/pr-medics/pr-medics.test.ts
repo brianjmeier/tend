@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
-import { chmod, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import {
+  chmod,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -147,12 +155,17 @@ const RETIRED_STATUS_MARKER = ["@tend", "status"].join("-")
 
 describe("the medic program", () => {
   test("no status relay survives anywhere in the context directory", async () => {
-    const entries = await readdir(import.meta.dir, { withFileTypes: true })
+    // Recursive on purpose: the directory is flat today, and a relay coming
+    // back would most naturally come back inside a `scripts/` or `programs/`
+    // subdirectory — which is exactly where a top-level-only scan would keep
+    // reporting that nothing is wrong.
+    const entries = await readdir(import.meta.dir, { recursive: true })
     const offenders: string[] = []
     for (const entry of entries) {
-      if (!entry.isFile()) continue
-      const source = await readFile(join(import.meta.dir, entry.name), "utf8")
-      if (source.includes(RETIRED_STATUS_MARKER)) offenders.push(entry.name)
+      const path = join(import.meta.dir, entry)
+      if (!(await stat(path)).isFile()) continue
+      const source = await readFile(path, "utf8")
+      if (source.includes(RETIRED_STATUS_MARKER)) offenders.push(entry)
     }
     expect(offenders).toEqual([])
   })
