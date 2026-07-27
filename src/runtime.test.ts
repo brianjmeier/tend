@@ -7678,6 +7678,102 @@ const companionAnswer = (value: unknown): string =>
     },
   })}\n`
 
+/* The source above reaches its companion by stashing `setup`'s ContextToolkit in
+   a module-level `let` and closing over it from the command. That is the
+   workaround an author is forced into today, and it means the test above proves
+   a closure works — not that a command's own toolkit does. This source uses the
+   toolkit the invocation hands it, which is the doorway §7 exists to open. */
+const commandToolkitCompanionSource = () =>
+  [
+    `import { Effect, Schema } from "effect"`,
+    `import { defineContext, defineContextCommand } from "tend"`,
+    `export default defineContext({`,
+    `  id: "workers", title: "Workers",`,
+    `  commands: [defineContextCommand({`,
+    `    id: "ask", description: "Ask the scribe to draw the board.",`,
+    `    input: Schema.Struct({}),`,
+    `    output: Schema.Struct({ drawn: Schema.String }),`,
+    `    run: ({ caller, toolkit }) =>`,
+    `      toolkit.companion({`,
+    `        id: "scribe",`,
+    `        sessionId: caller.sessionId,`,
+    `        basePrompt: "You keep the board for the session you accompany.",`,
+    `        capabilities: ["board"],`,
+    `      }).consult("Draw the board.").pipe(`,
+    `        Effect.map((reply) => ({ drawn: String(reply.value.drawn) })),`,
+    `      ),`,
+    `  })],`,
+    `})`,
+  ].join("\n")
+
+test("a context command reaches a companion through the toolkit it is handed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-command-companion-"))
+  const contextsDirectory = join(root, "contexts")
+  const requests: Array<{ readonly cwd: string; readonly argv: readonly string[] }> = []
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      commandToolkitCompanionSource(),
+    )
+
+    const drawn = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            repositoryPath: root,
+            companions: {
+              runner: {
+                run: (request) =>
+                  Effect.sync(() => {
+                    requests.push({ cwd: request.cwd, argv: request.argv })
+                    return {
+                      exitCode: 0,
+                      stdout: companionAnswer({ drawn: "a plan" }),
+                      stderr: "",
+                    }
+                  }),
+              },
+            },
+            sessions: {
+              generateId: () => "companion-zellij",
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set()),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) => snapshot.contexts.length === 1,
+          )
+          yield* runtime.toolkit.sessions.create({
+            id: "worker-1",
+            contextId: "workers",
+            launch: { executable: "pi", args: [] },
+          })
+          return yield* runtime.invokeContextCommand({
+            callerSessionId: "worker-1",
+            contextId: "workers",
+            commandId: "ask",
+            input: {},
+            invocationId: "invocation-1",
+          })
+        }),
+      ),
+    )
+
+    expect(drawn).toMatchObject({ drawn: "a plan" })
+    expect(requests).toHaveLength(1)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("a context consults a companion beside one of its sessions", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-companion-runtime-"))
   const contextsDirectory = join(root, "contexts")

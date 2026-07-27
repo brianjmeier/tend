@@ -122,6 +122,7 @@ export type {
   SessionTransport,
   SessionTransportLaunch,
   SessionView,
+  ContextRuntimeToolkit,
   SshSessionExecutionTarget,
   TendToolkit,
   TransferSessionInput,
@@ -138,6 +139,18 @@ export {
   SessionTransportCloseError,
   SessionTransportCreateError,
 } from "./session"
+export type {
+  CompanionCapability,
+  CompanionConsultInput,
+  CompanionDefinition,
+  CompanionErrorCode,
+  CompanionHandle,
+  CompanionInput,
+  CompanionJsonValue,
+  CompanionReply,
+  CompanionRunner,
+} from "./companion"
+export { CompanionError } from "./companion"
 export { startTendRuntime } from "./runtime"
 export {
   AgentOrchestrationError,
