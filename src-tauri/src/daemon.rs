@@ -216,6 +216,13 @@ fn is_build_identity(value: &str) -> bool {
 fn has_valid_health_identity(response: &HealthResponse) -> bool {
     let (protocol_version, daemon_instance_id, build_id, issue_is_valid) = match response {
         HealthResponse::Available(health) => {
+            /* `status` is read by serde, not by us, and that is the whole point:
+               with `deny_unknown_fields` an unrecognised status fails the decode,
+               which is how a non-Tend socket answering plausible JSON becomes
+               `Ambiguous` instead of `Connected`. Deleting the field to quiet
+               this line would silently widen what counts as a valid daemon, and
+               no test would catch it because every fixture supplies a valid
+               status. It looks like dead weight; it is a shape guard. */
             let _ = &health.status;
             (
                 health.protocol_version,
@@ -494,6 +501,24 @@ mod tests {
     /// one on purpose: `build_id` is a required field, so a health body without
     /// it fails to decode at all, which `probe_tend_health` already reads as
     /// `Ambiguous`.
+    /// Rust's half of the shared verdict table. Whichever gate a person runs,
+    /// changing one implementation without the other goes red naming the
+    /// language they did not touch.
+    #[test]
+    fn rust_returns_the_shared_tables_verdict_for_every_case() {
+        for (value, accepted) in wire_vocabulary::build_identity_cases() {
+            assert_eq!(
+                super::is_build_identity(&value),
+                accepted,
+                "src/build-identity-cases.json and src-tauri/src/daemon.rs disagree \
+                 about {value:?}. The TypeScript side of this rule lives in \
+                 src/wire-vocabulary.ts as `isBuildIdentity`; the two decide \
+                 whether the shell joins a daemon and whether the renderer calls \
+                 its hello corrupt, so they have to answer alike."
+            );
+        }
+    }
+
     /// A daemon too old to carry a build id is the *common* case of skew, not an
     /// exotic one: the daemon outlives the GUI and the shell joins any
     /// protocol-1 daemon it finds, so upgrading Tend while yesterday's daemon is

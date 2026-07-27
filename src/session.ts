@@ -29,6 +29,28 @@ const isBoundedIdentifier = (value: string): boolean =>
 
 export const isSessionId = isBoundedIdentifier
 
+/**
+ * Whether the daemon reading this is the thing that will run the program.
+ *
+ * Capability provisioning belongs to the execution target, and a capability
+ * this daemon mints only works on this daemon's machine — the file carries
+ * local permissions and the socket path written inside it is a local path. So
+ * an absent target means "here"; a present one means somewhere else, and
+ * whatever daemon lives there provisions it instead. For a daemon home that is
+ * that home's own daemon, which is why remote residency needed nothing built
+ * for this; for an ssh target it is nobody, which is why that model is being
+ * retired.
+ *
+ * It lives here rather than beside either caller because both the session
+ * launch and the companion consult decide it, for the same reason, and two
+ * copies of this sentence drifting apart would reopen half of the capability
+ * hole silently — the companion half, which is invisible until someone notices
+ * a board that was never written.
+ */
+export const runsOnThisMachine = (
+  execution: SessionExecutionTarget | undefined,
+): boolean => execution === undefined
+
 export const SessionIdSchema = Schema.String.pipe(
   Schema.filter(isSessionId, {
     message: () => "must be a safe bounded session identity",

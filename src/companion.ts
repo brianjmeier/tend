@@ -19,7 +19,11 @@ import {
   type AgentCapabilityError,
   type PreparedAgentCapability,
 } from "./agent-bridge"
-import { SessionIdSchema, type SessionExecutionTarget } from "./session"
+import {
+  runsOnThisMachine,
+  SessionIdSchema,
+  type SessionExecutionTarget,
+} from "./session"
 import { remoteLoginCommand } from "./zellij"
 
 /**
@@ -689,7 +693,7 @@ export const makeCompanionService = ({
            only for an ssh execution target, which has no daemon to do the
            provisioning; that model is being retired rather than taught to
            forward a credential. */
-        const remote = home.execution !== undefined
+        const remote = !runsOnThisMachine(home.execution)
         const capability =
           capabilities === undefined || remote
             ? undefined
