@@ -88,35 +88,68 @@ wrong code for it, because the fake cannot produce the right one.
 
 ## The ordered queue
 
-### 1. Decisions waiting on Brian — nothing below is blocked, but these shape it
+### 1. Decisions — SETTLED by Brian 2026-07-26, do not relitigate
 
-1. **Do skipped context commands stay silent?** Errors now reach pi's channel; a
-   *skip* is not an error. The daemon accepts command ids the pi extension
-   silently drops (`context-command.ts` allows any 1–64 chars; the extension
-   requires `^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`), so `sync report` is green
-   daemon-side and the tool never appears, with nothing anywhere saying why.
-2. **A `select` in an intake sends its first option untouched** — at a door that
-   decides a move. Pre-existing renderer behavior for bound selects.
-3. **Programmatic transfers can carry `data`.** The "agents hand over data via
-   typed context commands" boundary is convention now, not structure.
-4. **A protocol-violating intake takes the whole home canvas to `unavailable`**
-   rather than skipping the question. Matters under remote-home version skew.
-5. **A re-declared companion keeps its first `basePrompt`/model until archive.**
-6. **A remote companion answers consults but silently cannot write a board** —
-   the capability file is local, so a remote consult mints none. Consult
-   succeeds, board never changes, "invisible until it fails" never fires because
-   nothing fails. Closing it is daemon-homes phase 5.
-7. **`reload` runs on a 50ms schedule and re-hashes every context source file
-   twenty times a second, forever.** The obvious mtime pre-check is *not*
-   behavior-preserving: a write that leaves mtime and length unchanged is
-   currently detected. Note `reconcileInterval` is configurable and the reload
-   interval is hardcoded.
-8. **The `tend` module surface.** The new gate certifies
-   `import { ContextCommandError } from "tend"`, which the daemon's build plugin
-   then rejects as a bare "context build failed". The mapping offers all of
-   `src/index.ts`; the runtime injects two names. Every current example is clean
-   (its other `tend` imports are `import type`, erased) — but the lie moved from
-   the editor into CI.
+All eight are closed. **Tend is unreleased, so backwards compatibility is not a
+consideration anywhere below** (Brian, explicitly).
+
+1. **A command id must be a usable tool name, and the daemon enforces it.**
+   `defineContextCommand("sync report", …)` fails at declaration, where the
+   author is standing — commands exist to become tools, so an id that cannot be
+   one is a mistake at the point it is made. Tighten `context-command.ts` to the
+   extension's `^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`.
+   **Known consequence, accepted:** a *collision* with a pi built-in stays
+   silent, because the daemon cannot see pi's tool list. Only the unusable-id
+   half moves.
+2. **A bound `select` starts with nothing selected — everywhere, board and door
+   alike — and an author preselects with `value`.** This supersedes the
+   `required` flag first considered: unselected becomes the default rather than
+   something an author must remember to ask for. Costs one blank leading row
+   (no Tend-authored words) and nothing else — **no shipped context authors a
+   select today**, so this is free now and never again. Rejected: two components
+   split by mount point, because the same list can be handed to `setBoard` and
+   `setIntake`, so an author cannot reliably know which surface they are on.
+3. **Programmatic transfers keep `data`.** Trusted context code already owns
+   launches, cleanup and arrival refusals; typed data riding a transfer into a
+   context-owned handler is the general shape. Amend `context-ui-proposal.md` §2
+   so the written design matches: programmatic arrivals MAY carry data, and
+   handlers tolerate its absence regardless.
+4. **Intake decode stays strict, and skew gets named.** A malformed intake still
+   rejects the snapshot — consistent with every sibling field, and the only skew
+   tripwire the system has. **Land the build fingerprint now** rather than in the
+   devbox arc: `hello` and `/v1/health` carry a build id, and a protocol failure
+   from a foreign build surfaces as "this home runs a different Tend build" and
+   stops the 30-second retry loop that can never converge for that cause.
+5. **Redeclaring a companion with a changed definition rotates its
+   conversation.** New `basePrompt`/model/capabilities mint a fresh conversation
+   id and take effect from the next consult — the mechanism rotation already
+   uses at 50. Prior turns drop, correctly: they were answered by a different
+   agent.
+6. **The remote-capability gap is NOT a companion decision.** Brian: a companion
+   should just inherit where the context runs, polymorphically, no questions
+   asked — and it already does (`companion.ts:204` takes the same
+   `SessionExecutionTarget` a session launch does, through the same
+   `remoteLoginCommand`). The one thing that is not polymorphic is **capability
+   provisioning**, and that gap is identical for remote *sessions*
+   (`interceptSshSessionLaunch` strips it too). So: **provisioning a capability
+   is part of what an execution target does** — "run this where the context
+   runs" must include "and give it its credentials there." Folded into phase 5,
+   which retires `kind:"ssh"` for daemon homes that can mint on their own side.
+   Until then a board-granted remote companion is silently inert: **documented,
+   not refused** (Brian) — the fix is provisioning, not a warning about absence.
+7. **The 50ms reload gets an mtime pre-check AND a configurable interval.** Stat
+   first, hash only what moved; and move the interval into
+   `StartTendRuntimeOptions` beside `reconcileInterval`. Accepted cost: a write
+   preserving both mtime and byte length is no longer detected — say so in the
+   tests rather than leaving it implicit.
+8. **`tend` becomes a purpose-built surface, and the build error says the
+   symbol.** A module exporting the two injected names as *values* and the rest
+   as types only; the tsconfig maps `"tend"` at it; **the build plugin's
+   synthetic module is generated FROM it**, so the injection list and the type
+   surface cannot drift — one statement, not two that agree. Plus pass Bun's
+   real "no matching export in `tend` for import X" through `runtime.ts:678`
+   instead of flattening it to "context build failed", which fixes every future
+   injection gap and not just this one.
 
 ### 2. Three bugs, found and verified, not yet fixed  (task 15)
 
