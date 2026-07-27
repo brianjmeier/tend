@@ -148,6 +148,41 @@ looked at first like a Tend bug:
   so the first provisioning run appeared to hang for ten minutes after it had
   already succeeded.
 
+## Running the suite on Linux (the signal no local run can give)
+
+Phase 5 runs `bun test` on a remote home, which is Linux. The container can run
+it — a one-off, but a repeatable one:
+
+```sh
+docker exec -u root tend-devbox sh -c 'apt-get install -y unzip'
+# baseline bun, because the emulated CPU has no AVX; kept in /opt/tend-suite/bin
+# and deliberately NOT in ~/.local/bin, which the scope contract fingerprints
+COPYFILE_DISABLE=1 tar czf /tmp/tend-suite.tgz --exclude=node_modules --exclude=.git \
+  --exclude=target --exclude=dist --exclude=binaries --exclude=resources tend
+docker cp /tmp/tend-suite.tgz tend-devbox:/opt/tend-suite/
+docker exec -u brian_theoai_ai tend-devbox sh -lc \
+  'cd /opt/tend-suite && tar xzf tend-suite.tgz && cd tend \
+   && PATH=/opt/tend-suite/bin:$PATH bun install --frozen-lockfile && bun test'
+```
+
+`COPYFILE_DISABLE=1` matters: without it macOS packs `._*` AppleDouble files,
+bun collects them as test files, and the run reports 744 tests across 96 files
+with 48 errors that are nothing but resource forks.
+
+**The first clean Linux run was 695 pass / 1 fail** where macOS was 696 / 0. The
+failure was real and is now fixed: `agent-bridge.test.ts` asserted a two-entry
+`readdir` against an ordered array. Directory order is hash-derived on
+ext4/overlayfs and incidentally sorted on APFS, so the test was green on every
+Mac and red the first time it ran where a remote home actually runs. What it
+means is *which* capability files survive a refresh; what it asserted was the
+order the filesystem hands them back. Sorted on both sides, Linux is **696 / 0**,
+matching macOS.
+
+It is the second filesystem-semantics assumption found this session — `dec78`
+hit `utimes` truncation against nanosecond timestamps — and both were invisible
+on APFS. Worth re-running here whenever the suite grows a filesystem
+dependency.
+
 ## Container-only artifacts
 
 - **`warn: CPU lacks AVX support, strange crashes may occur`** appears in the
