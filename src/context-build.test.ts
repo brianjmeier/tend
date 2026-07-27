@@ -125,6 +125,15 @@ test("failing to build and failing to run the top level stay different sentences
     expect(buildFailure?.message).toContain("context build failed")
     expect(loadFailure?.message).toContain("context entry could not be loaded")
     expect(loadFailure?.message).not.toContain("context build failed")
+
+    // The heading is the only machinery an author should read. `String(error)`
+    // renders "Error: …", and Bun's build messages "BuildMessage: …", which is
+    // a class name wedged into the middle of a sentence written for a person.
+    expect(buildFailure?.message).not.toContain("BuildMessage:")
+    expect(loadFailure?.message).not.toContain("Error:")
+    expect(loadFailure?.message).toBe(
+      "context entry could not be loaded: top level said no",
+    )
   })
 })
 
