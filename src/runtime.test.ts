@@ -305,6 +305,32 @@ const countBuildArtifacts = async (buildDirectory: string): Promise<number> =>
     entry.isDirectory(),
   ).length
 
+/**
+ * Waits for the build directory to hold `expected` artifacts, and returns what
+ * it actually holds — so a caller still asserts the number and still fails on
+ * the wrong one.
+ *
+ * This replaces a fixed `sleep`, which was really the assumption that a context
+ * finishes building within 120ms. `Bun.build` is CPU-bound, so on a busy
+ * machine it does not: measured under twenty-eight competing CPU hogs, this
+ * count came back 2 instead of 3, and the test failed for the machine's reasons
+ * rather than the code's. Waiting for the condition rather than for the clock
+ * removes the load dependence without weakening the assertion — an artifact
+ * that never arrives still fails, and one too many still fails.
+ */
+const buildArtifactsSettlingAt = async (
+  buildDirectory: string,
+  expected: number,
+): Promise<number> => {
+  const deadline = Date.now() + 10_000
+  let count = await countBuildArtifacts(buildDirectory)
+  while (count !== expected && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    count = await countBuildArtifacts(buildDirectory)
+  }
+  return count
+}
+
 const directoryExists = async (directory: string): Promise<boolean> =>
   readdir(directory).then(
     () => true,
@@ -6658,9 +6684,8 @@ test("repeated edits during a duplicate conflict activate only the latest candid
               }),
             ),
           )
-          yield* Effect.sleep("120 millis")
           const artifactsAfterFirstEdit = yield* Effect.promise(() =>
-            countBuildArtifacts(buildDirectory),
+            buildArtifactsSettlingAt(buildDirectory, 3),
           )
           yield* Effect.promise(() =>
             replaceRawContext(
@@ -6674,9 +6699,8 @@ test("repeated edits during a duplicate conflict activate only the latest candid
               }),
             ),
           )
-          yield* Effect.sleep("120 millis")
           const artifactsAfterSecondEdit = yield* Effect.promise(() =>
-            countBuildArtifacts(buildDirectory),
+            buildArtifactsSettlingAt(buildDirectory, 3),
           )
 
           const recoveredSnapshot = yield* nextSnapshotAfter(
@@ -6695,7 +6719,7 @@ test("repeated edits during a duplicate conflict activate only the latest candid
             readFile(lifecycleEvidence, "utf8"),
           )
           const artifactsAfterRecovery = yield* Effect.promise(() =>
-            countBuildArtifacts(buildDirectory),
+            buildArtifactsSettlingAt(buildDirectory, 1),
           )
           return {
             artifactsAfterFirstEdit,
