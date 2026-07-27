@@ -1,6 +1,7 @@
 import { Cause, Duration, Effect, Exit, Option, Schema } from "effect"
 import {
   applyAgentCapabilityEnvironment,
+  withoutAgentCapabilityEnvironment,
   type AgentCapabilityManager,
 } from "./agent-bridge"
 import type {
@@ -76,6 +77,22 @@ class SessionTransportTimeout {
 
 const programInputFailed = () =>
   new SessionOperationError("program-input-failed")
+
+/**
+ * Whether this daemon is the thing that will run the program.
+ *
+ * Capability provisioning belongs to the execution target, and a capability
+ * this daemon mints only works on this daemon's machine — the file carries
+ * local permissions and the socket path written inside it is a local path. So
+ * an absent execution target means "here", and the daemon provisions it; a
+ * present one means somewhere else, and whatever daemon lives there provisions
+ * it instead. For a daemon home that is that home's own daemon, which is why
+ * remote residency needed nothing built for this. For an ssh target it is
+ * nobody, which is why that model is being retired.
+ */
+const runsOnThisMachine = (
+  execution: SessionRecord["execution"],
+): boolean => execution === undefined
 
 const executionTargetsEqual = (
   left: SessionRecord["execution"],
@@ -436,7 +453,8 @@ export const startSessionService = ({
               : {}),
           }
           const capability =
-            agentCapabilities === undefined
+            agentCapabilities === undefined ||
+            !runsOnThisMachine(resolvedLaunch.execution)
               ? undefined
               : yield* agentCapabilities.prepare(record.id).pipe(
                   Effect.mapError(
@@ -468,7 +486,7 @@ export const startSessionService = ({
 
           const launchEnvironment =
             capability === undefined
-              ? resolvedLaunch.env
+              ? withoutAgentCapabilityEnvironment(resolvedLaunch.env)
               : applyAgentCapabilityEnvironment(
                   resolvedLaunch.env,
                   capability.capabilityFilePath,
@@ -725,7 +743,8 @@ export const startSessionService = ({
             archived: false,
           }
           const capability =
-            agentCapabilities === undefined
+            agentCapabilities === undefined ||
+            !runsOnThisMachine(current.execution)
               ? undefined
               : yield* agentCapabilities.prepare(replacement.id).pipe(
                   Effect.mapError(

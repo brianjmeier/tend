@@ -32,6 +32,7 @@ import { ContextCommandError } from "./context-command"
 import {
   CONTEXT_ROUTE_ERROR_WIRE_MESSAGES,
   type ContextRouteErrorCode,
+  TEND_BUILD_ID,
 } from "./wire-vocabulary"
 import {
   ContextIdSchema,
@@ -661,6 +662,7 @@ export const serveTendApi = ({
               type: "hello",
               daemonInstanceId,
               streamId,
+              buildId: TEND_BUILD_ID,
               sequence,
             }),
           )
@@ -785,12 +787,14 @@ export const serveTendApi = ({
                     ? {
                         protocolVersion,
                         daemonInstanceId,
+                        buildId: TEND_BUILD_ID,
                         status: daemonState.value.status,
                         issue: daemonState.value.issue,
                       }
                     : {
                         protocolVersion,
                         daemonInstanceId,
+                        buildId: TEND_BUILD_ID,
                         status: daemonState.value.status,
                       },
                   { headers: jsonHeaders },

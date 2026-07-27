@@ -17,6 +17,7 @@ import {
   MAXIMUM_INTAKE_COMPONENTS,
   MAXIMUM_PRESENTATION_COMPONENTS,
   SESSION_ISSUE_WIRE_MESSAGES,
+  TEND_BUILD_ID,
 } from "../../src/wire-vocabulary"
 
 /* The renderer's two jobs at the boundary: refuse anything the wire did not
@@ -60,13 +61,15 @@ const feed = (events: readonly unknown[]) => {
     snapshots: unknown[]
     unavailable: unknown[]
     protocolFailures: number
-  } = { snapshots: [], unavailable: [], protocolFailures: 0 }
+    buildSkews: string[]
+  } = { snapshots: [], unavailable: [], protocolFailures: 0, buildSkews: [] }
   const handlers: CanvasStreamHandlers = {
     onSnapshot: (snapshot) => received.snapshots.push(snapshot),
     onUnavailable: (issue) => received.unavailable.push(issue),
     onProtocolFailure: () => {
       received.protocolFailures += 1
     },
+    onBuildSkew: (buildId) => received.buildSkews.push(buildId),
     onClosed: () => undefined,
   }
   const consumer = createCanvasStreamConsumer(handlers)
@@ -86,6 +89,7 @@ const hello = {
   type: "hello",
   daemonInstanceId: "daemon-1",
   streamId: "stream-1",
+  buildId: TEND_BUILD_ID,
   sequence: 0,
 }
 

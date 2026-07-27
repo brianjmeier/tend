@@ -32,6 +32,7 @@ import {
   type TendCanvasState,
 } from "./index"
 import { artifactStorePathForRegistry } from "./daemon"
+import { TEND_BUILD_ID } from "./wire-vocabulary"
 import {
   makeAgentCapabilityManager,
   readAgentCapability,
@@ -1273,6 +1274,62 @@ test("agent routes authenticate exact sessions and expose only generic team comm
               }),
             },
           )
+          /* The point of a `board` grant, exercised end to end: a companion
+             *writes*, on the parent session's behalf, with a credential the
+             daemon that runs it minted. Everything above proves a companion can
+             read and is refused the control rails; nothing proved the write the
+             grant exists for.
+
+             This is exactly the seam a companion on a daemon home reaches —
+             that daemon and its agents share a machine, so `execution` is
+             absent and provisioning happens right here. What stays live-only is
+             the ssh hop and the tunnel, not the grant. */
+          const companionWroteBoard = yield* request(
+            "/v1/agent/artifacts",
+            {
+              method: "POST",
+              headers: companionHeaders,
+              body: JSON.stringify({
+                action: "create",
+                artifactId: "fleet-board",
+                title: "Fleet board",
+                document: {
+                  version: 1,
+                  rootComponentId: "root",
+                  components: [
+                    { id: "root", type: "stack", children: ["line"] },
+                    {
+                      id: "line",
+                      type: "prose",
+                      properties: { text: "Written by a board companion" },
+                    },
+                  ],
+                  data: {},
+                },
+              }),
+            },
+          )
+          const quietCompanionWrite = yield* request(
+            "/v1/agent/artifacts",
+            {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${quietCompanion.token}`,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify({
+                action: "create",
+                artifactId: "not-allowed",
+                title: "Not allowed",
+                document: {
+                  version: 1,
+                  rootComponentId: "root",
+                  components: [{ id: "root", type: "prose" }],
+                  data: {},
+                },
+              }),
+            },
+          )
           const archived = yield* request(
             "/v1/agent/sessions/manage",
             {
@@ -1286,6 +1343,8 @@ test("agent routes authenticate exact sessions and expose only generic team comm
           )
           return {
             archived,
+            companionWroteBoard,
+            quietCompanionWrite,
             activityInspected,
             companionActivity,
             companionArtifacts,
@@ -1337,6 +1396,16 @@ test("agent routes authenticate exact sessions and expose only generic team comm
     expect(result.companionManage.status).toBe(401)
     expect(result.companionActivity.status).toBe(401)
     expect(result.quietCompanionArtifacts.status).toBe(401)
+    // A `board` grant is what makes a companion able to write one, and a
+    // companion granted nothing cannot.
+    expect(result.companionWroteBoard).toMatchObject({
+      status: 200,
+      body: {
+        ok: true,
+        result: { sessionId: "agent-1", artifactId: "fleet-board" },
+      },
+    })
+    expect(result.quietCompanionWrite.status).toBe(401)
     expect(result.unauthorized.status).toBe(401)
     expect(result.unauthorizedActivity.status).toBe(401)
     expect(result.unauthorizedArtifacts.status).toBe(401)
@@ -1937,11 +2006,13 @@ test("the production daemon binds before initialization and recovers in place", 
     expect(result.starting).toEqual({
       protocolVersion: 1,
       daemonInstanceId: "daemon-recovery",
+      buildId: TEND_BUILD_ID,
       status: "starting",
     })
     expect(result.unavailable).toEqual({
       protocolVersion: 1,
       daemonInstanceId: "daemon-recovery",
+      buildId: TEND_BUILD_ID,
       status: "unavailable",
       issue: {
         code: "registry-unavailable",
@@ -1951,6 +2022,7 @@ test("the production daemon binds before initialization and recovers in place", 
     expect(result.ready).toEqual({
       protocolVersion: 1,
       daemonInstanceId: "daemon-recovery",
+      buildId: TEND_BUILD_ID,
       status: "ready",
     })
     expect(result.inventory.sessions).toEqual([])
@@ -2035,6 +2107,7 @@ test("a missing contexts directory has a precise safe daemon status and recovers
     expect(result.unavailable).toEqual({
       protocolVersion: 1,
       daemonInstanceId: "daemon-context-recovery",
+      buildId: TEND_BUILD_ID,
       status: "unavailable",
       issue: {
         code: "contexts-unavailable",
@@ -2045,6 +2118,7 @@ test("a missing contexts directory has a precise safe daemon status and recovers
     expect(result.ready).toEqual({
       protocolVersion: 1,
       daemonInstanceId: "daemon-context-recovery",
+      buildId: TEND_BUILD_ID,
       status: "ready",
     })
   } finally {

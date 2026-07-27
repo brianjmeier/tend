@@ -79,6 +79,52 @@ export const isSessionAgentStatus = (value: unknown): value is string =>
   !lineBreakingCharacter.test(value)
 
 // ---------------------------------------------------------------------------
+// Build identity
+//
+// Which Tend a daemon is, as opposed to which protocol it speaks.
+// ---------------------------------------------------------------------------
+
+/**
+ * The build this copy of Tend was made from. The daemon puts it on `hello` and
+ * on `/v1/health`; the renderer accepts a canvas only from a daemon that
+ * answers with the same one.
+ *
+ * `protocolVersion` cannot do this job. It says the *shape* of the wire is
+ * understood, and it only moves when the shape breaks — so two Tends that
+ * disagree about a route, a field's meaning, or a sentence's bytes both answer
+ * `1` and look identical. That gap is not hypothetical now that a home
+ * provisions itself: a daemon pushed to a box in March and a laptop rebuilt in
+ * July agree on the protocol and on nothing else, and every symptom of it
+ * arrives as a decode rejection — which is exactly what a corrupted stream
+ * looks like. Skew was indistinguishable from corruption, so the shell retried
+ * forever and the one fix that works (push the binary again) was the one
+ * nothing suggested.
+ *
+ * The value is pinned to the application version in `src-tauri/tauri.conf.json`
+ * by `wire-contracts.test.ts` so the two cannot drift. **What that buys and
+ * what it does not:** two builds of the same version are indistinguishable
+ * here, so this catches a home left behind across a version bump and not one
+ * left behind across an afternoon. Stamping a commit into the constant at build
+ * time is the strictly better source and needs a build step to write it into
+ * the daemon binary and the renderer bundle from one place; until that exists,
+ * bumping the version is what marks a build as a different one.
+ */
+export const TEND_BUILD_ID = "0.1.0"
+
+/**
+ * A build identity that is *shaped* like one, whoever's build it is. The
+ * renderer needs this separately from equality: a value that fails here is a
+ * daemon talking nonsense, and a well-formed value that simply is not ours is a
+ * different Tend. Those are different problems with different fixes, and
+ * collapsing them is the bug the fingerprint exists to close.
+ */
+export const isBuildIdentity = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length > 0 &&
+  value.length <= 64 &&
+  /^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(value)
+
+// ---------------------------------------------------------------------------
 // Document caps
 //
 // A context authors components; the daemon's board compiler wraps them in one
