@@ -1,354 +1,332 @@
-# A storage seam for contexts — redesign
+# Context state: one directory per name
 
-Supersedes the proposal in `HANDOFF.md` ("Next: a storage seam for contexts"). That
-one was designed from a sample of two contexts and reviewed by nobody; this one
-starts from the exhaustive survey below. The observation it rested on survives.
-Most of its design does not.
+**Status: proposed, simplified per Brian 2026-07-28. Not built.**
 
-## What the survey actually found
+This replaces the area-vocabulary design reviewed on 2026-07-27. The full attack
+history — two adversarial passes, a removal test, two validator bugs caught by
+running them — is in the git history of this file (`55c94b84`). What survived is
+recorded here; what didn't is in the refusals section with the reason it didn't.
 
-Not two sites. **Eleven**, across five contexts and — the part nobody looked for —
-**three of them outside contexts entirely.** (An earlier draft said "nine" over a
-ten-row table and had missed the eleventh; the miscount is left recorded because the
-habit of counting the table is the point.)
+Brian's constraint, verbatim, which governs everything below:
 
-| where | root | subtree | purpose | shape |
-|---|---|---|---|---|
-| `pr-medics.ts:505` | data | `contexts/pr-medics` | `medics.json`, `audit.jsonl`, `programs/` | own, per-context |
-| `pr-fleet.ts:328` | data | `contexts/pr-fleet` | `fleet.json`, `audit.jsonl` | own, per-context |
-| `pr-babysitters.ts:76` | data | `contexts/pr-babysitters` | `comments.json` | own, per-context |
-| `pr-babysitters.ts:67` | data | `workspaces/workers/manifest.json` | reads **workers'** manifest | **cross-context** |
-| `worker-workspaces.ts:80` | data | `workspaces/workers` | git clones + manifest | own, per-session |
-| `pi-program-adapter.ts:20` | data | `sessions/workers` | pi `--session-dir` | own, per-session |
-| `review-workspaces.ts:40` | data | `workspaces/reviewers` | clones + manifest | own, per-session |
-| `reviewers/tend.context.ts:12` | data | `sessions/reviewers` | pi session root | own, **module-eval time** |
-| `profiles/…/profile.ts:147` | data | `sessions/context-builder` | context-builder session root | **not a context** |
-| `profiles/…/pi-extension.ts:844` | **config** | `settings.json` | reads appearance | **not a context, other root** |
-| `profiles/…/profile.ts:61` | **authoring** | `profiles/pi-personal-subscription/` | resolves the pi extension file | **fourth root, module-eval** |
+> We want context config to be as simple and general as possible, no particular
+> cases later. […] Instead of thinking I want to save "what did I already decide"
+> or "how far have I already read", we just need a primitive to save state,
+> general state. And each context can do whatever with that state.
 
-`board-agent` needs nothing. `codex-smoke` uses `~/.tend/` — which turns out not to
-be a third root at all; see below.
+## The problem, in two sentences
 
-### `codex-smoke` is not a third root
-
-It reads as one until you read its header. `codex-smoke.ts:23-25` says it "runs *on*
-a remote home's daemon", and `provision.rs:17` launches that daemon with
-`--registry-path ~/.tend/session-registry.json`. So on the machine `codex-smoke`
-actually runs on, `dirname(registryPath)` **is** `~/.tend`. Its literals are this
-seam's own remote answer, written by hand before the seam existed. Moving it on is
-identity there; nothing on macOS relocates, because none of its state was ever there.
-
-Its two paths do not move together, though:
-
-- `repoPath` (`~/.tend/test/michiadas`) is a checkout the smoke test works in —
-  storage-shaped, and belongs on the seam.
-- `codexBin` (`~/.tend/bin/codex`) is a sibling of `tend-daemon` in a directory
-  `provision.rs:11` creates (`mkdir -p ~/.tend/bin ~/.tend/contexts`) and the kit
-  install populates. That is **install layout**, owned by provisioning. Pushing it
-  through a *storage* seam would be the particular case, not the removal of one.
-
-An earlier draft of this section drew the wrong conclusion from that split, and it is
-recorded because the correction is the useful part. It observed that
-`dirname(registryPath)` has three consumers — the daemon's own state, the install
-layout, and context storage — and proposed that the areas should therefore name the
-root's *actual on-disk layout*, so that `bin/` becomes an area and nothing is
-excluded. Excluding things, it argued, is where particular cases come from.
-
-That is exactly backwards. The root also holds `agent-capabilities/` — per-session
-bearer tokens in a deliberately `0700` directory — and, remotely, `bin/tend-daemon`.
-An area vocabulary that names the whole layout hands both to any context through a
-blessed API. The exclusion **is** the safety property, not a wart on it. `codexBin`
-stays off the seam not because it was overlooked but because install layout is
-provisioning's, and the seam's refusal to name it is load-bearing.
-
-Three consequences the old proposal could not have seen from two samples:
-
-1. **`pr-babysitters` is not the honest first context to move.** It was named as the
-   one that "does not care". It is the one whose need `<state>/<contextId>/` scoping
-   — "so scoping needs no validation" — **forbids by construction**. Its default
-   `manifestPath` (`:67`, defaulted at `:428`, read at `:355`) reaches into the
-   workers context. `pr-medics` or `pr-fleet` is the honest first mover: pure
-   per-context state, no clone, no cross-context read.
-2. **The daemon does compute a path, transitively.** `daemon-sidecar.ts:4` imports
-   `piPersonalSubscriptionContextBuilderAdapter`, whose `profile.ts:147` hardcodes
-   the macOS root. The founding observation — "the daemon never computes a path" —
-   is true of its four flags and false of its imports.
-3. **There is no single local root.** See below. This is the one that matters most.
-
-## The local root is two roots, and macOS hides it
-
-Verified against `tauri-2.11.5/src/path/desktop.rs`, not from memory:
-
-| | `app_config_dir()` | `app_local_data_dir()` |
-|---|---|---|
-| macOS | `~/Library/Application Support/<id>` | `~/Library/Application Support/<id>` |
-| Linux | `~/.config/<id>` | `~/.local/share/<id>` |
-
-`lib.rs:119-128` uses **both**: `settings.json` goes to config, while
-`session-registry.json`, `tend.sock` and `homes/` go to data. On macOS these are the
-same directory, so the split is invisible on the only machine anyone develops on.
-
-**This is a trap inside the fix.** `pi-extension.ts:844` reads `settings.json` through
-the data-shaped literal. It is correct on macOS by coincidence. A one-root seam
-derived from `registryPath` would keep it correct on macOS and leave it broken on
-Linux — the original bug, reproduced through its own remedy, in the shape this
-codebase keeps producing: quietly.
-
-Any seam that offers contexts "the root" is therefore wrong. It must either name
-which root, or not traffic in that path at all.
-
-## The fourth root, and why the area vocabulary must stay closed
-
-There is a root beyond the three: `profile.ts:61` resolves the pi extension out of
-`~/.config/tend/profiles/pi-personal-subscription/`. That is neither Tauri root
-(`~/.config/dev.michiadas.tend`, `~/.local/share/dev.michiadas.tend`) nor `~/.tend`.
-It is the **authoring** root — the sibling of `~/.config/tend/contexts`, which is the
-default `--contexts-directory` (`settings.rs:53`). Authored source on one side,
-durable state on the other. It is consumed at module-eval time by
-`reviewers/tend.context.ts:10` and `workers/pi-program-adapter.ts:41`, and on a
-remote home `~/.config/tend/profiles/` **does not exist at all**.
-
-So the two derivations are symmetric, and both come from flags the daemon already
-has: state from `dirname(registryPath)`, authoring from `dirname(contextsDirectory)`.
-Deriving *state* location from `contextsDirectory` would be wrong — it is
-user-configurable, and data should not move when someone repoints a checkout. But
-deriving *profiles* from it is right for exactly the same reason: profiles are
-authored source, and they should travel with the contexts they belong to.
-
-**And the state root must never be handed out whole.** It contains, verified:
-
-- `agent-capabilities/` — per-session capability files holding `randomBytes(32)`
-  bearer tokens, written `0600` inside a `0700` directory whose modes are checked on
-  read (`agent-bridge.ts:171,186,210,245`). The daemon computes this directory as
-  `join(dirname(registryPath), "agent-capabilities")` (`daemon.ts:103`).
-- `session-registry.json` and its sidecar `${registryPath}.artifacts.json`
-  (`daemon.ts:53`), `tend.sock`, `homes/`, and on macOS — through the config/data
-  coincidence above — `settings.json`.
-- Remotely, `bin/tend-daemon` itself (`provision.rs:11`).
-
-A containment-only rule ("stay under the root") therefore puts minted bearer tokens
-and the daemon binary inside a *blessed* API's reach. Contexts are trusted in-process
-code that could `join` its way anywhere regardless, so this is a guardrail rather
-than a wall — but the codebase already treats the `id-` encoding as a guard worth
-having, and by that standard "stay under the root **and** inside a known area" is
-the boundary. The three-literal area vocabulary is not a stingy enumeration to be
-widened later. **It is the entire safety property**, and every proposal to add an
-area is a proposal to move that line.
-
-## What is settled by evidence
-
-**No fifth flag.** `registryPath` is `app_local_data_dir()/session-registry.json`
-(`lib.rs:128`), so `dirname(registryPath)` **is** the data root — byte-identical to
-what all nine sites hardcode today, and `sessions/`, `workspaces/`, `contexts/`
-already sit beside it on disk. Remotely it yields `~/.tend`, where `contexts/`,
-`bin/` and `tend.sock` already live (`provision.rs:17`). Zero migration, both ends.
-
-Derive from `registryPath` and nothing else. `contextsDirectory` and
-`repositoryPath` are user-configurable (`settings.rs:43-44`, with a test at `:338`
-for a custom contexts directory); pinning data location to where context *source*
-lives would move every context's data when a user repoints their checkout.
-
-A flag would also skew. The remote daemon binary is pushed independently and
-`start-daemon` is lock-guarded and never kills anything, so a new
-`START_DAEMON_SCRIPT` passing ten arguments to an older `~/.tend/bin/tend-daemon`
-trips `arguments_.length !== 8` (`daemon-sidecar.ts:30`) and dies at startup: a live
-tunnel, a refused probe, a healthy daemon reported as a corpse. For the third time.
-
-**No auto-removal on cleanup.** Checked rather than assumed:
-
-- `isCleanupRequired` is `definition?.onSessionCleanup !== undefined`
-  (`runtime.ts:1200`) and gates whether `cleanupContextId` is ever set
-  (`session-service.ts:443`). A context without a cleanup handler would **silently
-  never remove anything**.
-- Forcing it true drags storage users onto the cleanup path, where a failed cleanup
-  **fails the archive** (`session-cleanup-failed`, `session-service.ts:948-955`).
-- It runs under `archiveTimeout`, default **5 seconds** (`runtime.ts:1193`).
-  `workers` and `reviewers` store git clones. Removing a multi-gigabyte tree inside
-  five seconds is not a bet worth making, and losing it is not a bet worth making
-  either — a failed session's workspace is the thing someone wants to read.
-
-Tend gives a *place*. Lifetime stays with the author, who mostly already has an
-`onSessionCleanup` to put it in.
-
-One honest limit on that argument, since it was written to be attacked: all three
-bullets rule out riding the **existing** cleanup path. They say nothing about a
-post-archive background sweep, which would sit outside `isCleanupRequired` and
-outside `archiveTimeout` entirely. The evidence forecloses one implementation; the
-feature is foreclosed only by the evidence-free half of the case, which is that a
-failed session's workspace is the thing someone wants to read. Anyone proposing the
-sweep should be met on that ground, not with these three bullets.
-
-**Reachable at runtime, not only at setup.** `companion` sits on
-`ContextRuntimeToolkit` and its own doc (`session.ts:404-417`) records why: authors
-were "stashing `setup`'s toolkit in a module-level variable and closing over it"
-when a command needed it. Provisioning happens at session-arrival and command time.
-A setup-only seam re-creates that defect exactly.
-
-**Cross-context is not a special case.** Address a place as
-`(contextId, ...segments)` with your own id as the default. `pr-babysitters` reading
-`workers` is then the same call with a different first argument, not a bolt-on. The
-validation rule simplifies too: one rule (stay under the root) instead of two
-(stay under the root *and* be your own id).
+The daemon is told all four of its paths (`--socket-path`, `--contexts-directory`,
+`--repository-path`, `--registry-path`) and never computes one, which is why one
+binary runs on macOS and Linux. Contexts are told nothing, so eleven sites across
+five contexts and three non-context files hardcode
+`join(homedir(), "Library", "Application Support", "dev.michiadas.tend", …)` —
+macOS-only, silently wrong on Linux, and the concrete blocker on running any of
+those contexts on a remote home.
 
 ## The interface
 
+The entire context-facing surface is one function:
+
 ```ts
-// src/storage.ts
-export type TendStorageArea = "contexts" | "workspaces" | "sessions"
+// src/context.ts
 
-export interface TendStorageLayout {
-  /** `<stateRoot>/<area>/<owner>/<...segments>`. Throws, naming the offender,
-   *  on any part that is not a single clean path component. */
-  readonly path: (
-    area: TendStorageArea,
-    owner: string,
-    ...segments: readonly string[]
-  ) => string
-}
-
-export const makeTendStorageLayout = (stateRoot: string): TendStorageLayout
-
-// src/context.ts — defineContext gains a function form; the static form stays legal
 export interface ContextEnvironment {
-  readonly storage: TendStorageLayout
+  /**
+   * The absolute path of the directory Tend reserves for `name` —
+   * `<stateRoot>/<name>`. Pure path arithmetic: no I/O, nothing is created,
+   * nothing is watched, nothing is cleaned up. The caller owns everything at
+   * and below the returned path; Tend never looks inside it.
+   *
+   * `name` must be a single clean path component (see rule below); anything
+   * else throws synchronously, naming the offender.
+   */
+  readonly stateDirectory: (name: string) => string
 }
-export type ContextDefinitionFactory = (tend: ContextEnvironment) => ContextDefinition
+
+export type ContextDefinitionFactory = (
+  tend: ContextEnvironment,
+) => ContextDefinition
+
+export const defineContext = (
+  definition: ContextDefinition | ContextDefinitionFactory,
+): ContextDefinition | ContextDefinitionFactory => definition
 ```
 
-Wired where the precedent already sits — `daemon.ts:103` derives `agent-capabilities`
-from `dirname(registryPath)` today, and this goes in beside it:
+The static object form stays legal — `board-agent`, which needs no paths, does
+not change a byte. A context that needs a place wraps its definition in a
+function and closes over `tend`:
 
 ```ts
-storage: makeTendStorageLayout(dirname(registryPath))
-```
-
-`StartTendRuntimeOptions.storage` is **required, with no default**. A `homedir()`
-fallback would rebuild the bug inside the seam meant to remove it.
-
-At the call sites, every context already exposes the path as an option —
-`stateDirectory`, `rootDirectory`, `sessionRoot`, `manifestPath`, `cursorPath` — because
-tests forced those seams into existence. So each change is: delete the hardcoded
-default, make the option required, pass it from the entry file.
-
-```ts
-export default defineContext((tend) =>
-  createPrBabysittersContextDefinition({
+export default defineContext((tend) => {
+  const dir = tend.stateDirectory("pr-medics")
+  return createPrMedicsContextDefinition({
     repository: "brianjmeier/michiadas",
-    manifestPath: tend.storage.path("workspaces", "workers", "manifest.json"),
-    cursorPath: tend.storage.path("contexts", "pr-babysitters", "comments.json"),
-  }),
-)
+    stateDirectory: dir,
+  })
+})
 ```
 
-The cross-context read is the same call with a different owner — and now greppable at
-the definition's front door, where review can see it, instead of buried in a
-`defaultWorkersManifestPath()` three hundred lines down.
+### Semantics, precisely
 
-**The validation rule**, which is the whole traversal guard: every part must be a
-single clean path component — non-empty, trimmed, bounded, not `.` or `..`, and
-containing no forward slash, no backslash, and no character in `U+0000–U+001F` or
-`U+007F` (the class `context.ts:20` already uses, plus the separators). Containment
-then holds **by construction**: `join` of parts that contain no separator and are not
-`..` cannot leave the root. No `normalize`, no `startsWith` prefix test — that check is
-the historically buggy one and is symlink-fragile.
+- **Returns a path, does nothing else.** Contexts already `mkdir` recursively
+  before every write (`pr-medics.ts:573`, `pr-babysitters.ts:256`, both
+  workspace provisioners); the SDK adding I/O would duplicate that and give the
+  call a failure channel it doesn't need.
+- **No structure below the name.** No areas, no segments, no per-session
+  variant. What used to be `workspaces/workers/<uuid>` becomes whatever the
+  workers context decides — e.g. `state/workers/workspaces/<uuid>` — laid out
+  by its own code. The 2026-07-27 design's `"contexts" | "workspaces" |
+  "sessions"` vocabulary was Tend deciding which kinds of state exist; a sixth
+  context with a new kind would have needed an enum widened. Gone.
+- **Any name, including another context's.** `pr-babysitters` reads the workers
+  context's workspace manifest — that is its actual job (it babysits PRs that
+  worker sessions produced, so it must map PR → worker session → clone). Under
+  this interface that is `tend.stateDirectory("workers")` — the same call with
+  a different argument, visible at the definition's front door instead of
+  buried in a `defaultWorkersManifestPath()` three hundred lines down. The
+  *relative* layout inside `state/workers` (that the manifest is at
+  `workspaces/manifest.json`) is a contract between those two contexts, in
+  their code, where it belongs. The SDK does not know it exists.
+- **The name rule** (the whole validation, replacing last design's path
+  grammar): non-empty, ≤ 128 chars, equal to its own `trim()`, not `.` or
+  `..`, and containing no `/`, no `\`, and no character in `U+0000–U+001F` or
+  `U+007F` — the class `context.ts:20` (`boundedTrimmedString`) already uses,
+  plus the two separators. Everything past the returned directory is the
+  author joining paths in their own trusted code, exactly as they do today.
+  (Both prior attempts at a richer rule were wrong when actually executed —
+  one rejected every hyphenated context id, the corrected one still admitted
+  `".."` as a segment. A one-component rule is small enough to be run against
+  every real name in the repo, and was.)
 
-This composes with the existing worker-id convention rather than replacing it:
-`id-${encodeURIComponent(sessionId)}` still passes (`..%2F..` holds no separator), while
-a *forgotten* encoding — a raw `worker-../../shared` — now throws loudly instead of
-traversing silently. The seam turns that guard from a convention into a mechanism.
+### Where the root comes from
 
-> The first draft of this validator was written as a regex and **rejected every
-> hyphenated context id** — `pr-medics`, `pr-babysitters`, `board-agent`,
-> `context-builder` — while accepting `..%2F..`, under a comment claiming it excluded
-> control characters, which it did not check at all. It was caught by running it, not
-> by reading it. A guard named for behaviour it does not assert, inside the safety
-> rule of a document about that exact defect.
+```
+stateRoot = join(dirname(registryPath), "state")
+```
 
-## The forks — these want a decision, not a guess
+No new daemon flag. `dirname(registryPath)` is already the daemon's derivation
+root — `daemon.ts:103` computes `join(dirname(registryPath), "agent-capabilities")`
+and `daemon.ts:53` computes `${registryPath}.artifacts.json` today. Concretely:
 
-**Fork A — how does a definition built at module-eval time get the root?**
-`defineContext` is an identity function over a static object (`context.ts:282`), and
-`reviewers/tend.context.ts:12` computes `sessionRoot` *at module scope*, before any
-toolkit exists. Three ways out, and they differ in blast radius:
+| where | registryPath | stateRoot |
+|---|---|---|
+| macOS (local app) | `~/Library/Application Support/dev.michiadas.tend/session-registry.json` (`lib.rs:128`) | `~/Library/Application Support/dev.michiadas.tend/state` |
+| Linux (local) | `~/.local/share/dev.michiadas.tend/session-registry.json` | `~/.local/share/dev.michiadas.tend/state` |
+| remote home | `~/.tend/session-registry.json` (`provision.rs:17`) | `~/.tend/state` |
 
-- **A1** — `defineContext` accepts a function of the layout. General; changes the
-  shape of every context file.
-- **A2** — an importable resolved layout the runtime populates before module
-  evaluation. No author churn; ambient global, and awkward to test.
-- **A3** — contexts stop computing roots at module scope and resolve inside
-  `setup`/`onSessionCreate`. No seam change at all; a userland refactor of
-  `reviewers` and the two profile sites.
+A fifth flag was rejected with evidence, not preference: the remote daemon
+binary is pushed independently of the app and `start-daemon` is lock-guarded
+and never kills anything, so a new script passing ten args to an old binary
+dies on the hard `arguments_.length !== 8` check (`daemon-sidecar.ts:30`) — a
+live tunnel, a refused probe, a healthy daemon reported as a corpse. Derivation
+cannot skew because it changes no argv.
 
-**Resolved: A1, with the static form kept legal.**
+Putting everything under `state/` (rather than directly under the root) is
+load-bearing, not cosmetic. The root's other children are
+`agent-capabilities/` — per-session `randomBytes(32)` bearer tokens, written
+`0600` in a `0700` directory (`agent-bridge.ts:171,186,245`) — plus
+`session-registry.json`, `tend.sock`, `homes/`, and remotely `bin/tend-daemon`
+itself. `stateDirectory` can only name children of `state/`, so none of those
+are reachable through the blessed API, and no vocabulary rule has to say so.
 
-A2 is disqualified by the codebase's own machinery: the `tend` module contexts import
-is synthesized off `globalThis[Symbol.for(...)]` (`context-module.ts:33`), a
-**per-process singleton**, while tests run multiple runtimes with different roots in
-one process. An ambient root races in exactly the tests that would catch it. An
-environment variable is the same design with less scoping, so it inherits the defect
-rather than escaping it.
+### Wiring
 
-A3 is disqualified because there is no later: `SessionLaunchRequest` (`session.ts:168`)
-and `SessionCleanupRequest` (`session.ts:464`) carry **no toolkit**, and those hooks
-are where `workers`/`reviewers` actually consume paths. Its blast radius was also
-understated here in an earlier draft — every `tend.context.ts` calls its factory at
-module scope, so the defaulted path options in all five contexts evaluate at
-module-eval, not just `reviewers`. And `profile.ts:142` is not a context at all: it is
-wired into the daemon as a `ProgramLaunchAdapter` (`daemon-sidecar.ts:60`), so fixing
-it means changing adapter construction in `src/` — a seam change, which is precisely
-what A3 claimed to avoid.
+```ts
+// src/runtime.ts — StartTendRuntimeOptions
+readonly stateRoot: string   // REQUIRED, no default
 
-A1 is the only option where the value exists before everything that needs it. It costs
-one guarded call-then-decode step in discovery, one new author-facing error sentence,
-and a one-line wrapper in the entry files that were lying about paths. `board-agent`
-does not change a byte. Tests gain the ability to pass a stub layout instead of
-depending on the tester's real home directory.
+// src/daemon.ts — beside the agent-capabilities derivation it mirrors
+stateRoot: join(dirname(registryPath), "state")
+```
 
-**Fork B — does the seam traffic in the config root at all? — RESOLVED: no, and it
-is not blocking.**
-The seam exposes the state root only. The daemon's four flags are all state-side, so
-a `configPath()` would be a promise it cannot keep on Linux — the same species of lie
-as putting a daemon-local capability on the wire toolkit.
+`stateRoot` is required with no default because a `homedir()` fallback would
+rebuild the original bug inside the seam built to remove it. Discovery
+(`discoverContexts` / the reload loop) gains one step: if a module's default
+export is a function, call it with `{ stateDirectory }` — guarded the same way
+`callContextHook` guards author code, so a throwing factory becomes a
+`ContextDiscoveryError` with an author-facing sentence, not a daemon crash —
+then decode the result exactly as today.
 
-Appearance stays where it is consumed, and the constraint is real: `profile.ts:131`
-passes **both** themes at launch (`--theme light --theme dark`) and
-`pi-extension.ts:1138` picks between them at runtime from
-`appearanceRuntime.read()`, which is synchronous. A launch-time value goes stale and
-a wire round-trip is the wrong shape, so neither replaces it.
+Why a factory argument and not something quieter — both alternatives fail
+concretely, not aesthetically:
 
-But the urgency was overstated. On a remote home there is no `settings.json` and no
-Tend app, and the existing `catch → "light"` is already the correct answer there. The
-read is right on macOS and degrades gracefully everywhere else, which makes it the
-least pressing of the eleven sites rather than a blocker. Give it a platform-aware
-path and a comment naming the config/data coincidence, on its own schedule.
+- **An ambient/global** (env var, module-level singleton): the `tend` module
+  contexts import is synthesized off `globalThis[Symbol.for(…)]`
+  (`context-module.ts:33`) — per-process — while tests run multiple runtimes
+  with different roots in one process. An ambient root races in exactly the
+  tests that would catch a regression.
+- **"Resolve it later, inside hooks"**: there is no later. `SessionLaunchRequest`
+  (`session.ts:168`) and `SessionCleanupRequest` (`session.ts:464`) carry no
+  toolkit, and every `tend.context.ts` calls its factory at module scope, so
+  defaulted path options evaluate before any runtime object exists.
 
-**Fork C — what does a remote home's root mean?**
-Kept separate deliberately. `START_DAEMON_SCRIPT` launches with
-`--repository-path "$HOME"`, so a remote home's "repository" is the home directory
-and `workers`/`reviewers` have nothing real to clone from even with storage fixed.
-Storage does not fix that and should not pretend to.
+Tests gain something real: a context entry file becomes a function you can call
+with `{ stateDirectory: (n) => join(tmp, n) }` instead of code that can only be
+exercised against the tester's actual home directory.
 
-## What no test would have caught
+## Site-by-site migration
 
-Removal test, run rather than reasoned: the macOS root in
-`pi-program-adapter.ts` was swapped for a derived-style path and the suites re-run.
-**Exactly two failures, both tautological, nothing functional.**
+Every context already exposes its paths as options (`stateDirectory`,
+`rootDirectory`, `sessionRoot`, `manifestPath`, `cursorPath`) because tests
+forced those seams to exist. So each migration is the same three moves: delete
+the hardcoded default, make the option required, pass it from the entry file.
+The factories and their file formats do not change.
 
-Both assert `join(homedir(), "Library", "Application Support", …)` — rebuilding the
-source's own expression, so on Linux both sides compute the same meaningless path
-and the test passes. That is why the suite passing on Linux at parity was true and
-hollow at once: parity was measured by assertions incapable of telling the platforms
-apart. Three such tests exist (`pi-program-adapter.test.ts:18,68`,
-`pr-babysitters.test.ts:1772`).
+| site (today) | today's path | becomes |
+|---|---|---|
+| `pr-medics.ts:505` | `<root>/contexts/pr-medics/` | `stateDirectory("pr-medics")` |
+| `pr-fleet.ts:328` | `<root>/contexts/pr-fleet/` | `stateDirectory("pr-fleet")` |
+| `pr-babysitters.ts:76` (cursor) | `<root>/contexts/pr-babysitters/comments.json` | `join(stateDirectory("pr-babysitters"), "comments.json")` |
+| `pr-babysitters.ts:67` (cross-context) | `<root>/workspaces/workers/manifest.json` | `join(stateDirectory("workers"), "workspaces", "manifest.json")` |
+| `worker-workspaces.ts:80` | `<root>/workspaces/workers/` | `join(stateDirectory("workers"), "workspaces")` |
+| `pi-program-adapter.ts:20` | `<root>/sessions/workers/` | `join(stateDirectory("workers"), "sessions")` |
+| `review-workspaces.ts:40` | `<root>/workspaces/reviewers/` | `join(stateDirectory("reviewers"), "workspaces")` |
+| `reviewers/tend.context.ts:12` | `<root>/sessions/reviewers/` | `join(stateDirectory("reviewers"), "sessions")` |
+| `profile.ts:147` (context-builder) | `<root>/sessions/context-builder/` | told by `daemon-sidecar.ts` — see below |
+| `codex-smoke.ts:121` (`repoPath`) | `~/.tend/test/michiadas` | `join(stateDirectory("codex-smoke"), "repo")` |
+| `pi-extension.ts:844` (appearance) | `<config>/settings.json` | **stays** — see below |
 
-One of them is worse than tautological. `a worker id cannot redirect Pi history
-outside Tend App Support` is a real traversal-containment guard — `.`, `..`,
-`worker-../../shared` must encode to `id-.`, `id-..`, `id-worker-..%2F..%2Fshared` —
-but it pins the macOS root inside the same `toEqual`. So the platform fix red-lights
-a **security** guard, and whoever sees that red will be tempted to retarget the
-literal rather than ask what the guard is for. Its name bakes a macOS folder into a
-property that has nothing to do with macOS.
+Notes on the three that are not plain substitutions:
 
-Fix these first, separately, and for their own reason: assert the encoding, take the
-root from wherever the source takes it. A guard that fails when the code is
-corrected is a ratchet pointed the wrong way.
+- **`profile.ts:147`** is not a context — it is the context-builder launch
+  adapter, imported by the daemon's own entry (`daemon-sidecar.ts:4`). It
+  becomes a factory told its root, and the sidecar composes it from the flag it
+  already parses: `createPiPersonalSubscriptionContextBuilderAdapter({
+  sessionRoot: join(dirname(options.registryPath), "state", "context-builder",
+  "sessions") })`. Same derivation, same file that already knows the registry
+  path.
+- **`codex-smoke.ts:122` (`codexBin`)** does *not* move. `~/.tend/bin` is
+  created by provisioning (`provision.rs:11`) and holds `tend-daemon`; that is
+  install layout, owned by the provisioner, and a state seam that could name it
+  would put the daemon binary in a blessed API's reach.
+- **`pi-extension.ts:844`** reads `settings.json` (the *config* root — same
+  directory as data on macOS, `~/.config/dev.michiadas.tend` on Linux) from
+  inside pi, out of process, synchronously, at render time. No context seam can
+  reach it and none should try. It gets a ten-line platform-aware path with a
+  comment naming the macOS config/data coincidence, on its own schedule. Its
+  `catch → "light"` already degrades correctly where no settings file exists.
+
+**One-time disk migration** (local, my machine only — this layout was invented
+by the contexts' hardcoded defaults, never promised by Tend):
+
+```
+cd "$HOME/Library/Application Support/dev.michiadas.tend"
+mkdir -p state/workers state/reviewers
+mv contexts/pr-medics        state/pr-medics
+mv contexts/pr-fleet         state/pr-fleet
+mv contexts/pr-babysitters   state/pr-babysitters
+mv workspaces/workers        state/workers/workspaces
+mv sessions/workers          state/workers/sessions
+mv workspaces/reviewers      state/reviewers/workspaces
+mv sessions/reviewers        state/reviewers/sessions
+mv sessions/context-builder  state/context-builder/sessions   # after mkdir -p state/context-builder
+rmdir contexts workspaces sessions 2>/dev/null
+```
+
+Skipping the `mv` is also survivable — contexts would start with empty state
+(re-reading PR comments once, re-cloning workspaces) — but moving is cheap and
+keeps the babysitter's cursor and the medics' dispatch ledger.
+
+## What stays userland, permanently
+
+The things the previous discussion kept naming — manifests, cursors, audit
+logs, debounce ledgers — are files the example contexts invent for themselves.
+They appear in this document only as evidence of *why* contexts need a durable
+place:
+
+- workers/reviewers keep a `manifest.json` mapping session id → clone
+  directory, because clone dirs are named by UUID and something must make them
+  attributable after a restart, and a `state: "preparing"` entry marks a clone
+  that died mid-`git`.
+- pr-babysitters keeps `comments.json`, a read cursor (PR → thread → last
+  comment id) so polling doesn't reprocess every comment forever.
+- pr-medics keeps `medics.json` (two-strikes debounce + PR → medic session, so
+  one flaky CI blip doesn't dispatch an agent and no PR gets two medics) and
+  `audit.jsonl`, one line per GitHub mutation made in Brian's name.
+
+None of these words exists in the SDK. The SDK hands out a directory; these are
+what five particular contexts chose to put in theirs.
+
+## Refusals, recorded
+
+1. **No area vocabulary** (`contexts|workspaces|sessions`) — it was Tend
+   taxonomizing state kinds from a sample of five contexts; the general
+   primitive makes it needless, and the exposure problem it existed to solve
+   (bearer tokens, `bin/`) is solved structurally by the `state/` subdirectory.
+2. **No fifth daemon flag** — argv contract + remote binary skew, above.
+3. **No auto-removal, no lifecycle, no TTL** — the evidence forecloses riding
+   the existing cleanup path (`isCleanupRequired` silently no-ops for contexts
+   without a cleanup handler, `runtime.ts:1200`; a failed cleanup fails the
+   whole archive, `session-service.ts:948`; `archiveTimeout` defaults to 5s
+   against payloads that are git clones). A post-archive background sweep
+   remains *possible* but is refused on different ground: a failed session's
+   workspace is exactly what someone wants to read afterwards.
+4. **No I/O helpers** (read/write/mkdir) — authors own bytes; the contexts'
+   atomic-write code (`.tmp` + `rename`) is correct and theirs.
+5. **No per-session sugar** — `sessionPath(sessionId)` would bake pi's `id-`
+   encoding into the SDK: the first particular case.
+6. **No placement on any toolkit** — `TendToolkit` is the wire surface
+   (`daemon-client.ts` publishes exactly it, so nothing daemon-local may join
+   it); `ContextRuntimeToolkit` never reaches module-eval time or the
+   launch/cleanup hooks. The factory argument is the only door that is open
+   before everything that needs the value.
+7. **No `Effect` wrapper on `stateDirectory`** — pure sync path arithmetic; a
+   bad name is an author bug and throws, like `compileBoardDocument`.
+8. **No config root in the SDK** — the daemon's flags are all data-side, so a
+   `configDirectory()` would be a promise the daemon cannot keep on Linux.
+
+## The context-facing SDK, swept
+
+The complete surface a context author touches today, one verdict each —
+so this review can be repeated for the next "too particular" candidate.
+
+**`ContextDefinition`** (`context.ts:269`): `id`, `title`, `commands?`,
+`sessionExecution?`, `onSessionCreate?`, `onSessionCleanup?`,
+`onSessionArrive?`, `setup?`.
+
+| member | verdict |
+|---|---|
+| `id`, `title` | General. |
+| `commands` | General — typed input/output schemas + `run`; the vocabulary is the author's. |
+| `sessionExecution` | **Flagged.** `codex-smoke.ts:24` says this model "is being retired". Retire it or un-say it; a half-retired knob is where the next hardcode nests. |
+| `onSessionCreate` / `onSessionCleanup` / `onSessionArrive` | General. But see `repositoryPath` below. |
+| `setup` | General. |
+
+**Toolkits** (`session.ts:359–418`, `context.ts:149–187`): `TendToolkit` =
+`sessions` (archive/create/inspect/restore/sendInput/setDisplayName/transfer);
+`ContextRuntimeToolkit` adds `companion`; `ContextToolkit` adds `run`,
+`setPresentation`, `setBoard`, `setIntake`.
+
+| member | verdict |
+|---|---|
+| `sessions.*` | General, wire-safe by design. |
+| `companion` | General — runner/model/prompt are all author-supplied. |
+| `run`, `setPresentation`, `setBoard`, `setIntake` | General — the board vocabulary is the shared authoring language, settled 2026-07-26. |
+
+**Hook payloads**: `SessionLaunchRequest` / `SessionCleanupRequest` both carry
+`repositoryPath`.
+
+| member | verdict |
+|---|---|
+| `repositoryPath` | **Flagged — same genus as storage, one size larger.** It presumes *the one repository*: a single global path, `"$HOME"` on remote homes (`provision.rs:17`), so remote workers/reviewers have nothing real to clone even with storage fixed. Whether a home gets a real repository — per-home config, cloned at provision, or per-context — is the open Fork C, deliberately not solved here. |
+
+**Sibling defaults that are the same disease, outside the context surface:**
+
+| site | issue |
+|---|---|
+| `companion.ts:654` | Companion conversations — durable by design, "one conversation per `(sessionId, id)`" — default to `join(tmpdir(), "tend-companions")`: purged on reboot (macOS) or by tmpfiles (Linux). Should default to `join(stateRoot, …)` once `stateRoot` exists in `StartTendRuntimeOptions`. Cheap, same PR. |
+| `daemon-sidecar.ts:4` | The daemon's entry hard-imports a userland example (`examples/profiles/…/profile.ts`) for the context-builder adapter — the sidecar cannot build without `examples/`. Same genus as `daemon.test.ts` importing the wire client from examples (already in the handoff's known-ugly list). |
+| `profile.ts:61` | A fourth root: `~/.config/tend/profiles/…` resolves the pi extension file, at module-eval, hardcoded. It is *authoring* input (sibling of `~/.config/tend/contexts`, the default `--contexts-directory`), not state — if it ever generalizes, it derives from `dirname(contextsDirectory)` exactly as state derives from the registry. Not solved here; named so it isn't rediscovered. |
+| `runtime.ts:1590` | `mkdtemp(tmpdir(), "tend-context-builds-")` — genuinely ephemeral build scratch; correct as is. Listed so the sweep is complete. |
+
+**Known hazard for the implementation, inherited from the survey:** three tests
+assert the macOS literal by rebuilding the source's own `join(homedir(),
+"Library", …)` expression (`pi-program-adapter.test.ts:18,68`,
+`pr-babysitters.test.ts:1772`) — platform-insensitive by construction, verified
+by mutation: swapping the source path fails exactly these and nothing
+functional. One of them pins the literal inside the same `toEqual` as a real
+traversal-containment guard (`id-` + `encodeURIComponent`). Fix those tests
+first and separately — assert the encoding and take the root from the option —
+or the platform fix red-lights a security guard and tempts whoever sees it to
+retarget the literal.
