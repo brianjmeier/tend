@@ -142,6 +142,12 @@ export const startTendDaemon = ({
                 : { contextBuilderAdapter }),
               ...(reloadInterval === undefined ? {} : { reloadInterval }),
               repositoryPath,
+              // The registry's directory is already the daemon's derivation
+              // root — `agent-capabilities` above, the artifact store beside
+              // it — so context state derives the same way rather than
+              // through a new flag the remote daemon's argv contract could
+              // skew against.
+              stateRoot: join(dirname(registryPath), "state"),
               sessions: {
                 agentCapabilities,
                 ...(sessions?.archiveTimeout === undefined

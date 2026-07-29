@@ -152,6 +152,7 @@ test("a context-level SSH target becomes the default for each session launch", a
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             repositoryPath: root,
             sessions: {
