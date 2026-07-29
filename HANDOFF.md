@@ -217,17 +217,21 @@ tmpdir to `<dirname(registryPath)>/companions` (a sibling of `state/`, so no
 context name is magic). The three tests that pinned the macOS root were
 de-tautologized FIRST and mutation-proven in both directions.
 
-**Not done, deliberate, still open:**
+**Migrated and verified live, 2026-07-29 evening:** new bundle built and
+installed to /Applications/Tend.app (old daemon TERMed first), disk trees moved
+to `state/<name>/…`, the two workspace manifests' 60 absolute paths rewritten
+in place (`.pre-seam.bak` beside each), and `~/.config/tend/{contexts,profiles}`
+re-copied from examples (timestamped `.bak-` dirs beside them; the old installed
+copies predated even the pre-seam examples — no local edits were lost). Live
+proof: all three contexts active with zero issues over the socket, and a real
+worker dispatched via `start-worker` provisioned its clone at
+`state/workers/workspaces/e376ce5e…`, its pi session dir at
+`state/workers/sessions/id-worker-f2dca646…`, manifest entry `ready` with the
+new path — then archived. One gap the doc's mv list missed, now known: the
+manifests record ABSOLUTE workspace paths, so a disk migration must rewrite
+them (the registry held zero old-tree references; only the two manifests did).
 
-- **The one-time disk migration has NOT been run.** The installed app and any
-  running daemon still use the old `contexts/`/`workspaces/`/`sessions/` trees.
-  The `mv` list is in the doc's "Site-by-site migration" section. Run it when
-  the new build is installed — and remember the gotcha: TERM the old daemon or
-  the new app adopts it.
-- **Live-config drift is now real drift**: `~/.config/tend/contexts` are copies
-  of `examples/`, and the examples just changed shape. The installed copies
-  still hardcode macOS paths and still work (old daemon, old layout); they must
-  be re-copied together with the disk migration, not before.
+**Still open from the seam work:**
 - **The SDK sweep flags** (doc, last section): `repositoryPath` is the same
   disease one size larger (`"$HOME"` on remote homes — the real Fork C);
   `sessionExecution` is half-retired; the daemon entry still hard-imports an
