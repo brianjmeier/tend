@@ -41,6 +41,36 @@ kind of collaborator the agent is at the board.
 - Semantics live only in the perceiver: the agent decides what a circle around
   a word means. Nothing in the format knows.
 
+## Delta-protocol notes (mined from external research)
+
+A separate research thread (a "Scene Delta Protocol" design: revisioned
+semantic deltas, ink classification into mark types, named object references,
+screenshots off the primary path) was mined for improvements. Adopted — all
+mechanical, none semantic:
+
+- **Deltas carry removals, not just additions.** Erasing is speech: the
+  agent's look includes `removedSinceYourLastLook` with each dead element's
+  author and remover, and a `yourMarks` summary (how many of its marks are
+  still standing, how many the person erased). Facts only — what an erasure
+  *means* stays with the perceiver. Additions are split by author
+  (`fromThePersonSinceYourLastLook` / `fromYouLastTurn`) because each turn is
+  a fresh stateless process: "what you drew last time" is genuinely news.
+- **The diff cursor (`agentSeenRevision`) is persisted** so a server restart
+  cannot silently blur what "new since you last looked" means.
+- **Ids are never reused** after deletion (they anchor the removal log).
+- **Auto mode**: pausing is the handover — a checkbox makes going quiet for a
+  few seconds hand the board over, like stepping back from a whiteboard. The
+  button remains the explicit boundary when auto is off.
+
+Rejected, deliberately: compiling edits into a semantic transaction vocabulary
+(`move`/`rebind`/`encircle`…), classifying ink into predefined mark types with
+confidence scores, and demoting the image to a fallback. All three relocate
+meaning from the perceiver into a protocol — a new closed vocabulary one layer
+down, which is the exact move this PoC exists to test the alternative to. The
+research's anti-screenshot argument (models miss subtle pixel diffs) is
+defused here by the hybrid look: the PNG carries gestalt, the element diff
+carries exactness.
+
 ## Known consequences (by design, worth feeling out here)
 
 - **The agent is the event loop.** Nothing happens until the board is handed

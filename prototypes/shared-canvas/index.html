@@ -37,6 +37,7 @@
   <button class="swatch" data-color="#2f7d44" style="background:#2f7d44"></button>
   <button id="clear" title="wipe the board">clear</button>
   <button id="hand">hand to agent</button>
+  <label title="hand the board over by pausing, like stepping back from a whiteboard"><input type="checkbox" id="auto" /> auto</label>
   <span id="status">idle</span>
 </header>
 <div id="wrap">
@@ -165,7 +166,7 @@ canvas.addEventListener("pointerdown", (event) => {
     setTimeout(() => textEntry.focus(), 0)
   } else if (tool === "erase") {
     const hit = [...elements].reverse().find((el) => hitTest(el, x, y))
-    if (hit) post("/delete", { ids: [hit.id] })
+    if (hit) post("/delete", { ids: [hit.id] }).then(armAutoHandoff)
   }
   if (draft) canvas.setPointerCapture(event.pointerId)
 })
@@ -195,6 +196,7 @@ canvas.addEventListener("pointerup", async () => {
   delete finished.origin
   if (finished.kind === "stroke" && finished.points.length < 2) return redraw()
   await post("/elements", { elements: [finished] })
+  armAutoHandoff()
 })
 
 textEntry.addEventListener("keydown", async (event) => {
@@ -205,6 +207,7 @@ textEntry.addEventListener("keydown", async (event) => {
       elements: [{ kind: "text", x: Number(textEntry.dataset.x), y: Number(textEntry.dataset.y), text: textEntry.value.trim(), size: 18, color }],
     })
     textEntry.style.display = "none"
+    armAutoHandoff()
   }
 })
 
@@ -222,12 +225,31 @@ function hitTest(el, x, y) {
 
 // --- handing the board to the agent ---------------------------------------
 
-handButton.onclick = async () => {
+async function handToAgent() {
+  boardDirty = false
   redraw() // make sure the PNG matches the scene, no draft overlay
   const response = await post("/turn", { png: canvas.toDataURL("image/png") })
   if (!response.ok) {
     statusEl.textContent = "agent busy"
+    boardDirty = true
   }
+}
+
+handButton.onclick = handToAgent
+
+// Auto mode: pausing IS the handover — like stepping back from a whiteboard.
+// Any committed change arms a timer; going quiet hands the board over.
+let boardDirty = false
+let pauseTimer = null
+const AUTO_PAUSE_MS = 4000
+
+function armAutoHandoff() {
+  boardDirty = true
+  if (!document.getElementById("auto").checked) return
+  clearTimeout(pauseTimer)
+  pauseTimer = setTimeout(() => {
+    if (boardDirty && !handButton.disabled && document.getElementById("auto").checked) handToAgent()
+  }, AUTO_PAUSE_MS)
 }
 
 document.getElementById("clear").onclick = async () => {

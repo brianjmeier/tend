@@ -40,19 +40,43 @@ interface SceneElement {
   y2?: number
 }
 
+interface RemovedEntry {
+  element: SceneElement
+  atRev: number
+  by: "user" | "agent"
+}
+
 interface Scene {
   revision: number
   elements: SceneElement[]
+  // Erasures are part of the delta, not amnesia: the agent's next look must be
+  // able to say "these marks existed and were removed, and by whom" — with an
+  // add-only diff, erasing the agent's work would be invisible to it.
+  removed: RemovedEntry[]
+  // Persisted so a server restart doesn't silently reset the diff cursor.
+  agentSeenRevision: number
 }
 
 const scenePath = join(STATE, "scene.json")
-const scene: Scene = existsSync(scenePath)
-  ? (JSON.parse(readFileSync(scenePath, "utf8")) as Scene)
-  : { revision: 0, elements: [] }
+const loaded = existsSync(scenePath) ? (JSON.parse(readFileSync(scenePath, "utf8")) as Partial<Scene>) : {}
+const scene: Scene = {
+  revision: loaded.revision ?? 0,
+  elements: loaded.elements ?? [],
+  removed: loaded.removed ?? [],
+  agentSeenRevision: loaded.agentSeenRevision ?? 0,
+}
 
-let agentSeenRevision = 0
 let agentBusy = false
-let nextId = scene.elements.length + 1
+// "Never reuse a deleted ID" — ids seed the delta log, so derive the counter
+// from every id ever seen, not from the live element count.
+let nextId =
+  1 +
+  Math.max(
+    0,
+    ...[...scene.elements, ...scene.removed.map((entry) => entry.element)].map((element) =>
+      Number(element.id.replace(/^e/, "")) || 0,
+    ),
+  )
 
 function persist() {
   writeFileSync(scenePath, JSON.stringify(scene, null, 2))
@@ -146,17 +170,18 @@ function addElements(rawList: unknown[], author: "user" | "agent"): number {
   return accepted.length
 }
 
-function deleteElements(ids: unknown[]): number {
+function deleteElements(ids: unknown[], by: "user" | "agent"): number {
   const wanted = new Set(ids.filter((id): id is string => typeof id === "string"))
-  const before = scene.elements.length
+  const removedElements = scene.elements.filter((element) => wanted.has(element.id))
+  if (removedElements.length === 0) return 0
+  scene.revision += 1
   scene.elements = scene.elements.filter((element) => !wanted.has(element.id))
-  const removed = before - scene.elements.length
-  if (removed > 0) {
-    scene.revision += 1
-    persist()
-    broadcast({ type: "scene", revision: scene.revision })
+  for (const element of removedElements) {
+    scene.removed.push({ element, atRev: scene.revision, by })
   }
-  return removed
+  persist()
+  broadcast({ type: "scene", revision: scene.revision })
+  return removedElements.length
 }
 
 // --- the agent turn -------------------------------------------------------
@@ -207,12 +232,31 @@ async function agentTurn(pngDataUrl: string): Promise<void> {
   const snapshotRevision = scene.revision
   const base64 = pngDataUrl.replace(/^data:image\/png;base64,/, "")
   writeFileSync(join(STATE, "scene.png"), Buffer.from(base64, "base64"))
+
+  // The delta carries facts only — additions, removals (with author and
+  // remover), and what happened to the agent's own marks. Interpretation of
+  // all of it stays with the perceiver.
+  const removedSince = scene.removed
+    .filter((entry) => entry.atRev > scene.agentSeenRevision)
+    .map((entry) => ({ ...entry.element, removedBy: entry.by }))
   writeFileSync(
     join(STATE, "look.json"),
     JSON.stringify(
       {
         canvas: CANVAS,
-        newSinceYourLastLook: scene.elements.filter((element) => element.rev > agentSeenRevision),
+        fromThePersonSinceYourLastLook: scene.elements.filter(
+          (element) => element.rev > scene.agentSeenRevision && element.author === "user",
+        ),
+        fromYouLastTurn: scene.elements.filter(
+          (element) => element.rev > scene.agentSeenRevision && element.author === "agent",
+        ),
+        removedSinceYourLastLook: removedSince,
+        yourMarks: {
+          stillOnTheBoard: scene.elements.filter((element) => element.author === "agent").length,
+          erasedByThePersonSinceYourLastLook: removedSince.filter(
+            (element) => element.author === "agent" && element.removedBy === "user",
+          ).length,
+        },
         allElements: scene.elements,
       },
       null,
@@ -225,8 +269,10 @@ async function agentTurn(pngDataUrl: string): Promise<void> {
     persona.trim(),
     "",
     "Look at the board: read state/scene.png (the whole board as it looks right now)",
-    "and state/look.json (the same board as element data; `newSinceYourLastLook` is what",
-    "appeared since you last looked). Both files are in your working directory.",
+    "and state/look.json (the same board as element data; `fromThePersonSinceYourLastLook`,",
+    "`fromYouLastTurn`, and `removedSinceYourLastLook` are the changes since you last",
+    "looked, and `yourMarks` tells you what became of your own). Both files are in",
+    "your working directory.",
     "",
     outputContract(),
   ].join("\n")
@@ -248,9 +294,10 @@ async function agentTurn(pngDataUrl: string): Promise<void> {
   if (exitCode !== 0) throw new Error(`claude exited ${exitCode}: ${errors.slice(0, 300)}`)
 
   const { adds, deleteIds } = parseAgentReply(reply)
-  agentSeenRevision = snapshotRevision
-  if (deleteIds.length > 0) deleteElements(deleteIds)
+  scene.agentSeenRevision = snapshotRevision
+  if (deleteIds.length > 0) deleteElements(deleteIds, "agent")
   if (adds.length > 0) addElements(adds, "agent")
+  persist()
 }
 
 // --- http ----------------------------------------------------------------
@@ -298,13 +345,14 @@ Bun.serve({
 
     if (url.pathname === "/delete" && request.method === "POST") {
       const body = (await request.json()) as { ids?: unknown[] }
-      return Response.json({ removed: deleteElements(body.ids ?? []), revision: scene.revision })
+      return Response.json({ removed: deleteElements(body.ids ?? [], "user"), revision: scene.revision })
     }
 
     if (url.pathname === "/clear" && request.method === "POST") {
       scene.elements = []
+      scene.removed = []
       scene.revision += 1
-      agentSeenRevision = 0
+      scene.agentSeenRevision = 0
       persist()
       broadcast({ type: "scene", revision: scene.revision })
       return Response.json({ ok: true })
