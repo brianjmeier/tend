@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>shared canvas — PoC</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 14px/1.4 -apple-system, system-ui, sans-serif; background: #ececea; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px; }
+  header { display: flex; gap: 8px; align-items: center; width: 1200px; }
+  button, .swatch { border: 1px solid #b9b9b4; background: #fff; border-radius: 6px; padding: 6px 10px; cursor: pointer; font: inherit; }
+  button.active { background: #2a2a28; color: #fff; border-color: #2a2a28; }
+  .swatch { width: 26px; height: 26px; padding: 0; }
+  .swatch.active { outline: 2px solid #2a2a28; outline-offset: 1px; }
+  #hand { margin-left: auto; background: #2a5aa8; color: #fff; border-color: #2a5aa8; font-weight: 600; }
+  #hand:disabled { opacity: 0.5; cursor: default; }
+  #status { min-width: 120px; text-align: right; color: #666; }
+  #status.thinking { color: #2a5aa8; }
+  #status.error { color: #b3372f; }
+  #wrap { position: relative; }
+  canvas { background: #fff; border: 1px solid #c9c9c4; border-radius: 4px; touch-action: none; cursor: crosshair; }
+  #textentry { position: absolute; display: none; font: 18px sans-serif; border: 1px dashed #2a5aa8; outline: none; padding: 2px 4px; background: #fff; min-width: 120px; }
+</style>
+</head>
+<body>
+<header>
+  <button data-tool="pen" class="active">pen</button>
+  <button data-tool="rect">rect</button>
+  <button data-tool="ellipse">ellipse</button>
+  <button data-tool="arrow">arrow</button>
+  <button data-tool="text">text</button>
+  <button data-tool="erase">erase</button>
+  <span style="width:12px"></span>
+  <button class="swatch active" data-color="#1a1a1a" style="background:#1a1a1a"></button>
+  <button class="swatch" data-color="#b3372f" style="background:#b3372f"></button>
+  <button class="swatch" data-color="#2a5aa8" style="background:#2a5aa8"></button>
+  <button class="swatch" data-color="#2f7d44" style="background:#2f7d44"></button>
+  <button id="clear" title="wipe the board">clear</button>
+  <button id="hand">hand to agent</button>
+  <span id="status">idle</span>
+</header>
+<div id="wrap">
+  <canvas id="board" width="1200" height="800"></canvas>
+  <input id="textentry" />
+</div>
+
+<script>
+const canvas = document.getElementById("board")
+const context = canvas.getContext("2d")
+const statusEl = document.getElementById("status")
+const handButton = document.getElementById("hand")
+const textEntry = document.getElementById("textentry")
+
+let elements = []
+let tool = "pen"
+let color = "#1a1a1a"
+let draft = null // in-progress stroke or drag shape, drawn as preview
+
+// --- rendering: one path for both authors, that's the point ---------------
+
+function drawElement(el) {
+  context.strokeStyle = el.color
+  context.fillStyle = el.color
+  context.lineWidth = el.width ?? 3
+  context.lineJoin = context.lineCap = "round"
+  if (el.kind === "stroke") {
+    context.beginPath()
+    el.points.forEach(([x, y], index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)))
+    context.stroke()
+  } else if (el.kind === "rect") {
+    context.lineWidth = 2.5
+    context.strokeRect(el.x, el.y, el.w, el.h)
+  } else if (el.kind === "ellipse") {
+    context.lineWidth = 2.5
+    context.beginPath()
+    context.ellipse(el.x + el.w / 2, el.y + el.h / 2, el.w / 2, el.h / 2, 0, 0, Math.PI * 2)
+    context.stroke()
+  } else if (el.kind === "arrow") {
+    context.lineWidth = 2.5
+    context.beginPath()
+    context.moveTo(el.x1, el.y1)
+    context.lineTo(el.x2, el.y2)
+    context.stroke()
+    const angle = Math.atan2(el.y2 - el.y1, el.x2 - el.x1)
+    context.beginPath()
+    context.moveTo(el.x2, el.y2)
+    context.lineTo(el.x2 - 12 * Math.cos(angle - 0.45), el.y2 - 12 * Math.sin(angle - 0.45))
+    context.moveTo(el.x2, el.y2)
+    context.lineTo(el.x2 - 12 * Math.cos(angle + 0.45), el.y2 - 12 * Math.sin(angle + 0.45))
+    context.stroke()
+  } else if (el.kind === "text") {
+    context.font = `${el.size ?? 18}px sans-serif`
+    context.textBaseline = "top"
+    context.fillText(el.text, el.x, el.y)
+  }
+}
+
+function redraw() {
+  context.fillStyle = "#ffffff"
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  for (const el of elements) drawElement(el)
+  if (draft) drawElement(draft)
+}
+
+// --- scene sync ------------------------------------------------------------
+
+async function refresh() {
+  const scene = await (await fetch("/scene")).json()
+  elements = scene.elements
+  redraw()
+}
+
+const events = new EventSource("/events")
+events.onmessage = (message) => {
+  const event = JSON.parse(message.data)
+  if (event.type === "scene") refresh()
+  if (event.type === "agent") {
+    statusEl.textContent = event.status === "thinking" ? "agent is looking…" : event.status
+    statusEl.className = event.status
+    handButton.disabled = event.status === "thinking"
+    if (event.type === "agent" && event.message) statusEl.title = event.message
+  }
+}
+
+async function post(path, body) {
+  return fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+}
+
+// --- tools -------------------------------------------------------------------
+
+for (const button of document.querySelectorAll("[data-tool]")) {
+  button.onclick = () => {
+    tool = button.dataset.tool
+    document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b === button))
+  }
+}
+for (const swatch of document.querySelectorAll("[data-color]")) {
+  swatch.onclick = () => {
+    color = swatch.dataset.color
+    document.querySelectorAll("[data-color]").forEach((s) => s.classList.toggle("active", s === swatch))
+  }
+}
+
+const positionOf = (event) => {
+  const box = canvas.getBoundingClientRect()
+  return [Math.round(event.clientX - box.left), Math.round(event.clientY - box.top)]
+}
+
+canvas.addEventListener("pointerdown", (event) => {
+  const [x, y] = positionOf(event)
+  if (tool === "pen") {
+    draft = { kind: "stroke", points: [[x, y]], width: 3, color }
+  } else if (tool === "rect" || tool === "ellipse") {
+    draft = { kind: tool, x, y, w: 1, h: 1, color, origin: [x, y] }
+  } else if (tool === "arrow") {
+    draft = { kind: "arrow", x1: x, y1: y, x2: x, y2: y, color }
+  } else if (tool === "text") {
+    textEntry.style.left = `${x}px`
+    textEntry.style.top = `${y}px`
+    textEntry.style.display = "block"
+    textEntry.style.color = color
+    textEntry.dataset.x = x
+    textEntry.dataset.y = y
+    textEntry.value = ""
+    setTimeout(() => textEntry.focus(), 0)
+  } else if (tool === "erase") {
+    const hit = [...elements].reverse().find((el) => hitTest(el, x, y))
+    if (hit) post("/delete", { ids: [hit.id] })
+  }
+  if (draft) canvas.setPointerCapture(event.pointerId)
+})
+
+canvas.addEventListener("pointermove", (event) => {
+  if (!draft) return
+  const [x, y] = positionOf(event)
+  if (draft.kind === "stroke") {
+    const last = draft.points[draft.points.length - 1]
+    if (Math.hypot(x - last[0], y - last[1]) > 2) draft.points.push([x, y])
+  } else if (draft.kind === "arrow") {
+    draft.x2 = x
+    draft.y2 = y
+  } else {
+    draft.x = Math.min(draft.origin[0], x)
+    draft.y = Math.min(draft.origin[1], y)
+    draft.w = Math.max(1, Math.abs(x - draft.origin[0]))
+    draft.h = Math.max(1, Math.abs(y - draft.origin[1]))
+  }
+  redraw()
+})
+
+canvas.addEventListener("pointerup", async () => {
+  if (!draft) return
+  const finished = draft
+  draft = null
+  delete finished.origin
+  if (finished.kind === "stroke" && finished.points.length < 2) return redraw()
+  await post("/elements", { elements: [finished] })
+})
+
+textEntry.addEventListener("keydown", async (event) => {
+  if (event.key === "Escape") {
+    textEntry.style.display = "none"
+  } else if (event.key === "Enter" && textEntry.value.trim()) {
+    await post("/elements", {
+      elements: [{ kind: "text", x: Number(textEntry.dataset.x), y: Number(textEntry.dataset.y), text: textEntry.value.trim(), size: 18, color }],
+    })
+    textEntry.style.display = "none"
+  }
+})
+
+function hitTest(el, x, y) {
+  const pad = 6
+  if (el.kind === "stroke") return el.points.some(([px, py]) => Math.hypot(px - x, py - y) < pad + (el.width ?? 3))
+  if (el.kind === "text") return x >= el.x - pad && x <= el.x + (el.text.length * (el.size ?? 18)) / 1.8 + pad && y >= el.y - pad && y <= el.y + (el.size ?? 18) + pad
+  if (el.kind === "arrow") {
+    const length = Math.hypot(el.x2 - el.x1, el.y2 - el.y1) || 1
+    const distance = Math.abs((el.y2 - el.y1) * x - (el.x2 - el.x1) * y + el.x2 * el.y1 - el.y2 * el.x1) / length
+    return distance < pad && x >= Math.min(el.x1, el.x2) - pad && x <= Math.max(el.x1, el.x2) + pad
+  }
+  return x >= el.x - pad && x <= el.x + el.w + pad && y >= el.y - pad && y <= el.y + el.h + pad
+}
+
+// --- handing the board to the agent ---------------------------------------
+
+handButton.onclick = async () => {
+  redraw() // make sure the PNG matches the scene, no draft overlay
+  const response = await post("/turn", { png: canvas.toDataURL("image/png") })
+  if (!response.ok) {
+    statusEl.textContent = "agent busy"
+  }
+}
+
+document.getElementById("clear").onclick = async () => {
+  if (confirm("Wipe the whole board?")) await post("/clear", {})
+}
+
+refresh()
+</script>
+</body>
+</html>
