@@ -1,4 +1,4 @@
-# Tend handoff — 2026-07-27
+# Tend handoff — 2026-07-29
 
 Every numbered queue item from the last handoff, §0 through §8, is merged. What
 remains was **found today**, not carried in.
@@ -201,76 +201,38 @@ listing **searches** for a line matching a shape and is immune. Search survives
 an unrelated writer on the stream; position cannot. Exactly three instances, two
 now closed, `uds.rs` excluded because HTTP framing has defined offsets.
 
-## Next: a storage seam for contexts — **critique this before building it**
+## The storage seam — SHIPPED 2026-07-29
 
-**Read this section as a proposal under suspicion, not a spec.** It was designed at
-the very end of a long session with the lead's context nearly exhausted, from a
-sample of exactly two contexts, and it has not been reviewed by anyone. Brian's
-instruction was explicit: *the next session should criticise the implementation of
-the idea.* Attack it first; build only what survives.
+The proposal that stood here was attacked as instructed, died twice, and what
+survived is one function. Full spec: `docs/context-storage-seam.md`. History of
+the attacks: that file at `55c94b84`. Shipped at `b6921c45` — gates 814 bun /
+97 cargo / 0 fail, three type projects clean.
 
-### The observation, which is solid
+`tend.stateDirectory(name)` → `<dirname(registryPath)>/state/<name>`, via the
+function form of `defineContext`. No new daemon flag; no areas; no lifecycle;
+cross-context reads are the same call with a different name, visible in the
+entry file. `board-agent/tend.context.ts` is byte-identical on purpose — it is
+the proof the static form survives. Companion conversations moved out of
+tmpdir to `<dirname(registryPath)>/companions` (a sibling of `state/`, so no
+context name is magic). The three tests that pinned the macOS root were
+de-tautologized FIRST and mutation-proven in both directions.
 
-The daemon **never computes a path** — it is told all four (`--contexts-directory`,
-`--registry-path`, `--repository-path`, `--socket-path`). That is precisely why one
-binary runs correctly on macOS and Linux.
+**Not done, deliberate, still open:**
 
-Contexts are told **nothing**, so they reverse-engineer the shell's layout by hand.
-`worker-workspaces.ts` and `review-workspaces.ts` both contain:
-
-```
-join(homedir(), "Library", "Application Support", "dev.michiadas.tend",
-     "workspaces", "workers")
-```
-
-`~/Library/Application Support` is macOS-only. On Linux it resolves to a writable
-but meaningless path, so it fails *quietly* — the session's own favourite shape.
-This is the concrete blocker on running those contexts on a remote home.
-
-### The proposal, which is not
-
-`toolkit.storage`, beside `sessions` and `companion`:
-
-```
-readonly directory: Effect<string, ContextStorageError>
-readonly forSession: (sessionId: string) => Effect<string, ContextStorageError>
-```
-
-Both create on first ask. `directory` lives as long as the context; `forSession`
-is removed when that session is cleaned up. Everything under `<state>/<contextId>/`,
-so scoping needs no validation. Tend gives a *place*; `provisionWorkspace` and the
-word "workspace" stay in userland, per the anti-coupling law.
-
-### What to attack, in the order I'd attack it
-
-1. **The fifth flag may be the wrong shape entirely.** The proposal adds
-   `--state-directory`, which means `daemon-sidecar.ts`'s hard
-   `arguments_.length !== 8`, `daemon.rs`, and `provision.rs`'s
-   `START_DAEMON_SCRIPT` all change together — a cross-language argv change.
-   **Deriving the root from an existing path** (a sibling of `registryPath`, say)
-   costs nothing and was never seriously weighed. Weigh it.
-2. **Auto-removal on cleanup may destroy evidence.** A failed session's workspace
-   is exactly what someone wants to inspect afterwards. "Lifetime carried by the
-   name, not a flag" is a tidy sentence and may be the wrong trade. Check what
-   `onSessionCleanup` currently guarantees before believing the wiring is free.
-3. **The sample is two contexts.** `pr-medics`, `board-agent` and `codex-smoke`
-   were never checked for whether they want this at all. Two instances is where
-   this session repeatedly mistook a coincidence for a class.
-4. **`storage` may be the wrong home.** Toolkit namespace, or an injected value at
-   definition time? `setBoard`/`setIntake` are flat verbs; `sessions`/`companion`
-   are namespaces. The precedent is genuinely mixed.
-5. **Verify by removal, not by reading**: delete the macOS path from one context
-   and confirm what actually breaks, rather than trusting the analysis above.
-
-### A separate gap — do not conflate it
-
-`provision.rs`'s `START_DAEMON_SCRIPT` launches a remote daemon with
-`--repository-path "$HOME"`. So a remote home's "repository" is just the home
-directory, and `workers`/`reviewers` would have **nothing real to clone from** on
-`dev-brian` even with storage fixed. Whether a remote home should get a real
-repository — configured per home, cloned at provision, or neither — is its own
-decision. `pr-babysitters` does not care, which is what makes it the honest first
-context to move.
+- **The one-time disk migration has NOT been run.** The installed app and any
+  running daemon still use the old `contexts/`/`workspaces/`/`sessions/` trees.
+  The `mv` list is in the doc's "Site-by-site migration" section. Run it when
+  the new build is installed — and remember the gotcha: TERM the old daemon or
+  the new app adopts it.
+- **Live-config drift is now real drift**: `~/.config/tend/contexts` are copies
+  of `examples/`, and the examples just changed shape. The installed copies
+  still hardcode macOS paths and still work (old daemon, old layout); they must
+  be re-copied together with the disk migration, not before.
+- **The SDK sweep flags** (doc, last section): `repositoryPath` is the same
+  disease one size larger (`"$HOME"` on remote homes — the real Fork C);
+  `sessionExecution` is half-retired; the daemon entry still hard-imports an
+  example for the context-builder adapter (shape improved, import remains);
+  the authoring root (`~/.config/tend/profiles`) is named but unsolved.
 
 ## Open
 
