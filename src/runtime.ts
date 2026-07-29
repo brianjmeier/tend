@@ -47,7 +47,10 @@ import {
   decodeContextPresentation,
   decodeContextDefinition,
   describeContextDefinitionFailure,
+  makeContextEnvironment,
   type ContextDefinition,
+  type ContextDefinitionFactory,
+  type ContextEnvironment,
   type ContextPresentation,
   type ContextPresentationAction,
   type ContextToolkit,
@@ -323,6 +326,14 @@ export interface StartTendRuntimeOptions {
     readonly transport: SessionTransport
     readonly transportTimeout?: Duration.DurationInput
   }
+  /**
+   * The directory whose children `ContextEnvironment.stateDirectory` names —
+   * required, with no default, because a `homedir()` fallback here would
+   * rebuild inside the seam the very hardcode it exists to remove. The daemon
+   * derives it from the registry path it is already told
+   * (`join(dirname(registryPath), "state")`); tests pass a temp directory.
+   */
+  readonly stateRoot: string
 }
 
 export interface TendRuntime {
@@ -582,12 +593,31 @@ const sweepBuildArtifacts = (
     )
   }).pipe(Effect.catchAllCause(() => Effect.void))
 
+/**
+ * One sentence out of whatever a context definition factory threw, in the
+ * voice the module loader already uses for a throwing top level: the heading
+ * says which step failed, the author's own message says why, and a factory
+ * that throws something messageless leaves the heading standing alone.
+ */
+const describeFactoryThrow = (reason: unknown): string => {
+  const message =
+    reason instanceof Error
+      ? reason.message.trim()
+      : typeof reason === "string"
+        ? reason.trim()
+        : ""
+  return message.length === 0
+    ? "the context definition factory threw"
+    : `the context definition factory threw: ${message}`
+}
+
 const loadContext = (
   entryPath: string,
   buildDirectory: string,
   previous: LoadedContext | undefined,
   failedFingerprint: string | undefined,
   fingerprintContextSources: ContextSourceFingerprinter,
+  environment: ContextEnvironment,
 ) =>
   Effect.gen(function* () {
     const fingerprint = yield* Effect.tryPromise({
@@ -649,7 +679,25 @@ const loadContext = (
           ),
       })
 
-      const definition = yield* decodeContextDefinition(module.default, {
+      // A function default export is the factory form: it is called once with
+      // the environment, and its return value is decoded exactly as a static
+      // object is. The call is guarded the way `callContextHook` guards every
+      // other author entrypoint — a throwing factory is an author bug reported
+      // as a discovery failure, never a daemon crash.
+      const isFactory = typeof module.default === "function"
+      const exported = isFactory
+        ? yield* Effect.try({
+            try: () =>
+              (module.default as ContextDefinitionFactory)(environment),
+            catch: (error) =>
+              new ContextDiscoveryError(
+                describeFactoryThrow(error),
+                fingerprint,
+              ),
+          })
+        : module.default
+
+      const definition = yield* decodeContextDefinition(exported, {
         onExcessProperty: "error",
       }).pipe(
         // The schema knows which property and why; discarding that left an
@@ -658,7 +706,12 @@ const loadContext = (
         Effect.mapError(
           (error) =>
             new ContextDiscoveryError(
-              describeContextDefinitionFailure(error),
+              describeContextDefinitionFailure(
+                error,
+                isFactory
+                  ? "the context definition factory's return value"
+                  : undefined,
+              ),
               fingerprint,
             ),
         ),
@@ -683,6 +736,7 @@ const discoverContexts = (
   activeEntryPaths: ReadonlySet<string>,
   fingerprintContextSources: ContextSourceFingerprinter,
   onContextsListed: (() => Promise<void>) | undefined,
+  environment: ContextEnvironment,
 ) =>
   Effect.gen(function* () {
     const listDirectories = Effect.tryPromise({
@@ -725,6 +779,7 @@ const discoverContexts = (
           previous,
           loadFailures.get(entryPath)?.fingerprint,
           fingerprintContextSources,
+          environment,
         ).pipe(
           Effect.either,
         )
@@ -1140,6 +1195,7 @@ export const startTendRuntime = ({
   reloadInterval = "50 millis",
   repositoryPath = process.cwd(),
   sessions: sessionOptions,
+  stateRoot,
 }: StartTendRuntimeOptions): Effect.Effect<
   TendRuntime,
   ArtifactError | ContextDiscoveryError | SessionOperationError,
@@ -1160,6 +1216,7 @@ export const startTendRuntime = ({
     const loadedContexts = new Map<string, LoadedContext>()
     const loadFailures = new Map<string, ContextLoadFailure>()
     const fingerprintContextSources = createContextSourceFingerprinter()
+    const contextEnvironment = makeContextEnvironment(stateRoot)
     let currentDefinitions: ContextDefinition[] = []
     let currentIssues = new Map<string, CanvasIssue>()
     let currentUnavailableContextIds = new Set<string>()
@@ -1625,6 +1682,7 @@ export const startTendRuntime = ({
         ),
         fingerprintContextSources,
         onContextsListed,
+        contextEnvironment,
       ),
     ).pipe(
       Effect.flatMap((contexts) =>

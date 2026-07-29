@@ -1,8 +1,15 @@
 import { expect, test } from "bun:test"
+import { mkdtemp, readdir, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { Effect, Either } from "effect"
 import {
   decodeContextDefinition,
+  defineContext,
   describeContextDefinitionFailure,
+  makeContextEnvironment,
+  type ContextDefinition,
+  type ContextDefinitionFactory,
 } from "./context"
 
 const failureFor = async (input: unknown): Promise<string> => {
@@ -84,4 +91,77 @@ test("many mistakes stay readable, and the count is never a surprise", async () 
   expect(message.length).toBeLessThan(600)
   expect(message.split("; ").length).toBeLessThanOrEqual(7)
   if (message.includes("more")) expect(message).toMatch(/\d+ more/)
+})
+
+/* The name rule, executed rather than described. Both prior attempts at a
+   richer rule were wrong when actually run — one rejected every hyphenated
+   context id, the corrected one still admitted ".." as a segment — so the two
+   matrices below are the rule, run against every real name in the repo plus
+   the shapes that broke the earlier drafts. */
+test("every name a real context would ask for resolves directly under the state root", () => {
+  const environment = makeContextEnvironment("/stub/state")
+
+  for (const name of [
+    "pr-medics",
+    "pr-babysitters",
+    "board-agent",
+    "context-builder",
+    "workers",
+    "manifest.json",
+    // Percent-encoding is not decoding: this is a weird but clean component.
+    "..%2F..",
+  ]) {
+    expect(environment.stateDirectory(name)).toBe(`/stub/state/${name}`)
+  }
+})
+
+test("a name that is not a single clean path component throws, naming the offender", () => {
+  const environment = makeContextEnvironment("/stub/state")
+  const refusal = (name: string): string => {
+    try {
+      environment.stateDirectory(name)
+    } catch (error) {
+      if (error instanceof Error) return error.message
+      throw new Error("a bad name must throw a plain Error")
+    }
+    throw new Error(`expected ${JSON.stringify(name)} to be refused`)
+  }
+
+  for (const name of [
+    "",
+    ".",
+    "..",
+    "a/b",
+    "a\\b",
+    " lead",
+    `nul${String.fromCharCode(0)}byte`,
+    "n".repeat(129),
+  ]) {
+    // The sentence carries the offending value itself, JSON-escaped, so an
+    // author sees *which* call was wrong and not just that one was.
+    expect(refusal(name)).toContain(JSON.stringify(name))
+  }
+})
+
+test("stateDirectory is path arithmetic: it reads nothing and creates nothing", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-state-environment-"))
+  try {
+    const environment = makeContextEnvironment(join(root, "state"))
+
+    expect(environment.stateDirectory("workers")).toBe(
+      join(root, "state", "workers"),
+    )
+    // Neither the state root nor the named directory came into being.
+    expect(await readdir(root)).toEqual([])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("defineContext hands back the static form and the factory form unchanged", () => {
+  const definition: ContextDefinition = { id: "workers", title: "Workers" }
+  const factory: ContextDefinitionFactory = () => definition
+
+  expect(defineContext(definition)).toBe(definition)
+  expect(defineContext(factory)).toBe(factory)
 })

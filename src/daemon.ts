@@ -52,6 +52,21 @@ export interface StartTendDaemonOptions {
 export const artifactStorePathForRegistry = (registryPath: string): string =>
   `${registryPath}.artifacts.json`
 
+/**
+ * Where the daemon keeps companion conversations: beside the registry it is
+ * already told about, never under `tmpdir()` — conversations are durable by
+ * design ("one conversation per `(sessionId, id)`") and tmpdir is purged on
+ * reboot on macOS and by tmpfiles on Linux.
+ *
+ * A *sibling* of `state/`, not a child. Everything under `state/` belongs to
+ * contexts through `stateDirectory(name)`, so putting conversations at
+ * `state/companions` would make "companions" a magic name — colliding with a
+ * hypothetical context that chose it, and reachable through the blessed API.
+ */
+export const companionConversationRootForRegistry = (
+  registryPath: string,
+): string => join(dirname(registryPath), "companions")
+
 const unavailableIssue = (
   cause: Cause.Cause<unknown>,
 ): DaemonStatusIssue => {
@@ -140,8 +155,18 @@ export const startTendDaemon = ({
               ...(contextBuilderAdapter === undefined
                 ? {}
                 : { contextBuilderAdapter }),
+              companions: {
+                conversationRoot:
+                  companionConversationRootForRegistry(registryPath),
+              },
               ...(reloadInterval === undefined ? {} : { reloadInterval }),
               repositoryPath,
+              // The registry's directory is already the daemon's derivation
+              // root — `agent-capabilities` above, the artifact store beside
+              // it — so context state derives the same way rather than
+              // through a new flag the remote daemon's argv contract could
+              // skew against.
+              stateRoot: join(dirname(registryPath), "state"),
               sessions: {
                 agentCapabilities,
                 ...(sessions?.archiveTimeout === undefined

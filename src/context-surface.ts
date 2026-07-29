@@ -27,6 +27,8 @@ export { defineContextCommand } from "./context-command"
 export type {
   ContextCleanup,
   ContextDefinition,
+  ContextDefinitionFactory,
+  ContextEnvironment,
   ContextPresentation,
   ContextPresentationAction,
   ContextPresentationActionHandler,

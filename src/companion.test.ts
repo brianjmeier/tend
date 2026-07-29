@@ -781,3 +781,20 @@ test("two first-touch consults share one conversation", async () => {
   // Two workers would mean two conversations and no ordering guarantee.
   expect(conversations.size).toBe(1)
 })
+
+test("a local companion keeps its conversation under the conversationRoot it is told", async () => {
+  const runner = recordingRunner()
+  await withService(
+    {
+      conversationRoot: "/durable/companions",
+      locate: localHome,
+      runner,
+    },
+    (service) => service.companion(scribe).consult("Draw the board."),
+  )
+
+  const [request] = runner.requests
+  expect(
+    request!.prepareDirectory?.startsWith("/durable/companions/session-"),
+  ).toBe(true)
+})

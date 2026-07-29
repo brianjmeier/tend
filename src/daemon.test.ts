@@ -31,7 +31,10 @@ import {
   type SessionTransport,
   type TendCanvasState,
 } from "./index"
-import { artifactStorePathForRegistry } from "./daemon"
+import {
+  artifactStorePathForRegistry,
+  companionConversationRootForRegistry,
+} from "./daemon"
 import { TEND_BUILD_ID } from "./wire-vocabulary"
 import {
   makeAgentCapabilityManager,
@@ -134,6 +137,7 @@ test("one persistent Unix-socket client uses the daemon session API and receives
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -335,6 +339,7 @@ test("the daemon starts one Context Builder through a safe dedicated endpoint", 
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             repositoryPath: root,
             sessions: {
@@ -414,7 +419,7 @@ test("the Unix socket has one owner-checked daemon identity", async () => {
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           yield* serveTendApi({
             daemonInstanceId: "daemon-1",
             runtime,
@@ -462,6 +467,7 @@ test("the daemon rejects malformed RPC input with an exact display-safe failure"
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -563,7 +569,7 @@ test("the daemon invokes only active context actions through opaque identities",
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           yield* nextSnapshotMatching(
             runtime.snapshots,
             (snapshot) =>
@@ -662,7 +668,7 @@ test("the daemon carries bounded action data into the handler and rejects unsafe
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           yield* nextSnapshotMatching(
             runtime.snapshots,
             (snapshot) =>
@@ -755,7 +761,7 @@ test("the daemon serves a context board document and hides absent ones behind on
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           yield* nextSnapshotMatching(
             runtime.snapshots,
             (snapshot) => snapshot.contexts[0]?.board !== undefined,
@@ -854,6 +860,7 @@ test("agent routes authenticate exact sessions and expose only generic team comm
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               agentCapabilities,
@@ -2142,7 +2149,7 @@ test("the managed client retains a stale canvas across daemon loss and reconnect
         Effect.gen(function* () {
           const firstScope = yield* Scope.make()
           const firstRuntime = yield* Scope.extend(
-            startTendRuntime({ contextsDirectory }),
+            startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") }),
             firstScope,
           )
           yield* Scope.extend(
@@ -2170,7 +2177,7 @@ test("the managed client retains a stale canvas across daemon loss and reconnect
 
           const secondScope = yield* Scope.make()
           const secondRuntime = yield* Scope.extend(
-            startTendRuntime({ contextsDirectory }),
+            startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") }),
             secondScope,
           )
           yield* Scope.extend(
@@ -2233,7 +2240,7 @@ test("concurrent client recovery joins one daemon start", async () => {
         Effect.gen(function* () {
           const daemonScope = yield* Scope.make()
           const runtime = yield* Scope.extend(
-            startTendRuntime({ contextsDirectory }),
+            startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") }),
             daemonScope,
           )
           const ensureStarted = yield* Deferred.make<void>()
@@ -2330,7 +2337,7 @@ test("a dead same-user daemon lock and refused socket are reclaimed once", async
     const inventory = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           yield* serveTendApi({
             daemonInstanceId: "daemon-recovered",
             runtime,
@@ -2366,7 +2373,7 @@ test("daemon startup never removes a regular file or symlink at the socket path"
     const failures = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const regular = yield* serveTendApi({
             daemonInstanceId: "daemon-regular",
             runtime,
@@ -2436,6 +2443,7 @@ test("the transfer route carries a door's answers in and refuses an unbounded on
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -2513,4 +2521,77 @@ test("the transfer route carries a door's answers in and refuses an unbounded on
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test("the daemon roots context state beside the registry it is told, under state/", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-state-root-"))
+  const contextsDirectory = join(root, "contexts")
+  const registryPath = join(root, "session-registry.json")
+  const socketPath = join(root, "tend.sock")
+  const evidenceFile = join(root, "environment-evidence.txt")
+
+  try {
+    await mkdir(contextsDirectory)
+    const contextDirectory = join(contextsDirectory, "workers")
+    await mkdir(contextDirectory)
+    await writeFile(
+      join(contextDirectory, "tend.context.ts"),
+      [
+        `import { writeFileSync } from "node:fs"`,
+        `import { defineContext } from "tend"`,
+        `export default defineContext((tend) => {`,
+        `  writeFileSync(${JSON.stringify(evidenceFile)}, tend.stateDirectory("workers"))`,
+        `  return { id: "workers", title: "Workers" }`,
+        `})`,
+      ].join("\n"),
+    )
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          yield* startTendDaemon({
+            contextsDirectory,
+            daemonInstanceId: "daemon-state-root",
+            registryPath,
+            repositoryPath: root,
+            sessions: {
+              generateId: () => "state-root-zellij",
+              transport: {
+                create: () => Effect.void,
+                list: Effect.succeed(new Set()),
+              },
+            },
+            socketPath,
+          })
+          const client = makeTendClient({
+            generateId: () => "unused",
+            socketPath,
+          })
+          yield* nextSnapshotMatching(
+            client.snapshots,
+            (snapshot) => snapshot.contexts[0]?.id === "workers",
+          )
+        }),
+      ),
+    )
+
+    // The same derivation the daemon already uses for agent-capabilities:
+    // dirname(registryPath), no new flag, so the remote binary's argv
+    // contract cannot skew against it.
+    expect(await readFile(evidenceFile, "utf8")).toBe(
+      join(root, "state", "workers"),
+    )
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("companion conversations live beside the registry as a sibling of state/, never under tmpdir", () => {
+  expect(
+    companionConversationRootForRegistry("/tmp/tend/session-registry.json"),
+  ).toBe("/tmp/tend/companions")
+  // A sibling, not a child: state/<name> is what stateDirectory(name) can
+  // reach, so "companions" must not be a name a context could collide with.
+  expect(
+    companionConversationRootForRegistry("/tmp/tend/session-registry.json"),
+  ).not.toContain("/state/")
 })

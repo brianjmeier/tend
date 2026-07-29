@@ -250,6 +250,7 @@ const runArchiveScenario = async ({
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               archiveTimeout,
@@ -344,7 +345,7 @@ test("adding a valid context publishes one revisioned canvas region", async () =
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const nextSnapshot = yield* nextSnapshotAfter(runtime, 0).pipe(
             Effect.forkScoped,
           )
@@ -416,6 +417,7 @@ test("agents can mutate only their own durable artifact namespace", async () => 
       Effect.scoped(
         Effect.gen(function* () {
           const active = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             artifacts: {
               store: makeJsonArtifactStore(join(root, "artifacts.json")),
@@ -569,6 +571,7 @@ test("changing a session display name publishes the normal canvas snapshot", asy
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "transport-1",
@@ -655,6 +658,7 @@ test("agents inspect the Tend team and invoke generic context commands with curr
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => transportIds.shift()!,
@@ -985,6 +989,7 @@ test("program activity leases expire through reconciliation and archive clears t
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               activityLeaseDuration: "30 millis",
@@ -1091,6 +1096,7 @@ test("agent-authored status clears explicitly and resets when the daemon restart
 
     const start = () =>
       startTendRuntime({
+        stateRoot: join(contextsDirectory, "state-root"),
         contextsDirectory,
         sessions: {
           generateId: () => "unused",
@@ -1195,6 +1201,7 @@ test("a missing harness cannot lend its activity lease to a replacement", async 
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               activityLeaseDuration: "5 seconds",
@@ -1277,6 +1284,7 @@ test("an invalid command hot reload keeps the last staged command active", async
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "reload-agent-zellij",
@@ -1350,6 +1358,7 @@ test("starting the Context Builder launches one clearly named session and reuses
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextBuilderAdapter: {
               launch: ({ initialPrompt }) => ({
                 executable: "profile-harness",
@@ -1439,6 +1448,7 @@ test("starting the Context Builder replaces a session that disappeared from Zell
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             repositoryPath,
             sessions: {
@@ -1510,6 +1520,7 @@ test("creating a session starts it in the one configured repository path", async
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             repositoryPath,
             sessions: {
@@ -1627,6 +1638,7 @@ test("a context prepares a session created while that context is activating", as
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             repositoryPath,
             sessions: {
@@ -1706,6 +1718,7 @@ test("a second harness keeps exact launch input activity close and cleanup routi
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             repositoryPath,
             sessions: {
@@ -1859,6 +1872,7 @@ test("session creation outside context setup still routes through the active con
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             repositoryPath,
             sessions: {
@@ -1943,6 +1957,7 @@ test("failed or malformed context preparation creates no session and never reach
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "must-not-generate-zellij-id",
@@ -2028,6 +2043,7 @@ test("repeating a stable session identity returns the existing session without i
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -2094,6 +2110,7 @@ test("a failed hot reload keeps the last-good session creation callback", async 
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -2209,6 +2226,7 @@ test("session creation rejects malformed or unsafe process input before persiste
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "unused",
@@ -2273,6 +2291,7 @@ test("inspection cannot observe a half-completed session creation", async () => 
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -2359,6 +2378,7 @@ test("context setup can create its first session through the shared toolkit whil
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -2430,6 +2450,7 @@ test("transferring a session durably moves its card in one revision without rest
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -2553,6 +2574,7 @@ test("transfer succeeds when readback proves an uncertain registry write committ
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               store,
@@ -2654,6 +2676,7 @@ test("transfer accepts a sorted readback of a committed unsorted registry", asyn
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               store,
@@ -2716,6 +2739,7 @@ test("concurrent context and session publishers never emit a regressing canvas r
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -2813,6 +2837,7 @@ test("a caller-supplied session ID is an idempotency key and never relaunches or
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -2895,6 +2920,7 @@ test("generated identity collisions fail safely before persistence or Zellij lau
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "collision",
@@ -2956,6 +2982,7 @@ test("session creation and transfer reject unavailable destination contexts with
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -3064,6 +3091,7 @@ test("archiving closes the program and Zellij before hiding the durable session"
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -3195,6 +3223,7 @@ test("external Zellij disappearance and reappearance update lifecycle without re
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "unused",
@@ -3286,6 +3315,7 @@ test("an unreadable Zellij inventory keeps sessions visible with a display-safe 
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "unused",
@@ -3350,6 +3380,7 @@ test("a later Zellij inventory failure preserves the last lifecycle until observ
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "unused",
@@ -3555,6 +3586,7 @@ test("retrying after a Zellij close failure does not repeat a completed program 
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               programAdapter: {
@@ -3658,6 +3690,7 @@ test("archive retries carry one idempotent program-close operation after its che
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               programAdapter: {
@@ -3748,6 +3781,7 @@ test("a daemon restart resumes final archive persistence without repeating compl
     }
     const start = () =>
       startTendRuntime({
+        stateRoot: join(contextsDirectory, "state-root"),
         contextsDirectory,
         sessions: {
           programAdapter: {
@@ -3858,6 +3892,7 @@ test("archive succeeds when readback proves every uncertain phase write committe
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               programAdapter: {
@@ -3999,6 +4034,7 @@ test("a stalled Zellij inventory times out and cannot freeze session mutations",
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "unused",
@@ -4068,6 +4104,7 @@ test("an uncertain registry commit is read back and exposed without starting Zel
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -4135,6 +4172,7 @@ test("a possibly-created Zellij failure retains the durable session for recovery
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -4228,6 +4266,7 @@ test("a failed Zellij start with failed registry compensation stays visible as r
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -4302,6 +4341,7 @@ test("a defective Zellij start is contained and keeps its durable reservation re
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -4377,6 +4417,7 @@ test("a crash after durable reservation leaves one missing session and never rer
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -4407,6 +4448,7 @@ test("a crash after durable reservation leaves one missing session and never rer
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "must-not-be-used",
@@ -4473,6 +4515,7 @@ test("a crash after Zellij starts but before create returns reconciles the live 
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -4508,6 +4551,7 @@ test("a crash after Zellij starts but before create returns reconciles the live 
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "must-not-be-used",
@@ -4559,6 +4603,7 @@ test("removing and restoring context code keeps its live session recoverable wit
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -4666,6 +4711,7 @@ test("changing a declared context identity leaves its session under the unavaila
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -4767,7 +4813,7 @@ test("a context setup completes before its region becomes active", async () => {
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -4814,7 +4860,7 @@ test("closing Tend invokes a context cleanup callback exactly once", async () =>
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -4847,7 +4893,7 @@ test("hot reload activates the new context before cleaning up the old version", 
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const reloadedSnapshot = yield* nextSnapshotAfter(
             runtime,
@@ -4922,7 +4968,7 @@ test("a context publishes bounded presentation metadata without exposing action 
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -4978,7 +5024,7 @@ test("presentation actions resolve only active handlers and return safe failures
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           yield* nextSnapshotAfter(runtime, -1)
           yield* runtime.invokePresentationAction("workers", "review-next")
           const missingAction = yield* Effect.either(
@@ -5052,7 +5098,7 @@ test("a context board publishes a bounded summary and serves its compiled docume
     const observed = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const snapshot = yield* nextSnapshotMatching(
             runtime,
             (candidate) => candidate.contexts[0]?.board !== undefined,
@@ -5108,7 +5154,7 @@ test("a context board without an ask reports no attention", async () => {
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotMatching(
             runtime,
             (candidate) => candidate.contexts[0]?.board !== undefined,
@@ -5150,7 +5196,7 @@ test("setBoard rejects a component list outside the closed board vocabulary", as
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -5194,7 +5240,7 @@ test("setBoard hands the context back the component, the problem, and the fix", 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -5239,7 +5285,7 @@ test("a presentation compiles its authored components into the region surface", 
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -5301,7 +5347,7 @@ test("a presentation surface outside the closed vocabulary or the region cap is 
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -5342,7 +5388,7 @@ test("a presentation action receives the dispatching surface's data, and none wh
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           yield* nextSnapshotAfter(runtime, -1)
           yield* runtime.invokePresentationAction("workers", "answer", {
             reply: "ship it",
@@ -5372,7 +5418,7 @@ test("inspecting a context board fails safely when the context or board is absen
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           yield* nextSnapshotAfter(runtime, -1)
           const noBoard = yield* Effect.either(
             runtime.inspectContextBoard("workers"),
@@ -5422,7 +5468,7 @@ test("repeated hot reloads clean every retired scope and the final scope exactly
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           let snapshot = yield* nextSnapshotAfter(runtime, -1)
 
           for (let version = 1; version <= 5; version += 1) {
@@ -5489,7 +5535,7 @@ test("a failed context setup keeps the last working version active", async () =>
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const failedReload = yield* nextSnapshotAfter(
             runtime,
@@ -5558,7 +5604,7 @@ test("an invalid candidate presentation leaves the last-good presentation active
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const failedReload = yield* nextSnapshotAfter(
             runtime,
@@ -5626,7 +5672,7 @@ test("a staged candidate presentation is not visible when setup fails", async ()
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const failedReload = yield* nextSnapshotAfter(
             runtime,
@@ -5686,7 +5732,7 @@ test("a defective context setup keeps the last working version active", async ()
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const failedReload = yield* nextSnapshotAfter(
             runtime,
@@ -5742,7 +5788,7 @@ test("a synchronous setup throw is contained and a later edit recovers", async (
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const failedReload = yield* nextSnapshotAfter(
             runtime,
@@ -5816,7 +5862,7 @@ test("a context that cannot start has an unavailable region", async () => {
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -5867,7 +5913,7 @@ test("an unchanged failing setup is attempted only once", async () => {
     const attempts = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           yield* nextSnapshotAfter(runtime, -1)
           yield* Effect.sleep("180 millis")
           return yield* Effect.promise(() => readFile(attemptsFile, "utf8"))
@@ -5893,7 +5939,7 @@ test("a context build failure keeps the last working version active", async () =
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const failedReload = yield* nextSnapshotAfter(
             runtime,
@@ -5959,7 +6005,7 @@ test("removing context code closes its scope and invokes cleanup", async () => {
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const removedSnapshot = yield* nextSnapshotMatching(
             runtime,
@@ -6016,7 +6062,7 @@ test("removing only the conventional entry closes the context", async () => {
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const removedSnapshot = yield* nextSnapshotMatching(
             runtime,
@@ -6079,7 +6125,7 @@ test("a post-start context failure closes its scope without retrying", async () 
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const failed = yield* nextSnapshotAfter(
             runtime,
@@ -6160,6 +6206,7 @@ test("a recovering context can clean up its session while activating", async () 
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "unused",
@@ -6246,7 +6293,7 @@ test("a runtime-failed context is unavailable while a duplicate conflict remains
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const active = yield* nextSnapshotAfter(runtime, -1)
           const conflictSnapshot = yield* nextSnapshotAfter(
             runtime,
@@ -6309,7 +6356,7 @@ test("editing context support code hot-reloads the context", async () => {
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const reloaded = yield* nextSnapshotAfter(
             runtime,
@@ -6357,6 +6404,7 @@ test("reloadInterval sets how often the contexts directory is re-read", async ()
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             // Far longer than this test runs. The first pass is eager, so the
             // context is here; nothing after it comes due before the assertion.
@@ -6421,6 +6469,7 @@ test("an unresponsive cleanup cannot block context removal", async () => {
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             cleanupTimeout: "20 millis",
           })
@@ -6478,6 +6527,7 @@ test("an unresponsive scoped finalizer cannot block context removal", async () =
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             cleanupTimeout: "20 millis",
           })
@@ -6515,7 +6565,7 @@ test("a duplicate context identity preserves the active context and shows a conf
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const firstSnapshot = yield* nextSnapshotAfter(runtime, 0).pipe(
             Effect.forkScoped,
           )
@@ -6576,7 +6626,7 @@ test("a broken edit after a context identity change preserves the new last-good 
               title: "Workers",
             }),
           )
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
 
           const identityChangedSnapshot = yield* nextSnapshotAfter(
@@ -6658,7 +6708,7 @@ test("repeated edits during a duplicate conflict activate only the latest candid
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
           const buildDirectories = yield* Effect.promise(() =>
             listContextBuildDirectories(),
@@ -6808,6 +6858,7 @@ test("a context renamed between the listing and the walk is not retired", async 
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             onContextsListed,
           })
@@ -6860,7 +6911,7 @@ test("a context whose entry file is deleted is still retired", async () => {
     const evidence = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
 
           const removed = yield* nextSnapshotMatching(
@@ -6909,7 +6960,7 @@ test("moving an unchanged context preserves ownership through its next edit and 
     const result = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const initial = yield* nextSnapshotAfter(runtime, -1)
 
           yield* Effect.promise(() =>
@@ -6987,7 +7038,7 @@ test("a broken never-active duplicate no longer pins the conflict", async () => 
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const activeSnapshot = yield* nextSnapshotAfter(runtime, 0).pipe(
             Effect.forkScoped,
           )
@@ -7057,7 +7108,7 @@ test("ambiguous contexts at cold start activate neither candidate", async () => 
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -7099,7 +7150,7 @@ test("cold ambiguity clears when one duplicate becomes invalid", async () => {
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           const conflict = yield* nextSnapshotAfter(runtime, -1)
           const recovered = yield* nextSnapshotAfter(
             runtime,
@@ -7148,7 +7199,7 @@ test("context identities are case-sensitive", async () => {
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -7177,7 +7228,7 @@ test("a context definition with excess properties is not activated", async () =>
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -7212,7 +7263,7 @@ test("context identities and titles must be non-empty and trimmed", async () => 
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotAfter(runtime, -1)
         }),
       ),
@@ -7239,6 +7290,7 @@ test("a lost contexts directory makes retained regions safely unavailable until 
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -7413,7 +7465,7 @@ test("a context publishes the question it asks at its door on the snapshot", asy
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotMatching(
             runtime,
             (candidate) =>
@@ -7487,7 +7539,7 @@ test("an intake past its cap is refused whole and never reaches the snapshot", a
     const snapshot = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotMatching(
             runtime,
             (candidate) => candidate.contexts.length === 1,
@@ -7544,6 +7596,7 @@ test("data on a programmatic transfer reaches the receiving context's arrival ha
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -7610,6 +7663,7 @@ test("a programmatic arrival reaches the same hook with no answers at all", asyn
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -7677,6 +7731,7 @@ test("a context that refuses an arrival fails the move and leaves the session pu
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             sessions: {
               generateId: () => "zellij-1",
@@ -7759,7 +7814,7 @@ test("a watcher re-declaring the same question does not move its revision", asyn
     const settled = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotMatching(
             runtime,
             (candidate) =>
@@ -7812,7 +7867,7 @@ test("a genuinely different question does move the revision", async () => {
     const settled = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory })
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
           return yield* nextSnapshotMatching(
             runtime,
             (candidate) =>
@@ -7915,6 +7970,7 @@ test("a context command reaches a companion through the toolkit it is handed", a
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             repositoryPath: root,
             companions: {
@@ -7983,6 +8039,7 @@ test("a context consults a companion beside one of its sessions", async () => {
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             repositoryPath: root,
             companions: {
@@ -8053,6 +8110,7 @@ test("a companion that cannot answer wears an issue on its session's card", asyn
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             repositoryPath: root,
             companions: {
@@ -8143,6 +8201,7 @@ test("a missing transport keeps the issue line a failing companion would have ta
       Effect.scoped(
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
             contextsDirectory,
             repositoryPath: root,
             companions: {
@@ -8198,6 +8257,202 @@ test("a missing transport keeps the issue line a failing companion would have ta
     expect(observed).toEqual({
       code: "zellij-unavailable",
       message: "Zellij state is unavailable.",
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a context definition factory receives stateDirectory rooted at the configured stateRoot", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-factory-environment-"))
+  const contextsDirectory = join(root, "contexts")
+  const stateRoot = join(root, "state")
+  const evidenceFile = join(root, "environment-evidence.txt")
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { writeFileSync } from "node:fs"`,
+        `import { defineContext } from "tend"`,
+        `export default defineContext((tend) => {`,
+        `  writeFileSync(${JSON.stringify(evidenceFile)}, tend.stateDirectory("workers"))`,
+        `  return { id: "workers", title: "Workers" }`,
+        `})`,
+      ].join("\n"),
+    )
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            stateRoot,
+          })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.availability === "active",
+          )
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts[0]).toMatchObject({
+      id: "workers",
+      title: "Workers",
+      availability: "active",
+    })
+    // The factory saw the runtime's root, not a homedir default: the path it
+    // was handed is the configured temp root plus the one name it asked for.
+    expect(await readFile(evidenceFile, "utf8")).toBe(
+      join(stateRoot, "workers"),
+    )
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a context definition factory that throws is a discovery failure, not a crash", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-factory-throws-"))
+  const contextsDirectory = join(root, "contexts")
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { defineContext } from "tend"`,
+        `export default defineContext(() => ({ id: "workers", title: "Workers" }))`,
+      ].join("\n"),
+    )
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            stateRoot: join(root, "state"),
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.availability === "active",
+          )
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { defineContext } from "tend"`,
+                `export default defineContext(() => {`,
+                `  throw new Error("the workers state is unreachable")`,
+                `})`,
+              ].join("\n"),
+            ),
+          )
+          const failed = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.issue?.code ===
+              "context-reload-failed",
+          )
+          // The daemon is alive and still reloading: fixing the factory
+          // recovers the context without any restart.
+          const recoveredSnapshot = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.title === "Workers v2" &&
+              snapshot.contexts[0]?.issue === undefined,
+          ).pipe(Effect.forkScoped)
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              [
+                `import { defineContext } from "tend"`,
+                `export default defineContext(() => ({ id: "workers", title: "Workers v2" }))`,
+              ].join("\n"),
+            ),
+          )
+          return { failed, recovered: yield* recoveredSnapshot }
+        }),
+      ),
+    )
+
+    expect(result.failed.contexts[0]).toMatchObject({
+      id: "workers",
+      availability: "active",
+      issue: {
+        code: "context-reload-failed",
+        detail:
+          "the context definition factory threw: the workers state is unreachable",
+      },
+    })
+    expect(result.recovered.contexts[0]).toMatchObject({
+      id: "workers",
+      title: "Workers v2",
+      availability: "active",
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a factory returning a non-definition fails decode with the author-facing sentence", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-factory-garbage-"))
+  const contextsDirectory = join(root, "contexts")
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { defineContext } from "tend"`,
+        `export default defineContext(() => ({ id: "workers", title: "Workers" }))`,
+      ].join("\n"),
+    )
+    const failed = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            stateRoot: join(root, "state"),
+          })
+          yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.availability === "active",
+          )
+          yield* Effect.promise(() =>
+            replaceRawContext(
+              contextsDirectory,
+              "workers",
+              // Not defineContext: the runtime must judge what actually came
+              // back, not what the helper's types promised.
+              `export default () => "not a definition"`,
+            ),
+          )
+          return yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.issue?.code ===
+              "context-reload-failed",
+          )
+        }),
+      ),
+    )
+
+    expect(failed.contexts[0]).toMatchObject({
+      id: "workers",
+      availability: "active",
+      issue: {
+        code: "context-reload-failed",
+        detail:
+          "context definition is invalid: the context definition factory's return value is not a context definition",
+      },
     })
   } finally {
     await rm(root, { recursive: true, force: true })
