@@ -139,19 +139,28 @@ export function buildPiPersonalSubscriptionLaunch(
 	};
 }
 
-export const piPersonalSubscriptionContextBuilderAdapter = {
-	launch: ({ initialPrompt }: { readonly initialPrompt: string }): ProgramLaunch =>
-		buildPiPersonalSubscriptionLaunch({
-			sessionId: "context-builder",
-			sessionRoot: join(
-				homedir(),
-				"Library",
-				"Application Support",
-				"dev.michiadas.tend",
-				"sessions",
-				"context-builder",
-			),
+export interface CreatePiPersonalSubscriptionContextBuilderAdapterOptions {
+	/**
+	 * Where the Context Builder's pi conversation history lives. Required: the
+	 * daemon sidecar composes it from the registry path it is already told —
+	 * `join(dirname(registryPath), "state", "context-builder", "sessions")` —
+	 * so the adapter itself never guesses a platform root.
+	 */
+	readonly sessionRoot: string;
+}
+
+export function createPiPersonalSubscriptionContextBuilderAdapter({
+	sessionRoot,
+}: CreatePiPersonalSubscriptionContextBuilderAdapterOptions) {
+	return {
+		launch: ({
 			initialPrompt,
-			extensions: defaultPiPersonalSubscriptionExtensions(),
-		}),
-};
+		}: { readonly initialPrompt: string }): ProgramLaunch =>
+			buildPiPersonalSubscriptionLaunch({
+				sessionId: "context-builder",
+				sessionRoot,
+				initialPrompt,
+				extensions: defaultPiPersonalSubscriptionExtensions(),
+			}),
+	};
+}

@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import {
 	buildPiPersonalSubscriptionLaunch,
+	createPiPersonalSubscriptionContextBuilderAdapter,
 	LLM_CREDENTIAL_ENVIRONMENT_VARIABLES,
-	piPersonalSubscriptionContextBuilderAdapter,
 } from "./profile";
 
 describe("Pi personal-subscription profile", () => {
@@ -105,7 +105,11 @@ describe("Pi personal-subscription profile", () => {
 	});
 
 	test("provides the production Context Builder through the same personal profile", () => {
-		const launch = piPersonalSubscriptionContextBuilderAdapter.launch({
+		// The adapter is told its session root — the daemon sidecar derives it
+		// from the registry path — so the test owns the root outright.
+		const launch = createPiPersonalSubscriptionContextBuilderAdapter({
+			sessionRoot: "/stub/state/context-builder/sessions",
+		}).launch({
 			initialPrompt: "Build a context.",
 		});
 
@@ -121,8 +125,8 @@ describe("Pi personal-subscription profile", () => {
 			`${process.env.HOME}/.config/tend/profiles/pi-personal-subscription/tend-paper-dark.json`,
 		);
 		expect(launch.args.at(-1)).toContain("Build a context.");
-		expect(launch.args[launch.args.indexOf("--session-dir") + 1]).toContain(
-			"/sessions/context-builder/id-context-builder",
+		expect(launch.args[launch.args.indexOf("--session-dir") + 1]).toBe(
+			"/stub/state/context-builder/sessions/id-context-builder",
 		);
 	});
 });

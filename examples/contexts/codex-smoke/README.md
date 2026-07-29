@@ -16,8 +16,8 @@ canvas.
 - **`Start codex session`** (presentation action) creates a session whose
   program is `codex`, resolved as `~/.tend/bin/codex` when that exists and is
   executable, otherwise `codex` on the daemon's PATH. Its working directory is
-  the configured `repoPath` (default `~/.tend/test/michiadas`), so codex runs
-  on the codex subscription, scoped to the test clone and nothing else.
+  the configured `repoPath`, so codex runs on the codex subscription, scoped
+  to the test clone and nothing else.
 - **The context board** (`toolkit.setBoard`) demonstrates the vocabulary:
   - a handwritten `note` — *"codex smoke — sessions run on the codex
     subscription, scoped to the test clone"*,
@@ -34,14 +34,17 @@ over Tend entities only (board-api.md §0).
 
 ## Parameters
 
-`createCodexSmokeContextDefinition({ repoPath?, codexBin? })`:
+`createCodexSmokeContextDefinition({ repoPath, codexBin? })`:
 
 - `repoPath` — working directory for codex sessions. Same repo-path parameter
-  pattern as pr-medics' `repository`. Default `~/.tend/test/michiadas`.
+  pattern as pr-medics' `repository`. Required; the entry file passes
+  `join(tend.stateDirectory("codex-smoke"), "repo")`.
 - `codexBin` — preferred codex executable, used when it exists and is
-  executable. Default `~/.tend/bin/codex`.
+  executable. Default `~/.tend/bin/codex` — install layout owned by
+  provisioning, deliberately not part of context state.
 
-`tend.context.ts` calls the factory with defaults; edit it to point elsewhere.
+`tend.context.ts` places the clone inside the context's own state directory;
+edit it to point elsewhere.
 
 ## Requirements
 

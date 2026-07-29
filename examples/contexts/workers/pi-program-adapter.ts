@@ -1,5 +1,3 @@
-import { homedir } from "node:os"
-import { join } from "node:path"
 import {
   buildPiPersonalSubscriptionLaunch,
   defaultPiPersonalSubscriptionExtensions,
@@ -16,26 +14,25 @@ Your assigned task:
 ${task}
 `.trim()
 
-const workerPiSessionRoot = (): string =>
-  join(
-    homedir(),
-    "Library",
-    "Application Support",
-    "dev.michiadas.tend",
-    "sessions",
-    "workers",
-  )
+export interface CreatePiWorkerHarnessAdapterOptions {
+  /**
+   * Where each worker's isolated pi conversation history lives. Required: the
+   * entry file passes `join(tend.stateDirectory("workers"), "sessions")`;
+   * tests pass a stub absolute path.
+   */
+  readonly sessionRoot: string
+  readonly extensions?: PiProfileExtensions
+}
 
-export const createPiWorkerHarnessAdapter = (
-  extensions: PiProfileExtensions = defaultPiPersonalSubscriptionExtensions(),
-): WorkerHarnessAdapter => ({
+export const createPiWorkerHarnessAdapter = ({
+  sessionRoot,
+  extensions = defaultPiPersonalSubscriptionExtensions(),
+}: CreatePiWorkerHarnessAdapterOptions): WorkerHarnessAdapter => ({
   launch: ({ sessionId, task }) =>
     buildPiPersonalSubscriptionLaunch({
       sessionId,
-      sessionRoot: workerPiSessionRoot(),
+      sessionRoot,
       ...(task === undefined ? {} : { initialPrompt: workerPrompt(sessionId, task) }),
       extensions,
     }),
 })
-
-export const piWorkerHarnessAdapter = createPiWorkerHarnessAdapter()

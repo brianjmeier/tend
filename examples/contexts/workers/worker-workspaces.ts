@@ -6,7 +6,6 @@ import {
   rename,
   writeFile,
 } from "node:fs/promises"
-import { homedir } from "node:os"
 import { join } from "node:path"
 
 export type WorkerWorkspaceState = "preparing" | "ready" | "failed"
@@ -62,7 +61,12 @@ export interface CreateWorkerWorkspaceProvisionerOptions {
   readonly command?: WorkerWorkspaceCommand
   readonly fileSystem?: WorkerWorkspaceFileSystem
   readonly randomId?: () => string
-  readonly rootDirectory?: string
+  /**
+   * Where workspaces and their manifest live. Required: the entry file passes
+   * `join(tend.stateDirectory("workers"), "workspaces")`; tests pass a temp
+   * directory.
+   */
+  readonly rootDirectory: string
 }
 
 export class WorkerWorkspaceProvisionError extends Error {
@@ -75,16 +79,6 @@ export class WorkerWorkspaceProvisionError extends Error {
     super(`Worker workspace ${state}.`, options)
   }
 }
-
-export const defaultWorkerWorkspacesRoot = (): string =>
-  join(
-    homedir(),
-    "Library",
-    "Application Support",
-    "dev.michiadas.tend",
-    "workspaces",
-    "workers",
-  )
 
 const defaultFileSystem: WorkerWorkspaceFileSystem = {
   mkdir,
@@ -144,8 +138,8 @@ export const createWorkerWorkspaceProvisioner = ({
   command = defaultCommand,
   fileSystem = defaultFileSystem,
   randomId = randomUUID,
-  rootDirectory = defaultWorkerWorkspacesRoot(),
-}: CreateWorkerWorkspaceProvisionerOptions = {}) => {
+  rootDirectory,
+}: CreateWorkerWorkspaceProvisionerOptions) => {
   const manifestPath = join(rootDirectory, "manifest.json")
   let manifestUpdates: Promise<void> = Promise.resolve()
 

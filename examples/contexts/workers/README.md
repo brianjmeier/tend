@@ -42,10 +42,14 @@ The example requires `git` and, for the included adapter, `pi` on the daemon's
 
 ## Workspace behavior
 
-Each start provisions a unique directory beneath:
+Each start provisions a unique directory beneath the workers state directory
+Tend hands the entry file (`tend.stateDirectory("workers")` —
+`<state root>/workers`, e.g.
+`~/Library/Application Support/dev.michiadas.tend/state/workers` on a local
+macOS daemon):
 
 ```text
-~/Library/Application Support/dev.michiadas.tend/workspaces/workers/<random>
+<state root>/workers/workspaces/<random>
 ```
 
 Provisioning skips automatic Git LFS downloads and uses a shell-free invocation
@@ -70,10 +74,11 @@ longer useful.
 
 ## Pi session isolation
 
-The included Pi adapter keeps each worker's conversation history beneath:
+The included Pi adapter keeps each worker's conversation history beneath the
+same state directory:
 
 ```text
-~/Library/Application Support/dev.michiadas.tend/sessions/workers/id-<encoded-session-id>
+<state root>/workers/sessions/id-<encoded-session-id>
 ```
 
 It passes that directory to Pi with `--session-dir`, so a new worker cannot

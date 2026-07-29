@@ -833,20 +833,32 @@ export interface TendPiAppearanceRuntime {
 	readonly read: () => TendPiAppearance;
 }
 
+// The Tend app's settings.json lives in its *config* root. On macOS that is
+// the same directory as its data root (~/Library/Application Support/…) — a
+// coincidence of the platform, not a rule — while elsewhere config splits out
+// to $XDG_CONFIG_HOME (default ~/.config). This runs inside pi, out of
+// process, synchronously, at render time; no Tend seam can reach it, so the
+// platform switch lives here.
+const tendSettingsPath = (): string =>
+	process.platform === "darwin"
+		? join(
+				homedir(),
+				"Library",
+				"Application Support",
+				"dev.michiadas.tend",
+				"settings.json",
+			)
+		: join(
+				process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"),
+				"dev.michiadas.tend",
+				"settings.json",
+			);
+
 const defaultAppearanceRuntime: TendPiAppearanceRuntime = {
 	read: () => {
 		try {
 			const value = JSON.parse(
-				readFileSync(
-					join(
-						homedir(),
-						"Library",
-						"Application Support",
-						"dev.michiadas.tend",
-						"settings.json",
-					),
-					"utf8",
-				),
+				readFileSync(tendSettingsPath(), "utf8"),
 			) as { readonly appearance?: unknown };
 			return value.appearance === "dark" ? "dark" : "light";
 		} catch {

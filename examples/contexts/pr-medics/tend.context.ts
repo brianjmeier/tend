@@ -7,10 +7,11 @@ import { createPrMedicsContextDefinition } from "./pr-medics"
 // Even then, every GitHub mutation refuses until githubMutations is set to
 // "enabled" here; the watcher and the default medic diagnosis are read-only
 // regardless.
-export default defineContext(
+export default defineContext((tend) =>
   createPrMedicsContextDefinition({
     repository: "get-theo-ai/monorepo",
     reviewerPool: ["REDDITARUN", "alanpog"],
     githubMutations: "disabled",
+    stateDirectory: tend.stateDirectory("pr-medics"),
   }),
 )

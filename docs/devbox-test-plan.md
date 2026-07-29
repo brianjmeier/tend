@@ -13,9 +13,10 @@ files plus one example context:
 
 Everything Tend adds on the devbox lives in exactly three places:
 
-1. `~/.tend/` (state root: `bin/`, `contexts/`, `test/`, logs, socket, lock,
-   registry — INCLUDING the test repo clone at `~/.tend/test/michiadas` and any
-   codex binary at `~/.tend/bin/codex`),
+1. `~/.tend/` (state root: `bin/`, `contexts/`, `state/`, logs, socket, lock,
+   registry — INCLUDING the test repo clone at `~/.tend/state/codex-smoke/repo`
+   (the context's own state directory) and any codex binary at
+   `~/.tend/bin/codex`),
 2. the zellij namespace `/tmp/tend-zellij-$(id -u)` (sessions created by the
    tend daemon only),
 3. at most one running daemon process (started from `~/.tend/bin/tend-daemon`)
@@ -28,7 +29,7 @@ modify), the default zellij namespace (~30 live sessions exist), dotfiles,
 
 Test sessions use Brian's CODEX SUBSCRIPTION ONLY (codex CLI as the session
 program) and operate ONLY on the michiadas test clone inside
-`~/.tend/test/michiadas`. Nothing may touch the Theo monorepo.
+`~/.tend/state/codex-smoke/repo`. Nothing may touch the Theo monorepo.
 
 `~/.codex` is the one operator-owned exception: codex auth is created by Brian
 (not the kit) and is deliberately OUTSIDE the uninstaller's scope. If Brian
@@ -59,8 +60,8 @@ creates it for the test, he removes it himself (`ssh dev-brian 'rm -rf ~/.codex'
       (status *"ready — codex on the test clone"*).
 - [ ] **Start a session.** The context's **Start codex session** action creates
       a session; its terminal attaches over ssh and `codex` runs with cwd
-      `~/.tend/test/michiadas` (verify the prompt/repo is the test clone, not
-      Theo).
+      `~/.tend/state/codex-smoke/repo` (verify the prompt/repo is the test
+      clone, not Theo).
 - [ ] **Board chip + live refs.** The context region shows a board chip; opening
       the board shows the handwritten note, the *"codex sessions"* group with a
       live `session-ref` for the running session, and the *"done smoke-testing
@@ -79,7 +80,8 @@ creates it for the test, he removes it himself (`ssh dev-brian 'rm -rf ~/.codex'
 
 **Setup writes** (all inside the scope contract):
 
-- `~/.tend/test/michiadas` — the test clone (created only if absent; never
+- `~/.tend/state/codex-smoke/repo` — the test clone (created only if absent —
+  a pre-seam clone at `~/.tend/test/michiadas` is moved, never re-cloned; never
   pulled/reset)
 - `~/.tend/bin/codex` — only if codex is neither on the login PATH nor already
   installed

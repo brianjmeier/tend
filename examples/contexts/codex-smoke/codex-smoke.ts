@@ -91,10 +91,11 @@ export const buildCodexSmokeBoard = (
 export interface CreateCodexSmokeContextDefinitionOptions {
   /**
    * Working directory codex sessions run in. Same repo-path parameter pattern
-   * as pr-medics' `repository`; defaults to the devbox test clone this kit
-   * provisions.
+   * as pr-medics' `repository`. Required: the entry file passes
+   * `join(tend.stateDirectory("codex-smoke"), "repo")` — the kit provisions
+   * the test clone there.
    */
-  readonly repoPath?: string
+  readonly repoPath: string
   /**
    * Preferred codex executable. Resolution prefers this path when it exists and
    * is executable, otherwise falls back to `codex` on the daemon's PATH.
@@ -118,9 +119,9 @@ const liveSmokeSessions = (
     )
 
 export const createCodexSmokeContextDefinition = ({
-  repoPath = join(homedir(), ".tend", "test", "michiadas"),
+  repoPath,
   codexBin = join(homedir(), ".tend", "bin", "codex"),
-}: CreateCodexSmokeContextDefinitionOptions = {}): ContextDefinition => {
+}: CreateCodexSmokeContextDefinitionOptions): ContextDefinition => {
   const sessionDisplayName = `codex · ${basename(repoPath)}`
 
   // Prefer the kit-installed binary; fall back to PATH codex. Never fails —

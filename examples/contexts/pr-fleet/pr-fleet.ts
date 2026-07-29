@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process"
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
-import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { Duration, Effect, Schedule, Schema } from "effect"
@@ -324,12 +323,6 @@ const defaultCommand: PrFleetCommand = {
 
 // ── Context-owned storage ──────────────────────────────────────────────────────
 
-const applicationSupportRoot = (): string =>
-  join(homedir(), "Library", "Application Support", "dev.michiadas.tend")
-
-const defaultStateDirectory = (): string =>
-  join(applicationSupportRoot(), "contexts", "pr-fleet")
-
 interface FleetState {
   readonly debounce: DebounceState
   readonly fixerSessions: Readonly<Record<string, string>>
@@ -418,7 +411,12 @@ export interface CreatePrFleetContextDefinitionOptions {
   ) => SessionLaunch
   readonly command?: PrFleetCommand
   readonly pollInterval?: Duration.DurationInput
-  readonly stateDirectory?: string
+  /**
+   * Where this context keeps its debounce state and audit log. Required: the
+   * entry file passes `tend.stateDirectory("pr-fleet")`, so the same source
+   * runs wherever the daemon's state root happens to live.
+   */
+  readonly stateDirectory: string
 }
 
 const fixBrief = (
@@ -452,7 +450,7 @@ export const createPrFleetContextDefinition = ({
   fixerLaunch,
   command = defaultCommand,
   pollInterval = "150 seconds",
-  stateDirectory = defaultStateDirectory(),
+  stateDirectory,
 }: CreatePrFleetContextDefinitionOptions): ContextDefinition => {
   const statePath = join(stateDirectory, "fleet.json")
   const auditPath = join(stateDirectory, "audit.jsonl")

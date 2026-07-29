@@ -2,12 +2,18 @@ import { expect, test } from "bun:test"
 import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { Effect } from "effect"
-import { piWorkerHarnessAdapter } from "./pi-program-adapter"
+import { createPiWorkerHarnessAdapter } from "./pi-program-adapter"
 import {
   createWorkerLaunchResolver,
   createWorkerSessionInput,
   type WorkerHarnessAdapter,
 } from "./worker-session"
+
+// The adapter is told its root — the entry file passes
+// `join(tend.stateDirectory("workers"), "sessions")` — so the tests own both
+// the root and the structure beneath it.
+const sessionRoot = "/stub/state/workers/sessions"
+const piWorkerHarnessAdapter = createPiWorkerHarnessAdapter({ sessionRoot })
 
 test("each Pi worker launches with the personal Codex profile, Tend tools, and isolated history", () => {
   const first = piWorkerHarnessAdapter.launch({
@@ -15,14 +21,13 @@ test("each Pi worker launches with the personal Codex profile, Tend tools, and i
     task: "Fix the bridge test.",
   })
   const second = piWorkerHarnessAdapter.launch({ sessionId: "worker-456" })
-  // Which root the sessions hang off belongs to the source; this test owns
-  // the structure — absolute, isolated per worker, id in the directory name.
   const firstSessionDirectory = first.args[first.args.indexOf("--session-dir") + 1]!
   const secondSessionDirectory =
     second.args[second.args.indexOf("--session-dir") + 1]!
 
   expect(first.executable).toBe("/usr/bin/env")
   expect(isAbsolute(firstSessionDirectory)).toBe(true)
+  expect(dirname(firstSessionDirectory)).toBe(sessionRoot)
   expect(basename(firstSessionDirectory)).toBe("id-worker-123")
   expect(first.args.at(-1)).toContain("worker-123")
   expect(first.args.at(-1)).toContain("Work from the dedicated workspace Tend")

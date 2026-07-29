@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
-import { homedir } from "node:os"
 import { join } from "node:path"
 
 export interface ReviewWorkspaceCommand {
@@ -14,7 +13,12 @@ export interface ReviewWorkspaceCommand {
 export interface CreateReviewWorkspaceProvisionerOptions {
   readonly command?: ReviewWorkspaceCommand
   readonly randomId?: () => string
-  readonly rootDirectory?: string
+  /**
+   * Where review workspaces and their manifest live. Required: the entry file
+   * passes `join(tend.stateDirectory("reviewers"), "workspaces")`; tests pass
+   * a temp directory.
+   */
+  readonly rootDirectory: string
 }
 
 export class ReviewWorkspaceProvisionError extends Error {
@@ -35,16 +39,6 @@ interface ReviewWorkspaceManifest {
   readonly version: 1
   readonly sessions: Readonly<Record<string, ReviewWorkspaceManifestEntry>>
 }
-
-export const defaultReviewWorkspacesRoot = (): string =>
-  join(
-    homedir(),
-    "Library",
-    "Application Support",
-    "dev.michiadas.tend",
-    "workspaces",
-    "reviewers",
-  )
 
 const defaultCommand: ReviewWorkspaceCommand = {
   run: ({ executable, args }) =>
@@ -97,8 +91,8 @@ const readManifest = async (path: string): Promise<ReviewWorkspaceManifest> => {
 export const createReviewWorkspaceProvisioner = ({
   command = defaultCommand,
   randomId = randomUUID,
-  rootDirectory = defaultReviewWorkspacesRoot(),
-}: CreateReviewWorkspaceProvisionerOptions = {}) => {
+  rootDirectory,
+}: CreateReviewWorkspaceProvisionerOptions) => {
   const manifestPath = join(rootDirectory, "manifest.json")
   let manifestUpdates: Promise<void> = Promise.resolve()
 

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { isAbsolute, join } from "node:path"
+import { join } from "node:path"
 import { Effect } from "effect"
 import { SessionOperationError } from "../../../src/session"
 import {
@@ -14,7 +14,6 @@ type RecordedInput = Parameters<SessionApi["sendInput"]>[0]
 import {
   createPrBabysitterPoller,
   createPrBabysittersContextDefinition,
-  defaultWorkersManifestPath,
   type PrBabysitterCommand,
 } from "./pr-babysitters"
 
@@ -1720,6 +1719,7 @@ test("the optional context schedules polling through the context runtime", async
     command: {
       run: () => Effect.dieMessage("no command is needed during setup"),
     },
+    cursorPath: "/missing/pr-babysitters-cursors.json",
     manifestPath: "/missing/workers-manifest.json",
     repository: "brianjmeier/michiadas",
     pollInterval: "1 hour",
@@ -1769,12 +1769,4 @@ test("the optional context schedules polling through the context runtime", async
       properties: { label: "pull request", binding: "pr" },
     },
   ])
-  // The default manifest path reaches into the WORKERS context's area — that
-  // relative shape is the claim. Which platform root it hangs off belongs to
-  // the source, not to this test.
-  const manifestPath = defaultWorkersManifestPath()
-  expect(isAbsolute(manifestPath)).toBe(true)
-  expect(
-    manifestPath.endsWith(join("workspaces", "workers", "manifest.json")),
-  ).toBe(true)
 })

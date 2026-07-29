@@ -7,9 +7,11 @@ personal Codex subscription Pi profile.
 
 Every new session is prepared in a randomized shallow clone of Tend's
 configured repository. The context tracks each workspace in
-`~/Library/Application Support/dev.michiadas.tend/workspaces/reviewers/manifest.json`,
-including failed preparations, and intentionally leaves the clone on disk for
-inspection and recovery.
+`manifest.json` under the reviewers state directory Tend hands the entry file
+(`join(tend.stateDirectory("reviewers"), "workspaces")` — e.g.
+`~/Library/Application Support/dev.michiadas.tend/state/reviewers/workspaces/`
+on a local macOS daemon), including failed preparations, and intentionally
+leaves the clone on disk for inspection and recovery.
 
 The profile selects the personal Codex subscription model and relies on the
 user's normally discovered Pi extensions for the existing permission/subagent

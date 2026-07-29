@@ -1,7 +1,8 @@
+import { dirname, join } from "node:path"
 import { Effect, Schema } from "effect"
 import { startTendDaemon } from "./daemon"
 import { TendAbsolutePathSchema } from "./settings"
-import { piPersonalSubscriptionContextBuilderAdapter } from "../examples/profiles/pi-personal-subscription/profile"
+import { createPiPersonalSubscriptionContextBuilderAdapter } from "../examples/profiles/pi-personal-subscription/profile"
 
 const TendDaemonArgumentsSchema = Schema.Struct({
   contextsDirectory: TendAbsolutePathSchema,
@@ -57,7 +58,17 @@ export const runTendDaemonSidecar = (arguments_: readonly string[]) =>
     const options = yield* decodeTendDaemonArguments(arguments_)
     yield* startTendDaemon({
       ...options,
-      contextBuilderAdapter: piPersonalSubscriptionContextBuilderAdapter,
+      // The same derivation the daemon uses for the context state root: every
+      // durable thing hangs off dirname(registryPath)/state, told, never
+      // guessed from a platform home.
+      contextBuilderAdapter: createPiPersonalSubscriptionContextBuilderAdapter({
+        sessionRoot: join(
+          dirname(options.registryPath),
+          "state",
+          "context-builder",
+          "sessions",
+        ),
+      }),
     })
     return yield* Effect.never
   })

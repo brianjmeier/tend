@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process"
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
-import { homedir } from "node:os"
 import { basename, dirname, join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { Duration, Effect, Either, Schedule, Schema } from "effect"
@@ -501,12 +500,6 @@ const defaultCommand: PrMedicsCommand = {
 
 // ── Context-owned storage ──────────────────────────────────────────────────────
 
-const applicationSupportRoot = (): string =>
-  join(homedir(), "Library", "Application Support", "dev.michiadas.tend")
-
-const defaultStateDirectory = (): string =>
-  join(applicationSupportRoot(), "contexts", PR_MEDICS_CONTEXT_ID)
-
 interface MedicsState {
   readonly debounce: DebounceState
   readonly medicSessions: Readonly<Record<string, string>>
@@ -610,7 +603,13 @@ export interface CreatePrMedicsContextDefinitionOptions {
   readonly wakeThreshold?: number
   readonly command?: PrMedicsCommand
   readonly pollInterval?: Duration.DurationInput
-  readonly stateDirectory?: string
+  /**
+   * Where this context keeps its dispatch ledger, audit log, and installed
+   * medic programs. Required: the entry file passes
+   * `tend.stateDirectory("pr-medics")`, so the same source runs wherever the
+   * daemon's state root happens to live.
+   */
+  readonly stateDirectory: string
 }
 
 const triageBrief = (repository: string, failures: number): string =>
@@ -631,7 +630,7 @@ export const createPrMedicsContextDefinition = ({
   wakeThreshold = DEFAULT_WAKE_THRESHOLD,
   command = defaultCommand,
   pollInterval = "150 seconds",
-  stateDirectory = defaultStateDirectory(),
+  stateDirectory,
 }: CreatePrMedicsContextDefinitionOptions): ContextDefinition => {
   const statePath = join(stateDirectory, "medics.json")
   const auditPath = join(stateDirectory, "audit.jsonl")

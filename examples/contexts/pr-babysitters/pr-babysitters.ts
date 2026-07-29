@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process"
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
-import { homedir } from "node:os"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { Duration, Effect, Schedule } from "effect"
@@ -43,7 +42,7 @@ type CommentCursors = Readonly<
 
 export interface CreatePrBabysitterPollerOptions {
   readonly command: PrBabysitterCommand
-  readonly cursorPath?: string
+  readonly cursorPath: string
   readonly manifestPath: string
   readonly repository: string
   readonly commandTimeout?: Duration.DurationInput
@@ -52,28 +51,21 @@ export interface CreatePrBabysitterPollerOptions {
 export interface CreatePrBabysittersContextDefinitionOptions {
   readonly repository: string
   readonly command?: PrBabysitterCommand
-  readonly manifestPath?: string
+  /**
+   * The WORKERS context's workspace manifest — a deliberate cross-context
+   * read. Babysitting a PR means mapping it back to the worker session's
+   * clone, so the entry file passes
+   * `join(tend.stateDirectory("workers"), "workspaces", "manifest.json")`,
+   * making the dependency visible at the definition's front door.
+   */
+  readonly manifestPath: string
+  /**
+   * This context's own durable comment cursor. The entry file passes
+   * `join(tend.stateDirectory("pr-babysitters"), "comments.json")`.
+   */
+  readonly cursorPath: string
   readonly pollInterval?: Duration.DurationInput
 }
-
-const applicationSupportRoot = (): string =>
-  join(
-    homedir(),
-    "Library",
-    "Application Support",
-    "dev.michiadas.tend",
-  )
-
-export const defaultWorkersManifestPath = (): string =>
-  join(
-    applicationSupportRoot(),
-    "workspaces",
-    "workers",
-    "manifest.json",
-  )
-
-const defaultCommentCursorPath = (): string =>
-  join(applicationSupportRoot(), "contexts", "pr-babysitters", "comments.json")
 
 const defaultCommand: PrBabysitterCommand = {
   run: ({ executable, args, cwd, env }) =>
@@ -312,7 +304,7 @@ export const createPrBabysitterPoller = ({
   command,
   manifestPath,
   repository,
-  cursorPath = defaultCommentCursorPath(),
+  cursorPath,
   commandTimeout = "10 seconds",
 }: CreatePrBabysitterPollerOptions) => {
   const runCommand: PrBabysitterCommand["run"] = (request) =>
@@ -425,11 +417,13 @@ export const createPrBabysitterPoller = ({
 export const createPrBabysittersContextDefinition = ({
   repository,
   command = defaultCommand,
-  manifestPath = defaultWorkersManifestPath(),
+  manifestPath,
+  cursorPath,
   pollInterval = "30 seconds",
 }: CreatePrBabysittersContextDefinitionOptions): ContextDefinition => {
   const poller = createPrBabysitterPoller({
     command,
+    cursorPath,
     manifestPath,
     repository,
   })

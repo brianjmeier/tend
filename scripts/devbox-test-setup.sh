@@ -10,7 +10,8 @@
 #
 # Everything it adds lives inside the Tend scope contract (see
 # docs/devbox-test-plan.md):
-#   1. ~/.tend/test/michiadas   — the test clone
+#   1. ~/.tend/state/codex-smoke/repo — the test clone (the context's own state
+#      directory: the entry file passes stateDirectory("codex-smoke")/repo)
 #   2. ~/.tend/bin/codex        — the codex binary (only if not already on PATH)
 #   3. ~/.tend/contexts/codex-smoke/ — the smoke context
 # Nothing outside ~/.tend is written except ~/.codex, which is the operator's
@@ -64,18 +65,26 @@ echo
 # Clone brianjmeier/michiadas into the state root if absent. NEVER pull/reset an
 # existing clone. gh is authed on the devbox as brianjmeier; fall back to ssh
 # git if gh fails. The remote block records what it creates in the manifest.
-echo "-- Step 2: test clone (~/.tend/test/michiadas)"
+echo "-- Step 2: test clone (~/.tend/state/codex-smoke/repo)"
 CLONE_REMOTE='
 set -eu
 MANIFEST="$HOME/.tend/setup-manifest.txt"
-CLONE="$HOME/.tend/test/michiadas"
+CLONE="$HOME/.tend/state/codex-smoke/repo"
 record() { mkdir -p "$HOME/.tend"; grep -qxF "$1" "$MANIFEST" 2>/dev/null || echo "$1" >> "$MANIFEST"; }
 if [ -e "$CLONE" ]; then
   echo "   clone already exists — left untouched"
   record "$CLONE"
   exit 0
 fi
-mkdir -p "$HOME/.tend/test"
+if [ -e "$HOME/.tend/test/michiadas" ]; then
+  echo "   moving the pre-seam clone (~/.tend/test/michiadas) into context state"
+  mkdir -p "$HOME/.tend/state/codex-smoke"
+  mv "$HOME/.tend/test/michiadas" "$CLONE"
+  rmdir "$HOME/.tend/test" 2>/dev/null || true
+  record "$CLONE"
+  exit 0
+fi
+mkdir -p "$HOME/.tend/state/codex-smoke"
 if [ -n "${CLONE_SOURCE:-}" ]; then
   git clone -q "$CLONE_SOURCE" "$CLONE" || { echo "!! clone from $CLONE_SOURCE failed" >&2; exit 1; }
   echo "   cloned from $CLONE_SOURCE"
@@ -242,7 +251,7 @@ echo "   ~/.tend/                     (state root — created by Settings provis
 echo "     ~/.tend/bin/tend-daemon    (daemon binary — from provisioning)"
 echo "     ~/.tend/bin/codex          (only if this script installed it)"
 echo "     ~/.tend/contexts/codex-smoke/  (this smoke context)"
-echo "     ~/.tend/test/michiadas     (test clone)"
+echo "     ~/.tend/state/codex-smoke/repo (test clone, in the context's state directory)"
 echo "     ~/.tend/tend.sock[.lock], daemon.log, session-registry.json (daemon runtime)"
 echo "   /tmp/tend-zellij-\$(id -u)     (tend's zellij namespace — sessions only)"
 echo "   one tend-daemon process + its zellij session processes"
