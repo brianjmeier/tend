@@ -31,7 +31,10 @@ import {
   type SessionTransport,
   type TendCanvasState,
 } from "./index"
-import { artifactStorePathForRegistry } from "./daemon"
+import {
+  artifactStorePathForRegistry,
+  companionConversationRootForRegistry,
+} from "./daemon"
 import { TEND_BUILD_ID } from "./wire-vocabulary"
 import {
   makeAgentCapabilityManager,
@@ -2580,4 +2583,15 @@ test("the daemon roots context state beside the registry it is told, under state
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test("companion conversations live beside the registry as a sibling of state/, never under tmpdir", () => {
+  expect(
+    companionConversationRootForRegistry("/tmp/tend/session-registry.json"),
+  ).toBe("/tmp/tend/companions")
+  // A sibling, not a child: state/<name> is what stateDirectory(name) can
+  // reach, so "companions" must not be a name a context could collide with.
+  expect(
+    companionConversationRootForRegistry("/tmp/tend/session-registry.json"),
+  ).not.toContain("/state/")
 })
