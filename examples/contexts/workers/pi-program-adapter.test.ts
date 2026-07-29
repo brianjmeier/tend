@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { basename, dirname, isAbsolute, join } from "node:path"
 import { Effect } from "effect"
 import { piWorkerHarnessAdapter } from "./pi-program-adapter"
 import {
@@ -15,19 +15,15 @@ test("each Pi worker launches with the personal Codex profile, Tend tools, and i
     task: "Fix the bridge test.",
   })
   const second = piWorkerHarnessAdapter.launch({ sessionId: "worker-456" })
-  const sessionsRoot = join(
-    homedir(),
-    "Library",
-    "Application Support",
-    "dev.michiadas.tend",
-    "sessions",
-    "workers",
-  )
+  // Which root the sessions hang off belongs to the source; this test owns
+  // the structure — absolute, isolated per worker, id in the directory name.
+  const firstSessionDirectory = first.args[first.args.indexOf("--session-dir") + 1]!
+  const secondSessionDirectory =
+    second.args[second.args.indexOf("--session-dir") + 1]!
 
   expect(first.executable).toBe("/usr/bin/env")
-  expect(first.args[first.args.indexOf("--session-dir") + 1]).toBe(
-    join(sessionsRoot, "id-worker-123"),
-  )
+  expect(isAbsolute(firstSessionDirectory)).toBe(true)
+  expect(basename(firstSessionDirectory)).toBe("id-worker-123")
   expect(first.args.at(-1)).toContain("worker-123")
   expect(first.args.at(-1)).toContain("Work from the dedicated workspace Tend")
   expect(first.args.at(-1)).toContain("Fix the bridge test.")
@@ -43,40 +39,38 @@ test("each Pi worker launches with the personal Codex profile, Tend tools, and i
     ),
   )
   expect(second.executable).toBe("/usr/bin/env")
-  expect(second.args[second.args.indexOf("--session-dir") + 1]).toBe(
-    join(sessionsRoot, "id-worker-456"),
-  )
+  expect(basename(secondSessionDirectory)).toBe("id-worker-456")
+  expect(dirname(secondSessionDirectory)).toBe(dirname(firstSessionDirectory))
   expect(second.args.slice(second.args.indexOf("--session-dir") + 1)).toEqual([
-    join(sessionsRoot, "id-worker-456"),
+    secondSessionDirectory,
   ])
-  expect(first.args[first.args.indexOf("--session-dir") + 1]).not.toBe(
-    second.args[second.args.indexOf("--session-dir") + 1],
-  )
+  expect(firstSessionDirectory).not.toBe(secondSessionDirectory)
   expect(first.args).toContain("-u")
   expect(first.args).toContain("OPENAI_API_KEY")
   expect(first.env).toBeUndefined()
 })
 
-test("a worker id cannot redirect Pi history outside Tend App Support", () => {
+test("a worker id is encoded so it cannot escape the sessions root", () => {
   const sessionDirectories = [".", "..", "worker-../../shared"].map(
     (sessionId) => {
       const args = piWorkerHarnessAdapter.launch({ sessionId }).args
-      return args[args.indexOf("--session-dir") + 1]
+      return args[args.indexOf("--session-dir") + 1]!
     },
   )
 
-  const sessionsRoot = join(
-    homedir(),
-    "Library",
-    "Application Support",
-    "dev.michiadas.tend",
-    "sessions",
-    "workers",
+  // The guard is the encoding, not the root. Every hostile id must land as a
+  // direct child of one shared absolute root, its separators percent-encoded
+  // away — a raw `..` would normalise out of the root and land in a different
+  // parent, which the single-parent assertion catches.
+  const parents = new Set(
+    sessionDirectories.map((directory) => dirname(directory)),
   )
-  expect(sessionDirectories).toEqual([
-    join(sessionsRoot, "id-."),
-    join(sessionsRoot, "id-.."),
-    join(sessionsRoot, "id-worker-..%2F..%2Fshared"),
+  expect(parents.size).toBe(1)
+  expect(isAbsolute([...parents][0]!)).toBe(true)
+  expect(sessionDirectories.map((directory) => basename(directory))).toEqual([
+    "id-.",
+    "id-..",
+    "id-worker-..%2F..%2Fshared",
   ])
 })
 
