@@ -1,4 +1,4 @@
-export { defineContext } from "./context"
+export { defineContext, makeContextEnvironment } from "./context"
 export {
   AgentArtifactCommandSchema,
   ArtifactComponentIdSchema,
@@ -59,6 +59,8 @@ export type {
 export type {
   ContextCleanup,
   ContextDefinition,
+  ContextDefinitionFactory,
+  ContextEnvironment,
   ContextPresentation,
   ContextPresentationAction,
   ContextPresentationActionHandler,

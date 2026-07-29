@@ -1,4 +1,5 @@
 import { Effect, ParseResult, Schema, Scope } from "effect"
+import { join } from "node:path"
 import type { ArtifactJsonValue } from "./artifact"
 import type { BoardInputComponent } from "./board"
 import type { AnyContextCommand } from "./context-command"
@@ -10,6 +11,13 @@ import {
 } from "./session"
 import { MAXIMUM_PRESENTATION_COMPONENTS } from "./wire-vocabulary"
 
+/**
+ * The one character class Tend refuses in an authored identifier — shared
+ * between `boundedTrimmedString` and the state-directory name rule below, so
+ * the two cannot drift apart one escape at a time.
+ */
+const controlCharacters = /[\u0000-\u001f\u007f]/
+
 const boundedTrimmedString = (identifier: string, maximumLength: number) =>
   Schema.String.pipe(
     Schema.filter(
@@ -17,7 +25,7 @@ const boundedTrimmedString = (identifier: string, maximumLength: number) =>
         value.length > 0 &&
         value.length <= maximumLength &&
         value.trim() === value &&
-        !/[\u0000-\u001f\u007f]/.test(value),
+        !controlCharacters.test(value),
       {
         identifier,
         message: () =>
@@ -279,9 +287,95 @@ export const ContextDefinitionSchema = Schema.Struct({
 
 export type ContextDefinition = typeof ContextDefinitionSchema.Type
 
-export const defineContext = (
-  definition: ContextDefinition,
-): ContextDefinition => definition
+/**
+ * What Tend tells a context about where it runs. The entire surface is one
+ * function on purpose — see docs/context-storage-seam.md.
+ */
+export interface ContextEnvironment {
+  /**
+   * The absolute path of the directory Tend reserves for `name` —
+   * `<stateRoot>/<name>`. Pure path arithmetic: no I/O, nothing is created,
+   * nothing is watched, nothing is cleaned up. The caller owns everything at
+   * and below the returned path; Tend never looks inside it.
+   *
+   * `name` must be a single clean path component (see the name rule at
+   * `makeContextEnvironment`); anything else throws synchronously, naming the
+   * offender.
+   */
+  readonly stateDirectory: (name: string) => string
+}
+
+/**
+ * The function form of a context module's default export: called once per
+ * (re)load with the environment, before the returned definition is decoded
+ * exactly as a static one is. A context that needs no paths keeps exporting
+ * the plain object and does not change a byte.
+ */
+export type ContextDefinitionFactory = (
+  tend: ContextEnvironment,
+) => ContextDefinition
+
+/**
+ * The name rule, whole: non-empty, ≤ 128 characters, equal to its own
+ * `trim()`, not `.` or `..`, and containing no `/`, no `\`, and no character
+ * in `controlCharacters` — the class `boundedTrimmedString` already refuses,
+ * plus the two separators. Everything past the returned directory is the
+ * author joining paths in their own trusted code. (Both prior attempts at a
+ * richer rule were wrong when actually executed — one rejected every
+ * hyphenated context id, the corrected one still admitted ".." as a segment —
+ * which is why the rule is one component, small enough to run against every
+ * real name in the repo.)
+ *
+ * Returns the sentence fragment naming what is wrong, or nothing when the
+ * name is clean.
+ */
+const stateDirectoryNameOffence = (name: string): string | undefined =>
+  name.length === 0
+    ? "it is empty"
+    : name.length > 128
+      ? `it is ${name.length} characters long and the limit is 128`
+      : name !== name.trim()
+        ? "it has leading or trailing whitespace"
+        : name === "." || name === ".."
+          ? "it names a directory relative to another one"
+          : name.includes("/") || name.includes("\\")
+            ? "it contains a path separator"
+            : controlCharacters.test(name)
+              ? "it contains a control character"
+              : undefined
+
+/**
+ * Builds the environment a context definition factory receives. Pure: the
+ * returned `stateDirectory` is path arithmetic over `stateRoot` and performs
+ * no I/O — contexts already `mkdir` recursively before every write, and the
+ * SDK adding I/O would duplicate that and give the call a failure channel it
+ * does not need. A bad name is an author bug and throws, like
+ * `compileBoardDocument`.
+ */
+export const makeContextEnvironment = (
+  stateRoot: string,
+): ContextEnvironment =>
+  Object.freeze({
+    stateDirectory: (name: string): string => {
+      const offence = stateDirectoryNameOffence(name)
+      if (offence !== undefined) {
+        throw new Error(
+          `stateDirectory(${JSON.stringify(name)}) needs a single clean path component: ${offence}.`,
+        )
+      }
+      return join(stateRoot, name)
+    },
+  })
+
+export function defineContext(definition: ContextDefinition): ContextDefinition
+export function defineContext(
+  definition: ContextDefinitionFactory,
+): ContextDefinitionFactory
+export function defineContext(
+  definition: ContextDefinition | ContextDefinitionFactory,
+): ContextDefinition | ContextDefinitionFactory {
+  return definition
+}
 
 export const decodeContextDefinition = Schema.decodeUnknown(
   ContextDefinitionSchema,
@@ -337,6 +431,13 @@ const shortened = (reason: string): string =>
  */
 export const describeContextDefinitionFailure = (
   error: ParseResult.ParseError,
+  /**
+   * What the refused value *was*, for the root-level sentence. A static
+   * module's default export and a factory's return value fail the same
+   * decode, but "the default export is not a context definition" is false for
+   * the second — the default export was a perfectly good function.
+   */
+  subject: string = "the default export",
 ): string => {
   const issues = ParseResult.ArrayFormatter.formatErrorSync(error)
     .filter(({ message }) => !message.startsWith("Expected undefined, actual"))
@@ -344,7 +445,7 @@ export const describeContextDefinitionFailure = (
 
   const named = issues.filter(({ where }) => where !== "")
   if (named.length === 0) {
-    return "context definition is invalid: the default export is not a context definition"
+    return `context definition is invalid: ${subject} is not a context definition`
   }
 
   const shown = named
