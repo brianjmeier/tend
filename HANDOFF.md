@@ -1,34 +1,42 @@
-# Tend handoff — 2026-07-30
+# Tend handoff — 2026-07-30 (evening)
 
-**THE OPEN ISSUE, first:** the canvas board shipped, the vocabulary teardown
-shipped, the build is INSTALLED as the live app — and the canvas looks really
-bad in the dark theme. Brian's screenshot: the Workers strip shows a glaring
-solid-WHITE rectangle holding one line of handwritten text, on a dark canvas.
-Two distinct defects compound:
+**The dark-canvas defect is FIXED (`f595483e`), captures prove it
+(`9730a3bc`, `docs/ui-audit-20260730-canvas-dark/`).** Brian answered the
+open decision by pointing at the landing page: the board is not white paper
+in a dark room — the paper itself is themed (obsidian + cream ink + brass in
+dark; warm card + near-black + cobalt in light). And the landing's own copy
+("status lines are for glancing") settled the strip question: a glance is a
+handwritten line, not a bitmap.
 
-1. **The canvas surface is theme-blind.** `ui/src/ArtifactPanel.tsx`
-   (`CanvasBoardSurface` → `repaint()`) hardcodes `fillStyle = "#ffffff"` for
-   the bitmap background, `.artifact-canvas__surface` in `ui/src/styles.css`
-   hardcodes `background: #fff`, and the default element ink is `#1a1a1a` with
-   a fixed palette (`canvasInkColors`). None of it reads theme tokens
-   (`--paper`/`--ink`/per-theme scales — see memory `tend-design-polish`).
-   Dark theme therefore gets a white card. Deciding the RIGHT fix needs Brian:
-   (a) paper-colored surface per theme with ink tokens (authored element
-   colors then need theme mapping, or a "named ink" palette instead of hex —
-   a grammar change), or (b) canvas keeps a deliberate always-paper look
-   (a real whiteboard in a dark room) but styled to belong (tone/border/
-   shadow), or (c) theme-aware draw-time remapping of the four known palette
-   hexes onto theme inks — no grammar change, likely the cheapest good option.
-2. **The strip got heavier, not lighter.** The old one-line `note` glance text
-   became a full canvas bitmap box (the mechanical migration of the
-   `pr-babysitters`/`workers`/`reviewers` strip compositions). A glance line
-   probably should not be a bitmap: options are a plain-text rendering for
-   single-text-element canvases, a lightweight strip treatment, or glance text
-   as renderer chrome. Product call = Brian's.
+What shipped, in `ui/src/ArtifactPanel.tsx` + `ui/src/styles.css`:
 
-Both fixes land in `ui/src/ArtifactPanel.tsx` + `ui/src/styles.css` and
-possibly the strip compositions in `examples/contexts/*/` (re-copy configs
-after changing those — install notes below).
+1. **The bitmap reads theme tokens at repaint time** — new `--canvas-paper` /
+   `--canvas-grid` (dot grid, painted into the bitmap) plus the four existing
+   inks `--ink`/`--brick`/`--accent`/`--green` (the dark values were already
+   the landing's). Stored element hexes stay CANONICAL — no grammar change,
+   no migration; `resolveCanvasInk` decides what a hex draws as per theme,
+   and an out-of-palette hex that would sink into the paper (WCAG-ish
+   contrast < 1.8) falls back to the theme ink rather than vanishing.
+   Swatches display the themed color, store the canonical hex. Theme flips
+   repaint for free: appearance is React state, and the repaint effect is
+   dep-less.
+2. **A still canvas of nothing but text renders glance lines** (hand voice,
+   `mono` gets the print voice); an empty one renders nothing. The
+   interactive board keeps its drawing surface either way. Strip compositions
+   in `examples/` were NOT touched — the fix is renderer-side, so no config
+   re-copy is needed.
+
+Guards: palette-resolution + luminance-fallback + glance/bitmap-boundary
+tests, and a CSS ratchet pinning the dark block to its own
+`--canvas-paper`/`--canvas-grid` — no DOM assertion can see a bitmap go
+white, which is exactly how this escaped. A `presented`-state fixture
+(`pr-medics`) keeps the glance shape under visual review; `boards-dark` and
+`presented-dark` are the states to capture.
+
+**Trap that nearly bit again:** yesterday's vite dev server was still alive
+on :5199 serving the pre-fix bundle; the fresh one came up on :5173. A
+capture from the stale port would have measured yesterday's code and called
+the fix broken. Check the port your own `bun run dev` prints.
 
 ## Where everything stands
 
@@ -62,7 +70,17 @@ pi-extension + real wire client; a forged `author:"agent"` is overwritten to
 are faked (`createDefaultTendWireClient` takes an injectable env,
 wire-client.ts:344).
 
-## The install (done 2026-07-30 ~11:00 — this build IS the live app)
+## The install (updated 2026-07-30 ~14:07 — the THEMED build is the live app)
+
+Re-installed at `9730a3bc`: daemon confirmed idle (0 live sessions of 55
+registered) before the TERM; old app preserved at
+`~/.Trash/Tend-pre-canvastheme-20260730-140711.app`; fresh daemon verified
+by instance id (`1e9d4121…`, was `9de98c92…`); all three contexts active,
+zero issues. No config re-copy was needed — the fix never touched
+`examples/`. The earlier install notes below still describe the procedure
+and its hazards.
+
+## The previous install (2026-07-30 ~11:00, superseded)
 
 - New bundle at `/Applications/Tend.app`; previous app preserved at
   `~/.Trash/Tend-pre-canvas-20260730-110037.app`. The old daemon was TERMed
@@ -80,21 +98,19 @@ wire-client.ts:344).
 
 ## Next session, in order
 
-1. **Fix the dark-theme canvas** (the issue above). Decide (a)/(b)/(c) with
-   Brian; if strip compositions change, re-copy configs and rebuild/reinstall
-   (`bun run tauri:build`, TERM daemon first). `bun run dev` →
-   `http://localhost:5199/visual.html?state=boards` renders fixtures without
-   installing. Add a DARK-THEME visual check this time — the teardown shipped
-   without one, which is exactly how this escaped.
-2. **Live loop feel-test**: start a worker, agent `board_update`s, draw back
+1. **Live loop feel-test**: start a worker, agent `board_update`s, draw back
    in the board column, agent `board_look`s. Machinery is proven; the FEEL is
    not (hand-back → notice → look latency; auto-handoff-on-pause exists only
-   in the standalone PoC, not the app).
-3. Carried items: devbox live checks (box is DOWN; starting it =
+   in the standalone PoC, not the app). The themed build is installed, so
+   this can start cold.
+2. Carried items: devbox live checks (box is DOWN; starting it =
    `gcloud compute instances start dev-brian`, zone us-west1-a, project
    theoai-devservers — ask Brian, you cannot run it); remote-daemon phase 5;
    `repositoryPath` sweep flag from the storage seam
    (`docs/context-storage-seam.md`).
+3. Smaller: the strip glance ignores element geometry (document order only) —
+   fine for today's single-line strips, worth revisiting if a context authors
+   multi-column glance text.
 
 ## How to work this (unchanged, Brian-endorsed)
 
