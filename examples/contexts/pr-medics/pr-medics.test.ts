@@ -26,12 +26,12 @@ import {
   type PullRequestSnapshot,
 } from "./pr-medics"
 import { MEDIC_PROGRAM_SOURCE } from "./medic-programs"
-// The compiler a context board is validated by, and the structural copy the pi
-// `board_update` tool compiles with. `board-parity.test.ts` is the ratchet that
-// keeps the two honest; this file asks both of them about one real board.
+// The compiler a context board is validated by. The pi profile no longer
+// compiles components at all — its board_update speaks canvas elements, and
+// `board-parity.test.ts` now ratchets the element grammar instead — so this
+// file asks only the daemon compiler about the fleet board.
 import { boardComponentTypes, compileBoardDocument } from "../../../src/board"
 import { decodeArtifactDocument } from "../../../src/artifact"
-import { compileBoardDocument as compileWithBoardUpdate } from "../../profiles/pi-personal-subscription/pi-extension"
 
 const snapshot = (
   overrides: Partial<PullRequestSnapshot>,
@@ -327,10 +327,9 @@ describe("the fleet board", () => {
     entry({ number: 2884, isDraft: true, baseRefName: "feature/base" }),
   ]
 
-  test("it compiles through the daemon compiler and the board_update compiler alike", () => {
+  test("it compiles through the daemon compiler", () => {
     const components = buildFleetBoard(fleet, true)
     const compiled = compileBoardDocument(components)
-    expect(compileWithBoardUpdate(components)).toEqual(compiled)
     expect(compiled.rootComponentId).toBe("root")
   })
 

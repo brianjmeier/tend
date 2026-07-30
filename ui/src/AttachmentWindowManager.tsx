@@ -9,6 +9,7 @@ import {
 
 import type { TendAppearance } from "./appearance"
 import type {
+  TendArtifactCanvasMarks,
   TendArtifactInteraction,
   TendCanvasSnapshot,
   TendClientPort,
@@ -165,6 +166,10 @@ export const AttachmentWindowManager = forwardRef<
       sessionId: string,
       interaction: TendArtifactInteraction,
     ) => Promise<void>
+    readonly onBoardMarks?: (
+      sessionId: string,
+      marks: TendArtifactCanvasMarks,
+    ) => Promise<unknown>
     readonly onOpenSession?: (sessionId: string) => void
     readonly resolveSessionRef?: (
       sessionId: string,
@@ -185,6 +190,7 @@ export const AttachmentWindowManager = forwardRef<
     snapshot,
     sessionArtifacts,
     onBoardInteract,
+    onBoardMarks,
     onOpenSession,
     resolveSessionRef,
     onClosed,
@@ -782,6 +788,7 @@ export const AttachmentWindowManager = forwardRef<
           onBoardResizeStart={beginBoardResize}
           onBoardResizeBy={resizeBoardBy}
           {...(onBoardInteract === undefined ? {} : { onBoardInteract })}
+          {...(onBoardMarks === undefined ? {} : { onBoardMarks })}
           {...(onOpenSession === undefined ? {} : { onOpenSession })}
           {...(resolveSessionRef === undefined ? {} : { resolveSessionRef })}
           onRaise={raise}

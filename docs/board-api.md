@@ -1,5 +1,55 @@
 # The board API — handwriting + references
 
+> **SUPERSEDED FOR SESSION BOARDS — 2026-07-29.** Brian's call, reversing the
+> twice-closed freeform decision below (§1 "No x/y, no raw strokes" and
+> `agent-boards-plan.md` Decision 1) knowingly: **the session board is now one
+> shared drawing canvas, and the component vocabulary retires from that
+> path.** Meaning lives in the perceiver, not the protocol — the agent reads
+> the board multimodally the way a person would, and whatever conventions the
+> two parties develop are theirs. Nothing below is deleted yet because the
+> same vocabulary still serves the context-side mounts (presentation strip,
+> intake panel, context boards — pr-medics' fleet board included); migrating
+> or retiring those is the follow-up teardown. What shipped:
+>
+> - **The element grammar** (`src/board.ts`, canvas section): five kinds —
+>   stroke, text, rect, ellipse, arrow — with integer geometry, `color`,
+>   `author: user|agent` provenance, and `mono` on text (the machine voice: a
+>   pinned receipt prints, a note is handwritten — a typeface is an attribute
+>   like color, never a semantic type). One validator serves compile time and
+>   the marks rail; grammar bounds: ≤256 elements, ≤512 points per stroke,
+>   ≤300 chars per text, coordinates 0–4000.
+> - **The board document is one `canvas` component** (root stack + canvas)
+>   wearing the fixed action id `canvas.hand-back`. Legacy component documents
+>   still render through the old walk (compat for stored boards); the next
+>   draw replaces them wholesale — that is the whole migration story.
+> - **The user draws back** in the board column (pen/text/erase, four inks):
+>   marks post to `POST /v1/sessions/:id/artifacts/marks`, merge into the
+>   document daemon-side stamped `author:"user"` (forged authorship is
+>   overwritten), erasures travel as indexes valid only at the revision the
+>   user was looking at (the optimistic-revision gate makes stale indexes fail
+>   safe, never land on the wrong element). Erasing an agent's mark is speech.
+> - **The notice is counts, the document is the message.** The declared action
+>   fires through the ordinary bounded interaction rail with
+>   `{added, removed}` only; the marks themselves live in the document, which
+>   is where the author reads them. The 3 KiB interaction cap is never fought.
+> - **The agent rail is delta-only for token economy** (the working agent must
+>   not carry a board meta-task): pi `board_update` takes
+>   `{add?, removeIndexes?, clear?, label?, width?, height?}` and the
+>   extension shoulders the read-merge-write; `board_look` answers "what
+>   changed since I last looked" from an extension-side cursor. The pi
+>   profile's duplicated 26-type compiler and the old parity battery are
+>   retired — `board-parity.test.ts` now ratchets the element grammar, which
+>   is all that is duplicated.
+> - **`ask` is gone from session boards, so board-driven attention is too**:
+>   the agent signals "I need you" through the agent-status channel it already
+>   has, and the question itself is drawn on the board.
+>
+> Alignment note: the landing's hero board vignette (handwritten checklist,
+> boxes-and-arrows with margin annotations, red ink, pinned mono receipt) is
+> a *drawing* — the canvas renders it natively, including the free-form margin
+> marks composition-only layout could never express. The `mono` text attribute
+> exists precisely for the pinned-receipt voice.
+
 2026-07-17. Companion to `agent-boards-plan.md` (substrate audit + attention
 model). This doc answers two questions Brian raised after the landing demo:
 

@@ -2376,6 +2376,9 @@ export function TendApp({
         onBoardInteract={(sessionId, interaction) =>
           client.dispatchArtifactInteraction(sessionId, interaction)
         }
+        onBoardMarks={(sessionId, marks) =>
+          client.applyArtifactCanvasMarks(sessionId, marks)
+        }
         onOpenSession={openSessionAnywhere}
         resolveSessionRef={resolveSessionRefAnywhere}
         onWindowCountChange={(count) => setWindowsOpen(count > 0)}

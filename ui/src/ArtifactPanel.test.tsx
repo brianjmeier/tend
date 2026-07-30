@@ -1126,3 +1126,151 @@ test("a plan item is not checkable when no rail can answer", () => {
 
   expect(view.queryAllByRole("checkbox").length).toBe(0)
 })
+
+// ————— the canvas board —————
+
+const canvasBoard = (
+  elements: readonly Record<string, unknown>[],
+  actionId?: string,
+): TendArtifactDocument =>
+  board(
+    ["surface"],
+    [
+      {
+        id: "surface",
+        type: "canvas",
+        properties: {
+          ...(actionId === undefined ? {} : { actionId }),
+          elements: elements as never,
+        },
+      },
+    ],
+  )
+
+test("a sole-canvas board renders the drawing surface with tools when the marks rail is present", () => {
+  const marks: unknown[] = []
+  const { container, getByRole } = render(
+    <ArtifactRenderer
+      artifactId="board"
+      artifactRevision={3}
+      document={canvasBoard(
+        [{ kind: "rect", x: 0, y: 0, w: 10, h: 10, author: "agent" }],
+        "canvas.hand-back",
+      )}
+      onCanvasMarks={async (input) => {
+        marks.push(input)
+      }}
+    />,
+  )
+  expect(container.querySelector(".artifact-canvas__surface")).not.toBeNull()
+  expect(container.querySelector(".artifact-canvas__tools")).not.toBeNull()
+  const handBack = getByRole("button", { name: "hand back" }) as HTMLButtonElement
+  expect(handBack.disabled).toBe(true)
+  expect(marks.length).toBe(0)
+})
+
+test("typing on the canvas and handing back sends the marks with the declared action", async () => {
+  const marks: Array<Record<string, unknown>> = []
+  const { container, getByRole } = render(
+    <ArtifactRenderer
+      artifactId="board"
+      artifactRevision={3}
+      document={canvasBoard([], "canvas.hand-back")}
+      onCanvasMarks={async (input) => {
+        marks.push(input as unknown as Record<string, unknown>)
+      }}
+    />,
+  )
+  fireEvent.click(getByRole("button", { name: "text" }))
+  const surface = container.querySelector(".artifact-canvas__surface")!
+  fireEvent.pointerDown(surface, { clientX: 0, clientY: 0 })
+  const entry = container.querySelector(
+    ".artifact-canvas__text-entry",
+  ) as HTMLInputElement
+  expect(entry).not.toBeNull()
+  fireEvent.input(entry, { target: { value: "backoff here?" } })
+  fireEvent.keyDown(entry, { key: "Enter" })
+  const handBack = getByRole("button", { name: "hand back (1)" })
+  fireEvent.click(handBack)
+  await waitFor(() => expect(marks.length).toBe(1))
+  expect(marks[0]).toEqual({
+    artifactId: "board",
+    artifactRevision: 3,
+    componentId: "surface",
+    actionId: "canvas.hand-back",
+    add: [
+      { kind: "text", x: 0, y: 0, text: "backoff here?", size: 16, color: "#1a1a1a" },
+    ],
+    removeIndexes: [],
+  })
+})
+
+test("erasing a drawn element travels as its index, and erasing is undone by nothing", async () => {
+  const marks: Array<Record<string, unknown>> = []
+  const { container, getByRole } = render(
+    <ArtifactRenderer
+      artifactId="board"
+      artifactRevision={9}
+      document={canvasBoard(
+        [
+          { kind: "rect", x: 0, y: 0, w: 10, h: 10, author: "agent" },
+          { kind: "text", x: 500, y: 400, text: "far away", author: "agent" },
+        ],
+        "canvas.hand-back",
+      )}
+      onCanvasMarks={async (input) => {
+        marks.push(input as unknown as Record<string, unknown>)
+      }}
+    />,
+  )
+  fireEvent.click(getByRole("button", { name: "erase" }))
+  const surface = container.querySelector(".artifact-canvas__surface")!
+  // The headless box is zero-sized, so the pointer lands at canvas (0,0) —
+  // inside the rect at index 0, far from the text at index 1.
+  fireEvent.pointerDown(surface, { clientX: 0, clientY: 0 })
+  fireEvent.click(getByRole("button", { name: "hand back (1)" }))
+  await waitFor(() => expect(marks.length).toBe(1))
+  expect(marks[0]!.removeIndexes).toEqual([0])
+  expect(marks[0]!.add).toEqual([])
+})
+
+test("without the marks rail the canvas is a still drawing — no tools", () => {
+  const { container } = render(
+    <ArtifactRenderer
+      document={canvasBoard(
+        [{ kind: "stroke", points: [[1, 1], [2, 2]] }],
+        "canvas.hand-back",
+      )}
+    />,
+  )
+  expect(container.querySelector(".artifact-canvas__surface")).not.toBeNull()
+  expect(container.querySelector(".artifact-canvas__tools")).toBeNull()
+})
+
+test("a canvas inside a legacy component document renders read-only among its neighbours", () => {
+  const document = board(
+    ["note", "sketchpad"],
+    [
+      { id: "note", type: "note", properties: { text: "still a component board" } },
+      {
+        id: "sketchpad",
+        type: "canvas",
+        properties: {
+          actionId: "canvas.hand-back",
+          elements: [{ kind: "rect", x: 0, y: 0, w: 5, h: 5 }] as never,
+        },
+      },
+    ],
+  )
+  const { container, getByText } = render(
+    <ArtifactRenderer
+      artifactId="board"
+      artifactRevision={1}
+      document={document}
+      onCanvasMarks={async () => undefined}
+    />,
+  )
+  getByText("still a component board")
+  expect(container.querySelector(".artifact-canvas__surface")).not.toBeNull()
+  expect(container.querySelector(".artifact-canvas__tools")).toBeNull()
+})

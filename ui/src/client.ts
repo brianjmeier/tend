@@ -124,6 +124,25 @@ export interface TendArtifactInteraction {
   readonly data: Readonly<Record<string, TendArtifactJsonValue>>
 }
 
+/**
+ * The user's drawn marks handed back to a `canvas` on a session artifact. The
+ * marks merge into the document daemon-side (stamped `author: "user"`); the
+ * canvas's declared action fires separately with only the counts as data.
+ */
+export interface TendArtifactCanvasMarks {
+  readonly artifactId: string
+  readonly artifactRevision: number
+  readonly componentId: string
+  readonly actionId: string
+  readonly add: ReadonlyArray<Readonly<Record<string, TendArtifactJsonValue>>>
+  readonly removeIndexes: readonly number[]
+}
+
+export interface TendArtifactCanvasMarksResult {
+  readonly revision: number
+  readonly delivered: boolean
+}
+
 export interface TendCanvasIssue {
   readonly code: ContextIssueCode
   readonly message: string
@@ -361,6 +380,10 @@ export interface TendClientPort {
     sessionId: string,
     interaction: TendArtifactInteraction,
   ) => Promise<void>
+  readonly applyArtifactCanvasMarks: (
+    sessionId: string,
+    marks: TendArtifactCanvasMarks,
+  ) => Promise<TendArtifactCanvasMarksResult>
   readonly inspectContextBoard: (
     contextId: string,
   ) => Promise<TendContextBoardView>
@@ -409,6 +432,10 @@ export interface FakeTendClientOptions {
     sessionId: string,
     interaction: TendArtifactInteraction,
   ) => Promise<void>
+  readonly applyArtifactCanvasMarks?: (
+    sessionId: string,
+    marks: TendArtifactCanvasMarks,
+  ) => Promise<TendArtifactCanvasMarksResult>
   readonly inspectContextBoard?: (
     contextId: string,
   ) => Promise<TendContextBoardView>
@@ -649,6 +676,12 @@ export const createFakeTendClient = (
     inspectArtifacts: options.inspectArtifacts ?? (async () => []),
     dispatchArtifactInteraction:
       options.dispatchArtifactInteraction ?? (async () => undefined),
+    applyArtifactCanvasMarks:
+      options.applyArtifactCanvasMarks ??
+      (async (_sessionId, marks) => ({
+        revision: marks.artifactRevision + 1,
+        delivered: true,
+      })),
     inspectContextBoard:
       options.inspectContextBoard ??
       (async () => {

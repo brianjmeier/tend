@@ -3,6 +3,7 @@ import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
 import {
   type TendAttachmentEvent,
   type TendAttachmentPort,
+  type TendArtifactCanvasMarks,
   type TendArtifactInteraction,
   type TendArtifactJsonValue,
   type TendArtifactView,
@@ -1544,6 +1545,38 @@ export const createTauriTendClient = (
     )
   }
 
+  const applyArtifactCanvasMarks = (
+    sessionId: string,
+    marks: TendArtifactCanvasMarks,
+  ) => {
+    const home = homeForSession(sessionId)
+    const unreachable = unreachableRemoteError(home)
+    if (unreachable !== undefined) return Promise.reject(unreachable)
+    return daemonRpc.request(
+      {
+        method: "POST",
+        path: `/v1/sessions/${encodeURIComponent(sessionId)}/artifacts/marks`,
+        body: marks,
+        allowedErrorStatuses: GENERAL_DAEMON_ERROR_STATUSES,
+        ...(home === undefined ? {} : { home }),
+      },
+      (result) => {
+        if (
+          !isRecord(result) ||
+          !hasExactKeys(result, ["revision", "delivered"]) ||
+          typeof result.revision !== "number" ||
+          typeof result.delivered !== "boolean"
+        ) {
+          throw new Error("invalid canvas marks response")
+        }
+        return {
+          revision: result.revision,
+          delivered: result.delivered,
+        }
+      },
+    )
+  }
+
   // The bare host alias a session's attachment lives on, or `undefined` for the
   // local machine. Remote homes are keyed `ssh:<host>` in the routing map; the
   // native attachment commands take the stripped alias.
@@ -1675,6 +1708,7 @@ export const createTauriTendClient = (
       )
     },
     dispatchArtifactInteraction,
+    applyArtifactCanvasMarks,
     inspectContextBoard: (contextId) => {
       const home = homeForContext(contextId)
       const unreachable = unreachableRemoteError(home)

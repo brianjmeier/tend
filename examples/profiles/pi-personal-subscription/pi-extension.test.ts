@@ -7,7 +7,7 @@ import {
 	type PiExtensionApi,
 	type PiToolDefinition,
 } from "./pi-extension";
-import { type TendArtifactCommand, TendWireError } from "./wire-client";
+import { type TendArtifactCommand, type TendArtifactDocument, TendWireError } from "./wire-client";
 
 // The fake's handler store, keyed by event rather than pooled under one handler
 // type. Reading `handlers.agent_start` yields a handler that takes an
@@ -77,6 +77,7 @@ describe("Tend Pi extension", () => {
 			"tend_render_artifact",
 			"tend_manage_session",
 			"board_update",
+			"board_look",
 		]);
 		expect(tools[2]?.parameters).toMatchObject({
 			oneOf: [
@@ -195,9 +196,10 @@ describe("Tend Pi extension", () => {
 			"tend_render_artifact",
 			"tend_manage_session",
 			"board_update",
+			"board_look",
 			"update_progress",
 		]);
-		const injected = tools[5]!;
+		const injected = tools[6]!;
 		expect(injected.label).toBe("update_progress");
 		expect(injected.description).toBe("Record how far along the work is.");
 		// The command's own declared input is the tool's parameter schema, minus
@@ -284,10 +286,11 @@ describe("Tend Pi extension", () => {
 			"tend_render_artifact",
 			"tend_manage_session",
 			"board_update",
+			"board_look",
 			"review",
 		]);
-		expect(tools[4]!.label).toBe("Update Tend Board");
-		expect(tools[5]!.description).toBe("Look at the work.");
+		expect(tools[4]!.label).toBe("Draw on the Tend Board");
+		expect(tools[6]!.description).toBe("Look at the work.");
 	});
 
 	test("refuses an injected command that would shadow a tool the harness already has", async () => {
@@ -336,6 +339,7 @@ describe("Tend Pi extension", () => {
 			"tend_render_artifact",
 			"tend_manage_session",
 			"board_update",
+			"board_look",
 			"update_progress",
 			"post_review",
 		]);
@@ -489,6 +493,7 @@ describe("Tend Pi extension", () => {
 			"tend_render_artifact",
 			"tend_manage_session",
 			"board_update",
+			"board_look",
 		]);
 		expect(selected).toEqual([{ name: "tend-paper" }]);
 	});
@@ -942,12 +947,20 @@ describe("Tend Pi extension", () => {
 	let boardManageCalls: TendArtifactCommand[] = [];
 	let boardRevision: number | undefined = 5;
 	let boardConflictsLeft = 0;
+	let boardDocument: TendArtifactDocument | undefined;
 	const boardClient = () => ({
 		inspect: async () => ({}),
 		inspectArtifacts: async () =>
 			boardRevision === undefined
 				? []
-				: [{ artifactId: "board", lifecycle: "active", revision: boardRevision }],
+				: [
+						{
+							artifactId: "board",
+							lifecycle: "active",
+							revision: boardRevision,
+							...(boardDocument === undefined ? {} : { document: boardDocument }),
+						},
+					],
 		invokeContextCommand: async () => ({}),
 		manageArtifact: async (command: TendArtifactCommand) => {
 			boardManageCalls.push(command);
@@ -966,24 +979,19 @@ describe("Tend Pi extension", () => {
 		reportActivity: async () => ({}),
 	});
 
-	test("board_update compiles a semantic list to a root-stack document with position ids", async () => {
+	test("board_update draws elements into a single-canvas document, stamping the agent's hand", async () => {
 		boardManageCalls = [];
 		boardRevision = 4;
 		boardConflictsLeft = 0;
 		const result = await boardTool().execute(
 			"call-1",
 			{
-				components: [
-					{ type: "note", properties: { text: "getting #479 green" } },
-					{
-						type: "group",
-						properties: { title: "PR #141" },
-						children: [
-							{ type: "session-ref", properties: { sessionId: "medic-141" } },
-							{ type: "session-ref", properties: { sessionId: "reviewer-141" } },
-						],
-					},
+				add: [
+					{ kind: "text", x: 40, y: 28, text: "getting #479 green", size: 20 },
+					{ kind: "rect", x: 60, y: 90, w: 180, h: 90, author: "agent" },
+					{ kind: "text", x: 70, y: 100, text: "FAIL retry.test.ts", mono: true },
 				],
+				label: "the retry plan",
 			},
 			undefined,
 		);
@@ -997,167 +1005,154 @@ describe("Tend Pi extension", () => {
 		expect(document.components.find((component) => component.id === "root")).toEqual({
 			id: "root",
 			type: "stack",
-			children: ["c0", "c1"],
+			children: ["surface"],
 		});
-		const group = document.components.find((component) => component.id === "c1")!;
-		expect(group.type).toBe("group");
-		expect(group.children).toEqual(["c1-0", "c1-1"]);
-		expect(document.components.find((component) => component.id === "c1-0")).toMatchObject({
-			id: "c1-0",
-			type: "session-ref",
-			properties: { sessionId: "medic-141" },
+		const surface = document.components.find((component) => component.id === "surface")!;
+		expect(surface.type).toBe("canvas");
+		expect(surface.properties).toMatchObject({
+			actionId: "canvas.hand-back",
+			label: "the retry plan",
 		});
-		expect(result).toMatchObject({ details: { artifactId: "board", revision: 99 } });
+		// Every element the model drew wears the agent's hand unless it said
+		// otherwise — provenance is data on the board, not styling.
+		expect(surface.properties?.elements).toEqual([
+			{ kind: "text", x: 40, y: 28, text: "getting #479 green", size: 20, author: "agent" },
+			{ kind: "rect", x: 60, y: 90, w: 180, h: 90, author: "agent" },
+			{ kind: "text", x: 70, y: 100, text: "FAIL retry.test.ts", mono: true, author: "agent" },
+		]);
+		expect(result).toMatchObject({ details: { ok: true, revision: 99, totalElements: 3 } });
 	});
 
-	test("board_update refetches the revision and retries on a board conflict", async () => {
-		boardManageCalls = [];
-		boardRevision = 5;
-		boardConflictsLeft = 2;
-		await boardTool().execute(
-			"call-2",
-			{ components: [{ type: "note", properties: { text: "retry me" } }] },
-			undefined,
-		);
-
-		// Initial revision 5, two conflicts bump it to 6 then 7; the third write
-		// (against the refetched revision) succeeds — three attempts, within ≤3.
-		expect(boardManageCalls).toHaveLength(3);
-		expect(
-			boardManageCalls.map((command) =>
-				command.action === "update" ? command.expectedRevision : command.action,
-			),
-		).toEqual([5, 6, 7]);
-	});
-
-	test("board_update creates the reserved board when none exists yet", async () => {
-		boardManageCalls = [];
-		boardRevision = undefined;
-		boardConflictsLeft = 0;
-		await boardTool().execute(
-			"call-3",
-			{ components: [{ type: "note", properties: { text: "first board" } }] },
-			undefined,
-		);
-
-		expect(boardManageCalls).toHaveLength(1);
-		expect(boardManageCalls[0]).toMatchObject({
-			action: "create",
-			artifactId: "board",
-			title: "Board",
-		});
-	});
-
-	test("board_update gives up after three conflict retries", async () => {
-		boardManageCalls = [];
-		boardRevision = 5;
-		boardConflictsLeft = Number.POSITIVE_INFINITY;
-		await expect(
-			boardTool().execute(
-				"call-4",
-				{ components: [{ type: "note", properties: { text: "never wins" } }] },
-				undefined,
-			),
-		).rejects.toBeInstanceOf(TendWireError);
-		// One initial attempt plus three retries, then it surfaces the conflict.
-		expect(boardManageCalls).toHaveLength(4);
-	});
-
-	test("board_update rejects an unknown component type before any write", async () => {
+	test("board_update rejects an element outside the grammar before any write", async () => {
 		boardManageCalls = [];
 		boardRevision = 5;
 		boardConflictsLeft = 0;
 		const result = await boardTool().execute(
 			"call-5",
-			{ components: [{ type: "pull-request", properties: {} }] },
+			{ add: [{ kind: "scribble", points: [[1, 1], [2, 2]] }] },
 			undefined,
 		);
-		expect(result.content[0]!.text).toContain(
-			"components[0]: unknown component type `pull-request`",
-		);
+		expect(result.content[0]!.text).toContain("elements[0] is not valid canvas grammar");
 		expect(result.details).toMatchObject({ ok: false });
 		expect(boardManageCalls).toHaveLength(0);
 	});
 
-	/* The real-world failure this validation exists for: an agent asked to put a
-	   note, a plan, and an ask-with-a-text-input on its board guessed `prompt`
-	   for `question`, `bind` for `binding`, a button with no `actionId`, and
-	   nested the inputs under the ask. Every guess used to be stored verbatim
-	   and the board rendered a silent dashed box. Now the agent gets the fix. */
-	test("board_update answers a near-miss board with a correctable error, writing nothing", async () => {
+	test("board_update refuses erase indexes that are not on the board, writing nothing", async () => {
 		boardManageCalls = [];
 		boardRevision = 5;
 		boardConflictsLeft = 0;
 		const result = await boardTool().execute(
 			"call-6",
-			{
-				components: [
-					{ type: "note", properties: { text: "picking up the queue" } },
-					{
-						type: "plan",
-						properties: { items: [{ text: "triage", state: "open" }] },
-					},
-					{
-						type: "ask",
-						properties: { prompt: "what should I focus on?" },
-						children: [
-							{ type: "text-input", properties: { label: "Focus", bind: "focus" } },
-							{ type: "button", properties: { label: "Go" } },
-						],
-					},
-				],
-			},
+			{ removeIndexes: [3] },
 			undefined,
 		);
-
-		const text = result.content[0]!.text;
-		expect(text).toContain(
-			"ask at components[2]: missing required property `question` (did you mean `question`? got `prompt`).",
-		);
-		expect(text).toContain("an `ask` takes no children");
-		expect(text).toContain(
-			"text-input at components[2].children[0]: missing required property `binding` (did you mean `binding`? got `bind`).",
-		);
-		expect(text).toContain(
-			"button at components[2].children[1]: missing required property `actionId`",
-		);
-		// Nothing valid was written either: a board is rejected whole.
+		expect(result.content[0]!.text).toContain("are not on the board");
+		expect(result.details).toMatchObject({ ok: false });
 		expect(boardManageCalls).toHaveLength(0);
 	});
 
-	test("board_update accepts a user-checkable plan item and its sibling inputs", async () => {
+	test("board_update merges a delta into the elements already on the board", async () => {
 		boardManageCalls = [];
 		boardRevision = 5;
 		boardConflictsLeft = 0;
+		boardDocument = {
+			version: 1,
+			rootComponentId: "root",
+			components: [
+				{ id: "root", type: "stack", children: ["surface"] },
+				{
+					id: "surface",
+					type: "canvas",
+					properties: {
+						actionId: "canvas.hand-back",
+						label: "kept across deltas",
+						width: 640,
+						height: 400,
+						elements: [
+							{ kind: "rect", x: 0, y: 0, w: 10, h: 10, author: "agent" },
+							{ kind: "stroke", points: [[1, 1], [2, 2]], author: "user" },
+						],
+					},
+				},
+			],
+			data: {},
+		};
 		await boardTool().execute(
 			"call-7",
 			{
-				components: [
-					{
-						type: "plan",
-						properties: {
-							title: "rollout",
-							items: [
-								{ text: "wire the flag", state: "done" },
-								{ text: "ramp to 100%", state: "open", actionId: "ramp" },
-							],
-						},
-					},
-					{ type: "text-input", properties: { label: "Focus", binding: "focus" } },
-					{
-						type: "ask",
-						properties: {
-							question: "what should I focus on?",
-							actions: [{ id: "go", label: "Go" }],
-						},
-					},
-				],
+				add: [{ kind: "text", x: 5, y: 5, text: "noted", size: 14 }],
+				removeIndexes: [0],
 			},
 			undefined,
 		);
+		boardDocument = undefined;
 
 		expect(boardManageCalls).toHaveLength(1);
 		const command = boardManageCalls[0]!;
-		expect(command.action === "update" && command.document?.components.length).toBe(4);
+		if (command.action === "archive") throw new Error("expected a document write");
+		const surface = command.document!.components.find(
+			(component) => component.id === "surface",
+		)!;
+		// The user's stroke survives the agent's delta; the erased rect is gone;
+		// the label and space carry forward without being restated.
+		expect(surface.properties).toMatchObject({
+			label: "kept across deltas",
+			width: 640,
+			height: 400,
+		});
+		expect(surface.properties?.elements).toEqual([
+			{ kind: "stroke", points: [[1, 1], [2, 2]], author: "user" },
+			{ kind: "text", x: 5, y: 5, text: "noted", size: 14, author: "agent" },
+		]);
 	});
+
+	test("board_look reports what changed since the agent's last draw", async () => {
+		boardManageCalls = [];
+		boardRevision = 5;
+		boardConflictsLeft = 0;
+		boardDocument = undefined;
+		const tools: PiToolDefinition[] = [];
+		const handlers: PiHandlers = {};
+		createTendPiExtension(boardClient())(testPiApi(tools, handlers));
+		const draw = tools.find((tool) => tool.name === "board_update")!;
+		const look = tools.find((tool) => tool.name === "board_look")!;
+
+		await draw.execute(
+			"call-8",
+			{ add: [{ kind: "rect", x: 0, y: 0, w: 10, h: 10 }] },
+			undefined,
+		);
+		// The user hands marks back: the stored board grows a stroke and keeps
+		// the agent's rect.
+		boardDocument = {
+			version: 1,
+			rootComponentId: "root",
+			components: [
+				{ id: "root", type: "stack", children: ["surface"] },
+				{
+					id: "surface",
+					type: "canvas",
+					properties: {
+						actionId: "canvas.hand-back",
+						elements: [
+							{ kind: "rect", x: 0, y: 0, w: 10, h: 10, author: "agent" },
+							{ kind: "stroke", points: [[3, 3], [9, 9]], author: "user" },
+						],
+					},
+				},
+			],
+			data: {},
+		};
+		const result = await look.execute("call-9", {}, undefined);
+		boardDocument = undefined;
+		expect(result.details).toMatchObject({
+			ok: true,
+			totalElements: 2,
+			addedSinceYourLastLook: [
+				{ index: 1, element: { kind: "stroke", points: [[3, 3], [9, 9]], author: "user" } },
+			],
+			removedSinceYourLastLook: [],
+		});
+	});
+
 });

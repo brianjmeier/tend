@@ -1774,6 +1774,117 @@ select:focus-visible {
   color: var(--critical-text);
 }
 
+/* The canvas board: one shared drawing surface, full-bleed in the column.
+   The bitmap keeps its authored aspect and scales to the column width; tools
+   are machine chrome (mono voice), the marks themselves are the hand voice. */
+.artifact-document--canvas {
+  display: grid;
+  gap: 8px;
+}
+
+.artifact-canvas {
+  display: grid;
+  gap: 8px;
+}
+
+.artifact-canvas__tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.artifact-canvas__tool {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.artifact-canvas__tool--active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper, #fff);
+}
+
+.artifact-canvas__swatches {
+  display: inline-flex;
+  gap: 4px;
+  margin-inline: 2px;
+}
+
+.artifact-canvas__swatch {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  cursor: pointer;
+  padding: 0;
+}
+
+.artifact-canvas__swatch--active {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.artifact-canvas__hand-back {
+  margin-left: auto;
+  padding: 3px 10px;
+  border: 1px solid var(--accent, #2a5aa8);
+  border-radius: var(--radius-control);
+  background: var(--accent, #2a5aa8);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.artifact-canvas__hand-back:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.artifact-canvas__wrap {
+  position: relative;
+}
+
+.artifact-canvas__surface {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: #fff;
+  touch-action: none;
+}
+
+.artifact-canvas__surface[data-interactive="true"] {
+  cursor: crosshair;
+}
+
+.artifact-canvas__text-entry {
+  position: absolute;
+  transform: translateY(-2px);
+  min-width: 96px;
+  padding: 1px 4px;
+  border: 1px dashed var(--accent, #2a5aa8);
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  outline: none;
+}
+
+.artifact-canvas__label {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--hand, "Caveat", cursive);
+  font-size: 14px;
+}
+
 /* Tend's own machine print when a component cannot render: the generic line,
    then the reason — the property that is missing or malformed — so the author
    can read the fix off the board instead of guessing at a dashed frame. */

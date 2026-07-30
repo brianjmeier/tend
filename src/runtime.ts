@@ -35,6 +35,7 @@ import {
 import {
   boardDocumentHasAsk,
   compileBoardDocument,
+  mergeCanvasMarks,
   type BoardInputComponent,
 } from "./board"
 import {
@@ -336,11 +337,47 @@ export interface StartTendRuntimeOptions {
   readonly stateRoot: string
 }
 
+export interface ArtifactCanvasMarksInput {
+  readonly artifactId: string
+  readonly artifactRevision: number
+  readonly componentId: string
+  readonly actionId: string
+  // Element candidates stay `unknown` until the canvas grammar admits them —
+  // the wire schema only bounded their count.
+  readonly add: readonly unknown[]
+  readonly removeIndexes: readonly number[]
+}
+
+export interface ArtifactCanvasMarksResult {
+  readonly revision: number
+  /**
+   * Whether the hand-back notice reached the session's input. The marks are in
+   * the document either way — a false here means the author will find them on
+   * its next look rather than being woken for them.
+   */
+  readonly delivered: boolean
+}
+
 export interface TendRuntime {
   readonly dispatchArtifactInteraction: (
     sessionId: string,
     interaction: ArtifactInteraction,
   ) => Effect.Effect<void, ArtifactError | SessionOperationError>
+  /**
+   * The user drawing back on a `canvas` component: merges their marks into the
+   * artifact document (stamped `author: "user"`, revision-gated), then fires
+   * the canvas's declared action through the ordinary interaction rail with
+   * only the counts as data — the marks themselves live in the document, which
+   * is where the author reads them. Interactions stay bounded; documents stay
+   * the one source of truth.
+   */
+  readonly applyArtifactCanvasMarks: (
+    sessionId: string,
+    input: ArtifactCanvasMarksInput,
+  ) => Effect.Effect<
+    ArtifactCanvasMarksResult,
+    ArtifactError | SessionOperationError
+  >
   readonly inspectArtifacts: (
     sessionId: string,
   ) => Effect.Effect<readonly ArtifactView[], ArtifactError>
@@ -2128,6 +2165,71 @@ export const startTendRuntime = ({
         )
       })
 
+    const applyArtifactCanvasMarks = (
+      sessionId: string,
+      input: ArtifactCanvasMarksInput,
+    ): Effect.Effect<
+      ArtifactCanvasMarksResult,
+      ArtifactError | SessionOperationError
+    > =>
+      Effect.gen(function* () {
+        const artifacts = yield* artifactService.inspectSession(sessionId)
+        const artifact = artifacts.find(
+          (candidate) =>
+            candidate.artifactId === input.artifactId &&
+            candidate.lifecycle === "active",
+        )
+        if (artifact === undefined) {
+          return yield* Effect.fail(new ArtifactError("artifact-not-found"))
+        }
+        if (artifact.revision !== input.artifactRevision) {
+          return yield* Effect.fail(
+            new ArtifactError("artifact-revision-conflict"),
+          )
+        }
+        const merged = mergeCanvasMarks({
+          document: artifact.document,
+          componentId: input.componentId,
+          actionId: input.actionId,
+          add: input.add,
+          removeIndexes: input.removeIndexes,
+        })
+        if (!merged.ok) {
+          return yield* Effect.fail(
+            new ArtifactError("artifact-request-invalid"),
+          )
+        }
+        // The revision gate does double duty: it is the optimistic-update
+        // guard, and it is what makes erase-by-index sound — a stale index can
+        // only ever fail here, never land on the wrong element.
+        const view = yield* artifactService.update({
+          sessionId,
+          artifactId: input.artifactId,
+          expectedRevision: input.artifactRevision,
+          document: merged.document,
+        })
+        // The document changed, so the canvas snapshot must say so — this is
+        // what turns the artifact fingerprint and makes every open board
+        // refetch, exactly as an agent-side update would.
+        yield* publishModel
+        // The notice is counts only; the marks themselves are already in the
+        // document. A session that cannot take input right now keeps the
+        // marks — the author finds them on its next look — so a failed
+        // delivery degrades the wake-up, not the drawing.
+        const notify = dispatchArtifactInteraction(sessionId, {
+          artifactId: input.artifactId,
+          artifactRevision: view.revision,
+          componentId: input.componentId,
+          actionId: input.actionId,
+          data: { added: merged.added, removed: merged.removed },
+        })
+        const delivered = yield* notify.pipe(
+          Effect.as(true),
+          Effect.catchAll(() => Effect.succeed(false)),
+        )
+        return { revision: view.revision, delivered }
+      })
+
     const invokeContextCommand = (
       request: AgentContextCommandRequest,
     ): Effect.Effect<
@@ -2297,6 +2399,7 @@ export const startTendRuntime = ({
       })
 
     return {
+      applyArtifactCanvasMarks,
       dispatchArtifactInteraction,
       inspectArtifacts,
       inspectAgentArtifacts,

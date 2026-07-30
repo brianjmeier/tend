@@ -23,11 +23,14 @@ import type { AgentCapabilityManager, AgentGrant } from "./agent-bridge"
 import {
   AgentArtifactCommandSchema,
   ArtifactError,
+  ArtifactIdSchema,
+  ArtifactComponentIdSchema,
   ArtifactInteractionSchema,
   boundedInteractionData,
   type ArtifactInteraction,
   type ArtifactJsonValue,
 } from "./artifact"
+import { maximumCanvasMarksPerHandBack } from "./board"
 import { ContextCommandError } from "./context-command"
 import {
   CONTEXT_ROUTE_ERROR_WIRE_MESSAGES,
@@ -400,6 +403,61 @@ const decodeSessionArtifactInteractionPath = (
     return undefined
   }
 }
+
+const decodeSessionArtifactMarksPath = (
+  pathname: string,
+): string | undefined => {
+  const match = /^\/v1\/sessions\/([^/]+)\/artifacts\/marks$/.exec(pathname)
+  if (match === null) return undefined
+  try {
+    const sessionId = decodeURIComponent(match[1]!)
+    return Schema.is(SessionIdSchema)(sessionId) ? sessionId : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// The user's drawn marks for one canvas, from the surface they were drawn on.
+// The wire admits shape and bounds only; the runtime owns the element grammar,
+// the revision gate, and the merge — the same discipline interactions follow.
+const ArtifactCanvasMarksRequestSchema = Schema.Struct({
+  artifactId: ArtifactIdSchema,
+  artifactRevision: Schema.Number.pipe(
+    Schema.filter(
+      (value) => Number.isSafeInteger(value) && value > 0,
+      { message: () => "must be a positive safe integer" },
+    ),
+  ),
+  componentId: ArtifactComponentIdSchema,
+  actionId: Schema.String.pipe(
+    Schema.filter(
+      (value) =>
+        value.length > 0 &&
+        value.length <= 64 &&
+        /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value),
+      { message: () => "must be a safe action identity" },
+    ),
+  ),
+  add: Schema.Array(Schema.Unknown).pipe(
+    Schema.filter(
+      (value) => value.length <= maximumCanvasMarksPerHandBack,
+      { message: () => "carries too many new elements" },
+    ),
+  ),
+  removeIndexes: Schema.Array(
+    Schema.Number.pipe(
+      Schema.filter(
+        (value) => Number.isSafeInteger(value) && value >= 0,
+        { message: () => "must be a non-negative index" },
+      ),
+    ),
+  ).pipe(
+    Schema.filter(
+      (value) => value.length <= 512,
+      { message: () => "erases too many elements" },
+    ),
+  ),
+})
 
 const AgentCommandRequestSchema = Schema.Struct({
   input: Schema.Unknown,
@@ -1033,6 +1091,26 @@ export const serveTendApi = ({
                       artifactInteractionSessionId,
                       input.value as ArtifactInteraction,
                     ).pipe(Effect.as({ delivered: true })),
+                  )
+                }
+                const artifactMarksSessionId = decodeSessionArtifactMarksPath(
+                  url.pathname,
+                )
+                if (artifactMarksSessionId !== undefined) {
+                  const input = await runPromiseExit(
+                    decodeRequest(request, ArtifactCanvasMarksRequestSchema),
+                  )
+                  if (Exit.isFailure(input)) {
+                    return rpcFailure(
+                      new ArtifactError("artifact-request-invalid"),
+                      400,
+                    )
+                  }
+                  return executeAgent(
+                    daemonState.value.runtime.applyArtifactCanvasMarks(
+                      artifactMarksSessionId,
+                      input.value,
+                    ),
                   )
                 }
                 const agentCommand = decodeAgentCommandPath(url.pathname)

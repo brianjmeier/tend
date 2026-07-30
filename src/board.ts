@@ -114,6 +114,129 @@ const isTableRows = (value: ArtifactJsonValue): boolean =>
     (row) => Array.isArray(row) && row.every((cell) => isScalar(cell)),
   )
 
+// ————— canvas elements —————
+// A canvas is the one surface where the *user* draws back, so its element
+// grammar is shared with the daemon's marks rail: the same validator admits an
+// agent-authored element at compile time and a user-drawn element at merge
+// time. Geometry only — no element kind or property names what a mark means.
+
+/** Elements one canvas may hold, agent- and user-authored together. */
+export const maximumCanvasElements = 256
+const maximumCanvasStrokePoints = 512
+const maximumCanvasTextLength = 300
+const canvasCoordinateLimit = 4000
+
+const isCanvasCoordinate = (value: ArtifactJsonValue): boolean =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= 0 &&
+  value <= canvasCoordinateLimit
+
+const isCanvasSpan = (value: ArtifactJsonValue): boolean =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= 1 &&
+  value <= canvasCoordinateLimit
+
+const isCanvasColor = (value: ArtifactJsonValue): boolean =>
+  typeof value === "string" &&
+  /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value)
+
+const isCanvasAuthor = (value: ArtifactJsonValue): boolean =>
+  value === "user" || value === "agent"
+
+const isCanvasPoints = (value: ArtifactJsonValue): boolean =>
+  Array.isArray(value) &&
+  value.length >= 2 &&
+  value.length <= maximumCanvasStrokePoints &&
+  value.every(
+    (point) =>
+      Array.isArray(point) &&
+      point.length === 2 &&
+      isCanvasCoordinate(point[0]!) &&
+      isCanvasCoordinate(point[1]!),
+  )
+
+const canvasElementKeys: Readonly<Record<string, ReadonlySet<string>>> = {
+  stroke: new Set(["kind", "points", "width", "color", "author"]),
+  // `mono` is the machine voice on the board — a pinned receipt prints, a
+  // note is handwritten. A typeface is an attribute like `color`, not a
+  // semantic type; the two-voices rule survives the vocabulary it outlived.
+  text: new Set(["kind", "x", "y", "text", "size", "color", "author", "mono"]),
+  rect: new Set(["kind", "x", "y", "w", "h", "color", "author"]),
+  ellipse: new Set(["kind", "x", "y", "w", "h", "color", "author"]),
+  arrow: new Set(["kind", "x1", "y1", "x2", "y2", "color", "author"]),
+}
+
+/**
+ * One drawing element, exactly as the renderer draws it and the marks rail
+ * merges it: a closed key set per kind, integer geometry within the canvas
+ * coordinate space, bounded text, and optional color/author. Shared between
+ * the compile-time `elements` rule and the daemon's user-marks merge so the
+ * two rails cannot drift.
+ */
+export const isCanvasElement = (candidate: unknown): boolean => {
+  const value = candidate as ArtifactJsonValue
+  if (!isRecord(value) || typeof value.kind !== "string") return false
+  const allowed = canvasElementKeys[value.kind]
+  if (allowed === undefined) return false
+  if (!Object.keys(value).every((key) => allowed.has(key))) return false
+  if (value.color !== undefined && !isCanvasColor(value.color)) return false
+  if (value.author !== undefined && !isCanvasAuthor(value.author)) return false
+  switch (value.kind) {
+    case "stroke":
+      return (
+        isCanvasPoints(value.points ?? null) &&
+        (value.width === undefined ||
+          (typeof value.width === "number" &&
+            Number.isInteger(value.width) &&
+            value.width >= 1 &&
+            value.width <= 24))
+      )
+    case "text":
+      return (
+        isCanvasCoordinate(value.x ?? null) &&
+        isCanvasCoordinate(value.y ?? null) &&
+        typeof value.text === "string" &&
+        value.text.length > 0 &&
+        value.text.length <= maximumCanvasTextLength &&
+        !/[\u0000-\u001f\u007f]/.test(value.text) &&
+        (value.mono === undefined || typeof value.mono === "boolean") &&
+        (value.size === undefined ||
+          (typeof value.size === "number" &&
+            Number.isInteger(value.size) &&
+            value.size >= 10 &&
+            value.size <= 72))
+      )
+    case "rect":
+    case "ellipse":
+      return (
+        isCanvasCoordinate(value.x ?? null) &&
+        isCanvasCoordinate(value.y ?? null) &&
+        isCanvasSpan(value.w ?? null) &&
+        isCanvasSpan(value.h ?? null)
+      )
+    default:
+      return (
+        isCanvasCoordinate(value.x1 ?? null) &&
+        isCanvasCoordinate(value.y1 ?? null) &&
+        isCanvasCoordinate(value.x2 ?? null) &&
+        isCanvasCoordinate(value.y2 ?? null)
+      )
+  }
+}
+
+export const isCanvasElementList = (value: ArtifactJsonValue): boolean =>
+  Array.isArray(value) &&
+  value.length <= maximumCanvasElements &&
+  value.every((element) => isCanvasElement(element))
+
+const isCanvasExtent = (value: ArtifactJsonValue): boolean =>
+  typeof value === "number" &&
+  Number.isInteger(value) &&
+  value >= 100 &&
+  value <= canvasCoordinateLimit
+
 interface PropertyRule {
   readonly required: boolean
   readonly describe: string
@@ -197,6 +320,36 @@ const boardComponentRules: Readonly<Record<string, ComponentRule>> = {
       labels: rule(false, "a list of strings", isStringList),
     },
     aliases: { kind: "idiom", style: "idiom", shape: "idiom", label: "labels" },
+  },
+  // The shared drawing surface: agent and user mark the same space with the
+  // same element grammar, and what a mark means is decided by whoever looks at
+  // it, never by the vocabulary. `actionId` is the hand-back rail — with it,
+  // the user's marks merge into this document as `author: "user"` elements and
+  // the action fires; without it the canvas is a still drawing.
+  canvas: {
+    properties: {
+      elements: rule(
+        true,
+        `at most ${maximumCanvasElements} elements of {kind: stroke|text|rect|ellipse|arrow, integer geometry, color?, author?: user|agent}`,
+        isCanvasElementList,
+      ),
+      actionId: rule(
+        false,
+        "an action id the author handles ([A-Za-z0-9][A-Za-z0-9._-]*)",
+        isActionIdentity,
+      ),
+      label: text(false),
+      width: rule(false, "an integer from 100 through 4000", isCanvasExtent),
+      height: rule(false, "an integer from 100 through 4000", isCanvasExtent),
+    },
+    aliases: {
+      marks: "elements",
+      strokes: "elements",
+      drawing: "elements",
+      shapes: "elements",
+      action: "actionId",
+      title: "label",
+    },
   },
   ask: {
     properties: {
@@ -646,3 +799,97 @@ export const compileBoardDocument = (
  */
 export const boardDocumentHasAsk = (document: ArtifactDocument): boolean =>
   document.components.some((component) => component.type === "ask")
+
+/** User marks one hand-back may carry; erasures are unbounded below the element cap. */
+export const maximumCanvasMarksPerHandBack = 128
+
+export type CanvasMarksMergeResult =
+  | {
+      readonly ok: true
+      readonly document: ArtifactDocument
+      readonly added: number
+      readonly removed: number
+    }
+  | { readonly ok: false; readonly problem: string }
+
+/**
+ * The user's side of the canvas, as a pure document transform: their new
+ * elements are stamped `author: "user"` regardless of what the client claimed,
+ * their erasures are indexes into the element list *at the revision they were
+ * looking at* (the caller gates on that revision, so a stale index can never
+ * land on the wrong element), and the result stays inside the same element
+ * grammar and budget the compiler enforces. Erasing an agent's element is
+ * allowed on purpose — an erasure is something the user said, and the author
+ * reads it from the merged document.
+ */
+export const mergeCanvasMarks = (input: {
+  readonly document: ArtifactDocument
+  readonly componentId: string
+  readonly actionId: string
+  readonly add: readonly unknown[]
+  readonly removeIndexes: readonly number[]
+}): CanvasMarksMergeResult => {
+  const component = input.document.components.find(
+    (candidate) => candidate.id === input.componentId,
+  )
+  if (component === undefined || component.type !== "canvas") {
+    return { ok: false, problem: "the component is not a canvas" }
+  }
+  const properties = component.properties ?? {}
+  if (properties.actionId !== input.actionId) {
+    return { ok: false, problem: "the canvas does not declare this action" }
+  }
+  const elements = Array.isArray(properties.elements)
+    ? properties.elements
+    : []
+  if (input.add.length > maximumCanvasMarksPerHandBack) {
+    return {
+      ok: false,
+      problem: `one hand-back carries at most ${maximumCanvasMarksPerHandBack} new elements`,
+    }
+  }
+  if (!input.add.every((element) => isCanvasElement(element))) {
+    return { ok: false, problem: "a new element is not valid canvas grammar" }
+  }
+  const removeSet = new Set<number>()
+  for (const index of input.removeIndexes) {
+    if (
+      typeof index !== "number" ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= elements.length
+    ) {
+      return { ok: false, problem: "an erased index is not on the canvas" }
+    }
+    removeSet.add(index)
+  }
+  const merged = [
+    ...elements.filter((_, index) => !removeSet.has(index)),
+    ...input.add.map((element) => ({
+      ...(element as Readonly<Record<string, ArtifactJsonValue>>),
+      author: "user" as const,
+    })),
+  ]
+  if (merged.length > maximumCanvasElements) {
+    return {
+      ok: false,
+      problem: `a canvas holds at most ${maximumCanvasElements} elements`,
+    }
+  }
+  return {
+    ok: true,
+    added: input.add.length,
+    removed: removeSet.size,
+    document: {
+      ...input.document,
+      components: input.document.components.map((candidate) =>
+        candidate.id === input.componentId
+          ? {
+              ...candidate,
+              properties: { ...properties, elements: merged },
+            }
+          : candidate,
+      ),
+    },
+  }
+}

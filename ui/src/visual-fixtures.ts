@@ -484,6 +484,37 @@ const artifactViews: readonly TendArtifactView[] = [
 // Board vocabulary showcase — the step-1 acceptance set. Each document maps to
 // a landing vignette (site/index.html) so browser QC can compare side by side.
 const boardDocuments: Readonly<Record<string, TendArtifactDocument>> = {
+  // The successor board: a document that IS one canvas. Agent and user marks
+  // render identically on purpose — provenance is data, not styling.
+  "shared-canvas": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["surface"] },
+      {
+        id: "surface",
+        type: "canvas",
+        properties: {
+          actionId: "canvas.hand-back",
+          label: "sketching the retry flow together",
+          width: 800,
+          height: 500,
+          elements: [
+            { kind: "text", x: 40, y: 28, text: "retry queue — where does the backoff live?", size: 20, author: "agent" },
+            { kind: "rect", x: 60, y: 90, w: 180, h: 90, author: "agent" },
+            { kind: "text", x: 92, y: 122, text: "enqueue", size: 16, author: "agent" },
+            { kind: "rect", x: 420, y: 90, w: 180, h: 90, author: "agent" },
+            { kind: "text", x: 448, y: 122, text: "worker pool", size: 16, author: "agent" },
+            { kind: "arrow", x1: 240, y1: 135, x2: 420, y2: 135, author: "agent" },
+            { kind: "ellipse", x: 300, y: 250, w: 220, h: 110, color: "#b3372f", author: "user" },
+            { kind: "text", x: 330, y: 290, text: "backoff here?", size: 18, color: "#b3372f", author: "user" },
+            { kind: "stroke", points: [[410, 250], [390, 210], [360, 185]], color: "#b3372f", author: "user" },
+          ],
+        },
+      },
+    ],
+    data: {},
+  },
   "explain-a-diff": {
     version: 1,
     rootComponentId: "root",
@@ -680,6 +711,7 @@ const boardSummaries: readonly TendArtifactSummary[] = [
   { artifactId: "sketch-the-schema", title: "Sketch the schema", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:04:00.000Z" },
   { artifactId: "fleet-board", title: "Fleet board", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:05:00.000Z" },
   { artifactId: "mixed-voice", title: "Mixed voices", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:06:00.000Z" },
+  { artifactId: "shared-canvas", title: "Shared canvas", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:07:00.000Z" },
 ]
 
 const boardContexts: readonly TendCanvasContext[] = [

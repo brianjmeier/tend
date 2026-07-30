@@ -3,6 +3,7 @@ import { Fragment, useEffect, useRef, useState } from "react"
 
 import {
   TendMutationError,
+  type TendArtifactCanvasMarks,
   type TendArtifactComponent,
   type TendArtifactDocument,
   type TendArtifactJsonValue,
@@ -220,11 +221,488 @@ const componentFallback = (kind?: string, reason?: string) => (
 // "plan: needs `items`" — one voice for every degraded component.
 const needs = (type: string, detail: string) => `${type}: needs ${detail}`
 
+// ————— the canvas board —————
+// The successor surface: the whole board is one shared drawing. Both parties
+// mark the same space with the same element grammar; what a mark means is
+// decided by whoever looks at it. The renderer draws agent and user elements
+// identically on purpose.
+
+type CanvasElementRecord = Readonly<Record<string, TendArtifactJsonValue>>
+
+const asCanvasElements = (
+  value: TendArtifactJsonValue | undefined,
+): readonly CanvasElementRecord[] =>
+  Array.isArray(value)
+    ? value.filter(
+        (element): element is CanvasElementRecord =>
+          typeof element === "object" &&
+          element !== null &&
+          !Array.isArray(element),
+      )
+    : []
+
+const canvasNumber = (value: TendArtifactJsonValue | undefined): number =>
+  typeof value === "number" && Number.isFinite(value) ? value : 0
+
+/**
+ * The one canvas that IS this document, when the authored content is exactly
+ * a single canvas — the shape the successor board writes. Legacy component
+ * documents return undefined and take the component walk unchanged.
+ */
+const soleCanvasComponent = (
+  document: TendArtifactDocument,
+): TendArtifactComponent | undefined => {
+  const byId = new Map(
+    document.components.map((component) => [component.id, component]),
+  )
+  const root = byId.get(document.rootComponentId)
+  if (root === undefined) return undefined
+  if (root.type === "canvas") return root
+  if (root.type !== "stack") return undefined
+  const children = (root.children ?? [])
+    .map((childId) => byId.get(childId))
+    .filter((child): child is TendArtifactComponent => child !== undefined)
+  return children.length === 1 && children[0]!.type === "canvas"
+    ? children[0]
+    : undefined
+}
+
+const drawCanvasElement = (
+  context: CanvasRenderingContext2D,
+  element: CanvasElementRecord,
+): void => {
+  const color = typeof element.color === "string" ? element.color : "#1a1a1a"
+  context.strokeStyle = color
+  context.fillStyle = color
+  context.lineJoin = "round"
+  context.lineCap = "round"
+  if (element.kind === "stroke" && Array.isArray(element.points)) {
+    context.lineWidth = canvasNumber(element.width) || 3
+    context.beginPath()
+    for (const [index, point] of element.points.entries()) {
+      if (!Array.isArray(point)) continue
+      const x = canvasNumber(point[0])
+      const y = canvasNumber(point[1])
+      if (index === 0) context.moveTo(x, y)
+      else context.lineTo(x, y)
+    }
+    context.stroke()
+  } else if (element.kind === "rect") {
+    context.lineWidth = 2.5
+    context.strokeRect(
+      canvasNumber(element.x),
+      canvasNumber(element.y),
+      canvasNumber(element.w),
+      canvasNumber(element.h),
+    )
+  } else if (element.kind === "ellipse") {
+    context.lineWidth = 2.5
+    context.beginPath()
+    context.ellipse(
+      canvasNumber(element.x) + canvasNumber(element.w) / 2,
+      canvasNumber(element.y) + canvasNumber(element.h) / 2,
+      canvasNumber(element.w) / 2,
+      canvasNumber(element.h) / 2,
+      0,
+      0,
+      Math.PI * 2,
+    )
+    context.stroke()
+  } else if (element.kind === "arrow") {
+    const x1 = canvasNumber(element.x1)
+    const y1 = canvasNumber(element.y1)
+    const x2 = canvasNumber(element.x2)
+    const y2 = canvasNumber(element.y2)
+    context.lineWidth = 2.5
+    context.beginPath()
+    context.moveTo(x1, y1)
+    context.lineTo(x2, y2)
+    context.stroke()
+    const angle = Math.atan2(y2 - y1, x2 - x1)
+    context.beginPath()
+    context.moveTo(x2, y2)
+    context.lineTo(
+      x2 - 12 * Math.cos(angle - 0.45),
+      y2 - 12 * Math.sin(angle - 0.45),
+    )
+    context.moveTo(x2, y2)
+    context.lineTo(
+      x2 - 12 * Math.cos(angle + 0.45),
+      y2 - 12 * Math.sin(angle + 0.45),
+    )
+    context.stroke()
+  } else if (element.kind === "text" && typeof element.text === "string") {
+    const size = canvasNumber(element.size) || 16
+    // Two voices on one board: machine receipts print, everything else is
+    // handwritten. `mono` is the print voice.
+    context.font =
+      element.mono === true
+        ? `${size}px ui-monospace, "SF Mono", Menlo, monospace`
+        : `${size}px "Caveat", cursive, sans-serif`
+    context.textBaseline = "top"
+    context.fillText(element.text, canvasNumber(element.x), canvasNumber(element.y))
+  }
+}
+
+const canvasElementHit = (
+  element: CanvasElementRecord,
+  x: number,
+  y: number,
+): boolean => {
+  const pad = 8
+  if (element.kind === "stroke" && Array.isArray(element.points)) {
+    return element.points.some(
+      (point) =>
+        Array.isArray(point) &&
+        Math.hypot(canvasNumber(point[0]) - x, canvasNumber(point[1]) - y) <
+          pad + (canvasNumber(element.width) || 3),
+    )
+  }
+  if (element.kind === "text" && typeof element.text === "string") {
+    const size = canvasNumber(element.size) || 16
+    const width = (element.text.length * size) / 1.8
+    return (
+      x >= canvasNumber(element.x) - pad &&
+      x <= canvasNumber(element.x) + width + pad &&
+      y >= canvasNumber(element.y) - pad &&
+      y <= canvasNumber(element.y) + size + pad
+    )
+  }
+  if (element.kind === "arrow") {
+    const x1 = canvasNumber(element.x1)
+    const y1 = canvasNumber(element.y1)
+    const x2 = canvasNumber(element.x2)
+    const y2 = canvasNumber(element.y2)
+    const length = Math.hypot(x2 - x1, y2 - y1) || 1
+    const distance =
+      Math.abs((y2 - y1) * x - (x2 - x1) * y + x2 * y1 - y2 * x1) / length
+    return (
+      distance < pad &&
+      x >= Math.min(x1, x2) - pad &&
+      x <= Math.max(x1, x2) + pad
+    )
+  }
+  return (
+    x >= canvasNumber(element.x) - pad &&
+    x <= canvasNumber(element.x) + canvasNumber(element.w) + pad &&
+    y >= canvasNumber(element.y) - pad &&
+    y <= canvasNumber(element.y) + canvasNumber(element.h) + pad
+  )
+}
+
+// Un-sent marks survive the renderer's remount-per-revision (the board surface
+// is keyed on revision upstream) by parking here between mounts, keyed by the
+// surface's identity. Cleared when a hand-back lands.
+const canvasPendingCache = new Map<
+  string,
+  {
+    readonly adds: readonly CanvasElementRecord[]
+    readonly removed: ReadonlySet<number>
+  }
+>()
+
+const canvasInkColors = ["#1a1a1a", "#b3372f", "#2a5aa8", "#2f7d44"] as const
+
+function CanvasBoardSurface({
+  component,
+  interactive,
+  pendingKey,
+  onHandBack,
+}: {
+  readonly component: TendArtifactComponent
+  readonly interactive: boolean
+  readonly pendingKey: string
+  readonly onHandBack?: (
+    add: readonly CanvasElementRecord[],
+    removeIndexes: readonly number[],
+  ) => Promise<void>
+}) {
+  const width = canvasNumber(component.properties?.width) || 800
+  const height = canvasNumber(component.properties?.height) || 500
+  const documentElements = asCanvasElements(component.properties?.elements)
+  const surfaceRef = useRef<HTMLCanvasElement>(null)
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const draftRef = useRef<CanvasElementRecord | undefined>(undefined)
+  const [tool, setTool] = useState<"pen" | "text" | "erase">("pen")
+  const [ink, setInk] = useState<string>(canvasInkColors[0])
+  const [pending, setPending] = useState<{
+    readonly adds: readonly CanvasElementRecord[]
+    readonly removed: ReadonlySet<number>
+  }>(() => canvasPendingCache.get(pendingKey) ?? { adds: [], removed: new Set() })
+  const [textEntry, setTextEntry] = useState<
+    { readonly x: number; readonly y: number } | undefined
+  >()
+  const [textDraft, setTextDraft] = useState("")
+  // Enter commits and unmounts the input, whose blur then fires commit again
+  // before the state flush — this ref is what keeps one note one element.
+  const textSettledRef = useRef(false)
+  const [sending, setSending] = useState(false)
+  const [note, setNote] = useState<
+    { readonly kind: "sent" | "error"; readonly text: string } | undefined
+  >()
+
+  useEffect(() => {
+    if (pending.adds.length === 0 && pending.removed.size === 0) {
+      canvasPendingCache.delete(pendingKey)
+    } else {
+      canvasPendingCache.set(pendingKey, pending)
+    }
+  }, [pending, pendingKey])
+
+  const repaint = () => {
+    const surface = surfaceRef.current
+    const context = surface?.getContext("2d")
+    if (surface == null || context == null) return
+    context.clearRect(0, 0, width, height)
+    context.fillStyle = "#ffffff"
+    context.fillRect(0, 0, width, height)
+    documentElements.forEach((element, index) => {
+      if (!pending.removed.has(index)) drawCanvasElement(context, element)
+    })
+    for (const element of pending.adds) drawCanvasElement(context, element)
+    if (draftRef.current !== undefined) {
+      drawCanvasElement(context, draftRef.current)
+    }
+  }
+
+  // Repaint follows the document and the local overlay; the draft repaints
+  // inline during a drag without waiting for React.
+  useEffect(repaint)
+
+  const surfacePoint = (event: React.PointerEvent): readonly [number, number] => {
+    const surface = surfaceRef.current!
+    const box = surface.getBoundingClientRect()
+    // A zero-size box (headless DOM, display: none) must still yield a real
+    // coordinate — NaN here would poison an element and fail the hand-back.
+    if (box.width <= 0 || box.height <= 0) return [0, 0]
+    const x = Math.round(((event.clientX - box.left) / box.width) * width)
+    const y = Math.round(((event.clientY - box.top) / box.height) * height)
+    return [
+      Math.min(width, Math.max(0, x)),
+      Math.min(height, Math.max(0, y)),
+    ]
+  }
+
+  const handlePointerDown = (event: React.PointerEvent) => {
+    if (!interactive) return
+    const [x, y] = surfacePoint(event)
+    setNote(undefined)
+    if (tool === "pen") {
+      draftRef.current = {
+        kind: "stroke",
+        points: [[x, y]],
+        width: 3,
+        color: ink,
+      }
+      surfaceRef.current?.setPointerCapture(event.pointerId)
+    } else if (tool === "text") {
+      textSettledRef.current = false
+      setTextEntry({ x, y })
+      setTextDraft("")
+    } else {
+      // Erase: a pending mark dies locally; a document element is erased by
+      // index and travels with the next hand-back — erasing is speech.
+      const pendingHit = [...pending.adds]
+        .reverse()
+        .findIndex((element) => canvasElementHit(element, x, y))
+      if (pendingHit !== -1) {
+        const at = pending.adds.length - 1 - pendingHit
+        setPending((current) => ({
+          adds: current.adds.filter((_, index) => index !== at),
+          removed: current.removed,
+        }))
+        return
+      }
+      for (let index = documentElements.length - 1; index >= 0; index -= 1) {
+        if (
+          !pending.removed.has(index) &&
+          canvasElementHit(documentElements[index]!, x, y)
+        ) {
+          setPending((current) => ({
+            adds: current.adds,
+            removed: new Set([...current.removed, index]),
+          }))
+          return
+        }
+      }
+    }
+  }
+
+  const handlePointerMove = (event: React.PointerEvent) => {
+    const draft = draftRef.current
+    if (draft === undefined || !Array.isArray(draft.points)) return
+    const [x, y] = surfacePoint(event)
+    const points = draft.points as ReadonlyArray<readonly [number, number]>
+    const last = points[points.length - 1]!
+    if (Math.hypot(x - last[0], y - last[1]) < 3 || points.length >= 512) return
+    draftRef.current = { ...draft, points: [...points, [x, y]] }
+    repaint()
+  }
+
+  const handlePointerUp = () => {
+    const draft = draftRef.current
+    if (draft === undefined) return
+    draftRef.current = undefined
+    const points = Array.isArray(draft.points) ? draft.points : []
+    if (points.length < 2) {
+      repaint()
+      return
+    }
+    setPending((current) => ({
+      adds: [...current.adds, draft],
+      removed: current.removed,
+    }))
+  }
+
+  const commitText = () => {
+    if (textSettledRef.current) return
+    textSettledRef.current = true
+    const trimmed = textDraft.trim()
+    if (textEntry !== undefined && trimmed.length > 0) {
+      setPending((current) => ({
+        adds: [
+          ...current.adds,
+          {
+            kind: "text",
+            x: textEntry.x,
+            y: textEntry.y,
+            text: trimmed.slice(0, 300),
+            size: 16,
+            color: ink,
+          },
+        ],
+        removed: current.removed,
+      }))
+    }
+    setTextEntry(undefined)
+    setTextDraft("")
+  }
+
+  const pendingCount = pending.adds.length + pending.removed.size
+  const handBack = () => {
+    if (onHandBack === undefined || pendingCount === 0 || sending) return
+    setSending(true)
+    setNote(undefined)
+    onHandBack(pending.adds, [...pending.removed])
+      .then(() => {
+        setPending({ adds: [], removed: new Set() })
+        canvasPendingCache.delete(pendingKey)
+        setNote({ kind: "sent", text: "Handed back." })
+      })
+      .catch((error) => {
+        setNote({
+          kind: "error",
+          text:
+            error instanceof TendMutationError
+              ? error.message
+              : "Tend could not hand these marks back. The board may have moved — it will refresh.",
+        })
+      })
+      .finally(() => setSending(false))
+  }
+
+  const label = stringProperty(component, "label")
+
+  return (
+    <div className="artifact-canvas" data-component-id={component.id}>
+      {interactive ? (
+        <div className="artifact-canvas__tools">
+          {(["pen", "text", "erase"] as const).map((candidate) => (
+            <button
+              key={candidate}
+              type="button"
+              className={`artifact-canvas__tool${
+                tool === candidate ? " artifact-canvas__tool--active" : ""
+              }`}
+              aria-pressed={tool === candidate}
+              onClick={() => setTool(candidate)}
+            >
+              {candidate}
+            </button>
+          ))}
+          <span className="artifact-canvas__swatches">
+            {canvasInkColors.map((candidate) => (
+              <button
+                key={candidate}
+                type="button"
+                className={`artifact-canvas__swatch${
+                  ink === candidate ? " artifact-canvas__swatch--active" : ""
+                }`}
+                style={{ backgroundColor: candidate }}
+                aria-label={`Ink ${candidate}`}
+                aria-pressed={ink === candidate}
+                onClick={() => setInk(candidate)}
+              />
+            ))}
+          </span>
+          <button
+            type="button"
+            className="artifact-canvas__hand-back"
+            disabled={pendingCount === 0 || sending}
+            onClick={handBack}
+          >
+            {sending
+              ? "handing back…"
+              : pendingCount === 0
+                ? "hand back"
+                : `hand back (${pendingCount})`}
+          </button>
+        </div>
+      ) : null}
+      <div className="artifact-canvas__wrap" ref={wrapRef}>
+        <canvas
+          ref={surfaceRef}
+          className="artifact-canvas__surface"
+          width={width}
+          height={height}
+          data-interactive={interactive ? "true" : undefined}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+        />
+        {textEntry === undefined ? null : (
+          <input
+            className="artifact-canvas__text-entry"
+            style={{
+              left: `${(textEntry.x / width) * 100}%`,
+              top: `${(textEntry.y / height) * 100}%`,
+            }}
+            value={textDraft}
+            autoFocus
+            onInput={(event) => setTextDraft(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") commitText()
+              if (event.key === "Escape") {
+                textSettledRef.current = true
+                setTextEntry(undefined)
+                setTextDraft("")
+              }
+            }}
+            onBlur={commitText}
+          />
+        )}
+      </div>
+      {label === undefined ? null : (
+        <p className="artifact-canvas__label">{label}</p>
+      )}
+      {note === undefined ? null : (
+        <p
+          className={`artifact-interaction-result artifact-interaction-result--${note.kind}`}
+          role={note.kind === "error" ? "alert" : "status"}
+        >
+          {note.text}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function ArtifactRenderer({
   artifactId,
   artifactRevision,
   document,
   onInteract,
+  onCanvasMarks,
   onOpenSession,
   resolveSessionRef,
   dispatchAction,
@@ -234,6 +712,10 @@ export function ArtifactRenderer({
   readonly artifactRevision?: number
   readonly document: TendArtifactDocument
   readonly onInteract?: (interaction: TendArtifactInteraction) => Promise<void>
+  // The hand-back rail for a canvas board: the user's drawn marks, merged into
+  // the document daemon-side. Absent (context boards, fixtures) leaves every
+  // canvas a still drawing.
+  readonly onCanvasMarks?: (marks: TendArtifactCanvasMarks) => Promise<unknown>
   readonly onOpenSession?: (sessionId: string) => void
   readonly resolveSessionRef?: (
     sessionId: string,
@@ -1257,7 +1739,58 @@ export function ArtifactRenderer({
       )
     }
 
+    if (component.type === "canvas") {
+      // A canvas inside a legacy component document renders as a still
+      // drawing; only the sole-canvas board below is interactive.
+      return (
+        <CanvasBoardSurface
+          component={component}
+          interactive={false}
+          pendingKey={`${artifactId ?? "inline"}:${component.id}:ro`}
+        />
+      )
+    }
+
     return componentFallback(component.type)
+  }
+
+  // The successor board: a document whose authored content is exactly one
+  // canvas renders as that canvas, full-bleed, with drawing tools when the
+  // hand-back rail is present and the author declared an action to receive
+  // the marks. Legacy component documents take the walk below unchanged.
+  const soleCanvas = soleCanvasComponent(document)
+  if (soleCanvas !== undefined) {
+    const declaredAction = stringProperty(soleCanvas, "actionId")
+    const interactive =
+      onCanvasMarks !== undefined &&
+      artifactId !== undefined &&
+      artifactRevision !== undefined &&
+      declaredAction !== undefined
+    return (
+      <div
+        className="artifact-document artifact-document--canvas"
+        data-artifact-version={document.version}
+      >
+        <CanvasBoardSurface
+          component={soleCanvas}
+          interactive={interactive}
+          pendingKey={`${artifactId ?? "inline"}:${soleCanvas.id}`}
+          {...(interactive
+            ? {
+                onHandBack: (add, removeIndexes) =>
+                  onCanvasMarks({
+                    artifactId,
+                    artifactRevision,
+                    componentId: soleCanvas.id,
+                    actionId: declaredAction,
+                    add,
+                    removeIndexes,
+                  }).then(() => undefined),
+              }
+            : {})}
+        />
+      </div>
+    )
   }
 
   return (
@@ -1281,6 +1814,7 @@ export function ArtifactPanel({
   loading,
   onClose,
   onInteract,
+  onCanvasMarks,
   onOpenSession,
   onSelect,
   resolveSessionRef,
@@ -1297,6 +1831,7 @@ export function ArtifactPanel({
   readonly loading: boolean
   readonly onClose: () => void
   readonly onInteract: (interaction: TendArtifactInteraction) => Promise<void>
+  readonly onCanvasMarks?: (marks: TendArtifactCanvasMarks) => Promise<unknown>
   readonly onOpenSession?: (sessionId: string) => void
   readonly onSelect: (artifactId: string) => void
   readonly resolveSessionRef?: (
@@ -1381,6 +1916,7 @@ export function ArtifactPanel({
                 artifactRevision={artifact.revision}
                 document={artifact.document}
                 onInteract={onInteract}
+                onCanvasMarks={onCanvasMarks}
                 onOpenSession={onOpenSession}
                 resolveSessionRef={resolveSessionRef}
                 dispatchAction={dispatchAction}

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { ArtifactRenderer } from "./ArtifactPanel"
 import {
   reservedBoardArtifactId,
+  type TendArtifactCanvasMarks,
   type TendArtifactInteraction,
   type TendArtifactView,
   type TendClientPort,
@@ -113,6 +114,7 @@ export function SessionAttachmentWindow({
   onMinimize,
   onToggleBoard,
   onBoardInteract,
+  onBoardMarks,
   onBoardResizeStart,
   onBoardResizeBy,
   onOpenSession,
@@ -129,6 +131,10 @@ export function SessionAttachmentWindow({
     sessionId: string,
     interaction: TendArtifactInteraction,
   ) => Promise<void>
+  readonly onBoardMarks?: (
+    sessionId: string,
+    marks: TendArtifactCanvasMarks,
+  ) => Promise<unknown>
   readonly onOpenSession?: (sessionId: string) => void
   readonly resolveSessionRef?: (
     sessionId: string,
@@ -379,6 +385,12 @@ export function SessionAttachmentWindow({
                 : {
                     onInteract: (interaction: TendArtifactInteraction) =>
                       onBoardInteract(board.sessionId, interaction),
+                  })}
+              {...(onBoardMarks === undefined
+                ? {}
+                : {
+                    onCanvasMarks: (marks: TendArtifactCanvasMarks) =>
+                      onBoardMarks(board.sessionId, marks),
                   })}
               {...(onOpenSession === undefined ? {} : { onOpenSession })}
               {...(resolveSessionRef === undefined ? {} : { resolveSessionRef })}
