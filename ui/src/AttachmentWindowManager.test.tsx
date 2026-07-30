@@ -47,9 +47,10 @@ const client = () =>
     status: "connecting",
   })
 
-// A board is one canvas; its `label` is the only part of a drawing the DOM can
-// be asked about, so that is what these tests read the board's identity from.
-const boardDocument = (label: string): TendArtifactDocument => ({
+// A board is one canvas; a still canvas of nothing but text renders its
+// marks as glance lines, so that is what these tests read the board's
+// identity from.
+const boardDocument = (text: string): TendArtifactDocument => ({
   version: 1,
   rootComponentId: "root",
   components: [
@@ -58,8 +59,7 @@ const boardDocument = (label: string): TendArtifactDocument => ({
       id: "surface",
       type: "canvas",
       properties: {
-        label,
-        elements: [{ kind: "text", x: 20, y: 20, text: label, size: 18 }],
+        elements: [{ kind: "text", x: 20, y: 20, text, size: 18 }],
       },
     },
   ],

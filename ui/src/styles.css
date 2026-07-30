@@ -57,6 +57,11 @@
      as the demo. Reserved for handwriting/sketch strokes, never for chrome. */
   --green: #386b34;
   --brick: #a2543f;
+  /* The board bitmap paints these at repaint time — a <canvas> is outside
+     CSS reach, so the surface reads them via getComputedStyle. Paper and
+     dot grid follow the landing board card in both themes. */
+  --canvas-paper: #fffdf8;
+  --canvas-grid: rgb(93 90 86 / 14%);
   /* Motion: subtle and non-blocking; killed under prefers-reduced-motion. */
   --motion-fast: 140ms;
   --motion-med: 220ms;
@@ -139,6 +144,8 @@
   --selection: rgb(216 171 102 / 26%);
   --green: #9cc184;
   --brick: #d99a7c;
+  --canvas-paper: #2b2822;
+  --canvas-grid: rgb(117 110 97 / 22%);
 }
 
 * {
@@ -1692,7 +1699,7 @@ select:focus-visible {
   height: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: #fff;
+  background: var(--canvas-paper);
   touch-action: none;
 }
 
@@ -1706,7 +1713,7 @@ select:focus-visible {
   min-width: 96px;
   padding: 1px 4px;
   border: 1px dashed var(--accent, #2a5aa8);
-  background: #fff;
+  background: var(--canvas-paper);
   color: var(--ink);
   font-size: 13px;
   outline: none;
@@ -1717,6 +1724,26 @@ select:focus-visible {
   color: var(--muted);
   font-family: var(--hand, "Caveat", cursive);
   font-size: 14px;
+}
+
+/* Landing-language strips: a glance is a handwritten line, not a bitmap.
+   A still canvas whose marks are all text renders them here as text. */
+.artifact-canvas--glance {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.artifact-canvas__glance {
+  margin: 0;
+  font-family: var(--hand);
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.artifact-canvas__glance--mono {
+  font-family: var(--mono);
+  font-size: 12px;
 }
 
 /* Tend's own machine print when a component cannot render: the generic line,

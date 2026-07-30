@@ -195,6 +195,55 @@ const presentedContexts: readonly TendCanvasContext[] = [
       },
     },
   },
+  // The live strips compose their glance as a sole canvas holding text —
+  // which must render as handwritten lines, never as a bitmap box. This is
+  // the shape that shipped theme-blind once; the fixture keeps it reviewed.
+  // (Appended last: an earlier test reads its neighbours by index.)
+  {
+    id: "pr-medics",
+    title: "PR Medics",
+    availability: "active",
+    sessions: [],
+    presentation: {
+      revision: 4,
+      status: { text: "on call", tone: "positive" },
+      text: [],
+      actions: [],
+      document: {
+        version: 1,
+        rootComponentId: "root",
+        components: [
+          { id: "root", type: "stack", children: ["glance"] },
+          {
+            id: "glance",
+            type: "canvas",
+            properties: {
+              elements: [
+                {
+                  kind: "text",
+                  x: 20,
+                  y: 20,
+                  text: "two PRs green, one waiting on CI",
+                  size: 16,
+                  author: "agent",
+                },
+                {
+                  kind: "text",
+                  x: 20,
+                  y: 48,
+                  text: "bun test · 796 passing",
+                  size: 12,
+                  mono: true,
+                  author: "agent",
+                },
+              ],
+            },
+          },
+        ],
+        data: {},
+      },
+    },
+  },
 ]
 
 const namedContexts: readonly TendCanvasContext[] = [

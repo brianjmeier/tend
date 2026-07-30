@@ -7,7 +7,11 @@ import {
   compileBoardDocument,
   maximumAuthoredBoardComponents,
 } from "../../src/board"
-import { ArtifactRenderer } from "./ArtifactPanel"
+import {
+  ArtifactRenderer,
+  type CanvasInkTheme,
+  resolveCanvasInk,
+} from "./ArtifactPanel"
 import {
   TendMutationError,
   type TendArtifactComponent,
@@ -764,4 +768,127 @@ test("a canvas beside typed controls renders read-only among them", () => {
   getByText("still a component board")
   expect(container.querySelector(".artifact-canvas__surface")).not.toBeNull()
   expect(container.querySelector(".artifact-canvas__tools")).toBeNull()
+})
+
+// ————— the canvas ink theme —————
+
+const darkInkTheme: CanvasInkTheme = {
+  paper: "#2b2822",
+  grid: "rgb(117 110 97 / 22%)",
+  inks: {
+    "#1a1a1a": "#f4ead9",
+    "#b3372f": "#d99a7c",
+    "#2a5aa8": "#d8ab66",
+    "#2f7d44": "#9cc184",
+  },
+}
+
+const lightInkTheme: CanvasInkTheme = {
+  paper: "#fffdf8",
+  grid: "rgb(93 90 86 / 14%)",
+  inks: {
+    "#1a1a1a": "#202022",
+    "#b3372f": "#a2543f",
+    "#2a5aa8": "#2653c5",
+    "#2f7d44": "#386b34",
+  },
+}
+
+test("the stored palette resolves to the theme's inks, default included", () => {
+  expect(resolveCanvasInk(darkInkTheme, "#1a1a1a")).toBe("#f4ead9")
+  expect(resolveCanvasInk(darkInkTheme, "#2A5AA8")).toBe("#d8ab66")
+  expect(resolveCanvasInk(darkInkTheme, undefined)).toBe("#f4ead9")
+  expect(resolveCanvasInk(lightInkTheme, "#b3372f")).toBe("#a2543f")
+})
+
+test("an authored hex that would sink into the paper falls back to the theme ink", () => {
+  // Near-black vanishes on obsidian; saturated red does not. The inverse
+  // holds on light paper.
+  expect(resolveCanvasInk(darkInkTheme, "#221f1b")).toBe("#f4ead9")
+  expect(resolveCanvasInk(darkInkTheme, "#ff0000")).toBe("#ff0000")
+  expect(resolveCanvasInk(lightInkTheme, "#ffffff")).toBe("#202022")
+  expect(resolveCanvasInk(lightInkTheme, "#7722aa")).toBe("#7722aa")
+})
+
+// ————— the glance —————
+
+test("a still canvas of nothing but text renders glance lines, not a bitmap", () => {
+  const { container } = render(
+    <ArtifactRenderer
+      document={canvasBoard([
+        { kind: "text", x: 10, y: 10, text: "reading the diff now" },
+        {
+          kind: "text",
+          x: 10,
+          y: 40,
+          text: "bun test · 14 passing",
+          mono: true,
+        },
+      ])}
+    />,
+  )
+  expect(container.querySelector(".artifact-canvas__surface")).toBeNull()
+  const lines = container.querySelectorAll(".artifact-canvas__glance")
+  expect(lines.length).toBe(2)
+  expect(lines[0]!.textContent).toBe("reading the diff now")
+  expect(lines[0]!.classList.contains("artifact-canvas__glance--mono")).toBe(
+    false,
+  )
+  expect(lines[1]!.classList.contains("artifact-canvas__glance--mono")).toBe(
+    true,
+  )
+})
+
+test("an empty still canvas renders nothing at all", () => {
+  const { container } = render(<ArtifactRenderer document={canvasBoard([])} />)
+  expect(container.querySelector(".artifact-canvas")).toBeNull()
+})
+
+test("text among drawn marks stays a bitmap", () => {
+  const { container } = render(
+    <ArtifactRenderer
+      document={canvasBoard([
+        { kind: "text", x: 10, y: 10, text: "the whole problem" },
+        { kind: "rect", x: 0, y: 0, w: 10, h: 10 },
+      ])}
+    />,
+  )
+  expect(container.querySelector(".artifact-canvas__surface")).not.toBeNull()
+  expect(container.querySelector(".artifact-canvas__glance")).toBeNull()
+})
+
+test("a text-only board with the marks rail keeps its drawing surface", () => {
+  const { container } = render(
+    <ArtifactRenderer
+      artifactId="board"
+      artifactRevision={1}
+      document={canvasBoard(
+        [{ kind: "text", x: 1, y: 1, text: "draw here" }],
+        "canvas.hand-back",
+      )}
+      onCanvasMarks={async () => undefined}
+    />,
+  )
+  expect(container.querySelector(".artifact-canvas__surface")).not.toBeNull()
+  expect(container.querySelector(".artifact-canvas__glance")).toBeNull()
+})
+
+// The bitmap reads its paper off the theme tokens at repaint time, so the
+// dark theme must define its own — a dark block that loses these lines
+// would put the white card back without failing any DOM assertion.
+test("the dark theme paints its own canvas paper", async () => {
+  const css = await Bun.file(
+    new URL("./styles.css", import.meta.url).pathname,
+  ).text()
+  const darkStart = css.indexOf(':root[data-appearance="dark"]')
+  expect(darkStart).toBeGreaterThan(0)
+  const light = css.slice(0, darkStart)
+  const dark = css.slice(darkStart, css.indexOf("}", darkStart) + 1)
+  const token = (block: string, name: string) =>
+    new RegExp(`${name}:\\s*([^;]+);`).exec(block)?.[1]?.trim()
+  for (const name of ["--canvas-paper", "--canvas-grid"]) {
+    expect(token(light, name)).toBeDefined()
+    expect(token(dark, name)).toBeDefined()
+    expect(token(dark, name)).not.toBe(token(light, name))
+  }
 })

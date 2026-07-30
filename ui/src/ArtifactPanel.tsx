@@ -148,11 +148,98 @@ const soleCanvasComponent = (
     : undefined
 }
 
+/**
+ * The canvas bitmap is outside CSS reach, so the landing board language —
+ * warm paper, dot grid, four inks — is read off the theme tokens at repaint
+ * time. Elements keep their stored hex; the theme decides what that hex
+ * looks like, so one board reads natively in both themes.
+ */
+export interface CanvasInkTheme {
+  readonly paper: string
+  readonly grid: string
+  readonly inks: Readonly<Record<string, string>>
+}
+
+const canvasInkTokens = {
+  "#1a1a1a": "--ink",
+  "#b3372f": "--brick",
+  "#2a5aa8": "--accent",
+  "#2f7d44": "--green",
+} as const
+
+const canvasInkFallback: CanvasInkTheme = {
+  paper: "#fffdf8",
+  grid: "rgb(93 90 86 / 14%)",
+  inks: {
+    "#1a1a1a": "#202022",
+    "#b3372f": "#a2543f",
+    "#2a5aa8": "#2653c5",
+    "#2f7d44": "#386b34",
+  },
+}
+
+const readCanvasInkTheme = (surface: HTMLElement): CanvasInkTheme => {
+  const style = getComputedStyle(surface)
+  const token = (name: string, fallback: string): string => {
+    const value = style.getPropertyValue(name).trim()
+    return value === "" ? fallback : value
+  }
+  const inks: Record<string, string> = {}
+  for (const [stored, name] of Object.entries(canvasInkTokens)) {
+    inks[stored] = token(name, canvasInkFallback.inks[stored]!)
+  }
+  return {
+    paper: token("--canvas-paper", canvasInkFallback.paper),
+    grid: token("--canvas-grid", canvasInkFallback.grid),
+    inks,
+  }
+}
+
+const hexLuminance = (color: string): number | undefined => {
+  const match = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.exec(color)
+  if (match === null) return undefined
+  const raw = match[1]!
+  const digits =
+    raw.length === 3 ? [...raw].map((digit) => digit + digit).join("") : raw
+  const channel = (offset: number): number => {
+    const value = Number.parseInt(digits.slice(offset, offset + 2), 16) / 255
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4)
+}
+
+// An element outside the palette keeps its authored color unless it would
+// sink into the paper — near-invisible ink helps nobody, so it falls back
+// to the theme ink rather than vanishing.
+export const resolveCanvasInk = (
+  theme: CanvasInkTheme,
+  color: unknown,
+): string => {
+  const stored = typeof color === "string" ? color.toLowerCase() : "#1a1a1a"
+  const themed = theme.inks[stored]
+  if (themed !== undefined) return themed
+  const paper = hexLuminance(theme.paper)
+  const authored = hexLuminance(stored)
+  if (paper === undefined || authored === undefined) return stored
+  const contrast =
+    (Math.max(paper, authored) + 0.05) / (Math.min(paper, authored) + 0.05)
+  return contrast < 1.8 ? (theme.inks["#1a1a1a"] ?? stored) : stored
+}
+
+// Glance lines live in the DOM, where the theme tokens apply themselves;
+// an authored color outside the palette falls back to the theme ink.
+const canvasGlanceColor = (color: unknown): string => {
+  const stored = typeof color === "string" ? color.toLowerCase() : "#1a1a1a"
+  const token = (canvasInkTokens as Readonly<Record<string, string>>)[stored]
+  return token === undefined ? "var(--ink)" : `var(${token})`
+}
+
 const drawCanvasElement = (
   context: CanvasRenderingContext2D,
   element: CanvasElementRecord,
+  theme: CanvasInkTheme,
 ): void => {
-  const color = typeof element.color === "string" ? element.color : "#1a1a1a"
+  const color = resolveCanvasInk(theme, element.color)
   context.strokeStyle = color
   context.fillStyle = color
   context.lineJoin = "round"
@@ -334,15 +421,28 @@ function CanvasBoardSurface({
     const surface = surfaceRef.current
     const context = surface?.getContext("2d")
     if (surface == null || context == null) return
+    const theme = readCanvasInkTheme(surface)
     context.clearRect(0, 0, width, height)
-    context.fillStyle = "#ffffff"
+    context.fillStyle = theme.paper
     context.fillRect(0, 0, width, height)
+    // The landing board's dot grid, painted into the bitmap so exported
+    // pixels carry the paper with them.
+    context.fillStyle = theme.grid
+    for (let gridY = 11; gridY < height; gridY += 22) {
+      for (let gridX = 11; gridX < width; gridX += 22) {
+        context.fillRect(gridX, gridY, 1.5, 1.5)
+      }
+    }
     documentElements.forEach((element, index) => {
-      if (!pending.removed.has(index)) drawCanvasElement(context, element)
+      if (!pending.removed.has(index)) {
+        drawCanvasElement(context, element, theme)
+      }
     })
-    for (const element of pending.adds) drawCanvasElement(context, element)
+    for (const element of pending.adds) {
+      drawCanvasElement(context, element, theme)
+    }
     if (draftRef.current !== undefined) {
-      drawCanvasElement(context, draftRef.current)
+      drawCanvasElement(context, draftRef.current, theme)
     }
   }
 
@@ -484,6 +584,40 @@ function CanvasBoardSurface({
 
   const label = stringProperty(component, "label")
 
+  // Landing-language strips: a glance is a handwritten line, not a bitmap.
+  // A still canvas whose marks are all text renders them as text — and an
+  // empty one renders nothing, so a session without a board shows no box.
+  // The interactive board keeps its drawing surface either way.
+  if (!interactive) {
+    const textOnly = documentElements.every(
+      (element) => element.kind === "text" && typeof element.text === "string",
+    )
+    if (textOnly) {
+      if (documentElements.length === 0 && label === undefined) return null
+      return (
+        <div
+          className="artifact-canvas artifact-canvas--glance"
+          data-component-id={component.id}
+        >
+          {documentElements.map((element, index) => (
+            <p
+              key={index}
+              className={`artifact-canvas__glance${
+                element.mono === true ? " artifact-canvas__glance--mono" : ""
+              }`}
+              style={{ color: canvasGlanceColor(element.color) }}
+            >
+              {String(element.text)}
+            </p>
+          ))}
+          {label === undefined ? null : (
+            <p className="artifact-canvas__label">{label}</p>
+          )}
+        </div>
+      )
+    }
+  }
+
   return (
     <div className="artifact-canvas" data-component-id={component.id}>
       {interactive ? (
@@ -509,7 +643,9 @@ function CanvasBoardSurface({
                 className={`artifact-canvas__swatch${
                   ink === candidate ? " artifact-canvas__swatch--active" : ""
                 }`}
-                style={{ backgroundColor: candidate }}
+                // The stored hex is canonical; the swatch shows what that
+                // hex draws as under the current theme.
+                style={{ backgroundColor: `var(${canvasInkTokens[candidate]})` }}
                 aria-label={`Ink ${candidate}`}
                 aria-pressed={ink === candidate}
                 onClick={() => setInk(candidate)}
