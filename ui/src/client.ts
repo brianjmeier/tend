@@ -101,21 +101,6 @@ export interface TendArtifactView extends TendArtifactSummary {
   readonly document: TendArtifactDocument
 }
 
-/**
- * The live view a `session-ref` board component resolves against at render
- * time. Provided to `ArtifactPanel` by App from the snapshot it already holds:
- * a session id not found in the snapshot resolves to `undefined` (rendered as a
- * "gone" ghost); a resolved session with `archived: true` renders as an
- * "archived" ghost. The renderer never re-fetches — liveness is App's job.
- */
-export interface TendSessionRefView {
-  readonly id: string
-  readonly displayName?: string
-  readonly activity?: "running" | "idle" | "requires-attention"
-  readonly lifecycle?: "starting" | "alive" | "missing"
-  readonly archived: boolean
-}
-
 export interface TendArtifactInteraction {
   readonly artifactId: string
   readonly artifactRevision: number
@@ -217,8 +202,8 @@ export interface TendCanvasContext {
   readonly presentation?: TendCanvasPresentation
   /**
    * Summary of this context's board (the region chip's call state). `attention`
-   * is true when the compiled board holds an `ask`. Absent means no board. The
-   * document is fetched on demand via `inspectContextBoard`.
+   * is computed daemon-side, where the document lives. Absent means no board.
+   * The document is fetched on demand via `inspectContextBoard`.
    */
   readonly board?: TendCanvasContextBoard
   /** The question this context asks at its door, when it asks one. */

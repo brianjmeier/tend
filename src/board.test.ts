@@ -2,12 +2,13 @@ import { expect, test } from "bun:test"
 import { Effect } from "effect"
 
 import { decodeArtifactDocument } from "./artifact"
+import type { ArtifactJsonValue } from "./artifact"
 import {
   BoardValidationError,
   boardComponentTypes,
-  boardDocumentHasAsk,
   compileBoardDocument,
   maximumAuthoredBoardComponents,
+  maximumCanvasElements,
 } from "./board"
 
 const problemsOf = (components: readonly unknown[]): readonly string[] => {
@@ -20,15 +21,19 @@ const problemsOf = (components: readonly unknown[]): readonly string[] => {
   throw new Error("expected the board to be rejected")
 }
 
+const canvas = (...elements: readonly ArtifactJsonValue[]) => ({
+  type: "canvas" as const,
+  properties: { elements },
+})
+
 test("a valid board compiles to a root stack with position ids", () => {
   const document = compileBoardDocument([
-    { type: "note", properties: { text: "picking up the queue", tint: "green" } },
+    canvas({ kind: "text", x: 20, y: 30, text: "picking up the queue" }),
     {
-      type: "group",
-      properties: { title: "PR #141" },
+      type: "row",
       children: [
-        { type: "session-ref", properties: { sessionId: "medic-141" } },
-        { type: "ask", properties: { question: "Ship it?", actions: [{ id: "ship", label: "Ship" }] } },
+        { type: "text-input", properties: { label: "Focus", binding: "focus" } },
+        { type: "button", properties: { label: "Ship", actionId: "ship" } },
       ],
     },
   ])
@@ -40,71 +45,113 @@ test("a valid board compiles to a root stack with position ids", () => {
     "c1-1",
     "c1",
   ])
-  expect(boardDocumentHasAsk(document)).toBe(true)
+})
+
+/* The vocabulary is the whole teardown: what a perceiver reads is drawn on a
+   canvas, and only the controls code reads back stay typed. A regrown semantic
+   component is the failure this test exists to catch. */
+test("the compiled vocabulary is the canvas, the containers, and the controls", () => {
+  expect([...boardComponentTypes]).toEqual([
+    "canvas",
+    "stack",
+    "row",
+    "text-input",
+    "select",
+    "checkbox",
+    "button",
+  ])
 })
 
 /* The real-world failure this validation exists for: an agent asked to put a
-   note, a plan, and an ask-with-a-text-input on its board guessed `prompt` for
-   `question`, `bind` for `binding`, a button with no `actionId`, and nested the
-   inputs under the ask. All four were stored verbatim and the board rendered a
-   silent dashed box. The compiler now names each problem and its fix. */
+   question and a text input on its board guessed `bind` for `binding` and wrote
+   a button with no `actionId`. Both were stored verbatim and the board rendered
+   a silent dashed box. The compiler now names each problem and its fix. */
 test("the near-miss board a real agent wrote comes back as a correctable error", () => {
   const problems = problemsOf([
-    { type: "note", properties: { text: "picking up the queue" } },
-    { type: "plan", properties: { items: [{ text: "triage", state: "open" }] } },
-    {
-      type: "ask",
-      properties: { prompt: "what should I focus on?" },
-      children: [
-        { type: "text-input", properties: { label: "Focus", bind: "focus" } },
-        { type: "button", properties: { label: "Go" } },
-      ],
-    },
+    canvas({ kind: "text", x: 10, y: 10, text: "what should I focus on?" }),
+    { type: "text-input", properties: { label: "Focus", bind: "focus" } },
+    { type: "button", properties: { label: "Go" } },
   ])
 
   expect(problems).toEqual([
-    "ask at components[2]: missing required property `question` (did you mean `question`? got `prompt`).",
-    "ask at components[2]: an `ask` takes no children — it renders its `actions` only. Put the text-input/select/checkbox components beside the ask as siblings in the same list; their bound values ride along with the answer.",
-    "text-input at components[2].children[0]: missing required property `binding` (did you mean `binding`? got `bind`).",
-    "button at components[2].children[1]: missing required property `actionId` (an action id the author handles ([A-Za-z0-9][A-Za-z0-9._-]*)).",
+    "text-input at components[1]: missing required property `binding` (did you mean `binding`? got `bind`).",
+    "button at components[2]: missing required property `actionId` (an action id the author handles ([A-Za-z0-9][A-Za-z0-9._-]*)).",
   ])
 })
 
 test("an unknown property is reported with its nearest real name", () => {
   expect(
-    problemsOf([{ type: "note", properties: { text: "hi", tinted: "green" } }]),
-  ).toEqual(["note at components[0]: unknown property `tinted` (did you mean `tint`?)."])
-  expect(
-    problemsOf([{ type: "note", properties: { text: "hi", urgency: "high" } }]),
+    problemsOf([
+      { type: "canvas", properties: { element: [], actionId: "hand-back" } },
+    ]),
   ).toEqual([
-    "note at components[0]: unknown property `urgency` — `note` takes `text`, `size`, `tint`.",
+    "canvas at components[0]: missing required property `elements` (did you mean `elements`? got `element`).",
+  ])
+  expect(
+    problemsOf([
+      { type: "button", properties: { label: "Go", actionId: "go", urgency: "high" } },
+    ]),
+  ).toEqual([
+    "button at components[0]: unknown property `urgency` — `button` takes `label`, `actionId`.",
   ])
 })
 
 test("a property with the right name and the wrong shape is reported", () => {
   expect(
-    problemsOf([
-      { type: "plan", properties: { items: [{ text: "ship", state: "todo" }] } },
-    ]),
+    problemsOf([canvas({ kind: "scribble", points: [[1, 1], [2, 2]] })]),
   ).toEqual([
-    "plan at components[0]: property `items` must be 1–64 items of { text, state: open | done | crossed, why?, actionId? }.",
+    `canvas at components[0]: property \`elements\` must be at most ${maximumCanvasElements} elements of {kind: stroke|text|rect|ellipse|arrow, integer geometry, color?, author?: user|agent}.`,
   ])
-  expect(problemsOf([{ type: "sketch", properties: { idiom: "spiral" } }])).toEqual([
-    "sketch at components[0]: property `idiom` must be one of boxes-arrows | ring | underline | margin-arrow.",
+  expect(
+    problemsOf([{ type: "button", properties: { label: "Go", actionId: "-nope" } }]),
+  ).toEqual([
+    "button at components[0]: property `actionId` must be an action id the author handles ([A-Za-z0-9][A-Za-z0-9._-]*).",
   ])
+})
+
+/* The element grammar is the board's whole content model now, so the compiler
+   holds it to the same bounds the marks rail does — geometry inside the
+   coordinate space, and nothing the renderer would have to guess at. */
+test("a canvas admits the five element kinds and refuses geometry outside the space", () => {
+  const document = compileBoardDocument([
+    {
+      type: "canvas",
+      properties: {
+        actionId: "canvas.hand-back",
+        label: "sketching together",
+        width: 800,
+        height: 600,
+        elements: [
+          { kind: "stroke", points: [[4, 4], [40, 60]], width: 3, color: "#b3372f" },
+          { kind: "text", x: 12, y: 20, text: "ship 141", size: 18, mono: true },
+          { kind: "rect", x: 60, y: 90, w: 180, h: 90 },
+          { kind: "ellipse", x: 10, y: 10, w: 40, h: 40, author: "user" },
+          { kind: "arrow", x1: 0, y1: 0, x2: 90, y2: 90 },
+        ],
+      },
+    },
+  ])
+  expect(document.components[1]?.type).toBe("canvas")
+
+  // Off the coordinate space, and an unknown key on a known kind: both are the
+  // author's mistake while it is still fixable.
+  expect(problemsOf([canvas({ kind: "rect", x: -1, y: 0, w: 10, h: 10 })])).toHaveLength(1)
+  expect(
+    problemsOf([canvas({ kind: "text", x: 0, y: 0, text: "hi", tint: "green" })]),
+  ).toHaveLength(1)
 })
 
 test("only the container types take children", () => {
   expect(
     problemsOf([
       {
-        type: "note",
-        properties: { text: "hi" },
-        children: [{ type: "note", properties: { text: "nested" } }],
+        type: "canvas",
+        properties: { elements: [] },
+        children: [canvas()],
       },
     ]),
   ).toEqual([
-    "note at components[0]: `note` takes no children — only stack, row, group, prose, markdown, callout nest children.",
+    "canvas at components[0]: `canvas` takes no children — only stack, row nest children.",
   ])
   // A container keeps nesting freely: layout is composition.
   expect(
@@ -112,8 +159,8 @@ test("only the container types take children", () => {
       {
         type: "row",
         children: [
-          { type: "note", properties: { text: "left", weight: 2 } },
-          { type: "note", properties: { text: "right" } },
+          { type: "checkbox", properties: { label: "left", binding: "l", weight: 2 } },
+          { type: "checkbox", properties: { label: "right", binding: "r" } },
         ],
       },
     ]).components.length,
@@ -178,40 +225,28 @@ test("a select cannot offer an option with no name", () => {
 test("a workflow-named component type is still refused, with the vocabulary", () => {
   const problems = problemsOf([{ type: "pull-request", properties: {} }])
   expect(problems[0]).toContain("components[0]: unknown component type `pull-request`")
-  expect(problems[0]).toContain("session-ref")
+  expect(problems[0]).toContain("canvas")
   expect(boardComponentTypes.has("pull-request")).toBe(false)
 })
 
-test("a user-checkable plan item declares its own action id", () => {
-  const document = compileBoardDocument([
-    {
-      type: "plan",
-      properties: {
-        items: [
-          { text: "wire the flag", state: "done" },
-          { text: "ramp to 100%", state: "open", actionId: "ramp", why: "after the soak" },
-        ],
-      },
-    },
-  ])
-  expect(document.components[1]?.type).toBe("plan")
-  // A malformed action id on an item is a rejected board, not a dead tick.
-  expect(
-    problemsOf([
-      {
-        type: "plan",
-        properties: { items: [{ text: "ramp", state: "open", actionId: "-nope" }] },
-      },
-    ]).length,
-  ).toBe(1)
+/* The retired vocabulary is refused the same way a workflow name always was —
+   an old board handed back to the compiler is a rejection an author can read,
+   not a document that quietly compiles into a box nothing draws. */
+test("a retired semantic component is refused like any other unknown type", () => {
+  for (const retired of ["note", "plan", "ask", "sketch", "session-ref", "table"]) {
+    expect(boardComponentTypes.has(retired)).toBe(false)
+    expect(problemsOf([{ type: retired, properties: {} }])[0]).toContain(
+      `unknown component type \`${retired}\``,
+    )
+  }
 })
 
 test("an oversized list is still refused by the component budget", () => {
   expect(() =>
     compileBoardDocument(
       Array.from({ length: 5 }, () => ({
-        type: "note" as const,
-        properties: { text: "x" },
+        type: "checkbox" as const,
+        properties: { label: "x", binding: "x" },
       })),
       4,
     ),
@@ -229,8 +264,8 @@ test("an oversized list is still refused by the component budget", () => {
 test("a board at the advertised maximum compiles and decodes", async () => {
   const listOf = (count: number) =>
     Array.from({ length: count }, (_unused, index) => ({
-      type: "note" as const,
-      properties: { text: `component ${index}` },
+      type: "checkbox" as const,
+      properties: { label: `component ${index}`, binding: `b${index}` },
     }))
 
   const document = compileBoardDocument(listOf(maximumAuthoredBoardComponents))

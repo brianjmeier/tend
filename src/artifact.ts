@@ -314,11 +314,15 @@ const isJsonValue = (value: unknown): value is ArtifactJsonValue => {
 }
 
 /**
- * Whether a component itself declares the dispatched action id. A `button`
- * carries one `actionId`; an `ask` carries its own `actions` list; a `plan`
- * carries one per user-checkable item. Anything else the author never drew is
+ * Whether a component itself declares the dispatched action id. A `button` and
+ * a `canvas` each carry one `actionId`. Anything else the author never drew is
  * refused, so an interaction can only ever replay a control that exists in the
  * document the user saw.
+ *
+ * `ask` and `plan` left the board vocabulary but not this gate: the store is
+ * open and keeps documents written before they did, and the renderer still
+ * draws those. Refusing them here would leave a drawn control that answers
+ * nowhere — the exact failure this gate was written to end.
  */
 const componentDeclaresAction = (
   component: ArtifactComponent,

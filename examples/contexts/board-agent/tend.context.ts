@@ -21,10 +21,21 @@ export default defineContext({
       status: { text: "Ready", tone: "positive" },
       components: [
         {
-          type: "note",
+          type: "canvas",
           properties: {
-            text: "each session here keeps its own board — it says what changed, a companion draws it",
-            size: "small",
+            elements: [
+              {
+                kind: "text",
+                x: 12,
+                y: 28,
+                text: "each session here keeps its own board — it says what changed, a companion draws it",
+                size: 14,
+                color: "#1a1a1a",
+                author: "agent",
+              },
+            ],
+            width: 620,
+            height: 100,
           },
         },
       ],

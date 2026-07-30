@@ -79,10 +79,14 @@ export interface CanvasContextPresentation {
 
 /**
  * The UI-safe summary of a context's board: enough for the region chip to show
- * a call state without shipping the document on every snapshot. `attention` is
- * true when the compiled board holds an `ask` component (computed daemon-side,
- * where the document lives). The document itself is served on demand by
- * `GET /v1/contexts/:id/board`.
+ * a call state without shipping the document on every snapshot. The document
+ * itself is served on demand by `GET /v1/contexts/:id/board`.
+ *
+ * `attention` is always false today. It meant "the compiled board holds an
+ * `ask`", and `ask` retired with the semantic component vocabulary — an agent
+ * that needs you says so on the agent-status channel and draws the question.
+ * The field stays: it is the wire's shape, the renderer reads it, and it is the
+ * seat a future call state sits in.
  */
 export interface CanvasContextBoard {
   readonly revision: number

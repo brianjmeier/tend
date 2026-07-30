@@ -5088,8 +5088,10 @@ test("a context board publishes a bounded summary and serves its compiled docume
         "export default defineContext({",
         `  id: "workers", title: "Workers",`,
         "  setup: (toolkit) => toolkit.setBoard([",
-        `    { type: "note", properties: { text: "Triage the queue" } },`,
-        `    { type: "ask", properties: { question: "Ship 141?" } },`,
+        `    { type: "canvas", properties: { elements: [`,
+        `      { kind: "text", x: 20, y: 30, text: "Triage the queue" },`,
+        `    ] } },`,
+        `    { type: "button", properties: { label: "Ship 141", actionId: "ship" } },`,
         "  ]),",
         "})",
       ].join("\n"),
@@ -5114,7 +5116,9 @@ test("a context board publishes a bounded summary and serves its compiled docume
       title: "Workers",
       availability: "active",
       sessions: [],
-      board: { revision: 1, attention: true },
+      // `attention` is false for every board now: `ask` retired with the
+      // semantic vocabulary and nothing else raises the chip's call state.
+      board: { revision: 1, attention: false },
     })
     // The summary carries no document; the region chip is a summary, not a body.
     expect(JSON.stringify(observed.snapshot)).not.toContain("Triage the queue")
@@ -5127,43 +5131,7 @@ test("a context board publishes a bounded summary and serves its compiled docume
     })
     expect(
       observed.board.document.components.map((component) => component.type),
-    ).toEqual(["stack", "note", "ask"])
-  } finally {
-    await rm(contextsDirectory, { recursive: true, force: true })
-  }
-})
-
-test("a context board without an ask reports no attention", async () => {
-  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
-
-  try {
-    await writeRawContext(
-      contextsDirectory,
-      "workers",
-      [
-        `import { defineContext } from "tend"`,
-        "export default defineContext({",
-        `  id: "workers", title: "Workers",`,
-        `  setup: (toolkit) => toolkit.setBoard([`,
-        `    { type: "note", properties: { text: "All quiet" } },`,
-        "  ]),",
-        "})",
-      ].join("\n"),
-    )
-
-    const snapshot = await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
-          return yield* nextSnapshotMatching(
-            runtime,
-            (candidate) => candidate.contexts[0]?.board !== undefined,
-          )
-        }),
-      ),
-    )
-
-    expect(snapshot.contexts[0]?.board).toEqual({ revision: 1, attention: false })
+    ).toEqual(["stack", "canvas", "button"])
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
   }
@@ -5228,7 +5196,7 @@ test("setBoard hands the context back the component, the problem, and the fix", 
         `  id: "workers", title: "Workers",`,
         "  setup: (toolkit) => Effect.gen(function* () {",
         "    const outcome = yield* Effect.either(",
-        `      toolkit.setBoard([{ type: "ask", properties: { prompt: "ship it?" } }]),`,
+        `      toolkit.setBoard([{ type: "text-input", properties: { label: "Focus", bind: "focus" } }]),`,
         "    )",
         `    const message = outcome._tag === "Left" ? String(outcome.left.message) : "ok"`,
         `    yield* Effect.promise(() => appendFile(${JSON.stringify(evidenceFile)}, message))`,
@@ -5249,7 +5217,7 @@ test("setBoard hands the context back the component, the problem, and the fix", 
     const message = await readFile(evidenceFile, "utf8")
     expect(message).toContain("context board is invalid")
     expect(message).toContain(
-      "ask at components[0]: missing required property `question` (did you mean `question`? got `prompt`).",
+      "text-input at components[0]: missing required property `binding` (did you mean `binding`? got `bind`).",
     )
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
@@ -5272,7 +5240,9 @@ test("a presentation compiles its authored components into the region surface", 
         `    status: { text: "Ready", tone: "positive" },`,
         "    components: [",
         `      { type: "row", children: [`,
-        `        { type: "note", properties: { text: "spin one up" } },`,
+        `        { type: "canvas", properties: { elements: [`,
+        `          { kind: "text", x: 8, y: 16, text: "spin one up" },`,
+        `        ] } },`,
         `        { type: "button", properties: { label: "Start worker", actionId: "start-worker" } },`,
         "      ] },",
         "    ],",
@@ -5297,7 +5267,7 @@ test("a presentation compiles its authored components into the region surface", 
     expect(presentation?.actions).toEqual([{ id: "start-worker" }])
     expect(
       presentation?.document?.components.map((component) => component.type),
-    ).toEqual(["stack", "note", "button", "row"])
+    ).toEqual(["stack", "canvas", "button", "row"])
     expect(presentation?.document?.components[2]).toEqual({
       id: "c0-1",
       type: "button",
@@ -5328,14 +5298,14 @@ test("a presentation surface outside the closed vocabulary or the region cap is 
         "    )",
         "    const tooMany = yield* Effect.either(",
         "      toolkit.setPresentation({",
-        `        components: Array.from({ length: 25 }, () => ({ type: "note", properties: { text: "x" } })),`,
+        `        components: Array.from({ length: 25 }, (_, index) => ({ type: "checkbox", properties: { label: "x", binding: "b" + index } })),`,
         "      }),",
         "    )",
         // Within the component cap but far past the byte cap: a glance strip
         // is bounded by weight as well as by count.
         "    const tooHeavy = yield* Effect.either(",
         "      toolkit.setPresentation({",
-        `        components: Array.from({ length: 24 }, () => ({ type: "note", properties: { text: "x".repeat(500) } })),`,
+        `        components: Array.from({ length: 24 }, (_, index) => ({ type: "checkbox", properties: { label: "x".repeat(500), binding: "b" + index } })),`,
         "      }),",
         "    )",
         `    yield* Effect.promise(() => appendFile(${JSON.stringify(evidenceFile)}, workflowNamed._tag + " " + tooMany._tag + " " + tooHeavy._tag + "\\n"))`,
@@ -7442,7 +7412,14 @@ const readArrivals = async (evidenceFile: string): Promise<unknown[]> => {
 }
 
 const intakeComponents = [
-  { type: "note", properties: { text: "which one should this watch?" } },
+  {
+    type: "canvas",
+    properties: {
+      elements: [
+        { kind: "text", x: 8, y: 20, text: "which one should this watch?" },
+      ],
+    },
+  },
   { type: "text-input", properties: { label: "subject", binding: "subject" } },
 ] as const
 
@@ -7488,8 +7465,12 @@ test("a context publishes the question it asks at its door on the snapshot", asy
           { id: "root", type: "stack", children: ["c0", "c1"] },
           {
             id: "c0",
-            type: "note",
-            properties: { text: "which one should this watch?" },
+            type: "canvas",
+            properties: {
+              elements: [
+                { kind: "text", x: 8, y: 20, text: "which one should this watch?" },
+              ],
+            },
           },
           {
             id: "c1",
@@ -7520,10 +7501,10 @@ test("an intake past its cap is refused whole and never reaches the snapshot", a
         "  setup: (toolkit) => Effect.gen(function* () {",
         // 17 components: one past the sixteen a door may ask.
         "    const oversized = Array.from({ length: 17 }, (_, index) => ({",
-        `      type: "note", properties: { text: "line " + index },`,
+        `      type: "checkbox", properties: { label: "line " + index, binding: "b" + index },`,
         "    }))",
         // Valid components, but their compiled text blows the 4 KB budget.
-        `    const wordy = [{ type: "note", properties: { text: "y".repeat(5000) } }]`,
+        `    const wordy = [{ type: "text-input", properties: { label: "y".repeat(5000), binding: "wordy" } }]`,
         "    globalThis.__tendIntakeRefused = []",
         "    for (const list of [oversized, wordy]) {",
         "      const refusal = yield* Effect.either(toolkit.setIntake(list))",
@@ -7554,7 +7535,7 @@ test("an intake past its cap is refused whole and never reaches the snapshot", a
       // The author reads the cap and the fix off the failed effect, the same
       // way the board compiler already reports a bad component.
       "context intake is invalid: A Tend component list carries at most 16 components.",
-      "context intake is invalid: compiled to 5161 bytes, and at most 4096 ride the canvas snapshot. Shorten the text or drop a component.",
+      "context intake is invalid: compiled to 5186 bytes, and at most 4096 ride the canvas snapshot. Shorten the text or drop a component.",
     ])
     // Refused whole: the context still runs, it simply asks nothing, and a
     // drop onto it moves the session the way it always did.
@@ -7796,7 +7777,9 @@ test("a watcher re-declaring the same question does not move its revision", asyn
         `  id: "reviewers", title: "Reviewers",`,
         "  setup: (toolkit) => Effect.gen(function* () {",
         `    const asking = (options) => [`,
-        `      { type: "note", properties: { text: "which one?" } },`,
+        `      { type: "canvas", properties: { elements: [`,
+        `        { kind: "text", x: 8, y: 20, text: "which one?" },`,
+        `      ] } },`,
         `      { type: "select", properties: { label: "subject", binding: "subject", options } },`,
         "    ]",
         // The proposal's own recommended pattern: a watcher that re-declares

@@ -436,16 +436,17 @@ export const createPrBabysittersContextDefinition = ({
       }).pipe(
         // A session dropped here is being handed a pull request to watch. The
         // poller finds the rest from the workspace's branch; what it cannot
-        // guess is which PR the human meant, so the door asks.
+        // guess is which PR the human meant, so the door asks — and the question
+        // is the field's own label, because an answer code reads back is a
+        // control, not something drawn.
         Effect.zipRight(
           setIntake([
             {
-              type: "note",
-              properties: { text: "which PR should this one babysit?" },
-            },
-            {
               type: "text-input",
-              properties: { label: "pull request", binding: "pr" },
+              properties: {
+                label: "which PR should this one babysit?",
+                binding: "pr",
+              },
             },
           ]),
         ),

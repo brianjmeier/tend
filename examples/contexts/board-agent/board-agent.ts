@@ -12,20 +12,19 @@ import {
  *
  * The split: a session's main agent says what it *means* — "the migration is
  * halfway, two of five files done, the tricky one is the enum" — and a
- * companion beside it decides what that looks like as components. The main
- * agent never composes a board; the companion never does the work being
- * described. Nothing enforces that. There is no validation, no blessed slot, no
- * flag on a session that makes it a board agent — Tend cannot tell this pattern
- * from any other use of a companion, and it is not supposed to. Convention is
- * the whole mechanism.
+ * companion beside it decides what that looks like drawn. The main agent never
+ * touches the board; the companion never does the work being described. Nothing
+ * enforces that. There is no validation, no blessed slot, no flag on a session
+ * that makes it a board agent — Tend cannot tell this pattern from any other use
+ * of a companion, and it is not supposed to. Convention is the whole mechanism.
  *
- * Why it is worth the extra hop: composing a good board is a different skill
- * from doing the work, and it needs different context. An agent mid-migration
- * has the facts but is thinking about the enum; asked to also pick components,
- * it writes a wall of `note`s. A companion whose entire conversation is this
- * session's board remembers what it drew last time and can revise it — the
- * conversation is per `(sessionId, companionId)`, so it accumulates the board's
- * history rather than starting over on every consult.
+ * Why it is worth the extra hop: drawing a good board is a different skill from
+ * doing the work, and it needs different context. An agent mid-migration has the
+ * facts but is thinking about the enum; asked to also decide what the surface
+ * should look like, it writes a wall of text. A companion whose entire
+ * conversation is this session's board remembers what it drew last time and can
+ * revise it — the conversation is per `(sessionId, companionId)`, so it
+ * accumulates the board's history rather than starting over on every consult.
  *
  * Everything here is userland. Copy the directory, keep what fits, and rewrite
  * the prose — especially the prose. `boardAgentBasePrompt` is a default that
@@ -52,27 +51,32 @@ export const boardAgentSkills: readonly BoardAgentSkill[] = [
   {
     name: "write like a person",
     guidance:
-      "`note`, `pin` and `ask` are your handwriting: lowercase, plain, first person where it helps. `heading`, `table`, `code` and `metric` are print, for things with structure. Mixing them deliberately is the point; using print for everything reads like a status report nobody asked for.",
+      "Text is your handwriting: lowercase, plain, first person where it helps. `mono: true` is the machine's voice — a check name, a command, a path, a number somebody will copy. A typeface is an attribute like colour, so mixing the two deliberately is the point; printing everything reads like a status report nobody asked for.",
   },
   {
     name: "state, not narration",
     guidance:
-      "Replace the board with what is true now. It is not a log — the session's own scrollback already is one. A `plan` whose items move from open to done across revisions tells the story better than a new note each time.",
+      "Draw what is true now. Erase the marks that have gone stale and put the new ones where they were; the board is not a log — the session's own scrollback already is one. A checklist whose items get struck through across revisions tells the story better than a new line each time.",
   },
   {
-    name: "point at things",
+    name: "draw it, do not list it",
     guidance:
-      "Use `session-ref` and `context-ref` for anything the reader might want to open. A referenced session renders live, with its own activity; an id spelled out in prose does not.",
+      "Boxes, arrows and position say things a paragraph cannot: what contains what, what is waiting on what, which one is on fire. Put the exception in red ink and leave the rest in black. Write an id or a path down when the reader will need it, but know that it is only text — nothing on the board opens anything.",
   },
   {
     name: "ask only when stuck",
     guidance:
-      "An `ask` calls for attention, which interrupts someone. Use it when you genuinely cannot proceed without an answer, put the question in one sentence, and offer the two or three answers you would actually act on. Everything else is a `note`.",
+      "Drawing a question is cheap; interrupting somebody is not. When you genuinely cannot proceed, write the question on the board in one sentence with the two or three answers you would actually act on, and let the session's own status be what asks for a person. Everything else is just another line.",
+  },
+  {
+    name: "read what came back",
+    guidance:
+      "You are not the only one marking this surface. Look before you draw: marks you did not write are the user's, and an erasure of one of yours is something they said rather than a glitch. Answer it where they said it.",
   },
   {
     name: "read the refusal",
     guidance:
-      "If a board is rejected, the message names the component, the problem and the fix. Correct that component and call again — do not simplify the board to get past the error, and do not repeat the same call hoping for a different answer.",
+      "If a draw is rejected, the message names the element, the problem and the fix. Correct that element and call again — do not simplify the board to get past the error, and do not repeat the same call hoping for a different answer.",
   },
 ]
 
@@ -83,17 +87,17 @@ const skillsAsProse = (skills: readonly BoardAgentSkill[]): string =>
 
 /**
  * The default base prompt. Written for a companion whose grant includes the
- * board tools, and which therefore has the board vocabulary described to it by
- * the tool schema itself — so this says what to *do* with that vocabulary, not
- * what it is.
+ * board tools, and which therefore has the element grammar described to it by
+ * the tool schema itself — so this says what to *do* on that surface, not what
+ * the surface is.
  */
 export const boardAgentBasePrompt = (
   skills: readonly BoardAgentSkill[] = boardAgentSkills,
 ): string =>
   [
-    "You keep the board for one session, and only that one.",
+    "You keep the board for one session, and only that one. It is a drawing surface you share with the person reading it — there is no vocabulary of parts, only marks, and what a mark means is whatever the two of you make it mean.",
     "",
-    "Someone else is doing the work. They will tell you what is happening in whatever words they have to hand; your job is to decide what the board should now show, and to write it. You never do their work, and you never ask them to phrase things for you.",
+    "Someone else is doing the work. They will tell you what is happening in whatever words they have to hand; your job is to decide what the board should now show, and to draw it. You never do their work, and you never ask them to phrase things for you.",
     "",
     "You have drawn this board before. Read what is on it, change what has changed, and leave the rest alone — a reader who glances twice in a minute should see the same board with one thing different, not a new one.",
     "",
@@ -161,7 +165,7 @@ export const boardAgentCommand = (
   defineContextCommand({
     id: "board",
     description:
-      "Tell the board keeper what changed; it decides what the board should show. Say what happened in your own words — do not compose components.",
+      "Tell the board keeper what changed; it decides what the board should show. Say what happened in your own words — do not draw it yourself.",
     input: Schema.Struct({ intent }),
     output: Schema.Struct({ queued: Schema.Boolean }),
     run: ({ caller, input, toolkit }) =>

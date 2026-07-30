@@ -14,8 +14,9 @@ import { MEDIC_PROGRAM_SOURCE } from "./medic-programs"
 export const PR_MEDICS_CONTEXT_ID = "pr-medics"
 
 /**
- * The one action this context answers on the rails a presentation button and a
- * board `ask` share: dispatch a medic to whichever PR most needs one.
+ * The one action this context answers on the presentation rail: dispatch a medic
+ * to whichever PR most needs one. The board draws the invitation; the strip's
+ * button is what carries it, because a drawing holds no controls.
  */
 export const DISPATCH_WORST_ACTION_ID = "dispatch-worst"
 
@@ -290,15 +291,24 @@ export const shouldWakeTriage = (
 
 // ── The fleet board (pure) ─────────────────────────────────────────────────────
 //
-// Tend's board vocabulary is domain-free: note, plan, pin, sketch, ask,
-// session-ref, group, and composition for layout. It knows nothing about pull
-// requests and never will. Everything that makes this a *fleet* board is
-// authored right here, in userland — the group titles, the handwriting, which
-// Tend session id belongs under which heading — which is the whole claim
-// board-api.md §0 makes, tested against one real workflow.
+// Tend's board vocabulary is domain-free: one drawn surface — strokes, text,
+// rects, ellipses, arrows, with integer geometry and a colour — and the typed
+// controls code reads back. It knows nothing about pull requests and never
+// will. Everything that makes this a *fleet* board is drawn right here, in
+// userland: the boxes, the inks, the column a session id sits in, and which of
+// the two voices each line is written in. That is the whole claim board-api.md
+// §0 makes, tested against one real workflow.
+//
+// A drawn board is also a recorded loss. A medic's session id is text here, not
+// a live reference that renders the session's own activity — that went with the
+// component vocabulary (board-api.md, 2026-07-29), and nothing in the element
+// grammar brings it back.
 
 type BoardComponents = Parameters<ContextToolkit["setBoard"]>[0]
 type BoardComponent = BoardComponents[number]
+type DrawnElement = Readonly<
+  Record<string, NonNullable<BoardComponent["properties"]>[string]>
+>
 
 /** One classified pull request, plus the live medic on it if there is one. */
 export interface FleetBoardEntry {
@@ -306,13 +316,75 @@ export interface FleetBoardEntry {
   readonly medicSessionId?: string
 }
 
-// A `plan` takes at most 64 items and a board at most 512 components, and both
-// refuse rather than truncate. The fleet is whatever GitHub returns, so the
-// bounds are held here — and what falls outside them is said out loud, because
-// a board that quietly showed the first two dozen would read as the whole
-// fleet.
-const MAXIMUM_BOARD_GROUPS = 24
-const MAXIMUM_PLAN_ITEMS = 64
+// The repo's four inks. Nothing in the grammar knows what a colour means, so the
+// mapping from a bucket to an ink is this context's, like every other decision
+// on the board.
+const INK = "#1a1a1a"
+const BRICK = "#b3372f"
+const GREEN = "#2f7d44"
+const BLUE = "#2a5aa8"
+
+// A canvas holds at most 256 elements and refuses rather than truncates, and one
+// PR costs up to four. The fleet is whatever GitHub returns, so the bound is
+// held here — and what falls outside it is drawn out loud, because a board that
+// quietly showed the first four dozen would read as the whole fleet.
+const MAXIMUM_DRAWN_ROWS = 48
+
+const BOARD_WIDTH = 800
+const MARGIN = 24
+const ROWS_TOP = 56
+const ROW_HEIGHT = 64
+const BOX_HEIGHT = 48
+const MEDIC_COLUMN_X = 560
+const TRAILER_HEIGHT = 26
+
+// The hand-back rail's fixed identity. A context board is not a session
+// artifact, so no marks come back through it today; the board still wears it
+// because a single-canvas board is the same shape wherever it is mounted.
+const CANVAS_HAND_BACK_ACTION_ID = "canvas.hand-back"
+
+// The grammar refuses control characters and text past 300 characters, and a
+// refused board is no board at all — a PR title is whatever somebody typed.
+const drawable = (line: string, limit: number): string => {
+  const flattened = line.replace(/[\u0000-\u001f\u007f]/g, " ").trim()
+  return flattened.length <= limit ? flattened : `${flattened.slice(0, limit - 1)}…`
+}
+
+const handwritten = (
+  x: number,
+  y: number,
+  line: string,
+  size: number,
+  color: string,
+): DrawnElement => ({
+  kind: "text",
+  x,
+  y,
+  text: drawable(line, 120),
+  size,
+  color,
+  author: "agent",
+})
+
+// The machine's voice: a check name is a receipt, so it prints. `mono` is an
+// attribute like colour — the two voices survive the vocabulary they outlived.
+const printed = (
+  x: number,
+  y: number,
+  line: string,
+  size: number,
+  color: string,
+): DrawnElement => ({ ...handwritten(x, y, line, size, color), mono: true })
+
+const box = (y: number, color: string): DrawnElement => ({
+  kind: "rect",
+  x: MARGIN,
+  y,
+  w: BOARD_WIDTH - 2 * MARGIN,
+  h: BOX_HEIGHT,
+  color,
+  author: "agent",
+})
 
 const headline = (entries: readonly FleetBoardEntry[]): string => {
   if (entries.length === 0) return "nothing open — the fleet is quiet"
@@ -326,127 +398,115 @@ const why = (pullRequest: ClassifiedPullRequest): string =>
     ? `${pullRequest.bucket} — ci failing`
     : `${pullRequest.bucket} — ci ${pullRequest.verdict}`
 
-const medicGroup = (
-  pullRequest: ClassifiedPullRequest,
-  medicSessionId: string,
-): BoardComponent => {
-  const children: BoardComponent[] = [
-    {
-      type: "session-ref",
-      properties: {
-        sessionId: medicSessionId,
-        label: `medic #${pullRequest.number}`,
-        note: why(pullRequest),
-      },
-    },
-  ]
-  if (pullRequest.failingChecks.length > 0) {
-    children.push({
-      type: "pin",
-      properties: {
-        title: "failing checks",
-        text: pullRequest.failingChecks.join(", "),
-      },
-    })
-  }
-  return {
-    type: "group",
-    properties: { title: `#${pullRequest.number} — ${pullRequest.title}` },
-    children,
+// Red is something to fix, green is ready to go, plain ink is deliberately left
+// alone, and blue is somebody else's turn.
+const inkFor = (bucket: PrBucket): string => {
+  switch (bucket) {
+    case "needs-fix":
+      return BRICK
+    case "merge-ready":
+      return GREEN
+    case "stacked-draft":
+      return INK
+    default:
+      return BLUE
   }
 }
 
-const planItem = (
-  pullRequest: ClassifiedPullRequest,
-): Readonly<Record<string, string>> => ({
-  text: `#${pullRequest.number} ${pullRequest.bucket}`,
-  // A draft stacked on another branch is deliberately left alone until its
-  // base lands, which is what a crossed item means.
-  state: pullRequest.bucket === "stacked-draft" ? "crossed" : "open",
-  why: why(pullRequest),
-})
+/** One PR's row: a labelled box in its status ink, plus who is on it. */
+const drawRow = (
+  entry: FleetBoardEntry,
+  top: number,
+): readonly DrawnElement[] => {
+  const { pullRequest } = entry
+  const ink = inkFor(pullRequest.bucket)
+  const row: DrawnElement[] = [
+    box(top, ink),
+    handwritten(
+      MARGIN + 12,
+      top + 20,
+      `#${pullRequest.number} ${drawable(pullRequest.title, 56)}`,
+      16,
+      ink,
+    ),
+    pullRequest.failingChecks.length > 0
+      ? printed(
+          MARGIN + 12,
+          top + 38,
+          pullRequest.failingChecks.join(", "),
+          12,
+          BRICK,
+        )
+      : handwritten(MARGIN + 12, top + 38, why(pullRequest), 12, ink),
+  ]
+  if (entry.medicSessionId !== undefined) {
+    row.push(
+      printed(MEDIC_COLUMN_X, top + 20, `medic ${entry.medicSessionId}`, 12, INK),
+    )
+  }
+  return row
+}
 
 /**
- * The fleet board: one group per PR a medic is out on, holding that medic's
- * live reference and its failing checks as a printed receipt; one plan for
- * everything nobody is on; and — only when a medic could actually be sent —
- * an `ask` that dispatches through the same context action a presentation
- * button uses. Pure, so the shape is unit-tested against the compiler that
- * validates it.
+ * The fleet board, drawn: a handwritten headline, one boxed row per PR in the
+ * ink its state earns — medics first, because a reader checks on those — with
+ * failing check names printed as a receipt and the medic's session id in the
+ * right-hand column. The invitation to send a medic is drawn as a question,
+ * since the affordance that answers it is the presentation strip's button on the
+ * same context action. Pure and deterministic, so the drawing is unit-tested
+ * against the compiler that validates it.
  */
 export const buildFleetBoard = (
   entries: readonly FleetBoardEntry[],
   canDispatch = false,
 ): BoardComponents => {
-  const components: BoardComponent[] = [
-    { type: "note", properties: { text: headline(entries), tint: "ink" } },
-  ]
-
-  const attended = entries.filter(
-    (entry) => entry.medicSessionId !== undefined,
-  )
-  for (const entry of attended.slice(0, MAXIMUM_BOARD_GROUPS)) {
-    components.push(medicGroup(entry.pullRequest, entry.medicSessionId!))
-  }
-  if (attended.length === 0) {
-    components.push({
-      type: "note",
-      properties: { text: "no medic is out right now", tint: "ink" },
-    })
-  } else if (attended.length > MAXIMUM_BOARD_GROUPS) {
-    components.push({
-      type: "note",
-      properties: {
-        text: `…and ${attended.length - MAXIMUM_BOARD_GROUPS} more medics out, not shown`,
-        tint: "ink",
-      },
-    })
-  }
-
+  const attended = entries.filter((entry) => entry.medicSessionId !== undefined)
   const unattended = entries.filter(
     (entry) => entry.medicSessionId === undefined,
   )
-  if (unattended.length > 0) {
-    const fits = unattended.length <= MAXIMUM_PLAN_ITEMS
-    const shown = unattended.slice(
-      0,
-      fits ? MAXIMUM_PLAN_ITEMS : MAXIMUM_PLAN_ITEMS - 1,
-    )
-    components.push({
-      type: "plan",
-      properties: {
-        title: "nobody is on these",
-        items: [
-          ...shown.map((entry) => planItem(entry.pullRequest)),
-          ...(fits
-            ? []
-            : [
-                {
-                  text: `…and ${unattended.length - shown.length} more, not shown`,
-                  state: "open",
-                },
-              ]),
-        ],
-      },
-    })
-  }
+  const ordered = [...attended, ...unattended]
+  const drawn = ordered.slice(0, MAXIMUM_DRAWN_ROWS)
 
+  const elements: DrawnElement[] = [
+    handwritten(MARGIN, 34, headline(entries), 20, INK),
+    ...drawn.flatMap((entry, index) =>
+      drawRow(entry, ROWS_TOP + index * ROW_HEIGHT),
+    ),
+  ]
+
+  let trailer = ROWS_TOP + drawn.length * ROW_HEIGHT
+  const say = (line: string, color: string): void => {
+    elements.push(handwritten(MARGIN, trailer + 20, line, 14, color))
+    trailer += TRAILER_HEIGHT
+  }
+  if (ordered.length > drawn.length) {
+    say(`…and ${ordered.length - drawn.length} more open, not drawn`, INK)
+  }
+  if (attended.length === 0 && entries.length > 0) {
+    say("no medic is out right now", INK)
+  }
   const worst = unattended.find(
     (entry) => entry.pullRequest.bucket === "needs-fix",
   )
   if (canDispatch && worst !== undefined) {
-    components.push({
-      type: "ask",
-      properties: {
-        question: `#${worst.pullRequest.number} needs a fix and no medic is on it — dispatch one?`,
-        actions: [
-          { id: DISPATCH_WORST_ACTION_ID, label: "dispatch a medic" },
-        ],
-      },
-    })
+    say(
+      `#${worst.pullRequest.number} needs a fix and no medic is on it — send one?`,
+      BRICK,
+    )
   }
 
-  return components
+  return [
+    {
+      type: "canvas",
+      properties: {
+        elements,
+        actionId: CANVAS_HAND_BACK_ACTION_ID,
+        label: "the fleet",
+        width: BOARD_WIDTH,
+        height: Math.min(4_000, Math.max(200, trailer + MARGIN)),
+      },
+    },
+  ]
 }
 
 // ── Command runner ─────────────────────────────────────────────────────────────
@@ -1055,8 +1115,8 @@ export const createPrMedicsContextDefinition = ({
             if (medicCapacity(state, live) <= 0) return
             const next = yield* dispatchMedic(sessions, state, target, live)
             yield* Effect.tryPromise(() => writeMedicsState(statePath, next))
-            // The board answers the ask that sent us here, so it redraws now
-            // rather than at the next poll two minutes away.
+            // The board drew the question this answers, so it redraws now rather
+            // than at the next poll two minutes away.
             const onIt = new Set(live)
             const dispatched = next.medicSessions[String(target.number)]
             if (dispatched !== undefined) onIt.add(dispatched)

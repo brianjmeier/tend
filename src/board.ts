@@ -3,12 +3,18 @@ import type { ArtifactDocument, ArtifactJsonValue } from "./artifact"
 
 // The daemon-side board compiler. It is the authority for the closed board
 // vocabulary and the semantic-list → ArtifactDocument compilation; the pi
-// profile keeps its own structurally-identical copy (it builds separately, in
-// examples/profiles, against its own wire types) — this copy governs contexts.
+// profile duplicates only the canvas element grammar (examples/profiles, its
+// own wire types), which board-parity.test.ts ratchets against this copy.
 //
-// Layout is composition — nesting under row/stack/group is the only layout
-// knob. No component, property, or enum names a workflow concept (anti-coupling
-// rule, board-api.md §0); `type` is a closed enum here even though the daemon
+// The vocabulary is deliberately small: anything a perceiver reads is drawn on
+// a `canvas`, and only the controls code consumes — the inputs, the button,
+// and the two containers that hold them — stay typed. What a mark means is
+// decided by whoever looks at it, never by a type (board-api.md, 2026-07-29),
+// so the semantic components the board used to carry are gone.
+//
+// Layout is composition — nesting under row/stack is the only layout knob. No
+// component, property, or enum names a workflow concept (anti-coupling rule,
+// board-api.md §0); `type` is a closed enum here even though the daemon
 // artifact store stays an open document store.
 //
 // The compiler validates a component's *properties*, not just its type: a board
@@ -32,19 +38,10 @@ const MAX_REPORTED_PROBLEMS = 12
 const boardContainerTypes: ReadonlySet<string> = new Set<string>([
   "stack",
   "row",
-  "group",
-  "prose",
-  "markdown",
-  "callout",
 ])
 
 const isString = (value: ArtifactJsonValue): boolean =>
   typeof value === "string"
-
-const isScalar = (value: ArtifactJsonValue): boolean =>
-  typeof value === "string" ||
-  typeof value === "number" ||
-  typeof value === "boolean"
 
 const isStringList = (value: ArtifactJsonValue): boolean =>
   Array.isArray(value) && value.every((entry) => typeof entry === "string")
@@ -68,51 +65,6 @@ const isBinding = (value: ArtifactJsonValue): boolean =>
   value.length <= 128 &&
   value.trim() === value &&
   value !== "__proto__"
-
-const planItemStates = ["open", "done", "crossed"] as const
-const planItemKeys = new Set(["text", "state", "why", "actionId"])
-
-const isPlanItems = (value: ArtifactJsonValue): boolean =>
-  Array.isArray(value) &&
-  value.length > 0 &&
-  value.length <= 64 &&
-  value.every(
-    (item) =>
-      isRecord(item) &&
-      typeof item.text === "string" &&
-      typeof item.state === "string" &&
-      (planItemStates as readonly string[]).includes(item.state) &&
-      (item.why === undefined || typeof item.why === "string") &&
-      (item.actionId === undefined || isActionIdentity(item.actionId)) &&
-      Object.keys(item).every((key) => planItemKeys.has(key)),
-  )
-
-const isAskActions = (value: ArtifactJsonValue): boolean =>
-  Array.isArray(value) &&
-  value.length <= 4 &&
-  value.every(
-    (action) =>
-      isRecord(action) &&
-      typeof action.label === "string" &&
-      isActionIdentity(action.id ?? null),
-  )
-
-const isChartItems = (value: ArtifactJsonValue): boolean =>
-  Array.isArray(value) &&
-  value.length > 0 &&
-  value.every(
-    (item) =>
-      isRecord(item) &&
-      typeof item.label === "string" &&
-      typeof item.value === "number" &&
-      Number.isFinite(item.value),
-  )
-
-const isTableRows = (value: ArtifactJsonValue): boolean =>
-  Array.isArray(value) &&
-  value.every(
-    (row) => Array.isArray(row) && row.every((cell) => isScalar(cell)),
-  )
 
 // ————— canvas elements —————
 // A canvas is the one surface where the *user* draws back, so its element
@@ -252,17 +204,6 @@ const rule = (
 const text = (required: boolean): PropertyRule =>
   rule(required, "a string", isString)
 
-const oneOf = (
-  required: boolean,
-  values: readonly string[],
-): PropertyRule =>
-  rule(
-    required,
-    `one of ${values.join(" | ")}`,
-    (value) =>
-      typeof value === "string" && (values as readonly string[]).includes(value),
-  )
-
 interface ComponentRule {
   readonly properties: Readonly<Record<string, PropertyRule>>
   // Near-miss property names an author is likely to reach for, mapped to what
@@ -290,37 +231,7 @@ const bindingAliases = {
 }
 
 const boardComponentRules: Readonly<Record<string, ComponentRule>> = {
-  // ————— hand-voice board vocabulary —————
-  note: {
-    properties: {
-      text: text(true),
-      size: oneOf(false, ["small", "regular", "large"]),
-      tint: oneOf(false, ["ink", "green", "brick"]),
-    },
-    aliases: { body: "text", content: "text", note: "text", color: "tint" },
-  },
-  plan: {
-    properties: {
-      title: text(false),
-      items: rule(
-        true,
-        "1–64 items of { text, state: open | done | crossed, why?, actionId? }",
-        isPlanItems,
-      ),
-    },
-    aliases: { steps: "items", tasks: "items", entries: "items", heading: "title" },
-  },
-  pin: {
-    properties: { text: text(true), title: text(false) },
-    aliases: { body: "text", content: "text", code: "text", label: "title" },
-  },
-  sketch: {
-    properties: {
-      idiom: oneOf(true, ["boxes-arrows", "ring", "underline", "margin-arrow"]),
-      labels: rule(false, "a list of strings", isStringList),
-    },
-    aliases: { kind: "idiom", style: "idiom", shape: "idiom", label: "labels" },
-  },
+  // ————— the drawn surface —————
   // The shared drawing surface: agent and user mark the same space with the
   // same element grammar, and what a mark means is decided by whoever looks at
   // it, never by the vocabulary. `actionId` is the hand-back rail — with it,
@@ -351,147 +262,13 @@ const boardComponentRules: Readonly<Record<string, ComponentRule>> = {
       title: "label",
     },
   },
-  ask: {
-    properties: {
-      question: text(true),
-      actions: rule(
-        false,
-        "at most 4 items of { id, label }",
-        isAskActions,
-      ),
-    },
-    aliases: {
-      prompt: "question",
-      text: "question",
-      title: "question",
-      body: "question",
-      label: "question",
-      buttons: "actions",
-      choices: "actions",
-      options: "actions",
-    },
-  },
-  "session-ref": {
-    properties: {
-      sessionId: text(true),
-      label: text(false),
-      note: text(false),
-    },
-    aliases: { session: "sessionId", id: "sessionId", title: "label" },
-  },
-  "context-ref": {
-    properties: {
-      contextId: text(true),
-      label: text(false),
-      note: text(false),
-    },
-    aliases: { context: "contextId", id: "contextId", title: "label" },
-  },
-  group: {
-    properties: {
-      title: text(false),
-      collapsed: rule(false, "a boolean", (value) => typeof value === "boolean"),
-    },
-    aliases: { heading: "title", label: "title", name: "title" },
-  },
   // ————— layout composition —————
   stack: { properties: {} },
   row: { properties: {} },
-  // ————— existing print components —————
-  heading: {
-    properties: {
-      text: text(true),
-      level: rule(
-        false,
-        "an integer from 1 through 4",
-        (value) =>
-          typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 4,
-      ),
-    },
-    aliases: { title: "text", label: "text" },
-  },
-  prose: {
-    properties: { text: text(true) },
-    aliases: { body: "text", content: "text", markdown: "text" },
-  },
-  markdown: {
-    properties: { text: text(true) },
-    aliases: { body: "text", content: "text", markdown: "text" },
-  },
-  callout: {
-    properties: {
-      title: text(false),
-      text: text(false),
-      tone: oneOf(false, ["neutral", "positive", "warning", "critical"]),
-    },
-    aliases: { body: "text", content: "text", heading: "title" },
-    also: (properties) =>
-      properties.title === undefined && properties.text === undefined
-        ? "needs `title`, `text`, or both"
-        : undefined,
-  },
-  code: {
-    properties: { code: text(true), language: text(false) },
-    aliases: { text: "code", source: "code", body: "code", lang: "language" },
-  },
-  table: {
-    properties: {
-      columns: rule(true, "a list of column names", isStringList),
-      rows: rule(true, "a list of rows, each a list of scalars", isTableRows),
-    },
-    aliases: { headers: "columns", header: "columns", data: "rows" },
-    also: (properties) => {
-      const columns = properties.columns
-      const rows = properties.rows
-      return Array.isArray(columns) &&
-        Array.isArray(rows) &&
-        rows.some((row) => Array.isArray(row) && row.length !== columns.length)
-        ? `every row needs exactly ${columns.length} cells, one per column`
-        : undefined
-    },
-  },
-  list: {
-    properties: {
-      items: rule(true, "a list of scalars", (value) =>
-        Array.isArray(value) && value.every((item) => isScalar(item)),
-      ),
-    },
-    aliases: { entries: "items", values: "items", rows: "items" },
-  },
-  metric: {
-    properties: {
-      label: text(true),
-      value: rule(true, "a string, number, or boolean", isScalar),
-    },
-    aliases: { title: "label", name: "label" },
-  },
-  chart: {
-    properties: {
-      items: rule(true, "a non-empty list of { label, value: number }", isChartItems),
-    },
-    aliases: { data: "items", series: "items", values: "items", bars: "items" },
-  },
-  diagram: {
-    properties: {
-      nodes: rule(true, "a list of strings", isStringList),
-      label: text(false),
-    },
-    aliases: { steps: "nodes", items: "nodes", boxes: "nodes" },
-  },
-  image: {
-    properties: {
-      source: rule(
-        true,
-        "a data:image/(png|jpeg|webp|gif);base64 URI",
-        (value) =>
-          typeof value === "string" &&
-          /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(value),
-      ),
-      alt: text(true),
-    },
-    aliases: { src: "source", url: "source", data: "source", caption: "alt" },
-  },
-  divider: { properties: {} },
+  // ————— the typed controls —————
+  // What a perceiver reads is drawn; what code reads back stays typed. These
+  // are the only components that survive the drawing, because a bound answer
+  // and a named action are data an author's handler consumes, not marks.
   "text-input": { properties: bindingRules, aliases: bindingAliases },
   // A `select` starts unselected wherever it is mounted — a board, a context's
   // region strip, the intake at a door. An answer nobody gave is not an answer,
@@ -551,9 +328,10 @@ const boardComponentRules: Readonly<Record<string, ComponentRule>> = {
 }
 
 /**
- * The fixed vocabulary a board author may use: the hand-voice types, layout
- * composition, and the existing print components. No workflow-named component
- * may ever join it.
+ * The fixed vocabulary a board author may use: the drawn surface, layout
+ * composition, and the typed controls. No workflow-named component may ever
+ * join it, and nothing that only says something to a perceiver may rejoin it —
+ * that is what the canvas is for.
  */
 export const boardComponentTypes: ReadonlySet<string> = new Set<string>(
   Object.keys(boardComponentRules),
@@ -753,9 +531,7 @@ export const compileBoardDocument = (
       } else {
         if (children.length > 0 && known && !boardContainerTypes.has(node.type)) {
           problems.push(
-            node.type === "ask"
-              ? `${where}: an \`ask\` takes no children — it renders its \`actions\` only. Put the text-input/select/checkbox components beside the ask as siblings in the same list; their bound values ride along with the answer.`
-              : `${where}: \`${node.type}\` takes no children — only ${[...boardContainerTypes].join(", ")} nest children.`,
+            `${where}: \`${node.type}\` takes no children — only ${[...boardContainerTypes].join(", ")} nest children.`,
           )
         }
         children.forEach((child, index) => {
@@ -792,13 +568,6 @@ export const compileBoardDocument = (
     data: {},
   }
 }
-
-/**
- * A board calls for attention when its compiled document holds an `ask`
- * component. Computed daemon-side, where the document lives.
- */
-export const boardDocumentHasAsk = (document: ArtifactDocument): boolean =>
-  document.components.some((component) => component.type === "ask")
 
 /** User marks one hand-back may carry; erasures are unbounded below the element cap. */
 export const maximumCanvasMarksPerHandBack = 128

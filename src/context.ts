@@ -170,13 +170,14 @@ export interface ContextToolkit extends ContextRuntimeToolkit {
     presentation: ContextPresentation,
   ) => Effect.Effect<void, unknown>
   /**
-   * Replaces this context's board — the durable handwriting-and-references
-   * surface behind the context region's board chip. Takes the ordered semantic
-   * component list (the same shape `board_update` accepts); Tend compiles the
-   * document daemon-side, validates it through the artifact document schema,
-   * and stores it per-context in memory alongside the presentation. Action
-   * dispatch (answering an `ask`, ticking a plan item) rides the context
-   * action rails, so those handlers stay inside the trusted context runtime.
+   * Replaces this context's board — the durable drawn surface behind the
+   * context region's board chip. Takes the ordered component list (a `canvas`
+   * for what a reader reads, controls for what code reads back); Tend compiles
+   * the document daemon-side, validates it
+   * through the artifact document schema, and stores it per-context in memory
+   * alongside the presentation. Action dispatch (a button press, a canvas
+   * handed back) rides the context action rails, so those handlers stay inside
+   * the trusted context runtime.
    */
   readonly setBoard: (
     components: readonly BoardInputComponent[],

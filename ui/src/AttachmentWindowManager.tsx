@@ -13,7 +13,6 @@ import type {
   TendArtifactInteraction,
   TendCanvasSnapshot,
   TendClientPort,
-  TendSessionRefView,
 } from "./client"
 import {
   boardSidebarWidth,
@@ -160,7 +159,7 @@ export const AttachmentWindowManager = forwardRef<
     readonly appVisible: boolean
     readonly snapshot: TendCanvasSnapshot | undefined
     /** The board each session keeps, keyed by attachmentId. A window slides its
-     * board in when it is calling on arrival or written to while open. */
+     * board in when it is written to while open. */
     readonly sessionArtifacts?: Readonly<Record<string, SessionWindowArtifacts>>
     readonly onBoardInteract?: (
       sessionId: string,
@@ -170,17 +169,8 @@ export const AttachmentWindowManager = forwardRef<
       sessionId: string,
       marks: TendArtifactCanvasMarks,
     ) => Promise<unknown>
-    readonly onOpenSession?: (sessionId: string) => void
-    readonly resolveSessionRef?: (
-      sessionId: string,
-    ) => TendSessionRefView | undefined
     readonly onClosed: (event: AttachmentWindowClosed) => void
     readonly onWindowCountChange?: (count: number) => void
-    /** The attachment ids with an open window — the per-session engagement
-     * signal the board attention model suppresses calls with. */
-    readonly onOpenAttachmentsChange?: (
-      attachmentIds: readonly string[],
-    ) => void
   }
 >(function AttachmentWindowManager(
   {
@@ -191,11 +181,8 @@ export const AttachmentWindowManager = forwardRef<
     sessionArtifacts,
     onBoardInteract,
     onBoardMarks,
-    onOpenSession,
-    resolveSessionRef,
     onClosed,
     onWindowCountChange,
-    onOpenAttachmentsChange,
   },
   ref,
 ) {
@@ -217,12 +204,6 @@ export const AttachmentWindowManager = forwardRef<
   useEffect(() => {
     onWindowCountChange?.(windows.length)
   }, [onWindowCountChange, windows.length])
-
-  useEffect(() => {
-    onOpenAttachmentsChange?.(
-      windows.map((sessionWindow) => sessionWindow.attachmentId),
-    )
-  }, [onOpenAttachmentsChange, windows])
 
   useEffect(() => {
     if (snapshot === undefined) return
@@ -261,11 +242,11 @@ export const AttachmentWindowManager = forwardRef<
     })
   }, [snapshot])
 
-  // Reveal on write. A fingerprint this window has not decided about yet slides
-  // the board in; a window that merely arrived onto already-written work reveals
-  // it only when the board is calling — an unanswered `ask`, the same signal the
-  // canvas chip pulses on. Dismissing sets no new seen fingerprint, so the board
-  // stays closed until the next write.
+  // Reveal on write, and only on write: a fingerprint this window has not
+  // decided about yet slides the board in. A window that merely arrived onto
+  // already-written work leaves it closed — the board no longer carries a
+  // "come look" of its own, so arriving is not being called. Dismissing sets no
+  // new seen fingerprint, so the board stays closed until the next write.
   useEffect(() => {
     if (sessionArtifacts === undefined) return
     setWindows((current) => {
@@ -275,27 +256,20 @@ export const AttachmentWindowManager = forwardRef<
         // Nothing to decide until the documents are in hand: acting on a bare
         // fingerprint change would slide an empty column in ahead of content.
         if (board === undefined || board.views.length === 0) return sessionWindow
-        if (board.fingerprint !== sessionWindow.boardSeenFingerprint) {
-          changed = true
-          return {
-            ...sessionWindow,
-            boardOpen: true,
-            boardSeenFingerprint: board.fingerprint,
-            boardArrivalPending: false,
-          }
+        if (board.fingerprint === sessionWindow.boardSeenFingerprint) {
+          return sessionWindow
         }
-        if (!sessionWindow.boardArrivalPending) return sessionWindow
         changed = true
         return {
           ...sessionWindow,
-          boardOpen: board.hasAsk,
-          boardArrivalPending: false,
+          boardOpen: true,
+          boardSeenFingerprint: board.fingerprint,
         }
       })
       return changed ? next : current
     })
     // `windows` is a dependency because a window that opens between board
-    // updates still has an arrival to decide. The pass returns the identical
+    // updates still has a fingerprint to decide. The pass returns the identical
     // array when there is nothing to change, so it converges in one round.
   }, [sessionArtifacts, windows])
 
@@ -465,7 +439,6 @@ export const AttachmentWindowManager = forwardRef<
                 ...(revealBoard
                   ? {
                       boardOpen: true,
-                      boardArrivalPending: false,
                       geometry: sessionWindowFitsBoard(
                         sessionWindow.geometry,
                         sessionWindow.boardWidth,
@@ -521,7 +494,6 @@ export const AttachmentWindowManager = forwardRef<
           minimized: false,
           zIndex,
           boardOpen: revealBoard,
-          boardArrivalPending: !revealBoard && arrivedAt !== undefined,
           boardWidth: preferredBoardWidth.current,
           ...(arrivedAt === undefined
             ? {}
@@ -702,21 +674,12 @@ export const AttachmentWindowManager = forwardRef<
         )
         const showing =
           sessionWindow.boardOpen && (board?.views.length ?? 0) > 0 && fits
-        // Either way the user has now decided for themselves, so the pending
-        // arrival must not land later and overrule them.
-        if (showing) {
-          return {
-            ...sessionWindow,
-            boardOpen: false,
-            boardArrivalPending: false,
-          }
-        }
+        if (showing) return { ...sessionWindow, boardOpen: false }
         // Asking for a board the window is too narrow to hold widens the window
         // rather than dead-ending on a pulse the click cannot clear.
         return {
           ...sessionWindow,
           boardOpen: true,
-          boardArrivalPending: false,
           geometry: fits
             ? sessionWindow.geometry
             : widenForBoard(sessionWindow.geometry, sessionWindow.boardWidth),
@@ -789,8 +752,6 @@ export const AttachmentWindowManager = forwardRef<
           onBoardResizeBy={resizeBoardBy}
           {...(onBoardInteract === undefined ? {} : { onBoardInteract })}
           {...(onBoardMarks === undefined ? {} : { onBoardMarks })}
-          {...(onOpenSession === undefined ? {} : { onOpenSession })}
-          {...(resolveSessionRef === undefined ? {} : { resolveSessionRef })}
           onRaise={raise}
           onMoveStart={beginMove}
           onResizeStart={beginResize}

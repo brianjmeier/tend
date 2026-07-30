@@ -47,12 +47,21 @@ const client = () =>
     status: "connecting",
   })
 
-const boardDocument = (text: string): TendArtifactDocument => ({
+// A board is one canvas; its `label` is the only part of a drawing the DOM can
+// be asked about, so that is what these tests read the board's identity from.
+const boardDocument = (label: string): TendArtifactDocument => ({
   version: 1,
   rootComponentId: "root",
   components: [
-    { id: "root", type: "stack", children: ["note"] },
-    { id: "note", type: "note", properties: { text } },
+    { id: "root", type: "stack", children: ["surface"] },
+    {
+      id: "surface",
+      type: "canvas",
+      properties: {
+        label,
+        elements: [{ kind: "text", x: 20, y: 20, text: label, size: 18 }],
+      },
+    },
   ],
   data: {},
 })
@@ -71,14 +80,12 @@ const boardView = (revision: number, text: string): TendArtifactView => ({
 // fingerprint whose lazy fetch has not landed yet.
 const boards = (
   revision: number,
-  hasAsk: boolean,
   text = "Board note",
   loaded = true,
 ): Readonly<Record<string, SessionWindowArtifacts>> => ({
   "attachment-fix-login": {
     sessionId: "fix-login",
     fingerprint: `board:${revision}`,
-    hasAsk,
     views: loaded ? [boardView(revision, text)] : [],
   },
 })
@@ -416,50 +423,35 @@ describe("attachment window manager", () => {
     fireEvent.click(view.getByRole("button", { name: "Maximize fix-login" }))
   }
 
-  test("arrives onto a calling board revealed and a quiet one closed", async () => {
+  /* Arriving is not being called. A drawing holds no "come look" the UI can
+     read, so work that was already there when the window opened stays behind
+     the toggle — the reveal belongs to writes the user has not seen, and only
+     to those. */
+  test("arrives onto already-written work with the board closed and quiet", async () => {
     const manager = createRef<AttachmentWindowManagerHandle>()
-    const tendClient = client()
-    const quiet = (
+    const view = render(
       <AttachmentWindowManager
         ref={manager}
-        client={tendClient}
+        client={client()}
         appearance="light"
         appVisible
         snapshot={snapshot(1, "Workers")}
-        sessionArtifacts={boards(4, false, "Quiet board")}
+        sessionArtifacts={boards(4, "Which branch?")}
         onClosed={() => {}}
-      />
+      />,
     )
-    const view = render(quiet)
     await openMaximized(manager, view)
 
-    expect(view.queryByText("Quiet board")).toBeNull()
+    expect(view.queryByText("Which branch?")).toBeNull()
     const toggle = view.getByRole("button", {
       name: "Show the board for fix-login",
     })
     expect(toggle.classList.contains("board-chip--call")).toBe(false)
+    expect(toggle.getAttribute("aria-pressed")).toBe("false")
 
-    // The same revision, now known to hold an unanswered ask: a window that
-    // opens onto it arrives to a call and shows the board without being asked.
-    cleanup()
-    const calling = render(
-      <AttachmentWindowManager
-        ref={manager}
-        client={tendClient}
-        appearance="light"
-        appVisible
-        snapshot={snapshot(1, "Workers")}
-        sessionArtifacts={boards(4, true, "Which branch?")}
-        onClosed={() => {}}
-      />,
-    )
-    await openMaximized(manager, calling)
-
-    expect(calling.getByText("Which branch?")).toBeTruthy()
-    expect(
-      calling.getByRole("button", { name: "Hide the board for fix-login" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true")
+    // It is still one click away, and the click widens nothing it need not.
+    fireEvent.click(toggle)
+    expect(view.getByText("Which branch?")).toBeTruthy()
   })
 
   test("slides in on a write and stays dismissed until the next one", async () => {
@@ -478,11 +470,11 @@ describe("attachment window manager", () => {
         onClosed={() => {}}
       />
     )
-    const view = render(managerWith(boards(4, false, "Quiet board")))
+    const view = render(managerWith(boards(4, "Quiet board")))
     await openMaximized(manager, view)
     expect(view.queryByText("Quiet board")).toBeNull()
 
-    view.rerender(managerWith(boards(5, false, "Fresh ink")))
+    view.rerender(managerWith(boards(5, "Fresh ink")))
     expect(view.getByText("Fresh ink")).toBeTruthy()
 
     fireEvent.click(
@@ -492,10 +484,10 @@ describe("attachment window manager", () => {
 
     // A snapshot that carries the same revision is not news, however often it
     // arrives — the dismissal holds.
-    view.rerender(managerWith(boards(5, false, "Fresh ink")))
+    view.rerender(managerWith(boards(5, "Fresh ink")))
     expect(view.queryByText("Fresh ink")).toBeNull()
 
-    view.rerender(managerWith(boards(6, false, "Newer ink")))
+    view.rerender(managerWith(boards(6, "Newer ink")))
     expect(view.getByText("Newer ink")).toBeTruthy()
   })
 
@@ -507,13 +499,14 @@ describe("attachment window manager", () => {
     // check, so every pointermove against a clamp produced a fresh array and a
     // fresh window object.
     //
-    // The array is what escapes: `windows` is a dependency of the effect that
-    // reports open attachments outward, so an unchanged drag re-fired it on
-    // every move. App happens to bail on an equivalent set, which is the only
-    // reason this is churn rather than a loop — a guard the manager should not
-    // be relying on a consumer to hold.
+    // A fresh array is a state change, so the manager re-renders and everything
+    // downstream of it does too — including the terminal.
+    //
+    // The inline `onWindowCountChange` below is the probe: it is a new function
+    // on every render of the manager, so its effect re-fires exactly when the
+    // manager re-rendered. A drag against a clamp must produce no report.
     const manager = createRef<AttachmentWindowManagerHandle>()
-    const reports: string[][] = []
+    const reports: number[] = []
     const view = render(
       <AttachmentWindowManager
         ref={manager}
@@ -521,7 +514,7 @@ describe("attachment window manager", () => {
         appearance="light"
         appVisible
         snapshot={snapshot(1, "Workers")}
-        onOpenAttachmentsChange={(ids) => reports.push([...ids])}
+        onWindowCountChange={(count) => reports.push(count)}
         onClosed={() => {}}
       />,
     )
@@ -565,7 +558,7 @@ describe("attachment window manager", () => {
     // The window has not moved...
     expect(windowElement.style.left).toBe(clamped.left)
     expect(windowElement.style.top).toBe(clamped.top)
-    // ...so nothing about the open attachments was worth saying again.
+    // ...so the manager never re-rendered on account of it.
     expect(reports.length).toBe(reportsAfterClamping)
   })
 
@@ -622,11 +615,10 @@ describe("attachment window manager", () => {
         appVisible
         snapshot={snapshot(1, "Workers")}
         sessionArtifacts={{
-          ...boards(4, true, "Which branch?"),
+          ...boards(4, "Which branch?"),
           "attachment-second": {
             sessionId: "second",
             fingerprint: "board:1",
-            hasAsk: true,
             views: [
               {
                 ...boardView(1, "Second board"),
@@ -639,6 +631,9 @@ describe("attachment window manager", () => {
       />,
     )
     await openMaximized(manager, view)
+    fireEvent.click(
+      view.getByRole("button", { name: "Show the board for fix-login" }),
+    )
     const board = view.container.querySelector<HTMLElement>(
       ".session-window__board",
     )!
@@ -675,6 +670,9 @@ describe("attachment window manager", () => {
       await Promise.resolve()
     })
     fireEvent.click(view.getByRole("button", { name: "Maximize second" }))
+    fireEvent.click(
+      view.getByRole("button", { name: "Show the board for second" }),
+    )
     expect(
       view.container.querySelector<HTMLElement>(
         '[data-attachment-id="attachment-second"] .session-window__board',
@@ -682,19 +680,23 @@ describe("attachment window manager", () => {
     ).toBe(`${clamped - 16}px`)
   })
 
-  test("pulses the toggle when a floating window is too narrow, and widens it on request", async () => {
+  test("pulses the toggle when a write lands in a floating window too narrow to hold it", async () => {
     const manager = createRef<AttachmentWindowManagerHandle>()
-    const view = render(
+    const tendClient = client()
+    const managerWith = (
+      sessionArtifacts: Readonly<Record<string, SessionWindowArtifacts>>,
+    ) => (
       <AttachmentWindowManager
         ref={manager}
-        client={client()}
+        client={tendClient}
         appearance="light"
         appVisible
         snapshot={snapshot(1, "Workers")}
-        sessionArtifacts={boards(4, true, "Which branch?")}
+        sessionArtifacts={sessionArtifacts}
         onClosed={() => {}}
-      />,
+      />
     )
+    const view = render(managerWith(boards(4, "Quiet board")))
     act(() => {
       manager.current?.open({
         attachmentId: "attachment-fix-login",
@@ -706,6 +708,10 @@ describe("attachment window manager", () => {
     await act(async () => {
       await Promise.resolve()
     })
+
+    // The write asks for the board; the floating window cannot hold it, so the
+    // call arrives as a pulse on the toggle instead of a column nobody can see.
+    view.rerender(managerWith(boards(5, "Which branch?")))
 
     const sessionWindow = view.getByRole("dialog", { name: "Session fix-login" })
     expect(Number.parseInt(sessionWindow.style.width, 10)).toBeLessThan(740)

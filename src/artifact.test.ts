@@ -137,8 +137,10 @@ test("artifact interactions resolve only the current owned active component acti
    `actions`, and a user-checkable `plan` item carries one action id per item.
    Only `button.actionId` used to pass this gate, so every ask answer and every
    plan tick was refused by the daemon after the renderer had already drawn the
-   control. */
-test("an ask action and a checkable plan item are action ids their component declares", async () => {
+   control. Neither type can be authored any more, but the store is open and
+   still holds boards written when they could be — this is that compat, and it
+   is why the fixture is a raw document rather than a compiled one. */
+test("a stored ask action and checkable plan item are ids their component declares", async () => {
   const service = await Effect.runPromise(
     startArtifactService({ store: makeJsonArtifactStore() }),
   )

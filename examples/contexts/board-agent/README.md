@@ -1,7 +1,7 @@
 # The Board Agent
 
 A session says what it means. A companion beside it decides what the board
-should show, and writes it.
+should show, and draws it.
 
 That is the whole pattern. It is not a mode, not a switch, and not a kind of
 session — Tend cannot tell a board agent from any other companion, and nothing
@@ -10,11 +10,11 @@ want.
 
 ## Why bother with the extra agent
 
-Composing a good board is a different job from doing the work, and it wants
+Drawing a good board is a different job from doing the work, and it wants
 different things in front of it. An agent halfway through a migration has the
-facts but is thinking about the enum; asked to also pick components, it writes a
-wall of notes. And it has no memory of what the board looked like an hour ago,
-so each attempt starts over.
+facts but is thinking about the enum; asked to also decide what the surface
+should look like, it writes a wall of text. And it has no memory of what the
+board looked like an hour ago, so each attempt starts over.
 
 A companion's conversation is keyed to `(sessionId, companionId)`, so the board
 keeper accumulates the board's history. It can revise rather than replace, which
@@ -40,7 +40,7 @@ Sessions in the context get one tool:
 board("two of five files migrated; the enum is the tricky one")
 ```
 
-The agent says what happened in its own words. It never composes components,
+The agent says what happened in its own words. It never draws the board itself,
 and it does not wait: `board` returns as soon as the work is queued, because an
 agent mid-task should not block on someone else's drawing. If you want the agent
 to see what got drawn before deciding its next move, swap `dispatch` for

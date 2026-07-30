@@ -1761,12 +1761,11 @@ test("the optional context schedules polling through the context runtime", async
   // in a Tend type.
   expect(intakes[0]).toEqual([
     {
-      type: "note",
-      properties: { text: "which PR should this one babysit?" },
-    },
-    {
       type: "text-input",
-      properties: { label: "pull request", binding: "pr" },
+      properties: {
+        label: "which PR should this one babysit?",
+        binding: "pr",
+      },
     },
   ])
 })

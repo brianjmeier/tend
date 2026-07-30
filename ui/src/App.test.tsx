@@ -266,8 +266,8 @@ describe("Tend application bootstrap", () => {
               components: [
                 {
                   id: "root",
-                  type: "prose",
-                  properties: { text: "A bounded plan" },
+                  type: "text-input",
+                  properties: { label: "A bounded plan", binding: "plan" },
                 },
               ],
               data: {},
@@ -4090,10 +4090,11 @@ const boardChipSettings = {
   repositoryPath: "/Users/brian/dev/project",
 }
 
+// A board is one canvas; its `label` is the only part of a drawing the DOM can
+// be asked about, so that is what these tests read the board's identity from.
 const boardView = (
   sessionId: string,
   revision: number,
-  hasAsk: boolean,
 ): TendArtifactView => ({
   sessionId,
   artifactId: "board",
@@ -4105,11 +4106,18 @@ const boardView = (
     version: 1,
     rootComponentId: "root",
     components: [
-      { id: "root", type: "stack", children: hasAsk ? ["note", "ask"] : ["note"] },
-      { id: "note", type: "note", properties: { text: "getting the suite green" } },
-      ...(hasAsk
-        ? [{ id: "ask", type: "ask" as const, properties: { question: "your call?" } }]
-        : []),
+      { id: "root", type: "stack", children: ["surface"] },
+      {
+        id: "surface",
+        type: "canvas",
+        properties: {
+          actionId: "canvas.hand-back",
+          label: "getting the suite green",
+          elements: [
+            { kind: "text", x: 20, y: 20, text: "bisect first", size: 18 },
+          ],
+        },
+      },
     ],
     data: {},
   },
@@ -4162,7 +4170,7 @@ describe("Tend session board chip", () => {
           ],
         },
       },
-      { inspectArtifacts: async () => [boardView("with-board", 1, false)] },
+      { inspectArtifacts: async () => [boardView("with-board", 1)] },
     )
     const view = render(<TendApp client={client} />)
 
@@ -4203,7 +4211,7 @@ describe("Tend session board chip", () => {
           ],
         },
       },
-      { inspectArtifacts: async () => [boardView("agent-a", 2, false)] },
+      { inspectArtifacts: async () => [boardView("agent-a", 2)] },
     )
     const view = render(<TendApp client={client} />)
 
@@ -4221,7 +4229,11 @@ describe("Tend session board chip", () => {
     expect(await view.findByText("getting the suite green")).toBeTruthy()
   })
 
-  test("pulses the chip for an unanswered ask and quiets it once engaged", async () => {
+  /* The board no longer calls. A drawing has no `ask` for the UI to read, and
+     an agent that needs the user says so through the agent-status channel it
+     already has — so the chip is a quiet way in and nothing else, however fresh
+     the board behind it is. */
+  test("the board chip never calls, however recently the board was written", async () => {
     const client = createFakeTendClient(
       {
         status: "ready",
@@ -4238,6 +4250,7 @@ describe("Tend session board chip", () => {
                   id: "agent-a",
                   attachmentId: "attachment-a",
                   lifecycle: "alive",
+                  activity: "requires-attention",
                   artifacts: [boardSummaryFor(6)],
                 },
               ],
@@ -4245,78 +4258,20 @@ describe("Tend session board chip", () => {
           ],
         },
       },
-      { inspectArtifacts: async () => [boardView("agent-a", 6, true)] },
+      { inspectArtifacts: async () => [boardView("agent-a", 6)] },
     )
     const view = render(<TendApp client={client} />)
 
-    // The lazy board fetch resolves and the chip enters the call state.
-    await waitFor(() =>
-      expect(
-        view
-          .getByRole("button", { name: /Open board for agent-a/ })
-          .className,
-      ).toContain("board-chip--call"),
-    )
+    // The lazy board fetch resolves; the chip stays exactly as it was.
+    await act(async () => {})
+    const chip = view.getByRole("button", { name: "Open board for agent-a" })
+    expect(chip.className).not.toContain("board-chip--call")
     expect(
-      view.getByRole("button", { name: "Open board for agent-a, needs you" }),
-    ).toBeTruthy()
-
-    // Engaging with the session (opening its board surface) suppresses the call.
-    fireEvent.click(view.getByRole("button", { name: /Open board for agent-a/ }))
-    await waitFor(() =>
-      expect(
-        view
-          .getByRole("button", { name: /Open board for agent-a/ })
-          .className,
-      ).not.toContain("board-chip--call"),
-    )
+      view.queryByRole("button", { name: /Open board for agent-a, needs you/ }),
+    ).toBeNull()
   })
 
-  test("an open terminal window for the session also suppresses the board call", async () => {
-    const client = createFakeTendClient(
-      {
-        status: "ready",
-        settings: boardChipSettings,
-        snapshot: {
-          revision: 1,
-          contexts: [
-            {
-              id: "workers",
-              title: "Workers",
-              availability: "active",
-              sessions: [
-                {
-                  id: "agent-a",
-                  attachmentId: "attachment-a",
-                  lifecycle: "alive",
-                  artifacts: [boardSummaryFor(6)],
-                },
-              ],
-            },
-          ],
-        },
-      },
-      { inspectArtifacts: async () => [boardView("agent-a", 6, true)] },
-    )
-    const view = render(<TendApp client={client} />)
-
-    await waitFor(() =>
-      expect(
-        view.getByRole("button", { name: /Open board for agent-a/ }).className,
-      ).toContain("board-chip--call"),
-    )
-
-    // Opening the session's terminal window is engagement too: the user is
-    // actively with this agent, so the call quiets without touching the board.
-    fireEvent.click(view.getByRole("button", { name: /Open session agent-a/ }))
-    await waitFor(() =>
-      expect(
-        view.getByRole("button", { name: /Open board for agent-a/ }).className,
-      ).not.toContain("board-chip--call"),
-    )
-  })
-
-  test("a calling board rides into the session window and answers on the session's own rail", async () => {
+  test("a board opened from the chip answers on the session's own rail", async () => {
     const interactions: { sessionId: string; actionId: string }[] = []
     const client = createFakeTendClient(
       {
@@ -4344,19 +4299,16 @@ describe("Tend session board chip", () => {
       {
         inspectArtifacts: async () => [
           {
-            ...boardView("agent-a", 6, true),
+            ...boardView("agent-a", 6),
             document: {
               version: 1,
               rootComponentId: "root",
               components: [
-                { id: "root", type: "stack", children: ["ask"] },
+                { id: "root", type: "stack", children: ["ship"] },
                 {
-                  id: "ask",
-                  type: "ask",
-                  properties: {
-                    question: "your call?",
-                    actions: [{ id: "ship", label: "Ship it" }],
-                  },
+                  id: "ship",
+                  type: "button",
+                  properties: { label: "Ship it", actionId: "ship" },
                 },
               ],
               data: {},
@@ -4370,28 +4322,22 @@ describe("Tend session board chip", () => {
     )
     const view = render(<TendApp client={client} />)
 
-    fireEvent.click(view.getByRole("button", { name: /Open session agent-a/ }))
+    fireEvent.click(view.getByRole("button", { name: "Open board for agent-a" }))
     const sessionWindow = await view.findByRole("dialog", {
       name: "Session agent-a",
     })
-    // The default floating window is too narrow to hold both columns, so the
-    // call arrives as a pulse on the titlebar toggle until there is room.
-    fireEvent.click(view.getByRole("button", { name: "Maximize agent-a" }))
-
     // Same document the chip's fetch already paid for — no second request.
     const board = await waitFor(() => {
       const found = sessionWindow.querySelector(".session-window__board")
       if (found === null) throw new Error("board sidebar not revealed")
       return found as HTMLElement
     })
-    expect(board.textContent).toContain("your call?")
 
     fireEvent.click(within(board).getByRole("button", { name: "Ship it" }))
     await waitFor(() =>
       expect(interactions).toEqual([{ sessionId: "agent-a", actionId: "ship" }]),
     )
   })
-
   test("fetches a board document once per revision and refetches only on change", async () => {
     const inspected: string[] = []
     const snapshotAt = (boardRevision: number): TendCanvasSnapshot => ({
@@ -4421,7 +4367,7 @@ describe("Tend session board chip", () => {
       {
         inspectArtifacts: async (sessionId) => {
           inspected.push(sessionId)
-          return [boardView("agent-a", 1, false)]
+          return [boardView("agent-a", 1)]
         },
       },
     )
@@ -4440,21 +4386,27 @@ describe("Tend session board chip", () => {
   })
 })
 
-const contextBoardDocument = (hasAsk: boolean): TendArtifactDocument => ({
+// A context board draws like any other; `withAction` adds the typed control it
+// uses when it wants an answer code can read.
+const contextBoardDocument = (withAction: boolean): TendArtifactDocument => ({
   version: 1 as const,
   rootComponentId: "root",
   components: [
-    { id: "root", type: "stack", children: hasAsk ? ["c0", "c1"] : ["c0"] },
-    { id: "c0", type: "note" as const, properties: { text: "triage the queue" } },
-    ...(hasAsk
+    { id: "root", type: "stack", children: withAction ? ["c0", "c1"] : ["c0"] },
+    {
+      id: "c0",
+      type: "canvas" as const,
+      properties: {
+        label: "triage the queue",
+        elements: [{ kind: "text", x: 20, y: 20, text: "#141 first", size: 18 }],
+      },
+    },
+    ...(withAction
       ? [
           {
             id: "c1",
-            type: "ask" as const,
-            properties: {
-              question: "ship 141?",
-              actions: [{ id: "ship", label: "Ship" }],
-            },
+            type: "button" as const,
+            properties: { label: "Ship", actionId: "ship" },
           },
         ]
       : []),
@@ -4508,7 +4460,7 @@ describe("Tend context board chip", () => {
     expect(await view.findByText("triage the queue")).toBeTruthy()
   })
 
-  test("pulses the region chip for an unanswered ask and quiets it once engaged", async () => {
+  test("pulses the region chip when the summary asks for attention and quiets it once engaged", async () => {
     const client = createFakeTendClient(
       {
         status: "ready",
@@ -4551,7 +4503,7 @@ describe("Tend context board chip", () => {
     )
   })
 
-  test("routes a context board ask through the context action rails, not the artifact path", async () => {
+  test("routes a context board action through the context action rails, not the artifact path", async () => {
     const actions: Array<readonly [string, string]> = []
     const interactions: unknown[] = []
     const client = createFakeTendClient(
@@ -4595,68 +4547,6 @@ describe("Tend context board chip", () => {
     expect(actions).toEqual([["workers", "ship"]])
     expect(interactions).toEqual([])
   })
-
-  test("scopes a context board session-ref to the board's home, ghosting a cross-home id", async () => {
-    // The local board points at a session id that exists ONLY on a remote home.
-    // A home-scoped resolver cannot see it, so the ref renders a "gone" ghost —
-    // proving cross-home ids never mis-resolve. A global resolver would instead
-    // resolve it to the remote session and show a live chip (no ghost).
-    const client = createFakeTendClient(
-      {
-        status: "ready",
-        settings: boardChipSettings,
-        snapshot: {
-          revision: 1,
-          contexts: [
-            {
-              id: "workers",
-              title: "Workers",
-              availability: "active",
-              board: { revision: 1, attention: false },
-              sessions: [],
-            },
-            {
-              id: "pr-medics",
-              title: "PR Medics",
-              availability: "active",
-              home: "ssh:devbox",
-              sessions: [
-                {
-                  id: "medic-9",
-                  displayName: "Remote Medic",
-                  attachmentId: "attachment-remote-medic",
-                  lifecycle: "alive",
-                },
-              ],
-            },
-          ],
-        },
-      },
-      {
-        inspectContextBoard: async () => ({
-          revision: 1,
-          document: {
-            version: 1 as const,
-            rootComponentId: "root",
-            components: [
-              { id: "root", type: "stack", children: ["c0"] },
-              {
-                id: "c0",
-                type: "session-ref",
-                properties: { sessionId: "medic-9" },
-              },
-            ],
-            data: {},
-          },
-        }),
-      },
-    )
-    const view = render(<TendApp client={client} />)
-
-    fireEvent.click(view.getByRole("button", { name: "Open board for Workers" }))
-    // The remote-only id resolves to a ghost, never the remote session.
-    expect(await view.findByText("gone")).toBeTruthy()
-  })
 })
 
 describe("the question a context asks at its door", () => {
@@ -4667,13 +4557,16 @@ describe("the question a context asks at its door", () => {
       { id: "root", type: "stack", children: ["c0", "c1"] },
       {
         id: "c0",
-        type: "note",
-        properties: { text: "which PR should this one review?" },
+        type: "text-input",
+        properties: {
+          label: "which PR should this one review?",
+          binding: "pr",
+        },
       },
       {
         id: "c1",
-        type: "text-input",
-        properties: { label: "pull request", binding: "pr" },
+        type: "button",
+        properties: { label: "Ask the reviewers", actionId: "ask-reviewers" },
       },
     ],
     data: {},
@@ -4863,7 +4756,7 @@ describe("the question a context asks at its door", () => {
     const panel = await view.findByRole("dialog", {
       name: "Reviewers · on arrival",
     })
-    fireEvent.input(within(panel).getByLabelText("pull request"), {
+    fireEvent.input(within(panel).getByLabelText("which PR should this one review?"), {
       target: { value: "#479" },
     })
 
@@ -4875,7 +4768,7 @@ describe("the question a context asks at its door", () => {
       name: "Reviewers · on arrival",
     })
     expect(
-      (within(standing).getByLabelText("pull request") as HTMLInputElement)
+      (within(standing).getByLabelText("which PR should this one review?") as HTMLInputElement)
         .value,
     ).toBe("#479")
 
@@ -4948,9 +4841,10 @@ describe("the question a context asks at its door", () => {
       ),
     ).toBeTruthy()
 
-    fireEvent.input(within(panel).getByLabelText("pull request"), {
-      target: { value: "#479" },
-    })
+    fireEvent.input(
+      within(panel).getByLabelText("which PR should this one review?"),
+      { target: { value: "#479" } },
+    )
     fireEvent.click(
       within(panel).getByRole("button", {
         name: "Move fix-login to Reviewers",
@@ -4979,7 +4873,7 @@ describe("the question a context asks at its door", () => {
     const panel = await view.findByRole("dialog", {
       name: "Reviewers · on arrival",
     })
-    fireEvent.input(within(panel).getByLabelText("pull request"), {
+    fireEvent.input(within(panel).getByLabelText("which PR should this one review?"), {
       target: { value: "#479" },
     })
     fireEvent.click(
@@ -5019,7 +4913,7 @@ describe("the question a context asks at its door", () => {
     const panel = await view.findByRole("dialog", {
       name: "Reviewers · on arrival",
     })
-    fireEvent.input(within(panel).getByLabelText("pull request"), {
+    fireEvent.input(within(panel).getByLabelText("which PR should this one review?"), {
       target: { value: "#479" },
     })
     // The layer under the panel is what click-away lands on.

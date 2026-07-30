@@ -8,7 +8,6 @@ import {
   type TendArtifactInteraction,
   type TendArtifactView,
   type TendClientPort,
-  type TendSessionRefView,
 } from "./client"
 import type { TendAppearance } from "./appearance"
 import { IconActionButton } from "./controls"
@@ -28,7 +27,6 @@ export type SessionWindowGeometry = {
 export type SessionWindowArtifacts = {
   readonly sessionId: string
   readonly fingerprint: string
-  readonly hasAsk: boolean
   readonly views: readonly TendArtifactView[]
 }
 
@@ -45,9 +43,6 @@ export type SessionAttachmentWindowModel = {
   /** The artifact fingerprint this window has already made a reveal decision
    * about. Any other is a write the user has not seen: it slides the board in. */
   readonly boardSeenFingerprint?: string
-  /** The window opened onto already-written work and is still waiting for the
-   * documents to decide whether the board is calling. */
-  readonly boardArrivalPending: boolean
   /** How wide the user has dragged this window's board column. */
   readonly boardWidth: number
 }
@@ -117,8 +112,6 @@ export function SessionAttachmentWindow({
   onBoardMarks,
   onBoardResizeStart,
   onBoardResizeBy,
-  onOpenSession,
-  resolveSessionRef,
   onClose,
 }: {
   readonly client: TendClientPort
@@ -135,10 +128,6 @@ export function SessionAttachmentWindow({
     sessionId: string,
     marks: TendArtifactCanvasMarks,
   ) => Promise<unknown>
-  readonly onOpenSession?: (sessionId: string) => void
-  readonly resolveSessionRef?: (
-    sessionId: string,
-  ) => TendSessionRefView | undefined
   readonly onRaise: (attachmentId: string) => void
   readonly onMoveStart: (
     event: React.PointerEvent<HTMLElement>,
@@ -392,8 +381,6 @@ export function SessionAttachmentWindow({
                     onCanvasMarks: (marks: TendArtifactCanvasMarks) =>
                       onBoardMarks(board.sessionId, marks),
                   })}
-              {...(onOpenSession === undefined ? {} : { onOpenSession })}
-              {...(resolveSessionRef === undefined ? {} : { resolveSessionRef })}
             />
           </div>
         </aside>

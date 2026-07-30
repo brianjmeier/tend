@@ -13,8 +13,8 @@ import type {
 export const CODEX_SMOKE_CONTEXT_ID = "codex-smoke"
 
 // Action identities. Both ride the context action rails: the presentation
-// exposes them as buttons, and the board's `ask` names WRAP_UP_ACTION_ID so
-// answering the ask dispatches the same archive handler (board-api.md §3).
+// exposes them as buttons, and the board's own `button` names WRAP_UP_ACTION_ID
+// so pressing it dispatches the same archive handler (board-api.md §3).
 export const START_SESSION_ACTION_ID = "start-session"
 export const WRAP_UP_ACTION_ID = "wrap-up"
 
@@ -23,9 +23,9 @@ export const WRAP_UP_ACTION_ID = "wrap-up"
 // The smallest possible devbox smoke test for the remote-daemon + board work.
 // It runs *on* a remote home's daemon (local execution — no `sessionExecution`
 // ssh; that model is being retired), starts codex sessions scoped to a single
-// test clone, and keeps a context board of live session-refs so the whole
-// board vocabulary — a handwritten note, a group of references, and an ask —
-// is exercised end to end against a real home.
+// test clone, and keeps a context board naming the live ones, so both halves of
+// what survives the vocabulary — a drawn surface and a typed control — are
+// exercised end to end against a real home.
 //
 // Nothing here is domain-specific and nothing is installed by default; copy the
 // directory into a home's `~/.tend/contexts/` to activate it.
@@ -40,51 +40,73 @@ export interface SmokeSessionRef {
   readonly displayName?: string
 }
 
-// The ordered semantic component list `toolkit.setBoard` compiles, without
-// importing the (unexported) BoardInputComponent type.
+// The ordered component list `toolkit.setBoard` compiles, without importing the
+// (unexported) BoardInputComponent type.
 type BoardComponents = Parameters<ContextToolkit["setBoard"]>[0]
+type DrawnElement = Readonly<
+  Record<string, NonNullable<BoardComponents[number]["properties"]>[string]>
+>
+
+const INK = "#1a1a1a"
+const LINE_HEIGHT = 26
+// A drawing holds at most 256 elements and refuses rather than truncates, so the
+// lines are bounded here and the remainder is said out loud.
+const MAXIMUM_DRAWN_SESSIONS = 24
+
+const line = (y: number, text: string, mono = false): DrawnElement => ({
+  kind: "text",
+  x: 24,
+  y,
+  text,
+  size: 14,
+  color: INK,
+  author: "agent",
+  ...(mono ? { mono: true } : {}),
+})
 
 /**
- * Compile the board: a handwritten note, a group holding one `session-ref` per
- * live smoke session (or a placeholder note when none are running yet), and an
- * `ask` whose single action wraps the smoke up. Pure — unit-tested directly.
+ * Compile the board: one drawn surface — the handwriting the board always
+ * carries, then one line per live smoke session with its id printed in the
+ * machine's voice (or a placeholder line when none are running yet) — and one
+ * `button`, because wrapping up is a control code consumes, not a mark. Pure —
+ * unit-tested directly.
  */
 export const buildCodexSmokeBoard = (
   refs: readonly SmokeSessionRef[],
-): BoardComponents => [
-  { type: "note", properties: { text: SMOKE_NOTE, tint: "ink" } },
-  {
-    type: "group",
-    properties: { title: "codex sessions" },
-    children:
-      refs.length === 0
-        ? [
-            {
-              type: "note",
-              properties: {
-                text: "no codex sessions yet — start one",
-                tint: "ink",
-              },
-            },
-          ]
-        : refs.map((ref) => ({
-            type: "session-ref",
-            properties: {
-              sessionId: ref.id,
-              ...(ref.displayName !== undefined
-                ? { label: ref.displayName }
-                : {}),
-            },
-          })),
-  },
-  {
-    type: "ask",
-    properties: {
-      question: "done smoke-testing the home?",
-      actions: [{ id: WRAP_UP_ACTION_ID, label: "all good — wrap up" }],
+): BoardComponents => {
+  const drawn = refs.slice(0, MAXIMUM_DRAWN_SESSIONS)
+  const elements: DrawnElement[] = [line(34, SMOKE_NOTE)]
+  let y = 34
+  const next = (): number => (y += LINE_HEIGHT)
+  if (drawn.length === 0) {
+    elements.push(line(next(), "no codex sessions yet — start one"))
+  }
+  for (const ref of drawn) {
+    const row = next()
+    elements.push(line(row, ref.displayName ?? "codex session"))
+    elements.push({ ...line(row, ref.id, true), x: 320 })
+  }
+  if (refs.length > drawn.length) {
+    elements.push(
+      line(next(), `…and ${refs.length - drawn.length} more running, not drawn`),
+    )
+  }
+  return [
+    {
+      type: "canvas",
+      properties: {
+        elements,
+        label: "codex sessions",
+        width: 800,
+        height: Math.max(200, y + LINE_HEIGHT),
+      },
     },
-  },
-]
+    {
+      type: "button",
+      properties: { label: "all good — wrap up", actionId: WRAP_UP_ACTION_ID },
+    },
+  ]
+}
 
 // ── Context definition ─────────────────────────────────────────────────────────
 

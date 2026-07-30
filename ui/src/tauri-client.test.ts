@@ -112,7 +112,7 @@ describe("Tauri Tend client adapter", () => {
         version: 1,
         rootComponentId: "root",
         components: [
-          { id: "root", type: "prose", properties: { text: "Plan" } },
+          { id: "root", type: "text-input", properties: { label: "Plan", binding: "plan" } },
         ],
         data: {},
       },
@@ -242,7 +242,7 @@ describe("Tauri Tend client adapter", () => {
             document: {
               version: 1,
               rootComponentId: "root",
-              components: [{ id: "root", type: "prose", executable: true }],
+              components: [{ id: "root", type: "canvas", executable: true }],
               data: {},
             },
           },
@@ -277,7 +277,7 @@ describe("Tauri Tend client adapter", () => {
               document: {
                 version: 1,
                 rootComponentId: "root",
-                components: [{ id: "root", type: "prose" }],
+                components: [{ id: "root", type: "canvas" }],
                 data,
               },
             },
@@ -1403,8 +1403,8 @@ describe("Tauri Tend client adapter", () => {
                   },
                   ...Array.from({ length: componentCount }, (_unused, index) => ({
                     id: `c${index}`,
-                    type: "note",
-                    properties: { text: `line ${index}` },
+                    type: "checkbox",
+                    properties: { label: `line ${index}`, binding: `b${index}` },
                   })),
                 ],
                 data: {},
@@ -2207,8 +2207,8 @@ describe("Tauri Tend client adapter", () => {
     }
     const overCap = Array.from({ length: 25 }, (_unused, index) => ({
       id: `c${index}`,
-      type: "note",
-      properties: { text: "x" },
+      type: "checkbox",
+      properties: { label: "x", binding: `b${index}` },
     }))
     event.snapshot.contexts[0]!.presentation = {
       revision: 3,
@@ -3030,7 +3030,7 @@ describe("Tauri Tend client daemon homes", () => {
         rootComponentId: "root",
         components: [
           { id: "root", type: "stack", children: ["c0"] },
-          { id: "c0", type: "note", properties: { text: "Triage the queue" } },
+          { id: "c0", type: "text-input", properties: { label: "Triage the queue", binding: "triage" } },
         ],
         data: {},
       },

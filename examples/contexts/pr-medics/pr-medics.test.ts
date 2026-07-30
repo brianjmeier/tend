@@ -17,7 +17,6 @@ import {
   ciVerdict,
   classifyPullRequest,
   DEFAULT_WAKE_THRESHOLD,
-  DISPATCH_WORST_ACTION_ID,
   EMPTY_DEBOUNCE_STATE,
   fingerprint,
   nextSnapshotFailureCount,
@@ -30,7 +29,12 @@ import { MEDIC_PROGRAM_SOURCE } from "./medic-programs"
 // compiles components at all — its board_update speaks canvas elements, and
 // `board-parity.test.ts` now ratchets the element grammar instead — so this
 // file asks only the daemon compiler about the fleet board.
-import { boardComponentTypes, compileBoardDocument } from "../../../src/board"
+import {
+  boardComponentTypes,
+  compileBoardDocument,
+  isCanvasElementList,
+  maximumCanvasElements,
+} from "../../../src/board"
 import { decodeArtifactDocument } from "../../../src/artifact"
 
 const snapshot = (
@@ -327,113 +331,138 @@ describe("the fleet board", () => {
     entry({ number: 2884, isDraft: true, baseRefName: "feature/base" }),
   ]
 
-  test("it compiles through the daemon compiler", () => {
-    const components = buildFleetBoard(fleet, true)
-    const compiled = compileBoardDocument(components)
+  /** The drawing itself, read back off the one component the board is. */
+  const drawing = (
+    entries: readonly FleetBoardEntry[],
+    canDispatch = false,
+  ): readonly Readonly<Record<string, unknown>>[] => {
+    const components = buildFleetBoard(entries, canDispatch)
+    expect(components.map((component) => component.type)).toEqual(["canvas"])
+    return components[0]?.properties?.elements as readonly Readonly<
+      Record<string, unknown>
+    >[]
+  }
+
+  const words = (
+    elements: readonly Readonly<Record<string, unknown>>[],
+  ): string[] =>
+    elements
+      .filter((element) => element.kind === "text")
+      .map((element) => String(element.text))
+
+  test("it compiles through the daemon compiler and decodes as a document", async () => {
+    const compiled = compileBoardDocument(buildFleetBoard(fleet, true))
     expect(compiled.rootComponentId).toBe("root")
+    // Compiling is only half of setBoard: the document is then decoded through
+    // the artifact schema, which counts the root the compiler does not.
+    await Effect.runPromise(decodeArtifactDocument(compiled))
   })
 
-  test("every medic out on a PR becomes a live reference the renderer resolves", () => {
-    const compiled = compileBoardDocument(buildFleetBoard(fleet, true))
-    const references = compiled.components.filter(
-      (component) => component.type === "session-ref",
-    )
-    expect(references.map((component) => component.properties?.sessionId)).toEqual([
-      "session-2862",
-    ])
-    const groups = compiled.components.filter(
-      (component) => component.type === "group",
-    )
-    expect(groups.map((component) => component.properties?.title)).toEqual([
-      "#2862 — pull request 2862",
-    ])
-  })
-
-  test("the failing checks arrive as a machine-print receipt", () => {
-    const compiled = compileBoardDocument(buildFleetBoard(fleet, true))
-    const pins = compiled.components.filter(
-      (component) => component.type === "pin",
-    )
-    expect(pins).toHaveLength(1)
-    expect(pins[0]?.properties?.text).toBe("ADR Approval Gate, unit")
-  })
-
-  test("the PRs no medic is on are one plan, whatever the fleet's shape", () => {
-    const compiled = compileBoardDocument(buildFleetBoard(fleet, true))
-    const plans = compiled.components.filter(
-      (component) => component.type === "plan",
-    )
-    expect(plans).toHaveLength(1)
-    const items = plans[0]?.properties?.items as readonly {
-      text: string
-      state: string
-    }[]
-    expect(items.map((item) => item.text)).toEqual([
-      "#2871 needs-fix",
-      "#2880 merge-ready",
-      "#2884 stacked-draft",
-    ])
-    // A draft stacked on another branch is deliberately left alone.
-    expect(items[2]?.state).toBe("crossed")
-  })
-
-  test("it asks for a medic only when one could actually be dispatched", () => {
-    const asking = compileBoardDocument(buildFleetBoard(fleet, true))
-    const ask = asking.components.find(
-      (component) => component.type === "ask",
-    )
-    expect(ask?.properties?.question).toContain("#2871")
-    expect(ask?.properties?.actions).toEqual([
-      { id: DISPATCH_WORST_ACTION_ID, label: "dispatch a medic" },
-    ])
-
-    const full = compileBoardDocument(buildFleetBoard(fleet, false))
+  test("every PR gets a box, labelled with its number and title", () => {
+    const elements = drawing(fleet)
+    const boxes = elements.filter((element) => element.kind === "rect")
+    expect(boxes).toHaveLength(4)
+    // One row per PR, top to bottom, and no two rows in the same place.
+    expect(new Set(boxes.map((box) => Number(box.y))).size).toBe(4)
     expect(
-      full.components.some((component) => component.type === "ask"),
-    ).toBe(false)
+      words(elements).filter((line) => line.startsWith("#")),
+    ).toEqual([
+      "#2862 pull request 2862",
+      "#2871 pull request 2871",
+      "#2880 example",
+      "#2884 example",
+    ])
+  })
+
+  test("a PR's state is drawn as its ink, not spelled out as a type", () => {
+    const elements = drawing(fleet, true)
+    const inkOf = (number: number): string | undefined =>
+      elements.find(
+        (element) =>
+          element.kind === "text" &&
+          String(element.text).startsWith(`#${number} `),
+      )?.color as string | undefined
+    // needs-fix is red, merge-ready is green, a stacked draft is plain ink.
+    expect(inkOf(2862)).toBe("#b3372f")
+    expect(inkOf(2871)).toBe("#b3372f")
+    expect(inkOf(2880)).toBe("#2f7d44")
+    expect(inkOf(2884)).toBe("#1a1a1a")
+  })
+
+  test("the failing checks print, and the reason is handwritten", () => {
+    const elements = drawing(fleet, true)
+    const receipt = elements.find(
+      (element) => element.text === "ADR Approval Gate, unit",
+    )
+    expect(receipt?.mono).toBe(true)
+    expect(receipt?.color).toBe("#b3372f")
+    // A PR whose CI is green has no receipt to print, so it says why in the
+    // author's own hand — same element kind, the other voice.
+    const reason = elements.find(
+      (element) => element.text === "merge-ready — ci green",
+    )
+    expect(reason).toBeDefined()
+    expect(reason?.mono).toBeUndefined()
+  })
+
+  test("the medic on a PR is named on its row, in the machine's voice", () => {
+    const elements = drawing(fleet, true)
+    const medic = elements.find((element) =>
+      String(element.text ?? "").startsWith("medic "),
+    )
+    expect(medic?.text).toBe("medic session-2862")
+    expect(medic?.mono).toBe(true)
+    // The medics are drawn first, so the row a reader checks on is at the top.
+    const boxes = elements.filter((element) => element.kind === "rect")
+    expect(Number(medic?.y)).toBeLessThan(Number(boxes[1]?.y))
+  })
+
+  test("it draws the question only when a medic could actually be dispatched", () => {
+    const asking = words(drawing(fleet, true))
+    expect(
+      asking.some(
+        (line) => line.startsWith("#2871 needs a fix") && line.endsWith("send one?"),
+      ),
+    ).toBe(true)
+
+    const full = words(drawing(fleet, false))
+    expect(full.some((line) => line.includes("send one?"))).toBe(false)
   })
 
   test("an empty fleet still says so in the author's own hand", () => {
-    const compiled = compileBoardDocument(buildFleetBoard([], true))
-    const notes = compiled.components.filter(
-      (component) => component.type === "note",
-    )
-    expect(notes.length).toBeGreaterThanOrEqual(1)
-    expect(
-      compiled.components.some((component) => component.type === "ask"),
-    ).toBe(false)
+    const elements = drawing([], true)
+    expect(words(elements)).toEqual(["nothing open — the fleet is quiet"])
+    expect(elements.every((element) => element.mono === undefined)).toBe(true)
   })
 
   /*
-   * A `plan` takes at most 64 items and a board at most 512 components, and
-   * both throw rather than truncate. A fleet is whatever GitHub returns, so a
-   * board that compiles for four PRs and refuses for eighty would fail inside
-   * the watcher's catch-all — the canvas would just stop updating.
+   * A canvas holds at most 256 elements and refuses rather than truncates. A
+   * fleet is whatever GitHub returns, so a board that compiles for four PRs and
+   * refuses for eighty would fail inside the watcher's catch-all — the board
+   * would just stop updating.
    */
-  test("a fleet far past the vocabulary's bounds compiles, and says what it left out", async () => {
+  test("a fleet far past the grammar's bounds draws, and says what it left out", async () => {
     const crowd = Array.from({ length: 200 }, (_, index) =>
       index % 2 === 0
         ? entry(failing(3000 + index, ["unit"]), `session-${index}`)
         : entry(failing(3000 + index, ["unit"])),
     )
-    const components = buildFleetBoard(crowd, true)
-    const compiled = compileBoardDocument(components)
-    // Compiling is only half of setBoard: the document is then decoded through
-    // the artifact schema, which counts the root the compiler does not.
-    await Effect.runPromise(decodeArtifactDocument(compiled))
-    const groups = compiled.components.filter((c) => c.type === "group")
-    expect(groups).toHaveLength(24)
-    const plan = compiled.components.find((c) => c.type === "plan")
-    const items = plan?.properties?.items as readonly { text: string }[]
-    expect(items).toHaveLength(64)
-    expect(items[63]?.text).toBe("…and 37 more, not shown")
+    const elements = drawing(crowd, true)
+    expect(isCanvasElementList(elements as never)).toBe(true)
+    expect(elements.length).toBeLessThanOrEqual(maximumCanvasElements)
     expect(
-      compiled.components.some(
-        (c) =>
-          c.type === "note" &&
-          String(c.properties?.text).includes("76 more medics out"),
-      ),
-    ).toBe(true)
+      elements.filter((element) => element.kind === "rect"),
+    ).toHaveLength(48)
+    expect(words(elements)).toContain("…and 152 more open, not drawn")
+    await Effect.runPromise(
+      decodeArtifactDocument(compileBoardDocument(buildFleetBoard(crowd, true))),
+    )
+  })
+
+  test("the same fleet draws the same board, element for element", () => {
+    expect(JSON.stringify(buildFleetBoard(fleet, true))).toBe(
+      JSON.stringify(buildFleetBoard(fleet, true)),
+    )
   })
 
   test("nothing on it names a workflow concept", () => {
@@ -443,6 +472,9 @@ describe("the fleet board", () => {
         component.id === "root" || boardComponentTypes.has(component.type),
       ).toBe(true)
     }
+    // Every mark is geometry the grammar admits — no element kind, and no
+    // property on one, says "pull request".
+    expect(isCanvasElementList(drawing(fleet, true) as never)).toBe(true)
   })
 })
 

@@ -97,18 +97,16 @@ export const createReviewersContextDefinition = ({
       },
     }),
   ],
-  // The question at the door. Every word of it — "pull request", the bindings
-  // it answers into — is this context's, not Tend's: Tend ships a component
-  // list, a lifecycle hook, and a transfer that can carry data.
+  // The questions at the door, asked as the fields that answer them — an answer
+  // code reads back is a control, and controls are the half of the vocabulary
+  // that stayed typed. Every word of them, and the bindings they answer into, is
+  // this context's, not Tend's: Tend ships a component list, a lifecycle hook,
+  // and a transfer that can carry data.
   setup: ({ setIntake }) =>
     setIntake([
       {
-        type: "note",
-        properties: { text: "which PR should this one review?" },
-      },
-      {
         type: "text-input",
-        properties: { label: "pull request", binding: "pr" },
+        properties: { label: "which PR should this one review?", binding: "pr" },
       },
       {
         type: "text-input",

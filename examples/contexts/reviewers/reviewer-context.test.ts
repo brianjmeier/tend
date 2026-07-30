@@ -260,10 +260,12 @@ test("the door asks which PR, and the arrival brief is built from the answer", a
     ),
   )
 
-  // "pull request" is a word this context wrote; Tend shipped a component list.
+  // "PR" is a word this context wrote; Tend shipped a component list.
   expect(intakes[0]).toEqual([
-    { type: "note", properties: { text: "which PR should this one review?" } },
-    { type: "text-input", properties: { label: "pull request", binding: "pr" } },
+    {
+      type: "text-input",
+      properties: { label: "which PR should this one review?", binding: "pr" },
+    },
     {
       type: "text-input",
       properties: { label: "anything to focus on?", binding: "instructions" },

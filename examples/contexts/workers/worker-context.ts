@@ -72,7 +72,8 @@ export const createWorkersContextDefinition = ({
     provisionWorkspace,
   ) satisfies ContextSessionCreateHandler,
   // The region's surface is this context's own composition: a handwritten line
-  // saying what a worker is, and the button beside it. Tend renders both in its
+  // saying what a worker is — drawn, because that is where anything a reader
+  // reads lives now — and the typed button beside it. Tend renders both in its
   // own voice; the copy, the pairing and the placement are the context's.
   setup: ({ sessions, setPresentation }) =>
     setPresentation({
@@ -82,11 +83,21 @@ export const createWorkersContextDefinition = ({
           type: "row",
           children: [
             {
-              type: "note",
+              type: "canvas",
               properties: {
-                text: "spin one up — each gets its own workspace",
-                size: "small",
-                tint: "ink",
+                elements: [
+                  {
+                    kind: "text",
+                    x: 12,
+                    y: 28,
+                    text: "spin one up — each gets its own workspace",
+                    size: 14,
+                    color: "#1a1a1a",
+                    author: "agent",
+                  },
+                ],
+                width: 420,
+                height: 100,
               },
             },
             {

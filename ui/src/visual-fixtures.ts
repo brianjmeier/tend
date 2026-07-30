@@ -111,7 +111,7 @@ const presentedContexts: readonly TendCanvasContext[] = [
       actions: [{ id: "review-next", label: "Review next" }],
     },
   },
-  // The same rail, composed by the context itself: a handwritten line and the
+  // The same rail, composed by the context itself: a bound field and the
   // affordance beside it, both rendered in Tend's voice.
   {
     id: "reviewers",
@@ -131,11 +131,8 @@ const presentedContexts: readonly TendCanvasContext[] = [
           { id: "c0", type: "row", children: ["c0-0", "c0-1"] },
           {
             id: "c0-0",
-            type: "note",
-            properties: {
-              text: "one at a time — it keeps its own checkout",
-              size: "small",
-            },
+            type: "text-input",
+            properties: { label: "which PR?", binding: "pr" },
           },
           {
             id: "c0-1",
@@ -147,8 +144,8 @@ const presentedContexts: readonly TendCanvasContext[] = [
       },
     },
   },
-  // The full interactive set at the region mount: a handwritten ask, a bound
-  // input + select + checkbox, and the CTA that carries them.
+  // The full interactive set at the region mount: a bound input + select +
+  // checkbox, and the CTA that carries them.
   {
     id: "release-crew",
     title: "Release Crew",
@@ -163,15 +160,7 @@ const presentedContexts: readonly TendCanvasContext[] = [
         version: 1,
         rootComponentId: "root",
         components: [
-          { id: "root", type: "stack", children: ["q", "r", "ok"] },
-          {
-            id: "q",
-            type: "note",
-            properties: {
-              text: "name the release and I'll cut it",
-              size: "small",
-            },
-          },
+          { id: "root", type: "stack", children: ["r", "ok"] },
           { id: "r", type: "row", children: ["tag", "log", "go"] },
           {
             id: "tag",
@@ -321,60 +310,34 @@ const artifactViews: readonly TendArtifactView[] = [
       version: 1,
       rootComponentId: "root",
       components: [
+        { id: "root", type: "stack", children: ["surface", "form"] },
+        // A drawing beside typed controls in one document: the canvas renders
+        // as a still drawing among its neighbours, the controls stay typed
+        // because code reads what they hold.
         {
-          id: "root",
-          type: "stack",
-          children: [
-            "heading",
-            "intro",
-            "metrics",
-            "callout",
-            "form",
-            "steps",
-            "code",
-            "table",
-            "chart",
-            "diagram",
-          ],
-        },
-        {
-          id: "heading",
-          type: "heading",
-          properties: { text: "A calm path to checkout", level: 1 },
-        },
-        {
-          id: "intro",
-          type: "prose",
+          id: "surface",
+          type: "canvas",
           properties: {
-            text: "Keep payment intent creation server-side, make retries idempotent, and let the client render one honest completion state.",
-          },
-        },
-        {
-          id: "metrics",
-          type: "row",
-          children: ["files", "tests", "risk"],
-        },
-        { id: "files", type: "metric", properties: { label: "Files", value: 6 } },
-        { id: "tests", type: "metric", properties: { label: "Tests", value: 14 } },
-        { id: "risk", type: "metric", properties: { label: "Risk", value: "Low" } },
-        {
-          id: "callout",
-          type: "callout",
-          properties: {
-            tone: "warning",
-            title: "Preserve idempotency",
-            text: "Reuse the cart identity when retrying payment intent creation.",
+            label: "the retry path, as the agent drew it",
+            width: 620,
+            height: 300,
+            elements: [
+              { kind: "text", x: 24, y: 18, text: "a calm path to checkout", size: 22, author: "agent" },
+              { kind: "rect", x: 40, y: 74, w: 150, h: 76, author: "agent" },
+              { kind: "text", x: 66, y: 102, text: "cart", size: 16, author: "agent" },
+              { kind: "arrow", x1: 190, y1: 112, x2: 300, y2: 112, author: "agent" },
+              { kind: "rect", x: 300, y: 74, w: 170, h: 76, author: "agent" },
+              { kind: "text", x: 318, y: 102, text: "payment intent", size: 16, author: "agent" },
+              { kind: "text", x: 40, y: 200, text: "idempotencyKey: cartId", size: 14, mono: true, author: "agent" },
+              { kind: "ellipse", x: 292, y: 62, w: 190, h: 100, color: "#b3372f", author: "user" },
+              { kind: "text", x: 300, y: 176, text: "retries safe here?", size: 18, color: "#b3372f", author: "user" },
+            ],
           },
         },
         {
           id: "form",
           type: "stack",
-          children: ["form-heading", "summary", "priority", "approved", "apply"],
-        },
-        {
-          id: "form-heading",
-          type: "heading",
-          properties: { text: "Tune this plan", level: 2 },
+          children: ["summary", "priority", "approved", "apply"],
         },
         {
           id: "summary",
@@ -399,57 +362,6 @@ const artifactViews: readonly TendArtifactView[] = [
           id: "apply",
           type: "button",
           properties: { label: "Send plan response", actionId: "apply-plan" },
-        },
-        {
-          id: "steps",
-          type: "list",
-          properties: {
-            items: [
-              "Add the typed payment boundary",
-              "Persist the intent before redirect",
-              "Reconcile success from the server",
-            ],
-          },
-        },
-        {
-          id: "code",
-          type: "code",
-          properties: {
-            language: "ts",
-            code: "const intent = await payments.create({\n  cartId,\n  idempotencyKey: cartId,\n})",
-          },
-        },
-        {
-          id: "table",
-          type: "table",
-          properties: {
-            columns: ["Layer", "Change", "Owner"],
-            rows: [
-              ["API", "Create intent", "api-agent"],
-              ["UI", "Confirm payment", "checkout-agent"],
-              ["Tests", "Retry + recovery", "checkout-agent"],
-            ],
-          },
-        },
-        {
-          id: "chart",
-          type: "chart",
-          properties: {
-            label: "Implementation confidence",
-            items: [
-              { label: "API", value: 82 },
-              { label: "UI", value: 64 },
-              { label: "Tests", value: 48 },
-            ],
-          },
-        },
-        {
-          id: "diagram",
-          type: "diagram",
-          properties: {
-            label: "Checkout sequence",
-            nodes: ["Cart", "Payment intent", "Confirmation", "Receipt"],
-          },
         },
       ],
       data: {
@@ -481,10 +393,12 @@ const artifactViews: readonly TendArtifactView[] = [
   },
 ]
 
-// Board vocabulary showcase — the step-1 acceptance set. Each document maps to
-// a landing vignette (site/index.html) so browser QC can compare side by side.
+// Board showcase. The board is one shared drawing: three canvases that between
+// them exercise every element kind, both ink voices, all four inks, and marks
+// from both authors — plus one typed-controls document, because the strips and
+// the door at a context still ask their questions with fields.
 const boardDocuments: Readonly<Record<string, TendArtifactDocument>> = {
-  // The successor board: a document that IS one canvas. Agent and user marks
+  // The board proper: a document that IS one canvas. Agent and user marks
   // render identically on purpose — provenance is data, not styling.
   "shared-canvas": {
     version: 1,
@@ -515,203 +429,114 @@ const boardDocuments: Readonly<Record<string, TendArtifactDocument>> = {
     ],
     data: {},
   },
-  "explain-a-diff": {
-    version: 1,
-    rootComponentId: "root",
-    components: [
-      { id: "root", type: "row", children: ["pin", "aside"] },
-      {
-        id: "pin",
-        type: "pin",
-        properties: {
-          title: "the whole diff",
-          text: "- retry(intent, delayMs)\n+ retry(intent, { key })",
-          weight: 3,
-        },
-      },
-      { id: "aside", type: "stack", children: ["note", "safe"], properties: { weight: 2 } },
-      {
-        id: "note",
-        type: "note",
-        properties: {
-          text: "the rename is the whole PR — callers own the idempotency key now",
-        },
-      },
-      {
-        id: "safe",
-        type: "note",
-        properties: { text: "nothing else moved. safe.", tint: "green" },
-      },
-    ],
-    data: {},
-  },
-  "plan-the-work": {
-    version: 1,
-    rootComponentId: "root",
-    components: [
-      { id: "root", type: "stack", children: ["plan"] },
-      {
-        id: "plan",
-        type: "plan",
-        properties: {
-          title: "flag rollout",
-          items: [
-            { text: "wire the flag", state: "done" },
-            { text: "5% canary — clean", state: "done" },
-            { text: "big-bang cutover", state: "crossed", why: "too risky — no fast rollback" },
-            // Agent-declared interactivity: this is the one item the user is
-            // asked to tick themselves, so the captures show both affordances
-            // side by side — drawn state above, a real checkbox here.
-            { text: "ramp 25% → 100%, watch p95", state: "open", actionId: "ramped" },
-          ],
-        },
-      },
-    ],
-    data: {},
-  },
+  // A review drawn rather than structured: the verdict in green, the worry
+  // ringed by hand, and the machine's own receipt printed in mono beneath it.
+  // What the ring means is the reader's to decide, which is the whole point.
   "review-a-pr": {
     version: 1,
     rootComponentId: "root",
     components: [
-      { id: "root", type: "stack", children: ["verdict", "worry", "checks", "ask"] },
+      { id: "root", type: "stack", children: ["surface"] },
       {
-        id: "verdict",
-        type: "note",
-        properties: { text: "ship it — one worry:", size: "large", tint: "green" },
-      },
-      {
-        id: "worry",
-        type: "sketch",
-        properties: { idiom: "ring", labels: ["no test on the retry path"] },
-      },
-      {
-        id: "checks",
-        type: "plan",
+        id: "surface",
+        type: "canvas",
         properties: {
-          items: [
-            { text: "types line up", state: "done" },
-            { text: "no public api change", state: "done" },
-          ],
-        },
-      },
-      {
-        id: "ask",
-        type: "ask",
-        properties: {
-          question: "merge now and add the test in a follow-up, or block on it?",
-          actions: [
-            { id: "merge-now", label: "Merge now" },
-            { id: "block", label: "Block on test" },
+          actionId: "canvas.hand-back",
+          label: "review of #488",
+          width: 800,
+          height: 460,
+          elements: [
+            { kind: "text", x: 40, y: 30, text: "ship it — one worry:", size: 24, color: "#2f7d44", author: "agent" },
+            { kind: "text", x: 60, y: 96, text: "no test on the retry path", size: 20, author: "agent" },
+            { kind: "ellipse", x: 46, y: 82, w: 320, h: 56, author: "agent" },
+            { kind: "text", x: 60, y: 178, text: "types line up · no public api change", size: 16, author: "agent" },
+            { kind: "text", x: 60, y: 240, text: "bun test payments · 41 pass / 0 fail", size: 14, mono: true, author: "agent" },
+            { kind: "arrow", x1: 420, y1: 110, x2: 560, y2: 96, color: "#2a5aa8", author: "user" },
+            { kind: "text", x: 570, y: 78, text: "follow-up is fine by me", size: 18, color: "#2a5aa8", author: "user" },
+            { kind: "stroke", points: [[60, 262], [300, 258], [520, 264]], color: "#2a5aa8", author: "user" },
           ],
         },
       },
     ],
     data: {},
   },
-  "diagram-the-infra": {
-    version: 1,
-    rootComponentId: "root",
-    components: [
-      { id: "root", type: "stack", children: ["title", "chain", "aside"] },
-      { id: "title", type: "note", properties: { text: "request path", tint: "ink" } },
-      {
-        id: "chain",
-        type: "sketch",
-        properties: { idiom: "boxes-arrows", labels: ["lb", "api", "queue", "worker"] },
-      },
-      {
-        id: "aside",
-        type: "sketch",
-        properties: { idiom: "margin-arrow", labels: ["queue absorbs the spikes"] },
-      },
-    ],
-    data: {},
-  },
-  "sketch-the-schema": {
-    version: 1,
-    rootComponentId: "root",
-    components: [
-      { id: "root", type: "stack", children: ["heading", "tables", "rel"] },
-      {
-        id: "heading",
-        type: "sketch",
-        properties: { idiom: "underline", labels: ["orders belong to users"] },
-      },
-      {
-        id: "tables",
-        type: "sketch",
-        properties: { idiom: "boxes-arrows", labels: ["users", "orders"] },
-      },
-      { id: "rel", type: "sketch", properties: { idiom: "margin-arrow", labels: ["1 — n"] } },
-    ],
-    data: {},
-  },
-  "fleet-board": {
-    version: 1,
-    rootComponentId: "root",
-    components: [
-      { id: "root", type: "stack", children: ["pair", "footer"] },
-      // Layout by composition: the two PR groups sit side by side in a row
-      // (wrapping on narrow widths) because the author composed them that way.
-      { id: "pair", type: "row", children: ["g141", "g140"] },
-      {
-        id: "g141",
-        type: "group",
-        properties: { title: "PR #141 — stacked on #140" },
-        children: ["ref141a", "ref141b", "note141"],
-      },
-      { id: "ref141a", type: "session-ref", properties: { sessionId: "medic-141", label: "fixing ci" } },
-      { id: "ref141b", type: "session-ref", properties: { sessionId: "reviewer-141", label: "reviewing once ci is green" } },
-      { id: "note141", type: "note", properties: { text: "rebase after #140 lands", tint: "brick" } },
-      {
-        id: "g140",
-        type: "group",
-        properties: { title: "PR #140 — lands first" },
-        children: ["ref140", "refgone"],
-      },
-      { id: "ref140", type: "session-ref", properties: { sessionId: "medic-140", note: "needs a call on the fixture" } },
-      { id: "refgone", type: "session-ref", properties: { sessionId: "medic-999", label: "archived reviewer", note: "kept for the thread" } },
-      {
-        id: "footer",
-        type: "note",
-        properties: { text: "boards link real sessions — click through", tint: "green" },
-      },
-    ],
-    data: {},
-  },
+  // Two voices on one surface: handwriting around a printed receipt. `mono` is
+  // the only thing separating them — a typeface is an attribute, never a type.
   "mixed-voice": {
     version: 1,
     rootComponentId: "root",
     components: [
-      { id: "root", type: "stack", children: ["lead", "pin", "read"] },
-      { id: "lead", type: "note", properties: { text: "here's what the log actually says:" } },
+      { id: "root", type: "stack", children: ["surface"] },
       {
-        id: "pin",
-        type: "pin",
+        id: "surface",
+        type: "canvas",
         properties: {
-          title: "pinned · bun test payments · exit 1",
-          text: "FAIL payments/retry.test.ts\n  expect(retryAt).toBe(now + 30_000)\n  received: now + 29_994  // 6ms drift",
+          actionId: "canvas.hand-back",
+          label: "what the log actually says",
+          width: 760,
+          height: 420,
+          elements: [
+            { kind: "text", x: 36, y: 26, text: "here's what the log actually says:", size: 20, author: "agent" },
+            { kind: "rect", x: 36, y: 74, w: 660, h: 130, author: "agent" },
+            { kind: "text", x: 52, y: 90, text: "FAIL payments/retry.test.ts", size: 14, mono: true, author: "agent" },
+            { kind: "text", x: 52, y: 118, text: "expect(retryAt).toBe(now + 30_000)", size: 14, mono: true, author: "agent" },
+            { kind: "text", x: 52, y: 146, text: "received: now + 29_994", size: 14, mono: true, author: "agent" },
+            { kind: "text", x: 36, y: 248, text: "6ms drift — the timer fires late.", size: 20, color: "#b3372f", author: "agent" },
+            { kind: "text", x: 36, y: 292, text: "freeze the clock.", size: 20, color: "#b3372f", author: "agent" },
+            { kind: "stroke", points: [[300, 152], [340, 168], [392, 176], [430, 168]], color: "#b3372f", author: "agent" },
+            { kind: "arrow", x1: 430, y1: 250, x2: 340, y2: 200, color: "#2f7d44", author: "user" },
+            { kind: "text", x: 440, y: 244, text: "agreed — fake timers", size: 18, color: "#2f7d44", author: "user" },
+          ],
         },
       },
-      { id: "read", type: "note", properties: { text: "6ms drift — the timer fires late. freeze the clock.", tint: "brick" } },
     ],
     data: {},
   },
+  // The reduced vocabulary that survives the canvas: controls whose values code
+  // reads, laid out by composition alone (a row inside a stack, weighted).
+  "typed-controls": {
+    version: 1,
+    rootComponentId: "root",
+    components: [
+      { id: "root", type: "stack", children: ["fields", "confirm", "go"] },
+      { id: "fields", type: "row", children: ["tag", "channel"] },
+      {
+        id: "tag",
+        type: "text-input",
+        properties: { label: "tag", binding: "tag", weight: 2 },
+      },
+      {
+        id: "channel",
+        type: "select",
+        properties: {
+          label: "channel",
+          binding: "channel",
+          options: ["canary", "stable"],
+          weight: 1,
+        },
+      },
+      {
+        id: "confirm",
+        type: "checkbox",
+        properties: { label: "tag as latest", binding: "latest" },
+      },
+      {
+        id: "go",
+        type: "button",
+        properties: { label: "Cut it", actionId: "cut-release" },
+      },
+    ],
+    data: { tag: "v2.4.0" },
+  },
 }
 
-// Board vocabulary showcase — one artifact per landing vignette plus a fleet
-// board and a mixed-voice board. The owning session carries every board as an
-// artifact summary; the sibling sessions exist so the fleet board's
-// session-refs resolve live (and one deliberately does not → ghost).
+// One artifact per showcase document, all carried by the session that wrote
+// them, so the window's board sidebar can page between them.
 const boardSummaries: readonly TendArtifactSummary[] = [
-  { artifactId: "explain-a-diff", title: "Explain a diff", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:00:00.000Z" },
-  { artifactId: "plan-the-work", title: "Plan the work", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:01:00.000Z" },
-  { artifactId: "review-a-pr", title: "Review a PR", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:02:00.000Z" },
-  { artifactId: "diagram-the-infra", title: "Diagram the infra", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:03:00.000Z" },
-  { artifactId: "sketch-the-schema", title: "Sketch the schema", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:04:00.000Z" },
-  { artifactId: "fleet-board", title: "Fleet board", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:05:00.000Z" },
-  { artifactId: "mixed-voice", title: "Mixed voices", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:06:00.000Z" },
-  { artifactId: "shared-canvas", title: "Shared canvas", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:07:00.000Z" },
+  { artifactId: "shared-canvas", title: "Shared canvas", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:00:00.000Z" },
+  { artifactId: "review-a-pr", title: "Review a PR", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:01:00.000Z" },
+  { artifactId: "mixed-voice", title: "Mixed voices", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:02:00.000Z" },
+  { artifactId: "typed-controls", title: "Typed controls", lifecycle: "active", revision: 4, updatedAt: "2026-07-17T09:03:00.000Z" },
 ]
 
 const boardContexts: readonly TendCanvasContext[] = [
@@ -728,9 +553,6 @@ const boardContexts: readonly TendCanvasContext[] = [
         activity: "idle",
         artifacts: boardSummaries,
       },
-      { id: "medic-141", displayName: "medic-141 · fixing ci", attachmentId: "medic-141", lifecycle: "alive", activity: "running" },
-      { id: "reviewer-141", displayName: "reviewer-141", attachmentId: "reviewer-141", lifecycle: "alive", activity: "idle" },
-      { id: "medic-140", displayName: "medic-140", attachmentId: "medic-140", lifecycle: "alive", activity: "requires-attention" },
     ],
   },
 ]
@@ -739,37 +561,34 @@ const boardArtifactViews: readonly TendArtifactView[] = boardSummaries.map(
   (summary) => ({ ...summary, sessionId: "board-demo", document: boardDocuments[summary.artifactId]! }),
 )
 
-// Board-placement (step 2) chip fixtures. A session shows the quiet mono `board`
-// chip only when it keeps the reserved artifact (`artifactId: "board"`, active).
-// The chip pulses in the call state when the board holds an unanswered `ask` —
-// unless the user is engaged with that session (its artifact surface is open),
-// which is reachable by clicking the chip.
+// Board-placement chip fixtures. A session shows the quiet mono `board` chip
+// only when it keeps the reserved artifact (`artifactId: "board"`, active);
+// clicking it opens the session's window with the board already showing. The
+// chip never pulses — a session asks for the user through agent status, and the
+// question itself is drawn on the board.
 const chipBoardDocuments: Readonly<Record<string, TendArtifactDocument>> = {
   "babysitter-479": {
     version: 1,
     rootComponentId: "root",
     components: [
-      { id: "root", type: "stack", children: ["title", "plan", "ask"] },
-      { id: "title", type: "note", properties: { text: "getting #479 green", size: "large" } },
+      { id: "root", type: "stack", children: ["surface"] },
       {
-        id: "plan",
-        type: "plan",
+        id: "surface",
+        type: "canvas",
         properties: {
-          items: [
-            { text: "bisect — it started at 9c41f2e", state: "done" },
-            { text: "rerun CI until it passes", state: "crossed", why: "too flaky to trust" },
-            { text: "fix the fixture — your call", state: "open" },
-          ],
-        },
-      },
-      {
-        id: "ask",
-        type: "ask",
-        properties: {
-          question: "fix the fixture now, or merge and follow up?",
-          actions: [
-            { id: "fix-now", label: "Fix now" },
-            { id: "follow-up", label: "Follow up" },
+          actionId: "canvas.hand-back",
+          label: "getting #479 green",
+          width: 700,
+          height: 420,
+          elements: [
+            { kind: "text", x: 32, y: 24, text: "getting #479 green", size: 24, author: "agent" },
+            { kind: "text", x: 48, y: 88, text: "bisect — it started at 9c41f2e", size: 18, author: "agent" },
+            { kind: "stroke", points: [[40, 100], [280, 96], [330, 102]], color: "#2f7d44", author: "agent" },
+            { kind: "text", x: 48, y: 142, text: "rerun CI until it passes", size: 18, author: "agent" },
+            { kind: "stroke", points: [[44, 154], [200, 150], [300, 156]], color: "#b3372f", author: "agent" },
+            { kind: "text", x: 48, y: 200, text: "fix the fixture — your call", size: 18, author: "agent" },
+            { kind: "ellipse", x: 40, y: 186, w: 330, h: 46, color: "#b3372f", author: "agent" },
+            { kind: "text", x: 48, y: 288, text: "CI #479 · 3 reds, same spec", size: 14, mono: true, author: "agent" },
           ],
         },
       },
@@ -780,15 +599,21 @@ const chipBoardDocuments: Readonly<Record<string, TendArtifactDocument>> = {
     version: 1,
     rootComponentId: "root",
     components: [
-      { id: "root", type: "stack", children: ["lead", "checks"] },
-      { id: "lead", type: "note", properties: { text: "left two notes, nothing blocking", tint: "green" } },
+      { id: "root", type: "stack", children: ["surface"] },
       {
-        id: "checks",
-        type: "plan",
+        id: "surface",
+        type: "canvas",
         properties: {
-          items: [
-            { text: "skim the diff", state: "done" },
-            { text: "flag the naming", state: "done" },
+          actionId: "canvas.hand-back",
+          label: "review of #488",
+          width: 700,
+          height: 360,
+          elements: [
+            { kind: "text", x: 32, y: 26, text: "left two notes, nothing blocking", size: 22, color: "#2f7d44", author: "agent" },
+            { kind: "text", x: 48, y: 92, text: "skim the diff", size: 18, author: "agent" },
+            { kind: "text", x: 48, y: 132, text: "flag the naming", size: 18, author: "agent" },
+            { kind: "arrow", x1: 240, y1: 140, x2: 330, y2: 132, author: "agent" },
+            { kind: "text", x: 340, y: 118, text: "searchIndex, not index", size: 16, author: "agent" },
           ],
         },
       },
@@ -908,92 +733,77 @@ const unreachableHomeContexts: readonly TendCanvasContext[] = [
   },
 ]
 
-// Context-board (step 3) fixtures. A context region shows the quiet mono
-// `board` chip when its snapshot carries a board summary; the chip pulses in
-// the call state when the board holds an `ask` (attention computed daemon-side,
-// carried on the summary). Opening the chip fetches the document below and
-// suppresses the call while the surface is open. Its session-refs resolve
-// within the context's own home — the fleet board points at its own sessions.
+// Context-board fixtures. A context region shows the quiet mono `board` chip
+// when its snapshot carries a board summary; the chip pulses in the call state
+// when the summary says the board wants attention (computed daemon-side).
+// Opening the chip fetches the document below and suppresses the call while the
+// surface is open. A context board draws like any other; where it wants an
+// answer code can read, it says so with typed controls on the action rails.
 const contextBoardDocuments: Readonly<Record<string, TendArtifactDocument>> = {
   "pr-medics": {
     version: 1,
     rootComponentId: "root",
     components: [
-      { id: "root", type: "stack", children: ["lede", "group", "note", "ask"] },
+      { id: "root", type: "stack", children: ["surface"] },
       {
-        id: "lede",
-        type: "note",
-        properties: { text: "watching the stacked PRs land", size: "large" },
-      },
-      {
-        id: "group",
-        type: "group",
-        properties: { title: "PR #141 — stacked on #140" },
-        children: ["ref-140", "ref-141"],
-      },
-      {
-        id: "ref-140",
-        type: "session-ref",
+        id: "surface",
+        type: "canvas",
         properties: {
-          sessionId: "medic-140",
-          label: "repairing the flaky suite",
-        },
-      },
-      {
-        id: "ref-141",
-        type: "session-ref",
-        properties: {
-          sessionId: "medic-141",
-          note: "rebase once #140 lands",
-        },
-      },
-      {
-        id: "note",
-        type: "note",
-        properties: { text: "both green before I merge the stack", tint: "green" },
-      },
-      {
-        id: "ask",
-        type: "ask",
-        properties: {
-          question: "land #140 now, or hold for #141?",
-          actions: [
-            { id: "land-140", label: "Land #140" },
-            { id: "hold", label: "Hold the stack" },
+          label: "watching the stacked PRs land",
+          width: 760,
+          height: 440,
+          elements: [
+            { kind: "text", x: 36, y: 26, text: "watching the stacked PRs land", size: 24, author: "agent" },
+            { kind: "rect", x: 48, y: 92, w: 210, h: 84, author: "agent" },
+            { kind: "text", x: 66, y: 118, text: "#140 flaky suite", size: 16, author: "agent" },
+            { kind: "arrow", x1: 258, y1: 134, x2: 400, y2: 134, author: "agent" },
+            { kind: "rect", x: 400, y: 92, w: 210, h: 84, author: "agent" },
+            { kind: "text", x: 418, y: 118, text: "#141 green CI", size: 16, author: "agent" },
+            { kind: "text", x: 400, y: 200, text: "rebase once #140 lands", size: 18, author: "agent" },
+            { kind: "text", x: 48, y: 276, text: "both green before I merge the stack", size: 20, color: "#2f7d44", author: "agent" },
+            { kind: "stroke", points: [[44, 300], [300, 296], [430, 302]], color: "#2f7d44", author: "agent" },
           ],
         },
       },
     ],
     data: {},
   },
+  // The other half of a context board: an answer code reads, riding the context
+  // action rails rather than the artifact interaction path.
   "release-crew": {
     version: 1,
     rootComponentId: "root",
     components: [
-      { id: "root", type: "stack", children: ["headline", "plan"] },
+      { id: "root", type: "stack", children: ["row", "cut"] },
+      { id: "row", type: "row", children: ["changelog", "latest"] },
       {
-        id: "headline",
-        type: "note",
-        properties: { text: "cutting 2.4 — nothing blocking", tint: "green" },
-      },
-      {
-        id: "plan",
-        type: "plan",
+        id: "changelog",
+        type: "select",
         properties: {
-          items: [
-            { text: "tag the release", state: "done" },
-            { text: "write the changelog", state: "open" },
-          ],
+          label: "changelog",
+          binding: "changelog",
+          options: ["draft", "full"],
+          value: "full",
         },
       },
+      {
+        id: "latest",
+        type: "checkbox",
+        properties: { label: "tag as latest", binding: "latest" },
+      },
+      {
+        id: "cut",
+        type: "button",
+        properties: { label: "Cut 2.4", actionId: "cut-release" },
+      },
     ],
-    data: {},
+    data: { latest: true },
   },
 }
 
 const contextBoardContexts: readonly TendCanvasContext[] = [
   {
-    // Call state: the board holds an unanswered `ask` → the chip pulses.
+    // Call state: the summary says this board wants attention → chip pulses.
     id: "pr-medics",
     title: "PR Medics",
     availability: "active",
@@ -1016,7 +826,7 @@ const contextBoardContexts: readonly TendCanvasContext[] = [
     ],
   },
   {
-    // Quiet state: a board with no `ask` → the chip stays quiet.
+    // Quiet state: a board wanting nothing → the chip stays quiet.
     id: "release-crew",
     title: "Release Crew",
     availability: "active",
@@ -1050,8 +860,8 @@ const contextBoardContexts: readonly TendCanvasContext[] = [
 
 /* The question a context asks at its door. Dragging "PR #479 · payments retry"
    from Workers onto Reviewers opens the intake panel instead of moving it: the
-   eyebrow and the Move/Cancel pair are Tend's print, the note and the fields
-   between them are the context's own words. */
+   eyebrow and the Move/Cancel pair are Tend's print, the fields between them
+   are the context's own question. */
 const intakeContexts: readonly TendCanvasContext[] = [
   {
     id: "workers",
@@ -1095,23 +905,18 @@ const intakeContexts: readonly TendCanvasContext[] = [
         version: 1,
         rootComponentId: "root",
         components: [
-          { id: "root", type: "stack", children: ["c0", "c1", "c2"] },
+          { id: "root", type: "stack", children: ["c0", "c1"] },
           {
             id: "c0",
-            type: "note",
-            properties: { text: "which PR should this one review?" },
-          },
-          {
-            id: "c1",
             type: "select",
             properties: {
-              label: "pull request",
+              label: "which PR should this one review?",
               binding: "pr",
               options: ["#479 payments retry", "#481 settle the flake", "#486 nav polish"],
             },
           },
           {
-            id: "c2",
+            id: "c1",
             type: "text-input",
             properties: { label: "anything to focus on?", binding: "instructions" },
           },

@@ -33,7 +33,6 @@ import {
   type ArtifactView,
 } from "./artifact"
 import {
-  boardDocumentHasAsk,
   compileBoardDocument,
   mergeCanvasMarks,
   type BoardInputComponent,
@@ -158,7 +157,7 @@ interface ActiveContextVersion {
 interface ContextBoardState {
   readonly document: () => ArtifactDocument | undefined
   readonly summary: () => CanvasContextBoard | undefined
-  readonly replace: (document: ArtifactDocument, hasAsk: boolean) => void
+  readonly replace: (document: ArtifactDocument) => void
 }
 
 const createContextBoardState = (): ContextBoardState => {
@@ -169,10 +168,14 @@ const createContextBoardState = (): ContextBoardState => {
   return {
     document: () => document,
     summary: () => summary,
-    replace: (nextDocument, hasAsk) => {
+    replace: (nextDocument) => {
       revision += 1
       document = nextDocument
-      summary = Object.freeze({ revision, attention: hasAsk })
+      // Nothing in the vocabulary asks any more — `ask` retired with the rest
+      // of the semantic components — so no board can raise the chip's call
+      // state. The field stays on the wire for the renderer that reads it and
+      // for the day something else earns the right to set it.
+      summary = Object.freeze({ revision, attention: false })
     },
   }
 }
@@ -1119,7 +1122,7 @@ const activateContext = (
           ),
           Effect.tap((document) =>
             Effect.sync(() => {
-              board.replace(document, boardDocumentHasAsk(document))
+              board.replace(document)
             }),
           ),
           Effect.zipRight(

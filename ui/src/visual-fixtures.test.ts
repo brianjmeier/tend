@@ -96,7 +96,7 @@ describe("Tend visual fixtures", () => {
     expect(composed?.actions).toEqual([{ id: "start-review" }])
     expect(
       composed?.document?.components.map((component) => component.type),
-    ).toEqual(["stack", "row", "note", "button"])
+    ).toEqual(["stack", "row", "text-input", "button"])
   })
 
   test("shows mutable labels separately from stable session identity", () => {
@@ -155,8 +155,7 @@ describe("Tend visual fixtures", () => {
       getVisualArtifacts("artifacts", "checkout-agent")[0]?.document.components
         .map(({ type }) => type),
     ).toEqual(expect.arrayContaining([
-      "code",
-      "table",
+      "canvas",
       "text-input",
       "select",
       "checkbox",

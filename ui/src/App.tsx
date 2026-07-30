@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { Archive, Check, FolderCode, Leaf, Pencil, Plus, Reply, RotateCcw, Search, Send, Settings, X } from "lucide-react"
 
 import {
@@ -15,7 +15,6 @@ import {
   type TendContextBoardView,
   type TendHomeProvisionResult,
   type TendHomeView,
-  type TendSessionRefView,
   type TendSettings,
 } from "./client"
 import { useRestoreFocus, trapTabKey } from "./a11y"
@@ -131,8 +130,6 @@ type ArchivedSessionsSurface = {
 type ContextBoardSurfaceState = {
   readonly contextId: string
   readonly contextTitle: string
-  // The board's home affiliation, so `session-ref`s resolve within it only.
-  readonly contextHome?: string
   readonly view?: TendContextBoardView
   readonly loading: boolean
   readonly error?: string
@@ -169,16 +166,11 @@ const activeBoardSummary = (
       artifact.lifecycle === "active",
   )
 
-// The board's attention call is driven by an `ask` component in its document.
-const documentHasAsk = (document: TendArtifactDocument): boolean =>
-  document.components.some((component) => component.type === "ask")
-
-// Everything a session has written, as the UI holds it. `hasAsk` drives the
-// chip's attention call; `views` are what the window sidebar renders, and stay
-// empty while the fetch is in flight or after it failed.
+// Everything a session has written, as the UI holds it. `views` are what the
+// window sidebar renders, and stay empty while the fetch is in flight or after
+// it failed.
 type SessionArtifacts = {
   readonly fingerprint: string
-  readonly hasAsk: boolean
   readonly views: readonly TendArtifactView[]
 }
 
@@ -201,8 +193,8 @@ const artifactFingerprint = (session: TendCanvasSession): string =>
 // Every session that has written something, with the documents. Summaries carry
 // no component info, so documents are fetched lazily — only for sessions that
 // keep an active artifact, and only when the fingerprint changes. Ordinary
-// canvas re-renders never refetch; a fetch failure degrades to "no call,
-// nothing to show".
+// canvas re-renders never refetch; a fetch failure degrades to "nothing to
+// show".
 const useSessionArtifacts = (
   client: TendClientPort,
   snapshot: TendCanvasSnapshot | undefined,
@@ -226,14 +218,10 @@ const useSessionArtifacts = (
         void client.inspectArtifacts(sessionId).then(
           (views) => {
             inFlight.current.delete(key)
-            const board = views.find(
-              (artifact) => artifact.artifactId === reservedBoardArtifactId,
-            )
             setArtifacts((current) => ({
               ...current,
               [sessionId]: {
                 fingerprint,
-                hasAsk: board !== undefined && documentHasAsk(board.document),
                 views: views.filter(
                   (artifact) => artifact.lifecycle === "active",
                 ),
@@ -246,7 +234,7 @@ const useSessionArtifacts = (
             inFlight.current.delete(key)
             setArtifacts((current) => ({
               ...current,
-              [sessionId]: { fingerprint, hasAsk: false, views: [] },
+              [sessionId]: { fingerprint, views: [] },
             }))
           },
         )
@@ -442,7 +430,6 @@ function SessionCard({
   onPointerDown,
   onOpen,
   onOpenBoard,
-  boardCall,
   isDragging,
   actionsDisabled,
 }: {
@@ -456,9 +443,6 @@ function SessionCard({
   readonly onOpen: () => void
   // Opens the session's window with the board already showing.
   readonly onOpenBoard: () => void
-  // The board keeps an unanswered `ask` and the user is not engaged with this
-  // session — the chip pulses in the call state until answered or opened.
-  readonly boardCall: boolean
   readonly isDragging: boolean
   // The session's home is unreachable: its rows still list (last known state),
   // but every mutating action is suppressed because the daemon cannot answer.
@@ -712,13 +696,9 @@ function SessionCard({
       </button>
       {activeBoardSummary(session) === undefined ? null : (
         <button
-          className={`board-chip${boardCall ? " board-chip--call" : ""}`}
+          className="board-chip"
           type="button"
-          aria-label={
-            boardCall
-              ? `Open board for ${labelledIdentity}, needs you`
-              : `Open board for ${labelledIdentity}`
-          }
+          aria-label={`Open board for ${labelledIdentity}`}
           title="Open board"
           onClick={onOpenBoard}
         >
@@ -793,11 +773,8 @@ function ContextRegion({
   onSessionPointerDown,
   onSessionOpen,
   onBoardOpen,
-  boardCallSessions,
   onContextBoardOpen,
   contextBoardCall,
-  resolveSessionRef,
-  onOpenSessionRef,
 }: {
   readonly client: TendClientPort
   readonly context: TendCanvasContext
@@ -829,19 +806,8 @@ function ContextRegion({
     session: TendCanvasSession,
     contextTitle: string,
   ) => void
-  readonly boardCallSessions: ReadonlySet<string>
   readonly onContextBoardOpen: (context: TendCanvasContext) => void
   readonly contextBoardCall: boolean
-  // A context may pin a live `session-ref` on its own region surface; both are
-  // resolved in this context's home, exactly like a board's refs.
-  readonly resolveSessionRef: (
-    sessionId: string,
-    home: string | undefined,
-  ) => TendSessionRefView | undefined
-  readonly onOpenSessionRef: (
-    sessionId: string,
-    home: string | undefined,
-  ) => void
 }) {
   const titleId = `context-title-${index}`
   const sessionCount = context.sessions.length
@@ -997,12 +963,6 @@ function ContextRegion({
             <div className="context-presentation__surface">
               <ArtifactRenderer
                 document={presentation.document}
-                resolveSessionRef={(sessionId) =>
-                  resolveSessionRef(sessionId, context.home)
-                }
-                onOpenSession={(sessionId) =>
-                  onOpenSessionRef(sessionId, context.home)
-                }
                 {...(isUnreachable
                   ? {}
                   : {
@@ -1071,7 +1031,6 @@ function ContextRegion({
               }
               onOpen={() => onSessionOpen(session, context.title)}
               onOpenBoard={() => onBoardOpen(session, context.title)}
-              boardCall={boardCallSessions.has(session.id)}
               isDragging={
                 dragVisual?.sessionId === session.id &&
                 dragVisual.sourceContextId === context.id
@@ -1215,24 +1174,6 @@ export function TendApp({
   const settingsFormRef = useRef<HTMLFormElement>(null)
   const archivedSessionsRef = useRef<HTMLElement>(null)
   const [windowsOpen, setWindowsOpen] = useState(false)
-  // Attachment ids with an open terminal window — the per-session half of the
-  // board attention model's engagement signal. The updater bails to the same
-  // Set when the ids are unchanged so the manager's effect cannot re-render
-  // the app in a loop.
-  const [openAttachmentIds, setOpenAttachmentIds] = useState<ReadonlySet<string>>(
-    new Set(),
-  )
-  const handleOpenAttachmentsChange = useCallback(
-    (attachmentIds: readonly string[]) => {
-      setOpenAttachmentIds((current) =>
-        current.size === attachmentIds.length &&
-        attachmentIds.every((id) => current.has(id))
-          ? current
-          : new Set(attachmentIds),
-      )
-    },
-    [],
-  )
 
   useRestoreFocus(settingsDraft !== null)
   useRestoreFocus(archivedSessionsSurface !== null)
@@ -1289,32 +1230,6 @@ export function TendApp({
     [snapshot, canvasSearch],
   )
   const appearance = availableSettings?.appearance ?? "light"
-  // A board's chip pulses only when its document holds an unanswered `ask` and
-  // the user is not engaged with that session — engaged meaning its terminal
-  // window is open, which is where the board itself now lives. The suppression
-  // is UI-side per the attention model: the daemon carries nothing about it.
-  //
-  // Memoized because `artifactFingerprint` sorts, and dragging a card runs this
-  // component at pointer rate — none of which touches these three inputs.
-  const boardCallSessions = useMemo(() => {
-    const calling = new Set<string>()
-    for (const context of snapshot?.contexts ?? []) {
-      for (const session of context.sessions) {
-        const summary = activeBoardSummary(session)
-        if (summary === undefined) continue
-        const loaded = sessionArtifacts[session.id]
-        if (
-          loaded?.fingerprint === artifactFingerprint(session) &&
-          loaded.hasAsk &&
-          !openAttachmentIds.has(session.attachmentId)
-        ) {
-          calling.add(session.id)
-        }
-      }
-    }
-    return calling
-  }, [snapshot, sessionArtifacts, openAttachmentIds])
-
   // What each open session window can slide in, keyed by attachmentId because
   // that is a window's identity. The fingerprint comes from the canvas snapshot
   // — synchronously, so a window knows at open time what it arrived to — while
@@ -1331,7 +1246,6 @@ export function TendApp({
         byAttachment[session.attachmentId] = {
           sessionId: session.id,
           fingerprint,
-          hasAsk: fresh?.hasAsk ?? false,
           views: fresh?.views ?? [],
         }
       }
@@ -1339,10 +1253,10 @@ export function TendApp({
     return byAttachment
   }, [snapshot, sessionArtifacts])
 
-  // A context board's chip pulses when its summary carries an unanswered `ask`
-  // (attention computed daemon-side) and the user is not engaged with it —
-  // engaged meaning that context's board surface is open. Suppression is
-  // UI-side, exactly like the session board attention model.
+  // A context board's chip pulses when its summary says the board wants
+  // attention (computed daemon-side, where the document lives) and the user is
+  // not engaged with it — engaged meaning that context's board surface is open.
+  // Suppression is UI-side: the daemon carries nothing about engagement.
   const engagedBoardContextId = contextBoardSurface?.contextId
   const contextBoardCallContexts = useMemo(() => {
     const calling = new Set<string>()
@@ -1703,76 +1617,6 @@ export function TendApp({
     })
   }
 
-  // Resolve a `session-ref` within one home only — session ids are home-scoped
-  // in the UI, so an id from another home must not mis-resolve. `home` is the
-  // board's own home (undefined = local); contexts filter by exact match.
-  const resolveSessionRefInHome = (
-    sessionId: string,
-    home: string | undefined,
-  ) => {
-    const found = (snapshot?.contexts ?? [])
-      .filter((context) => context.home === home)
-      .flatMap((context) => context.sessions)
-      .find((session) => session.id === sessionId)
-    return found === undefined
-      ? undefined
-      : {
-          id: found.id,
-          archived: false,
-          ...(found.displayName === undefined
-            ? {}
-            : { displayName: found.displayName }),
-          ...(found.activity === undefined
-            ? {}
-            : { activity: found.activity }),
-          ...(found.lifecycle === undefined
-            ? {}
-            : { lifecycle: found.lifecycle }),
-        }
-  }
-
-  // Session artifacts and session boards resolve refs across every home: their
-  // own home is not carried on the artifact, and ids are unique enough in
-  // practice that a miss is better than a false negative. A miss renders the
-  // "gone" ghost.
-  const resolveSessionRefAnywhere = (sessionId: string) => {
-    const found = snapshot?.contexts
-      .flatMap((context) => context.sessions)
-      .find((session) => session.id === sessionId)
-    return found === undefined
-      ? undefined
-      : {
-          id: found.id,
-          archived: false,
-          ...(found.displayName === undefined
-            ? {}
-            : { displayName: found.displayName }),
-          ...(found.activity === undefined ? {} : { activity: found.activity }),
-          ...(found.lifecycle === undefined
-            ? {}
-            : { lifecycle: found.lifecycle }),
-        }
-  }
-
-  const openSessionAnywhere = (sessionId: string) => {
-    const match = snapshot?.contexts
-      .flatMap((context) =>
-        context.sessions.map((session) => ({ context, session })),
-      )
-      .find((entry) => entry.session.id === sessionId)
-    if (match !== undefined) openSession(match.session, match.context.title)
-  }
-
-  const openSessionInHome = (sessionId: string, home: string | undefined) => {
-    const match = (snapshot?.contexts ?? [])
-      .filter((context) => context.home === home)
-      .flatMap((context) =>
-        context.sessions.map((session) => ({ context, session })),
-      )
-      .find((entry) => entry.session.id === sessionId)
-    if (match !== undefined) openSession(match.session, match.context.title)
-  }
-
   // The context region's board chip opens the board on its own surface, routing
   // the document fetch by the context's home and caching by revision so
   // reopening the same revision never refetches.
@@ -1785,7 +1629,6 @@ export function TendApp({
       contextId: context.id,
       contextTitle: context.title,
       loading: false,
-      ...(context.home === undefined ? {} : { contextHome: context.home }),
     }
     const cached =
       cacheKey === undefined
@@ -2211,11 +2054,8 @@ export function TendApp({
                 onSessionPointerDown={beginSessionDrag}
                 onSessionOpen={openSession}
                 onBoardOpen={openBoard}
-                boardCallSessions={boardCallSessions}
                 onContextBoardOpen={openContextBoard}
                 contextBoardCall={contextBoardCallContexts.has(context.id)}
-                resolveSessionRef={resolveSessionRefInHome}
-                onOpenSessionRef={openSessionInHome}
               />
             ))}
           </div>
@@ -2354,12 +2194,6 @@ export function TendApp({
             )
           }
           onSelect={() => reopenContextBoard(contextBoardSurface.contextId)}
-          resolveSessionRef={(sessionId) =>
-            resolveSessionRefInHome(sessionId, contextBoardSurface.contextHome)
-          }
-          onOpenSession={(sessionId) =>
-            openSessionInHome(sessionId, contextBoardSurface.contextHome)
-          }
           onClose={() => {
             contextBoardRequest.current += 1
             setContextBoardSurface(null)
@@ -2379,10 +2213,7 @@ export function TendApp({
         onBoardMarks={(sessionId, marks) =>
           client.applyArtifactCanvasMarks(sessionId, marks)
         }
-        onOpenSession={openSessionAnywhere}
-        resolveSessionRef={resolveSessionRefAnywhere}
         onWindowCountChange={(count) => setWindowsOpen(count > 0)}
-        onOpenAttachmentsChange={handleOpenAttachmentsChange}
         onClosed={({ attachmentId, retention }) => {
           if (
             retention === "independent" &&

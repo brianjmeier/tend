@@ -1,15 +1,33 @@
 # The board API — handwriting + references
 
-> **SUPERSEDED FOR SESSION BOARDS — 2026-07-29.** Brian's call, reversing the
-> twice-closed freeform decision below (§1 "No x/y, no raw strokes" and
-> `agent-boards-plan.md` Decision 1) knowingly: **the session board is now one
-> shared drawing canvas, and the component vocabulary retires from that
-> path.** Meaning lives in the perceiver, not the protocol — the agent reads
-> the board multimodally the way a person would, and whatever conventions the
-> two parties develop are theirs. Nothing below is deleted yet because the
-> same vocabulary still serves the context-side mounts (presentation strip,
-> intake panel, context boards — pr-medics' fleet board included); migrating
-> or retiring those is the follow-up teardown. What shipped:
+> **SUPERSEDED — 2026-07-29/30. The teardown is complete.** Brian's call,
+> reversing the twice-closed freeform decision below (§1 "No x/y, no raw
+> strokes" and `agent-boards-plan.md` Decision 1) knowingly: **every agent- or
+> context-authored surface now speaks one of two things — drawings or typed
+> controls — and the 26-type semantic vocabulary is deleted.** Meaning lives
+> in the perceiver, not the protocol.
+>
+> **The perceiver rule (what decided each mount):** a surface read by a
+> perceiver (human or agent) draws — it is a `canvas` of elements, and what a
+> mark means is decided by whoever looks at it. A control consumed by *code*
+> (a context handler reading bound values) stays typed — code cannot
+> perceive. The surviving compiled vocabulary is therefore exactly:
+> `canvas`, `text-input`, `select`, `checkbox`, `button`, `stack`, `row`.
+> Deleted everywhere (compiler, renderer, examples, fixtures): note, plan,
+> pin, sketch, ask, session-ref, context-ref, group, heading, prose,
+> markdown, callout, code, table, list, metric, chart, diagram, image,
+> divider. Boards stored in the retired vocabulary degrade to fallback boxes
+> naming each type; the next draw replaces them — that is the migration.
+>
+> **Recorded losses, accepted with the decision:** live session-ref chips
+> (fleet boards draw session names as text; liveness and click-to-open died
+> with the reference types), `ask`-driven board attention (the agent-status
+> channel carries "I need you"; the question itself is drawn), and
+> user-checkable plan items (ticks are drawn and perceived, not dispatched).
+> The body of this document below the shipped-list describes the retired
+> design and stays as history.
+>
+> What shipped first (the session-board replacement):
 >
 > - **The element grammar** (`src/board.ts`, canvas section): five kinds —
 >   stroke, text, rect, ellipse, arrow — with integer geometry, `color`,

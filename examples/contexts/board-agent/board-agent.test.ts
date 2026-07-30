@@ -212,7 +212,7 @@ test("the shipped context builds and loads the way the daemon loads it", async (
     const prepared = await Effect.runPromise(
       prepareContextCommands(definition.commands ?? []),
     )
-    expect(prepared.descriptors[0]?.description).toContain("do not compose")
+    expect(prepared.descriptors[0]?.description).toContain("do not draw it")
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

@@ -200,8 +200,8 @@ const documentOf = (components: number) => ({
     },
     ...Array.from({ length: components - 1 }, (_, at) => ({
       id: `c${at}`,
-      type: "prose",
-      properties: { text: `block ${at}` },
+      type: "checkbox",
+      properties: { label: `block ${at}`, binding: `b${at}` },
     })),
   ],
   data: {},

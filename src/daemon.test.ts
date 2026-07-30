@@ -752,7 +752,9 @@ test("the daemon serves a context board document and hides absent ones behind on
         "export default defineContext({",
         `  id: "workers", title: "Workers",`,
         "  setup: (toolkit) => toolkit.setBoard([",
-        `    { type: "note", properties: { text: "Triage the queue" } },`,
+        `    { type: "canvas", properties: { elements: [`,
+        `      { kind: "text", x: 20, y: 30, text: "Triage the queue" },`,
+        `    ] } },`,
         "  ]),",
         "})",
       ].join("\n"),
@@ -799,7 +801,7 @@ test("the daemon serves a context board document and hides absent ones behind on
       result.present.body.result.document.components.map(
         (component: { type: string }) => component.type,
       ),
-    ).toEqual(["stack", "note"])
+    ).toEqual(["stack", "canvas"])
     expect(result.missing).toEqual({
       status: 400,
       body: {

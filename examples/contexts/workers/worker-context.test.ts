@@ -6,6 +6,7 @@ import type {
   ContextToolkit,
   CreateSessionInput,
 } from "../../../src/index"
+import { compileBoardDocument } from "../../../src/board"
 import { createWorkersContextDefinition } from "./worker-context"
 import type { WorkerHarnessAdapter } from "./worker-session"
 
@@ -81,11 +82,21 @@ test("Workers presents Ready and its action creates one caller-identified generi
       type: "row",
       children: [
         {
-          type: "note",
+          type: "canvas",
           properties: {
-            text: "spin one up — each gets its own workspace",
-            size: "small",
-            tint: "ink",
+            elements: [
+              {
+                kind: "text",
+                x: 12,
+                y: 28,
+                text: "spin one up — each gets its own workspace",
+                size: 14,
+                color: "#1a1a1a",
+                author: "agent",
+              },
+            ],
+            width: 420,
+            height: 100,
           },
         },
         {
@@ -98,6 +109,11 @@ test("Workers presents Ready and its action creates one caller-identified generi
       ],
     },
   ])
+  // The daemon compiles the strip before it renders, so a component the
+  // vocabulary does not admit fails at setup rather than showing an empty row.
+  expect(
+    compileBoardDocument(presentation.components as never).rootComponentId,
+  ).toBe("root")
   expect(presentation.actions).toHaveLength(1)
   const action = presentation.actions?.[0]
   if (action === undefined) throw new Error("start action was not set")
