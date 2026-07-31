@@ -70,7 +70,43 @@ pi-extension + real wire client; a forged `author:"agent"` is overwritten to
 are faked (`createDefaultTendWireClient` takes an injectable env,
 wire-client.ts:344).
 
-## The install (updated 2026-07-31 ~12:04 — `3b53536c` is the live app)
+## The live loop feel-test found two real defects (both FIXED, `6793483b` + `59767f71`)
+
+Brian drew on a worker's board and hit both within minutes — neither was
+reachable by any gate we had:
+
+1. **Hand-back errored "Tend's local service could not be reached."** The
+   webview reaches the daemon through the Rust bridge (`src-tauri/src/uds.rs`),
+   whose `validate_request` allowlists every path — and the marks route
+   shipped without an arm. The bridge refused the POST as
+   `bridge-invalid-request`, and daemon-rpc wears ANY invoke rejection as
+   daemon-unavailable, so the symptom pointed at a dead daemon that was fine.
+   The live-path e2e drives the bun wire client over the real socket; the
+   bridge exists only in the installed app. **Rule: a new daemon route isn't
+   done until `uds.rs` has its arm** — nothing structural enforces this yet.
+2. **The text tool couldn't type.** The entry input mounts and autofocuses
+   during pointerdown; the compat mousedown that trails it moves focus to the
+   body, and that blur commits an empty draft and unmounts the input before a
+   key lands. Headless tests never fire the compat event — real pointers do.
+   The surface now cancels the mousedown, and a canvas press is what settles
+   an open note (pen and erase included), doing the job the blur used to.
+
+Related caution: the bridge caps POST bodies at 64KiB (`MAX_REQUEST_BYTES`).
+A very heavy hand-back — a dozen max-length strokes — would be refused and
+wear the same "could not be reached" costume. Not today's problem, but if it
+ever bites, the fix is a friendlier error (or chunked hand-backs), not a
+bigger cap alone.
+
+## The install (updated 2026-07-31 ~17:30 — `59767f71` is the live app)
+
+Fourth install, after the two feel-test fixes: old app at
+`~/.Trash/Tend-pre-boardfixes-20260731-173008.app`; fresh daemon
+`dfcc6aa4…`, three contexts active. The daemon was TERMed with ONE session
+alive (`worker-62623ce6…`, workers) — it survived in zellij and the new
+daemon re-adopted it, first live proof of that path. Gates 808 bun /
+97 cargo / 0 fail.
+
+## The previous install (2026-07-31 ~12:04, superseded)
 
 Re-installed after the board-chip fix: **no board, no chip** — the session
 titlebar toggle renders only once the artifact fetch lands with views
@@ -104,11 +140,11 @@ notes below still describe the procedure and its hazards.
 
 ## Next session, in order
 
-1. **Live loop feel-test**: start a worker, agent `board_update`s, draw back
-   in the board column, agent `board_look`s. Machinery is proven; the FEEL is
-   not (hand-back → notice → look latency; auto-handoff-on-pause exists only
-   in the standalone PoC, not the app). The themed build is installed, so
-   this can start cold.
+1. **Resume the live loop feel-test**: it STARTED (worker-62623ce6 in
+   workers, still alive) and immediately surfaced the two defects above —
+   both now fixed and installed, so hand-back and text notes work. What's
+   still unmeasured is the FEEL: hand-back → notice → `board_look` latency;
+   auto-handoff-on-pause exists only in the standalone PoC, not the app.
 2. Carried items: devbox live checks (box is DOWN; starting it =
    `gcloud compute instances start dev-brian`, zone us-west1-a, project
    theoai-devservers — ask Brian, you cannot run it); remote-daemon phase 5;
