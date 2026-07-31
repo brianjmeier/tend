@@ -1,6 +1,36 @@
-# Tend handoff — 2026-07-31 (evening)
+# Tend handoff — 2026-07-31 (night)
 
-## The board UI redesign: texture is authorship (`ccd8dbf0`)
+## The board draws like the landing (`769e55cc`)
+
+Brian pointed at the landing vignette: "that's what we aim for" — the sketch
+look of the shapes, Excalidraw-grade; plus a side toolbar, a better color
+picker, and hotkeys. What shipped on top of `ccd8dbf0`:
+
+1. **The hand grew up.** `sketchLine` bows every line off-axis with endpoint
+   overshoot (the rough.js idea), `sketchEllipseLoop` closes past a full turn
+   through smoothed midpoints. Two pens inside one idiom (`sketchPenFor`):
+   the agent's charcoal doubles every outline loosely; the user's fineliner
+   takes one firm pass with a quieter waver. Authorship still reads at a
+   glance — without the sterile "plotted" look the first cut had.
+2. **Side island + picker + hotkeys.** Tools float in a vertical island at
+   the board's left edge; the ink picker is a current-color button opening a
+   palette popover beside it; hotkeys P/R/O/A/T/E + 1-4 live on the board
+   wrap only (the terminal never loses a key). On a cramped board
+   (wrap < 280px tall — the sidebar tile) the island falls back to a compact
+   row ABOVE the paper, because the vertical overlay blanketed a 180px
+   drawing's left edge and ate presses — found live when a Playwright drag
+   landed on a tool button instead of the paper.
+3. **Focus discipline, relearned.** A press only takes focus for hotkeys
+   when no note entry is in play; focusing the wrap mid-press with an entry
+   open re-enters the blur/commit choreography and the entry silently loses
+   its keys (happy-dom showed it as an entry that ignores Enter).
+
+**Session-refs exploration** (Brian: "have a subagent explore, but not
+implement right away"): a background explorer is researching stateful canvas
+regions — agent connects a drawn region to a session/PR monitor, user click
+opens the session. Brief lands in this handoff / as a proposal doc when done.
+
+## The previous round: texture is authorship (`ccd8dbf0`)
 
 Brian asked for an Excalidraw-inspired board where agent and user share the
 same tools and palette but a **distinct texture tells you who drew what**,
@@ -128,7 +158,14 @@ wear the same "could not be reached" costume. Not today's problem, but if it
 ever bites, the fix is a friendlier error (or chunked hand-backs), not a
 bigger cap alone.
 
-## The install (updated 2026-07-31 ~18:23 — `ccd8dbf0` is the live app)
+## The install (updated 2026-07-31 ~19:12 — `769e55cc` is the live app)
+
+Sixth install, after the landing-look round: old app at
+`~/.Trash/Tend-pre-boardlook-20260731-191205.app`; fresh daemon
+`64080efb…`, three contexts active, idle at TERM. Gates 814 bun / 97 cargo /
+0 fail.
+
+## The previous install (2026-07-31 ~18:23, superseded)
 
 Fifth install, after the board-UI redesign: old app at
 `~/.Trash/Tend-pre-boardui-20260731-182322.app`; fresh daemon `0d2f2196…`,
