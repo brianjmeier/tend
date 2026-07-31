@@ -326,8 +326,6 @@ export function SessionAttachmentWindow({
               {shown.artifactId === reservedBoardArtifactId
                 ? "board"
                 : shown.title}
-              {" · revision "}
-              {shown.revision}
             </span>
             <IconActionButton
               label={`Dismiss the board for ${sessionWindow.title}`}

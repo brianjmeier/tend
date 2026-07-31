@@ -1628,28 +1628,50 @@ select:focus-visible {
   gap: 8px;
 }
 
+/* The tool island: one floating card in the Excalidraw idiom — quiet icon
+   buttons, a soft active tint, the shared inks behind a hairline divider.
+   Both hands hold these same tools; only the drawn texture tells them apart. */
 .artifact-canvas__tools {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   flex-wrap: wrap;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+  border-radius: 10px;
+  background: var(--card-bg);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
 .artifact-canvas__tool {
-  padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
   cursor: pointer;
 }
 
-.artifact-canvas__tool--active {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper, #fff);
+.artifact-canvas__tool:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+.artifact-canvas__tool--active,
+.artifact-canvas__tool--active:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.artifact-canvas__divider {
+  width: 1px;
+  height: 18px;
+  margin-inline: 4px;
+  background: color-mix(in srgb, var(--line) 55%, transparent);
 }
 
 .artifact-canvas__swatches {
@@ -1659,24 +1681,24 @@ select:focus-visible {
 }
 
 .artifact-canvas__swatch {
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--line);
+  width: 15px;
+  height: 15px;
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
   border-radius: 50%;
   cursor: pointer;
   padding: 0;
 }
 
 .artifact-canvas__swatch--active {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
 .artifact-canvas__hand-back {
   margin-left: auto;
-  padding: 3px 10px;
+  padding: 4px 10px;
   border: 1px solid var(--accent, #2a5aa8);
-  border-radius: var(--radius-control);
+  border-radius: 7px;
   background: var(--accent, #2a5aa8);
   color: #fff;
   font-family: var(--mono);

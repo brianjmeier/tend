@@ -10,6 +10,7 @@ import {
 import {
   ArtifactRenderer,
   type CanvasInkTheme,
+  canvasMarkVoice,
   resolveCanvasInk,
 } from "./ArtifactPanel"
 import {
@@ -690,7 +691,15 @@ test("typing on the canvas and handing back sends the marks with the declared ac
     componentId: "surface",
     actionId: "canvas.hand-back",
     add: [
-      { kind: "text", x: 0, y: 0, text: "backoff here?", size: 16, color: "#1a1a1a" },
+      {
+        kind: "text",
+        x: 0,
+        y: 0,
+        text: "backoff here?",
+        size: 16,
+        color: "#1a1a1a",
+        author: "user",
+      },
     ],
     removeIndexes: [],
   })
@@ -760,8 +769,24 @@ test("a second press settles the open note; the entry moves on without losing it
   fireEvent.click(getByRole("button", { name: "hand back (2)" }))
   await waitFor(() => expect(marks.length).toBe(1))
   expect(marks[0]!.add).toEqual([
-    { kind: "text", x: 0, y: 0, text: "first note", size: 16, color: "#1a1a1a" },
-    { kind: "text", x: 0, y: 0, text: "second note", size: 16, color: "#1a1a1a" },
+    {
+      kind: "text",
+      x: 0,
+      y: 0,
+      text: "first note",
+      size: 16,
+      color: "#1a1a1a",
+      author: "user",
+    },
+    {
+      kind: "text",
+      x: 0,
+      y: 0,
+      text: "second note",
+      size: 16,
+      color: "#1a1a1a",
+      author: "user",
+    },
   ])
 })
 
@@ -785,6 +810,99 @@ test("a pen press settles an open note before the stroke begins", () => {
   fireEvent.pointerDown(surface, { clientX: 0, clientY: 0 })
   getByRole("button", { name: "hand back (1)" })
   expect(container.querySelector(".artifact-canvas__text-entry")).toBeNull()
+})
+
+// The headless surface has a zero-sized box, and every pointer collapses to
+// canvas (0,0) — a drag that never moves cannot make a shape. Giving the
+// surface a real box maps client coordinates 1:1 onto the 800×500 canvas.
+const measureSurface = (surface: Element): void => {
+  ;(surface as HTMLCanvasElement).getBoundingClientRect = () =>
+    ({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 500,
+      width: 800,
+      height: 500,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect
+}
+
+test("a dragged rectangle hands back a user-authored rect, wherever the drag started", async () => {
+  const marks: Array<Record<string, unknown>> = []
+  const { container, getByRole } = render(
+    <ArtifactRenderer
+      artifactId="board-rect"
+      artifactRevision={3}
+      document={canvasBoard([], "canvas.hand-back")}
+      onCanvasMarks={async (input) => {
+        marks.push(input as unknown as Record<string, unknown>)
+      }}
+    />,
+  )
+  fireEvent.click(getByRole("button", { name: "rect" }))
+  const surface = container.querySelector(".artifact-canvas__surface")!
+  measureSurface(surface)
+  // Dragged up and to the left: the stored rect must still be normalized
+  // to its top-left corner.
+  fireEvent.pointerDown(surface, { clientX: 220, clientY: 140 })
+  fireEvent.pointerMove(surface, { clientX: 100, clientY: 80 })
+  fireEvent.pointerUp(surface)
+  fireEvent.click(getByRole("button", { name: "hand back (1)" }))
+  await waitFor(() => expect(marks.length).toBe(1))
+  expect(marks[0]!.add).toEqual([
+    { kind: "rect", x: 100, y: 80, w: 120, h: 60, color: "#1a1a1a", author: "user" },
+  ])
+})
+
+test("a dragged ellipse and arrow hand back the agent's own element kinds", async () => {
+  const marks: Array<Record<string, unknown>> = []
+  const { container, getByRole } = render(
+    <ArtifactRenderer
+      artifactId="board-shapes"
+      artifactRevision={3}
+      document={canvasBoard([], "canvas.hand-back")}
+      onCanvasMarks={async (input) => {
+        marks.push(input as unknown as Record<string, unknown>)
+      }}
+    />,
+  )
+  const surface = container.querySelector(".artifact-canvas__surface")!
+  measureSurface(surface)
+  fireEvent.click(getByRole("button", { name: "ellipse" }))
+  fireEvent.pointerDown(surface, { clientX: 10, clientY: 10 })
+  fireEvent.pointerMove(surface, { clientX: 60, clientY: 40 })
+  fireEvent.pointerUp(surface)
+  fireEvent.click(getByRole("button", { name: "arrow" }))
+  fireEvent.pointerDown(surface, { clientX: 40, clientY: 40 })
+  fireEvent.pointerMove(surface, { clientX: 200, clientY: 120 })
+  fireEvent.pointerUp(surface)
+  fireEvent.click(getByRole("button", { name: "hand back (2)" }))
+  await waitFor(() => expect(marks.length).toBe(1))
+  expect(marks[0]!.add).toEqual([
+    { kind: "ellipse", x: 10, y: 10, w: 50, h: 30, color: "#1a1a1a", author: "user" },
+    { kind: "arrow", x1: 40, y1: 40, x2: 200, y2: 120, color: "#1a1a1a", author: "user" },
+  ])
+})
+
+test("a bare press with a shape tool leaves nothing to hand back", () => {
+  const { container, getByRole } = render(
+    <ArtifactRenderer
+      artifactId="board-shape-tap"
+      artifactRevision={3}
+      document={canvasBoard([], "canvas.hand-back")}
+      onCanvasMarks={async () => undefined}
+    />,
+  )
+  fireEvent.click(getByRole("button", { name: "rect" }))
+  const surface = container.querySelector(".artifact-canvas__surface")!
+  measureSurface(surface)
+  fireEvent.pointerDown(surface, { clientX: 50, clientY: 50 })
+  fireEvent.pointerUp(surface)
+  const handBack = getByRole("button", { name: "hand back" }) as HTMLButtonElement
+  expect(handBack.disabled).toBe(true)
 })
 
 test("erasing a drawn element travels as its index, and erasing is undone by nothing", async () => {
@@ -859,6 +977,16 @@ test("a canvas beside typed controls renders read-only among them", () => {
   getByText("still a component board")
   expect(container.querySelector(".artifact-canvas__surface")).not.toBeNull()
   expect(container.querySelector(".artifact-canvas__tools")).toBeNull()
+})
+
+// ————— texture is authorship —————
+
+test("user marks print, agent and unsigned marks sketch — same tools, two hands", () => {
+  expect(canvasMarkVoice({ kind: "stroke", author: "user" })).toBe("print")
+  expect(canvasMarkVoice({ kind: "rect", author: "agent" })).toBe("sketch")
+  // An element that never declared its author is treated as the agent's:
+  // only the marks rail can mint `user`, and it stamps on the wire.
+  expect(canvasMarkVoice({ kind: "text" })).toBe("sketch")
 })
 
 // ————— the canvas ink theme —————
