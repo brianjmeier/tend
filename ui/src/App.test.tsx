@@ -401,8 +401,9 @@ describe("Tend application bootstrap", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Open session agent-a" }))
     fireEvent.click(view.getByRole("button", { name: "Maximize agent-a" }))
+    // The toggle exists only once the board fetch lands — no board, no chip.
     fireEvent.click(
-      view.getByRole("button", { name: "Show the board for agent-a" }),
+      await view.findByRole("button", { name: "Show the board for agent-a" }),
     )
     const summary = await view.findByRole("textbox", { name: "Summary" })
     fireEvent.input(summary, { target: { value: "Ready" } })

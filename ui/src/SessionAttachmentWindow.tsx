@@ -228,7 +228,9 @@ export function SessionAttachmentWindow({
           <span className="session-window__session">{sessionWindow.title}</span>
         </h2>
         <div className="session-window__actions">
-          {board === undefined ? null : (
+          {/* No board, no chip — the landing's own rule for session rows. A
+              session that writes its first board grows the toggle then. */}
+          {views.length === 0 ? null : (
             <button
               className={`board-chip session-window__board-toggle${
                 boardCalling ? " board-chip--call" : ""

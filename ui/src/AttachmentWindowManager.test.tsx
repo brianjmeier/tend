@@ -423,6 +423,36 @@ describe("attachment window manager", () => {
     fireEvent.click(view.getByRole("button", { name: "Maximize fix-login" }))
   }
 
+  /* No board, no chip — the landing's rule for session rows. A toggle over
+     empty views opens onto nothing, which reads as a dead click. */
+  test("a session with no board yet shows no toggle until one arrives", async () => {
+    const manager = createRef<AttachmentWindowManagerHandle>()
+    const tendClient = client()
+    const managerWith = (
+      sessionArtifacts: Readonly<Record<string, SessionWindowArtifacts>>,
+    ) => (
+      <AttachmentWindowManager
+        ref={manager}
+        client={tendClient}
+        appearance="light"
+        appVisible
+        snapshot={snapshot(1, "Workers")}
+        sessionArtifacts={sessionArtifacts}
+        onClosed={() => {}}
+      />
+    )
+    const view = render(managerWith(boards(4, "First board", false)))
+    await openMaximized(manager, view)
+    expect(
+      view.queryByRole("button", { name: "Show the board for fix-login" }),
+    ).toBeNull()
+
+    view.rerender(managerWith(boards(4, "First board")))
+    expect(
+      view.getByRole("button", { name: "Show the board for fix-login" }),
+    ).toBeTruthy()
+  })
+
   /* Arriving is not being called. A drawing holds no "come look" the UI can
      read, so work that was already there when the window opened stays behind
      the toggle — the reveal belongs to writes the user has not seen, and only
