@@ -696,6 +696,97 @@ test("typing on the canvas and handing back sends the marks with the declared ac
   })
 })
 
+test("the surface cancels the mousedown that would steal the note entry's focus", () => {
+  const { container, getByRole } = render(
+    <ArtifactRenderer
+      artifactId="board-steal"
+      artifactRevision={3}
+      document={canvasBoard([], "canvas.hand-back")}
+      onCanvasMarks={async () => undefined}
+    />,
+  )
+  fireEvent.click(getByRole("button", { name: "text" }))
+  const surface = container.querySelector(".artifact-canvas__surface")!
+  fireEvent.pointerDown(surface, { clientX: 0, clientY: 0 })
+  expect(container.querySelector(".artifact-canvas__text-entry")).not.toBeNull()
+  // In a real browser a compat mousedown trails the pointerdown, and its
+  // default action moves focus to the body — blurring the entry the press
+  // just opened, whose blur then unmounts it before a key can land. The
+  // surface must cancel it: fireEvent reports false when it was.
+  expect(fireEvent.mouseDown(surface, { clientX: 0, clientY: 0 })).toBe(false)
+  expect(container.querySelector(".artifact-canvas__text-entry")).not.toBeNull()
+})
+
+test("a still canvas leaves mousedown alone — there is no entry to guard", () => {
+  const { container } = render(
+    <ArtifactRenderer
+      document={canvasBoard([{ kind: "rect", x: 0, y: 0, w: 5, h: 5 }])}
+    />,
+  )
+  const surface = container.querySelector(".artifact-canvas__surface")!
+  expect(fireEvent.mouseDown(surface)).toBe(true)
+})
+
+test("a second press settles the open note; the entry moves on without losing it", async () => {
+  const marks: Array<Record<string, unknown>> = []
+  const { container, getByRole } = render(
+    <ArtifactRenderer
+      artifactId="board-notes"
+      artifactRevision={3}
+      document={canvasBoard([], "canvas.hand-back")}
+      onCanvasMarks={async (input) => {
+        marks.push(input as unknown as Record<string, unknown>)
+      }}
+    />,
+  )
+  fireEvent.click(getByRole("button", { name: "text" }))
+  const surface = container.querySelector(".artifact-canvas__surface")!
+  fireEvent.pointerDown(surface, { clientX: 0, clientY: 0 })
+  const entry = container.querySelector(
+    ".artifact-canvas__text-entry",
+  ) as HTMLInputElement
+  fireEvent.input(entry, { target: { value: "first note" } })
+  // With the focus steal cancelled, no blur commits the note any more — the
+  // next press on the canvas is what settles it now.
+  fireEvent.pointerDown(surface, { clientX: 0, clientY: 0 })
+  getByRole("button", { name: "hand back (1)" })
+  const reopened = container.querySelector(
+    ".artifact-canvas__text-entry",
+  ) as HTMLInputElement
+  expect(reopened).not.toBeNull()
+  expect(reopened.value).toBe("")
+  fireEvent.input(reopened, { target: { value: "second note" } })
+  fireEvent.keyDown(reopened, { key: "Enter" })
+  fireEvent.click(getByRole("button", { name: "hand back (2)" }))
+  await waitFor(() => expect(marks.length).toBe(1))
+  expect(marks[0]!.add).toEqual([
+    { kind: "text", x: 0, y: 0, text: "first note", size: 16, color: "#1a1a1a" },
+    { kind: "text", x: 0, y: 0, text: "second note", size: 16, color: "#1a1a1a" },
+  ])
+})
+
+test("a pen press settles an open note before the stroke begins", () => {
+  const { container, getByRole } = render(
+    <ArtifactRenderer
+      artifactId="board-pen"
+      artifactRevision={3}
+      document={canvasBoard([], "canvas.hand-back")}
+      onCanvasMarks={async () => undefined}
+    />,
+  )
+  fireEvent.click(getByRole("button", { name: "text" }))
+  const surface = container.querySelector(".artifact-canvas__surface")!
+  fireEvent.pointerDown(surface, { clientX: 0, clientY: 0 })
+  const entry = container.querySelector(
+    ".artifact-canvas__text-entry",
+  ) as HTMLInputElement
+  fireEvent.input(entry, { target: { value: "held thought" } })
+  fireEvent.click(getByRole("button", { name: "pen" }))
+  fireEvent.pointerDown(surface, { clientX: 0, clientY: 0 })
+  getByRole("button", { name: "hand back (1)" })
+  expect(container.querySelector(".artifact-canvas__text-entry")).toBeNull()
+})
+
 test("erasing a drawn element travels as its index, and erasing is undone by nothing", async () => {
   const marks: Array<Record<string, unknown>> = []
   const { container, getByRole } = render(

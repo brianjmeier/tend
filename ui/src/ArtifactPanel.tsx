@@ -468,6 +468,10 @@ function CanvasBoardSurface({
     if (!interactive) return
     const [x, y] = surfacePoint(event)
     setNote(undefined)
+    // Canvas presses keep the note entry's focus (mousedown's focus steal is
+    // prevented on the surface), so the press itself is what settles an open
+    // note — the job the browser's blur used to do.
+    if (textEntry !== undefined) commitText()
     if (tool === "pen") {
       draftRef.current = {
         kind: "stroke",
@@ -673,6 +677,10 @@ function CanvasBoardSurface({
           width={width}
           height={height}
           data-interactive={interactive ? "true" : undefined}
+          // The compat mousedown that trails pointerdown would move focus to
+          // the body, blurring the note entry the pointerdown just opened —
+          // and blur unmounts it before a single key lands.
+          onMouseDown={interactive ? (event) => event.preventDefault() : undefined}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
