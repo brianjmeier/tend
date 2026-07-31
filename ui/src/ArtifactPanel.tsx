@@ -279,8 +279,29 @@ const sketchSeed = (element: CanvasElementRecord): string =>
     canvasNumber(element.h ?? element.y2),
   ].join(":")
 
-// One hand-drawn line: a cubic curve whose control points drift off the true
-// line, from a slightly missed start to a slightly missed end.
+/**
+ * Two pens, one landing-page hand. Shapes from either author are DRAWN —
+ * bowed lines, corners that overshoot, ovals that close past a full turn —
+ * but the agent holds charcoal (loose, doubled) and the user a fineliner
+ * (one firm pass, a quieter waver), so authorship stays readable inside
+ * the same idiom.
+ */
+interface SketchPen {
+  readonly passes: readonly number[]
+  readonly bow: number
+  readonly jitter: number
+  readonly overshoot: number
+  readonly ellipseWobble: number
+}
+
+const sketchPenFor = (voice: "print" | "sketch"): SketchPen =>
+  voice === "sketch"
+    ? { passes: [0.95, 0.5], bow: 2.8, jitter: 1.5, overshoot: 5, ellipseWobble: 0.07 }
+    : { passes: [1], bow: 1.2, jitter: 0.6, overshoot: 2.5, ellipseWobble: 0.03 }
+
+// One hand-drawn line, the rough.js idea: the middle bows off-axis, the
+// endpoints miss and overshoot a little, and every coordinate carries its
+// own jitter — a drawn stroke, not a plotted one.
 const sketchLine = (
   context: CanvasRenderingContext2D,
   x1: number,
@@ -288,31 +309,74 @@ const sketchLine = (
   x2: number,
   y2: number,
   random: () => number,
+  pen: SketchPen,
 ): void => {
-  const drift = () => (random() - 0.5) * 3.4
+  const dx = x2 - x1
+  const dy = y2 - y1
+  const length = Math.hypot(dx, dy) || 1
+  const perpX = -dy / length
+  const perpY = dx / length
+  const bow = Math.min(pen.bow, length / 12) * (random() < 0.5 ? -1 : 1)
+  const jitter = () => (random() - 0.5) * pen.jitter * 2
+  const overshootT = (pen.overshoot * random()) / length
+  const point = (t: number, bowWeight: number): readonly [number, number] => [
+    x1 + dx * t + perpX * bow * bowWeight + jitter(),
+    y1 + dy * t + perpY * bow * bowWeight + jitter(),
+  ]
+  const [startX, startY] = point(-overshootT * 0.4, 0)
+  const [controlAx, controlAy] = point(0.35, 0.95)
+  const [controlBx, controlBy] = point(0.72, 0.8)
+  const [endX, endY] = point(1 + overshootT, 0)
   context.beginPath()
-  context.moveTo(x1 + drift() * 0.5, y1 + drift() * 0.5)
-  context.bezierCurveTo(
-    x1 + (x2 - x1) * 0.35 + drift(),
-    y1 + (y2 - y1) * 0.35 + drift(),
-    x1 + (x2 - x1) * 0.72 + drift(),
-    y1 + (y2 - y1) * 0.72 + drift(),
-    x2 + drift() * 0.5,
-    y2 + drift() * 0.5,
-  )
+  context.moveTo(startX, startY)
+  context.bezierCurveTo(controlAx, controlAy, controlBx, controlBy, endX, endY)
   context.stroke()
 }
 
-// Sketched shapes go over their outline twice, each pass with its own miss —
-// the doubled line is what reads as a hand at a glance.
+// A drawn oval: perturbed points around the ring, smoothed through their
+// midpoints, running slightly past a full turn so the join overlaps the
+// way a real pen closes a loop.
+const sketchEllipseLoop = (
+  context: CanvasRenderingContext2D,
+  centerX: number,
+  centerY: number,
+  radiusX: number,
+  radiusY: number,
+  random: () => number,
+  pen: SketchPen,
+): void => {
+  const steps = 16
+  const start = random() * Math.PI * 2
+  const points: Array<readonly [number, number]> = []
+  for (let step = 0; step <= steps; step += 1) {
+    const angle = start + (step / steps) * Math.PI * 2 * 1.05
+    const wobble = 1 + (random() - 0.5) * pen.ellipseWobble * 2
+    points.push([
+      centerX + Math.cos(angle) * radiusX * wobble,
+      centerY + Math.sin(angle) * radiusY * wobble,
+    ])
+  }
+  context.beginPath()
+  context.moveTo(points[0]![0], points[0]![1])
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const [pointX, pointY] = points[index]!
+    const [nextX, nextY] = points[index + 1]!
+    context.quadraticCurveTo(pointX, pointY, (pointX + nextX) / 2, (pointY + nextY) / 2)
+  }
+  context.stroke()
+}
+
+// Each pass re-misses the whole outline with its own alpha; the doubled
+// line is what reads as charcoal, the single pass as fineliner.
 const sketchPasses = (
   context: CanvasRenderingContext2D,
+  pen: SketchPen,
   trace: () => void,
 ): void => {
-  context.globalAlpha = 0.95
-  trace()
-  context.globalAlpha = 0.5
-  trace()
+  for (const alpha of pen.passes) {
+    context.globalAlpha = alpha
+    trace()
+  }
   context.globalAlpha = 1
 }
 
@@ -357,76 +421,48 @@ const drawCanvasElement = (
     const y = canvasNumber(element.y)
     const w = canvasNumber(element.w)
     const h = canvasNumber(element.h)
-    context.lineWidth = sketch ? 2.25 : 2.5
-    if (sketch) {
-      sketchPasses(context, () => {
-        sketchLine(context, x, y, x + w, y, random)
-        sketchLine(context, x + w, y, x + w, y + h, random)
-        sketchLine(context, x + w, y + h, x, y + h, random)
-        sketchLine(context, x, y + h, x, y, random)
-      })
-    } else {
-      context.strokeRect(x, y, w, h)
-    }
+    const pen = sketchPenFor(sketch ? "sketch" : "print")
+    context.lineWidth = sketch ? 2.25 : 2.4
+    sketchPasses(context, pen, () => {
+      sketchLine(context, x, y, x + w, y, random, pen)
+      sketchLine(context, x + w, y, x + w, y + h, random, pen)
+      sketchLine(context, x + w, y + h, x, y + h, random, pen)
+      sketchLine(context, x, y + h, x, y, random, pen)
+    })
   } else if (element.kind === "ellipse") {
     const rx = canvasNumber(element.w) / 2
     const ry = canvasNumber(element.h) / 2
     const cx = canvasNumber(element.x) + rx
     const cy = canvasNumber(element.y) + ry
-    context.lineWidth = sketch ? 2.25 : 2.5
-    if (sketch) {
-      sketchPasses(context, () => {
-        const start = random() * Math.PI * 2
-        context.beginPath()
-        const steps = 36
-        for (let step = 0; step <= steps; step += 1) {
-          // The loop runs slightly past a full turn so the join overlaps
-          // instead of gapping — the way a drawn oval closes.
-          const angle = start + (step / steps) * Math.PI * 2 * 1.03
-          const wobble = 1 + (random() - 0.5) * 0.06
-          const px = cx + Math.cos(angle) * rx * wobble
-          const py = cy + Math.sin(angle) * ry * wobble
-          if (step === 0) context.moveTo(px, py)
-          else context.lineTo(px, py)
-        }
-        context.stroke()
-      })
-    } else {
-      context.beginPath()
-      context.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
-      context.stroke()
-    }
+    const pen = sketchPenFor(sketch ? "sketch" : "print")
+    context.lineWidth = sketch ? 2.25 : 2.4
+    sketchPasses(context, pen, () =>
+      sketchEllipseLoop(context, cx, cy, rx, ry, random, pen),
+    )
   } else if (element.kind === "arrow") {
     const x1 = canvasNumber(element.x1)
     const y1 = canvasNumber(element.y1)
     const x2 = canvasNumber(element.x2)
     const y2 = canvasNumber(element.y2)
-    context.lineWidth = sketch ? 2.25 : 2.5
+    const pen = sketchPenFor(sketch ? "sketch" : "print")
+    context.lineWidth = sketch ? 2.25 : 2.4
     const angle = Math.atan2(y2 - y1, x2 - x1)
+    const headLength = 13
     const headLeft = [
-      x2 - 12 * Math.cos(angle - 0.45),
-      y2 - 12 * Math.sin(angle - 0.45),
+      x2 - headLength * Math.cos(angle - 0.42),
+      y2 - headLength * Math.sin(angle - 0.42),
     ] as const
     const headRight = [
-      x2 - 12 * Math.cos(angle + 0.45),
-      y2 - 12 * Math.sin(angle + 0.45),
+      x2 - headLength * Math.cos(angle + 0.5),
+      y2 - headLength * Math.sin(angle + 0.5),
     ] as const
-    if (sketch) {
-      sketchPasses(context, () => sketchLine(context, x1, y1, x2, y2, random))
-      sketchLine(context, x2, y2, headLeft[0], headLeft[1], random)
-      sketchLine(context, x2, y2, headRight[0], headRight[1], random)
-    } else {
-      context.beginPath()
-      context.moveTo(x1, y1)
-      context.lineTo(x2, y2)
-      context.stroke()
-      context.beginPath()
-      context.moveTo(x2, y2)
-      context.lineTo(headLeft[0], headLeft[1])
-      context.moveTo(x2, y2)
-      context.lineTo(headRight[0], headRight[1])
-      context.stroke()
-    }
+    sketchPasses(context, pen, () =>
+      sketchLine(context, x1, y1, x2, y2, random, pen),
+    )
+    // The open V head is drawn once even in charcoal — a doubled head
+    // clots into a smudge at this size.
+    sketchLine(context, x2, y2, headLeft[0], headLeft[1], random, pen)
+    sketchLine(context, x2, y2, headRight[0], headRight[1], random, pen)
   } else if (element.kind === "text" && typeof element.text === "string") {
     const size = canvasNumber(element.size) || 16
     // Three voices on one board: machine receipts print in mono, the agent
@@ -505,15 +541,26 @@ const canvasInkColors = ["#1a1a1a", "#b3372f", "#2a5aa8", "#2f7d44"] as const
 // can put on the board, the user can draw by hand, plus erase. Accessible
 // names stay the plain kind words; the icon is just the face.
 const canvasToolset = [
-  { id: "pen", hint: "Draw", Icon: Pen },
-  { id: "rect", hint: "Rectangle", Icon: Square },
-  { id: "ellipse", hint: "Ellipse", Icon: Circle },
-  { id: "arrow", hint: "Arrow", Icon: ArrowUpRight },
-  { id: "text", hint: "Note", Icon: Type },
-  { id: "erase", hint: "Erase", Icon: Eraser },
+  { id: "pen", hint: "Draw", key: "p", Icon: Pen },
+  { id: "rect", hint: "Rectangle", key: "r", Icon: Square },
+  { id: "ellipse", hint: "Ellipse", key: "o", Icon: Circle },
+  { id: "arrow", hint: "Arrow", key: "a", Icon: ArrowUpRight },
+  { id: "text", hint: "Note", key: "t", Icon: Type },
+  { id: "erase", hint: "Erase", key: "e", Icon: Eraser },
 ] as const
 
 type CanvasToolId = (typeof canvasToolset)[number]["id"]
+
+const canvasToolForKey = new Map<string, CanvasToolId>(
+  canvasToolset.map((tool) => [tool.key, tool.id]),
+)
+
+const canvasInkNames: Readonly<Record<string, string>> = {
+  "#1a1a1a": "ink",
+  "#b3372f": "brick",
+  "#2a5aa8": "cobalt",
+  "#2f7d44": "green",
+}
 
 function CanvasBoardSurface({
   component,
@@ -540,6 +587,21 @@ function CanvasBoardSurface({
   const shapeAnchorRef = useRef<readonly [number, number] | undefined>(undefined)
   const [tool, setTool] = useState<CanvasToolId>("pen")
   const [ink, setInk] = useState<string>(canvasInkColors[0])
+  const [pickerOpen, setPickerOpen] = useState(false)
+  // The side island is the tall-board luxury. On a cramped board (the
+  // sidebar's tile) a vertical overlay would blanket the paper's left edge
+  // and eat presses, so the tools fall back to a compact row above the
+  // drawing — in flow, covering nothing.
+  const [toolsRow, setToolsRow] = useState(false)
+  useEffect(() => {
+    const wrap = wrapRef.current
+    if (wrap === null || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(() => {
+      setToolsRow(wrap.clientHeight < 280)
+    })
+    observer.observe(wrap)
+    return () => observer.disconnect()
+  }, [])
   const [pending, setPending] = useState<{
     readonly adds: readonly CanvasElementRecord[]
     readonly removed: ReadonlySet<number>
@@ -611,10 +673,44 @@ function CanvasBoardSurface({
     ]
   }
 
+  // Hotkeys live on the board itself, never the window — the terminal
+  // beside this surface owns the keyboard everywhere else. A press on the
+  // canvas focuses the wrap, so the keys work the moment you start drawing.
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (!interactive) return
+    if ((event.target as HTMLElement).tagName === "INPUT") return
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    const key = event.key.toLowerCase()
+    if (key === "escape") {
+      setPickerOpen(false)
+      return
+    }
+    const toolForKey = canvasToolForKey.get(key)
+    if (toolForKey !== undefined) {
+      setTool(toolForKey)
+      event.preventDefault()
+      return
+    }
+    const inkIndex = Number.parseInt(key, 10) - 1
+    if (inkIndex >= 0 && inkIndex < canvasInkColors.length) {
+      setInk(canvasInkColors[inkIndex]!)
+      event.preventDefault()
+    }
+  }
+
   const handlePointerDown = (event: React.PointerEvent) => {
     if (!interactive) return
     const [x, y] = surfacePoint(event)
     setNote(undefined)
+    setPickerOpen(false)
+    // Focus makes the hotkeys live — but never while a note entry is in
+    // play: moving focus mid-press re-enters the blur/commit choreography
+    // and the entry loses its keys (the mousedown-steal lesson, again).
+    // When the text tool opens an entry, the entry's own autofocus keeps
+    // the keyboard inside the wrap.
+    if (textEntry === undefined && tool !== "text") {
+      wrapRef.current?.focus({ preventScroll: true })
+    }
     // Canvas presses keep the note entry's focus (mousedown's focus steal is
     // prevented on the surface), so the press itself is what settles an open
     // note — the job the browser's blur used to do.
@@ -817,58 +913,99 @@ function CanvasBoardSurface({
     }
   }
 
-  return (
-    <div className="artifact-canvas" data-component-id={component.id}>
-      {interactive ? (
-        <div className="artifact-canvas__tools">
-          {canvasToolset.map(({ id, hint, Icon }) => (
+  const handBackButton = !interactive ? null : (
+    <button
+      type="button"
+      className="artifact-canvas__hand-back"
+      disabled={pendingCount === 0 || sending}
+      onClick={handBack}
+    >
+      {sending
+        ? "handing back…"
+        : pendingCount === 0
+          ? "hand back"
+          : `hand back (${pendingCount})`}
+    </button>
+  )
+
+  const toolsIsland = !interactive ? null : (
+    <div
+      className={`artifact-canvas__tools${
+        toolsRow ? " artifact-canvas__tools--row" : ""
+      }`}
+      role="toolbar"
+      aria-orientation={toolsRow ? "horizontal" : "vertical"}
+      aria-label="Board tools"
+    >
+      {canvasToolset.map(({ id, hint, key, Icon }) => (
+        <button
+          key={id}
+          type="button"
+          className={`artifact-canvas__tool${
+            tool === id ? " artifact-canvas__tool--active" : ""
+          }`}
+          aria-label={id}
+          title={`${hint} — ${key.toUpperCase()}`}
+          aria-pressed={tool === id}
+          onClick={() => setTool(id)}
+        >
+          <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      ))}
+      <span className="artifact-canvas__divider" aria-hidden="true" />
+      <button
+        type="button"
+        className="artifact-canvas__ink-toggle"
+        aria-label="Ink color"
+        title={`Ink — ${canvasInkNames[ink] ?? ink} (1–${canvasInkColors.length})`}
+        aria-expanded={pickerOpen}
+        onClick={() => setPickerOpen((open) => !open)}
+      >
+        <span
+          // The stored hex is canonical; the face shows what that hex
+          // draws as under the current theme.
+          style={{
+            backgroundColor: `var(${canvasInkTokens[ink as keyof typeof canvasInkTokens] ?? "--ink"})`,
+          }}
+          aria-hidden="true"
+        />
+      </button>
+      {pickerOpen ? (
+        <div className="artifact-canvas__palette" role="group" aria-label="Inks">
+          {canvasInkColors.map((candidate, index) => (
             <button
-              key={id}
+              key={candidate}
               type="button"
-              className={`artifact-canvas__tool${
-                tool === id ? " artifact-canvas__tool--active" : ""
+              className={`artifact-canvas__swatch${
+                ink === candidate ? " artifact-canvas__swatch--active" : ""
               }`}
-              aria-label={id}
-              title={hint}
-              aria-pressed={tool === id}
-              onClick={() => setTool(id)}
-            >
-              <Icon size={15} strokeWidth={1.75} aria-hidden="true" />
-            </button>
+              style={{ backgroundColor: `var(${canvasInkTokens[candidate]})` }}
+              aria-label={`Ink ${candidate}`}
+              title={`${canvasInkNames[candidate] ?? candidate} — ${index + 1}`}
+              aria-pressed={ink === candidate}
+              onClick={() => {
+                setInk(candidate)
+                setPickerOpen(false)
+              }}
+            />
           ))}
-          <span className="artifact-canvas__divider" aria-hidden="true" />
-          <span className="artifact-canvas__swatches">
-            {canvasInkColors.map((candidate) => (
-              <button
-                key={candidate}
-                type="button"
-                className={`artifact-canvas__swatch${
-                  ink === candidate ? " artifact-canvas__swatch--active" : ""
-                }`}
-                // The stored hex is canonical; the swatch shows what that
-                // hex draws as under the current theme.
-                style={{ backgroundColor: `var(${canvasInkTokens[candidate]})` }}
-                aria-label={`Ink ${candidate}`}
-                aria-pressed={ink === candidate}
-                onClick={() => setInk(candidate)}
-              />
-            ))}
-          </span>
-          <button
-            type="button"
-            className="artifact-canvas__hand-back"
-            disabled={pendingCount === 0 || sending}
-            onClick={handBack}
-          >
-            {sending
-              ? "handing back…"
-              : pendingCount === 0
-                ? "hand back"
-                : `hand back (${pendingCount})`}
-          </button>
         </div>
       ) : null}
-      <div className="artifact-canvas__wrap" ref={wrapRef}>
+      {toolsRow ? handBackButton : null}
+    </div>
+  )
+
+  return (
+    <div className="artifact-canvas" data-component-id={component.id}>
+      {toolsRow ? toolsIsland : null}
+      <div
+        className="artifact-canvas__wrap"
+        ref={wrapRef}
+        tabIndex={interactive ? 0 : undefined}
+        onKeyDown={interactive ? handleKeyDown : undefined}
+      >
+        {toolsRow ? null : toolsIsland}
+        {toolsRow ? null : handBackButton}
         <canvas
           ref={surfaceRef}
           className="artifact-canvas__surface"

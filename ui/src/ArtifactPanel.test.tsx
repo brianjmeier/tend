@@ -905,6 +905,74 @@ test("a bare press with a shape tool leaves nothing to hand back", () => {
   expect(handBack.disabled).toBe(true)
 })
 
+test("hotkeys pick tools and inks on the board, and the note entry keeps its letters", async () => {
+  const marks: Array<Record<string, unknown>> = []
+  const { container, getByRole } = render(
+    <ArtifactRenderer
+      artifactId="board-keys"
+      artifactRevision={3}
+      document={canvasBoard([], "canvas.hand-back")}
+      onCanvasMarks={async (input) => {
+        marks.push(input as unknown as Record<string, unknown>)
+      }}
+    />,
+  )
+  const wrap = container.querySelector(".artifact-canvas__wrap")!
+  fireEvent.keyDown(wrap, { key: "r" })
+  expect(
+    (getByRole("button", { name: "rect" }) as HTMLButtonElement).getAttribute(
+      "aria-pressed",
+    ),
+  ).toBe("true")
+  fireEvent.keyDown(wrap, { key: "2" })
+  fireEvent.keyDown(wrap, { key: "t" })
+  const surface = container.querySelector(".artifact-canvas__surface")!
+  fireEvent.pointerDown(surface, { clientX: 0, clientY: 0 })
+  const entry = container.querySelector(
+    ".artifact-canvas__text-entry",
+  ) as HTMLInputElement
+  // Letters typed INTO the note are words, not hotkeys — the entry's keys
+  // never reach the board.
+  fireEvent.keyDown(entry, { key: "p" })
+  expect(
+    (getByRole("button", { name: "text" }) as HTMLButtonElement).getAttribute(
+      "aria-pressed",
+    ),
+  ).toBe("true")
+  fireEvent.input(entry, { target: { value: "in brick" } })
+  fireEvent.keyDown(entry, { key: "Enter" })
+  fireEvent.click(getByRole("button", { name: "hand back (1)" }))
+  await waitFor(() => expect(marks.length).toBe(1))
+  expect(marks[0]!.add).toEqual([
+    {
+      kind: "text",
+      x: 0,
+      y: 0,
+      text: "in brick",
+      size: 16,
+      color: "#b3372f",
+      author: "user",
+    },
+  ])
+})
+
+test("the ink picker opens beside the island, picks, and closes", () => {
+  const { container, getByRole, queryByRole } = render(
+    <ArtifactRenderer
+      artifactId="board-picker"
+      artifactRevision={3}
+      document={canvasBoard([], "canvas.hand-back")}
+      onCanvasMarks={async () => undefined}
+    />,
+  )
+  expect(queryByRole("group", { name: "Inks" })).toBeNull()
+  fireEvent.click(getByRole("button", { name: "Ink color" }))
+  getByRole("group", { name: "Inks" })
+  fireEvent.click(getByRole("button", { name: "Ink #2f7d44" }))
+  expect(queryByRole("group", { name: "Inks" })).toBeNull()
+  expect(container.querySelector(".artifact-canvas__ink-toggle")).not.toBeNull()
+})
+
 test("erasing a drawn element travels as its index, and erasing is undone by nothing", async () => {
   const marks: Array<Record<string, unknown>> = []
   const { container, getByRole } = render(
