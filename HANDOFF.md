@@ -1,4 +1,35 @@
-# Tend handoff — 2026-07-30 (evening)
+# Tend handoff — 2026-07-31 (evening)
+
+## The board UI redesign: texture is authorship (`ccd8dbf0`)
+
+Brian asked for an Excalidraw-inspired board where agent and user share the
+same tools and palette but a **distinct texture tells you who drew what**,
+and for the turns/revisions counters to go. What shipped:
+
+1. **Two hands, one grammar.** `canvasMarkVoice` (ArtifactPanel.tsx): marks
+   authored `"user"` print — solid clean lines, upright sans type; everything
+   else sketches — deterministic wobbled double-pass ink (mulberry32 seeded
+   per element geometry so repaints never shimmer) and Caveat handwriting.
+   `mono` stays the machine-receipt voice, so the board now carries three
+   voices: machine prints, agent handwrites, user types. Local drafts stamp
+   `author: "user"` at creation, matching the daemon's merge stamp — WYSIWYG
+   before and after the hand-back lands.
+2. **Tool parity.** The user's toolbar is the agent's element grammar: pen,
+   rect, ellipse, arrow (drag-to-draw, anchor-normalized for any drag
+   direction), text, erase — behind an Excalidraw-style icon island (lucide
+   icons; accessible names stay the plain words, so tests select by
+   `name: "rect"` etc.). Tiny drags are discarded (< 6px shapes/arrows).
+3. **Counters gone.** `· revision N` off the sidebar board bar, `revision N`
+   off the artifact panel header and chooser rows (archived tag stays).
+
+Verified in the vite harness with REAL pointer drags (Playwright `page.mouse`
+— synthetic `dispatchEvent` pointer events die at `setPointerCapture` in real
+Chromium; happy-dom's stub hides that, another invisible-layer lesson) and by
+pulling the bitmap via `toDataURL` (element screenshots of a live canvas race
+the paint and come back blank — pull the data URI instead). Light + dark both
+hold; the user's clean red ellipse against the agent's wobbled boxes is
+unmistakable. Gates 812 bun / 97 cargo / 0 fail.
+
 
 **The dark-canvas defect is FIXED (`f595483e`), captures prove it
 (`9730a3bc`, `docs/ui-audit-20260730-canvas-dark/`).** Brian answered the
@@ -97,7 +128,15 @@ wear the same "could not be reached" costume. Not today's problem, but if it
 ever bites, the fix is a friendlier error (or chunked hand-backs), not a
 bigger cap alone.
 
-## The install (updated 2026-07-31 ~17:30 — `59767f71` is the live app)
+## The install (updated 2026-07-31 ~18:23 — `ccd8dbf0` is the live app)
+
+Fifth install, after the board-UI redesign: old app at
+`~/.Trash/Tend-pre-boardui-20260731-182322.app`; fresh daemon `0d2f2196…`,
+three contexts active. The daemon was idle at TERM — the feel-test worker
+(`worker-62623ce6…`) had ended, so resuming the feel-test needs a fresh
+session. Gates 812 bun / 97 cargo / 0 fail.
+
+## The previous install (2026-07-31 ~17:30, superseded)
 
 Fourth install, after the two feel-test fixes: old app at
 `~/.Trash/Tend-pre-boardfixes-20260731-173008.app`; fresh daemon
@@ -140,11 +179,12 @@ notes below still describe the procedure and its hazards.
 
 ## Next session, in order
 
-1. **Resume the live loop feel-test**: it STARTED (worker-62623ce6 in
-   workers, still alive) and immediately surfaced the two defects above —
-   both now fixed and installed, so hand-back and text notes work. What's
-   still unmeasured is the FEEL: hand-back → notice → `board_look` latency;
-   auto-handoff-on-pause exists only in the standalone PoC, not the app.
+1. **Resume the live loop feel-test** (fresh session — worker-62623ce6 has
+   ended): the two feel-test defects are fixed and installed, hand-back and
+   text notes work, and the board now has full shape tools + author
+   textures. What's still unmeasured is the FEEL: hand-back → notice →
+   `board_look` latency; auto-handoff-on-pause exists only in the
+   standalone PoC, not the app.
 2. Carried items: devbox live checks (box is DOWN; starting it =
    `gcloud compute instances start dev-brian`, zone us-west1-a, project
    theoai-devservers — ask Brian, you cannot run it); remote-daemon phase 5;
