@@ -199,6 +199,10 @@ fn is_session_artifact_interaction_path(path: &str) -> bool {
     is_session_artifact_route(path, "/artifacts/interactions")
 }
 
+fn is_session_artifact_marks_path(path: &str) -> bool {
+    is_session_artifact_route(path, "/artifacts/marks")
+}
+
 fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
     let is_valid = match (
         request.method,
@@ -216,7 +220,12 @@ fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
         (DaemonMethod::Post, path, Some(body)) if is_context_action_path(path) => {
             body.len() <= MAX_REQUEST_BYTES
         }
-        (DaemonMethod::Post, path, Some(body)) if is_session_artifact_interaction_path(path) => {
+        // Canvas hand-back marks ride the same bounded-body rule as artifact
+        // interactions — the daemon's route validator stays authoritative.
+        (DaemonMethod::Post, path, Some(body))
+            if is_session_artifact_interaction_path(path)
+                || is_session_artifact_marks_path(path) =>
+        {
             !body.is_empty() && body.len() <= MAX_REQUEST_BYTES
         }
         (
@@ -452,6 +461,11 @@ mod tests {
                 "/v1/sessions/agent-a/artifacts/interactions",
                 Some(br#"{}"#.as_slice()),
             ),
+            (
+                DaemonMethod::Post,
+                "/v1/sessions/agent-a/artifacts/marks",
+                Some(br#"{}"#.as_slice()),
+            ),
         ];
 
         for (method, path, body) in valid_requests {
@@ -488,6 +502,21 @@ mod tests {
                 DaemonMethod::Post,
                 "/v1/sessions/agent-a/artifacts/interactions/extra",
                 Some(b"{}".as_slice()),
+            ),
+            (
+                DaemonMethod::Post,
+                "/v1/sessions/agent-a/artifacts/marks/extra",
+                Some(b"{}".as_slice()),
+            ),
+            (
+                DaemonMethod::Post,
+                "/v1/sessions/agent-a/artifacts/marks",
+                None,
+            ),
+            (
+                DaemonMethod::Get,
+                "/v1/sessions/agent-a/artifacts/marks",
+                None,
             ),
             (DaemonMethod::Post, "/v1/unknown", Some(b"{}".as_slice())),
             (DaemonMethod::Post, "/v1/sessions/archive", None),
