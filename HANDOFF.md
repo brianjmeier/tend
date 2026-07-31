@@ -70,15 +70,21 @@ pi-extension + real wire client; a forged `author:"agent"` is overwritten to
 are faked (`createDefaultTendWireClient` takes an injectable env,
 wire-client.ts:344).
 
-## The install (updated 2026-07-30 ~14:07 — the THEMED build is the live app)
+## The install (updated 2026-07-31 ~12:04 — `3b53536c` is the live app)
 
-Re-installed at `9730a3bc`: daemon confirmed idle (0 live sessions of 55
-registered) before the TERM; old app preserved at
-`~/.Trash/Tend-pre-canvastheme-20260730-140711.app`; fresh daemon verified
-by instance id (`1e9d4121…`, was `9de98c92…`); all three contexts active,
-zero issues. No config re-copy was needed — the fix never touched
-`examples/`. The earlier install notes below still describe the procedure
-and its hazards.
+Re-installed after the board-chip fix: **no board, no chip** — the session
+titlebar toggle renders only once the artifact fetch lands with views
+(clicking it over empty views was a dead-feeling pulse; Brian hit the same
+symptom's sibling on the LANDING page, where two of three mockup `board`
+chips were bare spans — fixed in `e72a3a93`, deploys with the next push).
+Daemon idle before TERM; old app at
+`~/.Trash/Tend-pre-boardchip-20260731-120437.app`; fresh daemon
+`3a3b61f4…`, three contexts active, zero issues. Gates 804 bun / 0 fail.
+
+The prior install (2026-07-30 ~14:07, themed build `9730a3bc`): old app at
+`~/.Trash/Tend-pre-canvastheme-20260730-140711.app`. No config re-copy was
+needed for either — neither fix touched `examples/`. The earlier install
+notes below still describe the procedure and its hazards.
 
 ## The previous install (2026-07-30 ~11:00, superseded)
 
@@ -110,7 +116,11 @@ and its hazards.
    (`docs/context-storage-seam.md`).
 3. Smaller: the strip glance ignores element geometry (document order only) —
    fine for today's single-line strips, worth revisiting if a context authors
-   multi-column glance text.
+   multi-column glance text. And `/v1/contexts/{id}/board` 400s
+   (`context-board-unavailable`) for all three contexts — consistent today
+   (no summaries → no chips render), but if a context starts composing a
+   board and summary/document ever disagree, the chip renders and the panel
+   errors.
 
 ## How to work this (unchanged, Brian-endorsed)
 
