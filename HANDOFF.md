@@ -26,9 +26,14 @@ picker, and hotkeys. What shipped on top of `ccd8dbf0`:
    its keys (happy-dom showed it as an entry that ignores Enter).
 
 **Session-refs exploration** (Brian: "have a subagent explore, but not
-implement right away"): a background explorer is researching stateful canvas
-regions — agent connects a drawn region to a session/PR monitor, user click
-opens the session. Brief lands in this handoff / as a proposal doc when done.
+implement right away"): the brief is at `docs/canvas-session-refs-brief.md`.
+Recommendation: typed `refs` property BESIDE the ink on the canvas component
+(DOM chips over the paper; ids of Tend entities only, resolution fails
+closed), NOT a drawn `ref` element kind. One real hazard found: the pi
+extension's `buildCanvasBoardDocument` rebuilds canvas properties from an
+allowlist, so any new property must join the carry-forward list in the same
+commit or the agent's next draw silently drops it. Six open questions for
+Brian in §5 — nothing implemented.
 
 ## The previous round: texture is authorship (`ccd8dbf0`)
 
