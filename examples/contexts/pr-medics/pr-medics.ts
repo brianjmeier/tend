@@ -2,7 +2,8 @@ import { spawn } from "node:child_process"
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { randomUUID } from "node:crypto"
-import { Duration, Effect, Either, Schedule, Schema } from "effect"
+import { Duration, Effect, Schema } from "effect"
+import { supervisedLoop } from "tend"
 import type {
   ContextDefinition,
   ContextToolkit,
@@ -277,17 +278,33 @@ export const DEFAULT_WAKE_THRESHOLD = 3
 /**
  * The watcher wakes one reasoning session when the fleet snapshot has failed
  * this many consecutive times — the "state I cannot classify" case the
- * pr-fleet verdict noted was never wired. Success resets the count.
+ * pr-fleet verdict noted was never wired. Exactly at the threshold, so one
+ * wedged watcher wakes one triage session and not one per interval forever;
+ * `supervisedLoop` keeps the count and resets it on the first good snapshot.
  */
-export const nextSnapshotFailureCount = (
-  previous: number,
-  snapshotSucceeded: boolean,
-): number => (snapshotSucceeded ? 0 : previous + 1)
-
 export const shouldWakeTriage = (
   consecutiveFailures: number,
   threshold: number = DEFAULT_WAKE_THRESHOLD,
 ): boolean => consecutiveFailures === threshold
+
+/**
+ * What the region says when the fleet cannot be snapshotted.
+ *
+ * A healthy poll writes its own status — the fleet rollup — so this is only
+ * the bad half. One failure is a warning. Three in a row is the default
+ * threshold, and the line says so out loud, because at that point Tend has
+ * woken a session about it and the person reading the chip should know a
+ * decision was made on their behalf.
+ */
+export const snapshotFailureStatus = (
+  consecutiveFailures: number,
+  triageDispatched: boolean,
+): { readonly text: string; readonly tone: "warning" | "critical" } => ({
+  text: triageDispatched
+    ? `snapshot failing ×${consecutiveFailures} — triage dispatched`
+    : `snapshot failing ×${consecutiveFailures}`,
+  tone: consecutiveFailures >= DEFAULT_WAKE_THRESHOLD ? "critical" : "warning",
+})
 
 // ── The fleet board (pure) ─────────────────────────────────────────────────────
 //
@@ -1138,36 +1155,34 @@ export const createPrMedicsContextDefinition = ({
           status: { text: "watching fleet", tone: "neutral" },
           actions: presentationActions,
         })
-        let consecutiveFailures = 0
-        const tick = Effect.gen(function* () {
-          const outcome = yield* Effect.either(
-            pollOnce(
-              sessions,
-              setPresentation,
-              presentationActions,
-              setBoard,
-            ),
-          )
-          consecutiveFailures = nextSnapshotFailureCount(
-            consecutiveFailures,
-            Either.isRight(outcome),
-          )
-          if (shouldWakeTriage(consecutiveFailures, wakeThreshold)) {
-            yield* setPresentation({
-              status: {
-                text: `snapshot failing ×${consecutiveFailures} — triage dispatched`,
-                tone: "critical",
-              },
-              actions: presentationActions,
-            })
-            yield* dispatchTriage(sessions, consecutiveFailures)
-          }
-        })
+        // The counting used to live here, beside a `catchAll` that ate the
+        // error it was counting. It is the loop's now, and what is left is
+        // this context's own reading of the count: what the chip says, and
+        // the one moment it is worth waking a reasoning session over.
         yield* run(
-          tick.pipe(
-            Effect.catchAll(() => Effect.void),
-            Effect.repeat(Schedule.spaced(pollInterval)),
+          supervisedLoop(
+            pollOnce(sessions, setPresentation, presentationActions, setBoard),
+            {
+              interval: pollInterval,
+              report: ({ consecutiveFailures }) =>
+                consecutiveFailures === 0
+                  ? Effect.void
+                  : setPresentation({
+                      status: snapshotFailureStatus(
+                        consecutiveFailures,
+                        shouldWakeTriage(consecutiveFailures, wakeThreshold),
+                      ),
+                      actions: presentationActions,
+                    }).pipe(
+                      Effect.zipRight(
+                        shouldWakeTriage(consecutiveFailures, wakeThreshold)
+                          ? dispatchTriage(sessions, consecutiveFailures)
+                          : Effect.void,
+                      ),
+                    ),
+            },
           ),
+          { label: "snapshot the fleet" },
         )
       }),
   }

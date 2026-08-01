@@ -6392,6 +6392,58 @@ test("a defect with a stack behind it still renders as one bounded line", async 
   }
 })
 
+test("a bundled context can reach supervisedLoop, and the region says what it gave up on", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext, supervisedLoop } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.run(",
+        "    supervisedLoop(",
+        `      Effect.fail(new Error("gh auth token expired")),`,
+        `      { interval: "10 millis", giveUpAfter: 2 },`,
+        "    ),",
+        `    { label: "poll pull requests" },`,
+        "  ),",
+        "})",
+      ].join("\n"),
+    )
+
+    const failed = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            stateRoot: join(contextsDirectory, "state-root"),
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          return yield* nextSnapshotAfter(runtime, initial.revision)
+        }),
+      ),
+    )
+
+    // The whole rail in one context file: `supervisedLoop` survived the
+    // bundler (the injection list is `Object.keys` of the surface, so a value
+    // export is all it took), rode out one failure, gave up on the second, and
+    // failed the run — which is the only way core ever gets to say anything.
+    // A `catchAll(() => Effect.void)` in the same place produces a context
+    // that looks perfectly healthy and does nothing at all.
+    expect(failed.contexts[0]?.issue).toEqual({
+      code: "context-runtime-failed",
+      message: "Context behavior stopped unexpectedly.",
+      detail: "poll pull requests: gh auth token expired",
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
 test("a label the region could never render is refused at setup, not at the failure", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
 

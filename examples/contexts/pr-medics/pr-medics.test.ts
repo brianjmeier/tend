@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { Effect } from "effect"
+import { Effect, Fiber, TestClock, TestContext } from "effect"
+import type {
+  ContextPresentation,
+  ContextToolkit,
+  SessionView,
+} from "../../../src/index"
 import {
   chmod,
   mkdtemp,
@@ -18,9 +23,10 @@ import {
   classifyPullRequest,
   DEFAULT_WAKE_THRESHOLD,
   EMPTY_DEBOUNCE_STATE,
+  createPrMedicsContextDefinition,
   fingerprint,
-  nextSnapshotFailureCount,
   shouldWakeTriage,
+  snapshotFailureStatus,
   type FleetBoardEntry,
   type PullRequestSnapshot,
 } from "./pr-medics"
@@ -141,15 +147,123 @@ describe("debounce", () => {
 })
 
 describe("wake path", () => {
-  test("success resets the failure count", () => {
-    expect(nextSnapshotFailureCount(2, true)).toBe(0)
-    expect(nextSnapshotFailureCount(2, false)).toBe(3)
-  })
-
   test("triage wakes exactly once, at the threshold", () => {
     expect(shouldWakeTriage(DEFAULT_WAKE_THRESHOLD - 1)).toBe(false)
     expect(shouldWakeTriage(DEFAULT_WAKE_THRESHOLD)).toBe(true)
     expect(shouldWakeTriage(DEFAULT_WAKE_THRESHOLD + 1)).toBe(false)
+  })
+
+  test("the first bad snapshot warns, and says nothing about triage", () => {
+    expect(snapshotFailureStatus(1, false)).toEqual({
+      text: "snapshot failing ×1",
+      tone: "warning",
+    })
+  })
+
+  test("the threshold turns the chip red and says a session was woken", () => {
+    expect(snapshotFailureStatus(DEFAULT_WAKE_THRESHOLD, true)).toEqual({
+      text: `snapshot failing ×${DEFAULT_WAKE_THRESHOLD} — triage dispatched`,
+      tone: "critical",
+    })
+  })
+
+  test("past the threshold it stays red, and stops claiming a fresh dispatch", () => {
+    expect(snapshotFailureStatus(DEFAULT_WAKE_THRESHOLD + 1, false)).toEqual({
+      text: `snapshot failing ×${DEFAULT_WAKE_THRESHOLD + 1}`,
+      tone: "critical",
+    })
+  })
+
+  test("a wedged snapshot warns, goes red at the threshold, and wakes one session", async () => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-pr-medics-"))
+    const presentations: ContextPresentation[] = []
+    const displayNames: string[] = []
+    let created = 0
+    let watcher: Effect.Effect<unknown, unknown, never> | undefined
+    let watcherLabel: string | undefined
+
+    try {
+      const definition = createPrMedicsContextDefinition({
+        repository: "brianjmeier/michiadas",
+        reviewerPool: ["brianjmeier"],
+        stateDirectory,
+        pollInterval: "150 seconds",
+        command: {
+          run: () => Effect.fail(new Error("gh: could not resolve host")),
+        },
+      })
+      const session = (id: string): SessionView => ({
+        id,
+        attachmentId: `tend-${id}`,
+        contextId: "pr-medics",
+        archived: false,
+      })
+      const toolkit: ContextToolkit = {
+        sessions: {
+          archive: () => Effect.dieMessage("archive is unused here"),
+          create: () =>
+            Effect.sync(() => session(`triage-${(created += 1)}`)),
+          inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
+          restore: () => Effect.dieMessage("restore is unused here"),
+          revive: () => Effect.dieMessage("revive is unused here"),
+          sendInput: () => Effect.dieMessage("sendInput is unused here"),
+          setDisplayName: ({ displayName }) =>
+            Effect.sync(() => {
+              displayNames.push(displayName ?? "")
+              return session("triage-1")
+            }),
+          transfer: () => Effect.dieMessage("transfer is unused here"),
+        },
+        companion: () => ({
+          consult: () => Effect.dieMessage("companion is unused here"),
+          dispatch: () => Effect.dieMessage("companion is unused here"),
+        }),
+        run: (effect, options) =>
+          Effect.sync(() => {
+            watcher = effect as Effect.Effect<unknown, unknown, never>
+            watcherLabel = options?.label
+          }),
+        setPresentation: (presentation) =>
+          Effect.sync(() => {
+            presentations.push(presentation)
+          }),
+        setBoard: () => Effect.void,
+        setIntake: () => Effect.dieMessage("setIntake is unused here"),
+      }
+
+      await Effect.runPromise(Effect.scoped(definition.setup!(toolkit)))
+      expect(watcherLabel).toBe("snapshot the fleet")
+
+      await Effect.runPromise(
+        Effect.provide(
+          Effect.gen(function* () {
+            const fiber = yield* Effect.fork(watcher!)
+            yield* TestClock.adjust("0 millis")
+            yield* TestClock.adjust("150 seconds")
+            yield* TestClock.adjust("300 seconds")
+            yield* TestClock.adjust("300 seconds")
+            yield* Fiber.interrupt(fiber)
+          }),
+          TestContext.TestContext,
+        ) as Effect.Effect<void>,
+      )
+
+      expect(presentations.map(({ status }) => status?.text)).toEqual([
+        "watching fleet",
+        "snapshot failing ×1",
+        "snapshot failing ×2",
+        `snapshot failing ×${DEFAULT_WAKE_THRESHOLD} — triage dispatched`,
+        `snapshot failing ×${DEFAULT_WAKE_THRESHOLD + 1}`,
+      ])
+      // Once, at the threshold — not once per interval for as long as the
+      // outage lasts. The count now lives in the loop, so the "exactly once"
+      // rule is the same rule it always was, asked of a number this context
+      // no longer keeps itself.
+      expect(created).toBe(1)
+      expect(displayNames).toEqual(["triage: fleet watcher"])
+    } finally {
+      await rm(stateDirectory, { recursive: true, force: true })
+    }
   })
 })
 

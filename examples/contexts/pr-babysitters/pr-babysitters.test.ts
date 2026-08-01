@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Effect } from "effect"
+import { Effect, Fiber, TestClock, TestContext } from "effect"
 import { SessionOperationError } from "../../../src/session"
 import {
   type ContextPresentation,
@@ -1786,5 +1786,86 @@ test("the optional context schedules polling through the context runtime", async
         binding: "pr",
       },
     },
+  ])
+})
+
+test("a poll that keeps failing turns the region amber, then red, and goes green again when it works", async () => {
+  const presentations: ContextPresentation[] = []
+  let watcher: Effect.Effect<unknown, unknown, never> | undefined
+  let watcherLabel: string | undefined
+  let registryIsReachable = false
+
+  const definition = createPrBabysittersContextDefinition({
+    command: {
+      run: () => Effect.dieMessage("no command runs while the registry is down"),
+    },
+    cursorPath: "/missing/pr-babysitters-cursors.json",
+    manifestPath: "/missing/workers-manifest.json",
+    repository: "brianjmeier/michiadas",
+    pollInterval: "30 seconds",
+  })
+  const toolkit: ContextToolkit = {
+    sessions: {
+      archive: () => Effect.dieMessage("archive is unused here"),
+      create: () => Effect.dieMessage("create is unused here"),
+      inspect: () =>
+        registryIsReachable
+          ? Effect.succeed({ revision: 0, sessions: [] })
+          : Effect.fail(new SessionOperationError("registry-unavailable")),
+      restore: () => Effect.dieMessage("restore is unused here"),
+      revive: () => Effect.dieMessage("revive is unused here"),
+      sendInput: () => Effect.dieMessage("sendInput is unused here"),
+      setDisplayName: () => Effect.dieMessage("setDisplayName is unused here"),
+      transfer: () => Effect.dieMessage("transfer is unused here"),
+    },
+    companion: () => ({
+      consult: () => Effect.dieMessage("companion is unused here"),
+      dispatch: () => Effect.dieMessage("companion is unused here"),
+    }),
+    // Held rather than forked, so the loop can be run against a clock this
+    // test controls. A watcher tested at wall-clock speed is a watcher whose
+    // backoff nobody ever checked.
+    run: (effect, options) =>
+      Effect.sync(() => {
+        watcher = effect as Effect.Effect<unknown, unknown, never>
+        watcherLabel = options?.label
+      }),
+    setPresentation: (presentation) =>
+      Effect.sync(() => {
+        presentations.push(presentation)
+      }),
+    setBoard: () => Effect.dieMessage("setBoard is unused here"),
+    setIntake: () => Effect.void,
+  }
+
+  await Effect.runPromise(Effect.scoped(definition.setup!(toolkit)))
+
+  // The name the region puts in front of the failure's own sentence if this
+  // loop ever gives up entirely.
+  expect(watcherLabel).toBe("poll pull requests")
+
+  await Effect.runPromise(
+    Effect.provide(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.fork(watcher!)
+        yield* TestClock.adjust("0 millis")
+        yield* TestClock.adjust("30 seconds")
+        yield* TestClock.adjust("60 seconds")
+        registryIsReachable = true
+        yield* TestClock.adjust("120 seconds")
+        yield* Fiber.interrupt(fiber)
+      }),
+      TestContext.TestContext,
+    ) as Effect.Effect<void>,
+  )
+
+  // The old shape said "Watching" through all of this, because the poll's
+  // error went into a `catchAll` and nowhere else.
+  expect(presentations.map(({ status }) => status)).toEqual([
+    { text: "Watching", tone: "positive" },
+    { text: "poll failed ×1", tone: "warning" },
+    { text: "poll failed ×2", tone: "warning" },
+    { text: "poll failed ×3", tone: "critical" },
+    { text: "Watching", tone: "positive" },
   ])
 })

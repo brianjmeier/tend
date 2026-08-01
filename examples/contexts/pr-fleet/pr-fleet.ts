@@ -2,8 +2,14 @@ import { spawn } from "node:child_process"
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { randomUUID } from "node:crypto"
-import { Duration, Effect, Schedule, Schema } from "effect"
-import type { ContextDefinition, SessionApi, SessionLaunch } from "tend"
+import { Duration, Effect, Schema } from "effect"
+import { supervisedLoop } from "tend"
+import type {
+  ContextDefinition,
+  ContextPresentationStatus,
+  SessionApi,
+  SessionLaunch,
+} from "tend"
 
 export const PR_FLEET_CONTEXT_ID = "pr-fleet"
 
@@ -390,6 +396,28 @@ const appendAuditRecord = async (
 
 // ── Context definition ─────────────────────────────────────────────────────────
 
+/**
+ * What the region says when the fleet cannot be read.
+ *
+ * A healthy poll writes its own status — the rollup, counted off the fleet it
+ * just fetched — so this is only ever the bad half plus the line the context
+ * opens with. The old loop had no bad half: `catchAll(() => Effect.void)` left
+ * the last good rollup on screen indefinitely, which is worse than a blank,
+ * because a stale count looks exactly like a fresh one.
+ *
+ * One failure is a warning; three in a row means nothing on that chip has been
+ * true for three intervals, and it goes red.
+ */
+export const fleetWatchStatus = (
+  consecutiveFailures: number,
+): ContextPresentationStatus =>
+  consecutiveFailures === 0
+    ? { text: "Watching fleet", tone: "neutral" }
+    : {
+        text: `poll failed ×${consecutiveFailures}`,
+        tone: consecutiveFailures >= 3 ? "critical" : "warning",
+      }
+
 export interface CreatePrFleetContextDefinitionOptions {
   readonly repository: string
   readonly author?: string
@@ -735,15 +763,22 @@ export const createPrFleetContextDefinition = ({
       },
     ],
     setup: ({ run, sessions, setPresentation }) =>
-      setPresentation({
-        status: { text: "Watching fleet", tone: "neutral" },
-      }).pipe(
+      setPresentation({ status: fleetWatchStatus(0) }).pipe(
+        // `pollOnce` writes its own status when it succeeds — the fleet
+        // rollup. The report below only ever overwrites that with bad news,
+        // and hands it straight back the moment a poll works again.
         Effect.zipRight(
           run(
-            pollOnce(sessions, setPresentation).pipe(
-              Effect.catchAll(() => Effect.void),
-              Effect.repeat(Schedule.spaced(pollInterval)),
-            ),
+            supervisedLoop(pollOnce(sessions, setPresentation), {
+              interval: pollInterval,
+              report: ({ consecutiveFailures }) =>
+                consecutiveFailures === 0
+                  ? Effect.void
+                  : setPresentation({
+                      status: fleetWatchStatus(consecutiveFailures),
+                    }),
+            }),
+            { label: "poll the fleet" },
           ),
         ),
       ),

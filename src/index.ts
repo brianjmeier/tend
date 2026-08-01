@@ -12,6 +12,13 @@
  * user's workflow; it never defines one, so no name here is a workflow concept.
  */
 export { defineContext, makeContextEnvironment } from "./context"
+/**
+ * Also on the package surface, not only the context one: a context's own tests
+ * import it from here, by relative path, in the same repo-wide typecheck that
+ * maps `tend` at `src/index.ts`. A name a context may use and its test may not
+ * would be a name nobody can test.
+ */
+export { supervisedLoop } from "./supervised-loop"
 export {
   AgentArtifactCommandSchema,
   ArtifactComponentIdSchema,

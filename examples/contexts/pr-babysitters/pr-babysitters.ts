@@ -2,8 +2,13 @@ import { spawn } from "node:child_process"
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { randomUUID } from "node:crypto"
-import { Duration, Effect, Schedule } from "effect"
-import type { ContextDefinition, SessionApi } from "tend"
+import { Duration, Effect } from "effect"
+import { supervisedLoop } from "tend"
+import type {
+  ContextDefinition,
+  ContextPresentationStatus,
+  SessionApi,
+} from "tend"
 
 export const PR_BABYSITTERS_CONTEXT_ID = "pr-babysitters"
 
@@ -414,6 +419,30 @@ export const createPrBabysitterPoller = ({
   }
 }
 
+/**
+ * What the region says about the watching, given how the last few polls went.
+ *
+ * The healthy line is the one this context has always shown. The other two are
+ * the point of the exercise: a babysitter whose `gh` calls are all failing used
+ * to keep saying "Watching", because the loop swallowed the error to stay
+ * alive. Now the swallowing is the loop's job and the saying-so is this
+ * function's, so the two stopped being the same trade.
+ *
+ * One bad poll is weather and reads as a warning. Three in a row is not
+ * weather any more — nothing has been babysat for three intervals, and the
+ * chip goes red so that noticing does not depend on someone remembering to
+ * look.
+ */
+export const babysittingStatus = (
+  consecutiveFailures: number,
+): ContextPresentationStatus =>
+  consecutiveFailures === 0
+    ? { text: "Watching", tone: "positive" }
+    : {
+        text: `poll failed ×${consecutiveFailures}`,
+        tone: consecutiveFailures >= 3 ? "critical" : "warning",
+      }
+
 export const createPrBabysittersContextDefinition = ({
   repository,
   command = defaultCommand,
@@ -431,9 +460,7 @@ export const createPrBabysittersContextDefinition = ({
     id: PR_BABYSITTERS_CONTEXT_ID,
     title: "PR Babysitters",
     setup: ({ run, sessions, setIntake, setPresentation }) =>
-      setPresentation({
-        status: { text: "Watching", tone: "positive" },
-      }).pipe(
+      setPresentation({ status: babysittingStatus(0) }).pipe(
         // A session dropped here is being handed a pull request to watch. The
         // poller finds the rest from the workspace's branch; what it cannot
         // guess is which PR the human meant, so the door asks — and the question
@@ -450,12 +477,21 @@ export const createPrBabysittersContextDefinition = ({
             },
           ]),
         ),
+        // The loop is Tend's, and the label is what the region says when the
+        // loop finally gives up on something: "poll pull requests: …". What
+        // used to sit here was `catchAll(() => Effect.void)` wrapped around
+        // the same poll — durable in the sense that a light switched off is
+        // durable.
         Effect.zipRight(
           run(
-            poller.poll(sessions).pipe(
-              Effect.catchAll(() => Effect.void),
-              Effect.repeat(Schedule.spaced(pollInterval)),
-            ),
+            supervisedLoop(poller.poll(sessions), {
+              interval: pollInterval,
+              report: ({ consecutiveFailures }) =>
+                setPresentation({
+                  status: babysittingStatus(consecutiveFailures),
+                }),
+            }),
+            { label: "poll pull requests" },
           ),
         ),
       ),

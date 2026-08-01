@@ -1,11 +1,18 @@
 import { describe, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Effect, Fiber, TestClock, TestContext } from "effect"
+import type { ContextPresentation, ContextToolkit } from "../../../src/index"
 import {
   applyObservation,
   ciVerdict,
   classifyPullRequest,
+  createPrFleetContextDefinition,
   EMPTY_DEBOUNCE_STATE,
   failingCheckNames,
   fingerprint,
+  fleetWatchStatus,
   type PullRequestSnapshot,
 } from "./pr-fleet"
 
@@ -155,5 +162,89 @@ describe("applyObservation debounce", () => {
     expect(settled.changed).toBe(false)
     const later = applyObservation(settled.state, "1", fp("needs-fix"))
     expect(later.changed).toBe(false)
+  })
+})
+
+test("a fleet that cannot be read says so on the region, louder the longer it lasts", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-pr-fleet-"))
+  const presentations: ContextPresentation[] = []
+  let watcher: Effect.Effect<unknown, unknown, never> | undefined
+  let watcherLabel: string | undefined
+
+  try {
+    const definition = createPrFleetContextDefinition({
+      repository: "brianjmeier/michiadas",
+      reviewerPool: ["brianjmeier"],
+      stateDirectory,
+      pollInterval: "150 seconds",
+      command: {
+        run: () => Effect.fail(new Error("gh: could not resolve host")),
+      },
+    })
+    const toolkit: ContextToolkit = {
+      sessions: {
+        archive: () => Effect.dieMessage("archive is unused here"),
+        create: () => Effect.dieMessage("create is unused here"),
+        inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
+        restore: () => Effect.dieMessage("restore is unused here"),
+        revive: () => Effect.dieMessage("revive is unused here"),
+        sendInput: () => Effect.dieMessage("sendInput is unused here"),
+        setDisplayName: () => Effect.dieMessage("setDisplayName is unused here"),
+        transfer: () => Effect.dieMessage("transfer is unused here"),
+      },
+      companion: () => ({
+        consult: () => Effect.dieMessage("companion is unused here"),
+        dispatch: () => Effect.dieMessage("companion is unused here"),
+      }),
+      run: (effect, options) =>
+        Effect.sync(() => {
+          watcher = effect as Effect.Effect<unknown, unknown, never>
+          watcherLabel = options?.label
+        }),
+      setPresentation: (presentation) =>
+        Effect.sync(() => {
+          presentations.push(presentation)
+        }),
+      setBoard: () => Effect.dieMessage("setBoard is unused here"),
+      setIntake: () => Effect.dieMessage("setIntake is unused here"),
+    }
+
+    await Effect.runPromise(Effect.scoped(definition.setup!(toolkit)))
+    expect(watcherLabel).toBe("poll the fleet")
+
+    await Effect.runPromise(
+      Effect.provide(
+        Effect.gen(function* () {
+          const fiber = yield* Effect.fork(watcher!)
+          yield* TestClock.adjust("0 millis")
+          yield* TestClock.adjust("150 seconds")
+          yield* TestClock.adjust("300 seconds")
+          yield* Fiber.interrupt(fiber)
+        }),
+        TestContext.TestContext,
+      ) as Effect.Effect<void>,
+    )
+
+    // A stale rollup looks exactly like a fresh one, which is why the old
+    // `catchAll(() => Effect.void)` was worse than a blank chip: the fleet
+    // could have been unreachable for an hour and the region would still be
+    // counting yesterday's pull requests.
+    expect(presentations.map(({ status }) => status)).toEqual([
+      { text: "Watching fleet", tone: "neutral" },
+      { text: "poll failed ×1", tone: "warning" },
+      { text: "poll failed ×2", tone: "warning" },
+      { text: "poll failed ×3", tone: "critical" },
+    ])
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a healthy fleet poll is left to write its own status", () => {
+  // The rollup is the poll's to say — the loop only ever overwrites it with
+  // bad news, and hands it straight back on the first good poll.
+  expect(fleetWatchStatus(0)).toEqual({
+    text: "Watching fleet",
+    tone: "neutral",
   })
 })
