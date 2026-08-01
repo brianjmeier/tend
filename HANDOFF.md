@@ -151,11 +151,40 @@ bun / 0 fail**, types clean. No Rust touched, so cargo is unmoved at 110.
 region shows the labelled line, then fix the context and watch the
 fingerprint-change reactivation clear it. Joins the three manuals above.
 
-**Next frontier: 11, lightweight ad-hoc contexts (starter + types)** — the last
-of the four daily-driver frictions. Spec:
-`.scratch/two-props-daily-driver/issues/11-*.md`; the handoff is
-`tmp/handoff-two-props-11-starter.md`. Ticket 12 (hero handoff animation)
-exists as unordered landing polish and is not gated on 11.
+**11 "Lightweight ad-hoc contexts" is done (`ff5bc865`, `43e22363`,
+`89ce5c4b`).** A one-off context is a copy now, not a design.
+`examples/contexts/starter` is the whole thing an author starts from — a 93-line
+entry with one `defineContextCommand` and one presentation button, both opening
+the same plain login shell (`/usr/bin/env bash -l`), plus a README saying `cp -R`
+is the install and pointing at the two things they will want next.
+`scripts/install-context-types.ts` (`bun run install-context-types [--root]`)
+writes the editor half beside the contexts directory: a marker-guarded
+`tsconfig.json` — delete its first line and it is yours — and a types-only
+`node_modules/` marked `.tend-vendored`, which refuses to delete one it did not
+write. The `tend` package in it is **generated**, by declaration emit rooted at
+`src/context-surface.ts`, so it cannot drift from what the daemon injects;
+`effect`, the bun types and the node types are copied declarations-only (707
+files, ~14 MB, about a second). One test carries the whole promise: it reads
+that generated `tsconfig.json` the way a language service does and compiles a
+sample context *and a verbatim copy of the starter* against the vendored tree
+alone, asserting nothing at all comes back. Everything written is a sibling of
+`contexts/`, so discovery and the fingerprinter never see it — proven, not
+argued. Shared plumbing stayed docs-only (`~/.config/tend/profiles/`, relative
+import, no mechanism, no launch helpers on the `tend` surface). And the Context
+Builder now sizes the job before designing one: small means copy the starter,
+three questions at most, no companion and no board. Gates **885 bun / 0 fail**,
+types clean. No Rust touched, so cargo is unmoved at 110.
+
+**Owed, manual:** run the types script against the real `~/.config/tend` and
+copy the starter into `~/.config/tend/contexts/` — confirm the editor
+autocompletes `tend` imports and the context appears live with no daemon
+restart. Joins the manuals above.
+
+**The map's ordered route is complete: 04 → 11 are all resolved.** What is left
+is ticket 12 (hero handoff animation), which was always unordered landing
+polish; the four live manual smokes owed above; and Brian actually using this
+daily, which is what turns the map's "what daily use reveals" into tickets. The
+wrap handoff is `tmp/handoff-two-props-12-or-wrap.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 
