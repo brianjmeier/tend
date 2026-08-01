@@ -83,6 +83,14 @@ light); prop 2 is deferred and sits behind a settings flag.
   column and auto-reveal collapse together, and the pi extension simply never
   registers `board_update`/`board_look` — intake, presentation, statuses and
   `tend_render_artifact` untouched.
+- [09 — Painless upgrades](issues/09-upgrade-handshake.md) — the probe now acts
+  on the build id it always decoded: a daemon of another build (or one too old
+  to name one) is retired through its pid lock — TERM, then KILL — and replaced,
+  once per mismatch, with the socket rather than the process table as the
+  verdict, so a daemon that keeps answering is still adopted; homes are joined
+  skew and all, because a daemon on someone else's box is not this shell's to
+  end; and TERM now interrupts the sidecar's fiber, so the socket and lock it
+  used to leave behind actually go away.
 
 ## Not yet specified
 

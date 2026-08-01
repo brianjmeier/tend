@@ -82,20 +82,45 @@ extension asks the same file at load and never registers `board_update` or
 untouched. Gates 847 bun / 101 cargo / 0 fail, types clean, sidecar + build
 clean.
 
-**Owed at the next install round, now two manuals.** Alongside 06's live revive
-smoke: flip `boardEnabled: false` in the installed app's settings.json and
-confirm chips, board column and board tools are gone while intake, presentation
-and statuses are alive — then flip it back. Both want the same install round, and
-the stale-daemon ritual (TERM the old daemon first) still applies.
+**09 "Painless upgrades" is done (`6a2cd29c`, `9982c217`).** The probe stopped
+decoding the daemon's build id without ever looking at it. `SocketProbe` now
+carries a verdict — the shell reads its own build out of the same
+`TEND_BUILD_ID` the daemon stamps (`wire_vocabulary::tend_build_id`, pinned to
+`CARGO_PKG_VERSION`, which `wire-contracts.test.ts` already pins to
+`tauri.conf.json`) — and a daemon of another build, or one too old to name one,
+is **replaced**: read `${socket}.lock`, refuse anything that is not exactly this
+user's lock, TERM the pid, escalate to KILL, spawn. The socket is the verdict,
+never the process table: a daemon that keeps answering is adopted exactly as
+before, and a replace is attempted **once** per mismatch (a flag beside
+`last_spawn_attempt`, cleared only by a join against a matching build) because a
+kill loop is worse than an outdated daemon. Homes are joined skew and all —
+their daemon is on someone else's box and its fix is Set up again. On the
+TypeScript side, TERM now interrupts the main fiber instead of ending the
+process, so the scope finalizers run and the socket and pid lock actually go
+away; before this, TERM exited 143 and left both behind. Renderer: zero changes,
+as specified — `LOCAL_BUILD_SKEW_ISSUE` was already written for this. Gates 849
+bun / 110 cargo / 0 fail, types clean, sidecar + build clean.
 
-**Next frontier: 09, painless upgrades** — make installing a new build retire the
-old daemon automatically, ending the manual `pkill -TERM` ritual every install
-above still pays. Most of the handshake already exists; the ticket adds the
-build-id comparison, a replace verdict, `retire_daemon`, and a sidecar TERM
-handler. Spec:
-`.scratch/two-props-daily-driver/issues/09-upgrade-handshake.md` — **read its
-`## Comments`**, where 06 left the registry-downgrade note that makes retirement
-forward-only. The handoff is `tmp/handoff-two-props-09-upgrade.md`.
+**Owed at the next install round, now three manuals.** They all want the same
+install:
+
+1. **06's live revive smoke** — reboot or `pkill -9 zellij`, press Revive on a
+   stopped card in the installed app, confirm the program is actually running
+   (not a suspended pane), take the session over.
+2. **08's board flip-check** — set `boardEnabled: false` in the installed app's
+   settings.json, confirm chips, board column and board tools are gone while
+   intake, presentation and statuses are alive, then flip it back.
+3. **09's auto-retire check** — install a build with a **bumped**
+   `TEND_BUILD_ID` over a running old daemon and confirm it is replaced with no
+   manual `pkill`. The bump is load-bearing: two builds of the same version are
+   indistinguishable to this handshake by design, and the version has not moved
+   since 06. The remaining documented step is quitting the old **app** first —
+   pre-handshake shells join anything, and only the new shell can retire.
+
+**Next frontier: 10, watcher durability and visibility** — the third of the four
+daily-driver frictions. Spec:
+`.scratch/two-props-daily-driver/issues/10-watcher-durability.md`; the handoff is
+`tmp/handoff-two-props-10-watchers.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 
