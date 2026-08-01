@@ -236,6 +236,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 .icon-btn svg { width: 13px; height: 13px; stroke: currentColor; }
 
 .board {
+  position: relative;
   padding: 30px 28px 40px;
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -358,6 +359,72 @@ a.board-chip:hover { color: var(--ink); border-color: var(--line); }
 }
 @keyframes caret { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .typing::after { animation: none; } }
+
+/* ——— session hand-off — one session leaves a context, travels, arrives in another ———
+   Rest state is the honest still: the card sits in Workers, the arrival slot is closed.
+   Everything below only moves when the cycle is allowed to run (see the script). */
+.ho-slot { display: grid; grid-template-rows: 1fr; }
+.ho-slot > .sess { min-height: 0; overflow: hidden; }
+/* a closed slot gives up its padding and border too — border-box floors the card at 21px otherwise */
+.ho-slot[data-open="no"] { grid-template-rows: 0fr; margin-top: -10px; }
+.ho-slot[data-open="no"] > .sess { padding-top: 0; padding-bottom: 0; border-top-width: 0; border-bottom-width: 0; }
+/* the card is in the air: both ends hold an open slot — where it left, where it is going */
+.ho-slot > .sess.ho-empty {
+  background: transparent;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--line) 30%, transparent);
+}
+.ho-slot > .sess.ho-empty > * { opacity: 0; }
+.ho-slot > .sess.ho-landed {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 34%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line-soft));
+}
+
+/* the card in flight — a real card lifted off the canvas, not a decoration */
+.ho-mover {
+  position: absolute; left: 0; top: 0;
+  z-index: 6;
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: 50% 50%;
+}
+.ho-mover .sess { background: var(--card); box-shadow: var(--shadow-window); }
+
+/* the path it takes, drawn by hand — the canvas is a living surface */
+.ho-trail {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  z-index: 5;
+  pointer-events: none;
+  overflow: visible;
+  opacity: 0;
+}
+.ho-trail path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.termwin .t-head .crumb-dim.ho-lit { color: var(--accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ho-slot { transition: grid-template-rows .46s cubic-bezier(.2,.65,.25,1), margin-top .46s cubic-bezier(.2,.65,.25,1); }
+  .ho-slot > .sess {
+    transition: background .3s ease, box-shadow .5s ease, border-color .5s ease,
+      padding .46s cubic-bezier(.2,.65,.25,1), border-width .46s cubic-bezier(.2,.65,.25,1);
+  }
+  .ho-slot > .sess > * { transition: opacity .3s ease; }
+  .ho-mover { transition: opacity .2s ease, transform .34s cubic-bezier(.2,.65,.25,1); }
+  .ho-mover.ho-flying { transition: opacity .2s ease, transform .86s cubic-bezier(.38,.02,.2,1); }
+  .ho-trail { transition: opacity .3s ease; }
+  .ho-trail.ho-showing { opacity: .44; }
+  .ho-trail path { transition: stroke-dashoffset .82s cubic-bezier(.38,.02,.2,1); }
+  .ho-trail.ho-drawn path { stroke-dashoffset: 0; }
+  .termwin .t-head .crumb-dim { transition: color .4s ease; }
+}
 
 /* floating session window — overlaps the board like a real open session */
 .termwin {
@@ -822,7 +889,7 @@ footer {
 
       <div class="ctx">
         <h3>PR Reviewers</h3>
-        <div class="count">2 sessions</div>
+        <div class="count" id="ho-count-to">2 sessions</div>
         <div class="ctx-rows">
           <div class="sess">
             <span class="s-title">PR #491 · review checkout</span>
@@ -836,31 +903,46 @@ footer {
             <span class="s-state"><a class="board-chip" href="#agent-board">board</a><span class="state-quiet">idle</span></span>
             <span class="scrib">left two notes, nothing blocking</span>
           </div>
+          <!-- where the handed-over session lands; closed until it arrives -->
+          <div class="ho-slot" id="ho-to" data-open="no">
+            <div class="sess ho-empty">
+              <span class="s-title">Checkout implementation</span>
+              <span class="s-agent">checkout-agent</span>
+              <span class="s-state"><span class="board-chip">board</span><span class="stamp running">Running</span></span>
+              <span class="scrib">still running — PR Reviewers has it now</span>
+            </div>
+          </div>
         </div>
       </div>
 
       <div class="ctx">
         <h3>Workers</h3>
-        <div class="count">2 sessions · devbox over ssh</div>
+        <div class="count" id="ho-count-from">2 sessions · devbox over ssh</div>
         <div class="ctx-rows">
-          <div class="sess">
-            <span class="s-title">Checkout implementation</span>
-            <span class="s-agent">checkout-agent</span>
-            <span class="s-state"><a class="board-chip" href="#agent-board">board</a><span class="stamp running">Running</span></span>
-            <span class="scrib">reconciling the payment retry path</span>
-          </div>
           <div class="sess">
             <span class="s-title">API implementation</span>
             <span class="s-agent">api-agent</span>
             <span class="s-state"><span class="state-quiet">idle</span></span>
             <span class="scrib">ready for review</span>
           </div>
+          <!-- the session that hands itself over; the mover in flight is a clone of this card -->
+          <div class="ho-slot" id="ho-from" data-open="yes">
+            <div class="sess">
+              <span class="s-title">Checkout implementation</span>
+              <span class="s-agent">checkout-agent</span>
+              <span class="s-state"><a class="board-chip" href="#agent-board">board</a><span class="stamp running">Running</span></span>
+              <span class="scrib" id="ho-scrib-from">reconciling the payment retry path</span>
+            </div>
+          </div>
         </div>
       </div>
 
+      <svg class="ho-trail" id="ho-trail" aria-hidden="true"></svg>
+      <div class="ho-mover" id="ho-mover" aria-hidden="true"></div>
+
       <div class="termwin" aria-hidden="true">
       <div class="t-head">
-        <span class="crumb-dim">Workers /</span> Checkout implementation
+        <span class="crumb-dim" id="ho-crumb">Workers /</span> Checkout implementation
         <span class="t-btns"><span>—</span><span>⤢</span><span>✕</span></span>
       </div>
       <div class="term">
@@ -1332,6 +1414,135 @@ footer {
       io.observe(abwin);
     }
   }
+
+  // session hand-off — the card leaves Workers, crosses the canvas, arrives in PR Reviewers.
+  // Stacked columns turn the crossing into a long vertical leap past a whole context, so the
+  // cycle only runs on the side-by-side layout; narrow and reduced-motion keep the rest state.
+  (function handoff() {
+    var board = document.querySelector(".board");
+    var from = document.getElementById("ho-from");
+    var to = document.getElementById("ho-to");
+    var mover = document.getElementById("ho-mover");
+    var trail = document.getElementById("ho-trail");
+    var crumb = document.getElementById("ho-crumb");
+    var scribFrom = document.getElementById("ho-scrib-from");
+    var countFrom = document.getElementById("ho-count-from");
+    var countTo = document.getElementById("ho-count-to");
+    var wide = window.matchMedia("(min-width: 881px)");
+    if (reduced || !board || !from || !to || !mover || !trail) { return; }
+
+    var REST_LINE = "reconciling the payment retry path";
+    var LEAVING_LINE = "done here — passing it to review";
+    var COUNT_FROM_BEFORE = "2 sessions · devbox over ssh";
+    var COUNT_FROM_AFTER = "1 session · devbox over ssh";
+    var COUNT_TO_BEFORE = "2 sessions";
+    var COUNT_TO_AFTER = "3 sessions";
+
+    var win = board.closest(".window");
+    if (win) {
+      win.setAttribute("aria-label", win.getAttribute("aria-label") +
+        " One session — Checkout implementation — hands itself over while you watch: it leaves" +
+        " Workers, crosses the canvas, and arrives in PR Reviewers, still running.");
+    }
+
+    var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("pathLength", "1");
+    trail.appendChild(path);
+
+    var timers = [];
+    var at = function (ms, fn) { timers.push(setTimeout(fn, ms)); };
+    var clearAll = function () { timers.forEach(clearTimeout); timers = []; };
+
+    var boxIn = function (el) {
+      var a = el.getBoundingClientRect(), b = board.getBoundingClientRect();
+      return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height };
+    };
+    var place = function (box, lifted) {
+      mover.style.width = box.w + "px";
+      mover.style.transform = "translate(" + box.x + "px," + box.y + "px) " +
+        (lifted ? "rotate(-1.3deg) scale(1.028)" : "rotate(0deg) scale(1)");
+    };
+
+    var rest = function () {
+      clearAll();
+      mover.style.opacity = "0";
+      mover.classList.remove("ho-flying");
+      mover.textContent = "";
+      trail.classList.remove("ho-showing", "ho-drawn");
+      from.dataset.open = "yes";
+      from.firstElementChild.classList.remove("ho-empty");
+      to.dataset.open = "no";
+      to.firstElementChild.classList.add("ho-empty");
+      to.firstElementChild.classList.remove("ho-landed");
+      scribFrom.textContent = REST_LINE;
+      countFrom.textContent = COUNT_FROM_BEFORE;
+      countTo.textContent = COUNT_TO_BEFORE;
+      if (crumb) { crumb.textContent = "Workers /"; crumb.classList.remove("ho-lit"); }
+    };
+
+    var run = function () {
+      if (!wide.matches) { return; }
+      // the agent says it is finished before anything moves
+      scribFrom.textContent = LEAVING_LINE;
+
+      at(900, function () {
+        // leave: the card lifts out of Workers and PR Reviewers opens a slot for it.
+        // Workers keeps the hole open — you can see where the session went from.
+        var start = boxIn(from);
+        mover.appendChild(from.firstElementChild.cloneNode(true));
+        mover.querySelectorAll("a").forEach(function (a) { a.removeAttribute("href"); });
+        place(start, false);
+        mover.getBoundingClientRect();
+        mover.style.opacity = "1";
+        place(start, true);
+        from.firstElementChild.classList.add("ho-empty");
+        to.dataset.open = "yes";
+        countFrom.textContent = COUNT_FROM_AFTER;
+
+        at(520, function () {
+          // travel: aim at the slot PR Reviewers has opened, and draw the way it went
+          var end = boxIn(to.firstElementChild);
+          mover.classList.add("ho-flying");
+          place(end, true);
+          var x0 = start.x + start.w / 2, y0 = start.y + start.h / 2;
+          var x1 = end.x + end.w / 2, y1 = end.y + end.h / 2;
+          var bow = Math.abs(y1 - y0);
+          path.setAttribute("d", "M" + x0 + " " + y0 +
+            " C " + (x0 + (x1 - x0) * 0.32) + " " + (y0 - bow * 0.2) +
+            ", " + (x0 + (x1 - x0) * 0.7) + " " + (y1 - bow * 0.36) +
+            ", " + x1 + " " + y1);
+          trail.classList.add("ho-showing", "ho-drawn");
+
+          at(880, function () {
+            // arrive: the same session, in a new context, still running
+            var landed = to.firstElementChild;
+            landed.classList.remove("ho-empty");
+            landed.classList.add("ho-landed");
+            mover.style.opacity = "0";
+            trail.classList.remove("ho-showing");
+            countTo.textContent = COUNT_TO_AFTER;
+            if (crumb) { crumb.textContent = "PR Reviewers /"; crumb.classList.add("ho-lit"); }
+            at(240, function () { mover.textContent = ""; mover.classList.remove("ho-flying"); });
+            at(340, function () { trail.classList.remove("ho-drawn"); });
+            // only now does Workers close over the gap — the hand-off is finished
+            at(520, function () { from.dataset.open = "no"; });
+            at(1200, function () { landed.classList.remove("ho-landed"); if (crumb) { crumb.classList.remove("ho-lit"); } });
+            at(5400, function () { rest(); at(2400, run); });
+          });
+        });
+      });
+    };
+
+    // measured positions go stale the moment the board reflows, so a resize starts over
+    var restart = null;
+    window.addEventListener("resize", function () {
+      clearTimeout(restart);
+      rest();
+      if (wide.matches) { restart = setTimeout(run, 600); }
+    });
+
+    at(2600, run);
+  })();
 
   // terminal spinner
   var spinner = document.getElementById("spinner");
