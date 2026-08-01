@@ -1,7 +1,7 @@
 # 08 — Board flag, board-scoped
 
 Type: task
-Status: open
+Status: resolved
 
 ## Question
 
@@ -56,3 +56,73 @@ names exclude board tools when disabled, include all six by default.
 
 Manual: flip `boardEnabled: false` in settings.json → chips/column/tools gone;
 intake, presentation, statuses alive.
+
+## Answer
+
+Shipped in `b74cf156`, exactly to spec — nothing widened, nothing dropped.
+
+**The key.** Rust `board_enabled: bool` on `TendSettings`
+(`src-tauri/src/settings.rs`), `#[serde(default = "board_enabled_default",
+skip_serializing_if = "board_is_enabled")]` under the struct's existing
+`deny_unknown_fields, rename_all = "camelCase"` — so `boardEnabled` on the wire,
+absent → `true`, and a default-on file omits the key entirely. `defaults()` sets
+`true`; the four struct-literal fixtures cargo named (three in settings.rs tests,
+`daemon.rs` `sidecar_receives_the_complete_configured_runtime_contract`,
+`lib.rs` `bootstrap_serialization_includes_the_login_autostart_contract`) carry
+it. `validate_settings` unchanged — a bool has nothing to validate.
+
+**Renderer, gated at one seam.** `TendSettings.boardEnabled?: boolean`
+(`ui/src/client.ts`); `decodeNativeSettings` (`ui/src/tauri-client.ts`) takes the
+optional key on the remoteHomes pattern, which covers bootstrap, refreshSettings
+and updateSettings at once. In `App.tsx` a module-level `boardEnabledIn(settings)`
+answers `settings?.boardEnabled !== false`, and `TendApp` derives `boardEnabled`
+from it once. The chokepoint is the artifact helpers: `activeBoardSummary`,
+`activeArtifactSummaries`, `artifactFingerprint` and `useSessionArtifacts`'s
+fetched views all take `boardEnabled` and drop `reservedBoardArtifactId` when it
+is false — so the card chip, the window column, its tab and the auto-reveal
+collapse together while `tend_render_artifact` artifacts keep flowing. Guarded
+alongside: the context region chip, the `contextBoardCallContexts` memo (returns
+empty), and the close-open-surface effect (an open context board closes if the
+flag goes false). `readSettingsForm` carries the draft's `boardEnabled` into
+every autosave and `sameSettings` compares it — without that the next stray blur
+writes the board back on. `SessionAttachmentWindow` / `AttachmentWindowManager`:
+untouched, data-gated as predicted.
+
+**Pi extension.** `board?: TendPiBoardRuntime` (`{ enabled: () => boolean }`) on
+`TendPiExtensionOptions`; `defaultBoardRuntime` reads `tendSettingsPath()`
+synchronously and returns `boardEnabled !== false`, with any error → `true`.
+Read once at extension load, so a flip applies to the next session. When false
+the `board_update` / `board_look` block — `boardLookCursor` and its helpers
+included — is skipped whole; the other four tools register unconditionally.
+
+**Not gated, as specified:** intake, presentation strips, statuses,
+`tend_render_artifact`, daemon routes, and `src/settings.ts` (still vestigial,
+still drifted re: remoteHomes — untouched).
+
+**Tests (+14).** cargo (+4): absent → enabled; a disabled board round-trips
+*with* the key; defaults omit it; and a real `SettingsStore` file round-trip in a
+temp dir proving both halves on disk. The existing unknown-fields rejection test
+still passes unchanged. bun (+10): `decodeNativeSettings` across
+absent/true/false and four junk shapes, plus a disabled board carried through a
+settings write; five `App.tsx` tests (card chip off despite a board summary; a
+mixed session shows only what is not the board; region chip hidden despite
+`context.board`; the autosave carries `boardEnabled: false`; intake and the
+presentation strip still render and a move still completes); two pi-extension
+tests pinning the registered names with the board off (four) and on (six).
+
+**Gates.** `bun test` 847 pass / 0 fail (was 838), no `(fail)` in the output ·
+`bun run check-types` clean · `bun run build:sidecar && bun run build` clean ·
+`cargo test` 101 pass / 0 fail (was 97).
+
+Two notes for the record, neither needing an answer:
+
+- `cargo fmt --check` is dirty across seven files in `src-tauri/` including four
+  this ticket never touched, so the tree is not rustfmt-clean at HEAD; it is not
+  a gate and was left alone.
+- Nothing here touches the `canvas` component type of `tend_render_artifact` —
+  an agent can still draw into a generic artifact with the board off. That is
+  the map's already-parked "public-build shape" question, not this ticket's.
+
+Manual, owed: flip `boardEnabled: false` in the installed app's settings.json →
+chips, board column and board tools gone; intake, presentation and statuses
+alive.

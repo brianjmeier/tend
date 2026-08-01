@@ -76,6 +76,13 @@ light); prop 2 is deferred and sits behind a settings flag.
   (case-insensitive), so a backup kept inside the contexts directory stops
   duplicating every id at once; duplicate-id handling untouched, and a name like
   `workers-backup` is still a context someone meant.
+- [08 — Board flag, board-scoped](issues/08-board-flag.md) — `boardEnabled:
+  false` in settings.json is the whole toggle (no Settings UI, and a default-on
+  file omits the key so a downgrade still reads it); the renderer gates by
+  dropping the board artifact from what a session has written, so chips, window
+  column and auto-reveal collapse together, and the pi extension simply never
+  registers `board_update`/`board_look` — intake, presentation, statuses and
+  `tend_render_artifact` untouched.
 
 ## Not yet specified
 

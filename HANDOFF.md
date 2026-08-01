@@ -66,12 +66,36 @@ duplicating every id at once and taking every context down with
 tests; duplicate-id handling untouched, and a name like `workers-backup` is
 still a context someone meant. Gates 838 bun / 0 fail, types clean.
 
-**Next frontier: 08, the board flag** — the `boardEnabled` settings flag that
-hides the shared board and skips the board agent tools while every workflow
-surface stays on, across Rust settings, the renderer and the pi extension. It is
-the largest ticket left and its spec is detailed and self-contained:
-`.scratch/two-props-daily-driver/issues/08-board-flag.md`. The handoff is
-`tmp/handoff-two-props-08-flag.md`.
+**08 "Board flag" is done (`b74cf156`).** Prop 2 now sits behind
+`boardEnabled: false` in `settings.json` — the whole toggle, deliberately with no
+control in the Settings dialog, because a stray click there should not disable a
+value proposition. A default-on file omits the key entirely (serde
+`skip_serializing_if`), so an older build still reads what this one wrote. The
+renderer gates at one seam: with the board off, the board artifact is not among
+the things a session has written, so the card chip, the window column, its tab
+and the auto-reveal go quiet together — and the region chip, its call and any
+open board surface with them — while `tend_render_artifact` artifacts keep
+flowing. Autosave carries the key back out again; nothing in the form can set it,
+and dropping it would switch the board back on at the next stray blur. The pi
+extension asks the same file at load and never registers `board_update` or
+`board_look`. Intake, presentation strips, statuses and the daemon routes are
+untouched. Gates 847 bun / 101 cargo / 0 fail, types clean, sidecar + build
+clean.
+
+**Owed at the next install round, now two manuals.** Alongside 06's live revive
+smoke: flip `boardEnabled: false` in the installed app's settings.json and
+confirm chips, board column and board tools are gone while intake, presentation
+and statuses are alive — then flip it back. Both want the same install round, and
+the stale-daemon ritual (TERM the old daemon first) still applies.
+
+**Next frontier: 09, painless upgrades** — make installing a new build retire the
+old daemon automatically, ending the manual `pkill -TERM` ritual every install
+above still pays. Most of the handshake already exists; the ticket adds the
+build-id comparison, a replace verdict, `retire_daemon`, and a sidecar TERM
+handler. Spec:
+`.scratch/two-props-daily-driver/issues/09-upgrade-handshake.md` — **read its
+`## Comments`**, where 06 left the registry-downgrade note that makes retirement
+forward-only. The handoff is `tmp/handoff-two-props-09-upgrade.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 
