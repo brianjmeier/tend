@@ -92,6 +92,17 @@ light); prop 2 is deferred and sits behind a settings flag.
   end; and TERM now interrupts the sidecar's fiber, so the socket and lock it
   used to leave behind actually go away.
 
+- [10 — Watcher durability + visibility](issues/10-watcher-durability.md) —
+  `toolkit.run(effect, { label })` and a failure queue that carries the cause's
+  first line, so a dead behavior says which one it was and why
+  (`poll pull requests: gh auth token expired`) on the issue `detail` rail the
+  renderer already had; and `supervisedLoop` on the `tend` surface so an author
+  no longer has to choose between a context that dies on one bad poll and a
+  `catchAll` that hides every one — defects escape, weather backs off (doubling
+  to 8× or five minutes, never under the interval), health is reported only when
+  it changes, and `giveUpAfter` hands the last error back to core. The three pr
+  watchers adopted it; watcher stays a userland word.
+
 ## Not yet specified
 
 - **Public-build shape.** If/when a public Tend build is real: distribution,

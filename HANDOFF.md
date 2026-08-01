@@ -132,10 +132,30 @@ builds are indistinguishable to the handshake), then the bundle went in with
 tend session does not exist; export the socket dir before touching Tend's
 sessions from a shell.
 
-**Next frontier: 10, watcher durability and visibility** — the third of the four
-daily-driver frictions. Spec:
-`.scratch/two-props-daily-driver/issues/10-watcher-durability.md`; the handoff is
-`tmp/handoff-two-props-10-watchers.md`.
+**10 "Watcher durability + visibility" is done (`6cd3b760`, `b698af9e`).** A
+`toolkit.run` failure used to tear the context down and drop the reason on the
+floor — so every author wrote `catchAll(() => Effect.void)` to dodge that, and
+bought a region that says "Watching" while nothing has been watched since
+Tuesday. `run` takes a `label` now and the failure's first line rides the queue
+with it, onto the issue `detail` rail the renderer already had:
+`poll pull requests: gh auth token expired`. And `supervisedLoop` is on the
+`tend` surface so the dodge stops being the only shape available — defects
+escape on the spot, weather backs off (doubling to eight intervals or five
+minutes, never under the interval, reset on success), health is reported only
+when it changes, and `giveUpAfter` hands the last error back to core. The three
+pr watchers adopted it; "watcher" is still a userland word. Renderer: zero
+changes, as specified — that is three tickets running (08, 09, 10). Gates **871
+bun / 0 fail**, types clean. No Rust touched, so cargo is unmoved at 110.
+
+**Owed, manual:** break a watcher's token in the installed app and confirm the
+region shows the labelled line, then fix the context and watch the
+fingerprint-change reactivation clear it. Joins the three manuals above.
+
+**Next frontier: 11, lightweight ad-hoc contexts (starter + types)** — the last
+of the four daily-driver frictions. Spec:
+`.scratch/two-props-daily-driver/issues/11-*.md`; the handoff is
+`tmp/handoff-two-props-11-starter.md`. Ticket 12 (hero handoff animation)
+exists as unordered landing polish and is not gated on 11.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 
