@@ -58,10 +58,20 @@ only. Reboot or `pkill -9 zellij`, press Revive on a stopped card in the
 installed app, and take the session over — the one thing no fake transport can
 prove. Remember the stale-daemon ritual (TERM the old daemon first).
 
-**Next frontier: 07, contexts-dir hazard** — a tiny slice: skip `.`-prefixed and
-`.bak` directories when enumerating contexts, so a backup copy inside
-`~/.config/tend/contexts/` stops bricking every context with
-`duplicate-context-id`. The handoff is `tmp/handoff-two-props-07-hazard.md`.
+**07 "Contexts-dir hazard" is done (`051174be`).** Context discovery now skips
+directories starting with `.` or containing `.bak` (case-insensitive) before it
+ever looks into them, so a backup kept inside `~/.config/tend/contexts/` stops
+duplicating every id at once and taking every context down with
+`duplicate-context-id`. One filter in `runtime.ts`'s `listDirectories`, three
+tests; duplicate-id handling untouched, and a name like `workers-backup` is
+still a context someone meant. Gates 838 bun / 0 fail, types clean.
+
+**Next frontier: 08, the board flag** — the `boardEnabled` settings flag that
+hides the shared board and skips the board agent tools while every workflow
+surface stays on, across Rust settings, the renderer and the pi extension. It is
+the largest ticket left and its spec is detailed and self-contained:
+`.scratch/two-props-daily-driver/issues/08-board-flag.md`. The handoff is
+`tmp/handoff-two-props-08-flag.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 

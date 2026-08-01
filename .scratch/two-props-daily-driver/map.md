@@ -71,6 +71,11 @@ light); prop 2 is deferred and sits behind a settings flag.
   restarts the same session in place, writing nothing; clearing the Zellij
   corpse first is load-bearing, not hygiene — attaching over one resurrects a
   suspended pane and runs nothing (verified against zellij 0.44.3).
+- [07 — Contexts-dir backup hazard](issues/07-contexts-dir-hazard.md) — context
+  discovery skips directories starting with `.` or containing `.bak`
+  (case-insensitive), so a backup kept inside the contexts directory stops
+  duplicating every id at once; duplicate-id handling untouched, and a name like
+  `workers-backup` is still a context someone meant.
 
 ## Not yet specified
 
