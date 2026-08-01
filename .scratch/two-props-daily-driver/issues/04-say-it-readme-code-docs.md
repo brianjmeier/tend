@@ -94,3 +94,20 @@ intentionally empty" sentence under Changes and coordination.
 `tend/tmp/handoff-two-props-05-landing.md` §Open questions — the monorepo-root
 description, the README's hardcoded test counts, and `design-qa.md`'s
 two-voices revision line.
+
+## Comments
+
+**2026-08-01, Brian's veto round (all three open questions decided, `62413297`
++ doctrine fix):**
+
+1. Root `package.json` description removed — Tend's one-liner lives in
+   `tend/package.json`; the monorepo manifest stays quiet.
+2. README test counts removed — "It builds, installs, and runs." No numbers.
+3. "Three voices" framing REJECTED as confusing. The taxonomy is **two design
+   languages encoding dynamic vs static**: alive/communicating surfaces (the
+   shared canvas both parties draw on, agent statuses, living stamps) are
+   sketchy/handwritten; static chrome and machine receipts print firm.
+   Authorship on the canvas reads by texture — detail inside the dynamic
+   language, never a third voice. `design-qa.md` rewritten (07-16 line restored
+   verbatim, 2026-08-01 revision replaces the three-voices one); ticket 05's
+   subagent corrected mid-flight.

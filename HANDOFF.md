@@ -78,7 +78,10 @@ and for the turns/revisions counters to go. What shipped:
    else sketches — deterministic wobbled double-pass ink (mulberry32 seeded
    per element geometry so repaints never shimmer) and Caveat handwriting.
    `mono` stays the machine-receipt voice, so the board now carries three
-   voices: machine prints, agent handwrites, user types. Local drafts stamp
+   voices: machine prints, agent handwrites, user types. (Framing later
+   rejected by Brian 2026-08-01 — no voice counting; the taxonomy is two
+   design languages, dynamic vs static, see `design-qa.md`. The textures
+   themselves are unchanged.) Local drafts stamp
    `author: "user"` at creation, matching the daemon's merge stamp — WYSIWYG
    before and after the hand-back lands.
 2. **Tool parity.** The user's toolbar is the agent's element grammar: pen,

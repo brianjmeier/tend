@@ -3,7 +3,7 @@
 Design status: locked by Brian on 2026-07-14. Production follow-up: show a
 cursor-following session preview during drag-to-transfer.
 
-Revision 2026-07-16 (Brian): the "voices" identity adopted — the machine
+Revision 2026-07-16 (Brian): the "two voices" identity adopted — the machine
 prints, agents handwrite. Static chrome is firm: symmetric radii, soft
 elevation shadows, opaque surfaces, sans/mono print. Handwriting (vendored
 Caveat, `--hand`) appears only on agent-authored text (`session-card__agent-status`,
@@ -13,12 +13,16 @@ quietly in mono. Exploration evidence:
 `docs/ui-audit-2026-07-16/hybrid/`. The Chalkboard SE guidance below is
 superseded by this revision.
 
-Revision 2026-07-31 (`ccd8dbf0`): three voices, not two. The shared canvas gave
-the user a hand of their own, so the count on the board is machine prints
-(`mono` receipts), agent handwrites (wobbled sketch ink and Caveat), user types
-(clean lines, upright sans on marks stamped `author: "user"`). The two-voice
-rule above is unchanged for chrome; the third voice exists wherever both
-parties author the same surface.
+Revision 2026-08-01 (Brian): the count stays two, and what the two languages
+encode is **dynamic vs static**. Anything alive and communicating — the shared
+canvas the user and the agent both draw on (`ccd8dbf0`), agent statuses in
+their own hand, the living rubber-stamp states — speaks the sketch language:
+handwritten, wobbled, breathing. Everything static — chrome, controls, machine
+receipts — prints firm. A "three voices" framing was tried for the shared
+canvas and rejected as confusing: on the canvas, authorship still reads by
+texture (agent charcoal doubles loosely, the user's fineliner runs clean,
+machine receipts stay mono), but that is texture inside the one dynamic
+language, not a third language. Dynamic vs static is the whole taxonomy.
 
 ## Comparison target
 

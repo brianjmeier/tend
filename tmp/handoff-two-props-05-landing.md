@@ -49,25 +49,25 @@ Rules that fell out of writing it, worth holding on the landing too:
 - **Words to avoid**: "prop 1 / prop 2" as user-facing jargon (the README says
   "the first proposition" / "the second" in status prose only), and any noun
   that would make a workflow a Tend concept.
-- The board's voices count is now **three** (machine prints, agent handwrites,
-  user types) — `design-qa.md` records it. The landing's §01 is titled "two
-  voices" in a comment; if that section survives the restructure, the count in
-  any user-visible copy has to be three or unstated.
+- **CORRECTED BY BRIAN 2026-08-01 — no voice counting.** The "three voices"
+  framing is rejected as confusing. The design taxonomy is **two languages,
+  dynamic vs static** (`design-qa.md`, revision 2026-08-01): anything alive and
+  communicating — the shared canvas both parties draw on, agent statuses, the
+  living stamps — is sketchy/handwritten; static chrome and machine receipts
+  print firm. Authorship on the canvas reads by texture (agent charcoal, user
+  fineliner, mono receipts) but that's detail inside the dynamic language, not
+  a taxonomy headline. Landing copy must not count voices; if §01's idea
+  survives, frame it dynamic-vs-static.
 
-## Open questions for Brian (04 raised them, decided nothing)
+## Open questions raised by 04 — ALL DECIDED by Brian 2026-08-01
 
-1. **Monorepo-root `description`.** Ticket 04 listed the root `package.json`
-   among the description fields, but that file is `michiadas`, not Tend. Written
-   as: *"Personal monorepo — tend (a UI for the workflows you write, and the
-   surface your agents write back on), biome, pi, registro, sonora,
-   localspend."* Brian may prefer it name only Tend, or stay absent.
-2. **Hardcoded counts in the README status** ("814 Bun tests and 97 Rust
-   tests") — verified true today, stale next week. Kept because they are the
-   sharpest possible answer to the "intentionally empty" claim they replaced.
-3. **`design-qa.md`'s 2026-07-16 revision line** kept its own wording (the
-   quotes around "voices" were narrowed rather than rewritten) and a dated
-   2026-07-31 revision adds the third voice below it. If Brian would rather the
-   original line read as it was decided, revert the narrowing only.
+1. **Monorepo-root `description`**: removed (`62413297`) — Tend's one-liner
+   lives in `tend/package.json`; the root manifest carries no description.
+2. **Test counts in the README**: removed (`62413297`) — "It builds, installs,
+   and runs." No counts, no "hundreds of tests".
+3. **`design-qa.md` voices**: 2026-07-16 line restored verbatim ("two voices");
+   the 2026-07-31 "three voices" revision replaced by the 2026-08-01
+   dynamic-vs-static revision above.
 
 ## Notes for 05 specifically
 
