@@ -101,21 +101,36 @@ away; before this, TERM exited 143 and left both behind. Renderer: zero changes,
 as specified — `LOCAL_BUILD_SKEW_ISSUE` was already written for this. Gates 849
 bun / 110 cargo / 0 fail, types clean, sidecar + build clean.
 
-**Owed at the next install round, now three manuals.** They all want the same
-install:
+**The install round happened (2026-08-01 ~01:45, SEVENTH install, `0.1.1`).**
+The version moved first (`2da78524` — the bump is load-bearing: same-version
+builds are indistinguishable to the handshake), then the bundle went in with
+**no manual daemon handling for the first time ever**:
 
-1. **06's live revive smoke** — reboot or `pkill -9 zellij`, press Revive on a
-   stopped card in the installed app, confirm the program is actually running
-   (not a suspended pane), take the session over.
-2. **08's board flip-check** — set `boardEnabled: false` in the installed app's
-   settings.json, confirm chips, board column and board tools are gone while
-   intake, presentation and statuses are alive, then flip it back.
-3. **09's auto-retire check** — install a build with a **bumped**
-   `TEND_BUILD_ID` over a running old daemon and confirm it is replaced with no
-   manual `pkill`. The bump is load-bearing: two builds of the same version are
-   indistinguishable to this handshake by design, and the version has not moved
-   since 06. The remaining documented step is quitting the old **app** first —
-   pre-handshake shells join anything, and only the new shell can retire.
+1. **09's auto-retire: VERIFIED LIVE.** Old daemon `64080efb…` (`0.1.0`, pid
+   98442) was left running on purpose; the new shell probed, read the mismatch,
+   retired it (TERM → finalizers → socket+lock unlinked) and spawned its own —
+   `6100eecc-6da4-4dc7-b49e-c613b783c6ff`, `0.1.1`, pid 41779, lock rewritten.
+   No `pkill` anywhere. The ritual line in every earlier install entry is now
+   history; the one remaining step is quitting the old *app* first.
+2. **06's revive smoke: PASSED LIVE, end to end.** A fresh worker session
+   (created via `start-worker`, so its record carries the launch) had its
+   Zellij session killed → card went `missing` + `revivable`; the corpse read
+   `EXITED - attach to resurrect`; `POST /v1/sessions/revive` → 200 → `alive`,
+   same id, same attachment — and the Zellij session is genuinely *running*,
+   not a suspended resurrection. The two legacy dead records correctly show no
+   revivable flag. (The API path was driven directly; the card button itself is
+   unit-tested — press it at the next real reboot for the full GUI loop.)
+3. **08's flip-check: plumbing verified, glance owed.** `boardEnabled: false`
+   survived an app relaunch intact (nothing strips it on load) with the daemon
+   healthy; settings were then restored to default (board on). The visual half
+   — chips/column/tools gone — rests on its five unit tests; it's a ten-second
+   glance whenever Brian cares to flip the file.
+
+**Gotcha recorded on the way:** Tend's Zellij universe is private —
+`ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-<uid>` (`src/zellij.ts:41`). A bare
+`zellij` command in a terminal addresses the DEFAULT namespace and will swear a
+tend session does not exist; export the socket dir before touching Tend's
+sessions from a shell.
 
 **Next frontier: 10, watcher durability and visibility** — the third of the four
 daily-driver frictions. Spec:
