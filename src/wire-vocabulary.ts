@@ -131,7 +131,7 @@ export const isSessionAgentStatus = (value: unknown): value is string =>
  * the daemon binary and the renderer bundle from one place; until that exists,
  * bumping the version is what marks a build as a different one.
  */
-export const TEND_BUILD_ID = "0.1.0"
+export const TEND_BUILD_ID = "0.1.1"
 
 /**
  * A build identity that is *shaped* like one, whoever's build it is. The
