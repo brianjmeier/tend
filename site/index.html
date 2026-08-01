@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tend — a calm board for coding agents</title>
-<meta name="description" content="Tend is a macOS app for tending a board of coding-agent sessions. Agents tell you what they're doing — you step in only when it matters.">
+<title>Tend — a UI for the workflows you write</title>
+<meta name="description" content="Tend is a macOS app that gives the workflows you write a place on screen: contexts hold your agent sessions, sessions move between them, and the agents inside write back.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&display=swap" rel="stylesheet">
@@ -417,7 +417,7 @@ a.board-chip:hover { color: var(--ink); border-color: var(--line); }
   .termwin { margin: 4px 0 0; }
 }
 
-/* ————————————————————————————— two voices ————————————————————————————— */
+/* ——————————————————— sections + the voices panel ——————————————————— */
 .section { padding: 84px 0; }
 .section h2 {
   font-size: clamp(1.8rem, 4.4vw, 2.7rem);
@@ -664,7 +664,7 @@ a.board-chip:hover { color: var(--ink); border-color: var(--line); }
 .vig-pin .add { color: var(--green); }
 .vig-pin .del { color: var(--brick); }
 .vig-arrow { display: block; fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-/* session links — a board can reference live sessions like any other component */
+/* session rows — an agent writing out the shape of its own fleet */
 .vig-sess {
   display: flex; align-items: center; gap: 7px;
   margin-top: 6px; padding: 4px 9px;
@@ -672,7 +672,6 @@ a.board-chip:hover { color: var(--ink); border-color: var(--line); }
   background: var(--card); border: 1px solid var(--line-soft);
   border-radius: 6px; white-space: nowrap;
 }
-.vig-sess .arr { margin-left: auto; color: var(--muted); }
 .vig-sess .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex: none; }
 .vig-sess .dot.run { background: var(--green); }
 .vig-sess .dot.needs { background: var(--brick); }
@@ -728,18 +727,20 @@ footer {
     <nav class="site-nav">
       <a href="#what" class="hide-s">what it does</a>
       <a href="#how" class="hide-s">how it works</a>
+      <a href="#agent-board" class="hide-s">the board</a>
       <a href="#get">get tend</a>
     </nav>
   </header>
 
   <section class="hero">
     <div class="plabel rise">Tend · for macOS</div>
-    <h1 class="rise rise-1">Agents work.<br>You glance.</h1>
-    <p class="lede rise rise-2">Tend is a calm canvas for your coding-agent sessions. Each one tells you
-    what it's doing, in its own hand — you step in only when it matters.</p>
+    <h1 class="rise rise-1">You write the workflow.<br>Tend gives it a screen.</h1>
+    <p class="lede rise rise-2">Write your workflow as TypeScript — contexts that hold sessions,
+    sessions that move between them — and Tend lays the whole thing out: visible, takeable,
+    still running when you come back. Tend renders your workflow; it never defines one.</p>
     <div class="cta-row rise rise-3" id="get">
       <a class="btn btn-primary" href="#">Download for macOS</a>
-      <a class="btn btn-ghost" href="#voices">See how it thinks</a>
+      <a class="btn btn-ghost" href="#what">See what it does</a>
       <span class="cta-note">free while in the greenhouse</span>
     </div>
   </section>
@@ -883,17 +884,135 @@ footer {
   </div>
 </div>
 
-<!-- —————————————————— two voices —————————————————— -->
+<!-- —————————————————— what it does —————————————————— -->
+<div class="wrap section" id="what">
+  <div class="plabel">01 · What it does</div>
+  <h2>Ten open PRs. One workflow you wrote.</h2>
+  <p class="sub">Say your week looks like this: ten PRs in flight, CI flaking, main moving
+  under two of them, a reviewer asking for changes on a third. You write the workflow that
+  handles it; Tend is where it stands up and shows itself. What counts as a worker, a
+  review, or a pull request is your code's business — Tend core has never heard of them.</p>
+
+  <div class="trio">
+    <div class="feat">
+      <div class="f-num">01</div>
+      <h3>Contexts hold the sessions</h3>
+      <p>A context is one piece of your workflow — trusted TypeScript you wrote — and the
+      sessions it controls sit inside it, in the open, with their state showing. Workers,
+      babysitters, reviewers: your names, your rules.</p>
+      <div class="artifact">
+        <div class="spec-label">PR Babysitters · 2 sessions</div>
+        <div class="mini-rows" style="margin-top:8px">
+          <div class="mini-row"><span class="grow">PR #482 · fix flaky auth test</span><span class="stamp running">Running</span></div>
+          <div class="mini-row"><span class="grow">PR #479 · payments retry</span><span class="stamp needs">Needs you</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="feat">
+      <div class="f-num">02</div>
+      <h3>Sessions move between them</h3>
+      <p>Work doesn't stop at the edge of a context. A session moves on to the next one —
+      same terminal, same agent, new rules — and that move is how work travels through the
+      workflow you wrote. You can make it, your code can make it, the agent can make it.</p>
+      <div class="artifact">
+        <div class="mini-rows">
+          <div class="mini-row"><span class="grow">Workers</span><span class="state-quiet">2 → 1</span></div>
+          <div class="mini-row"><span class="grow">Checkout implementation</span><span class="state-quiet">→ PR Reviewers</span></div>
+          <div class="mini-row"><span class="grow">PR Reviewers</span><span class="state-quiet">2 → 3</span></div>
+        </div>
+        <div class="mini-scrib">done here — passing it to review</div>
+      </div>
+    </div>
+
+    <div class="feat">
+      <div class="f-num">03</div>
+      <h3>It outlives your laptop</h3>
+      <p>Contexts and sessions belong to a daemon, not a window. Quit the app, restart,
+      close the lid — nothing you set in motion dies with the window that started it. And
+      nothing runs where you can't see it: whatever happened while you were gone is on the
+      canvas when you get back.</p>
+      <div class="artifact">
+        <div class="mini-rows">
+          <div class="mini-row"><span class="grow">fleet watcher</span><span class="state-quiet">running · 2 days</span></div>
+          <div class="mini-row"><span class="grow">app restarts survived</span><span class="state-quiet">7</span></div>
+        </div>
+        <div class="mini-scrib">nothing happened overnight — main is quiet</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- —————————————————— how it works —————————————————— -->
+<div class="wrap section" id="how">
+  <div class="plabel">02 · How it works</div>
+  <h2>Contexts are code.</h2>
+  <p class="sub">A context is a plain TypeScript file: your workflow, your rules. The Tend
+  daemon runs it, notices when you save, and keeps it alive. A session runs the program you
+  choose — today Tend drives sessions through Zellij, and the agents that write back run
+  Pi.</p>
+
+  <div class="trio">
+    <div class="feat">
+      <div class="f-num">01</div>
+      <h3>One file per workflow</h3>
+      <p>The toolkit gives a context commands, watchers, and sessions — on your machine
+      or over SSH on a devbox you already trust. OpenSSH keeps owning identity and
+      auth; Tend never copies a credential anywhere.</p>
+      <div class="artifact code">
+<pre><span class="kw">export default</span> defineContext({
+  id: <span class="str">"workers"</span>,
+  title: <span class="str">"Workers"</span>,
+  sessionExecution: {
+    kind: <span class="str">"ssh"</span>,
+    host: <span class="str">"devbox"</span>,
+  },
+})</pre>
+      </div>
+    </div>
+
+    <div class="feat">
+      <div class="f-num">02</div>
+      <h3>Take the keys, hand them back</h3>
+      <p>Every session is a real terminal, not a transcript of one. Open it as a floating
+      window, ask a question, change the plan, type over the agent — then let go and walk
+      away. Nothing is a replay.</p>
+      <div class="artifact mini-term">
+        <div><span class="dim">$</span> zellij attach workers-checkout</div>
+        <div><span class="dim">attached ·</span> your keys now</div>
+        <div><span class="dim">❯ you:</span> hold #479, I'll look tonight</div>
+        <div><span class="ok">⏺ pi:</span> parked. I'll keep it rebased.</div>
+        <div><span class="dim">⌘W</span> detach, the agent keeps going</div>
+      </div>
+    </div>
+
+    <div class="feat">
+      <div class="f-num">03</div>
+      <h3>The agents get tools</h3>
+      <p>Whatever program a session runs, the agent inside can reach Tend: set its own
+      status, surface an artifact, move a session on. What you glance at is what an agent
+      chose to tell you — never something scraped out of a log.</p>
+      <div class="artifact mini-term">
+        <div><span class="ok">⏺ pi:</span> tend_manage_session <span class="dim">· set-status</span></div>
+        <div>&nbsp;&nbsp;"waiting on CI · 3 checks left"</div>
+        <div><span class="ok">✓</span> <span class="dim">showing on the session</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- —————————————————— the other half —————————————————— -->
 <div class="wrap section" id="voices">
-  <div class="plabel">01 · The idea</div>
-  <h2>A board your agents write on.</h2>
-  <p class="sub">Tend draws the board. Your agents keep you in the loop by writing on it —
-  a scribbled status, a note in the margin, a stamp when something needs you.
-  Glance, and you know who's talking.</p>
+  <div class="plabel">03 · The other half</div>
+  <h2>Your agents write back.</h2>
+  <p class="sub">An agent that has been working for an hour has something to say, and a log
+  line is a poor instrument for saying it. So the machine prints the facts and the agents
+  write over them in their own hand — a status while it's happening, a stamp when something
+  needs you. Glance, and you know who's talking.</p>
 
   <div class="voices">
     <div class="voice">
-      <div class="v-tag">The board</div>
+      <div class="v-tag">Tend prints</div>
       <div class="v-demo">
         <div class="spec-label">Workers · 2 sessions</div>
         <div class="spec-row"><span class="grow">Checkout implementation</span><span class="state-quiet">idle</span></div>
@@ -921,63 +1040,9 @@ footer {
   </div>
 </div>
 
-<!-- —————————————————— what it does —————————————————— -->
-<div class="wrap section" id="what">
-  <div class="plabel">02 · What it does</div>
-  <h2>Ten open PRs. One glance.</h2>
-  <p class="sub">Say your week looks like this: ten PRs in flight, CI flaking, main moving
-  under two of them, a reviewer asking for changes on a third. Tend runs that
-  whole situation for you — and any workflow shaped like it.</p>
-
-  <div class="trio">
-    <div class="feat">
-      <div class="f-num">01</div>
-      <h3>The fleet takes care of itself</h3>
-      <p>A context watches every PR you give it — CI verdicts, conflicts when main
-      moves, review decisions. Agents rebase, fix, dismiss stale reviews,
-      re-request the right people. You get stamped <em>needs you</em> only when the
-      call is truly yours.</p>
-      <div class="artifact">
-        <div class="mini-rows">
-          <div class="mini-row"><span class="grow">PR #482 · fix flaky auth test</span><span class="stamp running">Running</span></div>
-          <div class="mini-row"><span class="grow">PR #479 · payments retry</span><span class="stamp needs">Needs you</span></div>
-        </div>
-        <div class="mini-scrib">CI went red — your call on the fixture.</div>
-      </div>
-    </div>
-
-    <div class="feat">
-      <div class="f-num">02</div>
-      <h3>It outlives your laptop</h3>
-      <p>Watchers and sessions belong to a daemon, not a window. Quit the app,
-      restart, close the lid — nothing you set in motion dies with the chat that
-      started it. Come back and the board is current.</p>
-      <div class="artifact">
-        <div class="mini-rows">
-          <div class="mini-row"><span class="grow">fleet watcher</span><span class="state-quiet">running · 2 days</span></div>
-          <div class="mini-row"><span class="grow">app restarts survived</span><span class="state-quiet">7</span></div>
-        </div>
-        <div class="mini-scrib">nothing happened overnight — main is quiet</div>
-      </div>
-    </div>
-
-    <div class="feat">
-      <div class="f-num">03</div>
-      <h3>You're in the loop, not out of it</h3>
-      <p>This is not a wall of autonomous agents. Every session is a conversation
-      you can join — ask a question, change the plan, take the keys, hand them
-      back. Agents write their status so you know when to.</p>
-      <div class="artifact mini-term">
-        <div><span class="dim">❯ you:</span> hold #479, I'll look tonight</div>
-        <div><span class="ok">⏺ pi:</span> parked. I'll keep it rebased.</div>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- —————————————————— the agent board —————————————————— -->
 <div class="wrap section" id="agent-board">
-  <div class="plabel">03 · The board</div>
+  <div class="plabel">04 · The board</div>
   <h2>Every agent keeps a board.</h2>
   <p class="sub">Status lines are for glancing. When an agent has real thinking to show you —
   a plan, evidence, a question only you can answer — it steps up to its own board
@@ -1080,9 +1145,8 @@ footer {
 
   <div class="vig-head">
     <h3>Whatever needs showing.</h3>
-    <p>The surface is freeform, so the agent decides what earns the space —
-    and boards can hold live pieces of Tend itself: link a session, group
-    sessions however the work is shaped. Six examples — not the list;
+    <p>The surface is freeform, so the agent decides what earns the space — a diff, a
+    plan, a diagram, the shape of its own fleet. Six examples — not the list;
     there isn't one.</p>
   </div>
   <div class="vignettes">
@@ -1191,71 +1255,17 @@ footer {
     </figure>
 
     <figure class="vig">
-      <figcaption class="vig-cap">arrange the fleet</figcaption>
+      <figcaption class="vig-cap">map the fleet</figcaption>
       <div class="vig-body" aria-hidden="true">
         <div class="vig-hand">PR #141 — stacked on #140</div>
-        <div class="vig-sess"><span class="dot run"></span>medic-141 · fixing ci<span class="arr">↗</span></div>
-        <div class="vig-sess"><span class="dot"></span>reviewer-141 · idle<span class="arr">↗</span></div>
+        <div class="vig-sess"><span class="dot run"></span>medic-141 · fixing ci</div>
+        <div class="vig-sess"><span class="dot"></span>reviewer-141 · idle</div>
         <div class="vig-hand" style="margin-top:10px">PR #140 <span class="vig-hand g">— lands first</span></div>
-        <div class="vig-sess"><span class="dot needs"></span>medic-140 · needs you<span class="arr">↗</span></div>
-        <div class="vig-hand g" style="margin-top:9px; font-size:14.5px">boards link real sessions — click through</div>
+        <div class="vig-sess"><span class="dot needs"></span>medic-140 · needs you</div>
+        <div class="vig-hand g" style="margin-top:9px; font-size:14.5px">#140 first — I'll hold #141 until it lands</div>
       </div>
     </figure>
 
-  </div>
-</div>
-
-<!-- —————————————————— how it works —————————————————— -->
-<div class="wrap section" id="how">
-  <div class="plabel">04 · How it works</div>
-  <h2>Contexts are code.</h2>
-  <p class="sub">A context is a plain TypeScript file: your workflow, your rules. The Tend
-  daemon runs it and keeps it alive. Sessions are Pi agents inside Zellij —
-  those two are the requirements; the rest is yours.</p>
-
-  <div class="trio">
-    <div class="feat">
-      <div class="f-num">01</div>
-      <h3>One file per workflow</h3>
-      <p>The SDK gives a context commands, watchers, and sessions — on your machine
-      or over SSH on a devbox you already trust. OpenSSH keeps owning identity and
-      auth; Tend never copies a credential anywhere.</p>
-      <div class="artifact code">
-<pre><span class="kw">export default</span> defineContext({
-  id: <span class="str">"workers"</span>,
-  title: <span class="str">"Workers"</span>,
-  sessionExecution: {
-    kind: <span class="str">"ssh"</span>,
-    host: <span class="str">"devbox"</span>,
-  },
-})</pre>
-      </div>
-    </div>
-
-    <div class="feat">
-      <div class="f-num">02</div>
-      <h3>Agents know they're on the board</h3>
-      <p>Sessions run Pi, and Pi gets Tend's agent tools: write a status, surface an
-      artifact, stamp <em>needs you</em>. What agents report is what you glance at —
-      the board is theirs to write on too.</p>
-      <div class="artifact mini-term">
-        <div><span class="dim">$</span> tend status "waiting on CI · 3 checks left"</div>
-        <div><span class="ok">✓</span> board updated</div>
-      </div>
-    </div>
-
-    <div class="feat">
-      <div class="f-num">03</div>
-      <h3>Step in, for real</h3>
-      <p>Every session is a real Zellij session. Open it as a floating window with a
-      real terminal, chat with the agent, type over it, hand it back, walk away.
-      Nothing is a replay.</p>
-      <div class="artifact mini-term">
-        <div><span class="dim">$</span> zellij attach workers-checkout</div>
-        <div><span class="dim">attached ·</span> your keys now</div>
-        <div><span class="dim">⌘W</span> detach, the agent keeps going</div>
-      </div>
-    </div>
   </div>
 </div>
 
@@ -1269,7 +1279,7 @@ footer {
         </svg>
         <span class="wordmark">Tend</span>
       </span>
-      <span class="foot-meta">for macOS · runs Pi agents in Zellij sessions — local or on your devbox</span>
+      <span class="foot-meta">for macOS · today it runs sessions through Zellij — local or on your devbox</span>
       <span class="foot-meta">© 2026 · made to be glanced at</span>
     </div>
   </footer>
