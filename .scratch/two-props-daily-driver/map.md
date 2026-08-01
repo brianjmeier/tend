@@ -55,6 +55,11 @@ light); prop 2 is deferred and sits behind a settings flag.
 - [03 — All four daily-driver frictions in scope](issues/03-daily-driver-frictions.md)
   — session revival, painless upgrades, lightweight ad-hoc contexts, watcher
   durability/visibility.
+- [04 — Say it: README, code strings, docs](issues/04-say-it-readme-code-docs.md)
+  — one framing now carried by README, CONTEXT, core-direction, AGENTS, six
+  code strings and the Context Builder's opening line: Tend renders the
+  workflow its user wrote, and is where that work's agents and their person
+  see each other.
 
 ## Not yet specified
 

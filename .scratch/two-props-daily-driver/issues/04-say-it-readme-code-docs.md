@@ -1,7 +1,7 @@
 # 04 — Say it: README, code strings, docs
 
 Type: task
-Status: open
+Status: resolved
 
 ## Question
 
@@ -38,3 +38,59 @@ workflow; it never defines one*).
 
 Gates: `bun test`, `bun run check-types` (context-builder prompt tests assert
 on the prompt string — update them deliberately, not mechanically).
+
+## Answer
+
+Shipped in `c27e30e4`; this resolution and the 05 handoff follow it in the next
+`docs(tend):` commit. Gates: 814 bun pass / 0 fail, `check-types` clean, and — because
+`Cargo.toml` was touched — `cargo test` 97 passed / 0 failed. No test needed
+changing: the context-builder suite asserts on structure ("interview", the
+directory, `tend.context.ts`, `stable declared identity`, `board-agent`,
+`boardAgentBasePrompt`/`boardAgentSkills`, and `not.toMatch(/ssh/i)`), never
+on the opening sentence, so the new one passed as written.
+
+**The framing everything now shares** — prop 1 first, doctrine in the same
+breath:
+
+> Tend is a UI for the workflows its user writes: contexts hold the sessions
+> they control, sessions move between them, and the work stays visible and
+> takeable. It is also the surface where the agents inside those sessions and
+> the person watching them see each other. Tend renders the workflow; it never
+> defines one.
+
+Second-person ("the workflows **you** write") in outward-facing strings,
+third-person ("its user writes") in agent- and doc-facing ones.
+
+**Key strings, verbatim.**
+
+- `src/context-builder.ts` — "You are Tend's Context Builder. Tend is a UI for
+  the workflows its user writes: contexts hold the sessions they control,
+  sessions move between them, and the agents inside those sessions write back
+  to the person watching. Tend renders the workflow; it never defines one, so
+  the workflow you are about to write down is entirely theirs."
+- `tend/package.json` — "A UI for the workflows you write, and the surface your
+  agents write back on."
+- `tend/site/package.json` — "Landing page for Tend — a UI for the workflows
+  you write, and the surface your agents write back on."
+- root `package.json` — "Personal monorepo — tend (a UI for the workflows you
+  write, and the surface your agents write back on), biome, pi, registro,
+  sonora, localspend."
+- `tauri.conf.json` `bundle.shortDescription` — "A UI for the workflows you
+  write." `longDescription` — "Tend gives the workflows you write a place on
+  screen: contexts hold the sessions they control, sessions move between them,
+  and the work stays visible, takeable, and there when you come back. The
+  agents inside those sessions write back — a status in their own hand, a board
+  they draw on when a sentence isn't enough. Tend renders your workflow; it
+  never defines one."
+- `Cargo.toml` — "Window and daemon-lifecycle shell for Tend, a UI for the
+  workflows you write."
+
+**Beyond the spec, deliberately:** two more stale claims in `AGENTS.md` fell in
+the same pass — the `bun test --pass-with-no-tests` scaffold note (the script
+has said plain `bun test` for a long time) and the second "production tree is
+intentionally empty" sentence under Changes and coordination.
+
+**Open questions for Brian** are recorded in
+`tend/tmp/handoff-two-props-05-landing.md` §Open questions — the monorepo-root
+description, the README's hardcoded test counts, and `design-qa.md`'s
+two-voices revision line.

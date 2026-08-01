@@ -16,7 +16,19 @@ instruction): `.scratch/two-props-daily-driver/map.md` + `issues/01-11`.
 landing restructure, session revival, contexts-dir hazard, board flag, upgrade
 handshake, watcher durability, ad-hoc starter + types). Tracker + skills config
 under `docs/agents/` (`/wayfinder` + setup installed to `~/.claude/skills/`).
-Next session: take the first frontier ticket — 04, "Say it".
+
+**04 "Say it" is done (`c27e30e4`).** One framing now runs through the README
+(the "intentionally empty" claim is gone), `CONTEXT.md`, `core-direction.md`,
+`AGENTS.md`, six code strings, and the Context Builder's opening line: *Tend is
+a UI for the workflows its user writes — contexts hold the sessions they
+control, sessions move between them — and it is the surface where those
+sessions' agents and the person watching them see each other. Tend renders the
+workflow; it never defines one.* Gates 814 bun / 97 cargo / 0 fail.
+
+**Next frontier: 05, the landing restructure** — workflow-led hero, the board
+as a later act, and the page's false claims fixed. It is the one hard edge out
+of 04, and the handoff that carries the vocabulary forward is
+`tmp/handoff-two-props-05-landing.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 
