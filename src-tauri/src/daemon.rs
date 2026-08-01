@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     settings::TendSettings,
     uds::{DaemonMethod, DaemonRequest, RoundTripFailure, round_trip_classified},
+    wire_vocabulary,
 };
 
 const DAEMON_UNAVAILABLE_MESSAGE: &str = "The Tend daemon is unavailable.";
@@ -17,9 +18,19 @@ const STARTUP_GRACE: Duration = Duration::from_secs(3);
 pub(crate) const DAEMON_PATH: &str =
     "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin";
 
+/// Whether the daemon on the other end of the socket was built from this Tend.
+///
+/// A daemon that names no build at all is `Mismatch`, not a third case: one too
+/// old to say which Tend it is is precisely the one to replace.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum BuildVerdict {
+    Match,
+    Mismatch,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SocketProbe {
-    Connected,
+    Connected(BuildVerdict),
     Refused,
     Ambiguous,
 }
@@ -27,19 +38,43 @@ pub(crate) enum SocketProbe {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum EnsureAction {
     Join,
+    Replace,
     Spawn,
     WaitForSpawn,
     Fail,
 }
 
-fn ensure_action(probe: SocketProbe, elapsed_since_spawn: Option<Duration>) -> EnsureAction {
+/// What a bootstrap does about whatever is on the socket.
+///
+/// The one interesting row is `Connected(Mismatch)`: a daemon left running by a
+/// previous install answers protocol 1, passes every identity check, and then
+/// speaks a wire this build was not made for. Adopting it is how an upgrade
+/// used to silently lose whatever the new build added, so it gets replaced —
+/// but only ever *once*. Two guards make that true, and both exist because the
+/// alternative is a kill loop:
+///
+/// - inside the spawn grace, the daemon answering may still be the one we just
+///   started, or the old one on its way out;
+/// - after a replace has already been attempted for this mismatch, the retire
+///   did not take (a daemon that will not die, an old build respawned by
+///   something else), and killing it again on every ensure would be worse than
+///   adopting it. The renderer already names the skew and asks for the one
+///   thing that fixes it.
+fn ensure_action(
+    probe: SocketProbe,
+    elapsed_since_spawn: Option<Duration>,
+    replace_attempted: bool,
+) -> EnsureAction {
+    let within_grace = elapsed_since_spawn.is_some_and(|elapsed| elapsed < STARTUP_GRACE);
     match probe {
-        SocketProbe::Connected => EnsureAction::Join,
-        SocketProbe::Refused
-            if elapsed_since_spawn.is_some_and(|elapsed| elapsed < STARTUP_GRACE) =>
+        SocketProbe::Connected(BuildVerdict::Match) => EnsureAction::Join,
+        SocketProbe::Connected(BuildVerdict::Mismatch)
+            if within_grace || replace_attempted =>
         {
-            EnsureAction::WaitForSpawn
+            EnsureAction::Join
         }
+        SocketProbe::Connected(BuildVerdict::Mismatch) => EnsureAction::Replace,
+        SocketProbe::Refused if within_grace => EnsureAction::WaitForSpawn,
         SocketProbe::Refused => EnsureAction::Spawn,
         SocketProbe::Ambiguous => EnsureAction::Fail,
     }
@@ -101,8 +136,17 @@ impl DaemonBootstrap {
 }
 
 #[derive(Debug, Default)]
+struct EnsureState {
+    last_spawn_attempt: Option<Instant>,
+    /// Set when a mismatched daemon has already been retired once, cleared only
+    /// by a join against a matching build. One flag is the whole difference
+    /// between replacing an outdated daemon and killing a daemon repeatedly.
+    replace_attempted: bool,
+}
+
+#[derive(Debug, Default)]
 pub struct DaemonCoordinator {
-    last_spawn_attempt: Mutex<Option<Instant>>,
+    state: Mutex<EnsureState>,
 }
 
 /* `deny_unknown_fields` makes these two structs a schema in the strongest
@@ -195,12 +239,13 @@ enum HealthResponse {
     Unavailable(UnavailableHealth),
 }
 
-/* Shape only, never equality against the shell's own build. Which Tend a home
-   runs is a question the renderer answers, because it is the side that can say
-   so on screen and offer the fix; the shell only needs to know it is talking to
-   something that is a Tend daemon at all. Comparing here as well would make the
-   ensure loop refuse to join a skewed daemon, and then the renderer could never
-   read a `hello` from it to name the skew. */
+/* Shape, not equality. Equality is a separate question with a separate answer —
+   `build_verdict` below — and the two must not collapse into one: a value that
+   fails *this* check is a daemon talking nonsense, which is never joinable,
+   while a well-formed value that simply is not ours is a Tend of another build,
+   which is joinable and replaceable. The probe still reports every well-shaped
+   daemon as `Connected`, skew and all, because refusing to connect would leave
+   the renderer unable to read a `hello` and name what is wrong. */
 fn is_build_identity(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 64
@@ -256,6 +301,30 @@ fn has_valid_health_identity(response: &HealthResponse) -> bool {
         && daemon_instance_id.trim() == daemon_instance_id
 }
 
+fn health_build_id(response: &HealthResponse) -> Option<&str> {
+    match response {
+        HealthResponse::Available(health) => health.build_id.as_deref(),
+        HealthResponse::Unavailable(health) => health.build_id.as_deref(),
+    }
+}
+
+/// Whether this daemon was built from the same Tend as the shell asking.
+///
+/// The shell reads its own answer out of `src/wire-vocabulary.ts`, the same
+/// constant the daemon stamps on `/v1/health`, so the comparison is between two
+/// copies of one value rather than between two independent guesses.
+///
+/// A daemon that names no build is `Mismatch`. It is not merely unknown: the
+/// field predates nothing this build understands, so a daemon still lacking it
+/// is older than the fingerprint itself and is the clearest case there is for
+/// replacing.
+fn build_verdict(response: &HealthResponse) -> BuildVerdict {
+    match health_build_id(response) {
+        Some(build_id) if build_id == wire_vocabulary::tend_build_id() => BuildVerdict::Match,
+        _ => BuildVerdict::Mismatch,
+    }
+}
+
 pub(crate) fn probe_tend_health(path: &Path) -> SocketProbe {
     let request = DaemonRequest {
         method: DaemonMethod::Get,
@@ -273,11 +342,14 @@ pub(crate) fn probe_tend_health(path: &Path) -> SocketProbe {
                             .split(';')
                             .next()
                             .is_some_and(|value| value.trim() == "application/json")
-                    })
-                && serde_json::from_slice::<HealthResponse>(&response.body)
-                    .is_ok_and(|health| has_valid_health_identity(&health)) =>
+                    }) =>
         {
-            SocketProbe::Connected
+            match serde_json::from_slice::<HealthResponse>(&response.body) {
+                Ok(health) if has_valid_health_identity(&health) => {
+                    SocketProbe::Connected(build_verdict(&health))
+                }
+                _ => SocketProbe::Ambiguous,
+            }
         }
         Ok(_) => SocketProbe::Ambiguous,
         Err(RoundTripFailure::Refused) => SocketProbe::Refused,
@@ -331,6 +403,132 @@ pub(crate) fn daemon_command(program: &Path, arguments: Vec<String>) -> StdComma
     command
 }
 
+const RETIREMENT_POLL_INTERVAL: Duration = Duration::from_millis(100);
+const RETIREMENT_TERM_GRACE: Duration = Duration::from_millis(1_500);
+const RETIREMENT_KILL_GRACE: Duration = Duration::from_millis(500);
+
+/// The pid lock the daemon writes beside its socket, as this side reads it.
+///
+/// `deny_unknown_fields` with every field required is the strict half of the
+/// bargain: this document is the only reason the shell ever signals a pid, so a
+/// file that is *nearly* the lock — a truncated write, a different program's
+/// json, a future version's shape — has to fail the decode rather than yield a
+/// number to kill. `src/daemon-host.ts`'s `lockDocument` reads it just as
+/// strictly from the other side.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DaemonLock {
+    version: u8,
+    pid: i32,
+    uid: u32,
+}
+
+/* The only place this crate leaves safe Rust. Both calls take scalars, touch no
+   memory this process owns, and cannot corrupt anything — the risk in signalling
+   a pid is entirely about *which* pid, which is `daemon_lock_pid`'s business,
+   not this paragraph's. */
+fn current_uid() -> u32 {
+    // SAFETY: `getuid` reads a process attribute, takes no arguments and has no
+    // failure mode.
+    unsafe { libc::getuid() }
+}
+
+fn signal_process(pid: i32, signal: i32) -> Result<(), i32> {
+    // SAFETY: `kill` takes two scalars. `pid` is checked strictly positive
+    // before it reaches here, so this can never address a process *group* —
+    // both `kill(0, …)` and `kill(-n, …)` do, and either would signal Tend
+    // itself.
+    let outcome = unsafe { libc::kill(pid, signal) };
+    if outcome == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error()
+            .raw_os_error()
+            .unwrap_or(0))
+    }
+}
+
+fn daemon_lock_path(socket_path: &Path) -> std::path::PathBuf {
+    // The daemon appends `.lock` to the socket *path*, so this is a suffix and
+    // not an extension: `with_extension` would turn `tend.sock` into `tend.lock`
+    // and read a file nothing writes.
+    let mut path = socket_path.as_os_str().to_owned();
+    path.push(".lock");
+    std::path::PathBuf::from(path)
+}
+
+/// The pid to retire, or `None` when this lock cannot be trusted to name one.
+///
+/// **The pid-reuse window is real and unclosable from here.** Between the daemon
+/// writing this file and the shell reading it, that daemon can die and the
+/// kernel can hand its number to an unrelated process, which this would then
+/// signal. Three things keep it small rather than closed: the daemon unlinks its
+/// own lock in a scope finalizer, so the file outlives the process only on a
+/// crash or a SIGKILL; `uid` must be ours, so the worst case stays inside one
+/// user's own processes; and the shell only reads this file at all after a
+/// health probe answered on the socket beside it, which means a daemon was alive
+/// there moments ago.
+fn daemon_lock_pid(socket_path: &Path) -> Option<i32> {
+    let source = std::fs::read_to_string(daemon_lock_path(socket_path)).ok()?;
+    let lock: DaemonLock = serde_json::from_str(&source).ok()?;
+    (lock.version == 1 && lock.pid > 0 && lock.uid == current_uid()).then_some(lock.pid)
+}
+
+fn daemon_still_answers(socket_path: &Path) -> bool {
+    matches!(probe_tend_health(socket_path), SocketProbe::Connected(_))
+}
+
+fn wait_for_retirement(socket_path: &Path, grace: Duration) -> bool {
+    let deadline = Instant::now() + grace;
+    loop {
+        std::thread::sleep(RETIREMENT_POLL_INTERVAL);
+        if !daemon_still_answers(socket_path) {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+    }
+}
+
+/// Ends the daemon holding `socket_path`, answering whether the socket is now
+/// free for a new one.
+///
+/// The socket, not the process table, is the verdict: this returns true when
+/// nothing answers a health probe there any more. A daemon that will not go
+/// answers `false`, and the caller adopts it exactly as every build before this
+/// one did — an outdated daemon named on screen is a worse day than a good one,
+/// but a kill loop is worse than both.
+///
+/// Retirement is deliberately the same event as a daemon crash, which the system
+/// already survives: sessions are Zellij server processes rather than daemon
+/// children, and the registry and companions are on disk for the next daemon's
+/// reconcile to re-adopt.
+fn retire_daemon(socket_path: &Path) -> bool {
+    let Some(pid) = daemon_lock_pid(socket_path) else {
+        return false;
+    };
+    for (signal, grace) in [
+        (libc::SIGTERM, RETIREMENT_TERM_GRACE),
+        (libc::SIGKILL, RETIREMENT_KILL_GRACE),
+    ] {
+        match signal_process(pid, signal) {
+            Ok(()) => {}
+            /* Already gone, so there is nothing left to escalate to — but the
+               socket still decides. A lock naming a dead pid beside a socket
+               something else is answering is not a retirement, it is a stranger,
+               and spawning over it is the exact accident this function exists to
+               prevent. */
+            Err(code) if code == libc::ESRCH => return !daemon_still_answers(socket_path),
+            Err(_) => return false,
+        }
+        if wait_for_retirement(socket_path, grace) {
+            return true;
+        }
+    }
+    false
+}
+
 fn spawn_daemon(arguments: Vec<String>) -> Result<(), ()> {
     let mut command = daemon_command(&sidecar_path()?, arguments);
     // `std::process::Child` has no kill-on-drop behavior. Dropping this handle
@@ -347,23 +545,43 @@ impl DaemonCoordinator {
         registry_path: &Path,
         settings: &TendSettings,
     ) -> DaemonBootstrap {
-        let mut last_spawn_attempt = match self.last_spawn_attempt.lock() {
+        /* Held across the retirement too, which can take a couple of seconds.
+           That is the point: two bootstraps racing here would otherwise both
+           read the same mismatch and both signal the same pid, and the second
+           one would be aiming at a number the kernel may already have given
+           away. */
+        let mut state = match self.state.lock() {
             Ok(guard) => guard,
             Err(_) => return DaemonBootstrap::unavailable(),
         };
-        let elapsed = last_spawn_attempt.as_ref().map(Instant::elapsed);
-        match ensure_action(probe_tend_health(socket_path), elapsed) {
+        let elapsed = state.last_spawn_attempt.as_ref().map(Instant::elapsed);
+        let probe = probe_tend_health(socket_path);
+        match ensure_action(probe, elapsed, state.replace_attempted) {
             EnsureAction::Join => {
-                *last_spawn_attempt = None;
+                /* Only a matching build clears the bookkeeping. Clearing it on
+                   an adopted mismatch would make the very next ensure read a
+                   fresh mismatch and retire again, forever. */
+                if probe == SocketProbe::Connected(BuildVerdict::Match) {
+                    state.last_spawn_attempt = None;
+                    state.replace_attempted = false;
+                }
                 DaemonBootstrap::joined()
             }
             EnsureAction::WaitForSpawn => DaemonBootstrap::spawned(),
-            EnsureAction::Spawn => {
+            action @ (EnsureAction::Replace | EnsureAction::Spawn) => {
+                if action == EnsureAction::Replace {
+                    state.replace_attempted = true;
+                    if !retire_daemon(socket_path) {
+                        // It would not go. Adopt it as every build before this
+                        // one did, and let the renderer name the skew.
+                        return DaemonBootstrap::joined();
+                    }
+                }
                 let arguments = daemon_arguments(socket_path, registry_path, settings);
                 if spawn_daemon(arguments).is_err() {
                     return DaemonBootstrap::unavailable();
                 }
-                *last_spawn_attempt = Some(Instant::now());
+                state.last_spawn_attempt = Some(Instant::now());
                 DaemonBootstrap::spawned()
             }
             EnsureAction::Fail => DaemonBootstrap::unavailable(),
@@ -375,14 +593,15 @@ impl DaemonCoordinator {
 mod tests {
     use std::{
         io::{Read, Write},
-        os::unix::net::UnixListener,
+        os::unix::{net::UnixListener, process::ExitStatusExt},
         path::Path,
+        process::Command as StdCommand,
         time::Duration,
     };
 
     use super::{
-        DAEMON_PATH, EnsureAction, HEALTH_ISSUE_WIRE_MESSAGES, SocketProbe, daemon_arguments,
-        daemon_command, ensure_action, probe_tend_health,
+        BuildVerdict, DAEMON_PATH, EnsureAction, HEALTH_ISSUE_WIRE_MESSAGES, SocketProbe,
+        daemon_arguments, daemon_command, ensure_action, probe_tend_health,
     };
     use crate::{settings::TendSettings, wire_vocabulary};
 
@@ -414,27 +633,86 @@ mod tests {
         );
     }
 
+    /// The shell's own build id has to be the one the daemon stamps, or every
+    /// verdict below is answered against the wrong number: pin it low and no
+    /// daemon ever matches (the shell retires each one it starts); pin it high
+    /// and the outdated daemon this whole ticket is about reads as current.
+    #[test]
+    fn the_shell_and_the_wire_agree_about_which_build_this_is() {
+        assert_eq!(
+            wire_vocabulary::tend_build_id(),
+            env!("CARGO_PKG_VERSION"),
+            "src/wire-vocabulary.ts's TEND_BUILD_ID and src-tauri/Cargo.toml's version have \
+             drifted. wire-contracts.test.ts pins TEND_BUILD_ID to tauri.conf.json and this pins \
+             it to the crate — the three are one ring, and a build whose daemon and shell \
+             disagree about which build it is either replaces every daemon it meets or none."
+        );
+    }
+
     #[test]
     fn a_second_bootstrap_does_not_spawn_during_the_startup_grace_period() {
         assert_eq!(
-            ensure_action(SocketProbe::Refused, Some(Duration::from_millis(20))),
+            ensure_action(SocketProbe::Refused, Some(Duration::from_millis(20)), false),
             EnsureAction::WaitForSpawn
         );
         assert_eq!(
-            ensure_action(SocketProbe::Connected, Some(Duration::from_millis(20))),
+            ensure_action(
+                SocketProbe::Connected(BuildVerdict::Match),
+                Some(Duration::from_millis(20)),
+                false,
+            ),
             EnsureAction::Join
         );
     }
 
     #[test]
-    fn only_refused_or_missing_sockets_are_safe_to_replace() {
+    fn only_refused_or_missing_sockets_are_spawned_over() {
         assert_eq!(
-            ensure_action(SocketProbe::Refused, None),
+            ensure_action(SocketProbe::Refused, None, false),
             EnsureAction::Spawn
         );
         assert_eq!(
-            ensure_action(SocketProbe::Ambiguous, None),
+            ensure_action(SocketProbe::Ambiguous, None, false),
             EnsureAction::Fail
+        );
+    }
+
+    /// The upgrade, as a table. A daemon of another build is replaced once and
+    /// then adopted — the second row is what keeps "replace the old daemon"
+    /// from becoming "kill the daemon on every bootstrap forever", which is the
+    /// failure this exchange is one flag away from at all times.
+    #[test]
+    fn a_daemon_of_another_build_is_replaced_once_and_then_adopted() {
+        assert_eq!(
+            ensure_action(SocketProbe::Connected(BuildVerdict::Mismatch), None, false),
+            EnsureAction::Replace,
+        );
+        assert_eq!(
+            ensure_action(SocketProbe::Connected(BuildVerdict::Mismatch), None, true),
+            EnsureAction::Join,
+        );
+        // Inside the grace window the daemon answering may be the one we just
+        // started or the one on its way out, and neither is worth a signal.
+        assert_eq!(
+            ensure_action(
+                SocketProbe::Connected(BuildVerdict::Mismatch),
+                Some(Duration::from_millis(20)),
+                false,
+            ),
+            EnsureAction::Join,
+        );
+        assert_eq!(
+            ensure_action(
+                SocketProbe::Connected(BuildVerdict::Mismatch),
+                Some(Duration::from_secs(30)),
+                false,
+            ),
+            EnsureAction::Replace,
+        );
+        // A matching build is joined whatever the bookkeeping says.
+        assert_eq!(
+            ensure_action(SocketProbe::Connected(BuildVerdict::Match), None, true),
+            EnsureAction::Join,
         );
     }
 
@@ -553,6 +831,260 @@ mod tests {
                 "accepted {body}"
             );
         }
+    }
+
+    fn fixture_directory(name: &str) -> std::path::PathBuf {
+        let directory =
+            std::env::temp_dir().join(format!("tend-native-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).expect("create fixture directory");
+        directory
+    }
+
+    /// A socket that answers exactly one health probe with `body`.
+    fn probe_a_daemon_answering(name: &str, body: &str) -> SocketProbe {
+        let directory = fixture_directory(name);
+        let socket_path = directory.join("tend.sock");
+        let listener = UnixListener::bind(&socket_path).expect("bind socket fixture");
+        let body = body.to_owned();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept health probe");
+            let mut request = [0_u8; 1024];
+            let _ = stream.read(&mut request).expect("read health probe");
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len(),
+            )
+            .expect("write health response");
+        });
+
+        let probe = probe_tend_health(&socket_path);
+
+        server.join().expect("join health fixture");
+        std::fs::remove_dir_all(directory).expect("remove health fixture");
+        probe
+    }
+
+    /// The pid of a process that has run and been reaped: a number nothing is
+    /// listening on, which `kill` answers `ESRCH` for.
+    fn reaped_pid() -> u32 {
+        let mut child = StdCommand::new("sleep")
+            .arg("0")
+            .spawn()
+            .expect("spawn a short-lived process");
+        child.wait().expect("reap the short-lived process");
+        child.id()
+    }
+
+    fn write_daemon_lock(socket_path: &Path, document: &str) {
+        std::fs::write(super::daemon_lock_path(socket_path), document).expect("write daemon lock");
+    }
+
+    fn owned_lock(pid: u32) -> String {
+        format!(
+            r#"{{"version":1,"pid":{pid},"uid":{}}}"#,
+            super::current_uid()
+        )
+    }
+
+    fn wait_for_exit(child: &mut std::process::Child) -> std::process::ExitStatus {
+        for _ in 0..100 {
+            if let Some(status) = child.try_wait().expect("wait on retirement target") {
+                return status;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        panic!("the retirement target outlived its signal");
+    }
+
+    /// The verdict is computed against the build id the shell reads out of the
+    /// TypeScript, so this fixture answers with whatever this build actually
+    /// is rather than a literal that would go stale on the next bump.
+    #[test]
+    fn a_daemon_of_this_build_matches_and_every_other_answer_is_skew() {
+        let ours = format!(
+            r#"{{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"{}","status":"ready"}}"#,
+            wire_vocabulary::tend_build_id(),
+        );
+        assert_eq!(
+            probe_a_daemon_answering("verdict-ours", &ours),
+            SocketProbe::Connected(BuildVerdict::Match),
+        );
+
+        assert_eq!(
+            probe_a_daemon_answering(
+                "verdict-other",
+                r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"9.9.9-other","status":"ready"}"#,
+            ),
+            SocketProbe::Connected(BuildVerdict::Mismatch),
+            "a well-formed build id that is not ours is another Tend, and joining it is how an \
+             upgrade silently loses whatever the new build added",
+        );
+
+        // Still a valid Tend identity — it joins — but a daemon too old to say
+        // which Tend it is is the clearest case there is for replacing.
+        assert_eq!(
+            probe_a_daemon_answering(
+                "verdict-unnamed",
+                r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","status":"ready"}"#,
+            ),
+            SocketProbe::Connected(BuildVerdict::Mismatch),
+        );
+    }
+
+    /// Every way a lock can fail to name a pid, proven end to end: with the
+    /// socket absent, `retire_daemon` answers true the moment it signals
+    /// anything at all, so a `false` here can only mean the document was
+    /// refused before any signal left the process.
+    #[test]
+    fn a_lock_that_is_not_exactly_this_daemons_is_never_signalled() {
+        let directory = fixture_directory("retire-refused-locks");
+        let socket_path = directory.join("tend.sock");
+        let pid = reaped_pid();
+        let uid = super::current_uid();
+
+        assert!(
+            !super::retire_daemon(&socket_path),
+            "retired a socket with no lock beside it at all",
+        );
+
+        for document in [
+            "not json at all".to_owned(),
+            format!(r#"{{"version":1,"pid":{pid},"uid":{uid},"extra":true}}"#),
+            format!(r#"{{"version":2,"pid":{pid},"uid":{uid}}}"#),
+            format!(r#"{{"version":1,"pid":{pid}}}"#),
+            format!(r#"{{"version":1,"pid":"{pid}","uid":{uid}}}"#),
+            format!(
+                r#"{{"version":1,"pid":{pid},"uid":{}}}"#,
+                uid.wrapping_add(1)
+            ),
+        ] {
+            write_daemon_lock(&socket_path, &document);
+            assert!(
+                !super::retire_daemon(&socket_path),
+                "signalled a pid named by {document}",
+            );
+        }
+
+        std::fs::remove_dir_all(directory).expect("remove retirement fixture");
+    }
+
+    /// `kill(0, …)` signals this process's whole group and `kill(-n, …)` signals
+    /// another one — either would have Tend TERM the terminal that started it,
+    /// and `kill(-1, …)` reaches every process the user owns. So this rule is
+    /// pinned one layer below `retire_daemon`, where a regression cannot deliver
+    /// the signal the test is checking for.
+    #[test]
+    fn a_lock_naming_a_process_group_never_becomes_a_pid() {
+        let directory = fixture_directory("retire-group-pids");
+        let socket_path = directory.join("tend.sock");
+        let uid = super::current_uid();
+
+        for pid in ["0", "-1", "-4242"] {
+            write_daemon_lock(
+                &socket_path,
+                &format!(r#"{{"version":1,"pid":{pid},"uid":{uid}}}"#),
+            );
+            assert_eq!(
+                super::daemon_lock_pid(&socket_path),
+                None,
+                "accepted {pid} as a pid to signal",
+            );
+        }
+
+        std::fs::remove_dir_all(directory).expect("remove retirement fixture");
+    }
+
+    /// A lock left behind by a daemon that is already gone: nothing to signal,
+    /// nothing answering the socket, so the socket is free.
+    #[test]
+    fn a_lock_naming_a_dead_process_leaves_the_socket_free() {
+        let directory = fixture_directory("retire-dead-pid");
+        let socket_path = directory.join("tend.sock");
+        write_daemon_lock(&socket_path, &owned_lock(reaped_pid()));
+
+        assert!(super::retire_daemon(&socket_path));
+
+        std::fs::remove_dir_all(directory).expect("remove retirement fixture");
+    }
+
+    /// The one test a fake cannot stand in for: a real process, a real signal.
+    /// A mocked `kill` proves the call was made and nothing about it landing,
+    /// and "the TERM landed" is the entire claim this ticket makes to whoever
+    /// installs a new build.
+    #[test]
+    fn retiring_a_daemon_lands_a_term_on_the_pid_its_lock_names() {
+        let directory = fixture_directory("retire-live-target");
+        let socket_path = directory.join("tend.sock");
+        let mut target = StdCommand::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("spawn retirement target");
+        write_daemon_lock(&socket_path, &owned_lock(target.id()));
+
+        assert!(super::retire_daemon(&socket_path));
+
+        let status = wait_for_exit(&mut target);
+        assert_eq!(
+            status.signal(),
+            Some(libc::SIGTERM),
+            "the retirement target did not exit on the polite signal",
+        );
+
+        std::fs::remove_dir_all(directory).expect("remove retirement fixture");
+    }
+
+    /// The adopt-as-today fallback. The socket, not the process table, is the
+    /// verdict: something is still answering health there, so spawning a second
+    /// daemon over it would be worse than living with the skew the renderer is
+    /// already naming on screen.
+    #[test]
+    fn a_socket_that_keeps_answering_refuses_to_be_retired() {
+        let directory = fixture_directory("retire-stubborn");
+        let socket_path = directory.join("tend.sock");
+        let listener = UnixListener::bind(&socket_path).expect("bind socket fixture");
+        listener
+            .set_nonblocking(true)
+            .expect("poll the socket fixture");
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let server_stop = std::sync::Arc::clone(&stop);
+        let body = format!(
+            r#"{{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"{}","status":"ready"}}"#,
+            wire_vocabulary::tend_build_id(),
+        );
+        let server = std::thread::spawn(move || {
+            while !server_stop.load(std::sync::atomic::Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let mut request = [0_u8; 1024];
+                        let _ = stream.read(&mut request);
+                        let _ = write!(
+                            stream,
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len(),
+                        );
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        let mut target = StdCommand::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("spawn retirement target");
+        write_daemon_lock(&socket_path, &owned_lock(target.id()));
+
+        assert!(!super::retire_daemon(&socket_path));
+
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        server.join().expect("join socket fixture");
+        let _ = target.kill();
+        let _ = target.wait();
+        std::fs::remove_dir_all(directory).expect("remove retirement fixture");
     }
 
     #[test]

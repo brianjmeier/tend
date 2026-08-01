@@ -32,10 +32,20 @@
 //! crate — and hands the parsed literals to tests in both `daemon.rs` and
 //! `attachment.rs`. The parsers below fail loudly when they cannot find what
 //! they came for: a ratchet that silently finds nothing is worse than none.
+//!
+//! One reader is not a ratchet at all, and it is why this module is no longer
+//! `#[cfg(test)]`: `tend_build_id` is read by the *running* shell, because
+//! deciding whether to retire the daemon on the socket means knowing which
+//! build this Tend is. It lives here because the answer belongs to the same
+//! TypeScript constant everything else in this module reads. Everything else
+//! stays gated to tests, so the shipped shell carries one string and no tables.
 
 const WIRE_VOCABULARY_SOURCE: &str = include_str!("../../src/wire-vocabulary.ts");
+#[cfg(test)]
 const BUILD_IDENTITY_CASES: &str = include_str!("../../src/build-identity-cases.json");
+#[cfg(test)]
 const TAURI_CLIENT_SOURCE: &str = include_str!("../../ui/src/tauri-client.ts");
+#[cfg(test)]
 const CLIENT_SOURCE: &str = include_str!("../../ui/src/client.ts");
 
 /// Every double-quoted literal in `text`, in source order, unescaped just
@@ -64,6 +74,7 @@ fn quoted_literals(text: &str) -> Vec<String> {
     literals
 }
 
+#[cfg(test)]
 fn strip_line_comments(text: &str) -> String {
     text.lines()
         .map(|line| line.trim_start())
@@ -72,8 +83,55 @@ fn strip_line_comments(text: &str) -> String {
         .join("\n")
 }
 
+/// The build this copy of Tend was made from, read out of the TypeScript
+/// constant that owns it.
+///
+/// `src/wire-vocabulary.ts` declares `TEND_BUILD_ID`, the daemon stamps it on
+/// `/v1/health`, and `daemon.rs` now compares an answering daemon's build
+/// against it to decide whether to join that daemon or retire it. So the shell
+/// needs the value, not just its shape — and reading it here rather than
+/// restating it in Rust is what keeps a bumped version from meaning "every
+/// daemon is skewed" or, worse, "no daemon ever is".
+///
+/// `include_str!` makes this a live read: editing the TypeScript rebuilds this
+/// crate. `the_shell_and_the_wire_agree_about_which_build_this_is` pins the
+/// parsed value to `CARGO_PKG_VERSION`, which `wire-contracts.test.ts` already
+/// pins to `tauri.conf.json` — so the ring closes and no side can move alone.
+pub(crate) fn tend_build_id() -> &'static str {
+    static BUILD_ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BUILD_ID.get_or_init(|| {
+        const ANCHOR: &str = "export const TEND_BUILD_ID = ";
+        let start = WIRE_VOCABULARY_SOURCE.find(ANCHOR).unwrap_or_else(|| {
+            panic!(
+                "src/wire-vocabulary.ts no longer declares TEND_BUILD_ID. \
+                 src-tauri/src/daemon.rs compares an answering daemon's build against that \
+                 constant to decide whether to retire it — repoint this reader, do not delete \
+                 the check, or the shell silently stops replacing outdated daemons."
+            )
+        });
+        let rest = &WIRE_VOCABULARY_SOURCE[start + ANCHOR.len()..];
+        let literal = quoted_literals(rest.lines().next().unwrap_or(""))
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| {
+                panic!(
+                    "TEND_BUILD_ID in src/wire-vocabulary.ts is no longer a double-quoted \
+                     literal on its declaring line, so src-tauri/src/daemon.rs cannot read the \
+                     build it has to compare against."
+                )
+            });
+        assert!(
+            !literal.is_empty(),
+            "TEND_BUILD_ID in src/wire-vocabulary.ts is empty. Every daemon would read as \
+             skewed and the shell would retire each one it starts."
+        );
+        literal
+    })
+}
+
 /// The `code -> message` rows of `DAEMON_STATUS_ISSUE_WIRE_MESSAGES`, in
 /// declaration order.
+#[cfg(test)]
 pub(crate) fn daemon_status_issue_wire_messages() -> Vec<(String, String)> {
     const ANCHOR: &str = "export const DAEMON_STATUS_ISSUE_WIRE_MESSAGES = {";
     let start = WIRE_VOCABULARY_SOURCE.find(ANCHOR).unwrap_or_else(|| {
@@ -109,6 +167,7 @@ pub(crate) fn daemon_status_issue_wire_messages() -> Vec<(String, String)> {
 ///
 /// Returned as `(file, sentence)` so a mismatch can name the exact file that
 /// has to change.
+#[cfg(test)]
 pub(crate) fn renderer_attachment_sentences() -> Vec<(&'static str, String)> {
     let mut found = Vec::new();
     for (path, source) in [
@@ -143,6 +202,7 @@ pub(crate) fn renderer_attachment_sentences() -> Vec<(&'static str, String)> {
 ///
 /// `include_str!` is again the load-bearing part — editing the JSON rebuilds
 /// this crate, so the comparison cannot go stale.
+#[cfg(test)]
 pub(crate) fn build_identity_cases() -> Vec<(String, bool)> {
     #[derive(serde::Deserialize)]
     struct Case {

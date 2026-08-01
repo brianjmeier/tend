@@ -177,7 +177,12 @@ fn home_ensure_action(
     tunnel_alive: bool,
     elapsed_since_spawn: Option<Duration>,
 ) -> HomeAction {
-    if probe == SocketProbe::Connected {
+    /* Skew and all. A home's outdated daemon is not the shell's to retire —
+       it is a process on someone else's box, reached through a tunnel, and its
+       fix is `home-daemon-outdated`'s: re-run Set up, which pushes the binary
+       again. Only the local daemon, whose pid lock this machine can read and
+       whose socket this machine owns, is ever replaced. */
+    if matches!(probe, SocketProbe::Connected(_)) {
         return HomeAction::Join;
     }
     if !tunnel_alive {
@@ -432,7 +437,7 @@ mod tests {
         prepare_tunnel_socket, resolve_remote_home_command,
         should_issue_daemon_start, spawned_tunnel_view, started_daemon_view, tunnel_arguments,
     };
-    use crate::daemon::SocketProbe;
+    use crate::daemon::{BuildVerdict, SocketProbe};
 
     #[test]
     fn only_ssh_prefixed_valid_hosts_parse_as_home_ids() {
@@ -632,7 +637,21 @@ mod tests {
     #[test]
     fn a_connectable_home_joins_regardless_of_tunnel_bookkeeping() {
         assert_eq!(
-            home_ensure_action(SocketProbe::Connected, false, None),
+            home_ensure_action(SocketProbe::Connected(BuildVerdict::Match), false, None),
+            HomeAction::Join,
+        );
+    }
+
+    /// A home running another build is joined, not retired. The local shell can
+    /// read a pid lock and signal a process on *this* machine; a home's daemon
+    /// is behind a tunnel on someone else's, and its fix is the one the renderer
+    /// already offers for `home-daemon-outdated` — Set up again, which pushes
+    /// the binary. Replacing the local daemon must not quietly grow into
+    /// reaching across a tunnel.
+    #[test]
+    fn a_home_running_another_build_is_still_joined() {
+        assert_eq!(
+            home_ensure_action(SocketProbe::Connected(BuildVerdict::Mismatch), false, None),
             HomeAction::Join,
         );
     }

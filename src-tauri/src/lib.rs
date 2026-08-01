@@ -7,10 +7,12 @@ mod provision;
 mod settings;
 mod ssh;
 mod uds;
-/* Only the wire-contract ratchets read the renderer's and the daemon's
-   TypeScript sources, and reading them is a test-time concern — the shipped
-   shell must not carry a copy of either. */
-#[cfg(test)]
+/* Mostly a test-time concern: the wire-contract ratchets read the renderer's
+   and the daemon's TypeScript sources, and the shipped shell has no business
+   carrying a copy of either. One value is the exception and it is why this
+   module is no longer `#[cfg(test)]` — `tend_build_id` is read at run time, by
+   the ensure loop, to decide whether the daemon answering was built from this
+   Tend. Everything else in there stays gated. */
 mod wire_vocabulary;
 
 use std::{

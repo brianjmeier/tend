@@ -14,6 +14,10 @@ crate-type = ["lib", "cdylib", "staticlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+# Signalling the outdated daemon by pid when an upgrade replaces it (daemon.rs,
+# `retire_daemon`). Already in the tree by way of portable-pty; declared here
+# because the shell now calls `kill` and `getuid` itself.
+libc = "0.2"
 portable-pty = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

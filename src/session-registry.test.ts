@@ -460,3 +460,61 @@ test("a launch the transport could not run is refused before it reaches the file
     expect(refused._tag).toBe("Left")
   }
 })
+
+/* The downgrade this schema cannot survive, and the reason retirement only ever
+   runs forward.
+ *
+ * The record rejects excess properties, so a registry written by a later Tend is
+ * refused by an earlier one — and the refusal is not per record. One property an
+ * older build has never heard of costs it the *whole* file, including every
+ * session it wrote itself. The property below stands in for whatever the next
+ * Tend adds; `launch` was the first (ticket 06) and will not be the last.
+ *
+ * What the person sees is a daemon that is running and answering: `load` fails,
+ * the daemon reports `registry-unavailable` on `/v1/health`, and that is still a
+ * valid Tend identity, so the shell joins it and Tend opens with no sessions at
+ * all. Which is why an upgrade retires the OLD daemon and never hands a new
+ * registry to one — the arrow only points one way, and there is nothing on the
+ * other side to catch it. */
+test("a registry from a later Tend costs an earlier one every session, not just the new record", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-registry-downgrade-"))
+  const path = join(directory, "sessions.json")
+
+  try {
+    await writeFile(
+      path,
+      JSON.stringify({
+        version: 1,
+        sessions: [
+          {
+            id: "session-this-build-wrote",
+            zellijSessionId: "tend-ours",
+            contextId: "workers",
+            archived: false,
+          },
+          {
+            id: "session-a-later-build-wrote",
+            zellijSessionId: "tend-theirs",
+            contextId: "workers",
+            archived: false,
+            somethingTheNextTendAdds: { kind: "unknown here" },
+          },
+        ],
+      }),
+    )
+
+    expect(
+      await Effect.runPromise(
+        makeJsonSessionRegistryStore(path).load.pipe(Effect.either),
+      ),
+    ).toMatchObject({
+      _tag: "Left",
+      left: {
+        _tag: "SessionRegistryError",
+        message: "The session registry is unavailable.",
+      },
+    })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
