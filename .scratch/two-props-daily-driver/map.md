@@ -17,6 +17,16 @@ light); prop 2 is deferred and sits behind a settings flag.
   default, per Brian: "use it to get where we want to get"). Most tickets are
   `task` slices of the approved build plan; the big decisions are already
   resolved (tickets 01–03).
+- **Operating model (Brian, 2026-07-31): subagents are the sessions.** The main
+  conversation drives the map and spawns **one subagent per ticket** (Opus
+  implements, Fable orchestrates + reviews). Each subagent: resume from the
+  latest `tend/tmp/handoff-two-props-*.md` (ticket spec alone if none), claim
+  the ticket (`Status: claimed`), implement to green, commit, resolve the
+  ticket (`## Answer` + `Status: resolved` + map Decisions-so-far pointer),
+  then write the next handoff (`tend/tmp/handoff-two-props-<next>.md`).
+  **A subagent never makes a new decision** — anything beyond the ticket's
+  spec returns to the main conversation as an open question for Brian; key
+  user-facing copy is reported verbatim for his veto.
 - Work happens in the worktree `/Users/brianmeier/dev/tend-wt-canvas/tend`,
   branch `claude/two-props-daily-driver` (branched off the frozen canvas
   checkpoint `claude/shared-canvas-poc` @ `045cbd4f`). **Never push.**
@@ -25,7 +35,7 @@ light); prop 2 is deferred and sits behind a settings flag.
   `src-tauri/`). Conventional commits in the repo's hand-voice style, ending
   `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
 - Preferred order: 04 → 05 → 06 → 07 → 08 → 09 → 10 → 11 (only 04→05 and 10→11
-  are hard edges). One ticket per session; installs need the TERM-old-daemon
+  are hard edges). One ticket per subagent; installs need the TERM-old-daemon
   ritual until ticket 09 lands.
 - The two-prop framing must reconcile with doctrine everywhere it's stated:
   *Tend renders your workflow; it never defines one* (core-direction: "workflows
