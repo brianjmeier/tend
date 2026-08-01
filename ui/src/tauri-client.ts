@@ -315,13 +315,20 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
   if (isRecord(value) && Object.hasOwn(value, "remoteHomes")) {
     keys.push("remoteHomes")
   }
+  // Native omits the board flag whenever the board is on, so its absence is the
+  // ordinary case and never an invalid response.
+  if (isRecord(value) && Object.hasOwn(value, "boardEnabled")) {
+    keys.push("boardEnabled")
+  }
   if (
     !isRecord(value) ||
     !hasExactKeys(value, keys) ||
     (value.appearance !== "light" && value.appearance !== "dark") ||
     !isUnambiguousAbsolutePath(value.contextsDirectory) ||
     !isUnambiguousAbsolutePath(value.repositoryPath) ||
-    (value.remoteHomes !== undefined && !areValidRemoteHomes(value.remoteHomes))
+    (value.remoteHomes !== undefined &&
+      !areValidRemoteHomes(value.remoteHomes)) ||
+    (value.boardEnabled !== undefined && typeof value.boardEnabled !== "boolean")
   ) {
     throw new Error(
       "Tend received an invalid response from its native settings service.",
@@ -334,6 +341,9 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
     ...(value.remoteHomes === undefined
       ? {}
       : { remoteHomes: Object.freeze([...value.remoteHomes]) }),
+    ...(value.boardEnabled === undefined
+      ? {}
+      : { boardEnabled: value.boardEnabled }),
   }
 }
 

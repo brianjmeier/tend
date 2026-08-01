@@ -102,6 +102,11 @@ type SettingsSaveState =
   | { readonly phase: "idle" | "pending" }
   | { readonly phase: "failed"; readonly message: string }
 
+// Whether the shared board is on, as every board surface in the shell asks it.
+// Absent means on: only a settings file that says `false` takes the board away.
+const boardEnabledIn = (settings: TendSettings | undefined): boolean =>
+  settings?.boardEnabled !== false
+
 const sameSettings = (a: TendSettings, b: TendSettings) => {
   const aHomes = a.remoteHomes ?? []
   const bHomes = b.remoteHomes ?? []
@@ -109,6 +114,7 @@ const sameSettings = (a: TendSettings, b: TendSettings) => {
     a.appearance === b.appearance &&
     a.contextsDirectory === b.contextsDirectory &&
     a.repositoryPath === b.repositoryPath &&
+    boardEnabledIn(a) === boardEnabledIn(b) &&
     aHomes.length === bHomes.length &&
     aHomes.every((host, index) => host === bHomes[index])
   )
@@ -157,14 +163,21 @@ const contextBoardArtifactView = (
 const contextActionKey = (contextId: string, actionId: string) =>
   `${contextId}:${actionId}`
 
+/* The flag's chokepoint. With the board off, the board artifact simply is not
+   among the things a session has written, as far as this shell is concerned —
+   so the card chip, the window column and its auto-reveal all go quiet from
+   here, while every other artifact a session renders keeps flowing. */
 const activeBoardSummary = (
   session: TendCanvasSession,
+  boardEnabled: boolean,
 ): TendArtifactSummary | undefined =>
-  session.artifacts?.find(
-    (artifact) =>
-      artifact.artifactId === reservedBoardArtifactId &&
-      artifact.lifecycle === "active",
-  )
+  !boardEnabled
+    ? undefined
+    : session.artifacts?.find(
+        (artifact) =>
+          artifact.artifactId === reservedBoardArtifactId &&
+          artifact.lifecycle === "active",
+      )
 
 // Everything a session has written, as the UI holds it. `views` are what the
 // window sidebar renders, and stay empty while the fetch is in flight or after
@@ -176,16 +189,22 @@ type SessionArtifacts = {
 
 const activeArtifactSummaries = (
   session: TendCanvasSession,
+  boardEnabled: boolean,
 ): readonly TendArtifactSummary[] =>
   (session.artifacts ?? []).filter(
-    (artifact) => artifact.lifecycle === "active",
+    (artifact) =>
+      artifact.lifecycle === "active" &&
+      (boardEnabled || artifact.artifactId !== reservedBoardArtifactId),
   )
 
 // What a session has written, in one string. Any write — a new artifact, a
 // revision, an archival — changes it, and it is derived from the canvas
 // snapshot alone, so a window knows synchronously what it is arriving to.
-const artifactFingerprint = (session: TendCanvasSession): string =>
-  activeArtifactSummaries(session)
+const artifactFingerprint = (
+  session: TendCanvasSession,
+  boardEnabled: boolean,
+): string =>
+  activeArtifactSummaries(session, boardEnabled)
     .map((artifact) => `${artifact.artifactId}:${artifact.revision}`)
     .sort()
     .join("\0")
@@ -198,6 +217,7 @@ const artifactFingerprint = (session: TendCanvasSession): string =>
 const useSessionArtifacts = (
   client: TendClientPort,
   snapshot: TendCanvasSnapshot | undefined,
+  boardEnabled: boolean,
 ): Readonly<Record<string, SessionArtifacts>> => {
   const [artifacts, setArtifacts] = useState<
     Readonly<Record<string, SessionArtifacts>>
@@ -208,9 +228,9 @@ const useSessionArtifacts = (
     if (snapshot === undefined) return
     for (const context of snapshot.contexts) {
       for (const session of context.sessions) {
-        if (activeArtifactSummaries(session).length === 0) continue
+        if (activeArtifactSummaries(session, boardEnabled).length === 0) continue
         const sessionId = session.id
-        const fingerprint = artifactFingerprint(session)
+        const fingerprint = artifactFingerprint(session, boardEnabled)
         if (artifacts[sessionId]?.fingerprint === fingerprint) continue
         const key = `${sessionId}\0${fingerprint}`
         if (inFlight.current.has(key)) continue
@@ -223,7 +243,10 @@ const useSessionArtifacts = (
               [sessionId]: {
                 fingerprint,
                 views: views.filter(
-                  (artifact) => artifact.lifecycle === "active",
+                  (artifact) =>
+                    artifact.lifecycle === "active" &&
+                    (boardEnabled ||
+                      artifact.artifactId !== reservedBoardArtifactId),
                 ),
               },
             }))
@@ -240,7 +263,7 @@ const useSessionArtifacts = (
         )
       }
     }
-  }, [snapshot, artifacts, client])
+  }, [snapshot, artifacts, client, boardEnabled])
 
   return artifacts
 }
@@ -431,6 +454,7 @@ function SessionCard({
   onPointerDown,
   onOpen,
   onOpenBoard,
+  boardEnabled,
   isDragging,
   actionsDisabled,
 }: {
@@ -445,6 +469,7 @@ function SessionCard({
   readonly onOpen: () => void
   // Opens the session's window with the board already showing.
   readonly onOpenBoard: () => void
+  readonly boardEnabled: boolean
   readonly isDragging: boolean
   // The session's home is unreachable: its rows still list (last known state),
   // but every mutating action is suppressed because the daemon cannot answer.
@@ -703,7 +728,7 @@ function SessionCard({
         </span>
       )}
       </button>
-      {activeBoardSummary(session) === undefined ? null : (
+      {activeBoardSummary(session, boardEnabled) === undefined ? null : (
         <button
           className="board-chip"
           type="button"
@@ -818,6 +843,7 @@ function ContextRegion({
   onBoardOpen,
   onContextBoardOpen,
   contextBoardCall,
+  boardEnabled,
 }: {
   readonly client: TendClientPort
   readonly context: TendCanvasContext
@@ -851,6 +877,7 @@ function ContextRegion({
   ) => void
   readonly onContextBoardOpen: (context: TendCanvasContext) => void
   readonly contextBoardCall: boolean
+  readonly boardEnabled: boolean
 }) {
   const titleId = `context-title-${index}`
   const sessionCount = context.sessions.length
@@ -908,7 +935,7 @@ function ContextRegion({
                 unreachable
               </span>
             ) : null}
-            {context.board === undefined ? null : (
+            {!boardEnabled || context.board === undefined ? null : (
               <button
                 className={`board-chip${
                   contextBoardCall ? " board-chip--call" : ""
@@ -1077,6 +1104,7 @@ function ContextRegion({
               }
               onOpen={() => onSessionOpen(session, context.title)}
               onOpenBoard={() => onBoardOpen(session, context.title)}
+              boardEnabled={boardEnabled}
               isDragging={
                 dragVisual?.sessionId === session.id &&
                 dragVisual.sourceContextId === context.id
@@ -1265,7 +1293,8 @@ export function TendApp({
 
   const availableSettings = state.settings
   const snapshot = state.snapshot
-  const sessionArtifacts = useSessionArtifacts(client, snapshot)
+  const boardEnabled = boardEnabledIn(availableSettings)
+  const sessionArtifacts = useSessionArtifacts(client, snapshot, boardEnabled)
   const sessionMutationCoordinator = useSessionMutationCoordinator(
     client,
     snapshot,
@@ -1285,8 +1314,8 @@ export function TendApp({
     const byAttachment: Record<string, SessionWindowArtifacts> = {}
     for (const context of snapshot?.contexts ?? []) {
       for (const session of context.sessions) {
-        if (activeArtifactSummaries(session).length === 0) continue
-        const fingerprint = artifactFingerprint(session)
+        if (activeArtifactSummaries(session, boardEnabled).length === 0) continue
+        const fingerprint = artifactFingerprint(session, boardEnabled)
         const loaded = sessionArtifacts[session.id]
         const fresh = loaded?.fingerprint === fingerprint ? loaded : undefined
         byAttachment[session.attachmentId] = {
@@ -1297,7 +1326,7 @@ export function TendApp({
       }
     }
     return byAttachment
-  }, [snapshot, sessionArtifacts])
+  }, [snapshot, sessionArtifacts, boardEnabled])
 
   // A context board's chip pulses when its summary says the board wants
   // attention (computed daemon-side, where the document lives) and the user is
@@ -1306,6 +1335,7 @@ export function TendApp({
   const engagedBoardContextId = contextBoardSurface?.contextId
   const contextBoardCallContexts = useMemo(() => {
     const calling = new Set<string>()
+    if (!boardEnabled) return calling
     for (const context of snapshot?.contexts ?? []) {
       if (
         context.board?.attention === true &&
@@ -1315,7 +1345,7 @@ export function TendApp({
       }
     }
     return calling
-  }, [snapshot, engagedBoardContextId])
+  }, [snapshot, engagedBoardContextId, boardEnabled])
 
   useEffect(() => {
     document.documentElement.dataset.appearance = appearance
@@ -1412,19 +1442,23 @@ export function TendApp({
     if (archivedSessionsOpen) archivedSessionsRef.current?.focus()
   }, [archivedSessionsOpen])
 
-  // Close the context board surface if its context (or board) disappears.
+  // Close the context board surface if its context (or board) disappears — or
+  // if the board was switched off underneath it.
   useEffect(() => {
-    if (snapshot === undefined || contextBoardSurface === null) return
-    const present = snapshot.contexts.some(
-      (context) =>
-        context.id === contextBoardSurface.contextId &&
-        context.board !== undefined,
-    )
+    if (contextBoardSurface === null) return
+    const present =
+      boardEnabled &&
+      (snapshot === undefined ||
+        snapshot.contexts.some(
+          (context) =>
+            context.id === contextBoardSurface.contextId &&
+            context.board !== undefined,
+        ))
     if (!present) {
       contextBoardRequest.current += 1
       setContextBoardSurface(null)
     }
-  }, [snapshot, contextBoardSurface])
+  }, [snapshot, contextBoardSurface, boardEnabled])
 
   transferAction.current = sessionMutationCoordinator.transfer
   openIntake.current = setIntakeSurface
@@ -1839,13 +1873,17 @@ export function TendApp({
   }
 
   // The live form fields plus the given remote homes, which live in draft
-  // state rather than in the form.
+  // state rather than in the form. The board flag has no control at all — it is
+  // set by hand in the file — so every autosave carries the draft's value
+  // through untouched; dropping it here would silently re-enable the board on
+  // the next stray blur.
   const readSettingsForm = (
     remoteHomes: readonly string[],
   ): TendSettings | null => {
     const form = settingsFormRef.current
     if (form === null) return null
     const fields = new FormData(form)
+    const carriedBoardEnabled = settingsDraft?.boardEnabled
     return {
       appearance: String(fields.get("appearance") ?? "light") as
         | "light"
@@ -1853,6 +1891,9 @@ export function TendApp({
       contextsDirectory: String(fields.get("contextsDirectory") ?? ""),
       repositoryPath: String(fields.get("repositoryPath") ?? ""),
       ...(remoteHomes.length === 0 ? {} : { remoteHomes: [...remoteHomes] }),
+      ...(carriedBoardEnabled === undefined
+        ? {}
+        : { boardEnabled: carriedBoardEnabled }),
     }
   }
 
@@ -2102,6 +2143,7 @@ export function TendApp({
                 onBoardOpen={openBoard}
                 onContextBoardOpen={openContextBoard}
                 contextBoardCall={contextBoardCallContexts.has(context.id)}
+                boardEnabled={boardEnabled}
               />
             ))}
           </div>

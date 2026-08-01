@@ -640,6 +640,7 @@ mod tests {
                 contexts_directory: "/contexts".into(),
                 repository_path: "/repository".into(),
                 remote_homes: Vec::new(),
+                board_enabled: true,
             },
             daemon: DaemonBootstrap {
                 status: DaemonStatus::Joined,

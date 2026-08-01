@@ -5210,3 +5210,305 @@ test("a context failure with nothing to add says only what Tend knows", () => {
     view.container.querySelector(".context-load-error__detail"),
   ).toBeNull()
 })
+
+/* Prop 2 behind its flag. `boardEnabled: false` in settings.json is the only
+   way in — there is no control for it — so these read the shell the way that
+   file leaves it: every board surface gone, every workflow surface untouched. */
+describe("Tend board flag", () => {
+  const boardOffSettings = {
+    appearance: "light" as const,
+    contextsDirectory: "/Users/brian/.config/tend/contexts",
+    repositoryPath: "/Users/brian/dev/project",
+    boardEnabled: false,
+  }
+
+  const runbookSummary = {
+    artifactId: "runbook",
+    title: "Runbook",
+    lifecycle: "active" as const,
+    revision: 3,
+    updatedAt: "2026-07-17T09:00:00.000Z",
+  }
+
+  const runbookView: TendArtifactView = {
+    sessionId: "agent-a",
+    artifactId: "runbook",
+    title: "Runbook",
+    lifecycle: "active",
+    revision: 3,
+    updatedAt: "2026-07-17T09:00:00.000Z",
+    document: {
+      version: 1,
+      rootComponentId: "root",
+      components: [
+        { id: "root", type: "stack", children: ["line"] },
+        {
+          id: "line",
+          type: "button",
+          properties: { label: "deploy after CI", actionId: "deploy" },
+        },
+      ],
+      data: {},
+    },
+  }
+
+  test("keeps the session card chip off, board summary or not", async () => {
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardOffSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "with-board",
+                  attachmentId: "attachment-with",
+                  lifecycle: "alive",
+                  artifacts: [boardSummaryFor(1)],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      { inspectArtifacts: async () => [boardView("with-board", 1)] },
+    )
+    const view = render(<TendApp client={client} />)
+
+    expect(
+      view.queryByRole("button", { name: /Open board for with-board/ }),
+    ).toBeNull()
+    // The card itself is untouched: the session is still there to open.
+    expect(view.getByText("with-board")).toBeTruthy()
+    await act(async () => {})
+  })
+
+  test("shows a mixed session only what is not the board", async () => {
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardOffSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "agent-a",
+                  attachmentId: "attachment-a",
+                  lifecycle: "alive",
+                  artifacts: [boardSummaryFor(2), runbookSummary],
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        inspectArtifacts: async () => [boardView("agent-a", 2), runbookView],
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Open session agent-a" }))
+    const sessionWindow = await view.findByRole("dialog", {
+      name: "Session agent-a",
+    })
+    fireEvent.click(
+      within(sessionWindow).getByRole("button", {
+        name: "Show the board for agent-a",
+      }),
+    )
+
+    // The runbook still opens in the column; the board is not among the things
+    // this session has written, so it gets no tab and no surface of its own.
+    expect(await view.findByText("deploy after CI")).toBeTruthy()
+    expect(view.queryByText("getting the suite green")).toBeNull()
+    expect(
+      within(sessionWindow).queryByRole("button", { name: "board" }),
+    ).toBeNull()
+  })
+
+  test("hides the context region chip despite a context board", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      settings: boardOffSettings,
+      snapshot: {
+        revision: 1,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            board: { revision: 4, attention: true },
+            sessions: [],
+          },
+        ],
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    expect(
+      view.queryByRole("button", { name: /Open board for Workers/ }),
+    ).toBeNull()
+  })
+
+  /* Load-bearing: nothing in the dialog can set this key, so every autosave has
+     to carry it back out again. Drop it and the next stray blur writes a
+     settings file with the board switched back on. */
+  test("carries the flag through a settings autosave", async () => {
+    const saves: NonNullable<TendClientState["settings"]>[] = []
+    let state: TendClientState = {
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: boardOffSettings,
+    }
+    const listeners = new Set<() => void>()
+    const client = {
+      ...createFakeTendClient(state),
+      getState: () => state,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+      updateSettings: async (
+        settings: NonNullable<TendClientState["settings"]>,
+      ) => {
+        saves.push(settings)
+        state = { ...state, settings }
+        for (const listener of listeners) listener()
+      },
+    }
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+    fireEvent.click(view.getByRole("radio", { name: "Dark" }))
+    await act(async () => {})
+
+    expect(saves).toHaveLength(1)
+    expect(saves[0]).toEqual({
+      appearance: "dark",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+      boardEnabled: false,
+    })
+    expect(state.settings?.boardEnabled).toBe(false)
+  })
+
+  test("leaves the door's question and the margin note alone", async () => {
+    const transfers: Array<{ sessionId: string; toContextId: string }> = []
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: boardOffSettings,
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              presentation: {
+                revision: 1,
+                status: { text: "both waiting on CI", tone: "warning" },
+                text: [],
+                actions: [],
+              },
+              sessions: [
+                {
+                  id: "fix-login",
+                  attachmentId: "attachment-fix-login",
+                  lifecycle: "alive",
+                },
+              ],
+            },
+            {
+              id: "reviewers",
+              title: "Reviewers",
+              availability: "active",
+              sessions: [],
+              intake: {
+                revision: 3,
+                document: {
+                  version: 1,
+                  rootComponentId: "root",
+                  components: [
+                    { id: "root", type: "stack", children: ["c0"] },
+                    {
+                      id: "c0",
+                      type: "button",
+                      properties: {
+                        label: "Ask the reviewers",
+                        actionId: "ask-reviewers",
+                      },
+                    },
+                  ],
+                  data: {},
+                },
+              },
+            },
+          ],
+        },
+      },
+      {
+        transferSession: async (sessionId, toContextId) => {
+          transfers.push({ sessionId, toContextId })
+          return {
+            id: sessionId,
+            attachmentId: "attachment-fix-login",
+            contextId: toContextId,
+            archived: false,
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    // The presentation strip is prop 1's, and stays.
+    expect(view.getByText("both waiting on CI")).toBeTruthy()
+
+    const card = view.getByText("fix-login").closest("article")!
+    const destination = view.getByRole("region", { name: "Reviewers" })
+    fireEvent.pointerDown(card, {
+      pointerId: 4,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerMove(window, { pointerId: 4, clientX: 140, clientY: 140 })
+    fireEvent.pointerEnter(destination, { pointerId: 4 })
+    fireEvent.pointerUp(destination, {
+      pointerId: 4,
+      clientX: 150,
+      clientY: 150,
+    })
+    fireEvent.pointerUp(window, { pointerId: 4 })
+
+    // The context still asks its question at the door, and nothing has moved
+    // until it is answered.
+    const door = await view.findByRole("dialog", {
+      name: "Reviewers · on arrival",
+    })
+    expect(
+      within(door).getByRole("button", { name: "Ask the reviewers" }),
+    ).toBeTruthy()
+    expect(transfers).toEqual([])
+
+    fireEvent.click(
+      within(door).getByRole("button", { name: "Move fix-login to Reviewers" }),
+    )
+    await waitFor(() =>
+      expect(transfers).toEqual([
+        { sessionId: "fix-login", toContextId: "reviewers" },
+      ]),
+    )
+  })
+})

@@ -136,6 +136,53 @@ describe("Tend Pi extension", () => {
 		expect([" padded", "padded ", "   "].some((value) => statusPattern.test(value))).toBe(false);
 	});
 
+	const quietClient = () => ({
+		inspect: async () => ({}),
+		inspectArtifacts: async () => ({}),
+		invokeContextCommand: async () => ({}),
+		manageArtifact: async () => ({}),
+		listContextCommands: async () => [],
+		manageSession: async () => ({}),
+		reportActivity: async () => ({}),
+	});
+
+	/* Prop 2 behind its flag. With the board switched off in Tend's settings the
+	   agent is never handed the tools to draw on one — and nothing else it can
+	   do goes with them, `tend_render_artifact` included. */
+	test("leaves out the board tools when Tend says the board is off", () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers: PiHandlers = {};
+
+		createTendPiExtension(quietClient(), { board: { enabled: () => false } })(
+			testPiApi(tools, handlers),
+		);
+
+		expect(tools.map((tool) => tool.name)).toEqual([
+			"tend_inspect",
+			"tend_invoke_context_command",
+			"tend_render_artifact",
+			"tend_manage_session",
+		]);
+	});
+
+	test("keeps all six when the board is on", () => {
+		const tools: PiToolDefinition[] = [];
+		const handlers: PiHandlers = {};
+
+		createTendPiExtension(quietClient(), { board: { enabled: () => true } })(
+			testPiApi(tools, handlers),
+		);
+
+		expect(tools.map((tool) => tool.name)).toEqual([
+			"tend_inspect",
+			"tend_invoke_context_command",
+			"tend_render_artifact",
+			"tend_manage_session",
+			"board_update",
+			"board_look",
+		]);
+	});
+
 	const themeContext = () => ({
 		ui: { getTheme: () => undefined, setTheme: () => ({ success: true }) },
 	});

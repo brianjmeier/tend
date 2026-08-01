@@ -3368,6 +3368,63 @@ describe("Tauri Tend client daemon homes", () => {
     ])
   })
 
+  /* Native omits the board flag whenever the board is on, so the key's absence
+     is the ordinary settings file and must decode as an enabled board — while
+     anything that is not a boolean is a native service the shell cannot trust. */
+  test("reads the board flag as on unless native says otherwise", async () => {
+    const settingsWith = (extra: Record<string, unknown>) => ({
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+      ...extra,
+    })
+
+    for (const [extra, expected] of [
+      [{}, undefined],
+      [{ boardEnabled: true }, true],
+      [{ boardEnabled: false }, false],
+    ] as const) {
+      const client = createTauriTendClient(async () => settingsWith(extra))
+      expect((await client.refreshSettings()).boardEnabled).toBe(expected)
+    }
+
+    for (const junk of ["false", 0, null, {}]) {
+      const client = createTauriTendClient(async () =>
+        settingsWith({ boardEnabled: junk }),
+      )
+      await expect(client.refreshSettings()).rejects.toThrow(
+        "Tend received an invalid response from its native settings service.",
+      )
+    }
+  })
+
+  test("carries a disabled board through a settings write", async () => {
+    const calls: Array<Record<string, unknown> | undefined> = []
+    const client = createTauriTendClient(async (command, args) => {
+      expect(command).toBe("native_settings_update")
+      calls.push(args)
+      return args?.settings
+    })
+    await client.updateSettings({
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+      boardEnabled: false,
+    })
+
+    expect(calls).toEqual([
+      {
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+          boardEnabled: false,
+        },
+      },
+    ])
+    expect(client.getState().settings?.boardEnabled).toBe(false)
+  })
+
   test("rejects a bootstrap remote home outside the host and status protocol", async () => {
     for (const remoteHomes of [
       [{ host: "user@devbox", status: "joined" }],

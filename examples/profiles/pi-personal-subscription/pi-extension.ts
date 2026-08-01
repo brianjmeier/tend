@@ -523,6 +523,11 @@ export interface TendPiActivityRuntime {
 export interface TendPiExtensionOptions {
 	readonly activity?: TendPiActivityRuntime;
 	readonly appearance?: TendPiAppearanceRuntime;
+	readonly board?: TendPiBoardRuntime;
+}
+
+export interface TendPiBoardRuntime {
+	readonly enabled: () => boolean;
 }
 
 export type TendPiAppearance = "light" | "dark";
@@ -561,6 +566,22 @@ const defaultAppearanceRuntime: TendPiAppearanceRuntime = {
 			return value.appearance === "dark" ? "dark" : "light";
 		} catch {
 			return "light";
+		}
+	},
+};
+
+// The same settings file the appearance runtime reads, asked a different
+// question. Absent means on, and so does any failure to read: an unreadable
+// settings file must not quietly strip an agent of its board.
+const defaultBoardRuntime: TendPiBoardRuntime = {
+	enabled: () => {
+		try {
+			const value = JSON.parse(
+				readFileSync(tendSettingsPath(), "utf8"),
+			) as { readonly boardEnabled?: unknown };
+			return value.boardEnabled !== false;
+		} catch {
+			return true;
 		}
 	},
 };
@@ -776,6 +797,7 @@ export function createTendPiExtension(
 	return (pi: PiExtensionApi): void => {
 		const activityRuntime = options.activity ?? defaultActivityRuntime;
 		const appearanceRuntime = options.appearance ?? defaultAppearanceRuntime;
+		const boardRuntime = options.board ?? defaultBoardRuntime;
 		let activityBinding: ReturnType<typeof bindActivity> | undefined;
 		// The names this extension has actually put on the session — added after
 		// the harness accepts one, so a rejected registration never leaves a name
@@ -1141,132 +1163,137 @@ export function createTendPiExtension(
 			},
 		});
 
-		// What the agent saw last — element JSON, exact — so board_look answers
-		// "what changed" without the model ever re-reading the whole board. One
-		// cursor per extension instance, i.e. per session.
-		let boardLookCursor: readonly string[] | undefined;
-		const elementKey = (element: unknown): string => JSON.stringify(element);
-		const asMultiset = (keys: readonly string[]): Map<string, number> => {
-			const counts = new Map<string, number>();
-			for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
-			return counts;
-		};
+		// Prop 2, behind the settings flag: with the board off the agent is
+		// never given the tools to draw on one. Read once, at extension load, so
+		// a flip applies to the next session rather than mid-conversation.
+		if (boardRuntime.enabled()) {
+			// What the agent saw last — element JSON, exact — so board_look answers
+			// "what changed" without the model ever re-reading the whole board. One
+			// cursor per extension instance, i.e. per session.
+			let boardLookCursor: readonly string[] | undefined;
+			const elementKey = (element: unknown): string => JSON.stringify(element);
+			const asMultiset = (keys: readonly string[]): Map<string, number> => {
+				const counts = new Map<string, number>();
+				for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+				return counts;
+			};
 
-		registerTool({
-			name: "board_update",
-			label: "Draw on the Tend Board",
-			description:
-				'Draw on this session\'s board — one shared canvas you and the user both mark; the durable surface they glance at. Deltas only: `add` appends elements, `removeIndexes` erases by the indexes board_look reports, `clear` wipes first. There is no component vocabulary — meaning lives in the marks; write words with text elements. The user draws back: their marks land as author:"user" elements and a [Tend artifact interaction] line with actionId canvas.hand-back arrives as input — call board_look to see what changed, and treat erasures of your marks as feedback. Invalid elements are rejected whole with a message naming the fix.',
-			parameters: {
-				type: "object",
-				properties: {
-					add: {
-						type: "array",
-						description: `Elements to append: ${CANVAS_ELEMENT_GRAMMAR}`,
-						items: { type: "object", additionalProperties: true },
+			registerTool({
+				name: "board_update",
+				label: "Draw on the Tend Board",
+				description:
+					'Draw on this session\'s board — one shared canvas you and the user both mark; the durable surface they glance at. Deltas only: `add` appends elements, `removeIndexes` erases by the indexes board_look reports, `clear` wipes first. There is no component vocabulary — meaning lives in the marks; write words with text elements. The user draws back: their marks land as author:"user" elements and a [Tend artifact interaction] line with actionId canvas.hand-back arrives as input — call board_look to see what changed, and treat erasures of your marks as feedback. Invalid elements are rejected whole with a message naming the fix.',
+				parameters: {
+					type: "object",
+					properties: {
+						add: {
+							type: "array",
+							description: `Elements to append: ${CANVAS_ELEMENT_GRAMMAR}`,
+							items: { type: "object", additionalProperties: true },
+						},
+						removeIndexes: {
+							type: "array",
+							description: "Indexes (from board_look) of elements to erase.",
+							items: { type: "integer", minimum: 0 },
+						},
+						clear: { type: "boolean", description: "Wipe the board before adding." },
+						label: { type: "string", description: "A short handwritten caption under the board." },
+						width: { type: "integer", minimum: 100, maximum: 4000 },
+						height: { type: "integer", minimum: 100, maximum: 4000 },
 					},
-					removeIndexes: {
-						type: "array",
-						description: "Indexes (from board_look) of elements to erase.",
-						items: { type: "integer", minimum: 0 },
-					},
-					clear: { type: "boolean", description: "Wipe the board before adding." },
-					label: { type: "string", description: "A short handwritten caption under the board." },
-					width: { type: "integer", minimum: 100, maximum: 4000 },
-					height: { type: "integer", minimum: 100, maximum: 4000 },
+					required: [],
+					additionalProperties: false,
 				},
-				required: [],
-				additionalProperties: false,
-			},
-			execute: async (_toolCallId, parameters, signal) => {
-				try {
-					const drawn = await drawOnBoard(
-						client,
-						parameters as BoardDrawInput,
-						signal,
-					);
-					// Its own marks are not news: the cursor moves with every draw.
-					boardLookCursor = drawn.elements.map(elementKey);
-					return jsonResult({
-						ok: true,
-						revision: drawn.revision,
-						totalElements: drawn.elements.length,
-					});
-				} catch (error) {
-					// A rejected board is correctable, so it comes back as tool
-					// output the agent reads, not as a thrown tool failure it
-					// never sees the body of. Transport failures still throw.
-					if (!(error instanceof BoardValidationError)) throw error;
-					return {
-						content: [{ type: "text", text: error.message }],
-						details: { ok: false, error: error.message, problems: error.problems },
-					};
-				}
-			},
-		});
-
-		registerTool({
-			name: "board_look",
-			label: "Look at the Tend Board",
-			description:
-				"Look at this session's board: what changed since you last looked or drew — the user's new marks and erasures, with indexes and authors — plus totals. Call this when a canvas.hand-back interaction arrives. Pass full:true for every element instead of the delta.",
-			parameters: {
-				type: "object",
-				properties: {
-					full: { type: "boolean", description: "Return every element, not just the delta." },
-				},
-				required: [],
-				additionalProperties: false,
-			},
-			execute: async (_toolCallId, parameters, signal) => {
-				const inspected = await client.inspectArtifacts(signal);
-				const state = activeBoardCanvas(inspected);
-				if (state === undefined) {
-					return jsonResult({
-						ok: true,
-						board: "empty",
-						note: "No canvas board yet — your first board_update starts it.",
-					});
-				}
-				const keys = state.elements.map(elementKey);
-				const before = asMultiset(boardLookCursor ?? []);
-				const after = asMultiset(keys);
-				const added: { index: number; element: unknown }[] = [];
-				const seen = new Map<string, number>();
-				state.elements.forEach((element, index) => {
-					const key = keys[index]!;
-					const already = (seen.get(key) ?? 0) + 1;
-					seen.set(key, already);
-					if (already > (before.get(key) ?? 0)) added.push({ index, element });
-				});
-				const removed: unknown[] = [];
-				for (const [key, count] of before) {
-					const remaining = after.get(key) ?? 0;
-					for (let missing = 0; missing < count - remaining; missing += 1) {
-						removed.push(JSON.parse(key));
+				execute: async (_toolCallId, parameters, signal) => {
+					try {
+						const drawn = await drawOnBoard(
+							client,
+							parameters as BoardDrawInput,
+							signal,
+						);
+						// Its own marks are not news: the cursor moves with every draw.
+						boardLookCursor = drawn.elements.map(elementKey);
+						return jsonResult({
+							ok: true,
+							revision: drawn.revision,
+							totalElements: drawn.elements.length,
+						});
+					} catch (error) {
+						// A rejected board is correctable, so it comes back as tool
+						// output the agent reads, not as a thrown tool failure it
+						// never sees the body of. Transport failures still throw.
+						if (!(error instanceof BoardValidationError)) throw error;
+						return {
+							content: [{ type: "text", text: error.message }],
+							details: { ok: false, error: error.message, problems: error.problems },
+						};
 					}
-				}
-				boardLookCursor = keys;
-				return jsonResult({
-					ok: true,
-					revision: state.revision,
-					width: state.width ?? 800,
-					height: state.height ?? 500,
-					...(state.label === undefined ? {} : { label: state.label }),
-					totalElements: state.elements.length,
-					addedSinceYourLastLook: added,
-					removedSinceYourLastLook: removed,
-					...(parameters.full === true
-						? {
-								allElements: state.elements.map((element, index) => ({
-									index,
-									element,
-								})),
-							}
-						: {}),
-				});
-			},
-		});
+				},
+			});
+
+			registerTool({
+				name: "board_look",
+				label: "Look at the Tend Board",
+				description:
+					"Look at this session's board: what changed since you last looked or drew — the user's new marks and erasures, with indexes and authors — plus totals. Call this when a canvas.hand-back interaction arrives. Pass full:true for every element instead of the delta.",
+				parameters: {
+					type: "object",
+					properties: {
+						full: { type: "boolean", description: "Return every element, not just the delta." },
+					},
+					required: [],
+					additionalProperties: false,
+				},
+				execute: async (_toolCallId, parameters, signal) => {
+					const inspected = await client.inspectArtifacts(signal);
+					const state = activeBoardCanvas(inspected);
+					if (state === undefined) {
+						return jsonResult({
+							ok: true,
+							board: "empty",
+							note: "No canvas board yet — your first board_update starts it.",
+						});
+					}
+					const keys = state.elements.map(elementKey);
+					const before = asMultiset(boardLookCursor ?? []);
+					const after = asMultiset(keys);
+					const added: { index: number; element: unknown }[] = [];
+					const seen = new Map<string, number>();
+					state.elements.forEach((element, index) => {
+						const key = keys[index]!;
+						const already = (seen.get(key) ?? 0) + 1;
+						seen.set(key, already);
+						if (already > (before.get(key) ?? 0)) added.push({ index, element });
+					});
+					const removed: unknown[] = [];
+					for (const [key, count] of before) {
+						const remaining = after.get(key) ?? 0;
+						for (let missing = 0; missing < count - remaining; missing += 1) {
+							removed.push(JSON.parse(key));
+						}
+					}
+					boardLookCursor = keys;
+					return jsonResult({
+						ok: true,
+						revision: state.revision,
+						width: state.width ?? 800,
+						height: state.height ?? 500,
+						...(state.label === undefined ? {} : { label: state.label }),
+						totalElements: state.elements.length,
+						addedSinceYourLastLook: added,
+						removedSinceYourLastLook: removed,
+						...(parameters.full === true
+							? {
+									allElements: state.elements.map((element, index) => ({
+										index,
+										element,
+									})),
+								}
+							: {}),
+					});
+				},
+			});
+		}
 	};
 }
 

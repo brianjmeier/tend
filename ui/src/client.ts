@@ -11,6 +11,13 @@ export interface TendSettings {
   readonly contextsDirectory: string
   readonly repositoryPath: string
   readonly remoteHomes?: readonly string[]
+  /**
+   * Prop 2 — the shared board — behind a file-only flag. Absent means on, so a
+   * settings file that never mentions it keeps the board; only `false` takes
+   * the board's chips, column and agent tools away. Nothing else in the shell
+   * gates on it.
+   */
+  readonly boardEnabled?: boolean
 }
 
 export type TendAttachmentEvent =
