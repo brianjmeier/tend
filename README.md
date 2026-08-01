@@ -22,7 +22,7 @@ it worth looking at.
 Tend is a real macOS app, not a plan: one long-lived TypeScript/Effect daemon,
 one generic typed toolkit, trusted code-defined contexts, a React canvas in a
 minimal Tauri shell, and Zellij as the first session transport. It builds,
-installs, and runs, with 814 Bun tests and 97 Rust tests standing behind it.
+installs, and runs.
 
 Current work hardens the first proposition for daily use — sessions that survive
 a restart, painless upgrades, watchers you can see, ad-hoc contexts that cost
