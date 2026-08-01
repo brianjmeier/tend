@@ -34,6 +34,11 @@ matrix). Then `.scratch/two-props-daily-driver/map.md` for the surrounding order
   started it* and *still running when you come back*. Session revival is the
   feature that makes that true after a reboot. If the implementation ends up
   narrower than the claim, say so — the copy is one commit away from changing.
+- **Decisions can land mid-ticket.** `f4207aff` (Brian, 00:13) rejected the
+  three-voices framing while 05 was being written; the landing's agent section
+  was rewritten to dynamic-vs-static before the ticket closed. Re-read your own
+  handoff and `git log` on the branch before you finish, not only before you
+  start.
 - **Browser QC, if any UI lands.** Playwright MCP in this environment reports a
   fractional devicePixelRatio: viewport screenshots come back blank and
   full-page ones carry blank padding. Full-page captures plus a PIL trim work;

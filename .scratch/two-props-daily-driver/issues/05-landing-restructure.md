@@ -82,5 +82,12 @@ question about animating the move in the hero mockup.
 you write a place on screen — contexts hold your agent sessions, and the agents
 inside write back."
 
+**Late alignment with `f4207aff`** (Brian's no-voice-counting decision, landed
+mid-ticket): §03's panel is framed dynamic-vs-static, not machine-vs-agent. Sub:
+"…So Tend splits the page by what's alive: settled facts print firm, and
+anything still moving is drawn by hand — a status while it's happening, a stamp
+when something needs you. Glance, and you know what's in motion." Column tags:
+`Settled — it prints` / `Alive — it's drawn by hand`. No count anywhere.
+
 QC captures: `docs/ui-audit-20260801-landing-two-props/` (1440px, both themes,
 full page, plus the vignette strip scrolled to its end).
