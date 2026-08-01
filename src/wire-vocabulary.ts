@@ -82,11 +82,18 @@ export const isSessionDisplayName = (value: unknown): value is string =>
  * the renderer, rendered on one line. 240 characters is the formatter's six
  * issues at a readable length; the byte cap stops a line of astral-plane
  * characters being short in code points and long in memory.
+ *
+ * The length is named rather than inlined because one caller needs it as a
+ * number: a runtime failure's line is clamped *to* this rule, and a clamp that
+ * starts its search at the wrong place either walks a whole stack trace one
+ * character at a time or gives up above the limit.
  */
+export const MAXIMUM_CONTEXT_ISSUE_DETAIL_LENGTH = 240
+
 export const isContextIssueDetail = (value: unknown): value is string =>
   typeof value === "string" &&
   value.length > 0 &&
-  value.length <= 240 &&
+  value.length <= MAXIMUM_CONTEXT_ISSUE_DETAIL_LENGTH &&
   value.trim() === value &&
   agentStatusEncoder.encode(value).byteLength <= 768 &&
   !lineBreakingCharacter.test(value)

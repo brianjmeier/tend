@@ -6236,7 +6236,7 @@ test("a post-start context failure closes its scope without retrying", async () 
         "  setup: (toolkit) => Effect.gen(function* () {",
         `    yield* Effect.promise(() => appendFile(${JSON.stringify(lifecycleEvidence)}, "setup\\n"))`,
         "    yield* toolkit.run(",
-        "      Effect.fail(new Error(\"private runtime details\")).pipe(",
+        "      Effect.fail(new Error(\"the worker queue is unreachable\")).pipe(",
         "        Effect.delay(\"150 millis\"),",
         "      ),",
         "    )",
@@ -6275,6 +6275,12 @@ test("a post-start context failure closes its scope without retrying", async () 
       issue: {
         code: "context-runtime-failed",
         message: "Context behavior stopped unexpectedly.",
+        // No label was given, so the line is the failure's own sentence and
+        // nothing else. Before this rail existed the region said only the
+        // coded message, and the reason the behavior stopped went nowhere —
+        // which is what made a wedged watcher a thing you noticed by noticing
+        // nothing had happened.
+        detail: "the worker queue is unreachable",
       },
     } as const
     expect(result.failed).toEqual({
@@ -6283,6 +6289,153 @@ test("a post-start context failure closes its scope without retrying", async () 
     })
     expect(result.current).toEqual(result.failed)
     expect(result.evidence).toBe("setup\ncleanup\n")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a labelled run names the work that stopped in front of the reason it gave", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.run(",
+        "    Effect.fail(new Error(\"rate limited\")).pipe(",
+        "      Effect.delay(\"50 millis\"),",
+        "    ),",
+        `    { label: "poll pull requests" },`,
+        "  ),",
+        "})",
+      ].join("\n"),
+    )
+
+    const failed = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            stateRoot: join(contextsDirectory, "state-root"),
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          return yield* nextSnapshotAfter(runtime, initial.revision)
+        }),
+      ),
+    )
+
+    // The sentence a person can act on: which of the context's jobs died, and
+    // what it said on the way out. A context with one `run` can skip the
+    // label; a context with three finds out why it wanted them here.
+    expect(failed.contexts[0]?.issue).toEqual({
+      code: "context-runtime-failed",
+      message: "Context behavior stopped unexpectedly.",
+      detail: "poll pull requests: rate limited",
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a defect with a stack behind it still renders as one bounded line", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const spew = "x".repeat(400)
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.run(",
+        `    Effect.die(new Error(${JSON.stringify(`gh exited 1: ${spew}\n  at poll\n  at tick`)})).pipe(`,
+        "      Effect.delay(\"50 millis\"),",
+        "    ),",
+        `    { label: "snapshot the fleet" },`,
+        "  ),",
+        "})",
+      ].join("\n"),
+    )
+
+    const failed = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            stateRoot: join(contextsDirectory, "state-root"),
+          })
+          const initial = yield* nextSnapshotAfter(runtime, -1)
+          return yield* nextSnapshotAfter(runtime, initial.revision)
+        }),
+      ),
+    )
+
+    const detail = failed.contexts[0]?.issue?.detail
+    // The region gives an issue one line. A stack trace pushed through it
+    // would be a paragraph of machinery where a sentence belongs — and a
+    // detail the wire refuses renders as nothing at all, taking the label
+    // with it, so the clamp is what keeps the label on screen.
+    expect(detail).toBe(`snapshot the fleet: gh exited 1: ${spew}`.slice(0, 240))
+    expect(detail).not.toContain("\n")
+    expect(detail).not.toContain("at poll")
+    expect(detail!.length).toBe(240)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a label the region could never render is refused at setup, not at the failure", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { Effect } from "effect"`,
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.run(",
+        "    Effect.never,",
+        `    { label: "poll\\npull requests" },`,
+        "  ),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            contextsDirectory,
+            stateRoot: join(contextsDirectory, "state-root"),
+          })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (next) => next.contexts[0]?.issue !== undefined,
+          )
+        }),
+      ),
+    )
+
+    // A label is a literal in the context file, so a bad one is wrong on every
+    // run and never on any input. The author hears about it when the context
+    // activates rather than the first time the work happens to die — which,
+    // for a watcher, could be next Tuesday.
+    expect(snapshot.contexts[0]).toMatchObject({
+      id: "workers",
+      availability: "unavailable",
+      issue: { code: "context-reload-failed" },
+    })
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
   }
@@ -6408,7 +6561,7 @@ test("a runtime-failed context is unavailable while a duplicate conflict remains
         "export default defineContext({",
         `  id: "workers", title: "Workers",`,
         "  setup: (toolkit) => toolkit.run(",
-        "    Effect.fail(new Error(\"private runtime details\")).pipe(",
+        "    Effect.fail(new Error(\"the worker queue is unreachable\")).pipe(",
         "      Effect.delay(\"300 millis\"),",
         "    ),",
         "  ),",

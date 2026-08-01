@@ -47,8 +47,10 @@ import {
   decodeContextPresentation,
   decodeContextDefinition,
   describeContextDefinitionFailure,
+  contextRunLabelOffence,
   makeContextEnvironment,
   type ContextDefinition,
+  type ContextRunOptions,
   type ContextDefinitionFactory,
   type ContextEnvironment,
   type ContextPresentation,
@@ -58,6 +60,7 @@ import {
 import {
   CONTEXT_ISSUE_WIRE_MESSAGES,
   isContextIssueDetail,
+  MAXIMUM_CONTEXT_ISSUE_DETAIL_LENGTH,
   MAXIMUM_INTAKE_COMPONENTS,
   MAXIMUM_INTAKE_DOCUMENT_BYTES,
   MAXIMUM_PRESENTATION_COMPONENTS,
@@ -141,6 +144,16 @@ interface ContextLoadFailure {
   readonly message: string
 }
 
+/**
+ * What one dead `run` leaves behind for the next sweep to find. A struct
+ * rather than a bare string because "the behavior failed and said nothing
+ * sayable" and "no behavior has failed" are different answers, and the queue
+ * has to be able to give the first one.
+ */
+interface RuntimeFailure {
+  readonly detail?: string
+}
+
 interface ActiveContextVersion {
   readonly artifactDirectory: string
   readonly definition: ContextDefinition
@@ -150,7 +163,7 @@ interface ActiveContextVersion {
   readonly presentation: ContextPresentationState
   readonly board: ContextBoardState
   readonly intake: ContextIntakeState
-  readonly runtimeFailures: Queue.Queue<void>
+  readonly runtimeFailures: Queue.Queue<RuntimeFailure>
   readonly scope: Scope.CloseableScope
 }
 
@@ -279,10 +292,62 @@ const contextDiscoveryFailedIssue: CanvasIssue = Object.freeze({
   message: CONTEXT_ISSUE_WIRE_MESSAGES["context-discovery-failed"],
 })
 
-const contextRuntimeFailedIssue: CanvasIssue = Object.freeze({
-  code: "context-runtime-failed",
-  message: CONTEXT_ISSUE_WIRE_MESSAGES["context-runtime-failed"],
-})
+const contextRuntimeFailedIssue = (detail?: string): CanvasIssue =>
+  Object.freeze({
+    code: "context-runtime-failed" as const,
+    message: CONTEXT_ISSUE_WIRE_MESSAGES["context-runtime-failed"],
+    // What the behavior said on its way out — "poll pull requests: rate
+    // limited" — carried on the same terms as a reload's detail. The coded
+    // message above is unaffected either way.
+    ...(isContextIssueDetail(detail) ? { detail } : {}),
+  })
+
+/**
+ * Where the first line ends — the class `wire-vocabulary` refuses, written as
+ * escapes for the same reason it gives: a raw control byte in a source file is
+ * a byte nobody reviewing that file can see.
+ */
+const anyLineBreak = /[\u000a\u000d\u0085\u2028\u2029]/
+
+/**
+ * What a dead `run` gets to say for itself, in one line.
+ *
+ * The failure's own text is the interesting half, and it arrives in whatever
+ * shape the author threw — an `Error`, a string, a schema report over six
+ * lines. Only the first line is kept: the region gives an issue one line, and
+ * a stack trace pushed through it would be a paragraph of machinery where a
+ * sentence belongs. The label goes in front, because "the poll failed" is the
+ * part a person can act on and "ECONNRESET" is the part they can look up.
+ *
+ * The result is the longest leading slice the wire will actually carry. A
+ * detail that fails `isContextIssueDetail` renders as nothing at all, so
+ * clamping is what stops a long line from costing the reader the short label
+ * in front of it.
+ */
+const runtimeFailureLine = (
+  cause: Cause.Cause<unknown>,
+  label: string | undefined,
+): string | undefined => {
+  const squashed = Cause.squash(cause)
+  const message =
+    squashed instanceof Error
+      ? squashed.message
+      : typeof squashed === "string"
+        ? squashed
+        : String(squashed)
+  const line = (message.split(anyLineBreak)[0] ?? "").trim()
+  const composed =
+    label === undefined ? line : line.length === 0 ? label : `${label}: ${line}`
+  for (
+    let end = Math.min(composed.length, MAXIMUM_CONTEXT_ISSUE_DETAIL_LENGTH);
+    end > 0;
+    end--
+  ) {
+    const candidate = composed.slice(0, end).trimEnd()
+    if (isContextIssueDetail(candidate)) return candidate
+  }
+  return undefined
+}
 
 export interface StartTendRuntimeOptions {
   readonly artifacts?: {
@@ -1066,7 +1131,7 @@ const activateContext = (
   Effect.gen(function* () {
     const scope = yield* Scope.make(ExecutionStrategy.sequential)
     ownedScopes.add(scope)
-    const runtimeFailures = yield* Queue.unbounded<void>()
+    const runtimeFailures = yield* Queue.unbounded<RuntimeFailure>()
     const presentation = createContextPresentationState()
     const board = createContextBoardState()
     const intake = createContextIntakeState()
@@ -1074,19 +1139,42 @@ const activateContext = (
     const contextToolkit: ContextToolkit = Object.freeze({
       sessions,
       companion: companions.companion,
-      run: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-        effect.pipe(
+      run: <A, E, R>(
+        effect: Effect.Effect<A, E, R>,
+        options?: ContextRunOptions,
+      ) => {
+        const label = options?.label
+        // Thrown, not failed, and thrown here rather than when the work dies:
+        // a label is a literal in the context file, so a bad one is wrong on
+        // every run and never on any input. Reaching the author at activation
+        // costs them a "context setup failed" region; reaching them through
+        // the failure channel would mean a label that quietly renders as
+        // nothing on the one line it exists for. Same trade as
+        // `stateDirectory`, same shape of sentence.
+        if (label !== undefined) {
+          const offence = contextRunLabelOffence(label)
+          if (offence !== undefined) {
+            throw new Error(
+              `run(…, { label: ${JSON.stringify(label)} }) needs a short single-line label: ${offence}.`,
+            )
+          }
+        }
+        return effect.pipe(
           Effect.onExit((exit) =>
             Exit.isFailure(exit) &&
             !Cause.isInterruptedOnly(exit.cause)
               ? Effect.sync(() => {
-                  runtimeFailures.unsafeOffer(undefined)
+                  const detail = runtimeFailureLine(exit.cause, label)
+                  runtimeFailures.unsafeOffer(
+                    detail === undefined ? {} : { detail },
+                  )
                 })
               : Effect.void,
           ),
           Effect.forkScoped,
           Effect.asVoid,
-        ),
+        )
+      },
       setPresentation: (nextPresentation: ContextPresentation) =>
         decodeContextPresentation(nextPresentation, {
           onExcessProperty: "error",
@@ -1264,7 +1352,7 @@ export const startTendRuntime = ({
     const activatingContexts = new Map<string, ContextDefinition>()
     const ownedScopes = new Set<Scope.CloseableScope>()
     const failedFingerprints = new Map<string, string>()
-    const runtimeFailedIds = new Set<string>()
+    const runtimeFailedIds = new Map<string, string | undefined>()
     const loadedContexts = new Map<string, LoadedContext>()
     const loadFailures = new Map<string, ContextLoadFailure>()
     const fingerprintContextSources = createContextSourceFingerprinter()
@@ -1281,6 +1369,11 @@ export const startTendRuntime = ({
      * caller a context the canvas is already reporting as broken. What the
      * "no" is called stays the caller's business; every one of them names a
      * different error.
+     *
+     * A map rather than a set because the failure brought a sentence with it,
+     * and the region is where that sentence is going. The key is still the
+     * whole question every caller but one asks; the value is undefined when
+     * the failure had nothing sayable to say.
      */
     const resolveActiveContext = (contextId: string) => {
       const active = activeVersions.get(contextId)
@@ -1747,9 +1840,13 @@ export const startTendRuntime = ({
             if (runtimeFailedIds.has(id)) {
               continue
             }
+            // The first offer wins, and the queue is FIFO, so this is it.
+            // Anything offered behind it raced the teardown below: the same
+            // scope closing is what killed those fibers, and their causes
+            // describe the shutdown rather than what started it.
             const failure = yield* Queue.poll(active.runtimeFailures)
             if (failure._tag === "Some") {
-              runtimeFailedIds.add(id)
+              runtimeFailedIds.set(id, failure.value.detail)
               yield* closeOwnedContextScope(
                 ownedScopes,
                 active.scope,
@@ -1897,7 +1994,10 @@ export const startTendRuntime = ({
               activeVersions.get(id)?.definition ?? candidate.definition,
             )
             if (runtimeFailedIds.has(id)) {
-              issues.set(id, contextRuntimeFailedIssue)
+              issues.set(
+                id,
+                contextRuntimeFailedIssue(runtimeFailedIds.get(id)),
+              )
               unavailableContextIds.add(id)
             } else if (
               candidate.loadFailed ||

@@ -23,6 +23,18 @@
 
 export { defineContext } from "./context"
 export { defineContextCommand } from "./context-command"
+/**
+ * The third value, and the reason the paragraph above states a rule rather than
+ * a count: a watcher that means to survive weather without going silent needs
+ * the loop, and the loop is Tend's to write once rather than every author's to
+ * reinvent as `catchAll(() => Effect.void)`.
+ */
+export { supervisedLoop } from "./supervised-loop"
+
+export type {
+  SupervisedLoopHealth,
+  SupervisedLoopOptions,
+} from "./supervised-loop"
 
 export type {
   ContextCleanup,
@@ -35,6 +47,7 @@ export type {
   ContextPresentationActionMetadata,
   ContextPresentationStatus,
   ContextPresentationTone,
+  ContextRunOptions,
   ContextSessionArriveHandler,
   ContextSessionCleanupHandler,
   ContextSessionCreateHandler,

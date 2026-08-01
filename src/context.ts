@@ -9,7 +9,10 @@ import {
   type SessionLaunchResolver,
   type ContextRuntimeToolkit,
 } from "./session"
-import { MAXIMUM_PRESENTATION_COMPONENTS } from "./wire-vocabulary"
+import {
+  isContextIssueDetail,
+  MAXIMUM_PRESENTATION_COMPONENTS,
+} from "./wire-vocabulary"
 
 /**
  * The one character class Tend refuses in an authored identifier — shared
@@ -154,9 +157,32 @@ export const decodeContextPresentation = Schema.decodeUnknown(
   ContextPresentationSchema,
 )
 
+/**
+ * What a context says about the work it is handing to `run`.
+ *
+ * `label` names the job in the author's own words — "poll pull requests" — and
+ * exists for one moment: the one where that job dies. The region already says
+ * "Context behavior stopped unexpectedly."; with a label it can say *which*
+ * behavior, next to the line the failure itself produced. A context with one
+ * `run` needs no label. A context with three needs them, and finds that out
+ * the first time one of the three stops.
+ */
+export interface ContextRunOptions {
+  readonly label?: string
+}
+
 export interface ContextToolkit extends ContextRuntimeToolkit {
+  /**
+   * Forks `effect` into this context's scope. It stops when the context does.
+   *
+   * A forked effect that *fails* takes the context down and says so on the
+   * region — that is the point, and it is why an author who wraps a poll in
+   * `catchAll(() => Effect.void)` has bought silence rather than durability.
+   * `supervisedLoop` is the shape that survives weather without buying it.
+   */
   readonly run: <A, E, R>(
     effect: Effect.Effect<A, E, R>,
+    options?: ContextRunOptions,
   ) => Effect.Effect<void, never, R | Scope.Scope>
   /**
    * Replaces this context's authored canvas metadata. Action handlers remain
@@ -344,6 +370,34 @@ const stateDirectoryNameOffence = (name: string): string | undefined =>
             : controlCharacters.test(name)
               ? "it contains a control character"
               : undefined
+
+/**
+ * The `run` label rule: non-empty, ≤ 64 characters, equal to its own `trim()`,
+ * and able to sit on one line.
+ *
+ * Only the first three questions are asked here. The fourth defers to
+ * `isContextIssueDetail`, because that is the wire the label has to survive —
+ * a label is prefixed onto the failure's own line and rendered as one issue
+ * detail, so restating its rule here would give us two rules to keep in step
+ * and a label that typechecks, throws nothing, and then silently fails to
+ * render. 64 rather than the wire's 240: the label is a name for the work, and
+ * the rest of the line belongs to what went wrong.
+ *
+ * Returns the sentence fragment naming what is wrong, or nothing when the
+ * label is clean.
+ */
+export const contextRunLabelOffence = (
+  label: string,
+): string | undefined =>
+  label.length === 0
+    ? "it is empty"
+    : label.length > 64
+      ? `it is ${label.length} characters long and the limit is 64`
+      : label !== label.trim()
+        ? "it has leading or trailing whitespace"
+        : isContextIssueDetail(label)
+          ? undefined
+          : "it does not fit on one line"
 
 /**
  * Builds the environment a context definition factory receives. Pure: the
