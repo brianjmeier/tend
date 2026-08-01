@@ -108,3 +108,19 @@ check-types` clean. `bun run build:sidecar && bun run build` clean. `cargo test`
 
 **Still owed:** the live smoke (`pkill -9 zellij`, press Revive in the installed
 app, take over) at the next install round. Code and tests only, per the ticket.
+
+## Comments
+
+**2026-08-01, Brian's veto round (all four questions decided):**
+
+1. Adapter-gone refusal: KEPT (after the "why would a session lose its
+   adapter" explainer — a session whose managing context is gone shouldn't
+   restart under a daemon that can't clean it up).
+2. `session-revive-unavailable` now answers **400**, not 503 (joined the
+   client-error group in daemon-host's SessionOperationError arm).
+3. The legacy-narrating card string is gone — "we don't care about legacy
+   stuff, the product is not being used; account for the new way and we will
+   migrate configuration." Now reads: "This session cannot be revived. Start a
+   new session instead." Standing preference recorded: no backwards-compat
+   coddling while Tend is pre-use; migrate forward.
+4. Archiving keeps the launch: CONFIRMED — restore → revive works.

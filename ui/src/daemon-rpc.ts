@@ -22,7 +22,7 @@ const SAFE_MESSAGES: Record<TendMutationErrorCode, string> = {
   "session-preparation-failed":
     "That context could not prepare the session. Retry or inspect the context’s workspace state.",
   "session-revive-unavailable":
-    "Tend did not keep what this session was started with, so it cannot be revived. Start a new session instead.",
+    "This session cannot be revived. Start a new session instead.",
   "session-arrival-refused":
     "That context did not accept this session. Retry, or check what the context is doing.",
   "program-input-failed":

@@ -91,3 +91,13 @@ when something needs you. Glance, and you know what's in motion." Column tags:
 
 QC captures: `docs/ui-audit-20260801-landing-two-props/` (1440px, both themes,
 full page, plus the vignette strip scrolled to its end).
+
+## Comments
+
+**2026-08-01, Brian's veto round (all three questions decided):**
+
+1. Hero board peek: KEPT — the attention story stays in the product shot.
+2. Session movement: the animated hand-off is WANTED — graduated to
+   [ticket 12](12-hero-handoff-animation.md); the copy rows stay meanwhile.
+3. `#voices` renamed to `#write-back` (unlinked id, name predated the
+   no-voice-counting call).

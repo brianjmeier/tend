@@ -100,8 +100,8 @@ light); prop 2 is deferred and sits behind a settings flag.
   actually near.
 - **What daily use reveals.** Once Brian runs Tend daily (post 06–11), the
   feel-test findings become new tickets — unmeasurable until the frictions fall.
-- **Landing copy details.** Ticket 05 fixes structure + false claims; whether a
-  new session-movement vignette/animation is needed emerges while writing it.
+- *(graduated 2026-08-01: the session-movement animation question became
+  [ticket 12](issues/12-hero-handoff-animation.md) — Brian wants the motion.)*
 
 ## Out of scope
 

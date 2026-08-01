@@ -698,7 +698,8 @@ export const serveTendApi = ({
             failure.value,
             failure.value.code === "invalid-session-input" ||
               failure.value.code === "context-unavailable" ||
-              failure.value.code === "session-not-found"
+              failure.value.code === "session-not-found" ||
+              failure.value.code === "session-revive-unavailable"
               ? 400
               : 503,
           )
