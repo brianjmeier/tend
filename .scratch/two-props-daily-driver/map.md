@@ -36,8 +36,10 @@ light); prop 2 is deferred and sits behind a settings flag.
   (97, from `src-tauri/`). Conventional commits in the repo's hand-voice style,
   ending `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
 - Preferred order: 04 → 05 → 06 → 07 → 08 → 09 → 10 → 11 (only 04→05 and 10→11
-  are hard edges). One ticket per subagent; installs need the TERM-old-daemon
-  ritual until ticket 09 lands.
+  are hard edges), then 13 (builder program = user config, chartered
+  2026-08-01); 12 (hero animation) is unordered polish. One ticket per
+  subagent; installs needed the TERM-old-daemon ritual until ticket 09 landed
+  (now: just quit the old app first).
 - The two-prop framing must reconcile with doctrine everywhere it's stated:
   *Tend renders your workflow; it never defines one* (core-direction: "workflows
   are user configuration, never Tend product concepts"; board-api §0 bans
