@@ -7260,6 +7260,115 @@ test("ambiguous contexts at cold start activate neither candidate", async () => 
   }
 })
 
+test("a .bak copy of a context leaves the original active", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await writeContext(contextsDirectory, "workers.bak-20260730", {
+      id: "workers",
+      title: "Workers",
+    })
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "active",
+        sessions: [],
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a dot-directory in the contexts directory is never a context", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await writeContext(contextsDirectory, ".scratch", {
+      id: "scratch",
+      title: "Scratch",
+    })
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "workers",
+        title: "Workers",
+        availability: "active",
+        sessions: [],
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a backup-looking name without .bak is still a real context", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+    await writeContext(contextsDirectory, "workers-backup", {
+      id: "workers",
+      title: "Workers Backup",
+    })
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    expect(snapshot.contexts).toEqual([
+      {
+        id: "workers",
+        title: "workers",
+        availability: "unavailable",
+        sessions: [],
+        issue: {
+          code: "duplicate-context-id",
+          message: "Multiple contexts declare the same identity.",
+        },
+      },
+    ])
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
 test("cold ambiguity clears when one duplicate becomes invalid", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
 

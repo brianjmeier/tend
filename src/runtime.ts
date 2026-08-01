@@ -779,12 +779,24 @@ const discoverContexts = (
   environment: ContextEnvironment,
 ) =>
   Effect.gen(function* () {
+    // A backup taken *inside* the contexts directory is not one duplicate, it
+    // is every id duplicated at once — which is exactly how an install once
+    // lost all three of its contexts to `duplicate-context-id` (HANDOFF.md's
+    // install notes; the live install has kept its backup as a *sibling* ever
+    // since). Discovery is single-level, so a nested copy was never visible;
+    // the first-level one is the whole hazard, and skipping the two names a
+    // copy is ever given removes it where the names are read.
+    const isBackupOrHidden = (directoryName: string) =>
+      directoryName.startsWith(".") ||
+      directoryName.toLowerCase().includes(".bak")
+
     const listDirectories = Effect.tryPromise({
       try: () =>
         readdir(contextsDirectory, { withFileTypes: true }).then((entries) =>
           entries
             .filter((entry) => entry.isDirectory())
             .map((entry) => entry.name)
+            .filter((name) => !isBackupOrHidden(name))
             .sort((left, right) => left.localeCompare(right)),
         ),
       catch: () =>
