@@ -1,7 +1,7 @@
 # 06 — Sessions survive restarts (revive verb)
 
 Type: task
-Status: open
+Status: resolved
 
 ## Question
 
@@ -61,3 +61,50 @@ snapshot revision advances) · daemon route + invalid body · zellij `remove`
 line) · canvas-stream/tauri-client decoders. Manual smoke: `pkill -9 zellij`,
 press Revive, take over. Verify `zellij delete-session` behavior on an EXITED
 corpse against real zellij during implementation.
+
+## Answer
+
+Shipped in `12835303` — one commit, because the layers do not type-check apart.
+
+**What shipped.** `SessionRecord` gained optional
+`launch: {executable, args, cwd?, env?}`, captured in `create` from
+`resolvedLaunch` **before** the capability variable is applied, with a launch
+compare added to `registriesEqual`. `SessionApi` gained `revive`: same session
+id, same `zellijSessionId`, idempotent while alive, `session-revive-unavailable`
+("The session cannot be revived.") for archived or launch-less records, corpse
+cleared through the new optional transport verb `remove`
+(`zellij delete-session`, ssh-aware like `close`, best-effort), then re-created
+with the capability re-minted. It writes nothing to the registry. `SessionView`,
+`CanvasSession` and both renderer decoders carry `revivable?: true`, included in
+snapshot equality. `POST /v1/sessions/revive` runs through `daemon-host`, the
+`uds.rs` allowlist arm (with fixture), `daemon-client`, `tauri-client` and the
+fake. The card shows Revive iff `lifecycle === "missing" && revivable`, with
+card-local pending/error state on the rename pattern.
+
+**Two deviations from the spec, both noted for Brian.**
+
+1. *Adapter-gone refuses.* The spec's test matrix names the case without saying
+   what it should do. `create` and `restore` both refuse a session whose program
+   adapter this daemon no longer has, so `revive` refuses too, with their code
+   (`session-preparation-failed`). Reviving anyway would trade a session that is
+   merely stopped for one that cannot be archived cleanly.
+2. *`session-revive-unavailable` answers 503, not 400.* It falls in
+   `daemon-host`'s default bucket, beside `session-preparation-failed`. No code
+   was written to place it; 400 is defensible (the state forbids it, the request
+   is well-formed) and is a one-line change if Brian prefers it.
+
+**The outside assumption, verified against zellij 0.44.3 on this machine** —
+and it was stronger than the spec assumed. `delete-session` on an EXITED corpse
+exits 0 and removes it; on an unknown name exits 2 ("not found"); on a *running*
+session exits 1 and refuses ("use --force"), so a revive can never kill a live
+session. Critically: `attach --create-background` over a corpse **exits 0 and
+resurrects the serialized layout with the pane `start_suspended`** — the program
+never runs. So `remove` is load-bearing, not hygiene: without it a revive would
+succeed silently and start nothing.
+
+**Gates.** `bun test` 835 pass / 0 fail (baseline 814, +21). `bun run
+check-types` clean. `bun run build:sidecar && bun run build` clean. `cargo test`
+97 passed / 0 failed.
+
+**Still owed:** the live smoke (`pkill -9 zellij`, press Revive in the installed
+app, take over) at the next install round. Code and tests only, per the ticket.

@@ -36,9 +36,32 @@ CLI nobody wrote, boards linking live sessions, and Pi-inside-Zellij as a
 requirement. Gates 814 bun / 8 site / 0 fail, types clean; QC captures in
 `docs/ui-audit-20260801-landing-two-props/`.
 
-**Next frontier: 06, session revival** — the first of the four daily-driver
-frictions (ticket 03), a per-card gesture and never an auto-revive on boot. The
-handoff is `tmp/handoff-two-props-06-revival.md`.
+**06 "Session revival" is done (`12835303`).** A session's record now keeps the
+launch it was created from — captured *before* the capability variable is
+applied, because that credential is minted per start — and a **Revive** button
+on a stopped card starts the same session again: same id, same attachment, so
+every window, artifact and board pointing at it still does. A revive writes
+nothing to the registry. The Zellij corpse is cleared first through a new
+optional transport verb `remove` (`zellij delete-session`, ssh-aware,
+best-effort), and that turned out to be load-bearing rather than hygiene:
+verified against zellij 0.44.3, attaching over a corpse **exits 0, resurrects
+the serialized layout with the pane suspended, and never runs the program**.
+`POST /v1/sessions/revive` has its row in the `uds.rs` allowlist with a fixture.
+Two things accepted: old daemons cannot read new registries (the record schema
+refuses excess properties), and the legacy launch-less records never become
+revivable — the card requires `lifecycle === "missing" && revivable` so it never
+offers a promise Tend cannot keep. Gates 835 bun / 97 cargo / 0 fail, types
+clean, sidecar + build clean.
+
+**Owed at the next install round: the live revive smoke.** 06 was code and tests
+only. Reboot or `pkill -9 zellij`, press Revive on a stopped card in the
+installed app, and take the session over — the one thing no fake transport can
+prove. Remember the stale-daemon ritual (TERM the old daemon first).
+
+**Next frontier: 07, contexts-dir hazard** — a tiny slice: skip `.`-prefixed and
+`.bak` directories when enumerating contexts, so a backup copy inside
+`~/.config/tend/contexts/` stops bricking every context with
+`duplicate-context-id`. The handoff is `tmp/handoff-two-props-07-hazard.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 

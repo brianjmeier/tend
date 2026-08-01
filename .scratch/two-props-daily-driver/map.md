@@ -65,6 +65,11 @@ light); prop 2 is deferred and sits behind a settings flag.
   spends two sections on contexts, a session moving, take-over and daemon
   persistence before the board's act; the CLI, session-link and Pi-required
   claims are gone.
+- [06 — Sessions survive restarts](issues/06-session-revival.md) — the record
+  keeps the launch it was created from (pre-capability-env) and `revive`
+  restarts the same session in place, writing nothing; clearing the Zellij
+  corpse first is load-bearing, not hygiene — attaching over one resurrects a
+  suspended pane and runs nothing (verified against zellij 0.44.3).
 
 ## Not yet specified
 
