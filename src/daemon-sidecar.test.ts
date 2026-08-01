@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect, Option, Stream } from "effect"
@@ -25,12 +25,71 @@ const waitForReadyDaemon = async (
         daemon.stderr instanceof ReadableStream
           ? await new Response(daemon.stderr).text()
           : ""
-      throw new Error(`compiled daemon exited: ${stderr}`)
+      throw new Error(`the daemon exited: ${stderr}`)
     }
     await Bun.sleep(20)
   }
-  throw new Error("compiled daemon did not become ready")
+  throw new Error("the daemon did not become ready")
 }
+
+const exists = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    () => true,
+    () => false,
+  )
+
+/* The signal the shell now sends on every upgrade. It has to reach the scope
+   finalizers, because the pid lock this test looks for is the same file the
+   next Tend reads to decide whether it may replace this daemon — a lock left
+   behind naming a dead pid is a retirement aimed at whatever inherits that
+   number. Before this handler existed, TERM skipped all of it. */
+test("a daemon asked to leave unlinks its socket and its pid lock on the way out", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-term-"))
+  const contextsDirectory = join(root, "contexts")
+  const repositoryPath = join(root, "repository")
+  const registryPath = join(root, "sessions.json")
+  const socketPath = join(root, "tend.sock")
+  const lockPath = `${socketPath}.lock`
+  let daemon: Bun.Subprocess | undefined
+
+  try {
+    await mkdir(contextsDirectory, { recursive: true })
+    await mkdir(repositoryPath)
+
+    daemon = Bun.spawn([
+      process.execPath,
+      "run",
+      join(import.meta.dir, "daemon-sidecar.ts"),
+      "--socket-path",
+      socketPath,
+      "--contexts-directory",
+      contextsDirectory,
+      "--repository-path",
+      repositoryPath,
+      "--registry-path",
+      registryPath,
+    ], {
+      cwd: root,
+      stderr: "pipe",
+      stdout: "pipe",
+    })
+
+    await waitForReadyDaemon(socketPath, daemon)
+    expect(await exists(socketPath)).toBe(true)
+    expect(await exists(lockPath)).toBe(true)
+
+    daemon.kill("SIGTERM")
+    expect(await daemon.exited).toBe(0)
+    expect(await exists(socketPath)).toBe(false)
+    expect(await exists(lockPath)).toBe(false)
+  } finally {
+    daemon?.kill(9)
+    if (daemon !== undefined) {
+      await daemon.exited
+    }
+    await rm(root, { recursive: true, force: true })
+  }
+}, 30_000)
 
 test("the compiled daemon loads a context importing tend and effect without a source checkout", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-compiled-daemon-"))

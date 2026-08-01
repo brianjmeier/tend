@@ -1,5 +1,5 @@
 import { dirname, join } from "node:path"
-import { Effect, Schema } from "effect"
+import { Effect, Exit, Fiber, Schema } from "effect"
 import { startTendDaemon } from "./daemon"
 import { TendAbsolutePathSchema } from "./settings"
 import { createPiPersonalSubscriptionContextBuilderAdapter } from "../examples/profiles/pi-personal-subscription/profile"
@@ -73,16 +73,48 @@ export const runTendDaemonSidecar = (arguments_: readonly string[]) =>
     return yield* Effect.never
   })
 
+/**
+ * How long a shutdown gets before it is taken away from it.
+ *
+ * Every finalizer here is a local file or a Bun server, so three seconds is
+ * already generous — the backstop is not a budget, it is the promise that a
+ * daemon asked to go always goes.
+ */
+const SHUTDOWN_BACKSTOP_MILLISECONDS = 3_000
+
 if (import.meta.main) {
   const firstFlag = Bun.argv.findIndex((argument) => argument.startsWith("--"))
-  Effect.runPromise(
+  const daemon = Effect.runFork(
     Effect.scoped(
       runTendDaemonSidecar(
         firstFlag === -1 ? [] : Bun.argv.slice(firstFlag),
       ),
     ),
-  ).catch(() => {
-    console.error("The Tend daemon could not start.")
-    process.exitCode = 1
+  )
+  daemon.addObserver((exit) => {
+    if (Exit.isFailure(exit) && !Exit.isInterrupted(exit)) {
+      console.error("The Tend daemon could not start.")
+      process.exitCode = 1
+    }
+  })
+
+  /* TERM has to interrupt the fiber rather than end the process, because every
+     durable thing this daemon holds is released by a scope finalizer: the
+     context-builder sessions it cleans up, the Bun server it stops, the socket
+     and the pid lock it unlinks. Exiting on the signal skips all of them and
+     leaves the lock behind naming a pid that is gone — which is exactly the
+     file the next Tend reads to decide whether it may replace this daemon.
+     Being asked to leave is now an ordinary event: the shell TERMs an outdated
+     daemon on every upgrade, so a shutdown that does not tidy up is a mess made
+     once per install. */
+  process.once("SIGTERM", () => {
+    const backstop = setTimeout(() => {
+      process.exit(0)
+    }, SHUTDOWN_BACKSTOP_MILLISECONDS)
+    const leave = () => {
+      clearTimeout(backstop)
+      process.exit(0)
+    }
+    void Effect.runPromise(Fiber.interrupt(daemon)).then(leave, leave)
   })
 }
