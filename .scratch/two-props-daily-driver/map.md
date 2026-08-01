@@ -118,14 +118,25 @@ light); prop 2 is deferred and sits behind a settings flag.
   surface); and the Context Builder now sizes the job before it designs one,
   spending three questions and a copy on the small ones.
 
+- [13 — The builder's program is user configuration](issues/13-builder-program-is-config.md)
+  — the Context Builder starts the program written at
+  `<profiles>/context-builder/tend.builder.ts` — the sibling of the contexts
+  directory, derived rather than configured, loaded per builder start through
+  the same bundler a context is built by, so installing one needs no restart —
+  and starts nothing at all otherwise: "No Context Builder program is
+  installed." and "The Context Builder program could not be loaded." are two
+  codes because they are two jobs, and there is no compiled-in fallback behind
+  either. The sidecar's `examples/` import and core's `piContextBuilderAdapter`
+  are gone, `examples/profiles/context-builder` is the `cp -R` that restores
+  pi, and `src/core-imports.test.ts` pins that no shipped file imports from
+  `examples/` again.
+
 **The route as originally charted is walked: 04 → 11 are all resolved**, and
-with them the four daily-driver frictions of ticket 03. Open after that:
-[13](issues/13-builder-program-is-config.md), chartered the same day 11 landed
-and now the next ordered ticket — it inherits 11's profiles directory as the
-place the builder's program comes from, and 11's generated tsconfig already
-holds `profiles/**` in scope — and [12](issues/12-hero-handoff-animation.md),
-which was always unordered polish. Beyond the tickets: the live manual smokes
-listed in `HANDOFF.md`, and Brian using it.
+with them the four daily-driver frictions of ticket 03; 13, chartered the same
+day 11 landed, is resolved too. Open after that:
+[12](issues/12-hero-handoff-animation.md), which was always unordered polish.
+Beyond the tickets: the live manual smokes listed in `HANDOFF.md` — which now
+owe the builder profile `cp -R` before the next install — and Brian using it.
 
 ## Not yet specified
 

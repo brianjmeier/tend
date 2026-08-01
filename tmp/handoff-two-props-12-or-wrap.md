@@ -1,8 +1,10 @@
-# Handoff → after 11: the charted route is walked
+# Handoff → the wrap: everything but 12 is walked
 
 From: ticket 11 ("Lightweight ad-hoc contexts", resolved 2026-08-01 —
-`ff5bc865`, `43e22363`, `89ce5c4b`). Worktree `/Users/brianmeier/dev/tend-wt-canvas`,
-branch `claude/two-props-daily-driver`. **Never push.**
+`ff5bc865`, `43e22363`, `89ce5c4b`), updated by ticket 13 ("The builder's
+program is user configuration", resolved 2026-08-01 — `aecb3711`, `5fe491dd`).
+Worktree `/Users/brianmeier/dev/tend-wt-canvas`, branch
+`claude/two-props-daily-driver`. **Never push.**
 
 ## Where the effort stands
 
@@ -10,10 +12,10 @@ The map (`.scratch/two-props-daily-driver/map.md`) charted eleven tickets and
 **all eleven are resolved**: 01–03 were the decisions, 04–05 said the two
 propositions in the README/docs/code and rebuilt the landing around prop 1,
 06–11 were the four daily-driver frictions plus the board flag and the upgrade
-handshake. Two tickets have been added to the map since it was charted — 12
+handshake. Two tickets were added to the map after it was charted — 12
 (unordered, from Brian's landing feedback) and 13 (chartered the same day 11
-landed, from an audit Brian ran) — so this is not the end of the map, only the
-end of the route it was drawn with.
+landed, from an audit Brian ran). **13 is now resolved as well**, so what is
+left of the map is 12, the live smokes, and daily use.
 
 The four frictions ticket 03 named have all fallen:
 
@@ -30,36 +32,41 @@ The four frictions ticket 03 named have all fallen:
 Prop 2 sits behind `boardEnabled: false` (08), board-scoped: intake,
 presentation strips, statuses and generic artifacts were untouched.
 
-Gates as of 11: **885 bun / 0 fail**, `bun run check-types` clean on all three
+Gates as of 13: **899 bun / 0 fail**, `bun run check-types` clean on all three
 projects, **110 cargo** unmoved (nothing since 09 has touched Rust). Judge by
 `0 fail` and grep for `(fail)`; never chase the total.
 
 ## What is actually left
 
-### 1. Ticket 13 — the builder's program is user configuration (next ordered)
+### 1. ~~Ticket 13~~ — DONE 2026-08-01 (`aecb3711`, `5fe491dd`)
 
-Chartered by Brian on 2026-08-01 (`698b68c7`) while 11 was being built, so it
-is not in 11's spec and 11 did not touch it.
-`.scratch/two-props-daily-driver/issues/13-builder-program-is-config.md`. It
-closes the one hole in "no feature gets a special Tend code path because it
-appears in Brian's setup": `src/daemon-sidecar.ts` imports his Pi profile from
-`examples/`, and `src/context-builder.ts` keeps `piContextBuilderAdapter` in
-core as the default. Both move into user configuration; absence becomes
-honestly unavailable; a ratchet pins that nothing under `src/` imports from
-`examples/`.
+The one hole in "no feature gets a special Tend code path because it appears in
+Brian's setup" is closed. The Context Builder's program is loaded from
+`<profiles>/context-builder/tend.builder.ts` — the sibling of the configured
+contexts directory, derived rather than a settings key, which is exactly the
+import root 11 documented as sanctioned — with `context-module.ts`'s bundler,
+so the entry default-exports the adapter or a function handed the same
+`ContextEnvironment` a context factory gets. Resolved **per builder start**, so
+installing a profile needs no restart. Absence and breakage are two honest
+sentences with no fallback behind either; the sidecar's `examples/` import and
+core's `piContextBuilderAdapter` are gone; `src/core-imports.test.ts` pins that
+nothing shipped imports from `examples/` again (verified red against the pre-13
+tree). 11's three prompt paragraphs survived untouched. Gates **899 bun / 0
+fail**, types clean, sidecar builds without `examples/`; no Rust touched (cargo
+still 110). Full detail in the ticket's `## Answer`.
 
-**11 hands it two things.** The place it wants to load the adapter from —
-`~/.config/tend/profiles/` — is exactly the import root 11 documented as
-sanctioned, in the starter, the README and the Context Builder prompt; and the
-tsconfig `install-context-types` writes already has `profiles/**` in its
-`include`, so a builder profile written there is typechecked by the same tree a
-context is. Whoever takes 13 should read 11's answer before designing the
-convention.
+**One thing it owes the next install round**, recorded in `HANDOFF.md` beside
+the other manuals: `cp -R examples/profiles/context-builder ~/.config/tend/profiles/`
+must happen *before* the next installed build, or Create context is honestly
+unavailable on it. Checked the same day: Brian's installed
+`profiles/pi-personal-subscription/profile.ts` is byte-identical to the repo's
+and already exports the adapter that entry imports, so the one line is the
+whole prerequisite.
 
-Two things in 13's spec touch files 11 changed, so expect to edit rather than
-add: `src/context-builder.ts` (11 added three paragraphs to the prompt — they
-are about contexts, not about the adapter, and should survive untouched) and
-`src/context-builder.test.ts`.
+Two user-facing strings went to Brian for veto: *No Context Builder program is
+installed. Copy one into profiles/context-builder, beside your contexts, then
+retry.* and *The Context Builder program could not be loaded. Fix
+profiles/context-builder, then retry.*
 
 ### 2. Ticket 12 — the hero hand-off animation (unordered, never blocked)
 
@@ -70,13 +77,26 @@ file, existing tokens and animation idioms, both themes, honest "transfer of
 control" motion, `prefers-reduced-motion` respected, QC captures per the 05
 recipe into a fresh `docs/ui-audit-<date>-hero-handoff/`. Not gated on 13.
 
-### 3. Four live manual smokes, in one install round
+### 3. One install round: a prerequisite, then four live manual smokes
 
 None of these can be done by a subagent against a fake; they need the installed
-app and Brian's machine. All four are recorded in `HANDOFF.md` beside the
-tickets that owe them:
+app and Brian's machine. All of them are recorded in `HANDOFF.md` beside the
+tickets that owe them.
 
-- **11 (new):** run `bun run install-context-types` against the real
+**Before the build, not after — 13:**
+
+```sh
+cp -R examples/profiles/context-builder ~/.config/tend/profiles/
+```
+
+Without it the new build's "Create context" is honestly unavailable. Nothing
+else is owed: the installed `profiles/pi-personal-subscription/profile.ts` was
+checked on 2026-08-01 and is byte-identical to the repo's, exporting the
+adapter that entry imports.
+
+Then:
+
+- **11:** run `bun run install-context-types` against the real
   `~/.config/tend`, and `cp -R examples/contexts/starter
   ~/.config/tend/contexts/my-context`. Confirm the editor autocompletes `tend`
   imports inside that directory, and that the context appears in the app with
@@ -95,9 +115,9 @@ tickets that owe them:
 
 The map's "what daily use reveals" is explicitly unmeasurable until the
 frictions fall. They have. The next tickets on this effort come from Brian
-running Tend for real work, not from another planning pass — 13 is the proof
-that is already happening: it came out of an audit Brian ran, not out of the
-original chart.
+running Tend for real work, not from another planning pass — 13 was the proof
+that this is already happening: it came out of an audit Brian ran, not out of
+the original chart, and it is now shipped.
 
 ## Open questions for Brian
 

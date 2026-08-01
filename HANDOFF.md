@@ -180,16 +180,46 @@ copy the starter into `~/.config/tend/contexts/` — confirm the editor
 autocompletes `tend` imports and the context appears live with no daemon
 restart. Joins the manuals above.
 
+**13 "The builder's program is user configuration" is done (`aecb3711`,
+`5fe491dd`).** The daemon no longer compiles in one person's agent as the
+program behind "Create context". It loads a `ProgramLaunchAdapter` from
+`<profiles>/context-builder/tend.builder.ts` — the sibling of the configured
+contexts directory, derived rather than a settings key, because that directory
+already *is* 11's sanctioned import root — through the same bundler a context
+is built by, so the default export may be the adapter or a function handed the
+same environment a context factory gets. It is read **per builder start**, so a
+profile copied into place while Tend is running works on the next press, and an
+active builder session costs no load at all. Without one, the button is honest:
+*No Context Builder program is installed.* — and a profile that will not build
+says *The Context Builder program could not be loaded.* instead, two codes
+because they are two jobs; the daemon prints the bundler's own sentence and
+serves everything else normally. Both offenders are gone (the sidecar's
+`examples/` import; core's `piContextBuilderAdapter`), and
+`src/core-imports.test.ts` scans every non-test file under `src/`, `ui/src/`,
+`src-tauri/src/` so the class of hole cannot reopen quietly — verified red
+against the pre-13 tree, ~30 ms. Renderer: no change, the failure banner already
+shows the safe message and offers Retry. Gates **899 bun / 0 fail**, types
+clean, `build:sidecar` builds a daemon that does not need `examples/` to exist.
+No Rust touched, so cargo is unmoved at 110.
+
+**Owed at the next install round — before it, not after:** copy the builder
+profile into the real config, or Create context goes honestly unavailable on
+the new build.
+
+```sh
+cp -R examples/profiles/context-builder ~/.config/tend/profiles/
+```
+
+Checked 2026-08-01: the installed `~/.config/tend/profiles/pi-personal-subscription/profile.ts`
+is byte-identical to the repo's and already exports the adapter that entry
+imports, so this one line is the whole prerequisite.
+
 **The map's charted route is walked: 04 → 11 are all resolved**, and with them
-the four daily-driver frictions. Two tickets were added after the chart and are
-open: **13** (the Context Builder's program becomes user configuration —
-chartered by Brian the same day 11 landed, and the next ordered one; it inherits
-11's `~/.config/tend/profiles/` as the place it loads from, and 11's generated
-tsconfig already has `profiles/**` in scope) and **12** (hero handoff animation,
-unordered landing polish). Beyond them: the four live manual smokes owed above,
-and Brian actually using this daily — which is what turns the map's "what daily
-use reveals" into tickets. The wrap handoff is
-`tmp/handoff-two-props-12-or-wrap.md`.
+the four daily-driver frictions; **13** is resolved too. One ticket is open:
+**12** (hero handoff animation, unordered landing polish). Beyond it: the four
+live manual smokes owed above plus the builder-profile copy, and Brian actually
+using this daily — which is what turns the map's "what daily use reveals" into
+tickets. The wrap handoff is `tmp/handoff-two-props-12-or-wrap.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 
