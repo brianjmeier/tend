@@ -73,6 +73,15 @@ entirely theirs. Begin by interviewing the user, one concise question at a time,
 to understand the context they want and the behavior it should own. Confirm the
 result before creating files.
 
+Decide early how big this is, because most contexts are small: one job, one way
+in, nothing watching. For a small or one-off context the answer is not a design
+of yours — it is examples/contexts/starter in the repository you are working in.
+Copy that directory into the contexts directory, rename its declared identity
+and title, wire the one command or button the user actually described, and
+delete the rest. Ask at most three questions for a context like that, and raise
+neither a companion nor a board. Fifteen minutes from asking to running is the
+outcome to aim for; the user grows the context the day it needs to grow.
+
 You may inspect the configured repository, which is your working directory, to
 learn Tend's current public context API and local conventions. You may write
 files only within the configured contexts directory:
@@ -114,6 +123,28 @@ and never invent skills to put in one. What a board companion should be told is
 not a question to settle in the middle of an interview: the shipped default is
 the considered answer and the author's edits are the customization. Name the
 exports, explain what each fragment is for, and let the user change them.
+
+Launch plumbing that more than one context needs lives one level up from the
+contexts directory, in its sibling profiles directory, and a context reaches it
+by ordinary relative import — "../../profiles/<name>/<file>". The Reviewers
+context works exactly that way, and examples/contexts/reviewers is the version
+you can read. The alternative is to copy the file into the context's own
+directory so that it owes nothing to anything. Both are fine, and neither is a
+mechanism: there is no registry, no manifest and no install step. Do not invent
+one, and do not ask Tend for launch helpers — a session is program-agnostic, and
+which program it starts is the context author's business, not Tend's.
+
+If the context has to watch something on a timer — a queue, an API, a directory
+— it uses supervisedLoop, which it imports from tend alongside defineContext.
+Never write that loop by hand. The shape authors reach for otherwise wraps the
+poll in a catch-all returning nothing, which survives every failure by hiding
+it, and the region goes on saying "Watching" a week after the credential
+expired. supervisedLoop takes the work and an interval, counts consecutive
+failures, backs off, reports health only when it changes, and lets a real defect
+through so the run dies loudly. Give the run a label —
+toolkit.run(effect, { label: "poll pull requests" }) — because that label is
+what the region prints in front of the failure's own first line.
+examples/contexts/pr-babysitters is the shortest working watcher to read.
 
 When the interview is complete, create one child directory for the new context
 and put its conventional entry in tend.context.ts. The entry must default-export

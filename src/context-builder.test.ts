@@ -111,6 +111,72 @@ test("the Context Builder guides toward the shipped Board Agent and never writes
   expect(initialPrompt).toMatch(/only if|when the user wants|not every/i)
 })
 
+test("the Context Builder offers the quick path before it designs anything", () => {
+  let initialPrompt = ""
+  createContextBuilderSessionLaunch({
+    adapter: {
+      launch: (request) => {
+        initialPrompt = request.initialPrompt
+        return { executable: "example-agent", args: [] }
+      },
+    },
+    contextsDirectory: "/Users/example/.config/tend/contexts",
+    repositoryPath: "/Users/example/dev/project",
+  })
+
+  // A small context is a copy, not a design — and the interview for one is
+  // short on purpose. Fifteen minutes is the whole point of ticket 11.
+  expect(initialPrompt).toContain("examples/contexts/starter")
+  expect(initialPrompt).toMatch(/at most three questions/i)
+  expect(initialPrompt).toMatch(/neither a companion nor a board/i)
+  // And it is offered early: an author sent to the starter after four questions
+  // about companions has already lost the fifteen minutes.
+  expect(initialPrompt.indexOf("examples/contexts/starter")).toBeLessThan(
+    initialPrompt.indexOf("board-agent"),
+  )
+})
+
+test("the Context Builder says where shared plumbing goes without inventing a mechanism for it", () => {
+  let initialPrompt = ""
+  createContextBuilderSessionLaunch({
+    adapter: {
+      launch: (request) => {
+        initialPrompt = request.initialPrompt
+        return { executable: "example-agent", args: [] }
+      },
+    },
+    contextsDirectory: "/Users/example/.config/tend/contexts",
+    repositoryPath: "/Users/example/dev/project",
+  })
+
+  // The import root is a relative path and nothing else. Ticket 11's spec is
+  // "docs only": no registry, no manifest, and no launch helpers on the tend
+  // surface, because sessions are program-agnostic.
+  expect(initialPrompt).toContain("../../profiles/")
+  expect(initialPrompt).toMatch(/no registry, no manifest/i)
+  expect(initialPrompt).toMatch(/program-agnostic/i)
+})
+
+test("the Context Builder sends a watcher to supervisedLoop rather than to a catch-all", () => {
+  let initialPrompt = ""
+  createContextBuilderSessionLaunch({
+    adapter: {
+      launch: (request) => {
+        initialPrompt = request.initialPrompt
+        return { executable: "example-agent", args: [] }
+      },
+    },
+    contextsDirectory: "/Users/example/.config/tend/contexts",
+    repositoryPath: "/Users/example/dev/project",
+  })
+
+  expect(initialPrompt).toContain("supervisedLoop")
+  expect(initialPrompt).toContain("pr-babysitters")
+  // The label is the half that makes a dead behavior say which one it was.
+  expect(initialPrompt).toMatch(/label/)
+  expect(initialPrompt).toMatch(/never write that loop by hand/i)
+})
+
 test("everything the Context Builder points an author at actually exists", async () => {
   /*
    * The prompt names a directory and two exports. Nothing else connects those
@@ -155,6 +221,30 @@ test("everything the Context Builder points an author at actually exists", async
   expect(await stat(dirname(packagePath)).then(() => "present", () => "missing")).toBe(
     "present",
   )
+
+  // The same hazard, for the three names ticket 11 added. The starter is
+  // pointed at by path and copied verbatim, so its entry file has to exist and
+  // not merely its directory.
+  const examples = join(import.meta.dir, "..", "examples", "contexts")
+  for (const path of [
+    join(examples, "starter", "tend.context.ts"),
+    join(examples, "pr-babysitters"),
+  ]) {
+    expect({
+      path,
+      present: await stat(path).then(() => true, () => false),
+    }).toEqual({ path, present: true })
+  }
+
+  // `supervisedLoop` is named as something a context imports from `tend`, which
+  // is true only while the context surface exports it as a value — a type
+  // export would leave every context the builder writes dying in the daemon.
+  const surface = await readFile(
+    join(import.meta.dir, "context-surface.ts"),
+    "utf8",
+  )
+  expect(initialPrompt).toContain("supervisedLoop")
+  expect(surface).toContain('export { supervisedLoop } from "./supervised-loop"')
 })
 
 test("the v1 adapter starts Pi with the interview prompt and Tend terminal capabilities", () => {
