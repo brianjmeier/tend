@@ -60,6 +60,11 @@ light); prop 2 is deferred and sits behind a settings flag.
   code strings and the Context Builder's opening line: Tend renders the
   workflow its user wrote, and is where that work's agents and their person
   see each other.
+- [05 — Landing restructure: workflow-led](issues/05-landing-restructure.md) —
+  the page now opens "You write the workflow. Tend gives it a screen." and
+  spends two sections on contexts, a session moving, take-over and daemon
+  persistence before the board's act; the CLI, session-link and Pi-required
+  claims are gone.
 
 ## Not yet specified
 

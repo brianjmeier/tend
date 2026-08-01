@@ -1,7 +1,7 @@
 # 05 — Landing restructure: workflow-led
 
 Type: task
-Status: open
+Status: resolved
 Blocked by: 04
 
 ## Question
@@ -31,3 +31,56 @@ the board as a later act, and fix every claim that is false today.
 - Title/meta (lines 6–7) updated to the two-prop framing.
 - Vercel deploys only when Brian pushes — no deploy step here. Verify locally
   (open the file / `bun test` in `tend/site` for the middleware suite).
+
+## Answer
+
+Shipped in `670b4d47` (landing + wip page + QC captures). Gates: 814 pass / 0
+fail (`tend`), 8 pass / 0 fail (`tend/site`), `check-types` clean.
+
+**Order now** — hero → canvas mockup → `01 · What it does` (contexts hold the
+sessions / sessions move between them / it outlives your laptop) → `02 · How it
+works` ("Contexts are code.") → `03 · The other half` ("Your agents write
+back.", the voices panel + stamp strip) → `04 · The board` (board demo,
+"Whatever needs showing.", six vignettes). Section ids kept (`#what`, `#how`,
+`#voices`, `#agent-board`); nav gained a `the board` link since the board is now
+far down the page.
+
+**Title/meta.** `Tend — a UI for the workflows you write` · "Tend is a macOS app
+that gives the workflows you write a place on screen: contexts hold your agent
+sessions, sessions move between them, and the agents inside write back."
+
+**Hero.** "You write the workflow. / Tend gives it a screen." — lede: "Write your
+workflow as TypeScript — contexts that hold sessions, sessions that move between
+them — and Tend lays the whole thing out: visible, takeable, still running when
+you come back. Tend renders your workflow; it never defines one."
+
+**Session movement** is shown the minimal honest way the spec asked for: a card
+in `01` whose artifact is three machine rows (`Workers 2 → 1`, `Checkout
+implementation → PR Reviewers`, `PR Reviewers 2 → 3`) under the agent's line
+"done here — passing it to review". No new visual framework; see the open
+question about animating the move in the hero mockup.
+
+**False claims.**
+
+- `$ tend status …` → an agent's real tool call: `⏺ pi: tend_manage_session ·
+  set-status` / `"waiting on CI · 3 checks left"` / `✓ showing on the session`,
+  in a card retitled "The agents get tools".
+- "boards link real sessions — click through" + "link a session, group sessions"
+  → both cut. The vignette (now captioned `map the fleet`) keeps its session
+  rows minus the `↗` affordances and closes in the agent's hand: "#140 first —
+  I'll hold #141 until it lands". The `.vig-sess` CSS comment no longer claims
+  live references.
+- "Sessions are Pi agents inside Zellij — those two are the requirements" → "A
+  session runs the program you choose — today Tend drives sessions through
+  Zellij, and the agents that write back run Pi." Footer: "for macOS · today it
+  runs sessions through Zellij — local or on your devbox".
+- Bonus, same class: §02-02's "Tend runs that whole situation for you" became
+  "You write the workflow that handles it; Tend is where it stands up and shows
+  itself", carrying the README's "Tend core has never heard of them" clause.
+
+**`wip-page.js`** lede now opens: "Tend is a macOS app that gives the workflows
+you write a place on screen — contexts hold your agent sessions, and the agents
+inside write back."
+
+QC captures: `docs/ui-audit-20260801-landing-two-props/` (1440px, both themes,
+full page, plus the vignette strip scrolled to its end).

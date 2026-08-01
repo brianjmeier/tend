@@ -25,10 +25,20 @@ control, sessions move between them — and it is the surface where those
 sessions' agents and the person watching them see each other. Tend renders the
 workflow; it never defines one.* Gates 814 bun / 97 cargo / 0 fail.
 
-**Next frontier: 05, the landing restructure** — workflow-led hero, the board
-as a later act, and the page's false claims fixed. It is the one hard edge out
-of 04, and the handoff that carries the vocabulary forward is
-`tmp/handoff-two-props-05-landing.md`.
+**05 "Landing restructure" is done (`670b4d47`).** The page opens *You write the
+workflow. Tend gives it a screen.* and spends its first two sections on the
+first proposition — contexts hold the sessions, a session moves between them
+(shown for the first time anywhere on the page), you take the keys and hand them
+back, and the daemon outlives the laptop without running anything off-canvas.
+The agents' half keeps every bit of its craft and follows, as `03 · The other
+half` and `04 · The board`. Three false claims died with it: the `tend status`
+CLI nobody wrote, boards linking live sessions, and Pi-inside-Zellij as a
+requirement. Gates 814 bun / 8 site / 0 fail, types clean; QC captures in
+`docs/ui-audit-20260801-landing-two-props/`.
+
+**Next frontier: 06, session revival** — the first of the four daily-driver
+frictions (ticket 03), a per-card gesture and never an auto-revive on boot. The
+handoff is `tmp/handoff-two-props-06-revival.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 
