@@ -1,13 +1,18 @@
 import { expect, test } from "bun:test"
-import { readFile, stat } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { Effect, Schema } from "effect"
+import { makeContextEnvironment } from "./context"
 import {
+  CONTEXT_BUILDER_ENTRY_FILENAME,
+  CONTEXT_BUILDER_PROFILE_NAME,
   CONTEXT_BUILDER_SESSION_ID,
   CONTEXT_BUILDER_SESSION_NAME,
   ContextBuilderSessionViewSchema,
   createContextBuilderSessionLaunch,
-  piContextBuilderAdapter,
+  loadContextBuilderAdapter,
+  profilesDirectoryFor,
   type ProgramLaunchAdapter,
 } from "./context-builder"
 
@@ -247,23 +252,169 @@ test("everything the Context Builder points an author at actually exists", async
   expect(surface).toContain('export { supervisedLoop } from "./supervised-loop"')
 })
 
-test("the v1 adapter starts Pi with the interview prompt and Tend terminal capabilities", () => {
-  const result = createContextBuilderSessionLaunch({
-    contextsDirectory: "/Users/example/.config/tend/contexts",
-    repositoryPath: "/Users/example/dev/project",
-  })
+test("the profiles directory is the sibling of the contexts directory, not a setting", () => {
+  expect(profilesDirectoryFor("/Users/example/.config/tend/contexts")).toBe(
+    "/Users/example/.config/tend/profiles",
+  )
+})
 
-  expect(piContextBuilderAdapter.launch({ initialPrompt: "Interview me" })).toEqual({
-    executable: "pi",
-    args: ["Interview me"],
-    env: {
-      COLORFGBG: "0;15",
-      COLORTERM: "truecolor",
-    },
+/** A profiles directory holding whatever the caller wants at the entry path. */
+const withBuilderProfile = async <A>(
+  source: string | undefined,
+  use: (options: {
+    readonly environment: ReturnType<typeof makeContextEnvironment>
+    readonly entryPath: string
+    readonly profilesDirectory: string
+  }) => Promise<A>,
+): Promise<A> => {
+  const root = await mkdtemp(join(tmpdir(), "tend-builder-profile-"))
+  const profilesDirectory = join(root, "profiles")
+  const entryPath = join(
+    profilesDirectory,
+    CONTEXT_BUILDER_PROFILE_NAME,
+    CONTEXT_BUILDER_ENTRY_FILENAME,
+  )
+  try {
+    if (source !== undefined) {
+      await mkdir(dirname(entryPath), { recursive: true })
+      await Bun.write(entryPath, source)
+    }
+    return await use({
+      entryPath,
+      environment: makeContextEnvironment(join(root, "state")),
+      profilesDirectory,
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
+test("an installation with no builder profile has no Context Builder, and says which", async () => {
+  await withBuilderProfile(undefined, async ({ entryPath, ...options }) => {
+    const failure = await Effect.runPromise(
+      loadContextBuilderAdapter(options).pipe(Effect.flip),
+    )
+
+    expect(failure.code).toBe("context-builder-unavailable")
+    // The path is the actionable half: the fix is a directory, and this names it.
+    expect(failure.detail).toContain(entryPath)
   })
-  expect(result.launch.executable).toBe("pi")
-  expect(result.launch.args).toHaveLength(1)
-  expect(result.launch.args[0]).toContain("Tend's Context Builder")
+})
+
+test("a builder profile that does not build fails as broken rather than as absent, carrying the bundler's sentence", async () => {
+  await withBuilderProfile(
+    `import { missingHelper } from "./nothing-here"
+     export default { launch: () => missingHelper() }
+    `,
+    async ({ entryPath: _entryPath, ...options }) => {
+      const failure = await Effect.runPromise(
+        loadContextBuilderAdapter(options).pipe(Effect.flip),
+      )
+
+      expect(failure.code).toBe("context-builder-load-failed")
+      expect(failure.detail).toContain("nothing-here")
+    },
+  )
+})
+
+test("a builder profile whose top level throws fails as broken, saying what it threw", async () => {
+  await withBuilderProfile(
+    `throw new Error("the builder profile is half-written")
+     export default { launch: () => ({ executable: "never", args: [] }) }
+    `,
+    async ({ entryPath: _entryPath, ...options }) => {
+      const failure = await Effect.runPromise(
+        loadContextBuilderAdapter(options).pipe(Effect.flip),
+      )
+
+      expect(failure.code).toBe("context-builder-load-failed")
+      expect(failure.detail).toContain("half-written")
+    },
+  )
+})
+
+test("a builder profile that exports something other than an adapter is refused by name", async () => {
+  await withBuilderProfile(
+    `export default { launch: "not a function" }`,
+    async ({ entryPath: _entryPath, ...options }) => {
+      const failure = await Effect.runPromise(
+        loadContextBuilderAdapter(options).pipe(Effect.flip),
+      )
+
+      expect(failure.code).toBe("context-builder-load-failed")
+      expect(failure.detail).toContain(CONTEXT_BUILDER_ENTRY_FILENAME)
+    },
+  )
+})
+
+test("a builder profile's adapter is what the Context Builder launches", async () => {
+  await withBuilderProfile(
+    `export default {
+       launch: ({ initialPrompt }) => ({
+         executable: "/usr/bin/env",
+         args: ["my-agent", initialPrompt],
+         env: { MY_AGENT_PROFILE: "personal" },
+       }),
+     }
+    `,
+    async ({ entryPath: _entryPath, ...options }) => {
+      const adapter = await Effect.runPromise(
+        loadContextBuilderAdapter(options),
+      )
+      const launch = createContextBuilderSessionLaunch({
+        adapter,
+        contextsDirectory: "/Users/example/.config/tend/contexts",
+        repositoryPath: "/Users/example/dev/project",
+      })
+
+      expect(launch.launch.executable).toBe("/usr/bin/env")
+      expect(launch.launch.args[0]).toBe("my-agent")
+      expect(launch.launch.args[1]).toContain("Tend's Context Builder")
+      expect(launch.launch.env).toEqual({ MY_AGENT_PROFILE: "personal" })
+    },
+  )
+})
+
+test("a builder profile may export a function, and is told where state goes", async () => {
+  await withBuilderProfile(
+    `export default (tend) => ({
+       launch: () => ({
+         executable: "my-agent",
+         args: ["--session-dir", tend.stateDirectory("context-builder")],
+       }),
+     })
+    `,
+    async ({ entryPath: _entryPath, environment, ...options }) => {
+      const adapter = await Effect.runPromise(
+        loadContextBuilderAdapter({ environment, ...options }),
+      )
+
+      expect(adapter.launch({ initialPrompt: "Interview me" }).args).toEqual([
+        "--session-dir",
+        environment.stateDirectory("context-builder"),
+      ])
+    },
+  )
+})
+
+test("a builder profile is re-read per start, so installing one needs no restart", async () => {
+  await withBuilderProfile(undefined, async ({ entryPath, ...options }) => {
+    const absent = await Effect.runPromise(
+      loadContextBuilderAdapter(options).pipe(Effect.flip),
+    )
+    expect(absent.code).toBe("context-builder-unavailable")
+
+    await mkdir(dirname(entryPath), { recursive: true })
+    await Bun.write(
+      entryPath,
+      `export default { launch: () => ({ executable: "installed-late", args: [] }) }`,
+    )
+
+    const adapter = await Effect.runPromise(loadContextBuilderAdapter(options))
+    expect(adapter.launch({ initialPrompt: "Interview me" }).executable).toBe(
+      "installed-late",
+    )
+  })
 })
 
 test("the public Context Builder view exposes only safe attachment metadata", async () => {

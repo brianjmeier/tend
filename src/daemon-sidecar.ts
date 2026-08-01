@@ -1,8 +1,6 @@
-import { dirname, join } from "node:path"
 import { Effect, Exit, Fiber, Schema } from "effect"
 import { startTendDaemon } from "./daemon"
 import { TendAbsolutePathSchema } from "./settings"
-import { createPiPersonalSubscriptionContextBuilderAdapter } from "../examples/profiles/pi-personal-subscription/profile"
 
 const TendDaemonArgumentsSchema = Schema.Struct({
   contextsDirectory: TendAbsolutePathSchema,
@@ -56,20 +54,13 @@ export const decodeTendDaemonArguments = (arguments_: readonly string[]) =>
 export const runTendDaemonSidecar = (arguments_: readonly string[]) =>
   Effect.gen(function* () {
     const options = yield* decodeTendDaemonArguments(arguments_)
-    yield* startTendDaemon({
-      ...options,
-      // The same derivation the daemon uses for the context state root: every
-      // durable thing hangs off dirname(registryPath)/state, told, never
-      // guessed from a platform home.
-      contextBuilderAdapter: createPiPersonalSubscriptionContextBuilderAdapter({
-        sessionRoot: join(
-          dirname(options.registryPath),
-          "state",
-          "context-builder",
-          "sessions",
-        ),
-      }),
-    })
+    /* No adapter is passed, and that is the point: the Context Builder's
+       program is trusted user code in the profiles directory beside the
+       contexts one, loaded when a builder session is started. A shipped daemon
+       that compiled in whichever agent its author happens to run would be a
+       feature nobody asked Tend for, and this file is where that used to
+       happen — it imported an example profile out of the repository. */
+    yield* startTendDaemon(options)
     return yield* Effect.never
   })
 

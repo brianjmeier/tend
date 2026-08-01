@@ -25,6 +25,10 @@ const SAFE_MESSAGES: Record<TendMutationErrorCode, string> = {
     "This session cannot be revived. Start a new session instead.",
   "session-arrival-refused":
     "That context did not accept this session. Retry, or check what the context is doing.",
+  "context-builder-unavailable":
+    "No Context Builder program is installed. Copy one into profiles/context-builder, beside your contexts, then retry.",
+  "context-builder-load-failed":
+    "The Context Builder program could not be loaded. Fix profiles/context-builder, then retry.",
   "program-input-failed":
     "The session could not receive this action. Retry to try again.",
   "program-close-failed":

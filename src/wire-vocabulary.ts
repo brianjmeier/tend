@@ -275,6 +275,21 @@ export const SESSION_OPERATION_WIRE_MESSAGES = {
    * answers survive on the retained retry.
    */
   "session-arrival-refused": "The destination context refused this session.",
+  /**
+   * There is no Context Builder program to start. The program a builder session
+   * runs is trusted user code in the profiles directory, not something Tend
+   * ships — so an installation without one has no builder, and says so rather
+   * than falling back to whichever agent the daemon was built beside.
+   */
+  "context-builder-unavailable": "No Context Builder program is installed.",
+  /**
+   * There is a builder profile and it did not load — a build error, a throwing
+   * top level, or a default export that is not an adapter. Distinct from
+   * `context-builder-unavailable` because "you have not installed one" and
+   * "yours is broken" are different jobs for whoever has to fix it.
+   */
+  "context-builder-load-failed":
+    "The Context Builder program could not be loaded.",
   "program-input-failed": "The session program could not accept input.",
   "program-close-failed": "The session program could not close.",
   "session-cleanup-failed": "The session cleanup could not complete.",

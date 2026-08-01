@@ -1,4 +1,9 @@
-import { Schema } from "effect"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { Effect, Schema } from "effect"
+import type { ContextEnvironment } from "./context"
+import { buildContextModule, loadContextModule } from "./context-module"
 import { SessionAttachmentIdSchema } from "./session"
 
 export const CONTEXT_BUILDER_SESSION_ID = "context-builder"
@@ -40,16 +45,156 @@ export interface ProgramLaunchAdapter {
   ) => ProgramAdapterLaunch
 }
 
-export const piContextBuilderAdapter: ProgramLaunchAdapter = {
-  launch: ({ initialPrompt }) => ({
-    executable: "pi",
-    args: [initialPrompt],
-    env: {
-      COLORFGBG: "0;15",
-      COLORTERM: "truecolor",
-    },
-  }),
+/**
+ * The function form of a builder module's default export, called once per
+ * builder start with the same environment a context factory receives. A
+ * profile that needs no paths exports the adapter object itself.
+ */
+export type ProgramLaunchAdapterFactory = (
+  tend: ContextEnvironment,
+) => ProgramLaunchAdapter
+
+/**
+ * Where an installation keeps the trusted user code its contexts share: the
+ * sibling of the configured contexts directory. Derived rather than
+ * configured, because it already *is* the sanctioned import root — a context
+ * reaches shared launch plumbing at `../../profiles/<name>/<file>`, and a
+ * settings key would be a second answer to a question the relative import has
+ * already answered.
+ */
+export const profilesDirectoryFor = (contextsDirectory: string): string =>
+  join(dirname(contextsDirectory), "profiles")
+
+/**
+ * The one conventional module in that directory. Contexts are discovered as
+ * `<contexts>/<name>/tend.context.ts`; the builder's program is read from
+ * `<profiles>/context-builder/tend.builder.ts` for the same reason and in the
+ * same shape — a fixed path an author can copy into place, not a registry
+ * entry, a manifest line or an install step.
+ */
+export const CONTEXT_BUILDER_PROFILE_NAME = "context-builder"
+export const CONTEXT_BUILDER_ENTRY_FILENAME = "tend.builder.ts"
+
+export type ContextBuilderProgramErrorCode =
+  | "context-builder-unavailable"
+  | "context-builder-load-failed"
+
+/**
+ * Why there is no program to start, in the two words that differ: nothing is
+ * installed, or what is installed did not load. The detail is the sentence the
+ * bundler or the module's own top level produced — the difference between
+ * fixing an import and guessing at one — and it never reaches the wire, where
+ * a code carries fixed bytes.
+ */
+export class ContextBuilderProgramError {
+  readonly _tag = "ContextBuilderProgramError"
+
+  constructor(
+    readonly code: ContextBuilderProgramErrorCode,
+    readonly detail: string,
+  ) {}
 }
+
+export interface LoadContextBuilderAdapterOptions {
+  readonly environment: ContextEnvironment
+  readonly profilesDirectory: string
+}
+
+const isProgramLaunchAdapter = (
+  value: unknown,
+): value is ProgramLaunchAdapter =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as { readonly launch?: unknown }).launch === "function"
+
+const messageTextOf = (reason: unknown): string => {
+  const message =
+    reason instanceof Error
+      ? reason.message.trim()
+      : typeof reason === "string"
+        ? reason.trim()
+        : ""
+  return message.length === 0 ? String(reason) : message
+}
+
+/**
+ * Bundles and imports the builder profile, exactly the way a context is
+ * bundled and imported — same plugin, so `tend` and `effect` are synthesized
+ * rather than resolved, and an ordinary relative import into a sibling profile
+ * works from a builder module for the same reason it works from a context.
+ *
+ * The artifact directory is this load's own and is removed either way. A
+ * builder module is imported at most once per builder session, so nothing is
+ * cached and nothing is swept: the daemon re-reads the profile every time it
+ * has to start one, which is what lets an installation that had no builder
+ * grow one without a restart.
+ */
+const importBuilderAdapter = async (
+  entryPath: string,
+  environment: ContextEnvironment,
+): Promise<ProgramLaunchAdapter> => {
+  const artifactDirectory = await mkdtemp(
+    join(tmpdir(), "tend-builder-program-"),
+  )
+  try {
+    const output = await buildContextModule(entryPath)
+    const artifactPath = join(artifactDirectory, "context-builder.mjs")
+    await Bun.write(artifactPath, output)
+    const module = await loadContextModule(artifactPath)
+    const exported =
+      typeof module.default === "function"
+        ? (module.default as ProgramLaunchAdapterFactory)(environment)
+        : module.default
+    if (!isProgramLaunchAdapter(exported)) {
+      throw new Error(
+        `${CONTEXT_BUILDER_ENTRY_FILENAME} must default-export a launch adapter, or a function returning one`,
+      )
+    }
+    return exported
+  } finally {
+    await rm(artifactDirectory, { recursive: true, force: true })
+  }
+}
+
+/**
+ * The Context Builder's program, out of user configuration or not at all.
+ *
+ * There is no compiled-in adapter behind this. Which agent conducts the
+ * interview is the same kind of decision as which program a context's sessions
+ * run — the author's, written in their own directory — and a default here
+ * would be one person's setup shipped to everybody as a Tend feature.
+ */
+export const loadContextBuilderAdapter = ({
+  environment,
+  profilesDirectory,
+}: LoadContextBuilderAdapterOptions): Effect.Effect<
+  ProgramLaunchAdapter,
+  ContextBuilderProgramError
+> =>
+  Effect.gen(function* () {
+    const entryPath = join(
+      profilesDirectory,
+      CONTEXT_BUILDER_PROFILE_NAME,
+      CONTEXT_BUILDER_ENTRY_FILENAME,
+    )
+    const present = yield* Effect.promise(() => Bun.file(entryPath).exists())
+    if (!present) {
+      return yield* Effect.fail(
+        new ContextBuilderProgramError(
+          "context-builder-unavailable",
+          `no Context Builder program at ${entryPath}`,
+        ),
+      )
+    }
+    return yield* Effect.tryPromise({
+      try: () => importBuilderAdapter(entryPath, environment),
+      catch: (error) =>
+        new ContextBuilderProgramError(
+          "context-builder-load-failed",
+          messageTextOf(error),
+        ),
+    })
+  })
 
 export interface ContextBuilderSessionLaunch {
   readonly id: typeof CONTEXT_BUILDER_SESSION_ID
@@ -59,7 +204,7 @@ export interface ContextBuilderSessionLaunch {
 }
 
 export interface CreateContextBuilderSessionLaunchOptions {
-  readonly adapter?: ProgramLaunchAdapter
+  readonly adapter: ProgramLaunchAdapter
   readonly contextsDirectory: string
   readonly repositoryPath: string
 }
@@ -156,7 +301,7 @@ and report the files you created.
 `.trim()
 
 export const createContextBuilderSessionLaunch = ({
-  adapter = piContextBuilderAdapter,
+  adapter,
   contextsDirectory,
   repositoryPath,
 }: CreateContextBuilderSessionLaunchOptions): ContextBuilderSessionLaunch => ({

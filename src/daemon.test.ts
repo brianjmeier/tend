@@ -342,6 +342,14 @@ test("the daemon starts one Context Builder through a safe dedicated endpoint", 
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
             stateRoot: join(contextsDirectory, "state-root"),
+            // The program is user configuration; this route's job is the
+            // session around it, so the seam stands in for a profile here.
+            contextBuilderAdapter: {
+              launch: ({ initialPrompt }) => ({
+                executable: "builder-harness",
+                args: [initialPrompt],
+              }),
+            },
             contextsDirectory,
             repositoryPath: root,
             sessions: {
@@ -406,6 +414,139 @@ test("the daemon starts one Context Builder through a safe dedicated endpoint", 
     })
     expect(result.inventory.sessions).toEqual([])
     expect(launches).toBe(1)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a daemon with no builder profile installed runs fine and says the Context Builder is unavailable", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-no-builder-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+
+  try {
+    // `profiles/` beside it is where a builder program would be; nothing put
+    // one there, which is the ordinary state of a fresh installation.
+    await mkdir(contextsDirectory)
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            stateRoot: join(root, "state"),
+            contextsDirectory,
+            repositoryPath: root,
+          })
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-no-builder",
+            runtime,
+            socketPath,
+          })
+
+          const response = yield* Effect.promise(() =>
+            fetch("http://localhost/v1/context-builder/start", {
+              method: "POST",
+              unix: socketPath,
+            }),
+          )
+          const body = yield* Effect.promise(
+            () => response.json() as Promise<unknown>,
+          )
+          const health = yield* Effect.promise(() =>
+            fetch("http://localhost/v1/health", { unix: socketPath }),
+          )
+          const inventory = yield* makeTendClient({ socketPath }).toolkit
+            .sessions.inspect()
+          return {
+            body,
+            healthStatus: health.status,
+            inventory,
+            status: response.status,
+          }
+        }),
+      ),
+    )
+
+    expect(result.body).toEqual({
+      protocolVersion: 1,
+      ok: false,
+      error: {
+        code: "context-builder-unavailable",
+        message: "No Context Builder program is installed.",
+      },
+    })
+    // The daemon is not degraded by the absence — it serves everything else.
+    expect(result.healthStatus).toBe(200)
+    expect(result.inventory.sessions).toEqual([])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a daemon whose builder profile is installed starts the Context Builder through it", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-builder-profile-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+  const launches: Array<{ readonly args: readonly string[] }> = []
+  const liveSessions = new Set<string>()
+
+  try {
+    await mkdir(contextsDirectory)
+    await mkdir(join(root, "profiles", "context-builder"), { recursive: true })
+    await Bun.write(
+      join(root, "profiles", "context-builder", "tend.builder.ts"),
+      `export default (tend) => ({
+         launch: ({ initialPrompt }) => ({
+           executable: "/usr/bin/env",
+           args: ["installed-agent", tend.stateDirectory("context-builder"), initialPrompt],
+         }),
+       })
+      `,
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            stateRoot: join(root, "state"),
+            contextsDirectory,
+            repositoryPath: root,
+            sessions: {
+              generateId: () => "builder-transport",
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                create: (launch) =>
+                  Effect.sync(() => {
+                    launches.push(launch)
+                    liveSessions.add(launch.zellijSessionId)
+                  }),
+                list: Effect.sync(() => new Set(liveSessions)),
+              },
+            },
+          })
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-builder-profile",
+            runtime,
+            socketPath,
+          })
+          return yield* makeTendClient({ socketPath }).startContextBuilder()
+        }),
+      ),
+    )
+
+    expect(result).toEqual({
+      id: "context-builder",
+      name: "Context Builder",
+      attachmentId: "tend-builder-transport",
+    })
+    // The launch came out of the installed module, state root and all.
+    const launch = launches[0]!
+    expect(launch.args.slice(0, 3)).toEqual([
+      "/usr/bin/env",
+      "installed-agent",
+      join(root, "state", "context-builder"),
+    ])
+    expect(launch.args[3]).toContain("Tend's Context Builder")
   } finally {
     await rm(root, { recursive: true, force: true })
   }

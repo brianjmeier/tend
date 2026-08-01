@@ -1421,6 +1421,57 @@ test("starting the Context Builder launches one clearly named session and reuses
   }
 })
 
+test("a broken builder profile is reported as broken rather than as missing, and nothing is started", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-context-builder-broken-"))
+  const contextsDirectory = join(root, "contexts")
+  const builderDirectory = join(root, "profiles", "context-builder")
+  const launches: unknown[] = []
+
+  try {
+    await mkdir(contextsDirectory)
+    await mkdir(builderDirectory, { recursive: true })
+    await Bun.write(
+      join(builderDirectory, "tend.builder.ts"),
+      `import { helper } from "./not-a-file"
+       export default { launch: () => helper() }
+      `,
+    )
+
+    const failure = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            stateRoot: join(root, "state"),
+            contextsDirectory,
+            repositoryPath: root,
+            sessions: {
+              generateId: () => "builder-transport",
+              store: makeJsonSessionRegistryStore(join(root, "sessions.json")),
+              transport: {
+                create: (launch) =>
+                  Effect.sync(() => {
+                    launches.push(launch)
+                  }),
+                list: Effect.succeed(new Set<string>()),
+              },
+            },
+          })
+          return yield* runtime.startContextBuilder().pipe(Effect.flip)
+        }),
+      ),
+    )
+
+    expect(failure.code).toBe("context-builder-load-failed")
+    expect(failure.message).toBe(
+      "The Context Builder program could not be loaded.",
+    )
+    // A profile that cannot be read is not a session that half-exists.
+    expect(launches).toEqual([])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("starting the Context Builder replaces a session that disappeared from Zellij", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-context-builder-missing-"))
   const contextsDirectory = join(root, "contexts")
@@ -1450,6 +1501,9 @@ test("starting the Context Builder replaces a session that disappeared from Zell
         Effect.gen(function* () {
           const runtime = yield* startTendRuntime({
             stateRoot: join(contextsDirectory, "state-root"),
+            contextBuilderAdapter: {
+              launch: () => ({ executable: "builder-harness", args: [] }),
+            },
             contextsDirectory,
             repositoryPath,
             sessions: {

@@ -82,6 +82,8 @@ import {
   CONTEXT_BUILDER_SESSION_ID,
   CONTEXT_BUILDER_SESSION_NAME,
   createContextBuilderSessionLaunch,
+  loadContextBuilderAdapter,
+  profilesDirectoryFor,
   type ContextBuilderSessionView,
   type ProgramLaunchAdapter,
 } from "./context-builder"
@@ -360,6 +362,14 @@ export interface StartTendRuntimeOptions {
     readonly runner?: CompanionProcessRunner
     readonly timeout?: Duration.DurationInput
   }
+  /**
+   * A builder program supplied directly, instead of loaded from the profiles
+   * directory beside `contextsDirectory`. **For tests**: most of what there is
+   * to say about starting a builder session is about the session, and a test
+   * that had to lay down a profile module on disk to say it would be testing
+   * the loader again. A daemon passes nothing here — the shipped answer to
+   * "which program" is user configuration or none.
+   */
   readonly contextBuilderAdapter?: ProgramLaunchAdapter
   readonly contextsDirectory: string
   /**
@@ -2059,12 +2069,38 @@ export const startTendRuntime = ({
             }) satisfies ContextBuilderSessionView
           }
 
-          const builder = createContextBuilderSessionLaunch({
-            ...(contextBuilderAdapter === undefined
-              ? {}
-              : { adapter: contextBuilderAdapter }),
-            contextsDirectory,
-            repositoryPath,
+          /* Resolved per start, not once at boot: an installation that had no
+             builder profile when the daemon came up grows one the moment the
+             directory is filled, and a profile edited mid-session is read as
+             edited. The reuse path above returns before this, so an existing
+             builder session costs no load at all. */
+          const adapter =
+            contextBuilderAdapter ??
+            (yield* loadContextBuilderAdapter({
+              environment: contextEnvironment,
+              profilesDirectory: profilesDirectoryFor(contextsDirectory),
+            }).pipe(
+              Effect.tapError((error) =>
+                Effect.sync(() => {
+                  console.error(`[tend] ${error.detail}`)
+                }),
+              ),
+              Effect.mapError(
+                (error) => new SessionOperationError(error.code),
+              ),
+            ))
+          /* The launch itself is user code running now: a builder module whose
+             `launch` throws has failed at the same job as one that would not
+             load, and points at the same directory to fix. */
+          const builder = yield* Effect.try({
+            try: () =>
+              createContextBuilderSessionLaunch({
+                adapter,
+                contextsDirectory,
+                repositoryPath,
+              }),
+            catch: () =>
+              new SessionOperationError("context-builder-load-failed"),
           })
           const usedIds = new Set(
             inventory.sessions.map(({ id }) => id),

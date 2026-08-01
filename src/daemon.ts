@@ -30,6 +30,7 @@ import { makeZellijSessionTransport } from "./zellij"
 export interface StartTendDaemonOptions {
   readonly cleanupTimeout?: Duration.DurationInput
   readonly contextsDirectory: string
+  /** For tests — see `StartTendRuntimeOptions.contextBuilderAdapter`. */
   readonly contextBuilderAdapter?: ProgramLaunchAdapter
   readonly daemonInstanceId?: string
   readonly registryPath: string

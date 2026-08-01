@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
+import { MUTATION_WIRE_MESSAGES } from "../../src/wire-vocabulary"
 import { TendMutationError } from "./client"
 import { createDaemonRpc } from "./daemon-rpc"
 
@@ -193,6 +194,41 @@ describe("daemon RPC", () => {
       code: "protocol-unavailable",
       message: "Tend received an invalid session response. Retry to reconnect.",
     })
+  })
+
+  test("tells a person how to install a Context Builder rather than repeating the wire's sentence", async () => {
+    for (const [code, safeMessage] of [
+      [
+        "context-builder-unavailable",
+        "No Context Builder program is installed. Copy one into profiles/context-builder, beside your contexts, then retry.",
+      ],
+      [
+        "context-builder-load-failed",
+        "The Context Builder program could not be loaded. Fix profiles/context-builder, then retry.",
+      ],
+    ] as const) {
+      const rpc = createDaemonRpc(async () =>
+        response(
+          {
+            protocolVersion: 1,
+            ok: false,
+            error: { code, message: MUTATION_WIRE_MESSAGES[code] },
+          },
+          503,
+        ),
+      )
+
+      await expect(
+        rpc.request(
+          {
+            method: "POST",
+            path: "/v1/context-builder/start",
+            allowedErrorStatuses: generalErrorStatuses,
+          },
+          (value) => value,
+        ),
+      ).rejects.toMatchObject({ code, message: safeMessage })
+    }
   })
 
   test("accepts only allowed error statuses with exact code and wire message", async () => {

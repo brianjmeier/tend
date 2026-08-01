@@ -119,6 +119,10 @@ describe("the exact bytes on the wire", () => {
       "session-revive-unavailable": "The session cannot be revived.",
       "session-arrival-refused":
         "The destination context refused this session.",
+      "context-builder-unavailable":
+        "No Context Builder program is installed.",
+      "context-builder-load-failed":
+        "The Context Builder program could not be loaded.",
       "program-input-failed": "The session program could not accept input.",
       "program-close-failed": "The session program could not close.",
       "session-cleanup-failed": "The session cleanup could not complete.",
