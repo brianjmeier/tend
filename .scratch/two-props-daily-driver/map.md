@@ -30,10 +30,11 @@ light); prop 2 is deferred and sits behind a settings flag.
 - Work happens in the worktree `/Users/brianmeier/dev/tend-wt-canvas/tend`,
   branch `claude/two-props-daily-driver` (branched off the frozen canvas
   checkpoint `claude/shared-canvas-poc` @ `045cbd4f`). **Never push.**
-- Gates per landing step: `bun test` (~814), `bun run check-types`; Rust-touching
-  steps add `bun run build:sidecar && bun run build && cargo test` (97, from
-  `src-tauri/`). Conventional commits in the repo's hand-voice style, ending
-  `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
+- Gates per landing step: `bun test` (835 as of ticket 06 — the count grows per
+  ticket; judge by `0 fail`, never chase totals), `bun run check-types`;
+  Rust-touching steps add `bun run build:sidecar && bun run build && cargo test`
+  (97, from `src-tauri/`). Conventional commits in the repo's hand-voice style,
+  ending `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
 - Preferred order: 04 → 05 → 06 → 07 → 08 → 09 → 10 → 11 (only 04→05 and 10→11
   are hard edges). One ticket per subagent; installs need the TERM-old-daemon
   ritual until ticket 09 lands.

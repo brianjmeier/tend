@@ -63,3 +63,13 @@ bun: sidecar TERM → exit 0, socket+lock unlinked.
 Manual: install a build with a bumped TEND_BUILD_ID over a running old daemon →
 auto-retire, no manual pkill. Remaining documented step: quit the old *app*
 before installing (pre-handshake shells join anything).
+
+## Comments
+
+**2026-08-01, from ticket 06:** `SessionRecord` gained `launch` and the record
+schema rejects excess properties, so a pre-06 daemon REFUSES a post-06
+`session-registry.json` — downgrading past 06 means the older build cannot see
+its own sessions. This is exactly the class of skew this ticket handles:
+retirement must be forward-only (retire the OLD daemon, never hand a new
+registry to one), and the failure mode if an old daemon somehow starts against
+a new registry should be checked while implementing.
