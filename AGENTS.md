@@ -1,7 +1,13 @@
-# Tend Next Agent Contract
+# Tend Agent Contract
 
-This canonical `tend/` directory is the greenfield replacement. The previous
-implementation has been removed from the working tree.
+Tend is a UI for the workflows its user writes: contexts hold the sessions they
+control, sessions move between them, and the work stays visible and takeable. It
+is also the surface where the agents in those sessions and the person watching
+them see each other. Tend renders the workflow; it never defines one — so no
+workflow concept ever earns a Tend code path.
+
+This canonical `tend/` directory is that implementation. The pre-rebuild Tend is
+not in the working tree and is not a reference.
 
 ## Isolation
 
@@ -28,9 +34,8 @@ implementation has been removed from the working tree.
 - Do not spawn a Node/Bun process per toolkit call.
 - Implement the smallest coherent set of approved user stories with
   behavior-first TDD. User stories are not implementation slices by default.
-- The empty scaffold temporarily uses `bun test --pass-with-no-tests`. The
-  first implementation session must change it back to `bun test` when adding
-  the initial RED test so an accidentally missing suite cannot pass.
+- The suite runs as plain `bun test`, never `--pass-with-no-tests`: an
+  accidentally missing suite must not pass.
 
 ## Models and cost
 
@@ -48,8 +53,8 @@ implementation has been removed from the working tree.
 - Finish with changed paths, decisions, open questions, and verification run.
 - Stop at explicit human checkpoints agreed for the current implementation
   session. Do not invent a checkpoint for every user story.
-- The production tree is intentionally empty after a controlled reset. Do not
-  reconstruct the removed window-owned startup spike.
+- Do not reconstruct the removed window-owned startup spike; see
+  `docs/implementation-reset.md`.
 
 ## Agent skills
 

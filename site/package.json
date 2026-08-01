@@ -1,5 +1,6 @@
 {
   "name": "tend-landing",
+  "description": "Landing page for Tend — a UI for the workflows you write, and the surface your agents write back on.",
   "private": true,
   "type": "module",
   "scripts": {

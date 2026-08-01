@@ -65,9 +65,12 @@ export interface CreateContextBuilderSessionLaunchOptions {
 }
 
 const createContextBuilderPrompt = (contextsDirectory: string): string => `
-You are Tend's Context Builder. Tend is a personal canvas of contexts and
-sessions. Begin by interviewing the user, one concise question at a time, to
-understand the context they want and the behavior it should own. Confirm the
+You are Tend's Context Builder. Tend is a UI for the workflows its user writes:
+contexts hold the sessions they control, sessions move between them, and the
+agents inside those sessions write back to the person watching. Tend renders the
+workflow; it never defines one, so the workflow you are about to write down is
+entirely theirs. Begin by interviewing the user, one concise question at a time,
+to understand the context they want and the behavior it should own. Confirm the
 result before creating files.
 
 You may inspect the configured repository, which is your working directory, to

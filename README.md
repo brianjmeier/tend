@@ -1,18 +1,43 @@
-# Tend Next
+# Tend
 
-Greenfield rebuild of Tend: one long-lived TypeScript/Effect daemon, one generic
-toolkit, trusted code-defined contexts, a minimal dynamic React UI, a minimal
-Tauri shell, and Zellij as the first session transport.
+Tend is two things, in this order.
 
-## Start here
+**A UI for the workflows you write.** You write a workflow as trusted
+TypeScript — a context — and Tend gives it a place on screen: contexts hold the
+sessions they control, sessions move between them, and the work stays visible,
+takeable, and there when you come back. Tend renders your workflow; it never
+defines one. What counts as a worker, a review, or a pull request is your code's
+business — Tend core has never heard of them.
 
-1. [Authoritative core direction](docs/core-direction.md)
-2. [User-story backlog](docs/rebuild-backlog.md)
+**A surface where agents and people can see each other.** The agents inside
+those sessions write back: a status in their own hand, a stamp when they need
+you, a board they draw on when a sentence isn't enough. You glance instead of
+polling.
 
-Current status: the three product concepts and core architecture are approved;
-production implementation is intentionally empty. Choose the smallest coherent
-set of approved user stories when implementation begins. Do not reconstruct
-behavior from the removed startup spike or historical Tend implementation.
+The first is what makes Tend worth opening every day. The second is what makes
+it worth looking at.
+
+## Status
+
+Tend is a real macOS app, not a plan: one long-lived TypeScript/Effect daemon,
+one generic typed toolkit, trusted code-defined contexts, a React canvas in a
+minimal Tauri shell, and Zellij as the first session transport. It builds,
+installs, and runs, with 814 Bun tests and 97 Rust tests standing behind it.
+
+Current work hardens the first proposition for daily use — sessions that survive
+a restart, painless upgrades, watchers you can see, ad-hoc contexts that cost
+nothing to start. The second keeps its craft and moves behind a settings flag
+until the first carries the day. The plan is charted in
+[`.scratch/two-props-daily-driver/map.md`](.scratch/two-props-daily-driver/map.md).
+
+## Read in this order
+
+1. [`CONTEXT.md`](CONTEXT.md) — the vocabulary: context, session, canvas.
+2. [`docs/core-direction.md`](docs/core-direction.md) — the authoritative
+   product and architecture contract.
+3. [`docs/rebuild-backlog.md`](docs/rebuild-backlog.md) — the user-story backlog.
+
+Agents working in this tree also read [AGENTS.md](AGENTS.md).
 
 ## Remote session execution
 
@@ -46,8 +71,8 @@ literal aliases from the user's SSH config and its `Include` files. When one
 existing context already declares an SSH target, it announces and offers that
 same machine as the default for the next context.
 
-For why the production tree is intentionally empty, see the optional
-[implementation reset note](docs/implementation-reset.md).
+For why an early startup spike was removed and must not be reconstructed, see
+the [implementation reset note](docs/implementation-reset.md).
 
 Brian's PR workflow is an optional configuration example:
 [docs/examples/brian-pr-setup.md](docs/examples/brian-pr-setup.md).

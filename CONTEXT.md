@@ -1,5 +1,12 @@
 # Tend vocabulary
 
+Tend is a UI for the workflows its user writes: contexts hold the sessions they
+control, sessions move between them, and the work stays visible and takeable.
+It is also the surface where the agents inside those sessions and the person
+watching them see each other. Tend renders the workflow; it never defines one —
+which is why no word below names a workflow concept. The three that follow are
+the whole vocabulary.
+
 ## Context
 
 A context is trusted user-authored TypeScript code that controls a set of
@@ -20,6 +27,10 @@ A session is controlled by exactly one context at a time. Moving a session to
 another context transfers that control; a session is never simultaneously in
 multiple contexts. This association survives context reloads and Tend daemon
 restarts until an explicit toolkit action transfers or removes it.
+
+That rule is the first value proposition's mechanic: a session is one visible
+piece, and moving it between contexts is how work moves through the workflow
+its user wrote.
 
 ## Canvas
 

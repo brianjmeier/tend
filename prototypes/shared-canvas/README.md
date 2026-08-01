@@ -6,8 +6,13 @@ whiteboard and communicate only by drawing on it, with the same five primitives
 vocabulary and no semantic component types: the agent reads the board the way a
 person would (multimodally), and whatever conventions the two parties develop
 are theirs. This is the counter-position to the board API's closed 26-type
-vocabulary, scoped per `docs/board-api.md`'s freeform caveat — explored here as
-a *sibling surface*, not a board replacement.
+vocabulary, scoped per `docs/board-api.md`'s freeform caveat.
+
+It began as a sibling surface and stopped being one: the shared canvas is now
+the board's main path in the product — the `canvas` component type, drawn in
+`ui/src/ArtifactPanel.tsx`, where the same two hands share one paper — and the
+typed vocabulary sits beside it rather than above it. This directory stays the
+readable original: the whole idea in one server and one prompt file.
 
 ## Run
 

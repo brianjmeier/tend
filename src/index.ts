@@ -1,3 +1,16 @@
+/*
+ * Tend's public surface.
+ *
+ * Tend is a UI for the workflows its user writes: contexts hold the sessions
+ * they control, sessions move between them, and the work stays visible,
+ * takeable, and there after a restart. It is also the surface where the agents
+ * in those sessions and the person watching them see each other — a status in
+ * the agent's own hand, a board it draws on when a sentence is not enough.
+ *
+ * Everything exported below serves those two and nothing else: contexts,
+ * sessions, the canvas model, artifacts, and the agent bridge. Tend renders the
+ * user's workflow; it never defines one, so no name here is a workflow concept.
+ */
 export { defineContext, makeContextEnvironment } from "./context"
 export {
   AgentArtifactCommandSchema,

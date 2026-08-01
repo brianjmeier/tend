@@ -5,6 +5,15 @@ architecture contract for the rebuild.
 
 ## Product thesis
 
+Tend exists for two reasons. The first: a workflow built out of coding agents is
+a real program with no interface — you write one, then watch it through log
+tails and terminal tabs. Tend is that interface, and only that: it renders the
+workflow its user wrote and never defines one of its own. The second: an agent
+that has been working for an hour has something to say, and a log line is a poor
+instrument for saying it — so Tend gives agents and people one surface they can
+both write on. The first is what makes Tend worth opening every day; the second
+is what makes it worth looking at.
+
 Tend is deliberately small:
 
 1. A dynamic UI for contexts and sessions.

@@ -3,7 +3,7 @@
 Design status: locked by Brian on 2026-07-14. Production follow-up: show a
 cursor-following session preview during drag-to-transfer.
 
-Revision 2026-07-16 (Brian): "two voices" identity adopted — the machine
+Revision 2026-07-16 (Brian): the "voices" identity adopted — the machine
 prints, agents handwrite. Static chrome is firm: symmetric radii, soft
 elevation shadows, opaque surfaces, sans/mono print. Handwriting (vendored
 Caveat, `--hand`) appears only on agent-authored text (`session-card__agent-status`,
@@ -12,6 +12,13 @@ Caveat, `--hand`) appears only on agent-authored text (`session-card__agent-stat
 quietly in mono. Exploration evidence:
 `docs/ui-audit-2026-07-16/hybrid/`. The Chalkboard SE guidance below is
 superseded by this revision.
+
+Revision 2026-07-31 (`ccd8dbf0`): three voices, not two. The shared canvas gave
+the user a hand of their own, so the count on the board is machine prints
+(`mono` receipts), agent handwrites (wobbled sketch ink and Caveat), user types
+(clean lines, upright sans on marks stamped `author: "user"`). The two-voice
+rule above is unchanged for chrome; the third voice exists wherever both
+parties author the same surface.
 
 ## Comparison target
 

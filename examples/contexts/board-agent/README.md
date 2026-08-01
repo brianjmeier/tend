@@ -31,7 +31,7 @@ different.
 
 ## Installing it
 
-Copy the directory into `~/.tend/contexts/`, rename the context id and title,
+Copy the directory into `~/.config/tend/contexts/`, rename the context id and title,
 and restart nothing — the daemon reloads a changed context on its own.
 
 Sessions in the context get one tool:
