@@ -118,18 +118,14 @@ The user-facing copy 11 wrote — the starter's entry and README, and the three
 paragraphs added to the Context Builder prompt — went to Fable verbatim for
 Brian's veto.
 
-Still open from earlier tickets, unchanged:
-
-1. **From 06** — five items: adapter-gone refusing a revive; the HTTP code for
-   `session-revive-unavailable` (503 today, 400 defensible); two user-facing
-   revive strings for veto; archiving keeping the launch on the record. Full
-   text in `tmp/handoff-two-props-07-hazard.md`.
-2. **From 05** — the hero mockup still shows the board (prop 2 peeking before
-   its act), and the moved session is copy rather than motion. The second half
-   of that is now ticket 12. See `tmp/handoff-two-props-06-revival.md`; the 04
-   items on that list are closed by `3f975d6e`, do not re-raise them.
-3. **From 10** — the three watcher strings (`poll failed ×N` on pr-babysitters
-   and pr-fleet, `snapshot failing ×N` on pr-medics) are awaiting veto.
+~~Still open from earlier tickets~~ — **CORRECTED 2026-08-01 (Fable): the 05
+and 06 lists were decided by Brian before this handoff was written**
+(`84e68d14` + Comments on those tickets): adapter-gone refusal KEPT,
+`session-revive-unavailable` = **400** now, the revive card string de-legacied,
+archive keeps the launch, the hero board peek STAYS, the moved-session motion
+is ticket 12, `#voices` → `#write-back`. Do not re-raise any of them. 10's
+judgment calls and watcher status strings were presented to Brian and stand
+unless he objects. Nothing from earlier tickets is awaiting an answer.
 
 ## Things learned that outlive this map
 
