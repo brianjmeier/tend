@@ -59,6 +59,6 @@ matrix). Then `.scratch/two-props-daily-driver/map.md` for the surrounding order
 3. **`#voices` is now an unlinked id.** The section kept its id for stability but
    nothing points at it any more; the nav gained `the board` (`#agent-board`)
    instead. Fine to leave, trivial to rename.
-4. **Still carried from 04:** the monorepo-root `description` wording, the
-   README's hardcoded test counts, and the `design-qa.md` revision line. See
-   `tmp/handoff-two-props-05-landing.md`.
+4. ~~Still carried from 04~~ — DECIDED by Brian 2026-08-01 (`62413297` +
+   `f4207aff`): root description removed, README counts removed, voices
+   reframed as dynamic-vs-static. See `tmp/handoff-two-props-05-landing.md`.
