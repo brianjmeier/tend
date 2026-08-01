@@ -40,6 +40,7 @@ test("create-review creates one invocation-stable Reviewers session without leak
       }),
     inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    revive: () => Effect.dieMessage("revive is unused in this test"),
     sendInput: () => Effect.dieMessage("sendInput is unused in this test"),
     setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
@@ -112,6 +113,7 @@ test("create-review rejects an unbounded pull request reference before creating 
       }),
     inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    revive: () => Effect.dieMessage("revive is unused in this test"),
     sendInput: () => Effect.dieMessage("sendInput is unused in this test"),
     setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
@@ -160,6 +162,7 @@ test("create-review lets a Reviewer explicitly delegate another review", async (
       }),
     inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    revive: () => Effect.dieMessage("revive is unused in this test"),
     sendInput: () => Effect.dieMessage("sendInput is unused in this test"),
     setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
     transfer: () => Effect.dieMessage("transfer is unused in this test"),
@@ -238,6 +241,7 @@ test("the door asks which PR, and the arrival brief is built from the answer", a
     create: () => Effect.dieMessage("create is unused in this test"),
     inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
     restore: () => Effect.dieMessage("restore is unused in this test"),
+    revive: () => Effect.dieMessage("revive is unused in this test"),
     sendInput: (input: { sessionId: string; input: string }) =>
       Effect.sync(() => {
         inputs.push(input)

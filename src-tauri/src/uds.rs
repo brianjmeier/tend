@@ -234,6 +234,7 @@ fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
             | "/v1/sessions/transfer"
             | "/v1/sessions/archive"
             | "/v1/sessions/restore"
+            | "/v1/sessions/revive"
             | "/v1/sessions/display-name",
             Some(body),
         ) => !body.is_empty() && body.len() <= MAX_REQUEST_BYTES,
@@ -451,6 +452,14 @@ mod tests {
                 "/v1/sessions/restore",
                 Some(br#"{}"#.as_slice()),
             ),
+            // A route the daemon serves and this arm forgets is a button that
+            // does nothing, with the bridge — not the daemon — refusing it.
+            // That has shipped before; revive gets its row on the way in.
+            (
+                DaemonMethod::Post,
+                "/v1/sessions/revive",
+                Some(br#"{}"#.as_slice()),
+            ),
             (
                 DaemonMethod::Post,
                 "/v1/sessions/display-name",
@@ -519,6 +528,8 @@ mod tests {
                 None,
             ),
             (DaemonMethod::Post, "/v1/unknown", Some(b"{}".as_slice())),
+            (DaemonMethod::Get, "/v1/sessions/revive", None),
+            (DaemonMethod::Post, "/v1/sessions/revive", None),
             (DaemonMethod::Post, "/v1/sessions/archive", None),
             (
                 DaemonMethod::Post,

@@ -617,6 +617,7 @@ test("changing a session display name publishes the normal canvas snapshot", asy
       displayName: "Refine session metadata",
       attachmentId: "tend-transport-1",
       lifecycle: "alive",
+      revivable: true,
     })
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
@@ -1559,6 +1560,7 @@ test("creating a session starts it in the one configured repository path", async
       contextId: "workers",
       archived: false,
       lifecycle: "alive",
+      revivable: true,
     })
     expect(result.snapshot.contexts).toEqual([
       {
@@ -1570,6 +1572,7 @@ test("creating a session starts it in the one configured repository path", async
             id: "session-1",
             attachmentId: "tend-generated-zellij-id",
             lifecycle: "alive",
+            revivable: true,
           },
         ],
       },
@@ -1592,6 +1595,11 @@ test("creating a session starts it in the one configured repository path", async
           zellijSessionId: "tend-generated-zellij-id",
           contextId: "workers",
           archived: false,
+          launch: {
+            executable: "codex",
+            args: ["--model", "gpt-5.6-sol"],
+            env: { TEND_TEST: "enabled" },
+          },
         },
       ],
     })
@@ -1836,6 +1844,18 @@ test("a second harness keeps exact launch input activity close and cleanup routi
           archived: true,
           adapterKey: MINIMAL_LINE_ADAPTER_KEY,
           cleanupContextId: "workers",
+          // The capability variable this session actually ran with is absent:
+          // the record keeps the launch the context resolved, and the
+          // credential is minted per start.
+          launch: {
+            executable: "/usr/bin/env",
+            args: [
+              "bun",
+              expect.stringContaining("minimal-line-entry.ts"),
+              "--session-id",
+              "worker-1",
+            ],
+          },
         },
       ],
     })
@@ -2341,6 +2361,7 @@ test("inspection cannot observe a half-completed session creation", async () => 
           contextId: "workers",
           archived: false,
           lifecycle: "alive",
+          revivable: true,
         },
       ],
     })
@@ -2413,6 +2434,7 @@ test("context setup can create its first session through the shared toolkit whil
             id: "session-1",
             attachmentId: "tend-zellij-1",
             lifecycle: "alive",
+            revivable: true,
           },
         ],
       },
@@ -2497,6 +2519,7 @@ test("transferring a session durably moves its card in one revision without rest
       contextId: "reviewers",
       archived: false,
       lifecycle: "alive",
+      revivable: true,
     })
     expect(result.snapshot.revision).toBe(result.created.revision + 1)
     expect(result.snapshot.contexts).toEqual([
@@ -2509,6 +2532,7 @@ test("transferring a session durably moves its card in one revision without rest
             id: "session-1",
             attachmentId: "tend-zellij-1",
             lifecycle: "alive",
+            revivable: true,
           },
         ],
       },
@@ -2530,6 +2554,7 @@ test("transferring a session durably moves its card in one revision without rest
           zellijSessionId: "tend-zellij-1",
           contextId: "reviewers",
           archived: false,
+          launch: { executable: "codex", args: [] },
         },
       ],
     })
@@ -3046,6 +3071,7 @@ test("session creation and transfer reject unavailable destination contexts with
         contextId: "workers",
         archived: false,
         lifecycle: "alive",
+        revivable: true,
       },
     ])
     expect(launches).toBe(1)
@@ -3181,6 +3207,7 @@ test("archiving closes the program and Zellij before hiding the durable session"
           zellijSessionId: "tend-zellij-1",
           contextId: "workers",
           archived: true,
+          launch: { executable: "codex", args: [] },
         },
       ],
     })
@@ -4150,6 +4177,7 @@ test("an uncertain registry commit is read back and exposed without starting Zel
         contextId: "workers",
         archived: false,
         lifecycle: "missing",
+        revivable: true,
       },
     ])
     expect(launches).toBe(0)
@@ -4218,6 +4246,7 @@ test("a possibly-created Zellij failure retains the durable session for recovery
         contextId: "workers",
         archived: false,
         lifecycle: "missing",
+        revivable: true,
       },
     ])
     expect(
@@ -4311,6 +4340,7 @@ test("a failed Zellij start with failed registry compensation stays visible as r
         contextId: "workers",
         archived: false,
         lifecycle: "missing",
+        revivable: true,
       },
     ])
     expect(result.snapshot.contexts[0]?.sessions).toEqual([
@@ -4318,6 +4348,7 @@ test("a failed Zellij start with failed registry compensation stays visible as r
         id: "session-1",
         attachmentId: "tend-zellij-1",
         lifecycle: "missing",
+        revivable: true,
       },
     ])
     expect(registry.sessions).toHaveLength(1)
@@ -4390,6 +4421,7 @@ test("a defective Zellij start is contained and keeps its durable reservation re
         contextId: "workers",
         archived: false,
         lifecycle: "missing",
+        revivable: true,
       },
     ])
     expect(
@@ -4476,6 +4508,7 @@ test("a crash after durable reservation leaves one missing session and never rer
         id: "session-1",
         attachmentId: "tend-zellij-1",
         lifecycle: "missing",
+        revivable: true,
       },
     ])
     expect(restartLaunches).toBe(0)
@@ -4489,6 +4522,125 @@ test("a crash after durable reservation leaves one missing session and never rer
           zellijSessionId: "tend-zellij-1",
           contextId: "workers",
           archived: false,
+          launch: { executable: "codex", args: [] },
+        },
+      ],
+    })
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+/* The whole point of the feature, end to end and on the canvas: a session that
+   died with the machine comes back on one gesture, in place. The revision check
+   is the part that is easy to lose — a revive changes nothing else about the
+   card, so if snapshot equality did not notice, the canvas would keep showing
+   "not running" for a session that is running. */
+test("a session whose program died comes back alive on the canvas without changing identity", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+  const registryPath = join(contextsDirectory, "session-registry.json")
+  let liveZellijIds = new Set<string>()
+  const removals: string[] = []
+  let launches = 0
+
+  try {
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              reconcileInterval: "10 millis",
+              store: makeJsonSessionRegistryStore(registryPath),
+              transport: {
+                create: ({ zellijSessionId }) =>
+                  Effect.sync(() => {
+                    launches += 1
+                    liveZellijIds = new Set([
+                      ...liveZellijIds,
+                      zellijSessionId,
+                    ])
+                  }),
+                list: Effect.sync(() => liveZellijIds),
+                remove: (zellijSessionId) =>
+                  Effect.sync(() => {
+                    removals.push(zellijSessionId)
+                  }),
+              },
+            },
+          })
+          yield* nextSnapshotAfter(runtime, -1)
+          yield* runtime.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          // The machine goes down: zellij stops listing it, nothing else moves.
+          liveZellijIds = new Set<string>()
+          const missing = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.lifecycle === "missing",
+          )
+          const revived = yield* runtime.toolkit.sessions.revive({
+            sessionId: "session-1",
+          })
+          const alive = yield* nextSnapshotMatching(
+            runtime,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.lifecycle === "alive",
+          )
+          return { alive, missing, revived }
+        }),
+      ),
+    )
+
+    expect(result.missing.contexts[0]?.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        lifecycle: "missing",
+        revivable: true,
+      },
+    ])
+    expect(result.revived).toEqual({
+      id: "session-1",
+      attachmentId: "tend-zellij-1",
+      contextId: "workers",
+      archived: false,
+      lifecycle: "alive",
+      revivable: true,
+    })
+    // Same card, same attachment: every window and artifact pointing at this
+    // session still points at it.
+    expect(result.alive.contexts[0]?.sessions).toEqual([
+      {
+        id: "session-1",
+        attachmentId: "tend-zellij-1",
+        lifecycle: "alive",
+        revivable: true,
+      },
+    ])
+    expect(result.alive.revision).toBeGreaterThan(result.missing.revision)
+    expect(removals).toEqual(["tend-zellij-1"])
+    expect(launches).toBe(2)
+    // The registry never learned about any of it.
+    expect(JSON.parse(await readFile(registryPath, "utf8"))).toEqual({
+      version: 1,
+      sessions: [
+        {
+          id: "session-1",
+          zellijSessionId: "tend-zellij-1",
+          contextId: "workers",
+          archived: false,
+          launch: { executable: "codex", args: [] },
         },
       ],
     })
@@ -4579,6 +4731,7 @@ test("a crash after Zellij starts but before create returns reconciles the live 
         id: "session-1",
         attachmentId: "tend-zellij-1",
         lifecycle: "alive",
+        revivable: true,
       },
     ])
     expect(restartLaunches).toBe(0)
@@ -4671,6 +4824,7 @@ test("removing and restoring context code keeps its live session recoverable wit
             id: "session-1",
             attachmentId: "tend-zellij-1",
             lifecycle: "alive",
+            revivable: true,
           },
         ],
       },
@@ -4685,6 +4839,7 @@ test("removing and restoring context code keeps its live session recoverable wit
             id: "session-1",
             attachmentId: "tend-zellij-1",
             lifecycle: "alive",
+            revivable: true,
           },
         ],
       },
@@ -4779,6 +4934,7 @@ test("changing a declared context identity leaves its session under the unavaila
             id: "session-1",
             attachmentId: "tend-zellij-1",
             lifecycle: "alive",
+            revivable: true,
           },
         ],
       },
@@ -7330,6 +7486,7 @@ test("a lost contexts directory makes retained regions safely unavailable until 
             id: "session-1",
             attachmentId: "tend-zellij-1",
             lifecycle: "alive",
+            revivable: true,
           },
         ],
         issue: {
@@ -7357,6 +7514,7 @@ test("a lost contexts directory makes retained regions safely unavailable until 
               id: "session-1",
               attachmentId: "tend-zellij-1",
               lifecycle: "alive",
+              revivable: true,
             },
           ],
         },

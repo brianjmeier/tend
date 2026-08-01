@@ -59,6 +59,13 @@ export interface TendCanvasSession {
     readonly code: "zellij-unavailable" | "companion-unavailable"
     readonly message: string
   }
+  /**
+   * The daemon kept what this session was started with, so it can be started
+   * again. Absent for every session created before Tend did that — which is
+   * why the card asks for this as well as `lifecycle`, rather than offering a
+   * Revive button to anything that is not running.
+   */
+  readonly revivable?: true
   readonly artifacts?: readonly TendArtifactSummary[]
 }
 
@@ -269,6 +276,7 @@ export interface TendSessionView {
     readonly code: SessionIssueCode
     readonly message: string
   }
+  readonly revivable?: true
 }
 
 export interface TendContextBuilderSession {
@@ -350,6 +358,12 @@ export interface TendClientPort {
   readonly archiveSession: (sessionId: string) => Promise<TendSessionView>
   readonly inspectArchivedSessions: () => Promise<readonly TendSessionView[]>
   readonly restoreSession: (sessionId: string) => Promise<TendSessionView>
+  /**
+   * Starts a session's program again from the launch the daemon kept. The
+   * session keeps its identity, so nothing pointing at it has to be reopened —
+   * the next snapshot simply reports it alive.
+   */
+  readonly reviveSession: (sessionId: string) => Promise<TendSessionView>
   readonly setSessionDisplayName: (
     sessionId: string,
     displayName: string | null,
@@ -402,6 +416,7 @@ export interface FakeTendClientOptions {
     readonly TendSessionView[]
   >
   readonly restoreSession?: (sessionId: string) => Promise<TendSessionView>
+  readonly reviveSession?: (sessionId: string) => Promise<TendSessionView>
   readonly setSessionDisplayName?: (
     sessionId: string,
     displayName: string | null,
@@ -642,6 +657,43 @@ export const createFakeTendClient = (
     archived: false,
   })
 
+  /* The daemon answers a revive by publishing a snapshot in which the session
+     is alive again, and the card's Revive button disappears because of that
+     snapshot and nothing else. A fake that only resolved would leave every
+     test asserting on a button that never goes away for the same reason
+     production's would. */
+  const reviveSession = async (sessionId: string) => {
+    const found = findSession(sessionId)
+    const snapshot = state.snapshot
+    if (found !== undefined && snapshot !== undefined) {
+      publishSnapshot({
+        revision: snapshot.revision + 1,
+        contexts: snapshot.contexts.map((context) =>
+          context.id !== found.context.id
+            ? context
+            : {
+                ...context,
+                sessions: context.sessions.map((session) =>
+                  session.id !== sessionId
+                    ? session
+                    : { ...session, lifecycle: "alive" as const },
+                ),
+              },
+        ),
+      })
+    }
+    return {
+      id: sessionId,
+      attachmentId: found?.session.attachmentId ?? "fake-attachment",
+      contextId: found?.context.id ?? "fake-context",
+      archived: false,
+      lifecycle: "alive" as const,
+      ...(found?.session.revivable === undefined
+        ? {}
+        : { revivable: found.session.revivable }),
+    }
+  }
+
   return {
     getState: () => state,
     subscribe: (listener) => {
@@ -655,6 +707,7 @@ export const createFakeTendClient = (
     archiveSession: options.archiveSession ?? archiveSession,
     inspectArchivedSessions: options.inspectArchivedSessions ?? (async () => []),
     restoreSession: options.restoreSession ?? restoreSession,
+    reviveSession: options.reviveSession ?? reviveSession,
     setSessionDisplayName:
       options.setSessionDisplayName ?? setSessionDisplayName,
     sendSessionInput: options.sendSessionInput ?? (async () => undefined),

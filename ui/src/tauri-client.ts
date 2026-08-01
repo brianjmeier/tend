@@ -509,8 +509,10 @@ const decodeSessionView = (value: unknown): TendSessionView => {
   if (Object.hasOwn(value, "lifecycle")) keys.push("lifecycle")
   if (Object.hasOwn(value, "activity")) keys.push("activity")
   if (Object.hasOwn(value, "issue")) keys.push("issue")
+  if (Object.hasOwn(value, "revivable")) keys.push("revivable")
   if (
     !hasExactKeys(value, keys) ||
+    (value.revivable !== undefined && value.revivable !== true) ||
     !isNonEmptyString(value.id) ||
     !isNonEmptyString(value.attachmentId) ||
     !isNonEmptyString(value.contextId) ||
@@ -550,6 +552,7 @@ const decodeSessionView = (value: unknown): TendSessionView => {
     archived: value.archived,
     ...(value.lifecycle === undefined ? {} : { lifecycle: value.lifecycle }),
     ...(value.activity === undefined ? {} : { activity: value.activity }),
+    ...(value.revivable === undefined ? {} : { revivable: true as const }),
     ...(value.issue === undefined
       ? {}
       : {
@@ -1448,6 +1451,7 @@ export const createTauriTendClient = (
       | "/v1/sessions/transfer"
       | "/v1/sessions/archive"
       | "/v1/sessions/restore"
+      | "/v1/sessions/revive"
       | "/v1/sessions/display-name",
     body: Record<
       string,
@@ -1687,6 +1691,8 @@ export const createTauriTendClient = (
     },
     restoreSession: (sessionId) =>
       mutateSession("/v1/sessions/restore", { sessionId }),
+    reviveSession: (sessionId) =>
+      mutateSession("/v1/sessions/revive", { sessionId }),
     setSessionDisplayName: (sessionId, displayName) =>
       mutateSession("/v1/sessions/display-name", {
         sessionId,

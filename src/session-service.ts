@@ -30,7 +30,9 @@ import {
   type SessionMutationInput,
   type SendSessionInput,
   type SetSessionDisplayNameInput,
+  type SessionRecordLaunch,
   type SessionTransport,
+  type SessionTransportLaunch,
   type SessionView,
   type TransferSessionInput,
 } from "./session"
@@ -95,6 +97,31 @@ const executionTargetsEqual = (
       (value, index) => value === right.commandPrefix?.[index],
     ))
 
+const recordLaunchesEqual = (
+  left: SessionRecord["launch"],
+  right: SessionRecord["launch"],
+): boolean => {
+  if (left === right) return true
+  if (left === undefined || right === undefined) return false
+  const byName = (
+    [first]: readonly [string, string],
+    [second]: readonly [string, string],
+  ) => first.localeCompare(second)
+  const leftEnv = Object.entries(left.env ?? {}).sort(byName)
+  const rightEnv = Object.entries(right.env ?? {}).sort(byName)
+  return (
+    left.executable === right.executable &&
+    left.cwd === right.cwd &&
+    left.args.length === right.args.length &&
+    left.args.every((value, index) => value === right.args[index]) &&
+    leftEnv.length === rightEnv.length &&
+    leftEnv.every(
+      ([name, value], index) =>
+        name === rightEnv[index]?.[0] && value === rightEnv[index]?.[1],
+    )
+  )
+}
+
 const registriesEqual = (
   left: SessionRegistry,
   right: SessionRegistry,
@@ -126,6 +153,7 @@ const registriesEqual = (
         leftSession.execution,
         rightSession.execution,
       ) &&
+      recordLaunchesEqual(leftSession.launch, rightSession.launch) &&
       leftSession.archivePhase === rightSession.archivePhase
     )
   })
@@ -315,6 +343,9 @@ export const startSessionService = ({
           ? {}
           : { displayName: record.displayName }),
         ...(lifecycle === undefined ? {} : { lifecycle }),
+        ...(record.launch !== undefined && !record.archived
+          ? { revivable: true as const }
+          : {}),
         ...(zellijUnavailable
           ? {
               issue: Object.freeze({
@@ -324,6 +355,36 @@ export const startSessionService = ({
             }
           : {}),
       })
+    }
+
+    /**
+     * The launch handed to the transport, built in exactly one place.
+     *
+     * Creating and reviving must produce the same command in the same
+     * directory with the same environment, or a revived session is a different
+     * session wearing the first one's name. Two call sites spelling that out
+     * separately is how the second one quietly drifts — so both of them come
+     * through here, and the capability path is the only thing either supplies
+     * that the other does not.
+     */
+    const transportLaunchFor = (
+      record: SessionRecord,
+      launch: SessionRecordLaunch,
+      capabilityFilePath: string | undefined,
+    ): SessionTransportLaunch => {
+      const environment =
+        capabilityFilePath === undefined
+          ? withoutAgentCapabilityEnvironment(launch.env)
+          : applyAgentCapabilityEnvironment(launch.env, capabilityFilePath)
+      return {
+        zellijSessionId: record.zellijSessionId,
+        args: [launch.executable, ...launch.args] as [string, ...string[]],
+        cwd: launch.cwd ?? repositoryPath,
+        ...(record.execution === undefined
+          ? {}
+          : { execution: record.execution }),
+        ...(environment === undefined ? {} : { env: environment }),
+      }
     }
 
     const locate = (
@@ -424,6 +485,19 @@ export const startSessionService = ({
             )
           }
 
+          // The resolved command, kept before the capability variable is
+          // applied — that credential belongs to this start, not to the
+          // session (see `SessionRecordLaunchSchema`).
+          const recordedLaunch: SessionRecordLaunch = {
+            executable: resolvedLaunch.executable,
+            args: resolvedLaunch.args,
+            ...(resolvedLaunch.cwd === undefined
+              ? {}
+              : { cwd: resolvedLaunch.cwd }),
+            ...(resolvedLaunch.env === undefined
+              ? {}
+              : { env: resolvedLaunch.env }),
+          }
           const record: SessionRecord = {
             id,
             zellijSessionId: yield* generateUniqueIdentity(
@@ -440,6 +514,7 @@ export const startSessionService = ({
             ...(resolvedLaunch.execution === undefined
               ? {}
               : { execution: resolvedLaunch.execution }),
+            launch: recordedLaunch,
             ...(isCleanupRequired(decoded.contextId)
               ? { cleanupContextId: decoded.contextId }
               : {}),
@@ -476,27 +551,11 @@ export const startSessionService = ({
             )
           }
 
-          const launchEnvironment =
-            capability === undefined
-              ? withoutAgentCapabilityEnvironment(resolvedLaunch.env)
-              : applyAgentCapabilityEnvironment(
-                  resolvedLaunch.env,
-                  capability.capabilityFilePath,
-                )
-          const launch = {
-            zellijSessionId: record.zellijSessionId,
-            args: [
-              resolvedLaunch.executable,
-              ...resolvedLaunch.args,
-            ] as [string, ...string[]],
-            cwd: resolvedLaunch.cwd ?? repositoryPath,
-            ...(resolvedLaunch.execution === undefined
-              ? {}
-              : { execution: resolvedLaunch.execution }),
-            ...(launchEnvironment === undefined
-              ? {}
-              : { env: launchEnvironment }),
-          }
+          const launch = transportLaunchFor(
+            record,
+            recordedLaunch,
+            capability?.capabilityFilePath,
+          )
           const started = yield* Effect.exit(
             transport.create(launch).pipe(
               Effect.timeoutFail({
@@ -767,6 +826,134 @@ export const startSessionService = ({
           }
           revision += 1
           return viewFor(replacement)
+        }),
+      )
+
+    /**
+     * Starts the session's program again, in place.
+     *
+     * The record does not move: same id, same zellij session, same context, so
+     * every window and artifact that pointed at this session still does and
+     * nothing is written to the registry at all. What is re-derived is exactly
+     * what was never durable — the capability, and the process.
+     *
+     * There is no `isContextActive` gate on purpose. Reviving runs no author
+     * code, and a session whose context is broken is precisely the one someone
+     * needs back.
+     */
+    const revive = (input: SessionMutationInput) =>
+      semaphore.withPermits(1)(
+        Effect.gen(function* () {
+          const decoded = yield* decodeMutation(input)
+          const current = registry.sessions.find(
+            (session) => session.id === decoded.sessionId,
+          )
+          if (current === undefined) {
+            return yield* Effect.fail(
+              new SessionOperationError("session-not-found"),
+            )
+          }
+          if (current.archived || current.launch === undefined) {
+            return yield* Effect.fail(
+              new SessionOperationError("session-revive-unavailable"),
+            )
+          }
+          if (liveZellijIds.has(current.zellijSessionId)) {
+            return viewFor(current)
+          }
+          /* The same refusal `create` and `restore` make, for the same reason:
+             a session whose adapter this daemon no longer has is one nothing
+             can close cleanly afterwards. Starting it anyway would trade a
+             session that is merely stopped for a session that cannot be put
+             away. */
+          if (
+            current.adapterKey !== undefined &&
+            programAdapterForKey(current.adapterKey) === undefined
+          ) {
+            return yield* Effect.fail(
+              new SessionOperationError("session-preparation-failed"),
+            )
+          }
+
+          /* Zellij keeps an exited session as a corpse it offers to resurrect,
+             and resurrection wins: creating over one succeeds, restores the
+             serialized layout with the pane suspended, and never runs the
+             program. Verified against zellij 0.44.3 — the create exits 0 and
+             the session comes back empty, which is the worst shape a failure
+             can take. So the corpse is cleared first.
+
+             Best effort, and only that: `delete-session` refuses a session that
+             is actually running, which is the one case where being wrong here
+             would cost something. Anything else it cannot do surfaces on the
+             create below, in that failure's own words. */
+          if (transport.remove !== undefined) {
+            const removed = yield* Effect.exit(
+              Effect.suspend(() =>
+                transport.remove!(
+                  current.zellijSessionId,
+                  current.execution,
+                ),
+              ).pipe(
+                Effect.timeoutFail({
+                  duration: transportTimeout,
+                  onTimeout: () => new SessionTransportTimeout(),
+                }),
+              ),
+            )
+            if (
+              Exit.isFailure(removed) &&
+              Cause.isInterruptedOnly(removed.cause)
+            ) {
+              return yield* Effect.interrupt
+            }
+          }
+
+          const capability =
+            agentCapabilities === undefined ||
+            !runsOnThisMachine(current.execution)
+              ? undefined
+              : yield* agentCapabilities.prepare(current.id).pipe(
+                  Effect.mapError(
+                    () =>
+                      new SessionOperationError("daemon-unavailable"),
+                  ),
+                )
+          const started = yield* Effect.exit(
+            transport
+              .create(
+                transportLaunchFor(
+                  current,
+                  current.launch,
+                  capability?.capabilityFilePath,
+                ),
+              )
+              .pipe(
+                Effect.timeoutFail({
+                  duration: transportTimeout,
+                  onTimeout: () =>
+                    new SessionTransportCreateError("retain"),
+                }),
+              ),
+          )
+          if (Exit.isFailure(started)) {
+            if (Cause.isInterruptedOnly(started.cause)) {
+              return yield* Effect.interrupt
+            }
+            /* The record is untouched, so the freshly minted capability is not
+               orphaned — it is the one this session is entitled to, and the
+               same one a restart would mint for it. Revoking here would leave
+               a live session without the credential it is owed. */
+            return yield* Effect.fail(
+              new SessionOperationError("zellij-unavailable"),
+            )
+          }
+
+          liveZellijIds = new Set([
+            ...liveZellijIds,
+            current.zellijSessionId,
+          ])
+          revision += 1
+          return viewFor(current)
         }),
       )
 
@@ -1043,6 +1230,7 @@ export const startSessionService = ({
       locate,
       reconcile,
       restore,
+      revive,
       sendInput,
       setDisplayName,
       transfer,

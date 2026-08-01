@@ -33,6 +33,7 @@ const sessions: SessionApi = {
   create: unusedSessionOperation,
   inspect: unusedSessionOperation,
   restore: unusedSessionOperation,
+  revive: unusedSessionOperation,
   sendInput: unusedSessionOperation,
   setDisplayName: unusedSessionOperation,
   transfer: unusedSessionOperation,

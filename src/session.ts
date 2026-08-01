@@ -165,6 +165,33 @@ export const SessionLaunchSchema = Schema.Struct({
 
 export type SessionLaunch = typeof SessionLaunchSchema.Type
 
+/**
+ * The resolved launch, kept on the session's record so the session can be
+ * started again from nothing but what Tend already knows.
+ *
+ * It is deliberately narrower than `SessionLaunch`. `adapterKey` and
+ * `execution` are already columns on the record and re-reading them from two
+ * places is how two answers to one question start disagreeing; what is left is
+ * the command itself.
+ *
+ * `env` is stored exactly as the context resolved it — **before** the
+ * capability variable is applied or stripped. A capability is minted per start
+ * and its file path is only meaningful for the daemon that minted it, so
+ * persisting the environment a program actually ran with would persist a
+ * credential that is stale by the time anyone reads it. Reviving re-mints and
+ * re-applies, exactly as creating does.
+ */
+export const SessionRecordLaunchSchema = Schema.Struct({
+  executable: executableString,
+  args: Schema.Array(argumentString),
+  cwd: Schema.optional(absoluteWorkingDirectory),
+  env: Schema.optional(
+    Schema.Record({ key: environmentName, value: argumentString }),
+  ),
+})
+
+export type SessionRecordLaunch = typeof SessionRecordLaunchSchema.Type
+
 export interface SessionLaunchRequest {
   readonly sessionId: string
   readonly contextId: string
@@ -308,6 +335,16 @@ export interface SessionView {
   readonly activity?: SessionActivity
   readonly lifecycle?: SessionLifecycle
   readonly issue?: SessionIssue
+  /**
+   * Whether `revive` would be allowed to try — present only when it would.
+   *
+   * It says a launch was persisted and the session is not archived; it says
+   * nothing about whether the session is running. The renderer needs both
+   * halves to decide, because a card that is `missing` for a record predating
+   * persisted launches has nothing to revive from, and a Revive button there
+   * would be a promise Tend cannot keep.
+   */
+  readonly revivable?: true
 }
 
 export const SessionViewSchema = Schema.Struct({
@@ -320,6 +357,7 @@ export const SessionViewSchema = Schema.Struct({
   activity: Schema.optional(SessionActivitySchema),
   lifecycle: Schema.optional(SessionLifecycleSchema),
   issue: Schema.optional(SessionIssueSchema),
+  revivable: Schema.optional(Schema.Literal(true)),
 })
 
 export interface SessionInventory {
@@ -366,6 +404,17 @@ export interface SessionApi {
   readonly inspect: () =>
     Effect.Effect<SessionInventory, SessionOperationError>
   readonly restore: (
+    input: SessionMutationInput,
+  ) => Effect.Effect<SessionView, SessionOperationError>
+  /**
+   * Starts a session's program again from the launch persisted when it was
+   * created — same session, same attachment, so every window, artifact and
+   * board that pointed at it still does.
+   *
+   * Idempotent while the session is alive. A session that is archived, or old
+   * enough to carry no launch, answers `session-revive-unavailable`.
+   */
+  readonly revive: (
     input: SessionMutationInput,
   ) => Effect.Effect<SessionView, SessionOperationError>
   readonly sendInput: (
@@ -497,6 +546,18 @@ export interface SessionTransport {
     launch: SessionTransportLaunch,
   ) => Effect.Effect<void, SessionTransportCreateError>
   readonly list: Effect.Effect<ReadonlySet<string>, unknown>
+  /**
+   * Forgets a transport session that is no longer running, so its identity is
+   * free for a fresh one.
+   *
+   * Optional, and every caller treats a failure as nothing happened: it exists
+   * to clear the way for a revive, and a transport that cannot do it leaves the
+   * revive to fail on its own terms rather than on this one's.
+   */
+  readonly remove?: (
+    zellijSessionId: string,
+    execution?: SessionExecutionTarget,
+  ) => Effect.Effect<void, SessionTransportCloseError>
   readonly sendInput?: (
     zellijSessionId: string,
     input: string,

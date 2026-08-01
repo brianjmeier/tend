@@ -381,3 +381,82 @@ test("the memory store refuses and orders a registry exactly as the JSON store d
     (await Effect.runPromise(store.load)).sessions.map(({ id }) => id),
   ).toEqual(["alpha", "beta"])
 })
+
+/* A session's launch is the whole of what revival stands on: if it does not
+   survive a round trip through the file, a rebooted Tend has a Revive button
+   pointing at nothing. The legacy half matters just as much — every record
+   written before launches existed has none, and a store that refuses those
+   refuses the user's whole history. */
+test("a persisted launch survives the file, and a record without one still loads", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-registry-launch-"))
+  const path = join(directory, "sessions.json")
+
+  try {
+    const store = makeJsonSessionRegistryStore(path)
+    const withLaunch = {
+      version: 1 as const,
+      sessions: [
+        {
+          id: "session-legacy",
+          zellijSessionId: "tend-legacy",
+          contextId: "workers",
+          archived: false,
+        },
+        {
+          id: "session-new",
+          zellijSessionId: "tend-new",
+          contextId: "workers",
+          archived: false,
+          launch: {
+            executable: "claude",
+            args: ["--dangerously-skip-permissions"],
+            cwd: "/Users/someone/monorepo",
+            env: { TEND_CONTEXT: "workers" },
+          },
+        },
+      ],
+    }
+
+    await Effect.runPromise(store.replace(withLaunch))
+    expect(await Effect.runPromise(store.load)).toEqual(withLaunch)
+
+    // Read back off the bytes, not the object we handed in.
+    expect(
+      JSON.parse(await readFile(path, "utf8")).sessions.map(
+        ({ launch }: { launch?: unknown }) => launch,
+      ),
+    ).toEqual([undefined, withLaunch.sessions[1]!.launch])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("a launch the transport could not run is refused before it reaches the file", async () => {
+  const store = makeMemorySessionRegistryStore()
+  const withBadLaunch = (launch: unknown) => ({
+    version: 1 as const,
+    sessions: [
+      {
+        id: "session-1",
+        zellijSessionId: "tend-1",
+        contextId: "workers",
+        archived: false,
+        launch,
+      },
+    ],
+  })
+
+  for (const launch of [
+    { executable: "", args: [] },
+    { executable: "claude", args: ["ok"], cwd: "relative/path" },
+    { executable: "claude", args: ["ok"], env: { "1BAD": "value" } },
+    { executable: "claude", args: ["ok"], execution: { kind: "ssh" } },
+  ]) {
+    const refused = await Effect.runPromise(
+      store
+        .replace(withBadLaunch(launch) as never)
+        .pipe(Effect.either),
+    )
+    expect(refused._tag).toBe("Left")
+  }
+})

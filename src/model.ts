@@ -40,6 +40,8 @@ export interface CanvasSession {
   readonly activity?: SessionActivity
   readonly lifecycle?: SessionLifecycle
   readonly issue?: SessionIssue
+  /** Present only when reviving this session would be allowed to try. */
+  readonly revivable?: true
   readonly artifacts?: readonly ArtifactSummary[]
 }
 
@@ -163,6 +165,7 @@ export const CanvasSessionSchema = Schema.Struct({
   activity: Schema.optional(SessionActivitySchema),
   lifecycle: Schema.optional(SessionLifecycleSchema),
   issue: Schema.optional(SessionIssueSchema),
+  revivable: Schema.optional(Schema.Literal(true)),
   artifacts: Schema.optional(Schema.Array(ArtifactSummarySchema)),
 })
 
@@ -336,6 +339,12 @@ const canvasContextsEqual = (
             right[index]?.sessions[sessionIndex]?.issue?.code &&
           session.issue?.message ===
             right[index]?.sessions[sessionIndex]?.issue?.message &&
+          // A revive changes nothing else on the card — same id, same name,
+          // same attachment — so leaving this out of the comparison would let
+          // the snapshot that first carries a Revive button be judged equal to
+          // the one before it and never publish.
+          session.revivable ===
+            right[index]?.sessions[sessionIndex]?.revivable &&
           (session.artifacts ===
             right[index]?.sessions[sessionIndex]?.artifacts ||
             (session.artifacts !== undefined &&
@@ -471,6 +480,9 @@ export const createTendModel = (): TendModel => {
                   ...(session.issue === undefined
                     ? {}
                     : { issue: Object.freeze(session.issue) }),
+                  ...(session.revivable === undefined
+                    ? {}
+                    : { revivable: session.revivable }),
                   ...((artifacts?.get(session.id)?.length ?? 0) === 0
                     ? {}
                     : {

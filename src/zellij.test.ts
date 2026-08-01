@@ -133,6 +133,52 @@ test("Zellij closes exactly one named session without a shell", async () => {
   ])
 })
 
+/* `kill-session` stops a session; the name stays taken by a corpse zellij
+   offers to resurrect. Verified against zellij 0.44.3: attaching over that
+   corpse exits 0, restores the serialized layout with the pane suspended, and
+   never runs the launch it was handed — a revive that starts nothing and says
+   nothing. `delete-session` is the command that actually frees the name, which
+   is why this verb is not `close` with a different timeout. */
+test("Zellij forgets an exited session by deleting it, not by killing it again", async () => {
+  const calls: Array<readonly string[]> = []
+  const runner: CommandRunner = {
+    run: (args) =>
+      Effect.sync(() => {
+        calls.push(args)
+        return { exitCode: 0, stdout: "", stderr: "" }
+      }),
+  }
+
+  await Effect.runPromise(
+    makeZellijSessionTransport({ runner }).remove!("tend-zellij-1"),
+  )
+
+  expect(calls).toEqual([
+    ["zellij", "delete-session", "tend-zellij-1"],
+  ])
+})
+
+/* Real zellij answers a name it does not know with exit 2 ("not found"), which
+   reaches the transport as a failure. The caller treats that as nothing to do
+   — but the transport still has to report it rather than swallow it, because
+   "there was no corpse" and "this host has no zellij" are the same silence. */
+test("Zellij reports a delete it could not make", async () => {
+  const runner: CommandRunner = {
+    run: () =>
+      Effect.succeed({
+        exitCode: 2,
+        stdout: 'Session: "tend-zellij-1" not found.',
+        stderr: "",
+      }),
+  }
+
+  const exit = await Effect.runPromiseExit(
+    makeZellijSessionTransport({ runner }).remove!("tend-zellij-1"),
+  )
+
+  expect(Exit.isFailure(exit)).toBe(true)
+})
+
 /* `terminal_2` and `terminal_10`, deliberately. Production picks the *lowest*
    terminal id by comparing the parsed numbers, because zellij ids climb past 9.
    The pair that used to be here — `terminal_1` and `terminal_3` — ordered the

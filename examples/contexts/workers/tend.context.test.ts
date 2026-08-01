@@ -42,6 +42,7 @@ test("the entry file hangs worker sessions off the environment's workers state d
         }),
       inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
       restore: () => Effect.dieMessage("restore is unused in this test"),
+      revive: () => Effect.dieMessage("revive is unused in this test"),
       sendInput: () => Effect.dieMessage("sendInput is unused in this test"),
       setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
       transfer: () => Effect.dieMessage("transfer is unused in this test"),

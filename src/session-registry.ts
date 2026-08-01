@@ -13,6 +13,7 @@ import {
   SessionDisplayNameSchema,
   SessionExecutionTargetSchema,
   SessionIdSchema,
+  SessionRecordLaunchSchema,
 } from "./session"
 
 export const SessionRecordSchema = Schema.Struct({
@@ -24,6 +25,17 @@ export const SessionRecordSchema = Schema.Struct({
   cleanupContextId: Schema.optional(ContextIdSchema),
   displayName: Schema.optional(SessionDisplayNameSchema),
   execution: Schema.optional(SessionExecutionTargetSchema),
+  /**
+   * What this session was started with, kept so it can be started again.
+   *
+   * Optional because every record written before this existed has no launch,
+   * and those records must keep decoding — they simply cannot be revived. The
+   * asymmetry only runs one way: a registry written by a Tend that persists
+   * launches is refused by one that does not, since this schema rejects excess
+   * properties. Downgrading past this point means the older Tend cannot read
+   * its own sessions.
+   */
+  launch: Schema.optional(SessionRecordLaunchSchema),
   archivePhase: Schema.optional(
     Schema.Literal(
       "program-closed",

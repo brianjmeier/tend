@@ -406,6 +406,41 @@ export const makeZellijSessionTransport = ({
       Effect.mapError(() => new SessionTransportCloseError()),
     ),
   create: (launch) => createWithLayout(runner, launch),
+  /* `kill-session` stops a session and leaves its corpse listed as
+     "EXITED - attach to resurrect"; `delete-session` is what forgets it. The
+     distinction is the whole reason this verb exists — an attach against a
+     corpse resurrects the serialized layout with the program suspended instead
+     of running the launch it was handed.
+
+     Both ends, for the same reason `close` does both: an ssh session is two
+     zellij sessions sharing one name, the local one holding autossh and the
+     remote one holding the program, and a corpse at either end is enough to
+     resurrect the wrong thing. */
+  remove: (zellijSessionId, execution?) =>
+    (execution === undefined
+      ? Effect.void
+      : runChecked(runner, [
+          "ssh",
+          "-o",
+          "ConnectTimeout=10",
+          execution.host,
+          remoteLoginCommand(execution, [
+            "zellij",
+            "delete-session",
+            zellijSessionId,
+          ]),
+        ]).pipe(Effect.asVoid)
+    ).pipe(
+      Effect.zipRight(
+        runChecked(runner, [
+          "zellij",
+          "delete-session",
+          zellijSessionId,
+        ]),
+      ),
+      Effect.asVoid,
+      Effect.mapError(() => new SessionTransportCloseError()),
+    ),
   list: runChecked(runner, [
     "zellij",
     "list-sessions",

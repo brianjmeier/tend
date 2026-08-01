@@ -1155,6 +1155,13 @@ select:focus-visible {
   font-size: 11px;
 }
 
+.session-card__revive-error {
+  flex: 1 0 100%;
+  color: var(--critical-text);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
 .session-card__mutation-error {
   display: flex;
   flex: 1 0 100%;

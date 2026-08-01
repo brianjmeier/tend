@@ -1309,7 +1309,8 @@ export const serveTendApi = ({
                 }
                 if (
                   url.pathname === "/v1/sessions/archive" ||
-                  url.pathname === "/v1/sessions/restore"
+                  url.pathname === "/v1/sessions/restore" ||
+                  url.pathname === "/v1/sessions/revive"
                 ) {
                   const input = await runPromiseExit(
                     decodeRequest(request, SessionMutationInputSchema),
@@ -1322,7 +1323,9 @@ export const serveTendApi = ({
                   return execute(
                     url.pathname.endsWith("archive")
                       ? sessions.archive(input.value)
-                      : sessions.restore(input.value),
+                      : url.pathname.endsWith("restore")
+                        ? sessions.restore(input.value)
+                        : sessions.revive(input.value),
                   )
                 }
               }

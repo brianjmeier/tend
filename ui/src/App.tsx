@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react"
-import { Archive, Check, FolderCode, Leaf, Pencil, Plus, Reply, RotateCcw, Search, Send, Settings, X } from "lucide-react"
+import { Archive, Check, FolderCode, Leaf, Pencil, Play, Plus, Reply, RotateCcw, Search, Send, Settings, X } from "lucide-react"
 
 import {
   reservedBoardArtifactId,
@@ -426,6 +426,7 @@ function SessionCard({
   onArchive,
   onRename,
   onReply,
+  onRevive,
   onRetryMutation,
   onPointerDown,
   onOpen,
@@ -438,6 +439,7 @@ function SessionCard({
   readonly onArchive: () => void
   readonly onRename: (displayName: string | null) => Promise<void>
   readonly onReply: (input: string) => Promise<void>
+  readonly onRevive: () => Promise<void>
   readonly onRetryMutation: () => void
   readonly onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
   readonly onOpen: () => void
@@ -455,6 +457,13 @@ function SessionCard({
   const [replying, setReplying] = useState(false)
   const [replyPending, setReplyPending] = useState(false)
   const [replyError, setReplyError] = useState<string | undefined>()
+  /* Card-local, like the rename beside it, and deliberately not the session
+     mutation coordinator: that queue exists to hold a card still while archive
+     or a move removes it from the canvas. A revive removes nothing — the card
+     stays exactly where it is and the snapshot reports it alive — so borrowing
+     the coordinator would lock a card for a write that never moves it. */
+  const [revivePending, setRevivePending] = useState(false)
+  const [reviveError, setReviveError] = useState<string | undefined>()
   const replyInputRef = useRef<HTMLInputElement>(null)
   const state = visibleSessionState(session)
   const title = session.displayName ?? session.id
@@ -705,6 +714,35 @@ function SessionCard({
           board
         </button>
       )}
+      {session.lifecycle === "missing" && session.revivable === true ? (
+        <IconActionButton
+          className="session-card__revive"
+          label={
+            revivePending
+              ? `Reviving ${session.id}`
+              : `Revive session ${session.id}`
+          }
+          title={`Revive ${title}`}
+          disabled={actionsBlocked || revivePending}
+          onClick={() => {
+            setRevivePending(true)
+            setReviveError(undefined)
+            void onRevive().then(
+              () => setRevivePending(false),
+              (error) => {
+                setRevivePending(false)
+                setReviveError(
+                  error instanceof TendMutationError
+                    ? error.message
+                    : "Tend could not revive this session. Retry to try again.",
+                )
+              },
+            )
+          }}
+        >
+          <Play size={17} aria-hidden="true" />
+        </IconActionButton>
+      ) : null}
       <IconActionButton
         className="session-card__reply-toggle"
         label={`Message agent in ${labelledIdentity}`}
@@ -738,6 +776,11 @@ function SessionCard({
       >
         <Archive size={18} aria-hidden="true" />
       </IconActionButton>
+      {reviveError === undefined ? null : (
+        <span className="session-card__revive-error" role="alert">
+          {reviveError}
+        </span>
+      )}
       {mutation?.phase === "failed" ? (
         <div className="session-card__mutation-error" role="alert">
           <span>{mutation.message}</span>
@@ -1025,6 +1068,9 @@ function ContextRegion({
                   .then(() => undefined)
               }
               onReply={(input) => client.sendSessionInput(session.id, input)}
+              onRevive={() =>
+                client.reviveSession(session.id).then(() => undefined)
+              }
               onRetryMutation={() => onRetrySessionMutation(session.id)}
               onPointerDown={(event) =>
                 onSessionPointerDown(event, session, context.id)

@@ -1390,6 +1390,182 @@ describe("Tend application bootstrap", () => {
     stylesheet.remove()
   })
 
+  /* The button is the promise the landing page makes: nothing you set in motion
+     dies with the window that started it. It has to appear for exactly the
+     sessions Tend can keep that promise for — a card offering to revive a
+     session with no recorded launch would fail every time it was pressed. */
+  test("offers Revive only to a stopped session Tend kept a launch for", async () => {
+    const revives: string[] = []
+    const { client, publishSnapshot } = createSnapshotPublishingClient(
+      {
+        status: "ready",
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 8,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "revivable-worker",
+                  attachmentId: "attachment-revivable",
+                  lifecycle: "missing",
+                  revivable: true,
+                },
+                // Started before Tend kept launches: stopped, and staying that way.
+                {
+                  id: "legacy-worker",
+                  attachmentId: "attachment-legacy",
+                  lifecycle: "missing",
+                },
+                // Running: there is nothing to revive.
+                {
+                  id: "live-worker",
+                  attachmentId: "attachment-live",
+                  lifecycle: "alive",
+                  revivable: true,
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        reviveSession: async (sessionId) => {
+          revives.push(sessionId)
+          return {
+            id: sessionId,
+            attachmentId: "attachment-revivable",
+            contextId: "workers",
+            archived: false,
+            lifecycle: "alive",
+            revivable: true,
+          }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    expect(
+      view.queryByRole("button", { name: "Revive session legacy-worker" }),
+    ).toBeNull()
+    expect(
+      view.queryByRole("button", { name: "Revive session live-worker" }),
+    ).toBeNull()
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Revive session revivable-worker" }),
+    )
+    await waitFor(() => expect(revives).toEqual(["revivable-worker"]))
+
+    // The button leaves because the next snapshot says the session is running,
+    // not because the click handler decided it should.
+    expect(
+      view.queryByRole("button", { name: "Revive session revivable-worker" }),
+    ).toBeTruthy()
+    act(() => {
+      publishSnapshot({
+        revision: 9,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [
+              {
+                id: "revivable-worker",
+                attachmentId: "attachment-revivable",
+                lifecycle: "alive",
+                revivable: true,
+              },
+              {
+                id: "legacy-worker",
+                attachmentId: "attachment-legacy",
+                lifecycle: "missing",
+              },
+              {
+                id: "live-worker",
+                attachmentId: "attachment-live",
+                lifecycle: "alive",
+                revivable: true,
+              },
+            ],
+          },
+        ],
+      })
+    })
+    await waitFor(() =>
+      expect(
+        view.queryByRole("button", { name: "Revive session revivable-worker" }),
+      ).toBeNull(),
+    )
+  })
+
+  test("a revive that failed says so on the card that failed, and stays pressable", async () => {
+    let attempts = 0
+    const client = createFakeTendClient(
+      {
+        status: "ready",
+        settings: {
+          appearance: "light",
+          contextsDirectory: "/Users/brian/.config/tend/contexts",
+          repositoryPath: "/Users/brian/dev/project",
+        },
+        snapshot: {
+          revision: 8,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "stopped-worker",
+                  attachmentId: "attachment-stopped-worker",
+                  lifecycle: "missing",
+                  revivable: true,
+                },
+              ],
+            },
+          ],
+        },
+      },
+      {
+        reviveSession: async () => {
+          attempts += 1
+          throw new TendMutationError(
+            "zellij-unavailable",
+            "The local session engine could not be reached. Check that Tend’s session dependency is available, then retry.",
+          )
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Revive session stopped-worker" }),
+    )
+
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toContain(
+        "The local session engine could not be reached",
+      ),
+    )
+    // A failed revive changes nothing, so pressing again is the whole recovery.
+    const retry = view.getByRole("button", {
+      name: "Revive session stopped-worker",
+    }) as HTMLButtonElement
+    expect(retry.disabled).toBe(false)
+    fireEvent.click(retry)
+    await waitFor(() => expect(attempts).toBe(2))
+  })
+
   test("starts one named Context Builder attachment and keeps it independent of canvas snapshots", async () => {
     let starts = 0
     let finishBuilder:

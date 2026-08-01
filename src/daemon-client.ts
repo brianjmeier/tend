@@ -481,6 +481,8 @@ export const makeTendClient = ({
       ),
     restore: (input) =>
       postSession(socketPath, "/v1/sessions/restore", input),
+    revive: (input) =>
+      postSession(socketPath, "/v1/sessions/revive", input),
     sendInput: (input) =>
       fetchFromSocket(socketPath, "/v1/sessions/input", {
         body: JSON.stringify(input),
@@ -627,6 +629,8 @@ export const startTendClient = ({
         recoverable(client.toolkit.sessions.inspect(), true),
       restore: (input) =>
         recoverable(client.toolkit.sessions.restore(input), false),
+      revive: (input) =>
+        recoverable(client.toolkit.sessions.revive(input), false),
       sendInput: (input) =>
         recoverable(client.toolkit.sessions.sendInput(input), false),
       setDisplayName: (input) =>

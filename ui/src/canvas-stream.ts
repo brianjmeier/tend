@@ -190,6 +190,7 @@ const decodeSession = (value: unknown): TendCanvasSession => {
   if (Object.hasOwn(value, "lifecycle")) keys.push("lifecycle")
   if (Object.hasOwn(value, "activity")) keys.push("activity")
   if (Object.hasOwn(value, "issue")) keys.push("issue")
+  if (Object.hasOwn(value, "revivable")) keys.push("revivable")
   if (Object.hasOwn(value, "artifacts")) keys.push("artifacts")
   if (
     !hasExactKeys(value, keys) ||
@@ -230,6 +231,12 @@ const decodeSession = (value: unknown): TendCanvasSession => {
   if (value.activity !== undefined && !isSessionActivity(value.activity)) {
     throw new Error("invalid session activity")
   }
+  // Only ever `true`. The daemon leaves the field off when a session cannot be
+  // revived, so `false` is a shape it never writes — and accepting it would
+  // give the renderer a second way to say no.
+  if (value.revivable !== undefined && value.revivable !== true) {
+    throw new Error("invalid session revivable")
+  }
   return Object.freeze({
     id: value.id,
     ...(value.displayName === undefined
@@ -244,6 +251,7 @@ const decodeSession = (value: unknown): TendCanvasSession => {
     ...(value.issue === undefined
       ? {}
       : { issue: Object.freeze(decodeSessionIssue(value.issue)) }),
+    ...(value.revivable === undefined ? {} : { revivable: true as const }),
     ...(artifacts === undefined
       ? {}
       : { artifacts: Object.freeze(artifacts) }),

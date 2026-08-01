@@ -249,6 +249,7 @@ test("one persistent Unix-socket client uses the daemon session API and receives
       contextId: "workers",
       archived: false,
       lifecycle: "alive",
+      revivable: true,
     })
     expect(result.inputStatus).toBe(200)
     expect(result.inputBody).toEqual({
@@ -264,6 +265,7 @@ test("one persistent Unix-socket client uses the daemon session API and receives
         id: "client-session-1",
         attachmentId: "tend-zellij-1",
         lifecycle: "alive",
+        revivable: true,
       },
     ])
     expect(result.renamed).toMatchObject({
@@ -445,6 +447,133 @@ test("the Unix socket has one owner-checked daemon identity", async () => {
       },
     })
     expect(result.inventory.sessions).toEqual([])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+/* The route that makes a reboot recoverable. It is tested over the socket
+   rather than against the service because everything between them is where a
+   revive has historically gone missing: a route arm that forgets the third
+   path, a bridge allowlist that never learned the name. */
+test("the daemon revives a missing session over the socket and refuses a malformed one", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+  let live = new Set<string>()
+  const launches: string[] = []
+  const removals: string[] = []
+
+  try {
+    await mkdir(contextsDirectory)
+    await writeContext(contextsDirectory, "workers", {
+      id: "workers",
+      title: "Workers",
+    })
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({
+            stateRoot: join(contextsDirectory, "state-root"),
+            contextsDirectory,
+            sessions: {
+              generateId: () => "zellij-1",
+              reconcileInterval: "10 millis",
+              store: makeJsonSessionRegistryStore(
+                join(root, "sessions.json"),
+              ),
+              transport: {
+                create: (launch) =>
+                  Effect.sync(() => {
+                    launches.push(launch.zellijSessionId)
+                    live = new Set([...live, launch.zellijSessionId])
+                  }),
+                list: Effect.sync(() => live),
+                remove: (zellijSessionId) =>
+                  Effect.sync(() => {
+                    removals.push(zellijSessionId)
+                  }),
+              },
+            },
+          })
+          yield* nextSnapshotMatching(
+            runtime.snapshots,
+            (snapshot) =>
+              snapshot.contexts[0]?.availability === "active",
+          )
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-1",
+            runtime,
+            socketPath,
+          })
+          const client = makeTendClient({ socketPath })
+          yield* client.toolkit.sessions.create({
+            id: "session-1",
+            contextId: "workers",
+            launch: { executable: "codex", args: [] },
+          })
+          // The machine restarts: the program is gone, the record is not.
+          live = new Set<string>()
+          yield* nextSnapshotMatching(
+            runtime.snapshots,
+            (snapshot) =>
+              snapshot.contexts[0]?.sessions[0]?.lifecycle === "missing",
+          )
+
+          const missing = yield* client.toolkit.sessions.inspect()
+          const revived = yield* client.toolkit.sessions.revive({
+            sessionId: "session-1",
+          })
+          const malformed = yield* Effect.promise(() =>
+            fetch("http://localhost/v1/sessions/revive", {
+              unix: socketPath,
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ sessionId: "session-1", extra: 1 }),
+            }),
+          )
+          const unknown = yield* Effect.exit(
+            client.toolkit.sessions.revive({ sessionId: "archived-away" }),
+          )
+          return {
+            malformedBody: yield* Effect.promise(() => malformed.text()),
+            malformedStatus: malformed.status,
+            missing,
+            revived,
+            unknown,
+          }
+        }),
+      ),
+    )
+
+    expect(result.missing.sessions[0]).toMatchObject({
+      lifecycle: "missing",
+      revivable: true,
+    })
+    expect(result.revived).toEqual({
+      id: "session-1",
+      attachmentId: "tend-zellij-1",
+      contextId: "workers",
+      archived: false,
+      lifecycle: "alive",
+      revivable: true,
+    })
+    expect(removals).toEqual(["tend-zellij-1"])
+    expect(launches).toEqual(["tend-zellij-1", "tend-zellij-1"])
+
+    expect(result.malformedStatus).toBe(400)
+    expect(JSON.parse(result.malformedBody)).toEqual({
+      protocolVersion: 1,
+      ok: false,
+      error: {
+        code: "invalid-session-input",
+        message: "The session request is invalid.",
+      },
+    })
+    expect(result.unknown).toMatchObject({
+      _tag: "Failure",
+    })
   } finally {
     await rm(root, { recursive: true, force: true })
   }

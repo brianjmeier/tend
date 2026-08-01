@@ -116,6 +116,7 @@ describe("the exact bytes on the wire", () => {
       "context-unavailable": "The destination context is unavailable.",
       "session-not-found": "The session does not exist.",
       "session-preparation-failed": "The session could not be prepared.",
+      "session-revive-unavailable": "The session cannot be revived.",
       "session-arrival-refused":
         "The destination context refused this session.",
       "program-input-failed": "The session program could not accept input.",

@@ -40,6 +40,7 @@ test("the entry file scopes codex sessions to a clone inside the environment's c
         }),
       inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
       restore: () => Effect.dieMessage("restore is unused in this test"),
+      revive: () => Effect.dieMessage("revive is unused in this test"),
       sendInput: () => Effect.dieMessage("sendInput is unused in this test"),
       setDisplayName: () =>
         Effect.succeed({

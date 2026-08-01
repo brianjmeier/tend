@@ -256,6 +256,13 @@ export const SESSION_OPERATION_WIRE_MESSAGES = {
   "session-not-found": "The session does not exist.",
   "session-preparation-failed": "The session could not be prepared.",
   /**
+   * Nothing to revive from. Either the session is archived, or it was created
+   * before Tend kept the launch it was started with — a fact about the record,
+   * not about whatever went wrong just now, which is why it is not
+   * `session-preparation-failed`.
+   */
+  "session-revive-unavailable": "The session cannot be revived.",
+  /**
    * The destination context's `onSessionArrive` failed, so nothing moved. A
    * context may refuse an arrival; the move fails visibly and the user's typed
    * answers survive on the retained retry.

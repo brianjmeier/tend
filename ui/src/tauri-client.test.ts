@@ -440,6 +440,91 @@ describe("Tauri Tend client adapter", () => {
     })
   })
 
+  test("revives a session through the exact native daemon request", async () => {
+    const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
+    const invoke: NativeInvoke = async (command, args) => {
+      calls.push({ command, args })
+      return {
+        status: 200,
+        contentType: "application/json; charset=utf-8",
+        body: Array.from(
+          new TextEncoder().encode(
+            JSON.stringify({
+              protocolVersion: 1,
+              ok: true,
+              result: {
+                id: "review-login",
+                attachmentId: "attachment-7",
+                contextId: "workers",
+                archived: false,
+                lifecycle: "alive",
+                revivable: true,
+              },
+            }),
+          ),
+        ),
+      }
+    }
+    const client = createTauriTendClient(invoke)
+
+    const result = await client.reviveSession("review-login")
+
+    expect(calls).toEqual([
+      {
+        command: "native_daemon_request",
+        args: {
+          request: {
+            method: "POST",
+            path: "/v1/sessions/revive",
+            body: Array.from(
+              new TextEncoder().encode('{"sessionId":"review-login"}'),
+            ),
+          },
+        },
+      },
+    ])
+    expect(result).toEqual({
+      id: "review-login",
+      attachmentId: "attachment-7",
+      contextId: "workers",
+      archived: false,
+      lifecycle: "alive",
+      revivable: true,
+    })
+  })
+
+  /* `revivable` is a field the daemon either writes as `true` or leaves off.
+     A `false` would be a second way of saying no, and a decoder that accepted
+     it would let a daemon disable the button by a route the renderer's own
+     `revivable === true` check does not read. */
+  test("refuses a session response whose revivable field is anything but true", async () => {
+    for (const revivable of [false, "true", 1, null]) {
+      const invoke: NativeInvoke = async () => ({
+        status: 200,
+        contentType: "application/json; charset=utf-8",
+        body: Array.from(
+          new TextEncoder().encode(
+            JSON.stringify({
+              protocolVersion: 1,
+              ok: true,
+              result: {
+                id: "review-login",
+                attachmentId: "attachment-7",
+                contextId: "workers",
+                archived: false,
+                revivable,
+              },
+            }),
+          ),
+        ),
+      })
+
+      await expect(
+        createTauriTendClient(invoke).reviveSession("review-login"),
+      ).rejects.toMatchObject({ code: "protocol-unavailable" })
+    }
+  })
+
   test("changes a display name through the exact native daemon request", async () => {
     const calls: Array<{ command: string; args?: Record<string, unknown> }> = []
     const invoke: NativeInvoke = async (command, args) => {
@@ -1319,6 +1404,104 @@ describe("Tauri Tend client adapter", () => {
       status: "unavailable",
       issue: { code: "protocol-unavailable" },
     })
+  })
+
+  test("carries a session's revivability from the canvas stream onto the card", async () => {
+    const { client, emit } = makeCanvasHarness()
+
+    await client.start()
+    emit(helloEvent, readyEvent, {
+      protocolVersion: 1,
+      type: "snapshot",
+      daemonInstanceId: "daemon-1",
+      streamId: "stream-1",
+      sequence: 2,
+      snapshot: {
+        revision: 4,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            availability: "active",
+            sessions: [
+              {
+                id: "fix-login",
+                attachmentId: "attachment-fix-login",
+                lifecycle: "missing",
+                revivable: true,
+              },
+              // Created before Tend kept launches: nothing to revive from.
+              {
+                id: "old-one",
+                attachmentId: "attachment-old-one",
+                lifecycle: "missing",
+              },
+            ],
+          },
+        ],
+      },
+    })
+
+    expect(client.getState()).toMatchObject({
+      status: "ready",
+      snapshot: {
+        contexts: [
+          {
+            sessions: [
+              {
+                id: "fix-login",
+                lifecycle: "missing",
+                revivable: true,
+              },
+              { id: "old-one", lifecycle: "missing" },
+            ],
+          },
+        ],
+      },
+    })
+    // Absent, not `false`: the field is how the daemon says yes, and there is
+    // exactly one way to say no.
+    const legacy = client.getState().snapshot?.contexts[0]?.sessions[1]
+    expect(legacy?.id).toBe("old-one")
+    expect(Object.hasOwn(legacy!, "revivable")).toBe(false)
+  })
+
+  test("refuses a canvas session whose revivable field is anything but true", async () => {
+    for (const revivable of [false, "true", 0]) {
+      const { client, emit } = makeCanvasHarness()
+
+      await client.start()
+      emit(helloEvent, readyEvent, {
+        protocolVersion: 1,
+        type: "snapshot",
+        daemonInstanceId: "daemon-1",
+        streamId: "stream-1",
+        sequence: 2,
+        snapshot: {
+          revision: 4,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              availability: "active",
+              sessions: [
+                {
+                  id: "fix-login",
+                  attachmentId: "attachment-fix-login",
+                  lifecycle: "missing",
+                  revivable,
+                },
+              ],
+            },
+          ],
+        },
+      })
+
+      expect(client.getState()).toMatchObject({
+        status: "unavailable",
+        issue: { code: "protocol-unavailable" },
+      })
+    }
   })
 
   /* A daemon left over from an earlier install answers protocol 1, passes the

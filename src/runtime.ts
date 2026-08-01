@@ -1666,6 +1666,10 @@ export const startTendRuntime = ({
         sessionService.restore(input).pipe(
           Effect.ensuring(publishModel),
         ),
+      revive: (input) =>
+        sessionService.revive(input).pipe(
+          Effect.ensuring(publishModel),
+        ),
       sendInput: (input) => sessionService.sendInput(input),
       setDisplayName: (input) =>
         sessionService.setDisplayName(input).pipe(

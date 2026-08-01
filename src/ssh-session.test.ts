@@ -116,6 +116,48 @@ test("closing an SSH session stops its persistent remote Zellij session before t
   ])
 })
 
+/* An SSH session is two zellij sessions sharing one name — the local one
+   holding autossh, the remote one holding the program — so a corpse at either
+   end is enough to resurrect the wrong thing on the next start. Both get
+   forgotten, in the same order `close` uses. */
+test("forgetting an SSH session deletes the remote Zellij session as well as the local one", async () => {
+  const calls: Array<readonly string[]> = []
+  const runner: CommandRunner = {
+    run: (args) =>
+      Effect.sync(() => {
+        calls.push(args)
+        return { exitCode: 0, stdout: "", stderr: "" }
+      }),
+  }
+
+  await Effect.runPromise(
+    makeZellijSessionTransport({ runner }).remove!(
+      "tend-worker-1",
+      {
+        kind: "ssh",
+        host: "dev-brian",
+        workingDirectory: "/home/example/project",
+        commandPrefix: ["nix", "develop", "--command"],
+      },
+    ),
+  )
+
+  expect(calls).toHaveLength(2)
+  expect(calls[0]?.slice(0, 4)).toEqual([
+    "ssh",
+    "-o",
+    "ConnectTimeout=10",
+    "dev-brian",
+  ])
+  expect(calls[0]?.at(-1)).toContain("delete-session")
+  expect(calls[0]?.at(-1)).toContain("tend-worker-1")
+  expect(calls[1]).toEqual([
+    "zellij",
+    "delete-session",
+    "tend-worker-1",
+  ])
+})
+
 test("a context-level SSH target becomes the default for each session launch", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-ssh-context-"))
   const contextsDirectory = join(root, "contexts")
