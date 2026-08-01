@@ -1,5 +1,25 @@
 # Tend handoff — 2026-07-31 (night)
 
+## NEW DIRECTION: two value props, prop 1 first (`claude/two-props-daily-driver`)
+
+Brian named Tend's two value propositions — (1) **a UI for workflows** (pieces
+on contexts, sessions moving through them, everything visible / takeable /
+persistent), (2) **agent↔human visual communication** (the board) — and set the
+course: say both everywhere (README, code, landing), **prioritize 1** so he can
+start using Tend daily, defer 2 behind a settings flag. The canvas work is
+frozen as a checkpoint: `claude/shared-canvas-poc` stays at `045cbd4f`; all new
+work lands on `claude/two-props-daily-driver` (branched from it, never pushed).
+
+The whole effort is charted as a **wayfinder map with local tickets** (Brian's
+instruction): `.scratch/two-props-daily-driver/map.md` + `issues/01-11`.
+01–03 are the resolved decisions; 04–11 are the execution slices (messaging,
+landing restructure, session revival, contexts-dir hazard, board flag, upgrade
+handshake, watcher durability, ad-hoc starter + types). Tracker + skills config
+under `docs/agents/` (`/wayfinder` + setup installed to `~/.claude/skills/`).
+Next session: take the first frontier ticket — 04, "Say it".
+
+Everything below this section is the board/canvas state as of the checkpoint.
+
 ## The board draws like the landing (`769e55cc`)
 
 Brian pointed at the landing vignette: "that's what we aim for" — the sketch

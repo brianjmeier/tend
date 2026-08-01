@@ -50,3 +50,21 @@ implementation has been removed from the working tree.
   session. Do not invent a checkpoint for every user story.
 - The production tree is intentionally empty after a controlled reset. Do not
   reconstruct the removed window-owned startup spike.
+
+## Agent skills
+
+### Issue tracker
+
+Local markdown — issues live as committed files under `tend/.scratch/<feature>/`,
+including `/wayfinder` maps. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default canonical five (`needs-triage`, `needs-info`, `ready-for-agent`,
+`ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `tend/CONTEXT.md` is the glossary, `docs/core-direction.md` the
+product contract, ADRs under `docs/adr/` when they exist. See
+`docs/agents/domain.md`.

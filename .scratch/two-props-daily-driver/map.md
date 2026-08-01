@@ -1,0 +1,70 @@
+# Map: two value props — say them, then make prop 1 daily-driver real
+
+Label: wayfinder:map
+Charted: 2026-07-31, from the approved plan (question round + 3 design agents).
+
+## Destination
+
+Brian uses Tend daily for real work. Both value propositions — (1) a UI for
+workflows, (2) agent↔human visual communication — are stated on the README, in
+the code, and on the landing page; prop 1 is hardened (sessions survive
+restarts, upgrades are painless, watchers are visible, ad-hoc contexts are
+light); prop 2 is deferred and sits behind a settings flag.
+
+## Notes
+
+- **This map carries execution** (explicit override of wayfinder's plan-only
+  default, per Brian: "use it to get where we want to get"). Most tickets are
+  `task` slices of the approved build plan; the big decisions are already
+  resolved (tickets 01–03).
+- Work happens in the worktree `/Users/brianmeier/dev/tend-wt-canvas/tend`,
+  branch `claude/two-props-daily-driver` (branched off the frozen canvas
+  checkpoint `claude/shared-canvas-poc` @ `045cbd4f`). **Never push.**
+- Gates per landing step: `bun test` (~814), `bun run check-types`; Rust-touching
+  steps add `bun run build:sidecar && bun run build && cargo test` (97, from
+  `src-tauri/`). Conventional commits in the repo's hand-voice style, ending
+  `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
+- Preferred order: 04 → 05 → 06 → 07 → 08 → 09 → 10 → 11 (only 04→05 and 10→11
+  are hard edges). One ticket per session; installs need the TERM-old-daemon
+  ritual until ticket 09 lands.
+- The two-prop framing must reconcile with doctrine everywhere it's stated:
+  *Tend renders your workflow; it never defines one* (core-direction: "workflows
+  are user configuration, never Tend product concepts"; board-api §0 bans
+  workflow vocabulary in the protocol).
+- Companion doc: the approved plan at
+  `~/.claude/plans/federated-skipping-badger.md` (tickets are self-contained;
+  the plan adds narrative).
+
+## Decisions so far
+
+- [01 — Landing leads with workflows](issues/01-landing-lead.md) — restructure:
+  hero + early sections tell prop 1; the board becomes a later act (craft kept).
+- [02 — Board flag now, board-scoped](issues/02-board-flag-scope.md) — settings
+  flag hides the shared board + board agent tools; presentation strips, intake,
+  statuses, generic artifacts stay.
+- [03 — All four daily-driver frictions in scope](issues/03-daily-driver-frictions.md)
+  — session revival, painless upgrades, lightweight ad-hoc contexts, watcher
+  durability/visibility.
+
+## Not yet specified
+
+- **Public-build shape.** If/when a public Tend build is real: distribution,
+  whether `tend_render_artifact`'s `canvas` component type must also gate (zero
+  drawing surfaces), Settings-UI toggle. Sharpens only when a public build is
+  actually near.
+- **What daily use reveals.** Once Brian runs Tend daily (post 06–11), the
+  feel-test findings become new tickets — unmeasurable until the frictions fall.
+- **Landing copy details.** Ticket 05 fixes structure + false claims; whether a
+  new session-movement vignette/animation is needed emerges while writing it.
+
+## Out of scope
+
+- **Session-refs implementation** — prop 2 is deferred; the exploration brief
+  (`docs/canvas-session-refs-brief.md`) stays parked pending Brian's §5 answers.
+- **Auto-revive on boot** — re-running user programs unprompted is spooky;
+  revival is a per-card gesture (ticket 06).
+- **Watcher-health / status persistence across restarts** — live claims would be
+  lies after a restart; fresh start is honest (ticket 10 rationale).
+- **Package management in the contexts dir** — types are vendored files Tend
+  owns; dependency management is a different product (ticket 11 rationale).
+- **Linear/GitHub tracker** — Brian chose local markdown tickets.
