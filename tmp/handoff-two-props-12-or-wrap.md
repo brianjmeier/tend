@@ -1,4 +1,4 @@
-# Handoff → after 11: the ordered route is done
+# Handoff → after 11: the charted route is walked
 
 From: ticket 11 ("Lightweight ad-hoc contexts", resolved 2026-08-01 —
 `ff5bc865`, `43e22363`, `89ce5c4b`). Worktree `/Users/brianmeier/dev/tend-wt-canvas`,
@@ -7,10 +7,13 @@ branch `claude/two-props-daily-driver`. **Never push.**
 ## Where the effort stands
 
 The map (`.scratch/two-props-daily-driver/map.md`) charted eleven tickets and
-**every ordered one is resolved**: 01–03 were the decisions, 04–05 said the two
+**all eleven are resolved**: 01–03 were the decisions, 04–05 said the two
 propositions in the README/docs/code and rebuilt the landing around prop 1,
 06–11 were the four daily-driver frictions plus the board flag and the upgrade
-handshake.
+handshake. Two tickets have been added to the map since it was charted — 12
+(unordered, from Brian's landing feedback) and 13 (chartered the same day 11
+landed, from an audit Brian ran) — so this is not the end of the map, only the
+end of the route it was drawn with.
 
 The four frictions ticket 03 named have all fallen:
 
@@ -33,17 +36,41 @@ projects, **110 cargo** unmoved (nothing since 09 has touched Rust). Judge by
 
 ## What is actually left
 
-### 1. Ticket 12 — the hero hand-off animation (unordered, never blocked)
+### 1. Ticket 13 — the builder's program is user configuration (next ordered)
+
+Chartered by Brian on 2026-08-01 (`698b68c7`) while 11 was being built, so it
+is not in 11's spec and 11 did not touch it.
+`.scratch/two-props-daily-driver/issues/13-builder-program-is-config.md`. It
+closes the one hole in "no feature gets a special Tend code path because it
+appears in Brian's setup": `src/daemon-sidecar.ts` imports his Pi profile from
+`examples/`, and `src/context-builder.ts` keeps `piContextBuilderAdapter` in
+core as the default. Both move into user configuration; absence becomes
+honestly unavailable; a ratchet pins that nothing under `src/` imports from
+`examples/`.
+
+**11 hands it two things.** The place it wants to load the adapter from —
+`~/.config/tend/profiles/` — is exactly the import root 11 documented as
+sanctioned, in the starter, the README and the Context Builder prompt; and the
+tsconfig `install-context-types` writes already has `profiles/**` in its
+`include`, so a builder profile written there is typechecked by the same tree a
+context is. Whoever takes 13 should read 11's answer before designing the
+convention.
+
+Two things in 13's spec touch files 11 changed, so expect to edit rather than
+add: `src/context-builder.ts` (11 added three paragraphs to the prompt — they
+are about contexts, not about the adapter, and should survive untouched) and
+`src/context-builder.test.ts`.
+
+### 2. Ticket 12 — the hero hand-off animation (unordered, never blocked)
 
 `.scratch/two-props-daily-driver/issues/12-hero-handoff-animation.md`. Landing
 polish Brian asked for: show a session *moving* between contexts as motion
 inside `site/index.html`'s hero mockup, not only as copy. Loose spec — single
 file, existing tokens and animation idioms, both themes, honest "transfer of
 control" motion, `prefers-reduced-motion` respected, QC captures per the 05
-recipe into a fresh `docs/ui-audit-<date>-hero-handoff/`. It is the only open
-ticket on the map.
+recipe into a fresh `docs/ui-audit-<date>-hero-handoff/`. Not gated on 13.
 
-### 2. Four live manual smokes, in one install round
+### 3. Four live manual smokes, in one install round
 
 None of these can be done by a subagent against a fake; they need the installed
 app and Brian's machine. All four are recorded in `HANDOFF.md` beside the
@@ -64,11 +91,13 @@ tickets that owe them:
 - **08:** flip `boardEnabled: false` and glance — chips, window column and
   board tools should go quiet together.
 
-### 3. Daily use
+### 4. Daily use
 
 The map's "what daily use reveals" is explicitly unmeasurable until the
 frictions fall. They have. The next tickets on this effort come from Brian
-running Tend for real work, not from another planning pass.
+running Tend for real work, not from another planning pass — 13 is the proof
+that is already happening: it came out of an audit Brian ran, not out of the
+original chart.
 
 ## Open questions for Brian
 

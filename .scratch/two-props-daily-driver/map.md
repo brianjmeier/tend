@@ -118,9 +118,14 @@ light); prop 2 is deferred and sits behind a settings flag.
   surface); and the Context Builder now sizes the job before it designs one,
   spending three questions and a copy on the small ones.
 
-**The ordered route is complete.** 04 → 11 are all resolved. What is left on
-this map is [12](issues/12-hero-handoff-animation.md), which was always
-unordered, the live manual smokes listed in `HANDOFF.md`, and Brian using it.
+**The route as originally charted is walked: 04 → 11 are all resolved**, and
+with them the four daily-driver frictions of ticket 03. Open after that:
+[13](issues/13-builder-program-is-config.md), chartered the same day 11 landed
+and now the next ordered ticket — it inherits 11's profiles directory as the
+place the builder's program comes from, and 11's generated tsconfig already
+holds `profiles/**` in scope — and [12](issues/12-hero-handoff-animation.md),
+which was always unordered polish. Beyond the tickets: the live manual smokes
+listed in `HANDOFF.md`, and Brian using it.
 
 ## Not yet specified
 

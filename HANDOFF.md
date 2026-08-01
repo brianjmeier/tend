@@ -180,11 +180,16 @@ copy the starter into `~/.config/tend/contexts/` — confirm the editor
 autocompletes `tend` imports and the context appears live with no daemon
 restart. Joins the manuals above.
 
-**The map's ordered route is complete: 04 → 11 are all resolved.** What is left
-is ticket 12 (hero handoff animation), which was always unordered landing
-polish; the four live manual smokes owed above; and Brian actually using this
-daily, which is what turns the map's "what daily use reveals" into tickets. The
-wrap handoff is `tmp/handoff-two-props-12-or-wrap.md`.
+**The map's charted route is walked: 04 → 11 are all resolved**, and with them
+the four daily-driver frictions. Two tickets were added after the chart and are
+open: **13** (the Context Builder's program becomes user configuration —
+chartered by Brian the same day 11 landed, and the next ordered one; it inherits
+11's `~/.config/tend/profiles/` as the place it loads from, and 11's generated
+tsconfig already has `profiles/**` in scope) and **12** (hero handoff animation,
+unordered landing polish). Beyond them: the four live manual smokes owed above,
+and Brian actually using this daily — which is what turns the map's "what daily
+use reveals" into tickets. The wrap handoff is
+`tmp/handoff-two-props-12-or-wrap.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 
