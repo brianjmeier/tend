@@ -1,9 +1,10 @@
-# Handoff → the wrap: everything but 12 is walked
+# Handoff → the wrap: the map is walked, only the install round is left
 
 From: ticket 11 ("Lightweight ad-hoc contexts", resolved 2026-08-01 —
 `ff5bc865`, `43e22363`, `89ce5c4b`), updated by ticket 13 ("The builder's
-program is user configuration", resolved 2026-08-01 — `aecb3711`, `5fe491dd`).
-Worktree `/Users/brianmeier/dev/tend-wt-canvas`, branch
+program is user configuration", resolved 2026-08-01 — `aecb3711`, `5fe491dd`)
+and ticket 12 ("Animated session hand-off in the hero", resolved 2026-08-01 —
+`7605556b`). Worktree `/Users/brianmeier/dev/tend-wt-canvas`, branch
 `claude/two-props-daily-driver`. **Never push.**
 
 ## Where the effort stands
@@ -14,8 +15,8 @@ propositions in the README/docs/code and rebuilt the landing around prop 1,
 06–11 were the four daily-driver frictions plus the board flag and the upgrade
 handshake. Two tickets were added to the map after it was charted — 12
 (unordered, from Brian's landing feedback) and 13 (chartered the same day 11
-landed, from an audit Brian ran). **13 is now resolved as well**, so what is
-left of the map is 12, the live smokes, and daily use.
+landed, from an audit Brian ran). **Both are now resolved as well**, so nothing
+on the map is open: what is left is the live smokes and daily use.
 
 The four frictions ticket 03 named have all fallen:
 
@@ -68,14 +69,22 @@ installed. Copy one into profiles/context-builder, beside your contexts, then
 retry.* and *The Context Builder program could not be loaded. Fix
 profiles/context-builder, then retry.*
 
-### 2. Ticket 12 — the hero hand-off animation (unordered, never blocked)
+### 2. ~~Ticket 12~~ — DONE 2026-08-01 (`7605556b`)
 
-`.scratch/two-props-daily-driver/issues/12-hero-handoff-animation.md`. Landing
-polish Brian asked for: show a session *moving* between contexts as motion
-inside `site/index.html`'s hero mockup, not only as copy. Loose spec — single
-file, existing tokens and animation idioms, both themes, honest "transfer of
-control" motion, `prefers-reduced-motion` respected, QC captures per the 05
-recipe into a fresh `docs/ui-audit-<date>-hero-handoff/`. Not gated on 13.
+The hero shows the move instead of only claiming it. `Checkout implementation`
+says *done here — passing it to review*, lifts out of Workers leaving an open
+slot behind it, crosses the canvas drawing its path, and lands in PR Reviewers
+as the same card — same title, same agent, same `Running` stamp, saying *still
+running — PR Reviewers has it now*. The counts move with the event and the
+floating session window's breadcrumb turns from `Workers /` to `PR Reviewers /`,
+which is what proves the thing that moved is the thing still running. Nothing
+pauses and no state vocabulary was invented: what transfers is control, not
+work. Reduced motion and stacked columns hold the rest state, the way the
+typewriter, the caret and the board entrance all go quiet. One file, no library,
+no new token; gates 8 site / 0 fail, nothing outside `site/`, `docs/`,
+`.scratch/` touched. QC: `docs/ui-audit-20260801-hero-handoff/`. Eight judgment
+calls inside the loose spec are recorded in the ticket's `## Answer` and went to
+Brian verbatim; nothing there is a new decision.
 
 ### 3. One install round: a prerequisite, then four live manual smokes
 
@@ -121,6 +130,16 @@ the original chart, and it is now shipped.
 
 ## Open questions for Brian
 
+Nothing 12 raises is a new decision either. Its eight judgment calls live in
+that ticket's `## Answer`; the three most likely to draw a reaction are that the
+hand-off **loops** (like the hero's typewriter) rather than playing once, that
+**reduced motion and stacked columns show no move at all** rather than a
+motion-free cross-fade, and that the **stamp stays `Running`** the whole way
+because a "Moving" chip would be inventing a product state on a landing page.
+The three lines it wrote — *done here — passing it to review*, *still running —
+PR Reviewers has it now*, and the counts `1 session · devbox over ssh` /
+`3 sessions` — went to Fable verbatim for his veto.
+
 Nothing 11 raises is a new decision; three judgment calls inside its spec are
 recorded in the ticket's `## Answer` and need no reply unless he disagrees:
 
@@ -163,6 +182,12 @@ unless he objects. Nothing from earlier tickets is awaiting an answer.
 - **A cold filesystem is not a hang.** The types test took 150 s on the first
   run of the day and 0.9 s every run after. Before assuming a new test is slow,
   run it twice.
+- **`min-height: 0` does not collapse a card.** Under `box-sizing: border-box`
+  a grid row that shrinks to `0fr` still keeps the item's padding and border —
+  the hero's closed slot left a 21px scar until it gave those up too.
+- **Playwright's `fullPage` resizes the viewport**, which fires `resize`
+  handlers and lands the shot mid-animation. Capture a long page by making the
+  viewport tall instead.
 - **`ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-<uid>`** — Tend's Zellij universe is
   private, and a bare `zellij` from a shell will swear a tend session does not
   exist.

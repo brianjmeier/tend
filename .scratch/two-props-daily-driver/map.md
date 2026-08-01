@@ -131,12 +131,24 @@ light); prop 2 is deferred and sits behind a settings flag.
   pi, and `src/core-imports.test.ts` pins that no shipped file imports from
   `examples/` again.
 
-**The route as originally charted is walked: 04 → 11 are all resolved**, and
-with them the four daily-driver frictions of ticket 03; 13, chartered the same
-day 11 landed, is resolved too. Open after that:
-[12](issues/12-hero-handoff-animation.md), which was always unordered polish.
-Beyond the tickets: the live manual smokes listed in `HANDOFF.md` — which now
-owe the builder profile `cp -R` before the next install — and Brian using it.
+- [12 — Animated session hand-off in the hero](issues/12-hero-handoff-animation.md)
+  — the page's central claim stops being only a sentence: in the hero mockup
+  `Checkout implementation` says *done here — passing it to review*, lifts out
+  of Workers leaving an open slot, crosses the canvas drawing its path, and
+  lands in PR Reviewers as the same card — same title, same agent, same
+  `Running` stamp — while the counts move with the event and the floating
+  session window's breadcrumb turns from `Workers /` to `PR Reviewers /`, which
+  is what proves the thing that moved is the thing still running; no state
+  changes and no stamp is invented, because what transfers is control, not
+  work. Reduced motion and stacked columns hold the rest state, the way every
+  other animation on that page goes quiet.
+
+**Every ticket on this map is resolved.** The route as originally charted is
+walked — 04 → 11, and with them the four daily-driver frictions of ticket 03 —
+13 was chartered and closed the same day 11 landed, and 12, the unordered
+landing polish, is done. Nothing on the map is open. Beyond the tickets: the
+live manual smokes listed in `HANDOFF.md` — which owe the builder profile
+`cp -R` before the next install — and Brian using it.
 
 ## Not yet specified
 

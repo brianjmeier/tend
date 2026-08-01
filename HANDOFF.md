@@ -214,12 +214,33 @@ Checked 2026-08-01: the installed `~/.config/tend/profiles/pi-personal-subscript
 is byte-identical to the repo's and already exports the adapter that entry
 imports, so this one line is the whole prerequisite.
 
-**The map's charted route is walked: 04 → 11 are all resolved**, and with them
-the four daily-driver frictions; **13** is resolved too. One ticket is open:
-**12** (hero handoff animation, unordered landing polish). Beyond it: the four
-live manual smokes owed above plus the builder-profile copy, and Brian actually
-using this daily — which is what turns the map's "what daily use reveals" into
-tickets. The wrap handoff is `tmp/handoff-two-props-12-or-wrap.md`.
+**12 "Animated session hand-off in the hero" is done (`7605556b`).** The claim
+the whole page rests on — sessions move between contexts — is now something you
+watch instead of only read. In the hero mockup `Checkout implementation` says
+*done here — passing it to review*, lifts out of Workers on a tilt and a
+shadow, leaves an open dashed slot behind it, crosses the canvas over about
+nine tenths of a second drawing its path in the accent (the same
+stroke-dashoffset idiom the agent-board section uses), and lands in PR Reviewers
+as the same card: same title, same agent, same `Running` stamp, saying *still
+running — PR Reviewers has it now*. Workers drops to `1 session` when it leaves
+and PR Reviewers rises to `3 sessions` when it lands, and the floating session
+window's breadcrumb turns from `Workers /` to `PR Reviewers /` — the proof that
+the thing that moved is the thing still running in that terminal. Nothing
+pauses and no state is invented, because what transfers is control, not work.
+Under `prefers-reduced-motion: reduce`, and under 881px where the columns stack,
+the mockup holds its rest state — the same way the typewriter, the caret and the
+board entrance all go quiet — and `01 · What it does` still tells the move in
+machine rows. One file, no library, no new token. Gates **8 site / 0 fail**;
+nothing outside `site/`, `docs/` and `.scratch/` was touched. QC captures in
+`docs/ui-audit-20260801-hero-handoff/` (rest, leaving, travelling, arrived,
+settled, both themes, plus reduced motion, 390 wide and the whole page).
+
+**The map is fully walked: 04 → 13 are all resolved**, and with them the four
+daily-driver frictions; **12**, the unordered landing polish, closed last. No
+ticket on the map is open. What is left is not code: the four live manual smokes
+owed above plus the builder-profile copy, and Brian actually using this daily —
+which is what turns the map's "what daily use reveals" into tickets. The wrap
+handoff is `tmp/handoff-two-props-12-or-wrap.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 
