@@ -66,21 +66,18 @@ duplicating every id at once and taking every context down with
 tests; duplicate-id handling untouched, and a name like `workers-backup` is
 still a context someone meant. Gates 838 bun / 0 fail, types clean.
 
-**08 "Board flag" is done (`b74cf156`).** Prop 2 now sits behind
-`boardEnabled: false` in `settings.json` — the whole toggle, deliberately with no
-control in the Settings dialog, because a stray click there should not disable a
-value proposition. A default-on file omits the key entirely (serde
-`skip_serializing_if`), so an older build still reads what this one wrote. The
-renderer gates at one seam: with the board off, the board artifact is not among
-the things a session has written, so the card chip, the window column, its tab
-and the auto-reveal go quiet together — and the region chip, its call and any
-open board surface with them — while `tend_render_artifact` artifacts keep
-flowing. Autosave carries the key back out again; nothing in the form can set it,
-and dropping it would switch the board back on at the next stray blur. The pi
-extension asks the same file at load and never registers `board_update` or
-`board_look`. Intake, presentation strips, statuses and the daemon routes are
-untouched. Gates 847 bun / 101 cargo / 0 fail, types clean, sidecar + build
-clean.
+**08 "Board flag" is done (`b74cf156`), and 14 reversed its default — read this
+paragraph with the board off.** Prop 2 sits behind `boardEnabled` in
+`settings.json`. A file that omits the key has no board (serde
+`skip_serializing_if` writes the key only for someone who turned it *on*), so an
+older build still reads what this one wrote. The renderer gates at one seam:
+with the board off, the board artifact is not among the things a session has
+written, so the card chip, the window column, its tab and the auto-reveal go
+quiet together — and the region chip, its call and any open board surface with
+them — while `tend_render_artifact` artifacts keep flowing. The pi extension asks
+the same file at load and never registers `board_update` or `board_look`. Intake,
+presentation strips, statuses and the daemon routes are untouched. Gates 847 bun
+/ 101 cargo / 0 fail, types clean, sidecar + build clean.
 
 **09 "Painless upgrades" is done (`6a2cd29c`, `9982c217`).** The probe stopped
 decoding the daemon's build id without ever looking at it. `SocketProbe` now
@@ -120,11 +117,13 @@ builds are indistinguishable to the handshake), then the bundle went in with
    not a suspended resurrection. The two legacy dead records correctly show no
    revivable flag. (The API path was driven directly; the card button itself is
    unit-tested — press it at the next real reboot for the full GUI loop.)
-3. **08's flip-check: plumbing verified, glance owed.** `boardEnabled: false`
-   survived an app relaunch intact (nothing strips it on load) with the daemon
-   healthy; settings were then restored to default (board on). The visual half
-   — chips/column/tools gone — rests on its five unit tests; it's a ten-second
-   glance whenever Brian cares to flip the file.
+3. **08's flip-check: plumbing verified, glance owed — and 14 inverted it.**
+   `boardEnabled: false` survived an app relaunch intact (nothing strips it on
+   load) with the daemon healthy; settings were then restored to what was then
+   the default, board on. Since 14 the default is **off**, so the owed glance
+   runs the other way: a fresh build should show no chips, no board column and
+   no board tools until the Settings checkbox **Shared board (experimental)** is
+   ticked. The visual half still rests on unit tests until someone looks.
 
 **Gotcha recorded on the way:** Tend's Zellij universe is private —
 `ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-<uid>` (`src/zellij.ts:41`). A bare
@@ -235,9 +234,34 @@ nothing outside `site/`, `docs/` and `.scratch/` was touched. QC captures in
 `docs/ui-audit-20260801-hero-handoff/` (rest, leaving, travelling, arrived,
 settled, both themes, plus reduced motion, 390 wide and the whole page).
 
-**The map is fully walked: 04 → 13 are all resolved**, and with them the four
-daily-driver frictions; **12**, the unordered landing polish, closed last. No
-ticket on the map is open. What is left is not code: the four live manual smokes
+**14 "The board defaults off and calls itself experimental" is done
+(`f858f0b0`).** Brian, during the 0.1.2 smoke round: *"make the board disabled
+by default and the flag in settings mention is 'experimental'"*. Prop 2's
+resting position is now off. `boardEnabled` absent means **false** in the Rust
+settings (`#[serde(default)]` on the bool, and `skip_serializing_if` inverted so
+the key is written only when the board is on), in the renderer — where
+`decodeNativeSettings` resolves the default at the decode boundary instead of
+handing readers an optional key, and `boardEnabledIn` answers `=== true` — and
+in the pi extension, where a settings file it cannot even read now leaves
+`board_update`/`board_look` unregistered, because an unreadable file must not
+hand an agent an experimental surface nobody asked for. 08's "file-only, no
+Settings UI" call is reversed: one checkbox sits at the foot of the settings
+form reading **Shared board (experimental)**, and `readSettingsForm` reads it
+instead of carrying the draft's value through — the carry-through 08 guarded
+against has a real field now. Nothing migrates: a `settings.json` with no key
+simply goes dark on the next build. Gates **900 bun / 110 cargo / 0 fail**,
+types clean on all three projects, sidecar + build clean.
+
+*Live half owed at the next install round:* a fresh build must show **no** board
+surfaces — no chips, no window column, no board tools — until the Settings
+checkbox is ticked, and ticking it must bring them all back. This inverts the
+08 glance-check below: the smoke is now "board quiet by default, toggle brings
+it back", not "flip the file and watch it go".
+
+**The map is fully walked: 04 → 14 are all resolved**, and with them the four
+daily-driver frictions; **12**, the unordered landing polish, closed before
+**14**, which came out of the 0.1.2 smoke round rather than the original chart.
+No ticket on the map is open. What is left is not code: the live manual smokes
 owed above plus the builder-profile copy, and Brian actually using this daily —
 which is what turns the map's "what daily use reveals" into tickets. The wrap
 handoff is `tmp/handoff-two-props-12-or-wrap.md`.

@@ -84,7 +84,8 @@ light); prop 2 is deferred and sits behind a settings flag.
   dropping the board artifact from what a session has written, so chips, window
   column and auto-reveal collapse together, and the pi extension simply never
   registers `board_update`/`board_look` — intake, presentation, statuses and
-  `tend_render_artifact` untouched.
+  `tend_render_artifact` untouched. *(Default and Settings-UI call reversed by
+  [14](issues/14-board-default-off-experimental.md).)*
 - [09 — Painless upgrades](issues/09-upgrade-handshake.md) — the probe now acts
   on the build id it always decoded: a daemon of another build (or one too old
   to name one) is retired through its pid lock — TERM, then KILL — and replaced,
@@ -143,12 +144,27 @@ light); prop 2 is deferred and sits behind a settings flag.
   work. Reduced motion and stacked columns hold the rest state, the way every
   other animation on that page goes quiet.
 
+- [14 — The board defaults off and calls itself experimental](issues/14-board-default-off-experimental.md)
+  — prop 2's resting position flips: `boardEnabled` absent means **off** in the
+  Rust settings (the serde default omits *false* and writes `true`), in the
+  renderer's `decodeNativeSettings` (which now resolves the default at the
+  decode boundary rather than handing readers an ambiguous key), and in the pi
+  extension — where a settings file it cannot even read now leaves the board
+  tools unregistered, because an unreadable file must not hand an agent an
+  experimental surface. 08's file-only call is reversed: there is one checkbox
+  at the foot of the Settings dialog reading **Shared board (experimental)**,
+  and `readSettingsForm` reads it instead of carrying the draft's value
+  through. Nothing migrates anyone's settings.json — a file with no key just
+  goes dark on the next build.
+
 **Every ticket on this map is resolved.** The route as originally charted is
 walked — 04 → 11, and with them the four daily-driver frictions of ticket 03 —
-13 was chartered and closed the same day 11 landed, and 12, the unordered
-landing polish, is done. Nothing on the map is open. Beyond the tickets: the
+13 was chartered and closed the same day 11 landed, 12, the unordered landing
+polish, is done, and 14 arrived out of the 0.1.2 smoke round to move prop 2's
+resting position to off. Nothing on the map is open. Beyond the tickets: the
 live manual smokes listed in `HANDOFF.md` — which owe the builder profile
-`cp -R` before the next install — and Brian using it.
+`cp -R` before the next install, and where 08's board glance now inverts — and
+Brian using it.
 
 ## Not yet specified
 

@@ -40,7 +40,9 @@ on top of `bun test` and `bun run check-types`.
   third test exists because `.includes(".bak")` could have swallowed a
   `workers-backup` someone meant. 08 has the same shape twice over —
   `boardEnabled` absent must mean *true*, and `decodeNativeSettings` must
-  survive junk. Its test list already names both.
+  survive junk. Its test list already names both. *(Ticket 14, 2026-08-01,
+  reversed that first half: absent now means **false** at every layer. The rest
+  of this brief is left as written — it is the state as of 08.)*
 
 ## Owed, not done (carried from 06, still owed)
 

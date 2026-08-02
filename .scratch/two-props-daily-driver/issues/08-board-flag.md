@@ -61,6 +61,16 @@ intake, presentation, statuses alive.
 
 Shipped in `b74cf156`, exactly to spec — nothing widened, nothing dropped.
 
+> **Superseded in part by [ticket 14](14-board-default-off-experimental.md)
+> (`f858f0b0`).** The default is now **off**, not on: absent means the board is
+> gone, `skip_serializing_if` omits the *false* default and writes `true`, the
+> renderer resolves the default in `decodeNativeSettings`, an unreadable
+> settings file leaves the pi extension's board tools unregistered, and the
+> "file-only toggle, no Settings UI" call below is reversed — there is a
+> **Shared board (experimental)** checkbox in the dialog now, and
+> `readSettingsForm` reads it instead of carrying the draft through. Everything
+> else in this answer still holds; read every "on" below as "off".
+
 **The key.** Rust `board_enabled: bool` on `TendSettings`
 (`src-tauri/src/settings.rs`), `#[serde(default = "board_enabled_default",
 skip_serializing_if = "board_is_enabled")]` under the struct's existing

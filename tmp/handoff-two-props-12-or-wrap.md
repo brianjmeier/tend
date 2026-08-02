@@ -3,8 +3,10 @@
 From: ticket 11 ("Lightweight ad-hoc contexts", resolved 2026-08-01 —
 `ff5bc865`, `43e22363`, `89ce5c4b`), updated by ticket 13 ("The builder's
 program is user configuration", resolved 2026-08-01 — `aecb3711`, `5fe491dd`)
-and ticket 12 ("Animated session hand-off in the hero", resolved 2026-08-01 —
-`7605556b`). Worktree `/Users/brianmeier/dev/tend-wt-canvas`, branch
+ticket 12 ("Animated session hand-off in the hero", resolved 2026-08-01 —
+`7605556b`) and ticket 14 ("The board defaults off and calls itself
+experimental", resolved 2026-08-01 — `f858f0b0`). Worktree
+`/Users/brianmeier/dev/tend-wt-canvas`, branch
 `claude/two-props-daily-driver`. **Never push.**
 
 ## Where the effort stands
@@ -15,8 +17,9 @@ propositions in the README/docs/code and rebuilt the landing around prop 1,
 06–11 were the four daily-driver frictions plus the board flag and the upgrade
 handshake. Two tickets were added to the map after it was charted — 12
 (unordered, from Brian's landing feedback) and 13 (chartered the same day 11
-landed, from an audit Brian ran). **Both are now resolved as well**, so nothing
-on the map is open: what is left is the live smokes and daily use.
+landed, from an audit Brian ran), and 14 came out of the 0.1.2 smoke round
+itself. **All three are now resolved as well**, so nothing on the map is open:
+what is left is the live smokes and daily use.
 
 The four frictions ticket 03 named have all fallen:
 
@@ -30,12 +33,18 @@ The four frictions ticket 03 named have all fallen:
 - **Ad-hoc contexts are light** (11) — a starter to copy, editor types in the
   installed directory, and a Context Builder that sizes the job first.
 
-Prop 2 sits behind `boardEnabled: false` (08), board-scoped: intake,
-presentation strips, statuses and generic artifacts were untouched.
+Prop 2 sits behind `boardEnabled` (08), board-scoped: intake, presentation
+strips, statuses and generic artifacts were untouched — and since **14** the
+flag rests **off**. A settings file that never mentions the board has no board
+at any layer (Rust serde, the renderer's `decodeNativeSettings`, the pi
+extension — including when it cannot read the file at all), nothing migrates
+anyone's `settings.json`, and the one place that admits the board exists while
+it is off is a checkbox at the foot of the Settings dialog reading **Shared
+board (experimental)**.
 
-Gates as of 13: **899 bun / 0 fail**, `bun run check-types` clean on all three
-projects, **110 cargo** unmoved (nothing since 09 has touched Rust). Judge by
-`0 fail` and grep for `(fail)`; never chase the total.
+Gates as of 14: **900 bun / 0 fail**, `bun run check-types` clean on all three
+projects, **110 cargo / 0 fail** (14 touched Rust). Judge by `0 fail` and grep
+for `(fail)`; never chase the total.
 
 ## What is actually left
 
@@ -117,8 +126,11 @@ Then:
   fingerprint-change reactivation clear it.
 - **06:** press the Revive button itself on a stopped card after a real reboot
   (the API path was driven directly and passed; the button is unit-tested).
-- **08:** flip `boardEnabled: false` and glance — chips, window column and
-  board tools should go quiet together.
+- **08 + 14 (inverted):** the board is off out of the box now, so the glance
+  runs the other way — a fresh build should show **no** chips, **no** window
+  column and **no** board tools until Settings' **Shared board (experimental)**
+  checkbox is ticked, and ticking it should bring all three back. The smoke is
+  "board quiet by default, toggle brings it back".
 
 ### 4. Daily use
 
