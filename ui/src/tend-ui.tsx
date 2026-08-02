@@ -383,6 +383,23 @@ export function EmptyState({ children }: { readonly children?: ReactNode }) {
   return <p className="empty-context">{children ?? "No active sessions."}</p>
 }
 
+/**
+ * The reconnect note: printed while sessions flipped to needing you during a
+ * remote home's outage, and nothing the rest of the time. The default view
+ * places it in its header; a custom view that writes its own header keeps
+ * the affordance by placing this one — without it, a region that came back
+ * from an outage would have nowhere to say so.
+ */
+export function AwayNote() {
+  const runtime = useRuntime()
+  if (runtime.attentionWhileAway.length === 0) return null
+  return (
+    <span className="context-region__margin-note context-region__margin-note--critical">
+      while you were away
+    </span>
+  )
+}
+
 /* ————— authored content ————— */
 
 /**
@@ -1151,11 +1168,7 @@ export function DefaultContextView() {
           <Board />
         </RegionTitle>
         {hasProblem ? null : <StatusNote />}
-        {runtime.attentionWhileAway.length === 0 ? null : (
-          <span className="context-region__margin-note context-region__margin-note--critical">
-            while you were away
-          </span>
-        )}
+        <AwayNote />
       </header>
       {hasProblem ? (
         <div className="context-load-error" role="alert">

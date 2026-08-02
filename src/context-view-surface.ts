@@ -75,6 +75,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "ActionButton",
     "AgentLine",
     "Artifact",
+    "AwayNote",
     "Board",
     "Checkbox",
     "Chip",
