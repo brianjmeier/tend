@@ -179,8 +179,13 @@ toolkit and any libraries or program adapters the user chooses.
 - The initial agent-controlled vocabulary is contexts, their controlled session
   cards, status, toolkit-backed actions, and a session attachment surface.
 - This vocabulary stays minimal and flexible because agents will later receive
-  tools for richer or arbitrary screen content. Replacing or extending the
-  default context presentation is follow-up work.
+  tools for richer or arbitrary screen content.
+- A context may replace its region's interior outright: `tend.view.tsx` beside
+  `tend.context.ts` default-exports a React component, composed from the
+  primitives Tend already renders with (`tend/ui`) plus anything the author
+  writes. Absent leaves the default view; a crash falls back to it and says so.
+  Tend supplies furniture and carries the author's JSON; it never learns what
+  the JSON means.
 - Context identities, filters, session-transfer rules, and workflows are user
   configuration, never Tend product concepts.
 

@@ -177,15 +177,49 @@ light); prop 2 is deferred and sits behind a settings flag.
   narrative margin notes stay hand — there the page is the narrator, not the
   app.
 
-**Every ticket on this map is resolved but one.** The route as originally
-charted is walked — 04 → 11, and with them the four daily-driver frictions of
-ticket 03 — 13 was chartered and closed the same day 11 landed, 12, the
-unordered landing polish, is done, 14 arrived out of the 0.1.2 smoke round to
-move prop 2's resting position to off, and 15/16, the design simplification
-Brian called from daily use, are done and installed at 0.1.4. Open:
-[17](issues/17-limitless-session-presentation.md) — the session-presentation
-flexibility audit (decision ticket, findings in, Brian's calls pending) — plus
-Brian's three glances in `HANDOFF.md`, and Brian using it.
+- [17 — Limitless session presentation](issues/17-limitless-session-presentation.md)
+  — Brian, in two rounds, threw out the answer the findings had earned: the gap
+  is real (the outside world is session-granular, a context's authoring surface
+  is region-granular) but a group/rank/depth/marks vocabulary is an interface
+  coupled to the examples that prompted it. *"The context just allows the user
+  to render whatever and the Tend SDK provides the primities."* Then, bigger:
+  *"something closer to a React Library that provides components… the user is
+  given the current view as the default view but is free to pass a custom one.
+  FULL LIBERTY!"* — and `presentation.text`, dormant since it was written,
+  retires. Chartered as 18.
+
+- [18 — The context view library](issues/18-session-annotations.md) — a context
+  may ship `tend.view.tsx` beside its `tend.context.ts` and own its region's
+  interior; absent leaves today's rendering, which is now *itself* built from
+  the exported components, so parity is by construction and the renderer suite
+  is what proves it. `tend/ui` hands over the furniture the region was always
+  made of — the session anatomy, the region titles and notes, the authored
+  strip, the form family, `Chip` and `Stamp`, `useContextView()` and
+  `useActions()` — and deliberately no `Handwritten`: the hand is the agent's
+  own line, and a view importing one is told so by the bundler. The wire
+  carries dumb uncapped JSON (`setPresentation({ data })`) that Tend never
+  looks inside, and `presentation.text` is gone from both sides with no shim.
+  The daemon bundles the view browser-target per fingerprint with React and the
+  library external — read off global symbols, the idiom `effect` and `tend`
+  already arrive by — and serves it at `GET /v1/contexts/:id/view`; the
+  renderer imports it from a blob URL, which cost the CSP exactly
+  `script-src 'self' blob:` rather than the `'unsafe-inline'` an import map
+  would have. Every failure lands in one place — build, load or render, labeled,
+  over the default view — and a broken *view* never takes the context down with
+  it. *(Supersedes the annotation channel proposed in 17: what survives of
+  group/rank/depth/marks is props on components, where that vocabulary always
+  belonged.)*
+
+**Every ticket on this map is resolved.** The route as originally charted is
+walked — 04 → 11, and with them the four daily-driver frictions of ticket 03 —
+13 was chartered and closed the same day 11 landed, 12, the unordered landing
+polish, is done, 14 arrived out of the 0.1.2 smoke round to move prop 2's
+resting position to off, 15/16, the design simplification Brian called from
+daily use, are done and installed at 0.1.4, and 17/18 answered the
+session-presentation audit by handing the region itself over: a context may now
+draw its own. Open: nothing chartered — the view library ships in the app
+bundle, so it wants a version bump and an install before Brian can use it live,
+plus Brian's three glances in `HANDOFF.md`, and Brian using it.
 
 ## Not yet specified
 

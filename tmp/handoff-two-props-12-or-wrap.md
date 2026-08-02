@@ -42,9 +42,20 @@ anyone's `settings.json`, and the one place that admits the board exists while
 it is off is a checkbox at the foot of the Settings dialog reading **Shared
 board (experimental)**.
 
-Gates as of 14: **900 bun / 0 fail**, `bun run check-types` clean on all three
-projects, **110 cargo / 0 fail** (14 touched Rust). Judge by `0 fail` and grep
-for `(fail)`; never chase the total.
+Since then **15/16** simplified the app and realigned the landing to what a
+fresh install shows, and **17/18** answered the session-presentation audit by
+handing the region over: a context may ship `tend.view.tsx` beside its
+`tend.context.ts` and draw its own region's interior out of `tend/ui` — the
+components today's rendering is now itself composed from — reading whatever
+uncapped JSON it published through `setPresentation({ data })`. Absent leaves
+the default view; a build, load or render failure leaves it too, with one
+labeled line over it. `presentation.text` retired with no shim. The map is
+walked and nothing on it is chartered.
+
+Gates as of 18: **926 bun / 0 fail**, `bun run check-types` clean on all three
+projects, **110 cargo / 0 fail** (18 touched Rust: the new
+`GET /v1/contexts/:id/view` route needed its `uds.rs` allowlist arm). Judge by
+`0 fail` and grep for `(fail)`; never chase the total.
 
 ## What is actually left
 

@@ -282,13 +282,58 @@ notes keep their hand — the page is the narrator there. Site suite **8 / 0**.
 QC `docs/ui-audit-20260802-landing-align/`; doctrine recorded as
 `design-qa.md` revision 2026-08-02.
 
-**The map is walked through 16; one decision ticket is open.** 04 → 16
-resolved — the four daily-driver frictions, the say-it surfaces, the design
-simplification pass; **17** (`issues/17-limitless-session-presentation.md`) is
-the session-presentation flexibility audit Brian chartered ("the ui is truly
-limitless" — context config maps outside-world data to how sessions are seen),
-findings in, his calls pending. Beyond that: the three glances owed above, and
-Brian actually using this daily. The wrap handoff is
+**17 "Limitless session presentation" is decided, twice.** The audit found the
+gap and named it in one sentence — the outside world is session-granular and a
+context's authoring surface is region-granular, so the only per-session visual
+state a context controls is which region the card sits in — and then Brian threw
+out the answer it had earned. First: *"This suggests you are thinking of an
+interface that couples to the examples I gave… The context just allows the user
+to render whatever and the Tend SDK provides the primities."* Then, bigger:
+*"something closer to a React Library that provides components… the user is
+given the current view as the default view but is free to pass a custom one.
+FULL LIBERTY!"* The group/rank/depth/marks channel died before it was born.
+
+**18 "The context view library" is done.** A context may ship `tend.view.tsx`
+beside its `tend.context.ts` and own its region's interior. Absent leaves
+today's rendering — which is now *itself* composed from the exported
+components, so parity is by construction and the 362 renderer tests are what
+prove it. `tend/ui` hands over the furniture the region was always made of:
+`SessionList` / `SessionCard` (with a `trailing` slot) / `SessionTitle` /
+`AgentLine` / `SessionState` / `SessionActions`, `RegionTitle` / `StatusNote` /
+`EmptyState`, `PresentationStrip` / `Artifact` / `Board` / `ActionButton` /
+`TextInput` / `Select` / `Checkbox`, `Chip` / `Stamp`, `useContextView()` /
+`useActions()` — and no `Handwritten`, deliberately: the hand is the agent's own
+line, and a view importing one is told so by the bundler, naming the symbol. The
+wire carries dumb **uncapped** JSON (`setPresentation({ data })`) that Tend
+never looks inside, and `presentation.text` — accepted, stored and shipped for
+months, deliberately never rendered — is gone from both sides with no shim. The
+daemon bundles the view browser-target per fingerprint with React and the
+library external (read off global symbols, the idiom `effect` and `tend`
+already arrive by) and serves it at `GET /v1/contexts/:id/view`, with its
+`uds.rs` allowlist arm and fixtures. The renderer imports it from a blob URL
+inside an error boundary, which cost the CSP exactly `script-src 'self' blob:` —
+an inline import map would have cost the whole shell `'unsafe-inline'`. Build,
+load and render failures all land in one place: **"Context view could not be
+rendered"**, the failure's own first line labeled by job, over the default view,
+with **Open source** and no Retry. A broken *view* never takes its context down.
+`examples/contexts/pr-fleet` is the copyable material — needs-fix / merge-ready
+/ waiting lanes built from its own JSON, the failing check as a `Chip`. Gates
+926 bun / 110 cargo / 0 fail, types clean, sidecar + build clean.
+
+**Owed at the next install round: the view library ships in the app bundle.**
+`tend/ui`, the loader, the CSP change and the retired `text` channel are all in
+the binary — a version bump and an install are what put them in front of Brian.
+Two things go with it: re-run `bun run install-context-types` against the real
+`~/.config/tend` (the generated `tend` package grew a `./ui` subpath and React's
+types), and copy `examples/contexts/pr-fleet/tend.view.tsx` +
+`fleet-view-data.ts` into the installed fleet context to see a custom region on
+the live canvas. Nothing about the loader has been exercised in a real webview
+yet — the blob-import step is the one seam no test environment has.
+
+**The map is walked; nothing is chartered.** 04 → 18 resolved — the four
+daily-driver frictions, the say-it surfaces, the design simplification pass, and
+now the region handed over to the contexts that fill it. Beyond that: the
+glances owed above, and Brian actually using this daily. The wrap handoff is
 `tmp/handoff-two-props-12-or-wrap.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.

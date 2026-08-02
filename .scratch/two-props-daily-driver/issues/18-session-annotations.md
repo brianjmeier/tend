@@ -1,7 +1,7 @@
 # 18 — The context view library: a context can own its own view
 
 Type: task
-Status: claimed
+Status: resolved
 
 ## Question
 
@@ -120,3 +120,72 @@ route): `bun run build:sidecar && bun run build` + `cargo test` from
 Canvas-level views (regions composed by the user) — the natural second step,
 explicitly not here. Intake and the floating windows stay chrome. No
 persistence of `data`.
+
+## Answer
+
+**Implemented 2026-08-02** — five slices, each green, on
+`claude/two-props-daily-driver`.
+
+**`tend/ui` (`ui/src/tend-ui.tsx`)** is the region read back as components, and
+the default view is built out of the same exports an author gets, so parity is
+by construction rather than by duplication — the 362 renderer tests are what
+say so. Shipped: `SessionList`, `SessionCard` (slot: `trailing`; `children`
+replace the row's body), `SessionTitle`, `AgentLine`, `SessionState`,
+`SessionActions`, `RegionTitle`, `StatusNote`, `EmptyState`,
+`PresentationStrip`, `Artifact`, `Board`, `ActionButton`, `TextInput`,
+`Select`, `Checkbox`, `Chip`, `Stamp`, `useContextView()`, `useActions()`,
+plus `DefaultContextView`, `TendViewProvider` and `sessionStateOf`. **No
+`Handwritten`** — a view importing it fails at the bundler, naming the symbol.
+
+**The data channel.** `setPresentation({ data })`, arbitrary JSON, **no cap** —
+normalized through JSON once, frozen, compared by identity, carried opaque to
+every home. `presentation.text` retired whole on both sides with no shim:
+schema, canvas model, freeze, equality, daemon client, the renderer's
+exact-keys decode, every fixture and every test that pinned it.
+
+**The loader.** The daemon bundles `tend.view.tsx` browser-target per
+fingerprint with `react`, `react/jsx-runtime`, `react/jsx-dev-runtime`,
+`react-dom` and `tend/ui` external — synthesized off global symbols, the idiom
+a context already gets `effect` and `tend` by — and serves it at
+`GET /v1/contexts/:id/view`. The renderer imports it from a blob URL inside an
+error boundary; the CSP gained exactly `script-src 'self' blob:`, because the
+alternative (an inline import map, so bare specifiers resolve) would have cost
+the whole shell `script-src 'unsafe-inline'`. The new route got its `uds.rs`
+allowlist arm with fixtures on both sides.
+
+**Three ways it can fail, one place they land**: the region keeps the default
+view and prints one line saying which job failed and what the failure itself
+said — `build: …` (the bundler's first line, carried on the snapshot),
+`load: …`, `render: …` — under **"Context view could not be rendered"**, with
+**Open source** beside it and no Retry, because nothing retries into a
+different answer until the file changes and the fingerprint with it.
+
+**A context whose own source is in trouble renders the default view**, which is
+the rule this shell already kept for the presentation strip. **A view that will
+not build is a broken view, not a broken context**: the sessions, commands and
+watchers are untouched.
+
+**One invisible failure caught on the way**: React's *production* build exports
+`jsxDEV` as `undefined`, and which JSX runtime a view compiles against is the
+daemon's choice while which React the shell carries is the renderer's. Two
+processes, one disagreement, and a view that builds clean and dies only in an
+installed app. The renderer now answers for `jsxDEV` itself when React does not.
+
+**Types**: `install-context-types` emits the library as the generated package's
+`./ui` subpath (a second declaration emit, nothing hand-written), vendors
+React's types, and writes `jsx` + the DOM libs into the tsconfig. The generated
+tree is compiled against a real view in the test.
+
+**Example**: `examples/contexts/pr-fleet` stops writing per-PR lines into the
+retired `text` channel and publishes them as `data`; `tend.view.tsx` beside it
+groups the fleet's sessions into needs-fix / merge-ready / waiting lanes and
+puts the failing check on each card as a `Chip` in `trailing`.
+`fleet-view-data.ts` is the one declaration of that shape, `import type` on
+both sides so no watcher code follows the view into the browser.
+
+Gates: `bun test` 926 pass / 0 fail · `bun run check-types` all three ·
+`cargo test` 110 pass / 0 fail · `bun run build:sidecar && bun run build`.
+
+Superseded by this ticket: the group/rank/depth/marks annotation channel
+proposed in [17](17-limitless-session-presentation.md) — what survives of it is
+props on components, which is where that vocabulary always belonged.
