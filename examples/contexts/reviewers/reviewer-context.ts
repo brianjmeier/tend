@@ -3,12 +3,14 @@ import { Effect, Schema } from "effect"
 import type {
   ContextDefinition,
   ContextSessionCreateHandler,
+  ContextToolkit,
 } from "tend"
 import { defineContextCommand } from "tend"
 import {
   buildPiPersonalSubscriptionLaunch,
   type PiProfileExtensions,
 } from "../../profiles/pi-personal-subscription/profile"
+import type { ReviewerViewData } from "./reviewer-view-data"
 
 export const REVIEWERS_CONTEXT_ID = "reviewers"
 
@@ -56,7 +58,47 @@ export const createReviewersContextDefinition = ({
   extensions,
   provisionWorkspace,
   sessionRoot,
-}: CreateReviewersContextDefinitionOptions): ContextDefinition => ({
+}: CreateReviewersContextDefinitionOptions): ContextDefinition => {
+  /* Which PR each session was asked to review, published for this context's
+     own `tend.view.tsx`. The assignment is born in two places that are not
+     handed `setPresentation` — the `create-review` command and the arrival at
+     the door — so `setup` captures its publisher here and they call it. That
+     stashing is the pattern the runtime toolkit already outgrew once, for
+     `companion`; until it does the same for `setPresentation`, this is what a
+     context that learns things outside its poll loop has. Memory-only: a
+     restart forgets, and the view shows an unlabeled card rather than a
+     guess. */
+  const assignments = new Map<string, string>()
+  let publishCaptured: (() => Effect.Effect<void, unknown>) | undefined
+  let lastPublished: string | undefined
+  const capturePublisher = (
+    setPresentation: ContextToolkit["setPresentation"],
+  ) => {
+    publishCaptured = () =>
+      Effect.suspend(() => {
+        const data: ReviewerViewData = {
+          reviews: [...assignments.entries()]
+            .sort(([left], [right]) => left.localeCompare(right))
+            .map(([sessionId, pr]) => ({ sessionId, pr })),
+        }
+        const rendered = JSON.stringify(data)
+        if (rendered === lastPublished) return Effect.void
+        return setPresentation({ data }).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              lastPublished = rendered
+            }),
+          ),
+        )
+      })
+    return publishCaptured
+  }
+  const recordAssignment = (sessionId: string, pr: string) =>
+    Effect.suspend(() => {
+      assignments.set(sessionId, pr)
+      return publishCaptured === undefined ? Effect.void : publishCaptured()
+    })
+  return {
   id: REVIEWERS_CONTEXT_ID,
   title: "Reviewers",
   commands: [
@@ -90,6 +132,9 @@ export const createReviewersContextDefinition = ({
             }),
           })
           .pipe(
+            // The command is where the assignment is born; the view reads it
+            // back joined to this session's card.
+            Effect.tap((session) => recordAssignment(session.id, input.pr)),
             Effect.map((session) => ({
               sessionId: session.id,
             }) as const),
@@ -102,7 +147,7 @@ export const createReviewersContextDefinition = ({
   // that stayed typed. Every word of them, and the bindings they answer into, is
   // this context's, not Tend's: Tend ships a component list, a lifecycle hook,
   // and a transfer that can carry data.
-  setup: ({ setIntake }) =>
+  setup: ({ setIntake, setPresentation }) =>
     setIntake([
       {
         type: "text-input",
@@ -112,7 +157,7 @@ export const createReviewersContextDefinition = ({
         type: "text-input",
         properties: { label: "anything to focus on?", binding: "instructions" },
       },
-    ]),
+    ]).pipe(Effect.zipRight(capturePublisher(setPresentation)())),
   // Runs before the move commits, so it can also run again: if the commit
   // fails after this succeeds, the user's retry calls it a second time with
   // the same answers. This one is not idempotent — a retried arrival sends the
@@ -125,10 +170,14 @@ export const createReviewersContextDefinition = ({
     // A programmatic arrival brings no answers — whoever moved the session
     // says what it should do — so it is accepted quietly.
     if (pr.length === 0) return Effect.void
-    return toolkit.sessions.sendInput({
-      sessionId,
-      input: arrivalPrompt(pr, answer(data?.instructions)),
-    })
+    return recordAssignment(sessionId, pr).pipe(
+      Effect.zipRight(
+        toolkit.sessions.sendInput({
+          sessionId,
+          input: arrivalPrompt(pr, answer(data?.instructions)),
+        }),
+      ),
+    )
   },
   onSessionCreate: (({
     repositoryPath,
@@ -144,4 +193,5 @@ export const createReviewersContextDefinition = ({
         cwd,
       })),
     )) satisfies ContextSessionCreateHandler,
-})
+  }
+}

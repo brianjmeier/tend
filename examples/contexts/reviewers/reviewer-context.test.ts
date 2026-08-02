@@ -301,3 +301,101 @@ test("the door asks which PR, and the arrival brief is built from the answer", a
     },
   ])
 })
+
+test("assignments born in the command and at the door reach the region's own view data", async () => {
+  const presentations: unknown[] = []
+  const definition = createReviewersContextDefinition({
+    extensions: testExtensions,
+    provisionWorkspace: async () => "/unused/in-this-test",
+    sessionRoot: "/var/tend/reviewer-sessions",
+  })
+  const sessions = {
+    archive: () => Effect.dieMessage("archive is unused in this test"),
+    create: (input: CreateSessionInput) =>
+      Effect.sync(() => ({
+        id: input.id!,
+        attachmentId: "private-transport-id",
+        contextId: input.contextId,
+        archived: false,
+      })),
+    inspect: () => Effect.succeed({ revision: 0, sessions: [] }),
+    restore: () => Effect.dieMessage("restore is unused in this test"),
+    revive: () => Effect.dieMessage("revive is unused in this test"),
+    sendInput: () => Effect.void,
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
+    transfer: () => Effect.dieMessage("transfer is unused in this test"),
+  } as unknown as TendToolkit["sessions"]
+
+  // The publisher is captured at setup — commands and arrival handlers are
+  // not handed `setPresentation`, so this is the one door it can come in
+  // through.
+  await Effect.runPromise(
+    Effect.scoped(
+      definition.setup!({
+        sessions,
+        run: () => Effect.void,
+        setPresentation: (presentation: unknown) =>
+          Effect.sync(() => {
+            presentations.push(presentation)
+          }),
+        setBoard: () => Effect.void,
+        setIntake: () => Effect.void,
+      } as never),
+    ),
+  )
+
+  const prepared = await Effect.runPromise(
+    prepareContextCommands(definition.commands ?? []),
+  )
+  const created = (await Effect.runPromise(
+    prepared.invoke({
+      commandId: "create-review",
+      input: { pr: "michiadas/tend#42" },
+      caller: { sessionId: "orchestrator-1", currentContextId: "planning" },
+      invocationId: "pi/tool-call/review-42",
+      toolkit: { sessions, companion: unusedCompanion },
+    }),
+  )) as { sessionId: string }
+
+  await Effect.runPromise(
+    definition.onSessionArrive!({
+      sessionId: "reviewer-arrived",
+      fromContextId: "workers",
+      data: { pr: "michiadas/tend#7" },
+      toolkit: { sessions, companion: unusedCompanion },
+    }) as Effect.Effect<void, never>,
+  )
+
+  expect(presentations).toEqual([
+    // Setup publishes the empty truth so the view starts joined to something.
+    { data: { reviews: [] } },
+    {
+      data: {
+        reviews: [{ sessionId: created.sessionId, pr: "michiadas/tend#42" }],
+      },
+    },
+    {
+      data: {
+        // Rows sort by session id so identical worlds publish identical
+        // bytes; the created id is a hash, so the order is computed here the
+        // same way rather than guessed.
+        reviews: [
+          { sessionId: "reviewer-arrived", pr: "michiadas/tend#7" },
+          { sessionId: created.sessionId, pr: "michiadas/tend#42" },
+        ].sort((left, right) => left.sessionId.localeCompare(right.sessionId)),
+      },
+    },
+  ])
+
+  // The same assignment again says nothing new — publishes dedupe on content.
+  await Effect.runPromise(
+    prepared.invoke({
+      commandId: "create-review",
+      input: { pr: "michiadas/tend#42" },
+      caller: { sessionId: "orchestrator-1", currentContextId: "planning" },
+      invocationId: "pi/tool-call/review-42",
+      toolkit: { sessions, companion: unusedCompanion },
+    }),
+  )
+  expect(presentations).toHaveLength(3)
+})
