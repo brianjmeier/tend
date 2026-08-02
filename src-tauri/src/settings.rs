@@ -35,17 +35,11 @@ pub enum TendAppearance {
     Dark,
 }
 
-/// Absent means on. Every settings file written before the flag existed, and
-/// every file belonging to someone who never turned the board off, keeps it.
-fn board_enabled_default() -> bool {
-    true
-}
-
-/// A default-on file omits the key entirely, so an older build — which refuses
+/// A default-off file omits the key entirely, so an older build — which refuses
 /// unknown fields — still reads a file this one wrote. Only someone who
-/// actually disabled the board carries the key, and pays for it on a downgrade.
-fn board_is_enabled(value: &bool) -> bool {
-    *value
+/// actually turned the board on carries the key, and pays for it on a downgrade.
+fn board_is_disabled(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -57,10 +51,10 @@ pub struct TendSettings {
     pub repository_path: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub remote_homes: Vec<String>,
-    #[serde(
-        default = "board_enabled_default",
-        skip_serializing_if = "board_is_enabled"
-    )]
+    /// Prop 2 — the shared board — is experimental and opt-in. Absent means
+    /// off: a settings file that never mentions it gets no board surfaces and
+    /// no board agent tools at all.
+    #[serde(default, skip_serializing_if = "board_is_disabled")]
     pub board_enabled: bool,
 }
 
@@ -74,7 +68,7 @@ impl TendSettings {
                 .into_owned(),
             repository_path: home_directory.to_string_lossy().into_owned(),
             remote_homes: Vec::new(),
-            board_enabled: true,
+            board_enabled: false,
         }
     }
 
@@ -245,7 +239,7 @@ mod tests {
             contexts_directory: "/Users/brian/.config/tend/../other".into(),
             repository_path: "relative/repository".into(),
             remote_homes: Vec::new(),
-            board_enabled: true,
+            board_enabled: false,
         };
 
         assert_eq!(
@@ -266,7 +260,7 @@ mod tests {
                 contexts_directory: "/Users/tester/.config/tend/contexts".into(),
                 repository_path: invalid_path.into(),
                 remote_homes: Vec::new(),
-                board_enabled: true,
+                board_enabled: false,
             };
 
             assert_eq!(
@@ -369,7 +363,7 @@ mod tests {
             contexts_directory: custom_contexts_directory.to_string_lossy().into_owned(),
             repository_path: directory.join("repository").to_string_lossy().into_owned(),
             remote_homes: Vec::new(),
-            board_enabled: true,
+            board_enabled: false,
         };
         let store = SettingsStore::new(directory.join("settings.json"), defaults);
 
@@ -396,7 +390,7 @@ mod tests {
             contexts_directory: "/contexts".into(),
             repository_path: "/repo".into(),
             remote_homes: vec!["devbox".into(), "ci-box".into()],
-            board_enabled: true,
+            board_enabled: false,
         };
         let encoded = serde_json::to_value(&settings).expect("serialize remote homes");
         assert_eq!(encoded["remoteHomes"], serde_json::json!(["devbox", "ci-box"]));
@@ -445,29 +439,29 @@ mod tests {
     }
 
     #[test]
-    fn settings_absent_board_flag_loads_as_an_enabled_board() {
+    fn settings_absent_board_flag_loads_as_a_disabled_board() {
         let decoded = serde_json::from_str::<TendSettings>(
             r#"{"contextsDirectory":"/contexts","repositoryPath":"/repo"}"#,
         )
-        .expect("settings written before the board flag existed decode");
-        assert!(decoded.board_enabled);
+        .expect("settings that never mention the board flag decode");
+        assert!(!decoded.board_enabled);
     }
 
     #[test]
-    fn settings_round_trip_preserves_a_disabled_board() {
+    fn settings_round_trip_preserves_an_enabled_board() {
         let settings = TendSettings {
-            board_enabled: false,
+            board_enabled: true,
             ..TendSettings::defaults(std::path::Path::new("/Users/tester"))
         };
-        let encoded = serde_json::to_value(&settings).expect("serialize a disabled board");
-        assert_eq!(encoded["boardEnabled"], serde_json::json!(false));
+        let encoded = serde_json::to_value(&settings).expect("serialize an enabled board");
+        assert_eq!(encoded["boardEnabled"], serde_json::json!(true));
 
         let decoded =
-            serde_json::from_value::<TendSettings>(encoded).expect("decode a disabled board");
+            serde_json::from_value::<TendSettings>(encoded).expect("decode an enabled board");
         assert_eq!(decoded, settings);
     }
 
-    /// The flag is written only by whoever turned the board off. Everyone else's
+    /// The flag is written only by whoever turned the board on. Everyone else's
     /// file stays readable by a build that predates the key and rejects unknown
     /// fields.
     #[test]
@@ -478,7 +472,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_store_round_trips_a_disabled_board_through_the_file() {
+    fn settings_store_round_trips_an_enabled_board_through_the_file() {
         let directory = std::env::temp_dir()
             .join(format!("tend-native-board-flag-{}", std::process::id()));
         let _ = fs::remove_dir_all(&directory);
@@ -486,7 +480,7 @@ mod tests {
         let settings_path = directory.join("settings.json");
         let store = SettingsStore::new(settings_path.clone(), defaults.clone());
 
-        // A default-on save leaves the key off the disk entirely.
+        // A default-off save leaves the key off the disk entirely.
         assert_eq!(store.save(&defaults), Ok(()));
         let default_document: serde_json::Value =
             serde_json::from_slice(&fs::read(&settings_path).expect("read default settings"))
@@ -494,17 +488,17 @@ mod tests {
         assert!(default_document.get("boardEnabled").is_none());
         assert_eq!(store.load_or_create(), Ok(defaults.clone()));
 
-        // Turning the board off writes the key, and reading it back keeps it off.
-        let disabled = TendSettings {
-            board_enabled: false,
+        // Turning the board on writes the key, and reading it back keeps it on.
+        let enabled = TendSettings {
+            board_enabled: true,
             ..defaults
         };
-        assert_eq!(store.save(&disabled), Ok(()));
-        let disabled_document: serde_json::Value =
-            serde_json::from_slice(&fs::read(&settings_path).expect("read disabled settings"))
-                .expect("decode disabled settings document");
-        assert_eq!(disabled_document["boardEnabled"], serde_json::json!(false));
-        assert_eq!(store.load_or_create(), Ok(disabled));
+        assert_eq!(store.save(&enabled), Ok(()));
+        let enabled_document: serde_json::Value =
+            serde_json::from_slice(&fs::read(&settings_path).expect("read enabled settings"))
+                .expect("decode enabled settings document");
+        assert_eq!(enabled_document["boardEnabled"], serde_json::json!(true));
+        assert_eq!(store.load_or_create(), Ok(enabled));
 
         fs::remove_dir_all(directory).expect("remove settings fixture");
     }

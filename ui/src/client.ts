@@ -12,10 +12,10 @@ export interface TendSettings {
   readonly repositoryPath: string
   readonly remoteHomes?: readonly string[]
   /**
-   * Prop 2 — the shared board — behind a file-only flag. Absent means on, so a
-   * settings file that never mentions it keeps the board; only `false` takes
-   * the board's chips, column and agent tools away. Nothing else in the shell
-   * gates on it.
+   * Prop 2 — the shared board — behind its experimental flag. Absent means off,
+   * so a settings file that never mentions it gets no board chips, no board
+   * column and no board agent tools; only `true` turns them on. Nothing else in
+   * the shell gates on it.
    */
   readonly boardEnabled?: boolean
 }

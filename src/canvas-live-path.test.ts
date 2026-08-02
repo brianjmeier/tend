@@ -115,7 +115,12 @@ test("the shared canvas over the live socket: the pi extension draws, the marks 
           const agentClient = createDefaultTendWireClient({
             TEND_AGENT_CAPABILITY_FILE: capabilityFilePath!,
           })
-          createTendPiExtension(agentClient)(capturePiTools(tools))
+          // The board is opt-in, and the default runtime would answer from
+          // whatever settings file the machine running this happens to have —
+          // so this loop says out loud that the board is on.
+          createTendPiExtension(agentClient, {
+            board: { enabled: () => true },
+          })(capturePiTools(tools))
           const boardUpdate = toolNamed(tools, "board_update")
           const boardLook = toolNamed(tools, "board_look")
 

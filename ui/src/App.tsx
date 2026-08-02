@@ -103,9 +103,10 @@ type SettingsSaveState =
   | { readonly phase: "failed"; readonly message: string }
 
 // Whether the shared board is on, as every board surface in the shell asks it.
-// Absent means on: only a settings file that says `false` takes the board away.
+// Absent means off: the board is experimental and opt-in, so only a settings
+// file that says `true` brings its chips, column and tools out.
 const boardEnabledIn = (settings: TendSettings | undefined): boolean =>
-  settings?.boardEnabled !== false
+  settings?.boardEnabled === true
 
 const sameSettings = (a: TendSettings, b: TendSettings) => {
   const aHomes = a.remoteHomes ?? []
@@ -1873,17 +1874,15 @@ export function TendApp({
   }
 
   // The live form fields plus the given remote homes, which live in draft
-  // state rather than in the form. The board flag has no control at all — it is
-  // set by hand in the file — so every autosave carries the draft's value
-  // through untouched; dropping it here would silently re-enable the board on
-  // the next stray blur.
+  // state rather than in the form. The board flag now has a control of its own,
+  // so its value is read from the checkbox like every other field — the draft
+  // is never consulted, or toggling it would save the value it just left.
   const readSettingsForm = (
     remoteHomes: readonly string[],
   ): TendSettings | null => {
     const form = settingsFormRef.current
     if (form === null) return null
     const fields = new FormData(form)
-    const carriedBoardEnabled = settingsDraft?.boardEnabled
     return {
       appearance: String(fields.get("appearance") ?? "light") as
         | "light"
@@ -1891,9 +1890,7 @@ export function TendApp({
       contextsDirectory: String(fields.get("contextsDirectory") ?? ""),
       repositoryPath: String(fields.get("repositoryPath") ?? ""),
       ...(remoteHomes.length === 0 ? {} : { remoteHomes: [...remoteHomes] }),
-      ...(carriedBoardEnabled === undefined
-        ? {}
-        : { boardEnabled: carriedBoardEnabled }),
+      boardEnabled: fields.get("boardEnabled") !== null,
     }
   }
 
@@ -2521,6 +2518,18 @@ export function TendApp({
                 </ul>
               )}
             </div>
+            {/* Prop 2's only switch. It sits at the foot of the form, off
+                unless someone turned it on, and says so in the label — the
+                board is the experiment, not the settings dialog. */}
+            <label className="settings-board">
+              <input
+                type="checkbox"
+                name="boardEnabled"
+                defaultChecked={boardEnabledIn(settingsDraft)}
+                onChange={() => void commitSettings()}
+              />
+              <span>Shared board (experimental)</span>
+            </label>
             {settingsSaveState.phase === "failed" ? (
               <p className="settings-form__error" role="alert">
                 {settingsSaveState.message}

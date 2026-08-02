@@ -571,17 +571,18 @@ const defaultAppearanceRuntime: TendPiAppearanceRuntime = {
 };
 
 // The same settings file the appearance runtime reads, asked a different
-// question. Absent means on, and so does any failure to read: an unreadable
-// settings file must not quietly strip an agent of its board.
+// question. The board is experimental and opt-in, so absent means off — and so
+// does any failure to read: an unreadable settings file must not hand an agent
+// an experimental surface nobody asked for.
 const defaultBoardRuntime: TendPiBoardRuntime = {
 	enabled: () => {
 		try {
 			const value = JSON.parse(
 				readFileSync(tendSettingsPath(), "utf8"),
 			) as { readonly boardEnabled?: unknown };
-			return value.boardEnabled !== false;
+			return value.boardEnabled === true;
 		} catch {
-			return true;
+			return false;
 		}
 	},
 };

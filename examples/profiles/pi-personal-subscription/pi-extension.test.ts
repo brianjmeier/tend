@@ -55,6 +55,12 @@ const flushReports = async () => {
 	for (let index = 0; index < 8; index += 1) await Promise.resolve();
 };
 
+/* The board is experimental and opt-in: the default runtime answers off, and
+   would otherwise answer from whatever settings file the machine running these
+   tests happens to have. Every test that expects an agent to hold board tools
+   turns them on here, in the test itself. */
+const boardOn = { board: { enabled: () => true } } as const;
+
 describe("Tend Pi extension", () => {
 	test("registers one generic session-management tool beside inspection and context commands", () => {
 		const tools: PiToolDefinition[] = [];
@@ -67,7 +73,7 @@ describe("Tend Pi extension", () => {
 			listContextCommands: async () => [],
 			manageSession: async () => ({}),
 			reportActivity: async () => ({}),
-		});
+		}, boardOn);
 
 		extension(testPiApi(tools, handlers));
 
@@ -146,10 +152,10 @@ describe("Tend Pi extension", () => {
 		reportActivity: async () => ({}),
 	});
 
-	/* Prop 2 behind its flag. With the board switched off in Tend's settings the
-	   agent is never handed the tools to draw on one — and nothing else it can
-	   do goes with them, `tend_render_artifact` included. */
-	test("leaves out the board tools when Tend says the board is off", () => {
+	/* Prop 2 behind its flag, and the flag rests off. Unless Tend's settings say
+	   the board is on, the agent is never handed the tools to draw on one — and
+	   nothing else it can do goes with them, `tend_render_artifact` included. */
+	test("leaves out the board tools unless Tend says the board is on", () => {
 		const tools: PiToolDefinition[] = [];
 		const handlers: PiHandlers = {};
 
@@ -231,7 +237,7 @@ describe("Tend Pi extension", () => {
 				],
 				calls,
 			),
-			{ appearance: { read: () => "light" } },
+			{ appearance: { read: () => "light" }, ...boardOn },
 		);
 		extension(testPiApi(tools, handlers));
 
@@ -322,6 +328,7 @@ describe("Tend Pi extension", () => {
 				{ id: "review", description: "The same name twice.", inputSchema: { type: "object" } },
 				{ description: "No id at all.", inputSchema: { type: "object" } },
 			]),
+			boardOn,
 		);
 		extension(testPiApi(tools, handlers));
 
@@ -370,6 +377,7 @@ describe("Tend Pi extension", () => {
 				{ id: "refused", description: "The harness says no.", inputSchema: { type: "object" } },
 				{ id: "post_review", description: "Behind the refusal.", inputSchema: { type: "object" } },
 			]),
+			boardOn,
 		);
 		extension(testPiApi(tools, handlers, { refuses: ["refused"] }));
 
@@ -518,7 +526,7 @@ describe("Tend Pi extension", () => {
 					throw new TendWireError();
 				},
 			},
-			{ appearance: { read: () => "light" } },
+			{ appearance: { read: () => "light" }, ...boardOn },
 		)(testPiApi(tools, handlers));
 
 		await handlers.session_start?.(
@@ -987,7 +995,7 @@ describe("Tend Pi extension", () => {
 	const boardTool = (): PiToolDefinition => {
 		const tools: PiToolDefinition[] = [];
 		const handlers: PiHandlers = {};
-		createTendPiExtension(boardClient())(testPiApi(tools, handlers));
+		createTendPiExtension(boardClient(), boardOn)(testPiApi(tools, handlers));
 		return tools.find((tool) => tool.name === "board_update")!;
 	};
 
@@ -1160,7 +1168,7 @@ describe("Tend Pi extension", () => {
 		boardDocument = undefined;
 		const tools: PiToolDefinition[] = [];
 		const handlers: PiHandlers = {};
-		createTendPiExtension(boardClient())(testPiApi(tools, handlers));
+		createTendPiExtension(boardClient(), boardOn)(testPiApi(tools, handlers));
 		const draw = tools.find((tool) => tool.name === "board_update")!;
 		const look = tools.find((tool) => tool.name === "board_look")!;
 

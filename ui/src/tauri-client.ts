@@ -315,8 +315,8 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
   if (isRecord(value) && Object.hasOwn(value, "remoteHomes")) {
     keys.push("remoteHomes")
   }
-  // Native omits the board flag whenever the board is on, so its absence is the
-  // ordinary case and never an invalid response.
+  // Native omits the board flag unless the board was turned on, so its absence
+  // is the ordinary case and never an invalid response.
   if (isRecord(value) && Object.hasOwn(value, "boardEnabled")) {
     keys.push("boardEnabled")
   }
@@ -341,9 +341,9 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
     ...(value.remoteHomes === undefined
       ? {}
       : { remoteHomes: Object.freeze([...value.remoteHomes]) }),
-    ...(value.boardEnabled === undefined
-      ? {}
-      : { boardEnabled: value.boardEnabled }),
+    // The board is opt-in, so the default is resolved here rather than left for
+    // each reader: a key native never said decodes as off.
+    boardEnabled: value.boardEnabled === true,
   }
 }
 

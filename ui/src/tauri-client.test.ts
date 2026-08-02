@@ -1047,6 +1047,7 @@ describe("Tauri Tend client adapter", () => {
         appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
+        boardEnabled: false,
       },
     })
   })
@@ -1146,6 +1147,7 @@ describe("Tauri Tend client adapter", () => {
       appearance: "dark",
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/project",
+      boardEnabled: false,
     })
   })
 
@@ -1281,6 +1283,7 @@ describe("Tauri Tend client adapter", () => {
         appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
+        boardEnabled: false,
       },
       issue: {
         code: "daemon-unavailable",
@@ -1362,6 +1365,7 @@ describe("Tauri Tend client adapter", () => {
         appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
         repositoryPath: "/Users/brian/dev/project",
+        boardEnabled: false,
       },
       snapshot: {
         revision: 4,
@@ -3330,6 +3334,7 @@ describe("Tauri Tend client daemon homes", () => {
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/project",
       remoteHomes: ["devbox", "ci-box"],
+      boardEnabled: false,
     })
 
     const calls: Array<Record<string, unknown> | undefined> = []
@@ -3368,10 +3373,11 @@ describe("Tauri Tend client daemon homes", () => {
     ])
   })
 
-  /* Native omits the board flag whenever the board is on, so the key's absence
-     is the ordinary settings file and must decode as an enabled board — while
-     anything that is not a boolean is a native service the shell cannot trust. */
-  test("reads the board flag as on unless native says otherwise", async () => {
+  /* Native omits the board flag unless someone turned the board on, so the
+     key's absence is the ordinary settings file and must decode as a disabled
+     board — while anything that is not a boolean is a native service the shell
+     cannot trust. */
+  test("reads the board flag as off unless native says otherwise", async () => {
     const settingsWith = (extra: Record<string, unknown>) => ({
       appearance: "light",
       contextsDirectory: "/Users/brian/.config/tend/contexts",
@@ -3380,7 +3386,7 @@ describe("Tauri Tend client daemon homes", () => {
     })
 
     for (const [extra, expected] of [
-      [{}, undefined],
+      [{}, false],
       [{ boardEnabled: true }, true],
       [{ boardEnabled: false }, false],
     ] as const) {

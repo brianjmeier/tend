@@ -751,6 +751,7 @@ describe("Tend application bootstrap", () => {
         appearance: "light" | "dark"
         contextsDirectory: string
         repositoryPath: string
+        boardEnabled?: boolean
       } | null
     } = { current: null }
     let state: TendClientState = {
@@ -785,8 +786,8 @@ describe("Tend application bootstrap", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
     const dialog = view.getByRole("dialog", { name: "Settings" })
-    // Two path fields plus the add-a-remote-home field.
-    expect(dialog.querySelectorAll('input:not([type="radio"])')).toHaveLength(3)
+    // Two path fields, the add-a-remote-home field, and the board's checkbox.
+    expect(dialog.querySelectorAll('input:not([type="radio"])')).toHaveLength(4)
     expect(dialog.querySelectorAll('input[type="radio"]')).toHaveLength(2)
     // A toggle commits the moment it is chosen — no Save button involved.
     fireEvent.click(view.getByRole("radio", { name: "Light" }))
@@ -808,6 +809,8 @@ describe("Tend application bootstrap", () => {
       appearance: "light",
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/tend-work",
+      // The board's own checkbox is in the form now, and it is unticked.
+      boardEnabled: false,
     })
 
     // Done keeps everything and closes.
@@ -4261,10 +4264,13 @@ describe("Tend session reply", () => {
   })
 })
 
+// The board is experimental and opt-in, so every test that expects a board
+// surface has to say the flag is on — an ordinary settings file has no board.
 const boardChipSettings = {
   appearance: "light" as const,
   contextsDirectory: "/Users/brian/.config/tend/contexts",
   repositoryPath: "/Users/brian/dev/project",
+  boardEnabled: true,
 }
 
 // A board is one canvas; its `label` is the only part of a drawing the DOM can
@@ -5211,15 +5217,15 @@ test("a context failure with nothing to add says only what Tend knows", () => {
   ).toBeNull()
 })
 
-/* Prop 2 behind its flag. `boardEnabled: false` in settings.json is the only
-   way in — there is no control for it — so these read the shell the way that
-   file leaves it: every board surface gone, every workflow surface untouched. */
+/* Prop 2 behind its flag, and the flag rests off. A settings file that never
+   mentions the board is the ordinary one, so these read the shell the way a
+   fresh install leaves it: every board surface gone, every workflow surface
+   untouched, and one checkbox that says what turning it on means. */
 describe("Tend board flag", () => {
   const boardOffSettings = {
     appearance: "light" as const,
     contextsDirectory: "/Users/brian/.config/tend/contexts",
     repositoryPath: "/Users/brian/dev/project",
-    boardEnabled: false,
   }
 
   const runbookSummary = {
@@ -5361,10 +5367,12 @@ describe("Tend board flag", () => {
     ).toBeNull()
   })
 
-  /* Load-bearing: nothing in the dialog can set this key, so every autosave has
-     to carry it back out again. Drop it and the next stray blur writes a
-     settings file with the board switched back on. */
-  test("carries the flag through a settings autosave", async () => {
+  /* The flag has a control now, and it is the only place in the shell that
+     admits the board exists while it is off — so the word the person reads
+     there is part of the contract, not decoration. Load-bearing after it is
+     ticked: the next autosave has to carry the choice back out again, or a
+     stray blur writes the board off the moment it was turned on. */
+  test("turns the board on from the dialog and carries it through the next autosave", async () => {
     const saves: NonNullable<TendClientState["settings"]>[] = []
     let state: TendClientState = {
       status: "ready",
@@ -5390,17 +5398,51 @@ describe("Tend board flag", () => {
     const view = render(<TendApp client={client} />)
 
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
-    fireEvent.click(view.getByRole("radio", { name: "Dark" }))
+    const board = view.getByLabelText("Shared board (experimental)")
+    // A settings file that never mentions the board opens the dialog unticked.
+    expect((board as HTMLInputElement).checked).toBe(false)
+
+    fireEvent.click(board)
     await act(async () => {})
 
     expect(saves).toHaveLength(1)
     expect(saves[0]).toEqual({
+      appearance: "light",
+      contextsDirectory: "/Users/brian/.config/tend/contexts",
+      repositoryPath: "/Users/brian/dev/project",
+      boardEnabled: true,
+    })
+    expect(state.settings?.boardEnabled).toBe(true)
+
+    // An unrelated autosave afterwards keeps the board on.
+    fireEvent.click(view.getByRole("radio", { name: "Dark" }))
+    await act(async () => {})
+
+    expect(saves).toHaveLength(2)
+    expect(saves[1]).toEqual({
       appearance: "dark",
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/project",
-      boardEnabled: false,
+      boardEnabled: true,
     })
-    expect(state.settings?.boardEnabled).toBe(false)
+  })
+
+  /* The one settings file that already says `true` opens the dialog ticked —
+     the control reports the flag rather than its own resting position. */
+  test("shows the board's checkbox ticked when the board is on", async () => {
+    const client = createFakeTendClient({
+      status: "ready",
+      snapshot: { revision: 1, contexts: [] },
+      settings: { ...boardOffSettings, boardEnabled: true },
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Settings" }))
+
+    expect(
+      (view.getByLabelText("Shared board (experimental)") as HTMLInputElement)
+        .checked,
+    ).toBe(true)
   })
 
   test("leaves the door's question and the margin note alone", async () => {
