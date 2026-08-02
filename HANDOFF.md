@@ -258,13 +258,38 @@ checkbox is ticked, and ticking it must bring them all back. This inverts the
 08 glance-check below: the smoke is now "board quiet by default, toggle brings
 it back", not "flip the file and watch it go".
 
-**The map is fully walked: 04 → 14 are all resolved**, and with them the four
-daily-driver frictions; **12**, the unordered landing polish, closed before
-**14**, which came out of the 0.1.2 smoke round rather than the original chart.
-No ticket on the map is open. What is left is not code: the live manual smokes
-owed above plus the builder-profile copy, and Brian actually using this daily —
-which is what turns the map's "what daily use reveals" into tickets. The wrap
-handoff is `tmp/handoff-two-props-12-or-wrap.md`.
+**15 "Simplify the app: hand voice retreats to the agent" is done
+(`63b587b9`), installed at 0.1.4.** Brian, with a screenshot of the live app:
+the sketch went too far and got hard to read; and per his call, Fable
+implemented this inline — no Opus for design work. The hand voice keeps
+exactly three homes — the agent's own session line, the wordmark, and the
+board's drawn marks — and every configured surface prints: margin notes in
+firm small sans with their tone, all four stamps as one straight chip recipe,
+authored buttons as real buttons (the freehand `ActionFrame` SVG deleted),
+checkboxes as clean squares, labels in sans. The root inversion:
+`canvasMarkVoice` sketches only elements stamped `author: "agent"` — the
+shipped agent path stamps every element it merges, so agent boards keep their
+charcoal, while context-authored presentation prints by definition. Gates
+**900 bun / 0 fail**, types clean. QC `docs/ui-audit-20260802-app-simplify/`.
+
+**16 "The landing shows what a fresh install shows" is done.** The hero
+dropped every board surface (chips, peek, "full board ↗" — the keep-the-peek
+call was superseded by 14's default flip), `.stamp` is byte-for-byte the app's
+chip recipe, ticket 12's mover flies with only its RUNNING chip, §03 tells the
+redrawn line (the app prints, the agent's own words handwrite), and §04
+discloses the board as experimental and off by default. The narrative margin
+notes keep their hand — the page is the narrator there. Site suite **8 / 0**.
+QC `docs/ui-audit-20260802-landing-align/`; doctrine recorded as
+`design-qa.md` revision 2026-08-02.
+
+**The map is walked through 16; one decision ticket is open.** 04 → 16
+resolved — the four daily-driver frictions, the say-it surfaces, the design
+simplification pass; **17** (`issues/17-limitless-session-presentation.md`) is
+the session-presentation flexibility audit Brian chartered ("the ui is truly
+limitless" — context config maps outside-world data to how sessions are seen),
+findings in, his calls pending. Beyond that: the three glances owed above, and
+Brian actually using this daily. The wrap handoff is
+`tmp/handoff-two-props-12-or-wrap.md`.
 
 Everything below this section is the board/canvas state as of the checkpoint.
 

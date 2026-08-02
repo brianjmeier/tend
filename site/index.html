@@ -122,21 +122,21 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
 }
 .plabel::after { content: ""; height: 1px; flex: 0 0 56px; background: var(--line-soft); }
 
-/* rubber-stamp chips — living states only */
+/* state chips — living states only; the same straight chip the app prints */
 .stamp {
   display: inline-block;
-  font-family: var(--mono);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: .14em;
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .13em;
   text-transform: uppercase;
-  padding: 2px 7px 1px;
-  border: 1.5px solid currentColor;
-  border-radius: 3px;
+  padding: 3px 7px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
   white-space: nowrap;
 }
-.stamp.running { color: var(--green); transform: rotate(-2deg); }
-.stamp.needs   { color: var(--brick); transform: rotate(1.6deg); }
+.stamp.running { color: var(--green); }
+.stamp.needs   { color: var(--brick); }
 .state-quiet { font-family: var(--mono); font-size: 11px; color: var(--muted); }
 
 /* entrance choreography — load-time only, no scroll dependency */
@@ -264,59 +264,8 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   padding: 10px 12px 9px;
   display: grid;
   grid-template-columns: 1fr auto;
-  grid-template-areas: "title state" "agent state" "scrib scrib" "peek peek";
+  grid-template-areas: "title state" "agent state" "scrib scrib";
   column-gap: 10px;
-}
-
-/* in-tile board peek — surfaces when an agent calls for attention */
-.board-peek {
-  grid-area: peek;
-  margin-top: 9px;
-  border: 1px solid var(--line-soft);
-  border-radius: 6px;
-  background: var(--card);
-  overflow: hidden;
-}
-.bp-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 4px 9px 3px;
-  border-bottom: 1px solid var(--line-faint);
-  font-family: var(--mono); font-size: 9px; letter-spacing: .14em;
-  text-transform: uppercase; color: var(--muted);
-}
-.bp-head .board-hint {
-  font-family: var(--mono); font-size: 9px; letter-spacing: .1em;
-  color: var(--accent); text-decoration: none; text-transform: none;
-}
-.bp-head .board-hint:hover { text-decoration: underline; }
-.bp-body {
-  padding: 7px 10px 9px;
-  background-image: radial-gradient(var(--grain) 1px, transparent 1px);
-  background-size: 18px 18px;
-}
-
-/* board chip — present only on sessions whose agent keeps a board */
-.board-chip {
-  font-family: var(--mono); font-size: 9px; letter-spacing: .12em; text-transform: uppercase;
-  color: var(--muted);
-  text-decoration: none;
-  border: 1px solid var(--line-soft);
-  border-radius: 4px;
-  padding: 2px 6px 1px;
-  background: var(--card);
-}
-a.board-chip:hover { color: var(--ink); border-color: var(--line); }
-.board-chip--call {
-  color: var(--brick);
-  border-color: color-mix(in srgb, var(--brick) 55%, transparent);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .board-chip--call { animation: chip-call 2.8s ease-in-out infinite; }
-  @keyframes chip-call {
-    0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brick) 38%, transparent); }
-    65%  { box-shadow: 0 0 0 6px color-mix(in srgb, var(--brick) 0%, transparent); }
-    100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brick) 0%, transparent); }
-  }
 }
 
 /* mini board content (used by the §03 vignettes) */
@@ -680,7 +629,7 @@ a.board-chip:hover { color: var(--ink); border-color: var(--line); }
   rotate: -1.2deg;
 }
 .ab-ask .lean { display: block; font-size: 19px; font-weight: 400; margin-top: 4px; color: color-mix(in srgb, var(--brick) 80%, var(--ink)); }
-.ab-stamp.stamp.needs { font-size: 13px; padding: 5px 13px 4px; border-width: 2px; border-radius: 4px; transform: rotate(-4deg); }
+.ab-stamp.stamp.needs { font-size: 13px; padding: 5px 13px 4px; }
 
 .ab-cap { margin-top: 16px; font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .04em; }
 
@@ -815,7 +764,7 @@ footer {
 
 <!-- —————————————————— the board —————————————————— -->
 <div class="wrap stage rise rise-4">
-  <div class="window" role="img" aria-label="The Tend canvas: contexts holding live agent sessions and a floating terminal window open on one session. Sessions whose agent keeps a board carry a quiet board chip; one agent that needs you is calling for attention, and its board peek has surfaced on the row — a handwritten plan with one item ticked, one crossed out, and one open.">
+  <div class="window" role="img" aria-label="The Tend canvas: contexts holding live agent sessions and a floating terminal window open on one session. Each session row carries its agent's own handwritten line about what it is doing; one agent that needs you is calling for attention with a Needs-you stamp and a red note.">
     <div class="titlebar">
       <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="tb-brand" aria-hidden="true">
@@ -850,39 +799,8 @@ footer {
           <div class="sess">
             <span class="s-title">PR #479 · payments retry</span>
             <span class="s-agent">babysitter-479</span>
-            <span class="s-state"><a class="board-chip board-chip--call" href="#agent-board">board</a><span class="stamp needs">Needs you</span></span>
+            <span class="s-state"><span class="stamp needs">Needs you</span></span>
             <span class="scrib tinted">CI went red — I need a call on the fixture.</span>
-            <div class="board-peek">
-              <div class="bp-head">
-                <span>board · rev 6</span>
-                <a class="board-hint" href="#agent-board">full board ↗</a>
-              </div>
-              <div class="bp-body" aria-hidden="true">
-                <div class="bp-title">getting #479 green</div>
-                <div class="bp-item done">
-                  <svg class="cbx" viewBox="0 0 22 22">
-                    <path d="M4.2 4 C 9.5 4.4, 14 3.6, 18.3 4.2 C 18.1 8.5, 18.6 13.5, 18.2 17.8 C 13.5 17.6, 9 18.3, 4.5 17.9 C 4.4 13, 3.9 8.5, 4.2 4 Z"/>
-                    <path class="tick" d="M6.8 11.5 C 8.2 12.8, 9.2 14.2, 10.5 15.5 C 12.5 11.5, 15 7.8, 17.8 4.8"/>
-                  </svg>
-                  <span>bisect — it started at 9c41f2e</span>
-                </div>
-                <div class="bp-item dead">
-                  <svg class="cbx" viewBox="0 0 22 22">
-                    <path d="M4 4.2 C 8.8 3.8, 14.2 4.3, 18.4 4 C 18.7 8.8, 18.2 13.2, 18.5 17.6 C 13.8 18, 9 17.7, 4.4 18.1 C 4.1 13.4, 4.3 8.8, 4 4.2 Z"/>
-                  </svg>
-                  <span>rerun CI until it passes</span>
-                  <svg class="strike" viewBox="0 0 140 10" preserveAspectRatio="none">
-                    <path d="M2 6 C 28 3.5, 80 7.5, 138 4.5"/>
-                  </svg>
-                </div>
-                <div class="bp-item open">
-                  <svg class="cbx" viewBox="0 0 22 22">
-                    <path d="M4.3 4.4 C 9 4, 13.8 4.5, 18.2 4.1 C 18.4 8.6, 18 13.4, 18.3 17.7 C 13.6 17.9, 9.2 17.5, 4.5 18 C 4.2 13.3, 4.5 8.9, 4.3 4.4 Z"/>
-                  </svg>
-                  <span>fix the fixture — your call</span>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
       </div>
@@ -900,7 +818,7 @@ footer {
           <div class="sess">
             <span class="s-title">PR #488 · review search index</span>
             <span class="s-agent">reviewer-488</span>
-            <span class="s-state"><a class="board-chip" href="#agent-board">board</a><span class="state-quiet">idle</span></span>
+            <span class="s-state"><span class="state-quiet">idle</span></span>
             <span class="scrib">left two notes, nothing blocking</span>
           </div>
           <!-- where the handed-over session lands; closed until it arrives -->
@@ -908,7 +826,7 @@ footer {
             <div class="sess ho-empty">
               <span class="s-title">Checkout implementation</span>
               <span class="s-agent">checkout-agent</span>
-              <span class="s-state"><span class="board-chip">board</span><span class="stamp running">Running</span></span>
+              <span class="s-state"><span class="stamp running">Running</span></span>
               <span class="scrib">still running — PR Reviewers has it now</span>
             </div>
           </div>
@@ -930,7 +848,7 @@ footer {
             <div class="sess">
               <span class="s-title">Checkout implementation</span>
               <span class="s-agent">checkout-agent</span>
-              <span class="s-state"><a class="board-chip" href="#agent-board">board</a><span class="stamp running">Running</span></span>
+              <span class="s-state"><span class="stamp running">Running</span></span>
               <span class="scrib" id="ho-scrib-from">reconciling the payment retry path</span>
             </div>
           </div>
@@ -958,7 +876,7 @@ footer {
   </div>
 
   <div class="margin-note" aria-hidden="true">
-    stuck on a red check — it's all on my board
+    stuck on a red check — it wrote you a note
     <svg viewBox="0 0 74 40" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M6 8c22 16 40 20 58 14"/>
       <path d="M57 26l9-3-6-8"/>
@@ -1088,9 +1006,10 @@ footer {
   <div class="plabel">03 · The other half</div>
   <h2>Your agents write back.</h2>
   <p class="sub">An agent that has been working for an hour has something to say, and a log
-  line is a poor instrument for saying it. So Tend splits the page by what's alive: settled
-  facts print firm, and anything still moving is drawn by hand — a status while it's
-  happening, a stamp when something needs you. Glance, and you know what's in motion.</p>
+  line is a poor instrument for saying it. So Tend splits the page by who is speaking:
+  the app prints — sessions, states, stamps, settled facts — and your agent's own words
+  are the one thing written by hand. Glance, and you know which lines a machine reported
+  and which ones an agent is telling you.</p>
 
   <div class="voices">
     <div class="voice">
@@ -1103,7 +1022,7 @@ footer {
       <p class="v-note">Sessions, states, facts.</p>
     </div>
     <div class="voice">
-      <div class="v-tag">Alive — it's drawn by hand</div>
+      <div class="v-tag">Alive — your agent writes it</div>
       <div class="v-demo">
         <div class="hand-demo">rebasing onto main — tests green so far</div>
         <div class="hand-demo g">ready for review</div>
@@ -1129,7 +1048,8 @@ footer {
   <p class="sub">Status lines are for glancing. When an agent has real thinking to show you —
   a plan, evidence, a question only you can answer — it steps up to its own board
   and writes it out: ticks what's done, crosses out what didn't survive, pins the
-  machine's receipts next to its reasoning.</p>
+  machine's receipts next to its reasoning. The board is experimental and ships
+  off by default — one switch in Settings (<em>Shared board</em>) turns it on.</p>
 
   <div class="abwrap">
     <figure class="abwin" role="img" aria-label="The board of agent babysitter-479: a handwritten plan with two items ticked and one crossed out, a pinned failing-test log with an arrow labeled 'the whole problem', a hand-drawn diagram of the payment retry path, and a handwritten question — fixture asserts on wall-clock, freeze time or widen tolerance — stamped Needs you.">

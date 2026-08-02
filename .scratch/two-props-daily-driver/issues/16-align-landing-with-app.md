@@ -1,7 +1,7 @@
 # 16 — The landing shows what a fresh install shows
 
 Type: task
-Status: open
+Status: resolved
 
 ## Question
 
@@ -37,4 +37,28 @@ sketch language ticket 15 just retired from the app.
 
 ## Answer
 
-(pending)
+**Resolved 2026-08-02**, implemented by Fable inline. Site suite 8 pass / 0
+fail. QC: `docs/ui-audit-20260802-landing-align/` — light + dark full pages
+plus a light frame with the hand-off mid-flight.
+
+- The hero has no board surfaces: all four `board-chip` uses, the
+  `board-peek` block and "full board ↗" are gone, with their now-dead CSS
+  (`.board-peek`, `.bp-head`, `.bp-body`, `.board-hint`, `.board-chip`,
+  `chip-call`). The `bp-item`/`bp-title` styles stay — §04's vignettes use
+  them. The `.sess` grid dropped its `peek` row. The attention moment
+  survives as the straight NEEDS YOU chip + the agent's red line; the
+  hero's screen-reader label was rewritten to describe what is actually
+  shown; the page margin note reads *"stuck on a red check — it wrote you
+  a note"* (was "…it's all on my board").
+- `.stamp` is now byte-for-byte the app's chip recipe (sans 9px/700,
+  1px border, radius 4, no rotation); the §04 `ab-stamp` straightened too.
+- Ticket 12's mover flies with only its RUNNING chip; timing untouched;
+  verified mid-flight in the travel capture.
+- §03's sub no longer claims statuses and stamps are drawn by hand — the
+  split is *who is speaking*: the app prints, the agent's own words
+  handwrite. Its second column is tagged **"Alive — your agent writes it"**.
+- §04 adds: *"The board is experimental and ships off by default — one
+  switch in Settings (Shared board) turns it on."*
+- Kept hand deliberately: the page's narrative margin notes and §04's board
+  content — the narrator's hand and the agent's hand, per the redrawn line
+  recorded in `design-qa.md` (revision 2026-08-02).

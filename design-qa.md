@@ -24,6 +24,23 @@ texture (agent charcoal doubles loosely, the user's fineliner runs clean,
 machine receipts stay mono), but that is texture inside the one dynamic
 language, not a third language. Dynamic vs static is the whole taxonomy.
 
+Revision 2026-08-02 (Brian, tickets 15/16): the sketch had crept past the
+taxonomy — buttons, stamps, context statuses and helper text all spoke it at
+once, and the app got hard to read. The line is redrawn at authorship:
+**dynamic means the agent's live voice**, nothing else. The hand survives in
+exactly three places — the agent's own session line, the wordmark, and the
+board's drawn marks (only elements stamped `author: "agent"` sketch; user
+marks and unstamped context-authored elements print). Configured presentation
+is static by definition: statuses and margin notes print firm small sans with
+their tone color, stamps are straight bordered chips (no rotation, no worn
+mask), authored buttons are real buttons, checkboxes are clean squares. The
+landing mirrors the app one-for-one (ticket 16): the hero shows what a fresh
+install shows — no board surfaces (the board is experimental, off by default,
+disclosed in its own act) — and the page's narrative margin notes remain the
+one hand that isn't the agent's, because there the page itself is the
+narrator. Evidence: `docs/ui-audit-20260802-app-simplify/`,
+`docs/ui-audit-20260802-landing-align/`.
+
 ## Comparison target
 
 Source visual truth:

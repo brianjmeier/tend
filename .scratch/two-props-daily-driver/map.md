@@ -157,14 +157,35 @@ light); prop 2 is deferred and sits behind a settings flag.
   through. Nothing migrates anyone's settings.json — a file with no key just
   goes dark on the next build.
 
-**Every ticket on this map is resolved.** The route as originally charted is
-walked — 04 → 11, and with them the four daily-driver frictions of ticket 03 —
-13 was chartered and closed the same day 11 landed, 12, the unordered landing
-polish, is done, and 14 arrived out of the 0.1.2 smoke round to move prop 2's
-resting position to off. Nothing on the map is open. Beyond the tickets: the
-live manual smokes listed in `HANDOFF.md` — which owe the builder profile
-`cp -R` before the next install, and where 08's board glance now inverts — and
-Brian using it.
+- [15 — Simplify the app: hand voice retreats to the agent](issues/15-simplify-app-design.md)
+  — Brian, with a screenshot of the live app: the sketch went too far and got
+  hard to read. The hand keeps exactly three homes — the agent's own session
+  line, the wordmark, and the board's drawn marks — and every configured
+  surface prints: margin notes in firm small sans with their tone, stamps as
+  one straight chip recipe (unreachable joined the family), authored buttons
+  as real buttons with the freehand SVG frame deleted, checkboxes as clean
+  squares. The rule inverted at its root: `canvasMarkVoice` sketches only
+  elements stamped `author: "agent"`, so context-authored presentation prints
+  by definition. Implemented by Fable inline (Brian: no Opus for design).
+
+- [16 — The landing shows what a fresh install shows](issues/16-align-landing-with-app.md)
+  — the hero drops every board surface (chips, peek, "full board ↗" — the
+  keep-the-peek call was superseded by 14's default flip), its chrome mirrors
+  15's app one-for-one, ticket 12's mover flies without its board chip, §03
+  says the redrawn line (the app prints, the agent's words handwrite) and §04
+  discloses the board as experimental and off by default. The page's own
+  narrative margin notes stay hand — there the page is the narrator, not the
+  app.
+
+**Every ticket on this map is resolved but one.** The route as originally
+charted is walked — 04 → 11, and with them the four daily-driver frictions of
+ticket 03 — 13 was chartered and closed the same day 11 landed, 12, the
+unordered landing polish, is done, 14 arrived out of the 0.1.2 smoke round to
+move prop 2's resting position to off, and 15/16, the design simplification
+Brian called from daily use, are done and installed at 0.1.4. Open:
+[17](issues/17-limitless-session-presentation.md) — the session-presentation
+flexibility audit (decision ticket, findings in, Brian's calls pending) — plus
+Brian's three glances in `HANDOFF.md`, and Brian using it.
 
 ## Not yet specified
 
