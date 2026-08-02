@@ -218,22 +218,44 @@ userland — the `core-imports` ratchet is untouched.
 
 ## Answer
 
-**Resolved 2026-08-02 by Brian** (question round):
+**Resolved 2026-08-02 by Brian, in two rounds — the second superseding most
+of the proposal above.**
 
-1. **Adopt** — yes.
-2. **Placement** — extend `setPresentation`.
-3. On the depth question, a correction that governs the whole spec, verbatim:
-   *"This suggests you are thinking of an interface that couples to the
-   examples I gave. That should not be the case. The context just allows the
-   user to render whatever and the Tend SDK provides the primities."* — the
-   primitives are scenario-agnostic SDK vocabulary, never named for or shaped
-   by any workflow. Indentation ships as a generic structural primitive
-   beside group, rank, and marks; no primitive is justified by, or scoped
-   to, an example.
-4. **`presentation.text` retires now**, inside the implementation ticket —
-   one less lie in the wire shape.
+**Round one** (question round): adopt per-session presentation, extend
+`setPresentation`, retire `presentation.text` now. On the depth question, a
+correction, verbatim: *"This suggests you are thinking of an interface that
+couples to the examples I gave. That should not be the case. The context just
+allows the user to render whatever and the Tend SDK provides the primities."*
 
-Decisions 4–6 of the list (ungrouped rows first, rank may order the plain
-list, 3×24 mark budget) were presented with recommendations and stand
-unaltered. Implementation chartered as
-[ticket 18](issues/18-session-annotations.md).
+**Round two** (discussion): the annotation vocabulary was still too narrow —
+Brian: *"nope, this should be waaay more general. Let's discuss something
+closer to a React Library that provides components. The components are the
+ones we already have, the title the board, the sessions, etc. The user is
+given the current view as the default view but is free to pass a custom one.
+FULL LIBERTY!"* The **context view library** is the design:
+
+- A context may ship `tend.view.tsx` default-exporting a React component that
+  owns the region's interior. Absent → today's default view. Crash → error
+  boundary, default view, honest issue line.
+- `tend/ui` exposes the primitives that already exist as `Tend.<Component>`:
+  the session anatomy (`SessionList`, `SessionCard` with a `trailing` slot,
+  `SessionTitle`, `AgentLine`, `SessionState`, `SessionActions`), region
+  furniture (`RegionTitle`, `StatusNote`, `EmptyState`), authored content
+  (`PresentationStrip`, `Artifact`, `Board`, `ActionButton`, `TextInput`,
+  `Select`, `Checkbox`), atoms (`Chip`, `Stamp`) and hooks
+  (`useContextView()`, `useActions()`). Users create and use any component
+  of their own beside them — full liberty, plain JSX/HTML/CSS on the design
+  tokens. **No `Tend.Handwritten`**: the hand voice stays the agent's alone.
+- The wire carries **dumb data only**: `setPresentation({ data })`, arbitrary
+  JSON, **no cap** (Brian: "remove the cap") — it rides every snapshot and a
+  heavy payload is the author's rope. All presentation semantics live in the
+  library; the group/rank/depth/marks annotation channel from the proposal
+  above **dies before it is born** (what survives is props on components —
+  `Chip`, `trailing` — where that vocabulary always belonged).
+- Scope: the **region interior**; the region card, drag-and-drop, windows,
+  search and canvas frame stay Tend chrome. A canvas-level view is the
+  natural second step, explicitly not this ticket.
+- `presentation.text` still retires (round one, unchanged).
+
+Implementation chartered as [ticket 18](issues/18-session-annotations.md),
+rewritten to this design.
