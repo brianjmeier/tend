@@ -1,7 +1,7 @@
 # 18 — The context view library: a context can own its own view
 
 Type: task
-Status: open
+Status: claimed
 
 ## Question
 

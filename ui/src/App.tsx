@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react"
-import { Archive, Check, FolderCode, Leaf, Pencil, Play, Plus, Reply, RotateCcw, Search, Send, Settings, X } from "lucide-react"
+import { Archive, Leaf, Plus, RotateCcw, Search, Settings, X } from "lucide-react"
 
 import {
   reservedBoardArtifactId,
@@ -18,8 +18,12 @@ import {
   type TendSettings,
 } from "./client"
 import { useRestoreFocus, trapTabKey } from "./a11y"
-import { IconActionButton } from "./controls"
 import { ArtifactPanel, ArtifactRenderer } from "./ArtifactPanel"
+import {
+  DefaultContextView,
+  TendViewProvider,
+  type TendViewRuntime,
+} from "./tend-ui"
 import {
   AttachmentWindowManager,
   type AttachmentWindowManagerHandle,
@@ -77,16 +81,6 @@ type HomeProvisionState =
   | { readonly phase: "pending" }
   | { readonly phase: "done"; readonly result: TendHomeProvisionResult }
   | { readonly phase: "failed" }
-
-const visibleSessionState = (session: TendCanvasSession) => {
-  if (session.issue !== undefined) return "needs you"
-  if (session.lifecycle === "starting") return "starting"
-  if (session.lifecycle === "missing") return "not running"
-  if (session.activity === "requires-attention") return "needs you"
-  if (session.activity === "running") return "running"
-  if (session.activity === "idle") return "idle"
-  return undefined
-}
 
 // A write the user started against a context — invoking one of its actions, or
 // starting the Context Builder. Both report the same two things: it is in
@@ -163,22 +157,6 @@ const contextBoardArtifactView = (
 
 const contextActionKey = (contextId: string, actionId: string) =>
   `${contextId}:${actionId}`
-
-/* The flag's chokepoint. With the board off, the board artifact simply is not
-   among the things a session has written, as far as this shell is concerned —
-   so the card chip, the window column and its auto-reveal all go quiet from
-   here, while every other artifact a session renders keeps flowing. */
-const activeBoardSummary = (
-  session: TendCanvasSession,
-  boardEnabled: boolean,
-): TendArtifactSummary | undefined =>
-  !boardEnabled
-    ? undefined
-    : session.artifacts?.find(
-        (artifact) =>
-          artifact.artifactId === reservedBoardArtifactId &&
-          artifact.lifecycle === "active",
-      )
 
 // Everything a session has written, as the UI holds it. `views` are what the
 // window sidebar renders, and stay empty while the fetch is in flight or after
@@ -444,388 +422,6 @@ function IntakePanel({
   )
 }
 
-function SessionCard({
-  session,
-  mutation,
-  onArchive,
-  onRename,
-  onReply,
-  onRevive,
-  onRetryMutation,
-  onPointerDown,
-  onOpen,
-  onOpenBoard,
-  boardEnabled,
-  isDragging,
-  actionsDisabled,
-}: {
-  readonly session: TendCanvasSession
-  readonly mutation: SessionMutation | undefined
-  readonly onArchive: () => void
-  readonly onRename: (displayName: string | null) => Promise<void>
-  readonly onReply: (input: string) => Promise<void>
-  readonly onRevive: () => Promise<void>
-  readonly onRetryMutation: () => void
-  readonly onPointerDown: (event: React.PointerEvent<HTMLElement>) => void
-  readonly onOpen: () => void
-  // Opens the session's window with the board already showing.
-  readonly onOpenBoard: () => void
-  readonly boardEnabled: boolean
-  readonly isDragging: boolean
-  // The session's home is unreachable: its rows still list (last known state),
-  // but every mutating action is suppressed because the daemon cannot answer.
-  readonly actionsDisabled: boolean
-}) {
-  const [editingName, setEditingName] = useState(false)
-  const [nameDraft, setNameDraft] = useState(session.displayName ?? "")
-  const [namePending, setNamePending] = useState(false)
-  const [nameError, setNameError] = useState<string | undefined>()
-  const [replying, setReplying] = useState(false)
-  const [replyPending, setReplyPending] = useState(false)
-  const [replyError, setReplyError] = useState<string | undefined>()
-  /* Card-local, like the rename beside it, and deliberately not the session
-     mutation coordinator: that queue exists to hold a card still while archive
-     or a move removes it from the canvas. A revive removes nothing — the card
-     stays exactly where it is and the snapshot reports it alive — so borrowing
-     the coordinator would lock a card for a write that never moves it. */
-  const [revivePending, setRevivePending] = useState(false)
-  const [reviveError, setReviveError] = useState<string | undefined>()
-  const replyInputRef = useRef<HTMLInputElement>(null)
-  const state = visibleSessionState(session)
-  const title = session.displayName ?? session.id
-  const labelledIdentity =
-    session.displayName === undefined
-      ? session.id
-      : `${session.displayName} (${session.id})`
-  const agentStatusId = `session-agent-status-${session.attachmentId}`
-  const archivePending =
-    mutation !== undefined && mutation.phase !== "failed"
-  const actionsBlocked = archivePending || actionsDisabled
-  const archiveLabel =
-    mutation?.kind === "archive" && mutation.phase === "pending"
-      ? `Archiving ${session.id}`
-      : mutation?.kind === "archive" && mutation.phase === "awaiting-snapshot"
-        ? `Waiting to remove ${session.id} from the canvas`
-        : mutation?.kind === "transfer" && mutation.phase !== "failed"
-          ? `Session move in progress for ${session.id}`
-        : `Archive ${session.id}`
-
-  // React's delegated onKeyDown never fires for input targets under
-  // happy-dom, so the reply input owns its Escape natively (see PathField).
-  useEffect(() => {
-    if (!replying) return
-    const input = replyInputRef.current
-    if (input === null) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || replyPending) return
-      event.stopPropagation()
-      setReplyError(undefined)
-      setReplying(false)
-    }
-    input.addEventListener("keydown", onKeyDown)
-    return () => input.removeEventListener("keydown", onKeyDown)
-  }, [replying, replyPending])
-
-  if (replying) {
-    return (
-      <article
-        className="session-card session-card--editing"
-        data-session-id={session.id}
-      >
-        <form
-          className="session-card__reply-form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (replyPending) return
-            // FormData, not controlled state: React's delegated onChange
-            // never fires for input targets under happy-dom (see rename).
-            const input = String(
-              new FormData(event.currentTarget).get("sessionInput") ?? "",
-            ).trim()
-            if (input.length === 0) return
-            setReplyPending(true)
-            setReplyError(undefined)
-            void onReply(input).then(
-              () => {
-                setReplyPending(false)
-                setReplying(false)
-              },
-              (error) => {
-                setReplyPending(false)
-                setReplyError(
-                  error instanceof TendMutationError
-                    ? error.message
-                    : "Tend could not send this message. Retry to try again.",
-                )
-              },
-            )
-          }}
-          onPointerDown={(event) => event.stopPropagation()}
-        >
-          <label className="path-field session-card__reply-label">
-            <span>Message for {title}</span>
-            <input
-              ref={replyInputRef}
-              aria-label={`Message for ${labelledIdentity}`}
-              autoFocus
-              maxLength={512}
-              name="sessionInput"
-              readOnly={replyPending}
-            />
-          </label>
-          <div className="session-card__reply-actions">
-            <button
-              className="compact-action session-card__reply-send"
-              type="submit"
-              aria-label={`Send message to ${labelledIdentity}`}
-              disabled={replyPending}
-            >
-              <Send size={15} aria-hidden="true" />
-              {replyPending ? "Sending…" : "Send"}
-            </button>
-            <button
-              className="compact-action"
-              type="button"
-              disabled={replyPending}
-              onClick={() => {
-                setReplyError(undefined)
-                setReplying(false)
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-          {replyError === undefined ? null : (
-            <span className="session-card__reply-error" role="alert">
-              {replyError}
-            </span>
-          )}
-        </form>
-      </article>
-    )
-  }
-  if (editingName) {
-    return (
-      <article
-        className="session-card session-card--editing"
-        data-session-id={session.id}
-      >
-        <form
-          className="session-card__rename-form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (namePending) return
-            const displayName = String(
-              new FormData(event.currentTarget).get("displayName") ?? "",
-            ).trim()
-            setNamePending(true)
-            setNameError(undefined)
-            const requestedName = displayName.length === 0 ? null : displayName
-            void onRename(requestedName).then(
-              () => {
-                setNamePending(false)
-                setEditingName(false)
-              },
-              (error) => {
-                setNamePending(false)
-                setNameError(
-                  error instanceof TendMutationError
-                    ? error.message
-                    : "Tend could not rename this session. Retry to try again.",
-                )
-              },
-            )
-          }}
-          onPointerDown={(event) => event.stopPropagation()}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return
-            event.stopPropagation()
-            setNameDraft(session.displayName ?? "")
-            setNameError(undefined)
-            setEditingName(false)
-          }}
-        >
-          <label className="path-field session-card__rename-label">
-            <span>Session display name</span>
-            <input
-              aria-label="Session display name"
-              autoFocus
-              maxLength={80}
-              name="displayName"
-              value={nameDraft}
-              onChange={(event) => setNameDraft(event.currentTarget.value)}
-            />
-          </label>
-          <div className="session-card__rename-actions">
-            <button
-              className="compact-action session-card__rename-save"
-              type="submit"
-              aria-label="Save session display name"
-              disabled={namePending}
-            >
-              <Check size={15} aria-hidden="true" />
-              {namePending ? "Saving…" : "Save"}
-            </button>
-            <button
-              className="compact-action session-card__rename-cancel"
-              type="button"
-              disabled={namePending}
-              onClick={() => {
-                setNameDraft(session.displayName ?? "")
-                setNameError(undefined)
-                setEditingName(false)
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-          {nameError === undefined ? null : (
-            <span className="session-card__rename-error" role="alert">
-              {nameError}
-            </span>
-          )}
-        </form>
-      </article>
-    )
-  }
-  return (
-    <article
-      className={`session-card${isDragging ? " session-card--dragging" : ""}`}
-      data-session-id={session.id}
-      onPointerDown={onPointerDown}
-    >
-      <button
-        className="session-card__open"
-        type="button"
-        aria-label={`Open session ${labelledIdentity}`}
-        aria-describedby={
-          session.agentStatus === undefined ? undefined : agentStatusId
-        }
-        disabled={session.lifecycle === "missing"}
-        onClick={onOpen}
-      >
-      <span className="session-card__body">
-        <span className="session-card__title">{title}</span>
-        {session.agentStatus === undefined ? null : (
-          <span id={agentStatusId} className="session-card__agent-status">
-            {session.agentStatus}
-          </span>
-        )}
-        {session.issue === undefined ? null : (
-          <span className="session-card__issue">{session.issue.message}</span>
-        )}
-      </span>
-      {state === undefined ? null : (
-        <span
-          className={`session-card__state${
-            session.issue !== undefined || session.lifecycle === "missing"
-              ? " session-card__state--error"
-              : session.lifecycle === "starting" || session.activity === undefined
-                ? ""
-                : ` session-card__state--${session.activity}`
-          }`}
-        >
-          {state}
-        </span>
-      )}
-      </button>
-      {activeBoardSummary(session, boardEnabled) === undefined ? null : (
-        <button
-          className="board-chip"
-          type="button"
-          aria-label={`Open board for ${labelledIdentity}`}
-          title="Open board"
-          onClick={onOpenBoard}
-        >
-          board
-        </button>
-      )}
-      {session.lifecycle === "missing" && session.revivable === true ? (
-        <IconActionButton
-          className="session-card__revive"
-          label={
-            revivePending
-              ? `Reviving ${session.id}`
-              : `Revive session ${session.id}`
-          }
-          title={`Revive ${title}`}
-          disabled={actionsBlocked || revivePending}
-          onClick={() => {
-            setRevivePending(true)
-            setReviveError(undefined)
-            void onRevive().then(
-              () => setRevivePending(false),
-              (error) => {
-                setRevivePending(false)
-                setReviveError(
-                  error instanceof TendMutationError
-                    ? error.message
-                    : "Tend could not revive this session. Retry to try again.",
-                )
-              },
-            )
-          }}
-        >
-          <Play size={17} aria-hidden="true" />
-        </IconActionButton>
-      ) : null}
-      <IconActionButton
-        className="session-card__reply-toggle"
-        label={`Message agent in ${labelledIdentity}`}
-        title={`Message ${title}`}
-        disabled={actionsBlocked || session.lifecycle === "missing"}
-        onClick={() => {
-          setReplyError(undefined)
-          setReplying(true)
-        }}
-      >
-        <Reply size={17} aria-hidden="true" />
-      </IconActionButton>
-      <IconActionButton
-        className="session-card__rename"
-        label={`Rename session ${session.id}`}
-        title={`Rename ${title}`}
-        disabled={actionsBlocked}
-        onClick={() => {
-          setNameDraft(session.displayName ?? "")
-          setNameError(undefined)
-          setEditingName(true)
-        }}
-      >
-        <Pencil size={17} aria-hidden="true" />
-      </IconActionButton>
-      <IconActionButton
-        className="session-card__archive"
-        label={archiveLabel}
-        disabled={actionsBlocked}
-        onClick={onArchive}
-      >
-        <Archive size={18} aria-hidden="true" />
-      </IconActionButton>
-      {reviveError === undefined ? null : (
-        <span className="session-card__revive-error" role="alert">
-          {reviveError}
-        </span>
-      )}
-      {mutation?.phase === "failed" ? (
-        <div className="session-card__mutation-error" role="alert">
-          <span>{mutation.message}</span>
-          <button
-            className="session-card__retry"
-            type="button"
-            aria-label={`Retry ${mutation.kind === "archive" ? "archive" : "move"} ${session.id}`}
-            onClick={onRetryMutation}
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            <RotateCcw size={14} aria-hidden="true" />
-            Retry
-          </button>
-        </div>
-      ) : null}
-    </article>
-  )
-}
-
 function ContextRegion({
   client,
   context,
@@ -845,6 +441,7 @@ function ContextRegion({
   onContextBoardOpen,
   contextBoardCall,
   boardEnabled,
+  sessionArtifacts,
 }: {
   readonly client: TendClientPort
   readonly context: TendCanvasContext
@@ -879,28 +476,81 @@ function ContextRegion({
   readonly onContextBoardOpen: (context: TendCanvasContext) => void
   readonly contextBoardCall: boolean
   readonly boardEnabled: boolean
+  // What each session has written, as the canvas already fetched it — what a
+  // view's `Artifact` renders when it names one.
+  readonly sessionArtifacts: Readonly<Record<string, SessionArtifacts>>
 }) {
-  const titleId = `context-title-${index}`
-  const sessionCount = context.sessions.length
   const hasProblem =
     context.availability === "unavailable" || context.issue !== undefined
   // A retained snapshot from a home whose stream is down: rows stay, actions
-  // go quiet, and a hand-voice stamp says so.
+  // go quiet, and a stamp says so.
   const isUnreachable = context.unreachable === true
-  const attentionWhileAway = context.attentionWhileAway ?? []
-  const presentation = hasProblem ? undefined : context.presentation
-  // The fallback for a context that never composed a surface: actions Tend
-  // labels and places itself. An action without a label is named by a button in
-  // the context's own document and has no button of its own here.
-  const legacyActions = (presentation?.actions ?? []).filter(
-    (action) => action.label !== undefined,
-  )
   const isDropEligible =
     dragVisual !== null &&
     context.id !== dragVisual.sourceContextId &&
     context.availability === "active" &&
     context.issue === undefined &&
     !isUnreachable
+
+  /* Everything the region's interior gets to reach. The library's components
+     read this, so a card the author moved into their own layout still drags,
+     opens, archives and revives — behavior lives in the components, never in
+     the arrangement. */
+  const runtime: TendViewRuntime = {
+    view: {
+      name: context.title,
+      sessions: context.sessions,
+      ...(context.presentation === undefined
+        ? {}
+        : { presentation: context.presentation }),
+      ...(context.issue === undefined ? {} : { issue: context.issue }),
+      boardEnabled,
+    },
+    titleId: `context-title-${index}`,
+    availability: context.availability,
+    unreachable: isUnreachable,
+    attentionWhileAway: context.attentionWhileAway ?? [],
+    ...(contextTransportHost(context) === undefined
+      ? {}
+      : { transportHost: contextTransportHost(context) }),
+    dispatch: (actionId, data) =>
+      client.invokeContextAction(context.id, actionId, data),
+    hasBoard: context.board !== undefined,
+    boardCall: contextBoardCall,
+    openBoard: () => onContextBoardOpen(context),
+    retry: () => void client.retry(),
+    openSource: () => void client.openContextSource(context.id),
+    legacyActionMutation: (actionId) =>
+      contextActionMutations[contextActionKey(context.id, actionId)],
+    invokeLegacyAction: (actionId) => onContextAction(context.id, actionId),
+    session: {
+      mutation: (sessionId) => mutations[sessionId],
+      isDragging: (sessionId) =>
+        dragVisual?.sessionId === sessionId &&
+        dragVisual.sourceContextId === context.id,
+      actionsDisabled: isUnreachable,
+      onPointerDown: (event, session) =>
+        onSessionPointerDown(event, session, context.id),
+      open: (session) => onSessionOpen(session, context.title),
+      openBoard: (session) => onBoardOpen(session, context.title),
+      archive: (session) => onArchive({ sessionId: session.id }),
+      retryMutation: (session) => onRetrySessionMutation(session.id),
+      rename: (session, displayName) =>
+        client
+          .setSessionDisplayName(session.id, displayName)
+          .then(() => undefined),
+      reply: (session, input) => client.sendSessionInput(session.id, input),
+      revive: (session) =>
+        client.reviveSession(session.id).then(() => undefined),
+    },
+    artifact: (sessionId, artifactId) =>
+      sessionArtifacts[sessionId]?.views.find(
+        (view) => view.artifactId === artifactId,
+      ),
+    interactWithArtifact: (sessionId, interaction) =>
+      client.dispatchArtifactInteraction(sessionId, interaction),
+  }
+
   return (
     <section
       className={`context-region${wide ? " context-region--wide" : ""}${
@@ -910,7 +560,7 @@ function ContextRegion({
           ? " context-region--drop-target"
           : ""
       }`}
-      aria-labelledby={titleId}
+      aria-labelledby={runtime.titleId}
       data-context-id={context.id}
       onPointerEnter={(event) => {
         if (isDropEligible) onDragTargetChange(event.pointerId, context.id)
@@ -921,200 +571,9 @@ function ContextRegion({
         }
       }}
     >
-      <header className="context-region__header">
-        <div className="context-region__title">
-          <div className="context-region__title-line">
-            <h2 id={titleId}>{context.title}</h2>
-            {context.availability === "unavailable" ? (
-              <span className="context-status context-status--critical">
-                <span className="status-dot status-dot--danger" aria-hidden="true" />
-                source needs attention
-              </span>
-            ) : null}
-            {isUnreachable ? (
-              <span className="session-card__state session-card__state--unreachable">
-                unreachable
-              </span>
-            ) : null}
-            {!boardEnabled || context.board === undefined ? null : (
-              <button
-                className={`board-chip${
-                  contextBoardCall ? " board-chip--call" : ""
-                }`}
-                type="button"
-                aria-label={
-                  contextBoardCall
-                    ? `Open board for ${context.title}, needs you`
-                    : `Open board for ${context.title}`
-                }
-                title="Open board"
-                onClick={() => onContextBoardOpen(context)}
-              >
-                board
-              </button>
-            )}
-          </div>
-          <span className="context-region__count">
-            {sessionCount} {sessionCount === 1 ? "session" : "sessions"}
-            {(() => {
-              const transportHost = contextTransportHost(context)
-              return transportHost === undefined
-                ? null
-                : ` · ${transportHost} over ssh`
-            })()}
-          </span>
-        </div>
-        {presentation?.status === undefined ? null : (
-          <span
-            className={`context-region__margin-note context-region__margin-note--${presentation.status.tone}`}
-          >
-            {presentation.status.text}
-          </span>
-        )}
-        {attentionWhileAway.length === 0 ? null : (
-          <span className="context-region__margin-note context-region__margin-note--critical">
-            while you were away
-          </span>
-        )}
-      </header>
-      {hasProblem ? (
-        <div className="context-load-error" role="alert">
-          <div className="context-load-error__copy">
-            <strong>
-              {context.issue === undefined
-                ? "Context source could not be loaded"
-                : "Context update needs attention"}
-            </strong>
-            <span>
-              {context.issue?.message ??
-                "Tend could not load this context’s source. Its known sessions remain visible."}
-            </span>
-            {/* The author's own sentence, under Tend's. Machine print, small
-                and quiet: it is a quotation from the context file, not
-                something Tend is saying. */}
-            {context.issue?.detail === undefined ? null : (
-              <span className="context-load-error__detail">
-                {context.issue.detail}
-              </span>
-            )}
-          </div>
-          <div className="context-load-error__actions">
-            <button
-              className="compact-action"
-              type="button"
-              aria-label={`Retry ${context.title}`}
-              onClick={() => void client.retry()}
-            >
-              <RotateCcw size={16} aria-hidden="true" />
-              Retry
-            </button>
-            <button
-              className="compact-action"
-              type="button"
-              aria-label={`Open source for ${context.title}`}
-              onClick={() => void client.openContextSource(context.id)}
-            >
-              <FolderCode size={16} aria-hidden="true" />
-              Open source
-            </button>
-          </div>
-        </div>
-      ) : null}
-      {presentation === undefined ? null : (
-        <div className="context-presentation">
-          {/* presentation.text is intentionally not rendered on the canvas:
-              explanatory copy competes with the sessions for the glance.
-              Status stays (margin note) and actions stay (controls). */}
-          {presentation.document === undefined ? null : (
-            // The context composed its own surface: Tend renders it in Tend's
-            // voice and its buttons dispatch on the same action rails, carrying
-            // whatever the surface's inputs hold. Pending and error states come
-            // from the renderer, so the legacy per-action chrome stays out of
-            // the way here.
-            <div className="context-presentation__surface">
-              <ArtifactRenderer
-                document={presentation.document}
-                {...(isUnreachable
-                  ? {}
-                  : {
-                      dispatchAction: (actionId, data) =>
-                        client.invokeContextAction(context.id, actionId, data),
-                    })}
-              />
-            </div>
-          )}
-          {presentation.document !== undefined ||
-          legacyActions.length === 0 ? null : (
-            <div className="context-presentation__actions">
-              {legacyActions.map((action) => {
-                const mutation =
-                  contextActionMutations[contextActionKey(context.id, action.id)]
-                const label =
-                  mutation?.phase === "pending"
-                    ? `${action.label} in progress`
-                    : action.label!
-                return (
-                  <div className="context-presentation__action" key={action.id}>
-                    <button
-                      className="compact-action"
-                      type="button"
-                      disabled={isUnreachable || mutation?.phase === "pending"}
-                      aria-label={label}
-                      onClick={() => onContextAction(context.id, action.id)}
-                    >
-                      {action.label}
-                    </button>
-                    {mutation?.phase === "failed" ? (
-                      <span className="context-presentation__action-error" role="alert">
-                        {mutation.message}
-                      </span>
-                    ) : null}
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      )}
-      <div className="session-grid">
-        {context.sessions.length === 0 ? (
-          <p className="empty-context">No active sessions.</p>
-        ) : (
-          context.sessions.map((session) => (
-            <SessionCard
-              key={session.id}
-              session={session}
-              mutation={mutations[session.id]}
-              onArchive={() =>
-                onArchive({
-                  sessionId: session.id,
-                })
-              }
-              onRename={(displayName) =>
-                client
-                  .setSessionDisplayName(session.id, displayName)
-                  .then(() => undefined)
-              }
-              onReply={(input) => client.sendSessionInput(session.id, input)}
-              onRevive={() =>
-                client.reviveSession(session.id).then(() => undefined)
-              }
-              onRetryMutation={() => onRetrySessionMutation(session.id)}
-              onPointerDown={(event) =>
-                onSessionPointerDown(event, session, context.id)
-              }
-              onOpen={() => onSessionOpen(session, context.title)}
-              onOpenBoard={() => onBoardOpen(session, context.title)}
-              boardEnabled={boardEnabled}
-              isDragging={
-                dragVisual?.sessionId === session.id &&
-                dragVisual.sourceContextId === context.id
-              }
-              actionsDisabled={isUnreachable}
-            />
-          ))
-        )}
-      </div>
+      <TendViewProvider runtime={runtime}>
+        <DefaultContextView />
+      </TendViewProvider>
     </section>
   )
 }
@@ -2141,6 +1600,7 @@ export function TendApp({
                 onContextBoardOpen={openContextBoard}
                 contextBoardCall={contextBoardCallContexts.has(context.id)}
                 boardEnabled={boardEnabled}
+                sessionArtifacts={sessionArtifacts}
               />
             ))}
           </div>

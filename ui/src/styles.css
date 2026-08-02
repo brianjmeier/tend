@@ -975,6 +975,36 @@ select:focus-visible {
   background: var(--accent-soft);
 }
 
+/* `Tend.Chip` — the stamp's geometry in the tone palette, for the short facts a
+   context knows and Tend does not. Firm print like every other configured
+   surface (ticket 15): the hand stays the agent's. */
+.tend-chip {
+  flex: 0 0 auto;
+  padding: 3px 7px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tend-chip--positive {
+  color: var(--positive-text);
+}
+
+.tend-chip--warning {
+  color: var(--warning-text);
+}
+
+.tend-chip--critical {
+  color: var(--critical-text);
+}
+
 .session-card__artifact-badge {
   position: absolute;
   top: 1px;
