@@ -14,6 +14,7 @@ type RecordedInput = Parameters<SessionApi["sendInput"]>[0]
 import {
   createPrBabysitterPoller,
   createPrBabysittersContextDefinition,
+  placeInStacks,
   type PrBabysitterCommand,
 } from "./pr-babysitters"
 
@@ -113,7 +114,7 @@ test("the first poll resolves a local-origin Worker's branch before viewing its 
           "--repo",
           "brianjmeier/michiadas",
           "--json",
-          "number,state,comments",
+          "number,state,comments,baseRefName,headRefName,statusCheckRollup",
         ],
         cwd: "/app-support/workers/transferred",
       },
@@ -1867,5 +1868,346 @@ test("a poll that keeps failing turns the region amber, then red, and goes green
     { text: "poll failed ×2", tone: "warning" },
     { text: "poll failed ×3", tone: "critical" },
     { text: "Watching", tone: "positive" },
+  ])
+})
+
+test("a poll publishes checks and stack placements read off the branches it already watches", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-pr-babysitters-view-data-"))
+  const manifestPath = join(root, "workers", "manifest.json")
+  const published: unknown[] = []
+  const pullRequestsByBranch: Record<string, unknown> = {
+    "feat-a": {
+      number: 10,
+      state: "OPEN",
+      comments: [],
+      baseRefName: "main",
+      headRefName: "feat-a",
+      statusCheckRollup: [
+        {
+          __typename: "CheckRun",
+          name: "checks",
+          status: "COMPLETED",
+          conclusion: "FAILURE",
+        },
+        {
+          __typename: "CheckRun",
+          name: "islands",
+          status: "COMPLETED",
+          conclusion: "SUCCESS",
+        },
+        // The legacy commit-status shape arrives in the same rollup array.
+        { __typename: "StatusContext", context: "lint", state: "FAILURE" },
+      ],
+    },
+    "feat-b": {
+      number: 11,
+      state: "OPEN",
+      comments: [],
+      baseRefName: "feat-a",
+      headRefName: "feat-b",
+      statusCheckRollup: [
+        { __typename: "CheckRun", name: "checks", status: "IN_PROGRESS" },
+      ],
+    },
+    // No rollup at all: quiet, not suspicious.
+    solo: {
+      number: 20,
+      state: "OPEN",
+      comments: [],
+      baseRefName: "main",
+      headRefName: "solo",
+    },
+  }
+  const command: PrBabysitterCommand = {
+    run: (request) => {
+      if (request.executable === "git") {
+        const branch = request.cwd?.split("/").at(-1) ?? ""
+        return Effect.succeed({ exitCode: 0, stdout: `${branch}\n` })
+      }
+      return Effect.succeed({
+        exitCode: 0,
+        stdout: JSON.stringify(pullRequestsByBranch[String(request.args[2])]),
+      })
+    },
+  }
+  const watched = ["feat-a", "feat-b", "solo"]
+  const sessions: SessionApi = {
+    archive: () => Effect.dieMessage("archive is unused in this test"),
+    create: () => Effect.dieMessage("create is unused in this test"),
+    inspect: () =>
+      Effect.succeed({
+        revision: 1,
+        sessions: watched.map((branch) => ({
+          id: `sitter-${branch}`,
+          attachmentId: `tend-zellij-${branch}`,
+          contextId: "pr-babysitters",
+          archived: false,
+          lifecycle: "alive" as const,
+        })),
+      }),
+    sendInput: () => Effect.void,
+    restore: () => Effect.dieMessage("restore is unused in this test"),
+    revive: () => Effect.dieMessage("revive is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
+    transfer: () => Effect.dieMessage("transfer is unused in this test"),
+  }
+
+  try {
+    await mkdir(join(root, "workers"), { recursive: true })
+    await writeFile(
+      manifestPath,
+      JSON.stringify({
+        version: 1,
+        sessions: Object.fromEntries(
+          watched.map((branch) => [
+            `sitter-${branch}`,
+            { state: "ready", workspacePath: `/app-support/workers/${branch}` },
+          ]),
+        ),
+      }),
+    )
+    const poller = createPrBabysitterPoller({
+      command,
+      cursorPath: join(root, "cursors", "comments.json"),
+      manifestPath,
+      repository: "brianjmeier/michiadas",
+      onData: (data) =>
+        Effect.sync(() => {
+          published.push(data)
+        }),
+    })
+
+    await Effect.runPromise(poller.poll(sessions))
+
+    // Which stack and which position are computed here in userland, from the
+    // same branches gh already returned; Tend carries the result as opaque
+    // JSON.
+    expect(published).toEqual([
+      {
+        pullRequests: [
+          {
+            sessionId: "sitter-feat-a",
+            number: 10,
+            state: "OPEN",
+            headRefName: "feat-a",
+            baseRefName: "main",
+            checks: "failing",
+            failingChecks: ["checks", "lint"],
+            stack: { root: 10, position: 1, size: 2 },
+          },
+          {
+            sessionId: "sitter-feat-b",
+            number: 11,
+            state: "OPEN",
+            headRefName: "feat-b",
+            baseRefName: "feat-a",
+            checks: "pending",
+            failingChecks: [],
+            stack: { root: 10, position: 2, size: 2, onNumber: 10 },
+          },
+          {
+            sessionId: "sitter-solo",
+            number: 20,
+            state: "OPEN",
+            headRefName: "solo",
+            baseRefName: "main",
+            checks: "none",
+            failingChecks: [],
+          },
+        ],
+      },
+    ])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a rollup in a shape this poller has never seen reads as no checks, never a failed poll", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-pr-babysitters-odd-rollup-"))
+  const manifestPath = join(root, "workers", "manifest.json")
+  const published: unknown[] = []
+  const sessions: SessionApi = {
+    archive: () => Effect.dieMessage("archive is unused in this test"),
+    create: () => Effect.dieMessage("create is unused in this test"),
+    inspect: () =>
+      Effect.succeed({
+        revision: 1,
+        sessions: [
+          {
+            id: "worker-1",
+            attachmentId: "tend-zellij-worker-1",
+            contextId: "pr-babysitters",
+            archived: false,
+            lifecycle: "alive" as const,
+          },
+        ],
+      }),
+    sendInput: () => Effect.void,
+    restore: () => Effect.dieMessage("restore is unused in this test"),
+    revive: () => Effect.dieMessage("revive is unused in this test"),
+    setDisplayName: () => Effect.dieMessage("setDisplayName is unused in this test"),
+    transfer: () => Effect.dieMessage("transfer is unused in this test"),
+  }
+
+  try {
+    await mkdir(join(root, "workers"), { recursive: true })
+    await writeFile(
+      manifestPath,
+      JSON.stringify({
+        version: 1,
+        sessions: {
+          "worker-1": { state: "ready", workspacePath: "/app-support/workers/worker-1" },
+        },
+      }),
+    )
+    await Effect.runPromise(
+      createPrBabysitterPoller({
+        command: {
+          run: ({ executable }) =>
+            Effect.succeed(
+              executable === "git"
+                ? { exitCode: 0, stdout: "branch-42\n" }
+                : {
+                    exitCode: 0,
+                    stdout: JSON.stringify({
+                      number: 42,
+                      state: "OPEN",
+                      comments: [],
+                      statusCheckRollup: { unexpected: "shape" },
+                    }),
+                  },
+            ),
+        },
+        cursorPath: join(root, "cursors", "comments.json"),
+        manifestPath,
+        repository: "brianjmeier/michiadas",
+        onData: (data) =>
+          Effect.sync(() => {
+            published.push(data)
+          }),
+      }).poll(sessions),
+    )
+
+    expect(published).toEqual([
+      {
+        pullRequests: [
+          {
+            sessionId: "worker-1",
+            number: 42,
+            state: "OPEN",
+            checks: "none",
+            failingChecks: [],
+          },
+        ],
+      },
+    ])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("placeInStacks reads chains off base and head branches, and a cycle cannot hang it", () => {
+  expect(
+    placeInStacks([
+      { number: 1, headRefName: "a", baseRefName: "main" },
+      { number: 2, headRefName: "b", baseRefName: "a" },
+      { number: 3, headRefName: "c", baseRefName: "b" },
+      { number: 9, headRefName: "z", baseRefName: "main" },
+    ]),
+  ).toEqual(
+    new Map([
+      [1, { root: 1, position: 1, size: 3 }],
+      [2, { root: 1, position: 2, size: 3, onNumber: 1 }],
+      [3, { root: 1, position: 3, size: 3, onNumber: 2 }],
+    ]),
+  )
+
+  // Never what anyone meant, but representable in git: broken at the lowest
+  // number rather than walked forever.
+  expect(
+    placeInStacks([
+      { number: 6, headRefName: "y", baseRefName: "x" },
+      { number: 5, headRefName: "x", baseRefName: "y" },
+    ]),
+  ).toEqual(
+    new Map([
+      [5, { root: 5, position: 1, size: 2 }],
+      [6, { root: 5, position: 2, size: 2, onNumber: 5 }],
+    ]),
+  )
+})
+
+test("a failing poll keeps the last good view data beside its warning instead of erasing it", async () => {
+  const presentations: ContextPresentation[] = []
+  let watcher: Effect.Effect<unknown, unknown, never> | undefined
+  let registryIsReachable = true
+
+  const definition = createPrBabysittersContextDefinition({
+    command: {
+      run: () => Effect.dieMessage("no command runs against zero sessions"),
+    },
+    cursorPath: "/missing/pr-babysitters-cursors.json",
+    manifestPath: "/missing/workers-manifest.json",
+    repository: "brianjmeier/michiadas",
+    pollInterval: "30 seconds",
+  })
+  const toolkit: ContextToolkit = {
+    sessions: {
+      archive: () => Effect.dieMessage("archive is unused here"),
+      create: () => Effect.dieMessage("create is unused here"),
+      inspect: () =>
+        registryIsReachable
+          ? Effect.succeed({ revision: 0, sessions: [] })
+          : Effect.fail(new SessionOperationError("registry-unavailable")),
+      restore: () => Effect.dieMessage("restore is unused here"),
+      revive: () => Effect.dieMessage("revive is unused here"),
+      sendInput: () => Effect.dieMessage("sendInput is unused here"),
+      setDisplayName: () => Effect.dieMessage("setDisplayName is unused here"),
+      transfer: () => Effect.dieMessage("transfer is unused here"),
+    },
+    companion: () => ({
+      consult: () => Effect.dieMessage("companion is unused here"),
+      dispatch: () => Effect.dieMessage("companion is unused here"),
+    }),
+    run: (effect) =>
+      Effect.sync(() => {
+        watcher = effect as Effect.Effect<unknown, unknown, never>
+      }),
+    setPresentation: (presentation) =>
+      Effect.sync(() => {
+        presentations.push(presentation)
+      }),
+    setBoard: () => Effect.dieMessage("setBoard is unused here"),
+    setIntake: () => Effect.void,
+  }
+
+  await Effect.runPromise(Effect.scoped(definition.setup!(toolkit)))
+
+  await Effect.runPromise(
+    Effect.provide(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.fork(watcher!)
+        yield* TestClock.adjust("0 millis")
+        registryIsReachable = false
+        yield* TestClock.adjust("30 seconds")
+        yield* Fiber.interrupt(fiber)
+      }),
+      TestContext.TestContext,
+    ) as Effect.Effect<void>,
+  )
+
+  // A publish replaces the whole presentation, so the definition carries its
+  // last data into the loop's own failure report — the region turns amber
+  // without the stacks and checks going blank.
+  expect(presentations).toEqual([
+    { status: { text: "Watching", tone: "positive" } },
+    {
+      status: { text: "Watching", tone: "positive" },
+      data: { pullRequests: [] },
+    },
+    {
+      status: { text: "poll failed ×1", tone: "warning" },
+      data: { pullRequests: [] },
+    },
   ])
 })

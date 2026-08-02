@@ -9,6 +9,11 @@ import type {
   ContextPresentationStatus,
   SessionApi,
 } from "tend"
+import type {
+  BabysitterPullRequestView,
+  BabysitterStackPlacement,
+  BabysitterViewData,
+} from "./babysitter-view-data"
 
 export const PR_BABYSITTERS_CONTEXT_ID = "pr-babysitters"
 
@@ -35,10 +40,18 @@ interface PullRequestComment {
   readonly author: { readonly login: string }
 }
 
+interface PullRequestChecks {
+  readonly summary: BabysitterPullRequestView["checks"]
+  readonly failing: readonly string[]
+}
+
 interface PullRequestSnapshot {
   readonly number: number
   readonly state: "OPEN" | "CLOSED" | "MERGED"
   readonly comments: readonly PullRequestComment[]
+  readonly headRefName?: string
+  readonly baseRefName?: string
+  readonly checks: PullRequestChecks
 }
 
 type CommentCursors = Readonly<
@@ -51,6 +64,15 @@ export interface CreatePrBabysitterPollerOptions {
   readonly manifestPath: string
   readonly repository: string
   readonly commandTimeout?: Duration.DurationInput
+  /**
+   * Receives what this poll saw — every watched PR's checks and stack
+   * placement — at the end of each successful pass. The definition wires this
+   * to `setPresentation({ data })` for `tend.view.tsx` to read; a poller
+   * built without it watches exactly as before.
+   */
+  readonly onData?: (
+    data: BabysitterViewData,
+  ) => Effect.Effect<void, unknown>
 }
 
 export interface CreatePrBabysittersContextDefinitionOptions {
@@ -134,6 +156,74 @@ const decodeWorkspaces = (contents: string): Readonly<Record<string, string>> =>
   return workspaces
 }
 
+const FAILING_CHECK_CONCLUSIONS = new Set([
+  "FAILURE",
+  "TIMED_OUT",
+  "ACTION_REQUIRED",
+  "STARTUP_FAILURE",
+])
+
+const NAMED_FAILING_CHECKS_LIMIT = 3
+
+/**
+ * Read `statusCheckRollup` the way a babysitter needs it: which checks are
+ * red, and whether anything is still running. Deliberately lenient where
+ * everything around it is strict — a rollup gh did not return, or returned in
+ * a shape this file has not seen, is "no checks reported", never a failed
+ * poll: the comment-watching this context exists for must not stop because
+ * CI reporting changed shape.
+ */
+const decodeChecks = (value: unknown): PullRequestChecks => {
+  if (!Array.isArray(value)) return { summary: "none", failing: [] }
+  const failing: string[] = []
+  let pending = 0
+  let reported = 0
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) continue
+    const record = entry as Record<string, unknown>
+    // A CheckRun has `name`/`status`/`conclusion`; a legacy StatusContext has
+    // `context`/`state`. Both arrive in the same rollup array.
+    const name =
+      typeof record["name"] === "string"
+        ? record["name"]
+        : typeof record["context"] === "string"
+          ? record["context"]
+          : "unnamed check"
+    if (typeof record["state"] === "string") {
+      reported += 1
+      if (record["state"] === "FAILURE" || record["state"] === "ERROR") {
+        failing.push(name)
+      } else if (record["state"] === "PENDING" || record["state"] === "EXPECTED") {
+        pending += 1
+      }
+      continue
+    }
+    if (typeof record["status"] !== "string") continue
+    reported += 1
+    if (record["status"] !== "COMPLETED") {
+      pending += 1
+      continue
+    }
+    if (
+      typeof record["conclusion"] === "string" &&
+      FAILING_CHECK_CONCLUSIONS.has(record["conclusion"])
+    ) {
+      failing.push(name)
+    }
+  }
+  return {
+    summary:
+      failing.length > 0
+        ? "failing"
+        : pending > 0
+          ? "pending"
+          : reported > 0
+            ? "passing"
+            : "none",
+    failing: failing.slice(0, NAMED_FAILING_CHECKS_LIMIT),
+  }
+}
+
 const decodePullRequest = (stdout: string): PullRequestSnapshot => {
   const value: unknown = JSON.parse(stdout)
   if (
@@ -146,8 +236,24 @@ const decodePullRequest = (stdout: string): PullRequestSnapshot => {
   ) {
     throw new Error("The pull request response is invalid.")
   }
+  const record = value as Record<string, unknown>
+  const branches = {
+    ...(typeof record["headRefName"] === "string" && record["headRefName"] !== ""
+      ? { headRefName: record["headRefName"] }
+      : {}),
+    ...(typeof record["baseRefName"] === "string" && record["baseRefName"] !== ""
+      ? { baseRefName: record["baseRefName"] }
+      : {}),
+  }
+  const checks = decodeChecks(record["statusCheckRollup"])
   if (value.state === "MERGED") {
-    return { number: value.number as number, state: "MERGED", comments: [] }
+    return {
+      number: value.number as number,
+      state: "MERGED",
+      comments: [],
+      ...branches,
+      checks,
+    }
   }
   if (!("comments" in value) || !Array.isArray(value.comments)) {
     throw new Error("The pull request response is invalid.")
@@ -172,7 +278,89 @@ const decodePullRequest = (stdout: string): PullRequestSnapshot => {
     number: value.number as number,
     state: value.state as PullRequestSnapshot["state"],
     comments,
+    ...branches,
+    checks,
   }
+}
+
+/**
+ * Where each watched PR stands among the other watched PRs — a stack is a
+ * chain of branches, read off the same `baseRefName`/`headRefName` every PR
+ * already carries. Pure and exported so the relationship the view draws can
+ * be pinned without a poller around it.
+ *
+ * A PR whose base is another watched PR's head stacks on it. The root is the
+ * PR at the bottom; positions count 1-based from there. A PR in no stack gets
+ * no placement. A cycle (never what anyone meant, but representable in git)
+ * is broken at its lowest PR number rather than looping forever.
+ */
+export const placeInStacks = (
+  pullRequests: readonly {
+    readonly number: number
+    readonly headRefName?: string
+    readonly baseRefName?: string
+  }[],
+): ReadonlyMap<number, BabysitterStackPlacement> => {
+  const byHead = new Map<string, number>()
+  for (const pullRequest of pullRequests) {
+    if (
+      pullRequest.headRefName !== undefined &&
+      !byHead.has(pullRequest.headRefName)
+    ) {
+      byHead.set(pullRequest.headRefName, pullRequest.number)
+    }
+  }
+  const parentOf = new Map<number, number>()
+  const childrenOf = new Map<number, number[]>()
+  for (const pullRequest of pullRequests) {
+    const parent =
+      pullRequest.baseRefName === undefined
+        ? undefined
+        : byHead.get(pullRequest.baseRefName)
+    if (parent === undefined || parent === pullRequest.number) continue
+    parentOf.set(pullRequest.number, parent)
+    childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), pullRequest.number])
+  }
+  const placements = new Map<number, BabysitterStackPlacement>()
+  const placed = new Set<number>()
+  const walk = (root: number) => {
+    const members: { number: number; position: number; onNumber?: number }[] = []
+    const queue: { number: number; position: number; onNumber?: number }[] = [
+      { number: root, position: 1 },
+    ]
+    while (queue.length > 0) {
+      const next = queue.shift()!
+      if (placed.has(next.number)) continue
+      placed.add(next.number)
+      members.push(next)
+      for (const child of [...(childrenOf.get(next.number) ?? [])].sort(
+        (left, right) => left - right,
+      )) {
+        queue.push({ number: child, position: next.position + 1, onNumber: next.number })
+      }
+    }
+    if (members.length < 2) return
+    for (const member of members) {
+      placements.set(member.number, {
+        root,
+        position: member.position,
+        size: members.length,
+        ...(member.onNumber === undefined ? {} : { onNumber: member.onNumber }),
+      })
+    }
+  }
+  const numbers = [...pullRequests.map(({ number }) => number)].sort(
+    (left, right) => left - right,
+  )
+  for (const number of numbers) {
+    if (!parentOf.has(number)) walk(number)
+  }
+  // Whatever remains unplaced but parented is a cycle; its lowest number is
+  // as good a root as any.
+  for (const number of numbers) {
+    if (parentOf.has(number) && !placed.has(number)) walk(number)
+  }
+  return placements
 }
 
 const latestCommentId = (pullRequest: PullRequestSnapshot): string | null =>
@@ -311,6 +499,7 @@ export const createPrBabysitterPoller = ({
   repository,
   cursorPath,
   commandTimeout = "10 seconds",
+  onData,
 }: CreatePrBabysitterPollerOptions) => {
   const runCommand: PrBabysitterCommand["run"] = (request) =>
     command.run(request).pipe(
@@ -347,7 +536,26 @@ export const createPrBabysitterPoller = ({
           )
           if (cleanupPersisted) cursors = prunedCursors
         }
-        if (watched.length === 0) return
+        // What this pass saw, for the region's own view. A session whose PR
+        // could not be read this pass contributes no row — its card still
+        // renders, unplaced, which is the honest thing to show for it.
+        const observed: Omit<BabysitterPullRequestView, "stack">[] = []
+        const publishObserved = () =>
+          onData === undefined
+            ? Effect.void
+            : onData({
+                pullRequests: (() => {
+                  const placements = placeInStacks(observed)
+                  return observed.map((row) => {
+                    const stack = placements.get(row.number)
+                    return stack === undefined ? row : { ...row, stack }
+                  })
+                })(),
+              })
+        if (watched.length === 0) {
+          yield* publishObserved()
+          return
+        }
         const manifest = yield* Effect.tryPromise(() =>
           readFile(manifestPath, "utf8"),
         )
@@ -375,7 +583,7 @@ export const createPrBabysitterPoller = ({
                 "--repo",
                 repository,
                 "--json",
-                "number,state,comments",
+                "number,state,comments,baseRefName,headRefName,statusCheckRollup",
               ],
               cwd,
             })
@@ -393,6 +601,19 @@ export const createPrBabysitterPoller = ({
               cursors = updatedCursors
               return
             }
+            observed.push({
+              sessionId: session.id,
+              number: pullRequest.number,
+              state: pullRequest.state,
+              ...(pullRequest.headRefName === undefined
+                ? {}
+                : { headRefName: pullRequest.headRefName }),
+              ...(pullRequest.baseRefName === undefined
+                ? {}
+                : { baseRefName: pullRequest.baseRefName }),
+              checks: pullRequest.checks.summary,
+              failingChecks: pullRequest.checks.failing,
+            })
             const hasNewHumanComment = newCommentsSince(
               pullRequest,
               cursorFor(cursors, session.id, pullRequest.number),
@@ -415,6 +636,7 @@ export const createPrBabysitterPoller = ({
             cursors = updatedCursors
           }).pipe(Effect.catchAll(() => Effect.void))
         }
+        yield* publishObserved()
       }),
   }
 }
@@ -450,17 +672,59 @@ export const createPrBabysittersContextDefinition = ({
   cursorPath,
   pollInterval = "30 seconds",
 }: CreatePrBabysittersContextDefinitionOptions): ContextDefinition => {
-  const poller = createPrBabysitterPoller({
-    command,
-    cursorPath,
-    manifestPath,
-    repository,
-  })
+  /* A publish replaces the whole presentation, so whoever publishes the
+     status must carry the data and the other way round — otherwise the
+     supervised loop's "poll failed ×2" would erase the stacks and checks the
+     last good poll saw, which are still the truest thing known. Identical
+     consecutive payloads stay unsent: a poll that saw nothing new says
+     nothing new. */
+  let lastStatus = babysittingStatus(0)
+  let lastData: BabysitterViewData | undefined
+  let lastPublished: string | undefined
+  const publishCarried = (
+    setPresentation: (presentation: {
+      status: ContextPresentationStatus
+      data?: BabysitterViewData
+    }) => Effect.Effect<void, unknown>,
+  ) =>
+    Effect.suspend(() => {
+      const presentation = {
+        status: lastStatus,
+        ...(lastData === undefined ? {} : { data: lastData }),
+      }
+      const rendered = JSON.stringify(presentation)
+      if (rendered === lastPublished) return Effect.void
+      return setPresentation(presentation).pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            lastPublished = rendered
+          }),
+        ),
+      )
+    })
   return {
     id: PR_BABYSITTERS_CONTEXT_ID,
     title: "PR Babysitters",
-    setup: ({ run, sessions, setIntake, setPresentation }) =>
-      setPresentation({ status: babysittingStatus(0) }).pipe(
+    setup: ({ run, sessions, setIntake, setPresentation }) => {
+      // Built here rather than beside the definition because `onData` needs
+      // this activation's `setPresentation` — the poll that saw the world and
+      // the publish that shows it belong to the same lifetime.
+      const poller = createPrBabysitterPoller({
+        command,
+        cursorPath,
+        manifestPath,
+        repository,
+        onData: (data) =>
+          Effect.suspend(() => {
+            lastData = data
+            // A pass that delivered data is a pass that succeeded, so the
+            // status printed beside it is the healthy one — the loop's own
+            // recovery report lands right after and dedupes to nothing.
+            lastStatus = babysittingStatus(0)
+            return publishCarried(setPresentation)
+          }),
+      })
+      return publishCarried(setPresentation).pipe(
         // A session dropped here is being handed a pull request to watch. The
         // poller finds the rest from the workspace's branch; what it cannot
         // guess is which PR the human meant, so the door asks — and the question
@@ -487,14 +751,16 @@ export const createPrBabysittersContextDefinition = ({
             supervisedLoop(poller.poll(sessions), {
               interval: pollInterval,
               report: ({ consecutiveFailures }) =>
-                setPresentation({
-                  status: babysittingStatus(consecutiveFailures),
+                Effect.suspend(() => {
+                  lastStatus = babysittingStatus(consecutiveFailures)
+                  return publishCarried(setPresentation)
                 }),
             }),
             { label: "poll pull requests" },
           ),
         ),
-      ),
+      )
+    },
     // Runs before the move commits, so a commit that fails after this succeeds
     // means the user's retry calls it again with the same answers. Sending the
     // brief twice is survivable; anything that costs money or creates a
