@@ -348,7 +348,7 @@ const componentDeclaresAction = (
   return false
 }
 
-const freezeJson = <A extends ArtifactJsonValue>(value: A): A => {
+export const freezeJson = <A extends ArtifactJsonValue>(value: A): A => {
   if (Array.isArray(value)) {
     value.forEach((entry) => freezeJson(entry))
   } else if (isPlainRecord(value)) {

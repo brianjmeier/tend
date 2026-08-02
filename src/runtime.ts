@@ -22,6 +22,7 @@ import {
   ArtifactError,
   boundedInteractionData,
   decodeArtifactDocument,
+  freezeJson,
   makeJsonArtifactStore,
   startArtifactService,
   summarizeArtifact,
@@ -49,6 +50,7 @@ import {
   describeContextDefinitionFailure,
   contextRunLabelOffence,
   makeContextEnvironment,
+  publishableJson,
   type ContextDefinition,
   type ContextRunOptions,
   type ContextDefinitionFactory,
@@ -263,7 +265,14 @@ const createContextPresentationState = (): ContextPresentationState => {
                 tone: presentation.status.tone,
               }),
             }),
-        text: Object.freeze([...(presentation.text ?? [])]),
+        /* Normalized through JSON and frozen here, once. The author keeps
+           whatever object they handed over and may go on mutating it; the
+           snapshot holds a detached copy, which is also what lets the model
+           compare presentations by identity rather than by walking a payload
+           with no ceiling on it. */
+        ...(presentation.data === undefined
+          ? {}
+          : { data: freezeJson(publishableJson(presentation.data)!) }),
         actions: Object.freeze(
           (presentation.actions ?? []).map((action) =>
             Object.freeze({

@@ -11,6 +11,7 @@ import {
   Stream,
   SubscriptionRef,
 } from "effect"
+import { freezeJson } from "./artifact"
 import type { CanvasContextPresentation, CanvasSnapshot } from "./model"
 import {
   ContextBuilderSessionViewSchema,
@@ -155,7 +156,11 @@ const freezePresentation = (
             tone: presentation.status.tone,
           }),
         }),
-    text: Object.freeze([...presentation.text]),
+    // Opaque and uncapped: the context's own JSON, frozen all the way down and
+    // never inspected. Only that context's own view knows what is in it.
+    ...(presentation.data === undefined
+      ? {}
+      : { data: freezeJson(presentation.data) }),
     actions: Object.freeze(
       presentation.actions.map((action) =>
         Object.freeze({

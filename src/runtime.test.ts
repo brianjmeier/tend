@@ -5165,7 +5165,7 @@ test("a context publishes bounded presentation metadata without exposing action 
         `  id: "workers", title: "Workers",`,
         "  setup: (toolkit) => toolkit.setPresentation({",
         `    status: { text: "Ready", tone: "positive" },`,
-        `    text: ["Review incoming pull requests."],`,
+        `    data: { lanes: [{ name: "queue", ids: ["one", "two"] }] },`,
         "    actions: [{",
         `      id: "review-next", label: "Review next",`,
         "      run: () => Effect.void,",
@@ -5192,10 +5192,103 @@ test("a context publishes bounded presentation metadata without exposing action 
       presentation: {
         revision: 1,
         status: { text: "Ready", tone: "positive" },
-        text: ["Review incoming pull requests."],
+        data: { lanes: [{ name: "queue", ids: ["one", "two"] }] },
         actions: [{ id: "review-next", label: "Review next" }],
       },
     })
+    // Detached from the author's object and frozen all the way down: the
+    // snapshot is the one thing a remote home reads, and a context that keeps
+    // mutating what it published must not be able to rewrite it.
+    const data = snapshot.contexts[0]?.presentation?.data as {
+      readonly lanes: readonly { readonly ids: readonly string[] }[]
+    }
+    expect(Object.isFrozen(data)).toBe(true)
+    expect(Object.isFrozen(data.lanes[0]?.ids)).toBe(true)
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a presentation that still names the retired text channel is refused", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.setPresentation({",
+        `    text: ["Review incoming pull requests."],`,
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
+          return yield* nextSnapshotMatching(
+            runtime,
+            (candidate) => candidate.contexts[0]?.issue !== undefined,
+          )
+        }),
+      ),
+    )
+
+    // No shim: the channel is gone, and a context still writing to it says so
+    // out loud rather than publishing a presentation with a field nobody reads.
+    expect(snapshot.contexts[0]?.presentation).toBeUndefined()
+    expect(snapshot.contexts[0]?.issue?.code).toBe("context-reload-failed")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a context's data payload publishes with no cap on it", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { defineContext } from "tend"`,
+        "export default defineContext({",
+        `  id: "workers", title: "Workers",`,
+        "  setup: (toolkit) => toolkit.setPresentation({",
+        "    data: {",
+        "      lanes: Array.from({ length: 2000 }, (_unused, index) => ({",
+        "        name: `lane-${index}`,",
+        "        note: `${index}`.repeat(40),",
+        "      })),",
+        "    },",
+        "  }),",
+        "})",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    const data = snapshot.contexts[0]?.presentation?.data as
+      | { readonly lanes: readonly unknown[] }
+      | undefined
+    // Well past the 8 KiB every compiled surface beside it is held to. Brian:
+    // "remove the cap" — the author's view is the only thing that reads this.
+    expect(data?.lanes.length).toBe(2000)
+    expect(
+      new TextEncoder().encode(JSON.stringify(data)).byteLength,
+    ).toBeGreaterThan(8 * 1024)
   } finally {
     await rm(contextsDirectory, { recursive: true, force: true })
   }
@@ -5818,7 +5911,6 @@ test("an invalid candidate presentation leaves the last-good presentation active
       presentation: {
         revision: 1,
         status: { text: "Ready", tone: "positive" },
-        text: [],
         actions: [{ id: "review-next", label: "Review next" }],
       },
       issue: {
@@ -5887,7 +5979,6 @@ test("a staged candidate presentation is not visible when setup fails", async ()
       presentation: {
         revision: 1,
         status: { text: "Ready", tone: "positive" },
-        text: [],
         actions: [],
       },
       issue: {

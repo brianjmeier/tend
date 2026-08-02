@@ -2337,7 +2337,6 @@ describe("Tauri Tend client adapter", () => {
     event.snapshot.contexts[0]!.presentation = {
       revision: 3,
       status: { text: "Ready", tone: "positive" },
-      text: [],
       // The action carries no label: the button in the document names it.
       actions: [{ id: "start-worker" }],
       document: {
@@ -2386,6 +2385,58 @@ describe("Tauri Tend client adapter", () => {
     })
   })
 
+  test("carries a context's data payload across the canvas stream, uncapped", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    const event = snapshotEvent(5, 2) as ReturnType<typeof snapshotEvent> & {
+      snapshot: { contexts: Array<Record<string, unknown>> }
+    }
+    // Far past every other bound on this wire — the data channel has none, and
+    // a heavy payload is the author's rope rather than a protocol failure.
+    const lanes = Array.from({ length: 400 }, (_unused, index) => ({
+      name: `lane-${index}`,
+      ids: [`s-${index}`],
+      depth: index % 5,
+    }))
+    event.snapshot.contexts[0]!.presentation = {
+      revision: 3,
+      data: { lanes },
+      actions: [],
+    }
+
+    emit(helloEvent, readyEvent, event)
+
+    const decoded = client.getState().snapshot?.contexts[0]?.presentation
+      ?.data as
+      | { readonly lanes: readonly { readonly name: string }[] }
+      | undefined
+    expect(decoded?.lanes.length).toBe(400)
+    expect(decoded?.lanes[399]?.name).toBe("lane-399")
+    // Frozen along the branch, like everything else this decoder hands over.
+    expect(Object.isFrozen(decoded)).toBe(true)
+    expect(Object.isFrozen(decoded?.lanes[0])).toBe(true)
+  })
+
+  test("refuses a presentation still carrying the retired text channel", async () => {
+    const { client, emit } = makeCanvasHarness()
+    await client.start()
+    const event = snapshotEvent(5, 2) as ReturnType<typeof snapshotEvent> & {
+      snapshot: { contexts: Array<Record<string, unknown>> }
+    }
+    event.snapshot.contexts[0]!.presentation = {
+      revision: 3,
+      text: ["Review incoming pull requests."],
+      actions: [],
+    }
+
+    emit(helloEvent, readyEvent, event)
+
+    expect(client.getState()).toMatchObject({
+      status: "unavailable",
+      issue: { code: "protocol-unavailable" },
+    })
+  })
+
   test("rejects an inline presentation surface beyond the region's component cap", async () => {
     const { client, emit } = makeCanvasHarness()
     await client.start()
@@ -2399,7 +2450,6 @@ describe("Tauri Tend client adapter", () => {
     }))
     event.snapshot.contexts[0]!.presentation = {
       revision: 3,
-      text: [],
       actions: [],
       document: {
         version: 1,

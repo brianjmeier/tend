@@ -223,7 +223,6 @@ const presentationSnapshot = (components: number) => ({
         sessions: [],
         presentation: {
           revision: 1,
-          text: [],
           actions: [],
           document: documentOf(components),
         },

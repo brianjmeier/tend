@@ -159,7 +159,12 @@ export interface TendCanvasPresentation {
     readonly text: string
     readonly tone: "neutral" | "positive" | "warning" | "critical"
   }
-  readonly text: readonly string[]
+  /**
+   * The context's own JSON, published through `setPresentation({ data })` for
+   * its own `tend.view.tsx` to read. Uncapped and opaque — Tend carries it and
+   * never looks inside. Absent when the context published none.
+   */
+  readonly data?: TendArtifactJsonValue
   readonly actions: readonly {
     readonly id: string
     /**

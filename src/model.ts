@@ -3,12 +3,13 @@ import {
   ArtifactDocumentSchema,
   ArtifactSummarySchema,
   type ArtifactDocument,
+  type ArtifactJsonValue,
   type ArtifactSummary,
 } from "./artifact"
 import {
   ContextPresentationActionMetadataSchema,
+  ContextPresentationDataSchema,
   ContextPresentationStatusSchema,
-  ContextPresentationTextBlockSchema,
   type ContextDefinition,
 } from "./context"
 import type {
@@ -65,7 +66,11 @@ export interface CanvasContextPresentation {
     readonly text: string
     readonly tone: "neutral" | "positive" | "warning" | "critical"
   }
-  readonly text: readonly string[]
+  /**
+   * The context's own JSON, for the context's own view. Uncapped and opaque:
+   * Tend carries it and never reads it.
+   */
+  readonly data?: ArtifactJsonValue
   readonly actions: readonly {
     readonly id: string
     readonly label?: string
@@ -177,11 +182,7 @@ export const CanvasContextPresentationSchema = Schema.Struct({
     ),
   ),
   status: Schema.optional(ContextPresentationStatusSchema),
-  text: Schema.Array(ContextPresentationTextBlockSchema).pipe(
-    Schema.filter((blocks) => blocks.length <= 8, {
-      message: () => "must include at most 8 text blocks",
-    }),
-  ),
+  data: Schema.optional(ContextPresentationDataSchema),
   actions: Schema.Array(ContextPresentationActionMetadataSchema).pipe(
     Schema.filter(
       (actions) =>
@@ -289,8 +290,10 @@ const canvasPresentationsEqual = (
     left.revision === right.revision &&
     left.status?.text === right.status?.text &&
     left.status?.tone === right.status?.tone &&
-    left.text.length === right.text.length &&
-    left.text.every((text, index) => text === right.text[index]) &&
+    // Normalized and frozen once per publish, like the compiled document below:
+    // the same revision is the same detached object, and walking an uncapped
+    // payload on every equality check is exactly what the cap used to prevent.
+    left.data === right.data &&
     left.actions.length === right.actions.length &&
     left.actions.every(
       (action, index) =>
@@ -380,7 +383,7 @@ const freezePresentation = (
             tone: presentation.status.tone,
           }),
         }),
-    text: Object.freeze([...presentation.text]),
+    ...(presentation.data === undefined ? {} : { data: presentation.data }),
     actions: Object.freeze(
       presentation.actions.map((action) =>
         Object.freeze({

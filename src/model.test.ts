@@ -45,7 +45,6 @@ test("canvas snapshots carry only immutable context presentation metadata", () =
         {
           revision: 1,
           status: { text: "Ready", tone: "positive" as const },
-          text: ["Review incoming pull requests."],
           actions: [{ id: "review-next", label: "Review next" }],
         },
       ],
@@ -60,13 +59,11 @@ test("canvas snapshots carry only immutable context presentation metadata", () =
     presentation: {
       revision: 1,
       status: { text: "Ready", tone: "positive" },
-      text: ["Review incoming pull requests."],
       actions: [{ id: "review-next", label: "Review next" }],
     },
   })
   expectFrozen(snapshot.contexts[0]?.presentation)
   expectFrozen(snapshot.contexts[0]?.presentation?.status)
-  expectFrozen(snapshot.contexts[0]?.presentation?.text)
   expectFrozen(snapshot.contexts[0]?.presentation?.actions)
   expectFrozen(snapshot.contexts[0]?.presentation?.actions[0])
 })

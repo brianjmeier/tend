@@ -1972,7 +1972,6 @@ describe("Tend application bootstrap", () => {
               presentation: {
                 revision: 2,
                 status: { text: "Ready for review", tone: "positive" },
-                text: ["Review the next incoming pull request."],
                 actions: [{ id: "review-next", label: "Review next" }],
               },
             },
@@ -2031,7 +2030,6 @@ describe("Tend application bootstrap", () => {
               presentation: {
                 revision: 3,
                 status: { text: "Ready", tone: "positive" },
-                text: [],
                 // No label: the author's button carries the copy.
                 actions: [{ id: "start-worker" }],
                 document: {
@@ -2112,7 +2110,6 @@ describe("Tend application bootstrap", () => {
             presentation: {
               revision: 2,
               status: { text: "Ready for review", tone: "positive" },
-              text: ["This must not mask the recovery guidance."],
               actions: [{ id: "review-next", label: "Review next" }],
             },
           },
@@ -4026,7 +4023,6 @@ describe("Tend context margin notes", () => {
             presentation: {
               revision: 1,
               status: { text: "both waiting on CI", tone: "warning" },
-              text: [],
               actions: [],
             },
           },
@@ -4064,7 +4060,6 @@ describe("Tend unreachable remote home", () => {
             unreachable: true,
             presentation: {
               revision: 1,
-              text: [],
               actions: [{ id: "review-next", label: "Review next" }],
             },
             sessions: [
@@ -5461,7 +5456,6 @@ describe("Tend board flag", () => {
               presentation: {
                 revision: 1,
                 status: { text: "both waiting on CI", tone: "warning" },
-                text: [],
                 actions: [],
               },
               sessions: [

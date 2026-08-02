@@ -1,4 +1,5 @@
 import type {
+  TendArtifactJsonValue,
   TendCanvasContext,
   TendCanvasIssue,
   TendCanvasPresentation,
@@ -258,6 +259,14 @@ const decodeSession = (value: unknown): TendCanvasSession => {
   })
 }
 
+const freezeJsonValue = (value: TendArtifactJsonValue): TendArtifactJsonValue => {
+  if (typeof value === "object" && value !== null) {
+    for (const entry of Object.values(value)) freezeJsonValue(entry)
+    Object.freeze(value)
+  }
+  return value
+}
+
 const decodePresentationStatus = (
   value: unknown,
 ): NonNullable<TendCanvasPresentation["status"]> => {
@@ -299,14 +308,11 @@ const decodeContextPresentation = (value: unknown): TendCanvasPresentation => {
     !hasExactKeys(value, [
       "revision",
       ...(Object.hasOwn(value, "status") ? ["status"] : []),
-      "text",
+      ...(Object.hasOwn(value, "data") ? ["data"] : []),
       "actions",
       ...(Object.hasOwn(value, "document") ? ["document"] : []),
     ]) ||
     !isSafeIntegerAtLeast(value.revision, 1) ||
-    !Array.isArray(value.text) ||
-    value.text.length > 8 ||
-    !value.text.every((block) => isBoundedTrimmedString(block, 480)) ||
     !Array.isArray(value.actions) ||
     value.actions.length > 8
   ) {
@@ -321,7 +327,13 @@ const decodeContextPresentation = (value: unknown): TendCanvasPresentation => {
     ...(value.status === undefined
       ? {}
       : { status: decodePresentationStatus(value.status) }),
-    text: Object.freeze([...value.text]),
+    /* The one field on this wire with no shape and no bound. It arrived through
+       `JSON.parse`, so it is a JSON value by construction, and there is nothing
+       else about it Tend is entitled to have an opinion on — only the context's
+       own view reads it. Frozen like everything else the decoder hands over. */
+    ...(value.data === undefined
+      ? {}
+      : { data: freezeJsonValue(value.data as TendArtifactJsonValue) }),
     actions: Object.freeze(actions),
     // The inline region surface rides the snapshot, bounded by the same cap the
     // daemon compiles it under (24 authored components plus the root stack).

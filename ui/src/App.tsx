@@ -503,6 +503,9 @@ function ContextRegion({
       ...(context.presentation === undefined
         ? {}
         : { presentation: context.presentation }),
+      ...(context.presentation?.data === undefined
+        ? {}
+        : { data: context.presentation.data }),
       ...(context.issue === undefined ? {} : { issue: context.issue }),
       boardEnabled,
     },

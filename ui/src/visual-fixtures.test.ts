@@ -84,7 +84,6 @@ describe("Tend visual fixtures", () => {
     expect(presented.snapshot?.contexts[0]?.presentation).toEqual({
       revision: 1,
       status: { text: "Ready for review", tone: "positive" },
-      text: ["Two implementation sessions are ready for review."],
       actions: [{ id: "review-next", label: "Review next" }],
     })
   })

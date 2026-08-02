@@ -107,7 +107,6 @@ const presentedContexts: readonly TendCanvasContext[] = [
     presentation: {
       revision: 1,
       status: { text: "Ready for review", tone: "positive" },
-      text: ["Two implementation sessions are ready for review."],
       actions: [{ id: "review-next", label: "Review next" }],
     },
   },
@@ -121,7 +120,6 @@ const presentedContexts: readonly TendCanvasContext[] = [
     presentation: {
       revision: 2,
       status: { text: "Ready", tone: "positive" },
-      text: [],
       actions: [{ id: "start-review" }],
       document: {
         version: 1,
@@ -154,7 +152,6 @@ const presentedContexts: readonly TendCanvasContext[] = [
     presentation: {
       revision: 3,
       status: { text: "cutting 2.4", tone: "warning" },
-      text: [],
       actions: [{ id: "cut-release" }],
       document: {
         version: 1,
@@ -207,7 +204,6 @@ const presentedContexts: readonly TendCanvasContext[] = [
     presentation: {
       revision: 4,
       status: { text: "on call", tone: "positive" },
-      text: [],
       actions: [],
       document: {
         version: 1,
@@ -302,7 +298,6 @@ const statusContexts: readonly TendCanvasContext[] = [
     presentation: {
       revision: 1,
       status: { text: "both waiting on CI", tone: "warning" },
-      text: [],
       actions: [],
     },
   },
@@ -919,7 +914,6 @@ const intakeContexts: readonly TendCanvasContext[] = [
     presentation: {
       revision: 4,
       status: { text: "Ready", tone: "positive" },
-      text: [],
       actions: [],
     },
     sessions: [
@@ -945,7 +939,6 @@ const intakeContexts: readonly TendCanvasContext[] = [
     presentation: {
       revision: 2,
       status: { text: "Two reviews out", tone: "neutral" },
-      text: [],
       actions: [],
     },
     intake: {

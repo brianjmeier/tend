@@ -164,9 +164,9 @@ toolkit and any libraries or program adapters the user chooses.
 - Each discovered context automatically receives one top-level canvas region.
   Tend renders that context's controlled sessions there without requiring the
   context to rebuild its session list after lifecycle changes or transfers.
-- Context code may supply bounded presentation through the toolkit: one named
-  status, short text blocks, and explicit labelled actions. There is no
-  universal session-progress model.
+- Context code may supply presentation through the toolkit: one named status, a
+  composed surface, explicit labelled actions, and dumb JSON for its own view to
+  read. There is no universal session-progress model.
 - Canvas snapshots contain immutable presentation metadata only. Action
   handlers remain inside the active trusted context runtime and are invoked
   only through an opaque context/action identity; neither source paths nor
@@ -177,7 +177,7 @@ toolkit and any libraries or program adapters the user chooses.
 - In v1, the Context Builder launches a Pi agent behind the generic program
   adapter. Pi is not surfaced as a canvas concept or UI implementation detail.
 - The initial agent-controlled vocabulary is contexts, their controlled session
-  cards, text/status, toolkit-backed actions, and a session attachment surface.
+  cards, status, toolkit-backed actions, and a session attachment surface.
 - This vocabulary stays minimal and flexible because agents will later receive
   tools for richer or arbitrary screen content. Replacing or extending the
   default context presentation is follow-up work.

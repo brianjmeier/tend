@@ -49,9 +49,36 @@ const presentationStatusText = boundedTrimmedString(
   "ContextPresentationStatusText",
   80,
 )
-export const ContextPresentationTextBlockSchema = boundedTrimmedString(
-  "ContextPresentationTextBlock",
-  480,
+/**
+ * The data channel, normalized: whatever the author handed over, put through
+ * JSON and handed back detached from their object. Returns nothing when the
+ * value cannot survive the trip at all — a cycle, a `BigInt`, a function — which
+ * is the only thing this refuses.
+ *
+ * **There is no cap.** Not on bytes, not on nodes, not on depth (Brian:
+ * "remove the cap"). This rides every snapshot to every home, so a heavy
+ * payload is a slow canvas — the author's rope, and their view is the only
+ * thing that reads it.
+ */
+export const publishableJson = (
+  value: unknown,
+): ArtifactJsonValue | undefined => {
+  let serialized: string | undefined
+  try {
+    serialized = JSON.stringify(value)
+  } catch {
+    return undefined
+  }
+  return serialized === undefined
+    ? undefined
+    : (JSON.parse(serialized) as ArtifactJsonValue)
+}
+
+export const ContextPresentationDataSchema = Schema.Unknown.pipe(
+  Schema.filter((value) => publishableJson(value) !== undefined, {
+    identifier: "ContextPresentationData",
+    message: () => "must be a value JSON can carry",
+  }),
 )
 
 export const ContextPresentationToneSchema = Schema.Literal(
@@ -129,13 +156,14 @@ export const ContextPresentationSchema = Schema.Struct({
       ),
     ),
   ),
-  text: Schema.optional(
-    Schema.Array(ContextPresentationTextBlockSchema).pipe(
-      Schema.filter((blocks) => blocks.length <= 8, {
-        message: () => "must include at most 8 text blocks",
-      }),
-    ),
-  ),
+  /**
+   * Dumb JSON for this context's own view to read — grouping, relations,
+   * whatever the outside world told the author. Tend never looks inside it and
+   * has no vocabulary for what is in there; it rides the snapshot to every home
+   * and is replaced wholesale on every publish, memory-only. A context with no
+   * `tend.view.tsx` may still publish it, and nothing will read it.
+   */
+  data: Schema.optional(ContextPresentationDataSchema),
   actions: Schema.optional(
     Schema.Array(ContextPresentationActionSchema).pipe(
       Schema.filter(

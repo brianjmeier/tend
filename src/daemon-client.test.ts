@@ -240,7 +240,6 @@ test("the canvas protocol exposes immutable action metadata but never handlers",
           presentation: {
             revision: 1,
             status: { text: "Ready", tone: "positive" as const },
-            text: ["Review incoming pull requests."],
             actions: [{ id: "review-next", label: "Review next" }],
           },
         },
@@ -258,7 +257,6 @@ test("the canvas protocol exposes immutable action metadata but never handlers",
   expect(presentation).toEqual(event.snapshot.contexts[0]?.presentation)
   expect(Object.isFrozen(presentation)).toBe(true)
   expectFrozen(presentation?.status)
-  expectFrozen(presentation?.text)
   expectFrozen(presentation?.actions)
   expectFrozen(presentation?.actions[0])
 
