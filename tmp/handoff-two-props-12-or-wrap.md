@@ -95,42 +95,48 @@ no new token; gates 8 site / 0 fail, nothing outside `site/`, `docs/`,
 calls inside the loose spec are recorded in the ticket's `## Answer` and went to
 Brian verbatim; nothing there is a new decision.
 
-### 3. One install round: a prerequisite, then four live manual smokes
+### 3. ~~One install round~~ — RUN 2026-08-01 (the ninth install, `0.1.3`)
 
-None of these can be done by a subagent against a fake; they need the installed
-app and Brian's machine. All of them are recorded in `HANDOFF.md` beside the
-tickets that owe them.
+The headless halves are done, verified live by Fable against the installed
+app; what remains are three glances only Brian's eyes can perform.
 
-**Before the build, not after — 13:**
+**What passed:**
 
-```sh
-cp -R examples/profiles/context-builder ~/.config/tend/profiles/
-```
+- **Prerequisite (13):** `examples/profiles/context-builder` copied into
+  `~/.config/tend/profiles/` before the build.
+- **09, twice more:** `0.1.1` → `0.1.2` (daemon `6100eecc` → `e94df995`) and
+  `0.1.2` → `0.1.3` (`e94df995` → `08fd9121`, pid 53244) — quit, swap bundle,
+  open; the old daemon retired through its lock both times, no `pkill`. Third
+  consecutive painless upgrade.
+- **11, types:** `bun run install-context-types` wrote the real
+  `~/.config/tend` tree (`.tend-vendored` marker present) and a second run was
+  idempotent. The refusal path never triggered — the directory was clean.
+- **11, starter:** copied to `contexts/scratch-shell`; appeared live with no
+  restart. Note: it surfaces under the id **`starter`** from inside
+  `tend.context.ts`, not the directory name — renaming the id is the author's
+  first edit.
+- **13:** `POST /v1/context-builder/start` → 200 and a genuinely running
+  zellij session, the first builder launched with no adapter in the binary;
+  archived immediately after.
+- **10, partly:** the installed `pr-babysitters` was synced forward to the
+  supervisedLoop version (diff was purely the ticket-10 adoption; reviewers
+  and workers were already in sync) and fingerprint reload worked twice, live.
+  The token-break half **could not run**: with no PRs opted in the poll never
+  spawns `gh`, so there is nothing to fail. The failure path stays unit-tested
+  and will prove itself the first time a real watched PR meets a bad token.
+- **14:** Brian's `settings.json` carries no `boardEnabled` key, so the
+  `0.1.3` install is board-dark by default, as shipped.
 
-Without it the new build's "Create context" is honestly unavailable. Nothing
-else is owed: the installed `profiles/pi-personal-subscription/profile.ts` was
-checked on 2026-08-01 and is byte-identical to the repo's, exporting the
-adapter that entry imports.
+**Still owed — Brian's three glances:**
 
-Then:
-
-- **11:** run `bun run install-context-types` against the real
-  `~/.config/tend`, and `cp -R examples/contexts/starter
-  ~/.config/tend/contexts/my-context`. Confirm the editor autocompletes `tend`
-  imports inside that directory, and that the context appears in the app with
-  no daemon restart. Note the script will *refuse* if a `node_modules` already
-  sits in `~/.config/tend/` without `.tend-vendored` — that refusal is the
-  feature; move the directory aside rather than forcing it.
-- **10:** break a watcher's token, confirm the region shows the labelled line
-  (`poll pull requests: gh auth token expired`), fix the context, watch the
-  fingerprint-change reactivation clear it.
-- **06:** press the Revive button itself on a stopped card after a real reboot
-  (the API path was driven directly and passed; the button is unit-tested).
-- **08 + 14 (inverted):** the board is off out of the box now, so the glance
-  runs the other way — a fresh build should show **no** chips, **no** window
-  column and **no** board tools until Settings' **Shared board (experimental)**
-  checkbox is ticked, and ticking it should bring all three back. The smoke is
-  "board quiet by default, toggle brings it back".
+- **06:** press the Revive button on a stopped card after a real reboot (the
+  API path was driven directly and passed; the button is unit-tested).
+- **11:** open `~/.config/tend` in an editor and confirm `tend` imports
+  autocomplete inside `contexts/`.
+- **08 + 14 (inverted):** the board is off out of the box — no chips, no
+  window column, no board tools — until Settings' **Shared board
+  (experimental)** checkbox is ticked, and ticking it brings all three back.
+  "Board quiet by default, toggle brings it back."
 
 ### 4. Daily use
 
