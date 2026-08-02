@@ -75,7 +75,9 @@ const tsconfigContents = `// ${TSCONFIG_OWNERSHIP_MARKER}
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["bun"]
+    "types": ["bun"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx"
   },
   "include": ["contexts/**/*", "profiles/**/*"]
 }
@@ -92,6 +94,13 @@ const VENDORED_PACKAGES: readonly string[] = [
   "bun-types",
   "@types/node",
   "undici-types",
+  // A context may also ship `tend.view.tsx`, and that file is React. These are
+  // the types the view's own imports resolve against: `react` and `react-dom`
+  // because a view names them directly, `csstype` and `@types/prop-types`
+  // because @types/react names them.
+  "@types/react",
+  "@types/react-dom",
+  "csstype",
 ]
 
 const GENERATED_PACKAGE = "tend"
@@ -141,14 +150,62 @@ const exists = (path: string): Promise<boolean> =>
  * `rootDir` there every emitted file lands directly in the package directory
  * and `context-surface.d.ts` is what `"types"` points at.
  */
+const emitDeclarations = (
+  rootNames: readonly string[],
+  options: ts.CompilerOptions,
+  subject: string,
+): void => {
+  const program = ts.createProgram({ rootNames: [...rootNames], options })
+  const emit = program.emit()
+  const refused = emit.diagnostics.filter(
+    ({ category }) => category === ts.DiagnosticCategory.Error,
+  )
+  if (refused.length > 0) {
+    throw new Error(
+      `${subject} could not be emitted as declarations: ${refused
+        .map((diagnostic) =>
+          ts.flattenDiagnosticMessageText(diagnostic.messageText, " "),
+        )
+        .join("; ")}`,
+    )
+  }
+}
+
+const declarationFilesIn = async (directory: string): Promise<number> => {
+  let found = 0
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      found += await declarationFilesIn(join(directory, entry.name))
+    } else if (entry.name.endsWith(".d.ts")) {
+      found += 1
+    }
+  }
+  return found
+}
+
+/**
+ * The `tend` package, emitted rather than copied — twice, because a context has
+ * two surfaces and they live in two projects.
+ *
+ * `tend` is `src/context-surface.ts`: the names the daemon injects into a
+ * bundled context. `tend/ui` is `ui/src/tend-ui.tsx`: the components a
+ * `tend.view.tsx` composes its region from. Both are declaration emit, so the
+ * closure comes along for free and a hand-written `.d.ts` never becomes a third
+ * list to keep in step.
+ *
+ * The view emit is rooted at the repository rather than at one directory: its
+ * closure reaches out of `ui/src` into `src/wire-vocabulary.ts`, so the paths
+ * inside the package mirror the repository and the relative imports in the
+ * emitted files keep resolving.
+ */
 const emitTendPackage = async (
   repositoryRoot: string,
   packageDirectory: string,
 ): Promise<number> => {
   const sourceDirectory = join(repositoryRoot, "src")
-  const program = ts.createProgram({
-    rootNames: [join(sourceDirectory, "context-surface.ts")],
-    options: {
+  emitDeclarations(
+    [join(sourceDirectory, "context-surface.ts")],
+    {
       declaration: true,
       emitDeclarationOnly: true,
       module: ts.ModuleKind.ESNext,
@@ -160,24 +217,34 @@ const emitTendPackage = async (
       target: ts.ScriptTarget.ES2022,
       types: ["bun"],
     },
-  })
-  const emit = program.emit()
-  const refused = emit.diagnostics.filter(
-    ({ category }) => category === ts.DiagnosticCategory.Error,
+    "The Tend context surface",
   )
-  if (refused.length > 0) {
+  const viewEntry = join(packageDirectory, "ui", "src", "tend-ui.d.ts")
+  emitDeclarations(
+    [join(repositoryRoot, "ui", "src", "tend-ui.tsx")],
+    {
+      declaration: true,
+      emitDeclarationOnly: true,
+      jsx: ts.JsxEmit.ReactJSX,
+      lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      outDir: packageDirectory,
+      rootDir: repositoryRoot,
+      skipLibCheck: true,
+      strict: true,
+      target: ts.ScriptTarget.ES2022,
+      types: [],
+    },
+    "The Tend view library",
+  )
+  if (!(await exists(viewEntry))) {
     throw new Error(
-      `The Tend context surface could not be emitted as declarations: ${refused
-        .map((diagnostic) =>
-          ts.flattenDiagnosticMessageText(diagnostic.messageText, " "),
-        )
-        .join("; ")}`,
+      `The Tend view library emitted nothing at ${viewEntry}, which cannot be right.`,
     )
   }
-  const emitted = (await readdir(packageDirectory)).filter((name) =>
-    name.endsWith(".d.ts"),
-  )
-  if (emitted.length === 0) {
+  const emitted = await declarationFilesIn(packageDirectory)
+  if (emitted === 0) {
     throw new Error(
       "The Tend context surface emitted no declarations, which cannot be right.",
     )
@@ -190,12 +257,16 @@ const emitTendPackage = async (
         version: "0.0.0",
         private: true,
         types: "./context-surface.d.ts",
+        exports: {
+          ".": { types: "./context-surface.d.ts" },
+          "./ui": { types: "./ui/src/tend-ui.d.ts" },
+        },
       },
       undefined,
       2,
     )}\n`,
   )
-  return emitted.length + 1
+  return emitted + 1
 }
 
 export interface InstallContextTypesOptions {

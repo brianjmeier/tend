@@ -54,6 +54,34 @@ export default defineContext({
 })
 `
 
+/* And what the same author writes on day two: the region's own view. Every part
+   of this is a claim too — `tend/ui` resolves as a subpath of the generated
+   package, `react` and its JSX types are in scope, and the components carry the
+   props the library actually declares. */
+const SAMPLE_VIEW = `import { useMemo } from "react"
+import { Chip, SessionCard, SessionList, useContextView } from "tend/ui"
+
+export default function SampleView() {
+  const { name, sessions, data } = useContextView()
+  const lanes = useMemo(
+    () => (data as { readonly lanes?: readonly string[] } | undefined)?.lanes ?? [],
+    [data],
+  )
+  return (
+    <SessionList>
+      <p>{name} · {lanes.join(", ")}</p>
+      {sessions.map((session) => (
+        <SessionCard
+          key={session.id}
+          session={session}
+          trailing={<Chip tone="positive">ready</Chip>}
+        />
+      ))}
+    </SessionList>
+  )
+}
+`
+
 let root = ""
 let installation: ContextTypesInstallation
 
@@ -66,6 +94,10 @@ beforeAll(async () => {
   await writeFile(
     join(root, "contexts", "sample", "tend.context.ts"),
     SAMPLE_CONTEXT,
+  )
+  await writeFile(
+    join(root, "contexts", "sample", "tend.view.tsx"),
+    SAMPLE_VIEW,
   )
   await mkdir(join(root, "contexts", "starter"), { recursive: true })
   await writeFile(
@@ -177,6 +209,9 @@ test("the installation names what it wrote, and the vendored tree carries its ma
     "bun-types",
     "@types/node",
     "undici-types",
+    "@types/react",
+    "@types/react-dom",
+    "csstype",
   ])
   // Every package brought something; a silent zero would be a tree that
   // typechecks only because `skipLibCheck` forgave it.
@@ -205,6 +240,22 @@ test("the installation names what it wrote, and the vendored tree carries its ma
       "utf8",
     ),
   ).toContain('from "effect"')
+  // `tend/ui` is the second emit, and the package's own exports map is what
+  // makes the subpath resolve.
+  expect(
+    await readFile(
+      join(installation.vendorDirectory, "tend", "ui", "src", "tend-ui.d.ts"),
+      "utf8",
+    ),
+  ).toContain("SessionCard")
+  expect(
+    JSON.parse(
+      await readFile(
+        join(installation.vendorDirectory, "tend", "package.json"),
+        "utf8",
+      ),
+    ).exports["./ui"],
+  ).toEqual({ types: "./ui/src/tend-ui.d.ts" })
 })
 
 test("nothing it writes lands anywhere the daemon looks", async () => {
@@ -263,6 +314,8 @@ test("a tsconfig that still carries the marker is rewritten, drift and all", asy
   expect(rewritten.split("\n", 1)[0]).toBe(`// ${TSCONFIG_OWNERSHIP_MARKER}`)
   expect(rewritten).toContain('"strict": true')
   expect(rewritten).toContain('"contexts/**/*"')
+  // A view is a `.tsx` file, so the config an editor reads has to know JSX.
+  expect(rewritten).toContain('"jsx": "react-jsx"')
   expect(rewritten).toContain('"profiles/**/*"')
 }, SLOW_ON_A_COLD_DISK)
 
