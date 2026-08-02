@@ -151,13 +151,13 @@ fn is_context_action_path(path: &str) -> bool {
         && is_bounded_opaque_identity(&action_id, MAX_ACTION_ID_LENGTH)
 }
 
-fn is_context_board_path(path: &str) -> bool {
+fn is_context_route(path: &str, suffix: &str) -> bool {
     if path.contains(['?', '#']) {
         return false;
     }
     let Some(context_segment) = path
         .strip_prefix("/v1/contexts/")
-        .and_then(|route| route.strip_suffix("/board"))
+        .and_then(|route| route.strip_suffix(suffix))
     else {
         return false;
     };
@@ -168,6 +168,15 @@ fn is_context_board_path(path: &str) -> bool {
         return false;
     };
     is_bounded_opaque_identity(&context_id, MAX_CONTEXT_ID_LENGTH)
+}
+
+fn is_context_board_path(path: &str) -> bool {
+    is_context_route(path, "/board")
+}
+
+/// The built `tend.view.tsx` a context ships for its own region.
+fn is_context_view_path(path: &str) -> bool {
+    is_context_route(path, "/view")
 }
 
 fn is_session_artifact_route(path: &str, suffix: &str) -> bool {
@@ -211,7 +220,9 @@ fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
     ) {
         (DaemonMethod::Get, "/v1/health" | "/v1/sessions", None) => true,
         (DaemonMethod::Get, path, None) => {
-            is_session_artifact_path(path) || is_context_board_path(path)
+            is_session_artifact_path(path)
+                || is_context_board_path(path)
+                || is_context_view_path(path)
         }
         (DaemonMethod::Post, "/v1/context-builder/start", Some(body)) => body.is_empty(),
         // A context action may carry the bound inputs of the surface that
@@ -432,6 +443,15 @@ mod tests {
             (DaemonMethod::Get, "/v1/sessions", None),
             (DaemonMethod::Get, "/v1/sessions/agent-a/artifacts", None),
             (DaemonMethod::Get, "/v1/contexts/workers/board", None),
+            // Same lesson as revive below: a GET the daemon now serves and this
+            // arm does not name is a region that silently keeps the default
+            // view, refused by the bridge rather than by the daemon.
+            (DaemonMethod::Get, "/v1/contexts/workers/view", None),
+            (
+                DaemonMethod::Get,
+                "/v1/contexts/team%2Freview/view",
+                None,
+            ),
             (
                 DaemonMethod::Post,
                 "/v1/sessions/create",
@@ -507,6 +527,11 @@ mod tests {
             (DaemonMethod::Post, "/v1/contexts/workers/board", None),
             (DaemonMethod::Get, "/v1/contexts//board", None),
             (DaemonMethod::Get, "/v1/contexts/workers/board/extra", None),
+            (DaemonMethod::Get, "/v1/contexts/workers/view?live=1", None),
+            (DaemonMethod::Post, "/v1/contexts/workers/view", None),
+            (DaemonMethod::Get, "/v1/contexts//view", None),
+            (DaemonMethod::Get, "/v1/contexts/workers/view/extra", None),
+            (DaemonMethod::Get, "/v1/contexts/workers%00/view", None),
             (
                 DaemonMethod::Post,
                 "/v1/sessions/agent-a/artifacts/interactions/extra",

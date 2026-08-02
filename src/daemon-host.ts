@@ -54,6 +54,7 @@ import {
   AgentOrchestrationError,
   ContextBoardError,
   ContextPresentationActionError,
+  ContextViewError,
   type AgentArtifactRequest,
   type TendRuntime,
 } from "./runtime"
@@ -369,6 +370,17 @@ const decodeAgentCommandListPath = (
 
 const decodeContextBoardPath = (pathname: string): string | undefined => {
   const match = /^\/v1\/contexts\/([^/]+)\/board$/.exec(pathname)
+  if (match === null) return undefined
+  try {
+    const contextId = decodeURIComponent(match[1]!)
+    return isNormalizedOpaqueIdentity(contextId, 256) ? contextId : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const decodeContextViewPath = (pathname: string): string | undefined => {
+  const match = /^\/v1\/contexts\/([^/]+)\/view$/.exec(pathname)
   if (match === null) return undefined
   try {
     const contextId = decodeURIComponent(match[1]!)
@@ -1027,6 +1039,34 @@ export const serveTendApi = ({
                   )
                   return Exit.isSuccess(inspected)
                     ? rpcSuccess(inspected.value)
+                    : rpcFailure(safeProtocolFailure(), 503)
+                }
+                const contextViewId = decodeContextViewPath(url.pathname)
+                if (contextViewId !== undefined) {
+                  const daemonState = await runPromiseExit(
+                    stateSource.current,
+                  )
+                  if (
+                    Exit.isFailure(daemonState) ||
+                    daemonState.value.status !== "ready"
+                  ) {
+                    return rpcFailure(safeProtocolFailure(), 503)
+                  }
+                  const view = await runPromiseExit(
+                    daemonState.value.runtime.inspectContextView(contextViewId),
+                  )
+                  if (Exit.isSuccess(view)) {
+                    return rpcSuccess(view.value)
+                  }
+                  const failure = Cause.failureOption(view.cause)
+                  // "Context gone" and "no view here" collapse to one wire code,
+                  // exactly as the board route beside this one does.
+                  return Option.isSome(failure) &&
+                    failure.value instanceof ContextViewError
+                    ? rpcFailure(
+                        contextRouteFailure("context-view-unavailable"),
+                        400,
+                      )
                     : rpcFailure(safeProtocolFailure(), 503)
                 }
                 const contextBoardId = decodeContextBoardPath(url.pathname)

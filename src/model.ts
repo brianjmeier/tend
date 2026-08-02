@@ -85,6 +85,22 @@ export interface CanvasContextPresentation {
 }
 
 /**
+ * That this context ships a `tend.view.tsx`, and which build of it. The module
+ * itself is served on demand by `GET /v1/contexts/:id/view` — it is generated
+ * JavaScript, and a snapshot republishes whenever any agent anywhere prints a
+ * line.
+ *
+ * `issue` is the bundler's own first line when the view failed to build. The
+ * field is present either way, because "this context has a view" is what the
+ * renderer needs to know before it can say anything honest about it; with an
+ * issue there is nothing to fetch and the region renders the default view.
+ */
+export interface CanvasContextView {
+  readonly fingerprint: string
+  readonly issue?: string
+}
+
+/**
  * The UI-safe summary of a context's board: enough for the region chip to show
  * a call state without shipping the document on every snapshot. The document
  * itself is served on demand by `GET /v1/contexts/:id/board`.
@@ -118,6 +134,7 @@ export interface CanvasContext {
   readonly sessions: readonly CanvasSession[]
   readonly execution?: CanvasContextExecution
   readonly presentation?: CanvasContextPresentation
+  readonly view?: CanvasContextView
   readonly board?: CanvasContextBoard
   readonly intake?: CanvasContextIntake
   readonly issue?: CanvasIssue
@@ -197,6 +214,15 @@ export const CanvasContextPresentationSchema = Schema.Struct({
   document: Schema.optional(ArtifactDocumentSchema),
 })
 
+export const CanvasContextViewSchema = Schema.Struct({
+  fingerprint: Schema.String.pipe(
+    Schema.filter((value) => value.length > 0 && value.length <= 128, {
+      message: () => "must be a bounded non-empty string",
+    }),
+  ),
+  issue: Schema.optional(ContextIssueDetailSchema),
+})
+
 export const CanvasContextBoardSchema = Schema.Struct({
   revision: Schema.Number.pipe(
     Schema.filter(
@@ -229,6 +255,7 @@ export const CanvasContextSchema = Schema.Struct({
   sessions: Schema.Array(CanvasSessionSchema),
   execution: Schema.optional(CanvasContextExecutionSchema),
   presentation: Schema.optional(CanvasContextPresentationSchema),
+  view: Schema.optional(CanvasContextViewSchema),
   board: Schema.optional(CanvasContextBoardSchema),
   intake: Schema.optional(CanvasContextIntakeSchema),
   issue: Schema.optional(CanvasIssueSchema),
@@ -255,8 +282,20 @@ export interface TendModel {
     artifacts?: ReadonlyMap<string, readonly ArtifactSummary[]>,
     boards?: ReadonlyMap<string, CanvasContextBoard>,
     intakes?: ReadonlyMap<string, CanvasContextIntake>,
+    /** Which contexts ship a `tend.view.tsx`, and which build of it. */
+    views?: ReadonlyMap<string, CanvasContextView>,
   ) => CanvasSnapshot
 }
+
+const canvasViewsEqual = (
+  left: CanvasContextView | undefined,
+  right: CanvasContextView | undefined,
+): boolean =>
+  left === right ||
+  (left !== undefined &&
+    right !== undefined &&
+    left.fingerprint === right.fingerprint &&
+    left.issue === right.issue)
 
 const canvasBoardsEqual = (
   left: CanvasContextBoard | undefined,
@@ -320,6 +359,7 @@ const canvasContextsEqual = (
         context.presentation,
         right[index]?.presentation,
       ) &&
+      canvasViewsEqual(context.view, right[index]?.view) &&
       canvasBoardsEqual(context.board, right[index]?.board) &&
       canvasIntakesEqual(context.intake, right[index]?.intake) &&
       context.issue?.code === right[index]?.issue?.code &&
@@ -397,6 +437,12 @@ const freezePresentation = (
       : { document: presentation.document }),
   })
 
+const freezeView = (view: CanvasContextView): CanvasContextView =>
+  Object.freeze({
+    fingerprint: view.fingerprint,
+    ...(view.issue === undefined ? {} : { issue: view.issue }),
+  })
+
 const freezeBoard = (board: CanvasContextBoard): CanvasContextBoard =>
   Object.freeze({ revision: board.revision, attention: board.attention })
 
@@ -437,6 +483,7 @@ export const createTendModel = (): TendModel => {
       artifacts,
       boards,
       intakes,
+      views,
     ) {
       const definitionsById = new Map<string, ContextDefinition[]>()
       for (const definition of definitions) {
@@ -502,6 +549,7 @@ export const createTendModel = (): TendModel => {
           if (candidates.length === 1) {
             const issue = issues?.get(id)
             const presentation = presentations?.get(id)
+            const view = views?.get(id)
             const board = boards?.get(id)
             const intake = intakes?.get(id)
             const execution = executionFor(candidates[0]!)
@@ -516,6 +564,7 @@ export const createTendModel = (): TendModel => {
               ...(presentation === undefined
                 ? {}
                 : { presentation: freezePresentation(presentation) }),
+              ...(view === undefined ? {} : { view: freezeView(view) }),
               ...(board === undefined ? {} : { board: freezeBoard(board) }),
               ...(intake === undefined
                 ? {}
@@ -531,6 +580,7 @@ export const createTendModel = (): TendModel => {
             const issue = issues?.get(id)
             const presentation =
               presentations?.get(id) ?? previous?.presentation
+            const view = views?.get(id) ?? previous?.view
             const board = boards?.get(id) ?? previous?.board
             const intake = intakes?.get(id) ?? previous?.intake
             const execution = previous?.execution
@@ -543,6 +593,7 @@ export const createTendModel = (): TendModel => {
               ...(presentation === undefined
                 ? {}
                 : { presentation: freezePresentation(presentation) }),
+              ...(view === undefined ? {} : { view: freezeView(view) }),
               ...(board === undefined ? {} : { board: freezeBoard(board) }),
               ...(intake === undefined
                 ? {}

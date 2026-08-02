@@ -1006,6 +1006,116 @@ test("the daemon carries bounded action data into the handler and rejects unsafe
   }
 })
 
+test("the daemon serves a context's own built view and hides absent ones behind one safe code", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(root, "tend.sock")
+
+  try {
+    await mkdir(contextsDirectory)
+    const workersDirectory = join(contextsDirectory, "workers")
+    await mkdir(workersDirectory)
+    await writeFile(
+      join(workersDirectory, "tend.context.ts"),
+      [
+        `import { defineContext } from "tend"`,
+        `export default defineContext({ id: "workers", title: "Workers" })`,
+      ].join("\n"),
+    )
+    await writeFile(
+      join(workersDirectory, "tend.view.tsx"),
+      [
+        `import { SessionList, useContextView } from "tend/ui"`,
+        "export default function View() {",
+        "  const { name } = useContextView()",
+        "  return <SessionList><p>{name}</p></SessionList>",
+        "}",
+      ].join("\n"),
+    )
+    const plainDirectory = join(contextsDirectory, "plain")
+    await mkdir(plainDirectory)
+    await writeFile(
+      join(plainDirectory, "tend.context.ts"),
+      [
+        `import { defineContext } from "tend"`,
+        `export default defineContext({ id: "plain", title: "Plain" })`,
+      ].join("\n"),
+    )
+
+    const result = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
+          const snapshot = yield* nextSnapshotMatching(
+            runtime.snapshots,
+            (candidate) =>
+              candidate.contexts.some(({ view }) => view !== undefined),
+          )
+          yield* serveTendApi({
+            daemonInstanceId: "daemon-view",
+            runtime,
+            socketPath,
+          })
+          const get = (contextId: string) =>
+            Effect.promise(() =>
+              fetch(`http://localhost/v1/contexts/${contextId}/view`, {
+                unix: socketPath,
+                method: "GET",
+              }).then(async (response) => ({
+                body: await response.json(),
+                status: response.status,
+              })),
+            )
+          return {
+            snapshot,
+            present: yield* get("workers"),
+            viewless: yield* get("plain"),
+            missing: yield* get("ghost"),
+          }
+        }),
+      ),
+    )
+
+    // The snapshot says which contexts have a view and at which build; the
+    // module itself never rides it.
+    const workers = result.snapshot.contexts.find(({ id }) => id === "workers")
+    expect(typeof workers?.view?.fingerprint).toBe("string")
+    expect(workers?.view?.issue).toBeUndefined()
+    expect(
+      result.snapshot.contexts.find(({ id }) => id === "plain")?.view,
+    ).toBeUndefined()
+
+    expect(result.present.status).toBe(200)
+    expect(result.present.body).toMatchObject({
+      protocolVersion: 1,
+      ok: true,
+      result: { fingerprint: workers!.view!.fingerprint },
+    })
+    // Built for the browser with the renderer's React left external.
+    expect(result.present.body.result.source).toContain(
+      'Symbol.for("tend.view.tend/ui")',
+    )
+
+    const unavailable = {
+      status: 400,
+      body: {
+        protocolVersion: 1,
+        ok: false,
+        error: {
+          code: "context-view-unavailable",
+          message: "The context view is unavailable.",
+        },
+      },
+    }
+    // A context with no view and a context that is not there are the same
+    // answer from out here, exactly as the board route beside it decided.
+    expect(result.viewless).toEqual(unavailable)
+    expect(result.missing).toEqual(unavailable)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test("the daemon serves a context board document and hides absent ones behind one safe code", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const contextsDirectory = join(root, "contexts")

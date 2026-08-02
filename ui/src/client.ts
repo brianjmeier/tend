@@ -181,6 +181,24 @@ export interface TendCanvasPresentation {
   readonly document?: TendArtifactDocument
 }
 
+/**
+ * That this context ships a `tend.view.tsx`, and which build of it. The module
+ * is fetched on demand (`inspectContextView`) and re-imported when the
+ * fingerprint changes. `issue` is the bundler's own first line when the view
+ * did not build — there is nothing to fetch, and the region says so over the
+ * default rendering.
+ */
+export interface TendCanvasContextView {
+  readonly fingerprint: string
+  readonly issue?: string
+}
+
+/** The built module served by `GET /v1/contexts/:id/view`. */
+export interface TendContextViewModule {
+  readonly fingerprint: string
+  readonly source: string
+}
+
 export interface TendCanvasContextExecution {
   readonly kind: "ssh"
   readonly host: string
@@ -219,6 +237,8 @@ export interface TendCanvasContext {
   readonly sessions: readonly TendCanvasSession[]
   readonly execution?: TendCanvasContextExecution
   readonly presentation?: TendCanvasPresentation
+  /** This context's own React view, when it ships one. */
+  readonly view?: TendCanvasContextView
   /**
    * Summary of this context's board (the region chip's call state). `attention`
    * is computed daemon-side, where the document lives. Absent means no board.
@@ -398,6 +418,10 @@ export interface TendClientPort {
   readonly inspectContextBoard: (
     contextId: string,
   ) => Promise<TendContextBoardView>
+  /** The built `tend.view.tsx` this context ships, for the region to import. */
+  readonly inspectContextView: (
+    contextId: string,
+  ) => Promise<TendContextViewModule>
   readonly startContextBuilder: () => Promise<TendContextBuilderSession>
   /**
    * Runs one action a context published. `data` carries the bound input values
@@ -451,6 +475,9 @@ export interface FakeTendClientOptions {
   readonly inspectContextBoard?: (
     contextId: string,
   ) => Promise<TendContextBoardView>
+  readonly inspectContextView?: (
+    contextId: string,
+  ) => Promise<TendContextViewModule>
   readonly startContextBuilder?: () => Promise<TendContextBuilderSession>
   readonly invokeContextAction?: (
     contextId: string,
@@ -738,6 +765,14 @@ export const createFakeTendClient = (
         throw new TendMutationError(
           "artifact-not-found",
           "The Tend artifact is unavailable.",
+        )
+      }),
+    inspectContextView:
+      options.inspectContextView ??
+      (async () => {
+        throw new TendMutationError(
+          "context-view-unavailable",
+          "That context view is no longer available. Refresh the canvas, then try again.",
         )
       }),
     startContextBuilder:

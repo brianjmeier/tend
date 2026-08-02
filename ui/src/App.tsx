@@ -19,6 +19,7 @@ import {
 } from "./client"
 import { useRestoreFocus, trapTabKey } from "./a11y"
 import { ArtifactPanel, ArtifactRenderer } from "./ArtifactPanel"
+import { ContextView } from "./ContextView"
 import {
   DefaultContextView,
   TendViewProvider,
@@ -575,7 +576,20 @@ function ContextRegion({
       }}
     >
       <TendViewProvider runtime={runtime}>
-        <DefaultContextView />
+        {/* A context whose own source is in trouble does not get to speak its
+            own presentation — the rule this shell already kept for the strip,
+            now kept for the view it would have rendered instead. */}
+        {context.view === undefined || hasProblem ? (
+          <DefaultContextView />
+        ) : (
+          <ContextView
+            contextId={context.id}
+            contextName={context.title}
+            descriptor={context.view}
+            load={client.inspectContextView}
+            onOpenSource={() => void client.openContextSource(context.id)}
+          />
+        )}
       </TendViewProvider>
     </section>
   )

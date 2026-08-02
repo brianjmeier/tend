@@ -325,6 +325,7 @@ export const CONTEXT_ROUTE_ERROR_WIRE_MESSAGES = {
   "context-action-invalid": "The context action request is invalid.",
   "context-action-failed": "The context action could not complete.",
   "context-board-unavailable": "The context board is unavailable.",
+  "context-view-unavailable": "The context view is unavailable.",
 } as const
 
 export type ContextRouteErrorCode =

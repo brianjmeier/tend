@@ -5248,6 +5248,51 @@ test("a presentation that still names the retired text channel is refused", asyn
   }
 })
 
+test("a view that will not build reports itself and leaves the context alone", async () => {
+  const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
+
+  try {
+    await writeRawContext(
+      contextsDirectory,
+      "workers",
+      [
+        `import { defineContext } from "tend"`,
+        `export default defineContext({ id: "workers", title: "Workers" })`,
+      ].join("\n"),
+    )
+    await writeFile(
+      join(contextsDirectory, "workers", "tend.view.tsx"),
+      [
+        // Deliberately absent from the library: the hand is the agent's alone.
+        `import { Handwritten } from "tend/ui"`,
+        "export default function View() {",
+        "  return <Handwritten>no</Handwritten>",
+        "}",
+      ].join("\n"),
+    )
+
+    const snapshot = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const runtime = yield* startTendRuntime({ contextsDirectory, stateRoot: join(contextsDirectory, "state-root") })
+          return yield* nextSnapshotAfter(runtime, -1)
+        }),
+      ),
+    )
+
+    const context = snapshot.contexts[0]
+    // The context itself is untouched — its sessions, commands and watchers do
+    // not depend on the file that draws its region.
+    expect(context?.availability).toBe("active")
+    expect(context?.issue).toBeUndefined()
+    // And the view says, in the bundler's own words, which name it could not
+    // find. There is nothing to fetch, so the renderer never asks.
+    expect(context?.view?.issue).toContain("Handwritten")
+  } finally {
+    await rm(contextsDirectory, { recursive: true, force: true })
+  }
+})
+
 test("a context's data payload publishes with no cap on it", async () => {
   const contextsDirectory = await mkdtemp(join(tmpdir(), "tend-contexts-"))
 

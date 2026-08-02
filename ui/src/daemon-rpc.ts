@@ -57,6 +57,8 @@ const SAFE_MESSAGES: Record<TendMutationErrorCode, string> = {
     "Tend could not run this context action. Retry to try again.",
   "context-board-unavailable":
     "That context board is no longer available. Refresh the canvas, then try again.",
+  "context-view-unavailable":
+    "That context view is no longer available. Refresh the canvas, then try again.",
   "daemon-unavailable":
     "Tend’s local service could not be reached. Retry to reconnect.",
   "protocol-unavailable":

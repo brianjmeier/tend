@@ -10,6 +10,7 @@ import {
   type TendCanvasContext,
   type TendCanvasSnapshot,
   type TendContextBoardView,
+  type TendContextViewModule,
   type TendContextBuilderSession,
   type TendHomeProvisionResult,
   type TendHomeProvisionStage,
@@ -25,6 +26,7 @@ import {
   isArtifactIdentity,
 } from "./artifact-wire"
 import { createCanvasStreamConsumer } from "./canvas-stream"
+import { MAXIMUM_CONTEXT_VIEW_BYTES } from "../../src/context-view-surface"
 import { createDaemonRpc } from "./daemon-rpc"
 import {
   DAEMON_STATUS_ISSUE_SAFE_MESSAGES,
@@ -261,6 +263,30 @@ const decodeContextBoardView = (value: unknown): TendContextBoardView => {
   return Object.freeze({
     revision: value.revision,
     document: decodeArtifactDocument(value.document),
+  })
+}
+
+/**
+ * The built module a context ships for its own region. The source is generated
+ * JavaScript, so there is no shape to check past "a bounded non-empty string" —
+ * it is refused where it matters instead: the renderer imports it inside an
+ * error boundary, and a module that throws leaves the default view standing.
+ */
+const decodeContextViewModule = (value: unknown): TendContextViewModule => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["fingerprint", "source"]) ||
+    !isNonEmptyString(value.fingerprint) ||
+    value.fingerprint.length > 128 ||
+    typeof value.source !== "string" ||
+    value.source.length === 0 ||
+    value.source.length > MAXIMUM_CONTEXT_VIEW_BYTES
+  ) {
+    throw new Error("invalid context view")
+  }
+  return Object.freeze({
+    fingerprint: value.fingerprint,
+    source: value.source,
   })
 }
 
@@ -1737,6 +1763,20 @@ export const createTauriTendClient = (
           ...(home === undefined ? {} : { home }),
         },
         decodeContextBoardView,
+      )
+    },
+    inspectContextView: (contextId) => {
+      const home = homeForContext(contextId)
+      const unreachable = unreachableRemoteError(home)
+      if (unreachable !== undefined) return Promise.reject(unreachable)
+      return daemonRpc.request(
+        {
+          method: "GET",
+          path: `/v1/contexts/${encodeURIComponent(contextId)}/view`,
+          allowedErrorStatuses: GENERAL_DAEMON_ERROR_STATUSES,
+          ...(home === undefined ? {} : { home }),
+        },
+        decodeContextViewModule,
       )
     },
     startContextBuilder: () =>

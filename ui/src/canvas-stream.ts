@@ -94,6 +94,7 @@ const keysWithOptionalContextFields = (
   ...base,
   ...(Object.hasOwn(value, "execution") ? ["execution"] : []),
   ...(Object.hasOwn(value, "presentation") ? ["presentation"] : []),
+  ...(Object.hasOwn(value, "view") ? ["view"] : []),
   ...(Object.hasOwn(value, "board") ? ["board"] : []),
   ...(Object.hasOwn(value, "intake") ? ["intake"] : []),
   ...(Object.hasOwn(value, "issue") ? ["issue"] : []),
@@ -348,6 +349,30 @@ const decodeContextPresentation = (value: unknown): TendCanvasPresentation => {
   })
 }
 
+const decodeContextView = (
+  value: unknown,
+): NonNullable<TendCanvasContext["view"]> => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(
+      value,
+      Object.hasOwn(value, "issue")
+        ? ["fingerprint", "issue"]
+        : ["fingerprint"],
+    ) ||
+    !isBoundedTrimmedString(value.fingerprint, 128) ||
+    // The build failure is bounded by the daemon before it is sent, on the same
+    // terms as a context issue detail; anything else here is not our daemon.
+    (value.issue !== undefined && !isContextIssueDetail(value.issue))
+  ) {
+    throw new Error("invalid context view")
+  }
+  return Object.freeze({
+    fingerprint: value.fingerprint,
+    ...(value.issue === undefined ? {} : { issue: value.issue }),
+  })
+}
+
 const decodeContextBoard = (
   value: unknown,
 ): NonNullable<TendCanvasContext["board"]> => {
@@ -428,6 +453,9 @@ const decodeContext = (value: unknown): TendCanvasContext => {
     ...(value.presentation === undefined
       ? {}
       : { presentation: decodeContextPresentation(value.presentation) }),
+    ...(value.view === undefined
+      ? {}
+      : { view: decodeContextView(value.view) }),
     ...(value.board === undefined
       ? {}
       : { board: decodeContextBoard(value.board) }),

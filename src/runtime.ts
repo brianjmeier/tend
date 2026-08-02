@@ -38,6 +38,8 @@ import {
   mergeCanvasMarks,
   type BoardInputComponent,
 } from "./board"
+import { buildContextViewModule } from "./context-view"
+import { contextViewFilename } from "./context-view-surface"
 import {
   buildContextModule,
   createContextSourceFingerprinter,
@@ -95,6 +97,7 @@ import {
   type CanvasContextIntake,
   type CanvasIssue,
   type CanvasContextPresentation,
+  type CanvasContextView,
   type CanvasSnapshot,
 } from "./model"
 import {
@@ -125,11 +128,21 @@ import type {
 const contextEntryFilename = "tend.context.ts"
 const contextBuilderControlId = "__tend_context_builder__"
 
+/**
+ * A context's own React view, as the daemon holds it: the built module when it
+ * built, the bundler's first line when it did not. Absent when the context ships
+ * no `tend.view.tsx` at all.
+ */
+type LoadedContextView =
+  | { readonly kind: "built"; readonly source: string }
+  | { readonly kind: "failed"; readonly detail: string }
+
 interface LoadedContext {
   readonly artifactDirectory: string
   readonly definition: ContextDefinition
   readonly entryPath: string
   readonly fingerprint: string
+  readonly view?: LoadedContextView
 }
 
 interface DiscoveredContext extends LoadedContext {
@@ -163,6 +176,7 @@ interface ActiveContextVersion {
   readonly definition: ContextDefinition
   readonly entryPath: string
   readonly fingerprint: string
+  readonly view?: LoadedContextView
   readonly commands: PreparedContextCommands
   readonly presentation: ContextPresentationState
   readonly board: ContextBoardState
@@ -349,12 +363,22 @@ const runtimeFailureLine = (
   const line = (message.split(anyLineBreak)[0] ?? "").trim()
   const composed =
     label === undefined ? line : line.length === 0 ? label : `${label}: ${line}`
+  return clampedIssueDetail(composed)
+}
+
+/**
+ * The longest leading slice of a sentence the issue wire will actually carry.
+ * A detail that fails `isContextIssueDetail` renders as nothing at all, so
+ * clamping is what stops a long line from costing the reader the short label in
+ * front of it.
+ */
+const clampedIssueDetail = (sentence: string): string | undefined => {
   for (
-    let end = Math.min(composed.length, MAXIMUM_CONTEXT_ISSUE_DETAIL_LENGTH);
+    let end = Math.min(sentence.length, MAXIMUM_CONTEXT_ISSUE_DETAIL_LENGTH);
     end > 0;
     end--
   ) {
-    const candidate = composed.slice(0, end).trimEnd()
+    const candidate = sentence.slice(0, end).trimEnd()
     if (isContextIssueDetail(candidate)) return candidate
   }
   return undefined
@@ -488,6 +512,14 @@ export interface TendRuntime {
    * context with no board (or an unavailable one) fails with a
    * `ContextBoardError`.
    */
+  /**
+   * The built `tend.view.tsx` for one context, when it has one that built.
+   * Served on demand rather than on the snapshot: it is generated JavaScript,
+   * and the canvas republishes whenever any agent anywhere prints a line.
+   */
+  readonly inspectContextView: (
+    contextId: string,
+  ) => Effect.Effect<ContextViewModule, ContextViewError>
   readonly inspectContextBoard: (
     contextId: string,
   ) => Effect.Effect<ContextBoardView, ContextBoardError>
@@ -685,6 +717,30 @@ export class ContextBoardError {
   }
 }
 
+export type ContextViewErrorCode =
+  | "context-unavailable"
+  | "context-view-not-found"
+
+const contextViewErrorMessage: Record<ContextViewErrorCode, string> = {
+  "context-unavailable": "The context is unavailable.",
+  "context-view-not-found": "The context view is unavailable.",
+}
+
+/** The built module the renderer imports, and the build it belongs to. */
+export interface ContextViewModule {
+  readonly fingerprint: string
+  readonly source: string
+}
+
+export class ContextViewError {
+  readonly _tag = "ContextViewError"
+  readonly message: string
+
+  constructor(readonly code: ContextViewErrorCode) {
+    this.message = contextViewErrorMessage[code]
+  }
+}
+
 export class ContextDiscoveryError {
   readonly _tag = "ContextDiscoveryError"
 
@@ -841,15 +897,49 @@ const loadContext = (
         ),
       )
 
+      /* The view is built beside the context and never instead of it. A
+         `tend.view.tsx` that will not compile is a broken *view*, not a broken
+         context — its sessions, commands and watchers are untouched — so the
+         region falls back to the default rendering with the bundler's own first
+         line on it, which is the same shape a view that throws at render gets. */
+      const view = yield* loadContextView(dirname(entryPath))
+
       return {
         artifactDirectory,
         definition,
         entryPath,
         fingerprint,
+        ...(view === undefined ? {} : { view }),
       } satisfies LoadedContext
     }).pipe(
       Effect.onError(() => removeArtifactDirectory(artifactDirectory)),
     )
+  })
+
+/**
+ * Builds a context's `tend.view.tsx`, when it has one. Never fails: a view is
+ * either built, or its failure is carried as the sentence the region will show.
+ */
+const loadContextView = (
+  contextDirectory: string,
+): Effect.Effect<LoadedContextView | undefined> =>
+  Effect.gen(function* () {
+    const viewPath = join(contextDirectory, contextViewFilename)
+    const present = yield* Effect.promise(() => Bun.file(viewPath).exists())
+    if (!present) return undefined
+    const built = yield* Effect.tryPromise({
+      try: () => buildContextViewModule(viewPath),
+      catch: (error) =>
+        error instanceof Error ? error.message : "context view build failed",
+    }).pipe(Effect.either)
+    if (built._tag === "Right") {
+      return { kind: "built", source: built.right } as const
+    }
+    const line = (built.left.split(anyLineBreak)[0] ?? "").trim()
+    return {
+      kind: "failed",
+      detail: clampedIssueDetail(line) ?? "context view build failed",
+    } as const
   })
 
 const discoverContexts = (
@@ -1670,6 +1760,7 @@ export const startTendRuntime = ({
         const presentations = new Map<string, CanvasContextPresentation>()
         const boards = new Map<string, CanvasContextBoard>()
         const intakes = new Map<string, CanvasContextIntake>()
+        const views = new Map<string, CanvasContextView>()
         for (const [id, active] of activeVersions) {
           const presentation = active.presentation.snapshot()
           if (presentation !== undefined) presentations.set(id, presentation)
@@ -1677,6 +1768,21 @@ export const startTendRuntime = ({
           if (board !== undefined) boards.set(id, board)
           const intake = active.intake.snapshot()
           if (intake !== undefined) intakes.set(id, intake)
+          // The source fingerprint is the view fingerprint: a context reloads
+          // when any file under its directory changes, and `tend.view.tsx` is
+          // one of those files. So the renderer re-imports on exactly the edits
+          // that rebuilt it, and on no others.
+          if (active.view !== undefined) {
+            views.set(
+              id,
+              active.view.kind === "built"
+                ? { fingerprint: active.fingerprint }
+                : {
+                    fingerprint: active.fingerprint,
+                    issue: active.view.detail,
+                  },
+            )
+          }
         }
         const snapshot = model.replaceContexts(
           currentDefinitions,
@@ -1687,6 +1793,7 @@ export const startTendRuntime = ({
           artifactSummaries,
           boards,
           intakes,
+          views,
         )
         if (snapshot.revision !== previousRevision) {
           yield* SubscriptionRef.set(snapshots, snapshot)
@@ -1947,6 +2054,7 @@ export const startTendRuntime = ({
               definition: candidate.definition,
               entryPath: candidate.entryPath,
               fingerprint: candidate.fingerprint,
+              ...(candidate.view === undefined ? {} : { view: candidate.view }),
               presentation: activation.right.presentation,
               board: activation.right.board,
               intake: activation.right.intake,
@@ -2174,6 +2282,27 @@ export const startTendRuntime = ({
               new ContextPresentationActionError("context-action-failed"),
             ),
           ),
+        )
+      })
+
+    const inspectContextView = (
+      contextId: string,
+    ): Effect.Effect<ContextViewModule, ContextViewError> =>
+      Effect.suspend(() => {
+        const active = resolveActiveContext(contextId)
+        if (active === undefined) {
+          return Effect.fail(new ContextViewError("context-unavailable"))
+        }
+        // A view that failed to build is not a view to serve: the region was
+        // already told so on the snapshot and is rendering the default.
+        if (active.view?.kind !== "built") {
+          return Effect.fail(new ContextViewError("context-view-not-found"))
+        }
+        return Effect.succeed(
+          Object.freeze({
+            fingerprint: active.fingerprint,
+            source: active.view.source,
+          }),
         )
       })
 
@@ -2569,6 +2698,7 @@ export const startTendRuntime = ({
       inspectAgentArtifacts,
       inspectAgentTeam,
       inspectContextBoard,
+      inspectContextView,
       invokeContextCommand,
       listContextCommands,
       invokePresentationAction,
