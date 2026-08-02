@@ -18,12 +18,20 @@
   // under examples/ wants the wider surface. Keep this in step with
   // contexts/tsconfig.json — context-module.test.ts reads both and refuses a
   // disagreement.
+  // `tend/ui` is the region's own furniture, mapped at the renderer's library
+  // for the same reason `tend` maps at the context surface: an example's
+  // `tend.view.tsx` must typecheck against the components the daemon will
+  // actually hand it. It brings JSX and the DOM libs with it, because a view is
+  // a `.tsx` file and React's types are written for a browser.
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "baseUrl": "..",
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "paths": {
-      "tend": ["src/context-surface.ts"]
+      "tend": ["src/context-surface.ts"],
+      "tend/ui": ["ui/src/tend-ui.tsx"]
     }
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts", "**/*.tsx"]
 }

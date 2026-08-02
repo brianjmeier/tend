@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path"
 import { randomUUID } from "node:crypto"
 import { Duration, Effect, Schema } from "effect"
 import { supervisedLoop } from "tend"
+import type { FleetViewData } from "./fleet-view-data"
 import type {
   ContextDefinition,
   ContextPresentationStatus,
@@ -597,7 +598,7 @@ export const createPrFleetContextDefinition = ({
     sessions: SessionApi,
     setPresentation: (presentation: {
       status?: { text: string; tone: "neutral" | "positive" | "warning" | "critical" }
-      text?: readonly string[]
+      data?: FleetViewData
     }) => Effect.Effect<void, unknown>,
   ): Effect.Effect<void, unknown> =>
     Effect.gen(function* () {
@@ -635,26 +636,39 @@ export const createPrFleetContextDefinition = ({
       for (const entry of classified) {
         counts.set(entry.bucket, (counts.get(entry.bucket) ?? 0) + 1)
       }
-      const attention = classified.filter(
-        (entry) => entry.bucket === "needs-fix" || entry.bucket === "merge-ready",
-      )
       const tone =
         (counts.get("needs-fix") ?? 0) > 0
           ? "warning"
           : (counts.get("merge-ready") ?? 0) > 0
             ? "positive"
             : "neutral"
+      /* What this fleet knows about its own sessions, handed straight to the
+         view beside this file. Tend never reads any of it: `bucket`,
+         `verdict` and `failingChecks` are this workflow's words, they mean
+         nothing to the canvas, and `tend.view.tsx` is where they turn into
+         lanes and chips. The keys are session ids because that is the one
+         thing both sides already agree on. */
       yield* setPresentation({
         status: {
           text: `${classified.length} open · ${counts.get("needs-fix") ?? 0} fixing · ${counts.get("merge-ready") ?? 0} merge-ready`,
           tone,
         },
-        text: attention
-          .slice(0, 8)
-          .map(
-            (entry) =>
-              `#${entry.number} ${entry.bucket} (${entry.verdict}${entry.failingChecks.length > 0 ? `: ${entry.failingChecks.slice(0, 3).join(", ")}` : ""})`,
-          ),
+        data: {
+          pullRequests: classified.flatMap((entry) => {
+            const sessionId = state.fixerSessions[String(entry.number)]
+            return sessionId === undefined
+              ? []
+              : [
+                  {
+                    sessionId,
+                    number: entry.number,
+                    bucket: entry.bucket,
+                    verdict: entry.verdict,
+                    failingChecks: entry.failingChecks.slice(0, 3),
+                  },
+                ]
+          }),
+        },
       })
     })
 

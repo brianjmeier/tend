@@ -19,7 +19,8 @@ monitors). It exists to compare the two shapes, not to replace either.
 | One fix agent per PR, model routed by complexity | One fixer session per actionable PR; `fixerLaunch` receives the routed harness label from `DEFAULT_FIX_ROUTING` |
 | Coordinator GitHub actions (comment, dismiss, request review, merge) | Typed context commands, each policy-gated by `githubMutations` and audit-logged to `audit.jsonl`; `merge` re-verifies merge-readiness against a fresh snapshot before acting |
 | Fleet monitor (debounced polling, outage skips) | The watcher loop: two-poll confirmation via `applyObservation`, `unknown`-verdict cycles skipped, empty rollups never read as green |
-| Coordinator chat summaries | Canvas presentation: one status line plus per-PR attention blocks |
+| Coordinator chat summaries | Canvas presentation: one status line, plus the fleet's own JSON on `setPresentation({ data })` |
+| Board/kanban-style grouping | `tend.view.tsx` beside this file: the region's own React view, grouping the fleet's sessions into needs-fix / merge-ready / waiting lanes and putting the failing check on each card as a `Chip` |
 
 ## What each shape is better at
 
