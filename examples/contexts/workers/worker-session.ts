@@ -21,6 +21,7 @@ export interface WorkerHarnessAdapter {
 export interface WorkerSessionInput {
   readonly id: string
   readonly contextId: typeof WORKERS_CONTEXT_ID
+  readonly displayName: string
   readonly launch: WorkerHarnessLaunch
 }
 
@@ -43,6 +44,19 @@ export interface CreateWorkerSessionInputOptions {
   readonly task?: string
 }
 
+/**
+ * The card leads with the work, not the hash: a tasked worker is named after
+ * its task (the id stays the permanent identity underneath), and a bare one
+ * gets a short readable handle until someone renames it or hands it a task.
+ * The display name is bounded single-line text (≤80), so the task is
+ * flattened and truncated to fit.
+ */
+const workerDisplayName = (id: string, task?: string): string => {
+  const fromTask = task?.replace(/\s+/g, " ").trim().slice(0, 80)
+  if (fromTask !== undefined && fromTask.length > 0) return fromTask
+  return `worker ${id.slice("worker-".length, "worker-".length + 8)}`
+}
+
 export const createWorkerSessionInput = ({
   adapter,
   createId = randomUUID,
@@ -53,6 +67,7 @@ export const createWorkerSessionInput = ({
   return {
     id,
     contextId: WORKERS_CONTEXT_ID,
+    displayName: workerDisplayName(id, task),
     launch: adapter.launch({
       sessionId: id,
       ...(task === undefined ? {} : { task }),

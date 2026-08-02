@@ -203,9 +203,22 @@ export type SessionLaunchResolver = (
   request: SessionLaunchRequest,
 ) => Effect.Effect<SessionLaunch, unknown>
 
+export const SessionDisplayNameSchema = Schema.String.pipe(
+  Schema.filter(isSessionDisplayName, {
+    message: () =>
+      "must be bounded single-line text without control characters",
+  }),
+)
+
 export const CreateSessionInputSchema = Schema.Struct({
   id: Schema.optional(SessionIdSchema),
   contextId: ContextIdSchema,
+  /**
+   * The name the card leads with, settable at birth by whoever creates the
+   * session — the same bounded single line `setDisplayName` writes later.
+   * Absent, the card shows the id, and the id is a poor sentence.
+   */
+  displayName: Schema.optional(SessionDisplayNameSchema),
   launch: SessionLaunchSchema,
 })
 
@@ -232,13 +245,6 @@ export const SessionMutationInputSchema = Schema.Struct({
 })
 
 export type SessionMutationInput = typeof SessionMutationInputSchema.Type
-
-export const SessionDisplayNameSchema = Schema.String.pipe(
-  Schema.filter(isSessionDisplayName, {
-    message: () =>
-      "must be bounded single-line text without control characters",
-  }),
-)
 
 export const SetSessionDisplayNameInputSchema = Schema.Struct({
   sessionId: SessionIdSchema,

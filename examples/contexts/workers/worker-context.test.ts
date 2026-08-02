@@ -126,6 +126,7 @@ test("Workers presents Ready and its action creates one caller-identified generi
     {
       id: "worker-stable-id",
       contextId: "workers",
+      displayName: "worker stable-i",
       launch: {
         executable: "test-harness",
         args: ["worker-stable-id"],

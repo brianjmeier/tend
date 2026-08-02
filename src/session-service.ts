@@ -510,6 +510,9 @@ export const startSessionService = ({
             ),
             contextId: decoded.contextId,
             archived: false,
+            ...(decoded.displayName === undefined
+              ? {}
+              : { displayName: decoded.displayName }),
             ...(adapterKey === undefined ? {} : { adapterKey }),
             ...(resolvedLaunch.execution === undefined
               ? {}

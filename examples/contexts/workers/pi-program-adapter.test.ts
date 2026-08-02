@@ -100,6 +100,7 @@ test("worker session creation is neutral to the selected harness", () => {
   expect(input).toEqual({
     id: "worker-fixed-id",
     contextId: "workers",
+    displayName: "worker fixed-id",
     launch: {
       executable: "other-harness",
       args: ["--worker", "worker-fixed-id"],

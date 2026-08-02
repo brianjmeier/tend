@@ -980,6 +980,10 @@ select:focus-visible {
    surface (ticket 15): the hand stays the agent's. */
 .tend-chip {
   flex: 0 0 auto;
+  /* An authored string can be anything; the card must survive it. The chip
+     truncates rather than crushing the title beside it out of the row. */
+  max-width: 180px;
+  overflow: hidden;
   padding: 3px 7px;
   border: 1px solid currentColor;
   border-radius: 4px;
@@ -989,6 +993,7 @@ select:focus-visible {
   font-weight: 700;
   letter-spacing: 0.13em;
   line-height: 1;
+  text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
 }

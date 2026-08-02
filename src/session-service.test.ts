@@ -604,6 +604,40 @@ test("setDisplayName persists mutable metadata without changing session identity
   expect((await Effect.runPromise(service.inspect())).revision).toBe(2)
 })
 
+test("create accepts a display name at birth and persists it with the record", async () => {
+  const store = makeMemorySessionRegistryStore()
+  const service = await Effect.runPromise(
+    startService({
+      store,
+      resolveLaunch: () =>
+        Effect.succeed({ executable: "generic-harness", args: [] }),
+      transport: {
+        create: () => Effect.void,
+        list: Effect.succeed(new Set()),
+      },
+    }),
+  )
+
+  const created = await Effect.runPromise(
+    service.create({
+      id: "worker-named",
+      contextId: "workers",
+      displayName: "Refit the billing job",
+      launch: { executable: "requested", args: [] },
+    }),
+  )
+
+  expect(created).toMatchObject({
+    id: "worker-named",
+    displayName: "Refit the billing job",
+  })
+  const stored = await Effect.runPromise(store.load)
+  expect(stored?.sessions[0]).toMatchObject({
+    id: "worker-named",
+    displayName: "Refit the billing job",
+  })
+})
+
 test("setDisplayName rejects unbounded or ambiguous labels before persistence", async () => {
   const store = makeMemorySessionRegistryStore()
   await Effect.runPromise(
