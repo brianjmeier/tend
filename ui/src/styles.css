@@ -601,18 +601,20 @@ select:focus-visible {
   min-width: 0;
 }
 
-/* Handwritten margin note: context-authored status in the agent voice. */
+/* Margin note: context-authored status. Configured presentation, not a live
+   hand — it prints firm and keeps only the tone color for glanceability. */
 .context-region__margin-note {
   flex: 0 1 auto;
   max-width: 46%;
   margin-top: 2px;
   overflow-wrap: anywhere;
-  font-family: var(--hand);
-  font-size: 18px;
-  line-height: 1.15;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
   text-align: right;
   color: var(--muted);
-  transform: rotate(-1.5deg);
 }
 
 .context-region__margin-note--positive {
@@ -945,42 +947,23 @@ select:focus-visible {
 .session-card__state--requires-attention,
 .session-card__state--unreachable {
   padding: 3px 7px;
-  border: 1.5px solid currentColor;
-  border-radius: 3px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
   font-family: var(--sans);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.13em;
   text-transform: uppercase;
-  opacity: 0.92;
-  mask-image: radial-gradient(circle at 32% 42%, black 90%, transparent 99%);
 }
 
-/* The unreachable stamp is world state the user must notice, so it speaks in
-   the agent hand voice (--hand) — the one exception to the family's print. */
-.session-card__state--unreachable {
+.session-card__state--unreachable,
+.session-card__state--error,
+.session-card__state--requires-attention {
   color: var(--critical-text);
-  font-family: var(--hand);
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  rotate: -2deg;
-}
-
-.session-card__state--error {
-  color: var(--critical-text);
-  rotate: -2deg;
 }
 
 .session-card__state--running {
   color: var(--positive-text);
-  rotate: -1.5deg;
-}
-
-.session-card__state--requires-attention {
-  color: var(--critical-text);
-  rotate: -2deg;
 }
 
 .session-card__artifacts {
@@ -1466,11 +1449,10 @@ select:focus-visible {
   flex: 1 1 220px;
 }
 
-/* Interactive vocabulary — agent-authored controls, so they belong to the
-   board's hand voice: labels handwrite at a legible size (never small Caveat),
-   touchable chrome wears freehand ink, and what the person types prints — data
-   entry is machine voice. Focus rings stay the firm machine outline: keyboard
-   focus is app chrome, not authored content. */
+/* Interactive vocabulary — authored controls print firm: they are configured
+   presentation, not a live hand, and a control has to look like one to be
+   found. The hand voice belongs to the agent's own lines and the board's
+   drawn marks, nowhere else. */
 
 .artifact-field {
   display: grid;
@@ -1480,10 +1462,10 @@ select:focus-visible {
 .artifact-field > span,
 .artifact-checkbox__label {
   color: var(--ink);
-  font-family: var(--hand);
+  font-family: var(--sans);
   font-weight: 600;
-  font-size: 16.5px;
-  line-height: 1.15;
+  font-size: 13px;
+  line-height: 1.3;
 }
 
 .artifact-field input,
@@ -1509,9 +1491,8 @@ select:focus-visible {
   cursor: pointer;
 }
 
-/* The native input keeps role, name, and focus; the drawn box beside it is
-   the same freehand checkbox the plan items use — ticking one is the human
-   writing on the board. */
+/* The native input keeps role, name, and focus; the SVG beside it is the
+   visible box, drawn clean. */
 .artifact-checkbox__input {
   position: absolute;
   width: 20px;
@@ -1557,53 +1538,32 @@ select:focus-visible {
   cursor: default;
 }
 
-/* A CTA the agent drew: freehand ink frame (SVG content, never app chrome)
-   around a hand-lettered label in the interaction accent. Both themes hold
-   ≥4.5:1 for the label; the rectangular focus outline survives the sketch. */
+/* An authored CTA: a real button in the interaction accent. Both themes hold
+   ≥4.5:1 for the label. */
 .artifact-action {
-  position: relative;
   display: inline-flex;
   width: fit-content;
-  min-height: 40px;
+  min-height: 34px;
   align-items: center;
   justify-content: center;
-  padding: 8px 18px 10px;
-  border: 0;
+  padding: 7px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-field);
   background: transparent;
   color: var(--accent);
   cursor: pointer;
-  font-family: var(--hand);
+  font-family: var(--sans);
   font-weight: 600;
-  font-size: 17.5px;
-  line-height: 1.1;
-  transition: color var(--motion-fast) var(--ease-out);
-}
-
-.artifact-action__frame {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-  fill: transparent;
-  stroke: currentColor;
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: fill var(--motion-fast) var(--ease-out);
-}
-
-.artifact-action__label {
-  position: relative;
+  font-size: 13px;
+  line-height: 1.2;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
 }
 
 .artifact-action:hover:not(:disabled) {
   color: var(--accent-hover);
-}
-
-.artifact-action:hover:not(:disabled) .artifact-action__frame {
-  fill: var(--accent-wash);
+  background: var(--accent-wash);
 }
 
 .artifact-action:disabled {
@@ -1832,12 +1792,13 @@ select:focus-visible {
 .artifact-canvas__label {
   margin: 0;
   color: var(--muted);
-  font-family: var(--hand, "Caveat", cursive);
-  font-size: 14px;
+  font-family: var(--sans);
+  font-size: 12px;
 }
 
-/* Landing-language strips: a glance is a handwritten line, not a bitmap.
-   A still canvas whose marks are all text renders them here as text. */
+/* Glance strips: a still canvas whose marks are all text renders them here as
+   text. Lines print by default — configured presentation is static — and only
+   an element the agent stamped keeps its hand. */
 .artifact-canvas--glance {
   display: flex;
   flex-direction: column;
@@ -1846,9 +1807,15 @@ select:focus-visible {
 
 .artifact-canvas__glance {
   margin: 0;
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+}
+
+.artifact-canvas__glance--hand {
   font-family: var(--hand);
   font-size: 15px;
-  color: var(--ink);
 }
 
 .artifact-canvas__glance--mono {

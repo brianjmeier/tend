@@ -1049,12 +1049,14 @@ test("a canvas beside typed controls renders read-only among them", () => {
 
 // ————— texture is authorship —————
 
-test("user marks print, agent and unsigned marks sketch — same tools, two hands", () => {
+test("only the agent's stamped marks sketch — user and unsigned marks print", () => {
   expect(canvasMarkVoice({ kind: "stroke", author: "user" })).toBe("print")
   expect(canvasMarkVoice({ kind: "rect", author: "agent" })).toBe("sketch")
-  // An element that never declared its author is treated as the agent's:
-  // only the marks rail can mint `user`, and it stamps on the wire.
-  expect(canvasMarkVoice({ kind: "text" })).toBe("sketch")
+  // An element that never declared its author prints: context-authored
+  // presentation carries no stamp, and the hand voice is the agent's alone —
+  // an agent that wants its mark read as its hand says so (the shipped agent
+  // path stamps `agent` on every element).
+  expect(canvasMarkVoice({ kind: "text" })).toBe("print")
 })
 
 // ————— the canvas ink theme —————

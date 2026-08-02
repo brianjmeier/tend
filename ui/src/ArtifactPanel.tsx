@@ -22,53 +22,6 @@ import {
 
 const maximumRenderedComponents = 512
 
-// The drawn checkbox, ported verbatim from the landing vignettes
-// (site/index.html `.bp-item` figures): freehand cubic paths, no straight
-// lines. The box varies by component so a column of them reads hand-authored.
-const checkboxPaths = [
-  "M4.2 4 C 9.5 4.4, 14 3.6, 18.3 4.2 C 18.1 8.5, 18.6 13.5, 18.2 17.8 C 13.5 17.6, 9 18.3, 4.5 17.9 C 4.4 13, 3.9 8.5, 4.2 4 Z",
-  "M4 4.5 C 9 3.5, 14 4, 18.5 3.8 C 18.8 8, 18.4 13, 18.6 17.5 C 14 18.4, 8.5 17.8, 4.3 18.2 C 3.8 13.5, 4.2 9, 4 4.5 Z",
-  "M4 4.2 C 8.8 3.8, 14.2 4.3, 18.4 4 C 18.7 8.8, 18.2 13.2, 18.5 17.6 C 13.8 18, 9 17.7, 4.4 18.1 C 4.1 13.4, 4.3 8.8, 4 4.2 Z",
-  "M4.3 4.4 C 9 4, 13.8 4.5, 18.2 4.1 C 18.4 8.6, 18 13.4, 18.3 17.7 C 13.6 17.9, 9.2 17.5, 4.5 18 C 4.2 13.3, 4.5 8.9, 4.3 4.4 Z",
-] as const
-const tickPaths = [
-  "M6.8 11.5 C 8.2 12.8, 9.2 14.2, 10.5 15.5 C 12.5 11.5, 15 7.8, 17.8 4.8",
-  "M6.5 11 C 8 12.5, 9 14, 10.3 15.2 C 12.3 11.8, 14.6 8, 17.5 4.5",
-] as const
-
-// Freehand frames for interactive controls (buttons), same idiom as the
-// sketch boxes: cubic wobble, no straight lines. Stretched to the button's
-// box via preserveAspectRatio="none"; vector-effect keeps the ink width
-// honest. The variant is picked per component so a row of buttons doesn't
-// repeat the identical wobble.
-const actionFramePaths = [
-  "M7 7.5 C 45 5.5, 105 8.5, 153 6.5 C 155.5 15, 154.5 28, 153 37 C 108 39, 50 37, 7.5 38.5 C 5.5 29, 6.5 16, 7 7.5 Z",
-  "M6.5 8 C 50 6.5, 100 5.5, 153.5 7.5 C 154.5 17, 155.5 27, 154 36.5 C 102 38.5, 52 39.5, 7 37.5 C 6 27, 5.5 17, 6.5 8 Z",
-  "M7.5 7 C 52 8, 108 6, 152.5 7.5 C 154 16, 153.5 29, 154.5 37.5 C 104 36.5, 54 38.5, 6.5 37 C 7.5 27, 6 17, 7.5 7 Z",
-] as const
-
-const strokeVariant = (seed: string, length: number): number => {
-  let hash = 0
-  for (let index = 0; index < seed.length; index += 1) {
-    hash = (hash * 31 + seed.charCodeAt(index)) >>> 0
-  }
-  return hash % length
-}
-
-const ActionFrame = ({ seed }: { readonly seed: string }) => (
-  <svg
-    className="artifact-action__frame"
-    viewBox="0 0 160 44"
-    preserveAspectRatio="none"
-    aria-hidden="true"
-  >
-    <path
-      d={actionFramePaths[strokeVariant(seed, actionFramePaths.length)]}
-      vectorEffect="non-scaling-stroke"
-    />
-  </svg>
-)
-
 const stringProperty = (
   component: TendArtifactComponent,
   key: string,
@@ -243,15 +196,16 @@ const canvasGlanceColor = (color: unknown): string => {
 }
 
 /**
- * Texture is authorship. Both hands hold the same tools and the same four
- * inks; what differs is the mark itself — the user's marks print (solid
- * line, upright type) and the agent's are sketched (wobbled double-pass
- * ink, handwriting). The daemon stamps `author` on merge and the surface
- * stamps local drafts, so a mark reads the same before and after it lands.
+ * Texture is authorship. The hand voice belongs to the agent's own marks and
+ * nothing else: only an element stamped `author: "agent"` sketches (wobbled
+ * double-pass ink, handwriting). The user's marks and unstamped elements —
+ * context-authored presentation among them — print. The daemon stamps `user`
+ * on merge and the shipped agent path stamps `agent`, so a mark reads the
+ * same before and after it lands.
  */
 export const canvasMarkVoice = (
   element: CanvasElementRecord,
-): "print" | "sketch" => (element.author === "user" ? "print" : "sketch")
+): "print" | "sketch" => (element.author === "agent" ? "sketch" : "print")
 
 // The wobble must survive repaints unchanged — the surface repaints on every
 // render, and jitter that reseeded would shimmer. Seeded per element from
@@ -899,6 +853,10 @@ function CanvasBoardSurface({
               key={index}
               className={`artifact-canvas__glance${
                 element.mono === true ? " artifact-canvas__glance--mono" : ""
+              }${
+                canvasMarkVoice(element) === "sketch"
+                  ? " artifact-canvas__glance--hand"
+                  : ""
               }`}
               style={{ color: canvasGlanceColor(element.color) }}
             >
@@ -1373,10 +1331,8 @@ export function ArtifactRenderer({
         return componentFallback(undefined, needs("checkbox", "`label` and `binding`"))
       }
       const checked = localData[binding] === true
-      const variant = strokeVariant(component.id, checkboxPaths.length)
-      // The real input stays in the tree (focus, role, name); the drawn box is
-      // freehand ink over it, so ticking one reads as the human writing rather
-      // than filling in a form.
+      // The real input stays in the tree (focus, role, name); the SVG is the
+      // visible box so the checked mark can animate with the theme's inks.
       return (
         <label className="artifact-checkbox">
           <input
@@ -1391,11 +1347,11 @@ export function ArtifactRenderer({
             viewBox="0 0 22 22"
             aria-hidden="true"
           >
-            <path d={checkboxPaths[variant]} />
+            <rect x="4" y="4" width="14.5" height="14.5" rx="3.5" />
             {checked ? (
               <path
                 className="artifact-checkbox__tick"
-                d={tickPaths[variant % tickPaths.length]}
+                d="M7.5 11.6 L10.4 14.4 L15.4 8.4"
               />
             ) : null}
           </svg>
@@ -1427,10 +1383,7 @@ export function ArtifactRenderer({
             dispatchInteraction(component.id, actionId, interactionData())
           }
         >
-          <ActionFrame seed={component.id} />
-          <span className="artifact-action__label">
-            {pendingComponentId === component.id ? "Sending…" : label}
-          </span>
+          {pendingComponentId === component.id ? "Sending…" : label}
         </button>
       )
     }
