@@ -31,7 +31,6 @@ export default defineContext({
                 text: "each session here keeps its own board — it says what changed, a companion draws it",
                 size: 14,
                 color: "#1a1a1a",
-                author: "agent",
               },
             ],
             width: 620,

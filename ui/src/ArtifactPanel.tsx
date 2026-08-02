@@ -815,9 +815,9 @@ function CanvasBoardSurface({
     setNote(undefined)
     onHandBack(pending.adds, [...pending.removed])
       .then(() => {
+        // Success is silent: the marks landing on the board IS the receipt.
         setPending({ adds: [], removed: new Set() })
         canvasPendingCache.delete(pendingKey)
-        setNote({ kind: "sent", text: "Handed back." })
       })
       .catch((error) => {
         setNote({
@@ -1092,7 +1092,9 @@ export function ArtifactRenderer({
     setInteractionResult(undefined)
     void send()
       .then(
-        () => setInteractionResult({ kind: "sent", text: "Sent." }),
+        // Success is silent — the action's own effect is the receipt; a
+        // "Sent." under every button was chrome answering itself.
+        () => undefined,
         (error) => {
           setInteractionResult({
             kind: "error",

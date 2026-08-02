@@ -93,7 +93,6 @@ test("Workers presents Ready and its action creates one caller-identified generi
                 text: "spin one up — each gets its own workspace",
                 size: 14,
                 color: "#1a1a1a",
-                author: "agent",
               },
             ],
             width: 420,

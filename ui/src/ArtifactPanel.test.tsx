@@ -232,7 +232,8 @@ test("fixed form controls keep state local until one explicit typed dispatch", a
   await waitFor(() => expect((
     view.getByRole("button", { name: "Apply plan" }) as HTMLButtonElement
   ).disabled).toBe(false))
-  expect(view.getByRole("status").textContent).toBe("Sent.")
+  // Success is silent: no "Sent." under the button — the effect is the receipt.
+  expect(view.queryByRole("status")).toBeNull()
 })
 
 test("an exact stale-revision failure tells the user to reopen the artifact", async () => {
@@ -294,9 +295,10 @@ test("dispatchAction overrides the interaction path, routing only the action id"
 
   fireEvent.click(view.getByRole("button", { name: "Land" }))
 
-  await waitFor(() => expect(view.getByRole("status").textContent).toBe("Sent."))
-  expect(actions).toEqual([{ actionId: "land", data: {} }])
-  // The artifact interaction path is never touched when dispatchAction is set.
+  await waitFor(() => expect(actions).toEqual([{ actionId: "land", data: {} }]))
+  // Success is silent; the artifact interaction path is never touched when
+  // dispatchAction is set.
+  expect(view.queryByRole("status")).toBeNull()
   expect(interactions).toEqual([])
 })
 

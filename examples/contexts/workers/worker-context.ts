@@ -93,7 +93,6 @@ export const createWorkersContextDefinition = ({
                     text: "spin one up — each gets its own workspace",
                     size: 14,
                     color: "#1a1a1a",
-                    author: "agent",
                   },
                 ],
                 width: 420,
