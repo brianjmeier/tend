@@ -217,9 +217,12 @@ polish, is done, 14 arrived out of the 0.1.2 smoke round to move prop 2's
 resting position to off, 15/16, the design simplification Brian called from
 daily use, are done and installed at 0.1.4, and 17/18 answered the
 session-presentation audit by handing the region itself over: a context may now
-draw its own. Open: nothing chartered — the view library ships in the app
-bundle, so it wants a version bump and an install before Brian can use it live,
-plus Brian's three glances in `HANDOFF.md`, and Brian using it.
+draw its own. Open:
+[ticket 19](issues/19-limitless-proof.md) — the library went live at 0.1.7 and
+daily use called its bluff the same day: walk Brian's three original
+outside-world scenarios (Linear-project grouping, stacked PRs, CI state)
+through the shipped machine on his installed contexts, and ledger every gap.
+Brian's three glances in `HANDOFF.md` still stand.
 
 ## Not yet specified
 
