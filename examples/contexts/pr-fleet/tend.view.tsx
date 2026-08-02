@@ -90,13 +90,20 @@ export default function PrFleetView() {
         {sessions.length === 0 ? <EmptyState /> : null}
         {unplaced.map(row)}
         {lanes.map((lane) => (
-          <div key={lane.bucket} className="pr-fleet-lane">
+          // The list's gap reaches only its direct children, so a lane owns
+          // the spacing of the cards it wraps — the same 16px the default
+          // list uses between rows.
+          <div
+            key={lane.bucket}
+            className="pr-fleet-lane"
+            style={{ display: "grid", gap: 16 }}
+          >
             {/* Plain JSX on the design tokens — print, never the hand: the hand
                 is the agent's own line inside each card. */}
             <p
               className="pr-fleet-lane__title"
               style={{
-                margin: "10px 0 4px",
+                margin: "6px 0 -6px",
                 color: "var(--muted)",
                 fontFamily: "var(--sans)",
                 fontSize: 9,
