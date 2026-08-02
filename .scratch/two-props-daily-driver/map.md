@@ -209,6 +209,23 @@ light); prop 2 is deferred and sits behind a settings flag.
   it. *(Supersedes the annotation channel proposed in 17: what survives of
   group/rank/depth/marks is props on components, where that vocabulary always
   belonged.)*
+- [19 — Truly limitless, walked and proven](issues/19-limitless-proof.md) — the
+  three chartered scenarios all pass through the shipped surface with every
+  meaningful word staying in userland: a planner example groups sessions by a
+  labeled-simulated Linear feed's own projects in the feed's own order;
+  Brian's installed pr-babysitters reads branches and check rollups off the
+  `gh` call it already made, computes stacks in userland and draws lanes,
+  indents and `└ on #N` connective print, with red CI in the exact stamp
+  geometry "needs you" wears; reviewers publishes each session's assignment
+  from where it is born. Live on the daemon — view bundles compiled and
+  served, 941/0 and three tsc projects green. One (b) fix shipped for veto:
+  `AwayNote`, the reconnect note a custom view previously lost silently. Two
+  (c) seams written, not built, for Brian: context data cannot reach the
+  attention model (a red check can never ring past the region's edge — make
+  that doctrine or add a per-session attention channel on the presentation),
+  and `setPresentation` is unreachable from commands/arrival handlers
+  (reviewers had to stash setup's publisher — the pattern `companion`'s
+  promotion into the runtime toolkit ended).
 
 **Every ticket on this map is resolved.** The route as originally charted is
 walked — 04 → 11, and with them the four daily-driver frictions of ticket 03 —
