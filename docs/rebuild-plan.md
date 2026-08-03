@@ -117,13 +117,14 @@ exactly.
   take-over), settings, daemon ensure/probe/retirement (the upgrade
   handshake), wire-vocabulary ratchets — a ratchet is a test pinning a
   fact so drift fails loudly. 67 cargo tests.
-- **`src/`** — four files: `wire-vocabulary.ts` and
-  `context-view-surface.ts` (vocabulary ui imports and Rust reads at
-  compile time), `build-identity-cases.json`, and `daemon-sidecar.ts` — a
-  stub daemon (`// fresh-canvas shim`) answering `/v1/health` with the
-  real build id and `/v1/canvas/stream` with one empty snapshot. The
-  rebuild replaces the stub from the inside out; the three vocabulary
-  files stay and grow with it.
+- **`src/`** — the real daemon (the stub is long gone): the state
+  document + one writer, the wire (health / canvas stream / rpc with
+  stored answers), the `tend` and `tend/terminals` authoring modules,
+  discovery/build/hosting with hot reload, the loop host, the session
+  host (nine verbs), the command schema language, and the §8 view
+  bundler. `wire-vocabulary.ts` and `context-view-surface.ts` remain
+  the cross-language vocabulary (Rust reads them at compile time).
+  Progress ledger: `.scratch/rebuild/` (progress.md, tickets, gates).
 - Branch `claude/fresh-canvas`. Reference implementations for salvage
   (§13) live at `claude/two-props-daily-driver` @ `da96f33b` — **the
   archive**; the installed 0.1.7 app was built from that commit and
