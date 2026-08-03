@@ -26,7 +26,8 @@
  */
 export const MAXIMUM_CONTEXT_VIEW_BYTES = 512 * 1024
 
-/** The recent immutable versions retained at both ends of the view route. */
+/** The recent immutable versions the daemon retains behind the view route;
+ *  the renderer's per-href import cache lives for the app's lifetime. */
 export const MAXIMUM_RECENT_CONTEXT_VIEWS = 16
 
 /** The §8 bundle route. Rust compile-reads this source and ratchets its bridge

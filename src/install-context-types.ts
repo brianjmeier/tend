@@ -94,7 +94,7 @@ export const installContextTypes = (configDirectory: string): void => {
  *  mirrors lucide-react's public icon type without copying its 39 MiB package
  *  tree into every config directory. */
 const writeLucideFacade = (path: string): void => {
-  const names = CONTEXT_VIEW_MODULES["lucide-react"] ?? []
+  const names = CONTEXT_VIEW_MODULES["lucide-react"]
   write(
     path,
     [

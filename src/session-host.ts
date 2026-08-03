@@ -237,8 +237,9 @@ export const createSessionHost = (options: {
     session.terminalSessionId === expected.terminalSessionId &&
     session.alive === expected.alive
 
-  /** Resolve a logical session against the exact terminal process state the
-   *  caller observed before awaiting external work. */
+  /** The session as it stands at commit — refused unless it still wears the
+   *  exact terminalSessionId + alive the caller observed before awaiting
+   *  external work: a commit may only land on the incarnation it judged. */
   const requireCurrentIncarnation = (
     document: StateDocument,
     id: string,
@@ -331,8 +332,10 @@ export const createSessionHost = (options: {
     }
   }
 
-  /** An external kill cannot be undone. If its owning mutation loses its
-   *  lease, retain the record and reconcile that irreversible fact. */
+  /** An external kill cannot be undone. When the commit that would record
+   *  it is refused — a revoked lease, a changed world — the record must
+   *  still absorb the irreversible fact: that terminal session is gone, so
+   *  the incarnation still wearing it flips to alive: false. */
   const markTerminalDead = async (
     id: string,
     terminalSessionId: string,
@@ -423,7 +426,6 @@ export const createSessionHost = (options: {
       })
       throw error
     }
-    pruneAdapterRegistry()
     return { id }
   }
 

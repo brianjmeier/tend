@@ -69,8 +69,10 @@ sessions.wireHosting({
   runArrival: (contextId, session) => hosting.runArrival(contextId, session),
 })
 
-/* Boot reconciliation: restored sessions get their alive facts refreshed
-   as soon as the first discovery pass has registered adapters. */
+/* Boot reconciliation, before the wire opens: the first pass registers
+   adapters and the poll refreshes every restored session's alive fact, so
+   the first snapshot a client reads is the reconciled world, never the raw
+   restored document. */
 await hosting.tick()
 await sessions.pollOnce()
 sessions.startPolling()

@@ -133,13 +133,11 @@ export const openStateWriter = async (options: {
     return applied
   }
 
-  const write = (
-    update: (document: StateDocument) => StateDocument,
-  ): Promise<StateDocument> => queueUpdate(update)
-
   return {
     current: () => current,
-    write,
+    /* One queue behind both faces: the StateWriter type is what keeps
+       `write`'s callback total — only `writeIfChanged` may answer undefined. */
+    write: queueUpdate,
     writeIfChanged: queueUpdate,
     subscribe: (listener) => {
       listeners.add(listener)

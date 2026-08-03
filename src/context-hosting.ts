@@ -79,9 +79,11 @@ type DirectoryState = {
   evaluated?: { fingerprint: string; config: ContextConfig }
   failed?: { fingerprint: string; message: string }
   activation?: Activation
-  /** Passing view states, paired to the entry graph they were built beside.
-   *  History keeps a running activation's bundle while a newer activation is
-   *  blocked; only a fingerprint published in a snapshot is ever fetched. */
+  /** Built views, each paired to the entry graph it was built beside (§8).
+   *  History keeps a running activation's bundle serving while a newer
+   *  activation is blocked; only a fingerprint published in a snapshot is
+   *  ever fetched. A `source: null` entry records a version with no view
+   *  file, so an older bundle cannot answer for a deleted view. */
   views?: Array<{
     fingerprint: string
     activationFingerprint: string

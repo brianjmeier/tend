@@ -86,16 +86,10 @@ const loadView = (
   fetchViewBundle: TendClientPort["fetchViewBundle"],
 ): Promise<ViewComponent> => {
   const cached = loadedViews.get(href)
-  if (cached !== undefined) {
-    loadedViews.delete(href)
-    loadedViews.set(href, cached)
-    return cached
-  }
+  if (cached !== undefined) return cached
   const loading = fetchViewBundle(href).then(importViewModule)
   loadedViews.set(href, loading)
-  loading.catch(() => {
-    if (loadedViews.get(href) === loading) loadedViews.delete(href)
-  })
+  loading.catch(() => loadedViews.delete(href))
   return loading
 }
 

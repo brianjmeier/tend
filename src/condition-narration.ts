@@ -11,6 +11,11 @@
  *
  * The loop host, the session host, and hosting each wrap this with their own
  * kind; a caller may only narrate kinds it owns.
+ *
+ * `beforeCommit` is the caller's last look from inside the writer's turn:
+ * returning false withdraws the narration silently (a stopped loop has
+ * nothing more to say), and a throw refuses it loudly (a retired
+ * activation's lease must not paint).
  */
 
 import type { StateDocument } from "./state-document"
