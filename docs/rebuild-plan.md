@@ -44,7 +44,7 @@ exactly.
   the shape is the author's own type, declared once and imported
   (type-only) by both the code that draws and the React that renders, so
   the compiler checks the contract Tend refuses to know (§5).
-- **Verb** — one of the six SDK operations (§4). The only things Tend
+- **Verb** — one of the nine SDK operations (§4). The only things Tend
   can do.
 - **SDK / the `tend` handle** — the object holding the verbs, passed
   into every closure Tend calls, and the surface agents' tools and the
@@ -158,7 +158,8 @@ the default components render the agent's slot in the hand while
 everything else prints — a convention that travels with the component
 files (§9), while authorship itself is wire truth.
 
-**The six verbs — all Tend can do:**
+**The nine verbs — all Tend can do** (three joined by amendment,
+2026-08-03: the archive box and the rename pencil kept their meanings):
 
 - draw to the context
 - move sessions to another context
@@ -166,6 +167,9 @@ files (§9), while authorship itself is wire truth.
 - kill a session
 - revive a dead session
 - update a session's card ui
+- archive a session
+- restore an archived session
+- rename a session
 
 **A draw is yours end to end.** Rendering is user code: your
 `tend.view.tsx` is plain React with full liberty over the region — any
@@ -219,6 +223,16 @@ export interface Tend<Region = unknown, Card = unknown> {
     move(id: string, contextId: string): Promise<void>
     /** Verb: update a session's card UI — the caller's slot on that card. */
     draw(id: string, card: Card): Promise<void>
+    /** Verb: archive a session — off the canvas into the document's
+     *  archive, record kept whole (facts, launch, card); the terminal's
+     *  session is killed. */
+    archive(id: string): Promise<void>
+    /** Verb: restore an archived session — back onto its owning context's
+     *  region, alive: false, revivable. A missing owner is a speakable
+     *  error. */
+    restore(id: string): Promise<void>
+    /** Verb: rename a session — the display name, validated like spawn's. */
+    rename(id: string, displayName: string): Promise<void>
   }
 }
 ```
@@ -263,7 +277,8 @@ author's configuration.
 
 **The context's reach.** A context closure acts within its own walls:
 its region, spawning into itself, and its own sessions — kill, revive,
-card-draw the context slot, move away to another context. `move`
+archive, restore, rename, card-draw the context slot, move away to
+another context. `move`
 belongs to the session's current owner — and to the user.
 
 **How agents hold it.** At spawn, Tend injects a credential into the
@@ -428,9 +443,11 @@ socket. A framing that any of those three cannot speak plainly is the
 wrong framing.
 
 Procedure routes are one namespace: `POST /v1/rpc/<name>`. The
-namespace, whole: the six verbs and `commands.<contextId>.<command>`,
+namespace, whole: the nine verbs and `commands.<contextId>.<command>`,
 mirroring the SDK; the read procedures — `sessions.attach` (answers the
-`AttachCommand`, §10) and `tools` (the caller's scoped tool list); and
+`AttachCommand`, §10), `sessions.archived` (the archived records, for
+the Session-history drawer), and `tools` (the caller's scoped tool
+list); and
 the hosting procedures daemons speak to each other, `host.sync` and
 `host.activate` (§10). A call's body is the SDK signature's parameters
 by name, plus the target the caller's identity doesn't imply — `draw`

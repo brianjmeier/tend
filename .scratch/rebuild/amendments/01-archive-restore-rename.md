@@ -1,6 +1,6 @@
 # Amendment 01 — archive, restore, rename
 
-Status: awaiting-brian
+Status: approved (Brian, 2026-08-03; kill glyph = X)
 Origin: Brian's arc-B UI rulings (2026-08-03): "keep archive … both
 icons, two meanings" and "bring only rename back". The UI does not
 change; the law grows to back what the UI already showed.
