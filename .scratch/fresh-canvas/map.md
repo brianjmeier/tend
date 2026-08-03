@@ -61,6 +61,17 @@ build the SDK from `docs/five-verbs.md` and the clean tree alone. Tend gets
   proceed with the deletion; the re-add debt is recorded in
   `docs/five-verbs.md` (Deleted section). Session-level SSH execution stays
   bedrock either way.
+- 01 resolved, 2026-08-02: homes are gone end to end (−8,021 lines, 898 bun /
+  67 cargo, 0 fail, no shims). The knife's edge held where the ticket said it
+  would — *session* SSH execution and its `over ssh` badge are bedrock and
+  stayed — but the remote-host arm of attachments turned out to be a home
+  feature wearing a PTY (it validated its host against `has_remote_home`) and
+  went. The whole `scripts/devbox-*` kit went too: every file in it existed to
+  provision or reach a home. Docs presenting homes as current are deleted;
+  past-tense records that merely mention them (`HANDOFF.md`,
+  `local-test-findings-2026-07-25.md`, `agent-boards-plan.md`,
+  `context-tools-and-companions.md`, the example READMEs) now carry dangling
+  references and are flagged for 06.
 
 ## Out of scope
 
