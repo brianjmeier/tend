@@ -134,7 +134,8 @@ exactly.
   archive implementations, trimmed to this plan.
 - **Gates:** `bun test` (0 fail) · `bun run check-types` ·
   `bun run build:sidecar && bun run build` · `cargo test` from
-  `src-tauri/` (0 fail). Judge by 0 fail, never by totals.
+  `src-tauri/` (0 fail). Judge by 0 fail, never by totals — one hung
+  test file poisons every later file's count.
 
 ## 4. Architecture
 
@@ -733,7 +734,9 @@ machine and terminal.
   `claude/fresh-canvas`. Absolute paths (a zoxide shim resets cwd). Never
   push. `git rm -r` is how a directory goes. Conventional hand-voice
   commits ending
-  `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
+  `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`. Commit with
+  explicit pathspec (`git commit <paths>`) whenever a subagent shares
+  the worktree — a bare commit sweeps its staged files in.
 - Tests the rebuild must carry: a "wire-vocabulary imports nothing"
   ratchet; the
   tools/interface pin (§5's one list read twice); `install-context-types`
