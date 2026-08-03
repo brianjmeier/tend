@@ -7,14 +7,12 @@
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["bun"],
-    // The package the daemon synthesizes at build time. examples/ and
-    // examples/contexts/ each map it already; mapping it here too is what lets
-    // anything under scripts/ reach a context's own code.
-    // `tend/ui` rides along for the same reason bun test needs it: the root
-    // tsconfig is the one bun resolves runtime paths from, and a test that
-    // renders an example's `tend.view.tsx` for real follows its import here.
+    // `tend/ui` is the component library's own specifier, and the root tsconfig
+    // is the one bun resolves runtime paths from — so a test importing the
+    // library the way a context's view does follows it here. The `tend` package
+    // the daemon used to synthesize went with the daemon; the rebuild maps it
+    // again once there is a surface to point at.
     "paths": {
-      "tend": ["./src/index.ts"],
       "tend/ui": ["./ui/src/tend-ui.tsx"]
     }
   },

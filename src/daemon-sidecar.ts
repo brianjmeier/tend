@@ -1,111 +1,131 @@
-import { Effect, Exit, Fiber, Schema } from "effect"
-import { startTendDaemon } from "./daemon"
-import { TendAbsolutePathSchema } from "./settings"
+/**
+ * // fresh-canvas shim
+ *
+ * The daemon, reduced to the handshake the shell and the renderer already
+ * know how to have. The real one was deleted with the rest of `src/`; this
+ * exists so `bun run build` still produces an app that opens, and opens to an
+ * empty canvas rather than to a retry loop.
+ *
+ * It answers exactly two routes, because those are the only two the renderer
+ * asks for before anyone touches anything: `/v1/health`, so the shell's probe
+ * finds a well-shaped daemon of this build and joins it instead of trying to
+ * retire it, and `/v1/canvas/stream`, so the canvas decodes a valid snapshot
+ * with no contexts in it. Every other route 404s, and every gesture that would
+ * reach one fails in the renderer's ordinary RPC-error path. That is the whole
+ * bar: the app opens to an empty canvas.
+ *
+ * The five-verb rebuild replaces this file wholesale. Nothing here is a
+ * decision it inherits — the shapes below are the wire as
+ * `ui/src/canvas-stream.ts` decodes it today, copied to stay honest, not to be
+ * built on.
+ */
 
-const TendDaemonArgumentsSchema = Schema.Struct({
-  contextsDirectory: TendAbsolutePathSchema,
-  registryPath: TendAbsolutePathSchema,
-  repositoryPath: TendAbsolutePathSchema,
-  socketPath: TendAbsolutePathSchema,
+import { unlink, writeFile } from "node:fs/promises"
+
+import { TEND_BUILD_ID } from "./wire-vocabulary"
+
+const PROTOCOL_VERSION = 1
+
+const socketPath = (() => {
+  const flag = Bun.argv.indexOf("--socket-path")
+  const value = flag === -1 ? undefined : Bun.argv[flag + 1]
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error("The Tend daemon needs an absolute --socket-path.")
+  }
+  return value
+})()
+
+const lockPath = `${socketPath}.lock`
+
+const remove = async (path: string) => {
+  try {
+    await unlink(path)
+  } catch {
+    /* Already gone is the outcome asked for. */
+  }
+}
+
+const daemonInstanceId = crypto.randomUUID()
+
+/* An empty canvas, in the three events the consumer walks through to reach
+   one: identify the daemon, say the canvas is ready, then push a snapshot of
+   no contexts. The stream stays open afterwards because closing it is how the
+   renderer learns a daemon went away. */
+const emptyCanvasStream = () => {
+  const streamId = crypto.randomUUID()
+  const line = (event: Record<string, unknown>) =>
+    `${JSON.stringify({
+      protocolVersion: PROTOCOL_VERSION,
+      daemonInstanceId,
+      streamId,
+      ...event,
+    })}\n`
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      const encoder = new TextEncoder()
+      controller.enqueue(
+        encoder.encode(
+          line({ type: "hello", buildId: TEND_BUILD_ID, sequence: 0 }),
+        ),
+      )
+      controller.enqueue(
+        encoder.encode(line({ type: "status", sequence: 1, status: "ready" })),
+      )
+      controller.enqueue(
+        encoder.encode(
+          line({
+            type: "snapshot",
+            sequence: 2,
+            snapshot: { revision: 0, contexts: [] },
+          }),
+        ),
+      )
+    },
+  })
+}
+
+await remove(socketPath)
+
+const server = Bun.serve({
+  unix: socketPath,
+  development: false,
+  fetch(request, bunServer) {
+    const { pathname } = new URL(request.url)
+    if (request.method !== "GET") return new Response(null, { status: 404 })
+    if (pathname === "/v1/health") {
+      return Response.json({
+        protocolVersion: PROTOCOL_VERSION,
+        daemonInstanceId,
+        buildId: TEND_BUILD_ID,
+        status: "ready",
+      })
+    }
+    if (pathname === "/v1/canvas/stream") {
+      bunServer.timeout(request, 0)
+      return new Response(emptyCanvasStream(), {
+        headers: {
+          "cache-control": "no-store",
+          "content-type": "application/x-ndjson",
+        },
+      })
+    }
+    return new Response(null, { status: 404 })
+  },
 })
 
-export type TendDaemonArguments = typeof TendDaemonArgumentsSchema.Type
+/* The pid the shell signals when it finds a daemon of another build holding
+   this socket. Written even though this daemon is never the one being
+   replaced, because the next one along will be replacing *it*. */
+await writeFile(
+  lockPath,
+  JSON.stringify({ version: 1, pid: process.pid, uid: process.getuid?.() ?? 0 }),
+)
 
-export class TendDaemonArgumentsError {
-  readonly _tag = "TendDaemonArgumentsError"
-  readonly message = "The Tend daemon arguments are invalid."
-}
-
-const argumentNames = {
-  "--contexts-directory": "contextsDirectory",
-  "--registry-path": "registryPath",
-  "--repository-path": "repositoryPath",
-  "--socket-path": "socketPath",
-} as const
-
-export const decodeTendDaemonArguments = (arguments_: readonly string[]) =>
-  Effect.try({
-    try: () => {
-      if (arguments_.length !== 8) {
-        throw new TendDaemonArgumentsError()
-      }
-      const parsed: Partial<Record<keyof TendDaemonArguments, string>> = {}
-      for (let index = 0; index < arguments_.length; index += 2) {
-        const flag = arguments_[index]
-        const value = arguments_[index + 1]
-        const name = argumentNames[flag as keyof typeof argumentNames]
-        if (name === undefined || value === undefined || name in parsed) {
-          throw new TendDaemonArgumentsError()
-        }
-        parsed[name] = value
-      }
-      return parsed
-    },
-    catch: () => new TendDaemonArgumentsError(),
-  }).pipe(
-    Effect.flatMap((parsed) =>
-      Schema.decodeUnknown(TendDaemonArgumentsSchema)(parsed, {
-        onExcessProperty: "error",
-      }),
-    ),
-    Effect.mapError(() => new TendDaemonArgumentsError()),
-  )
-
-export const runTendDaemonSidecar = (arguments_: readonly string[]) =>
-  Effect.gen(function* () {
-    const options = yield* decodeTendDaemonArguments(arguments_)
-    /* No adapter is passed, and that is the point: the Context Builder's
-       program is trusted user code in the profiles directory beside the
-       contexts one, loaded when a builder session is started. A shipped daemon
-       that compiled in whichever agent its author happens to run would be a
-       feature nobody asked Tend for, and this file is where that used to
-       happen — it imported an example profile out of the repository. */
-    yield* startTendDaemon(options)
-    return yield* Effect.never
-  })
-
-/**
- * How long a shutdown gets before it is taken away from it.
- *
- * Every finalizer here is a local file or a Bun server, so three seconds is
- * already generous — the backstop is not a budget, it is the promise that a
- * daemon asked to go always goes.
- */
-const SHUTDOWN_BACKSTOP_MILLISECONDS = 3_000
-
-if (import.meta.main) {
-  const firstFlag = Bun.argv.findIndex((argument) => argument.startsWith("--"))
-  const daemon = Effect.runFork(
-    Effect.scoped(
-      runTendDaemonSidecar(
-        firstFlag === -1 ? [] : Bun.argv.slice(firstFlag),
-      ),
-    ),
-  )
-  daemon.addObserver((exit) => {
-    if (Exit.isFailure(exit) && !Exit.isInterrupted(exit)) {
-      console.error("The Tend daemon could not start.")
-      process.exitCode = 1
-    }
-  })
-
-  /* TERM has to interrupt the fiber rather than end the process, because every
-     durable thing this daemon holds is released by a scope finalizer: the
-     context-builder sessions it cleans up, the Bun server it stops, the socket
-     and the pid lock it unlinks. Exiting on the signal skips all of them and
-     leaves the lock behind naming a pid that is gone — which is exactly the
-     file the next Tend reads to decide whether it may replace this daemon.
-     Being asked to leave is now an ordinary event: the shell TERMs an outdated
-     daemon on every upgrade, so a shutdown that does not tidy up is a mess made
-     once per install. */
-  process.once("SIGTERM", () => {
-    const backstop = setTimeout(() => {
-      process.exit(0)
-    }, SHUTDOWN_BACKSTOP_MILLISECONDS)
-    const leave = () => {
-      clearTimeout(backstop)
-      process.exit(0)
-    }
-    void Effect.runPromise(Fiber.interrupt(daemon)).then(leave, leave)
+const leave = () => {
+  void server.stop(true)
+  void Promise.all([remove(lockPath), remove(socketPath)]).then(() => {
+    process.exit(0)
   })
 }
+process.once("SIGTERM", leave)
+process.once("SIGINT", leave)

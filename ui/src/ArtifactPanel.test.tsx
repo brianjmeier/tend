@@ -4,10 +4,6 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { afterEach, expect, test } from "bun:test"
 
 import {
-  compileBoardDocument,
-  maximumAuthoredBoardComponents,
-} from "../../src/board"
-import {
   ArtifactRenderer,
   type CanvasInkTheme,
   canvasMarkVoice,
@@ -31,6 +27,13 @@ const board = (
   components: [{ id: "root", type: "stack", children: rootChildren }, ...components],
   data: {},
 })
+
+/* The renderer's own budget, and what it leaves an author after the root stack
+   takes its place. Restated here because the board compiler that used to hand
+   both numbers over went with the daemon; the renderer-side fact these guard is
+   still the renderer's. */
+const maximumRenderedComponents = 512
+const maximumAuthoredComponents = maximumRenderedComponents - 1
 
 test("a cyclic or unknown component fails locally without exposing properties", () => {
   const document: TendArtifactDocument = {
@@ -354,25 +357,34 @@ test("a button with no rail to answer on cannot be pressed", () => {
   ).toBe(true)
 })
 
-/* The third leg of the same path. A board at the advertised maximum has to
-   compile, decode, *and* render — and this renderer's 512 budget counts the root
-   stack, exactly as the decoder does. `src/board.test.ts` covers the first two
-   legs; if the authored budget ever stops leaving room for the root, the last
-   component an author wrote is replaced by "the rest of this board was skipped"
-   and nothing else goes red. The real compiler is used here on purpose: a
-   hand-built fixture would be free to disagree with it. */
-test("a board at the advertised maximum renders every component an author wrote", () => {
-  const document = compileBoardDocument(
-    Array.from({ length: maximumAuthoredBoardComponents }, (_unused, index) => ({
+/* A document at the advertised maximum has to decode *and* render, and this
+   renderer's 512 budget counts the root stack. If the budget ever stops leaving
+   room for the root, the last component an author wrote is replaced by "the rest
+   of this board was skipped" and nothing else goes red. The producing half of
+   this pair — a compiler that filled the same budget, covered by its own suite —
+   went with the daemon, so what stands here is the half the renderer owns: hand
+   the renderer its own maximum and watch nothing fall off the end. */
+test("a document at the advertised maximum renders every component it carries", () => {
+  const components = Array.from(
+    { length: maximumAuthoredComponents },
+    (_unused, index) => ({
+      id: `component-${index}`,
       type: "checkbox" as const,
       properties: { label: `component ${index}`, binding: `binding-${index}` },
-    })),
-  ) as unknown as TendArtifactDocument
+    }),
+  )
 
-  const view = render(<ArtifactRenderer document={document} />)
+  const view = render(
+    <ArtifactRenderer
+      document={board(
+        components.map(({ id }) => id),
+        components,
+      )}
+    />,
+  )
 
   expect(view.container.querySelectorAll(".artifact-component-fallback")).toHaveLength(0)
-  expect(view.getByText(`component ${maximumAuthoredBoardComponents - 1}`)).toBeTruthy()
+  expect(view.getByText(`component ${maximumAuthoredComponents - 1}`)).toBeTruthy()
 })
 
 /* A `select` used to answer with its first option whether or not anyone had
