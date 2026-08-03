@@ -792,8 +792,11 @@ possible.
     spawned on arrival, holding the PR, waiting. The review starts on
     the card's **Review** CTA; a second CTA links out to the PR. Stacks
     and CI state read visually clear, the same claims from the
-    reviewer's side. This template proves the middle ground: sessions
-    spawn on their own, work starts on the human's word.
+    reviewer's side. When a PR merges, its session is killed and its
+    clone/checkout cleared — reviewed or not; no merged PR leaves a
+    checkout behind. This template proves the middle ground: sessions
+    spawn on their own, work starts on the human's word, and the
+    context cleans up after the world moves on.
   - **workers** — a session per assigned ticket, driven to done; the
     cards-and-views proof.
 - **Agents hold the SDK.** Credential injection at spawn, the tool
