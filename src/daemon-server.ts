@@ -42,6 +42,11 @@ const MAX_STORED_INVOCATIONS = 512
 
 export type Procedure = (input: unknown) => Promise<unknown>
 
+/** Built view bundles, served per fingerprint (§8). Hosting fills it. */
+export type ViewStore = {
+  get(contextId: string, fingerprint: string): string | undefined
+}
+
 export type DaemonServer = {
   stop(): Promise<void>
 }
@@ -61,6 +66,7 @@ export const startDaemonServer = async (options: {
   socketPath: string
   writer: StateWriter
   procedures: Record<string, Procedure>
+  views?: ViewStore
   /** Consulted when the static table misses — commands live and die with
    *  their contexts, so their arms resolve at call time. */
   resolveProcedure?: (name: string) => Procedure | undefined
@@ -207,6 +213,21 @@ export const startDaemonServer = async (options: {
             daemonInstanceId,
             buildId: TEND_BUILD_ID,
             status: "ready",
+          })
+        }
+        /* GET /v1/views/<contextId>/<fingerprint> — the context's own React,
+           browser-built, immutable per fingerprint (§8). */
+        const viewMatch = pathname.match(
+          /^\/v1\/views\/([A-Za-z0-9][A-Za-z0-9_-]{0,79})\/([A-Za-z0-9]+)$/,
+        )
+        if (viewMatch !== null) {
+          const source = options.views?.get(viewMatch[1]!, viewMatch[2]!)
+          if (source === undefined) return new Response(null, { status: 404 })
+          return new Response(source, {
+            headers: {
+              "cache-control": "public, max-age=31536000, immutable",
+              "content-type": "text/javascript; charset=utf-8",
+            },
           })
         }
         if (pathname === "/v1/canvas/stream") {

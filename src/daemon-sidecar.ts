@@ -78,6 +78,7 @@ const server = await startDaemonServer({
   socketPath,
   writer,
   procedures: buildProcedures({ sessions }),
+  views: hosting.views,
   /* commands.<contextId>.<command> — both names are dot-free by the §6
      rules, so three segments are the whole grammar. */
   resolveProcedure: (name) => {

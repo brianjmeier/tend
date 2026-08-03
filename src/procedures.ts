@@ -80,6 +80,13 @@ export const buildProcedures = (options: {
         expectString(body.contextId, "contextId"),
       )
     },
+    "sessions.draw": async (input) => {
+      const body = expectOnly(input, "sessions.draw", ["id", "card"])
+      await user.draw(
+        expectString(body.id, "id"),
+        Object.hasOwn(body, "card") ? body.card : null,
+      )
+    },
     "sessions.archive": async (input) => {
       const body = expectOnly(input, "sessions.archive", ["id"])
       await user.archive(expectString(body.id, "id"))

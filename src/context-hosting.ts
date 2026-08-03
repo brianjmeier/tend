@@ -32,6 +32,9 @@
  * replaces only its own kinds, so nobody erases anybody's narration.
  */
 
+import { stat } from "node:fs/promises"
+import { join } from "node:path"
+
 import {
   discoverContextDirectories,
   makeDirectoryFingerprinter,
@@ -39,6 +42,8 @@ import {
 } from "./context-discovery"
 import { narrateCondition } from "./condition-narration"
 import { buildAndLoadContext } from "./context-build"
+import { buildContextViewModule } from "./context-view"
+import { CONTEXT_VIEW_FILENAME } from "./context-discovery"
 import { clampDetail, startLoopHost, type LoopHost, type Timers, realTimers } from "./loop-host"
 import { validateCommandInput } from "./tend/command-schema"
 import { toJsonPaint } from "./tend-handle"
@@ -73,6 +78,10 @@ type DirectoryState = {
   evaluated?: { fingerprint: string; config: ContextConfig }
   failed?: { fingerprint: string; message: string }
   activation?: Activation
+  /** The built tend.view.tsx, per whole-fingerprint (§8): a view-only
+   *  change lands here without reactivating the context. */
+  view?: { fingerprint: string; source: string }
+  viewFailed?: { fingerprint: string; message: string }
 }
 
 /** What hosting needs from the session host — wired by the daemon entry,
@@ -86,6 +95,8 @@ export type SessionWiring = {
 export type ContextHost = {
   /** One reconcile pass. The poll calls this; tests call it directly. */
   tick(): Promise<void>
+  /** The §8 view store the wire serves — built bundles per fingerprint. */
+  views: import("./daemon-server").ViewStore
   /** Run a context's command (§6): validated input in, JSON answer out.
    *  Runs whenever called, mid-loop included — verbs serialize at the
    *  writer, and userland state between closures is the author's to guard. */
@@ -289,6 +300,8 @@ export const startContextHosting = (options: {
     hasLoop: boolean
     /** Same rule for arrivals: the narration ends with its owner. */
     hasArrival: boolean
+    /** The built view the wire should point at, when the context has one. */
+    view: { href: string; fingerprint: string } | null
   }
   type ActivationAction = {
     state: DirectoryState
@@ -366,6 +379,7 @@ export const startContextHosting = (options: {
               real: false,
               hasLoop: false,
               hasArrival: false,
+              view: null,
             })
           }
         }
@@ -387,6 +401,25 @@ export const startContextHosting = (options: {
           detail: failedCurrent.message,
         })
       }
+      /* A broken view narrates on the same kind — the entry may be healthy
+         while the view is not, and only one sentence per kind stands, so
+         the entry's failure wins when both are present. */
+      if (
+        failedCurrent === undefined &&
+        state.viewFailed?.fingerprint === current.whole
+      ) {
+        conditions.push({
+          kind: "reload-failing",
+          detail: state.viewFailed.message,
+        })
+      }
+      const view =
+        state.view === undefined
+          ? null
+          : {
+              href: `/v1/views/${willRun.id}/${state.view.fingerprint}`,
+              fingerprint: state.view.fingerprint,
+            }
 
       if (colliding) {
         if (state.activation === undefined) {
@@ -402,6 +435,7 @@ export const startContextHosting = (options: {
               real: false,
               hasLoop: false,
               hasArrival: false,
+              view: null,
             })
           }
           continue
@@ -418,6 +452,7 @@ export const startContextHosting = (options: {
             real: true,
             hasLoop: running.loop !== undefined,
             hasArrival: running.arrival !== undefined,
+            view,
           })
         }
         continue
@@ -442,6 +477,7 @@ export const startContextHosting = (options: {
           real: true,
           hasLoop: willRun.loop !== undefined,
           hasArrival: willRun.arrival !== undefined,
+          view,
         })
       }
     }
@@ -475,7 +511,7 @@ export const startContextHosting = (options: {
           id: entry.id,
           title: entry.real ? entry.title : (record?.title ?? entry.title),
           draw: record?.draw ?? null,
-          view: record?.view ?? null,
+          view: entry.real ? entry.view : (record?.view ?? null),
           conditions: [...preserved, ...entry.conditions],
           sessions: record?.sessions ?? [],
         }
@@ -547,6 +583,36 @@ export const startContextHosting = (options: {
       if (!alreadyKnown) {
         await evaluate(state, target)
       }
+      /* The view rides the WHOLE fingerprint: a view-only edit rebundles
+         here and never reaches the activation above. A failed view build
+         keeps the last working bundle serving and narrates reload-failing;
+         the §8 render-time failures are the boundary's business. */
+      const viewPath = join(state.directory, CONTEXT_VIEW_FILENAME)
+      const holdsView = await stat(viewPath).then(
+        (stats) => stats.isFile(),
+        () => false,
+      )
+      if (!holdsView) {
+        state.view = undefined
+        state.viewFailed = undefined
+      } else if (
+        state.view?.fingerprint !== state.fingerprint.whole &&
+        state.viewFailed?.fingerprint !== state.fingerprint.whole
+      ) {
+        try {
+          const source = await buildContextViewModule(viewPath)
+          state.view = { fingerprint: state.fingerprint.whole, source }
+          state.viewFailed = undefined
+        } catch (error) {
+          state.viewFailed = {
+            fingerprint: state.fingerprint.whole,
+            message: clampDetail(
+              error instanceof Error ? error.message : String(error),
+              "The view could not be built.",
+            ),
+          }
+        }
+      }
       /* A stale activation is stopped inside syncDocument's activate();
          a stale id is handled there too — removal and addition in one pass. */
     }
@@ -574,8 +640,21 @@ export const startContextHosting = (options: {
   }
   schedulePoll()
 
+  const views: import("./daemon-server").ViewStore = {
+    get: (contextId, fingerprint) => {
+      const state = [...directories.values()].find(
+        (candidate) =>
+          (candidate.activation?.config.id === contextId ||
+            candidate.evaluated?.config.id === contextId) &&
+          candidate.view?.fingerprint === fingerprint,
+      )
+      return state?.view?.source
+    },
+  }
+
   return {
     tick,
+    views,
     invokeCommand,
     declaredFacts,
     runArrival,

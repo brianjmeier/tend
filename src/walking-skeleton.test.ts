@@ -9,6 +9,7 @@ import {
 import type { TendCanvasSnapshot } from "../ui/src/client"
 import { startContextHosting, type ContextHost } from "./context-hosting"
 import { startDaemonServer, type DaemonServer } from "./daemon-server"
+import { createSessionHost } from "./session-host"
 import { openStateWriter, type StateWriter } from "./state-writer"
 
 /**
@@ -44,16 +45,23 @@ const openWorld = async (): Promise<World> => {
   const socketPath = join(root, "tend.sock")
   await mkdir(contextsRoot, { recursive: true })
   const writer = await openStateWriter({ stateDirectory })
+  const sessions = createSessionHost({ writer, socketPath })
   const host = startContextHosting({
     contextsRoot,
     stateDirectory,
     writer,
     pollIntervalMs: 0,
+    sessions,
+  })
+  sessions.wireHosting({
+    declaredFacts: (contextId) => host.declaredFacts(contextId),
+    runArrival: (contextId, session) => host.runArrival(contextId, session),
   })
   const server = await startDaemonServer({
     socketPath,
     writer,
     procedures: {},
+    views: host.views,
     resolveProcedure: (name) => {
       const segments = name.split(".")
       if (segments.length !== 3 || segments[0] !== "commands") return undefined
@@ -201,6 +209,165 @@ describe("a command over the wire — §7's complete integration", () => {
     )
     expect(refused.status).toBe(400)
     expect((await refused.json()).error.message).toContain("name")
+  })
+})
+
+describe("views over the wire — §8", () => {
+  test("a context's view bundles, serves per fingerprint, and a view-only edit never reactivates", async () => {
+    const world = await openWorld()
+    const directory = join(world.contextsRoot, "workers")
+    await mkdir(directory, { recursive: true })
+    const activationKey = `tend-activations-${crypto.randomUUID()}`
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const bag = globalThis as Record<string, unknown>
+      bag[${JSON.stringify("KEY")}] = ((bag[${JSON.stringify("KEY")}] as number) ?? 0) + 1
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+      })
+      `.replaceAll(JSON.stringify("KEY"), JSON.stringify(activationKey)),
+    )
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `
+      import { useContextView } from "tend/ui"
+      export default function WorkersView() {
+        const context = useContextView()
+        return <h3>hand-rolled {context.title}</h3>
+      }
+      `,
+    )
+    await world.host.tick()
+
+    const bag = globalThis as Record<string, unknown>
+    expect(bag[activationKey]).toBe(1)
+    const snapshot = await decodeUntil(
+      world,
+      (candidate) => candidate.contexts[0]?.view !== null,
+    )
+    const view = snapshot.contexts[0].view!
+    expect(view.href).toBe(`/v1/views/workers/${view.fingerprint}`)
+
+    const served = await fetch(`http://tend.local${view.href}`, {
+      unix: world.socketPath,
+    })
+    expect(served.status).toBe(200)
+    const source = await served.text()
+    /* Browser-built: the externals read the renderer's globals, and the
+       author's JSX is compiled in. */
+    expect(source).toContain("tend.view.tend/ui")
+    expect(source).toContain("hand-rolled")
+
+    /* A view-only edit: new fingerprint, same activation. */
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `
+      export default function WorkersView() {
+        return <h3>rewritten entirely</h3>
+      }
+      `,
+    )
+    await world.host.tick()
+    const after = await decodeUntil(
+      world,
+      (candidate) =>
+        candidate.contexts[0]?.view !== null &&
+        candidate.contexts[0].view.fingerprint !== view.fingerprint,
+    )
+    expect(bag[activationKey]).toBe(1)
+    const rebuilt = await fetch(
+      `http://tend.local${after.contexts[0].view!.href}`,
+      { unix: world.socketPath },
+    )
+    expect(await rebuilt.text()).toContain("rewritten entirely")
+  })
+
+  test("a broken view narrates reload-failing while the context keeps running", async () => {
+    const world = await openWorld()
+    const directory = join(world.contextsRoot, "workers")
+    await mkdir(directory, { recursive: true })
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      contextSource("workers", "Workers", "v1"),
+    )
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `import { nothing } from "tend/ui"
+export default nothing(`,
+    )
+    await world.host.tick()
+    const snapshot = await decodeUntil(
+      world,
+      (candidate) => candidate.contexts[0]?.frame !== null,
+    )
+    expect(snapshot.contexts[0].frame?.kind).toBe("reload-failing")
+    expect(snapshot.contexts[0].title).toBe("Workers")
+    expect(snapshot.contexts[0].view).toBeNull()
+  })
+})
+
+describe("cards over the wire — §9's slots", () => {
+  test("a loop's card draw lands in the context slot on the snapshot", async () => {
+    const world = await openWorld()
+    const directory = join(world.contextsRoot, "workers")
+    await mkdir(directory, { recursive: true })
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        loop: {
+          every: "30s",
+          async run(tend, ctx) {
+            if (ctx.sessions.length === 0) {
+              const spawned = await tend.sessions.spawn({
+                displayName: "Worker 1",
+                launch: { executable: "sh" },
+              })
+              await tend.sessions.draw(spawned.id, {
+                title: "TICKET-114",
+                chips: ["ready"],
+                tone: "active",
+              })
+            }
+          },
+        },
+      })
+      `,
+    )
+    await world.host.tick()
+    const snapshot = await decodeUntil(
+      world,
+      (candidate) =>
+        (candidate.contexts[0]?.sessions[0]?.card.context ?? null) !== null,
+    )
+    expect(snapshot.contexts[0].sessions[0].card.context).toEqual({
+      title: "TICKET-114",
+      chips: ["ready"],
+      tone: "active",
+    })
+    expect(snapshot.contexts[0].sessions[0].card.agent).toBeNull()
   })
 })
 

@@ -34,7 +34,7 @@ import type {
 } from "./state-document"
 import type { StateWriter } from "./state-writer"
 import { clampDetail, realTimers, type Timers } from "./loop-host"
-import type { SessionVerbs } from "./tend-handle"
+import { toJsonPaint, type SessionVerbs } from "./tend-handle"
 import { isSessionDisplayName } from "./wire-vocabulary"
 import type { Launch, Terminal } from "./tend/index"
 
@@ -120,6 +120,8 @@ export type UserSessionVerbs = {
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
   rename(id: string, displayName: string): Promise<void>
+  /** The user's card draw lands in the context slot (§5). */
+  draw(id: string, card: unknown): Promise<void>
   /** The Session-history drawer's read: the archived records. */
   archived(): Array<{ contextId: string; id: string; displayName: string }>
 }
@@ -645,6 +647,46 @@ export const createSessionHost = (options: {
     }))
   }
 
+  /** §5: update a session's card UI — the CALLER's slot on that card.
+   *  Contexts and the user speak into the context slot; agents get the
+   *  agent slot when they hold the SDK. */
+  const drawCard = async (
+    id: string,
+    card: unknown,
+    slot: "context" | "agent",
+    withinContextId?: string,
+  ): Promise<void> => {
+    const found = requireSession(id)
+    requireOwnership(
+      id,
+      found.contextId,
+      withinContextId,
+      "a context draws only on its own sessions' cards",
+    )
+    const carried =
+      card === null ? null : toJsonPaint(card, "the card draw")
+    await writer.write((document: StateDocument) => {
+      if (
+        !document.contexts.some((candidate) =>
+          candidate.sessions.some((session) => session.id === id),
+        )
+      ) {
+        speakably(`The session "${id}" left the canvas mid-draw.`)
+      }
+      return {
+        ...document,
+        contexts: document.contexts.map((candidate) => ({
+          ...candidate,
+          sessions: candidate.sessions.map((session) =>
+            session.id === id
+              ? { ...session, card: { ...session.card, [slot]: carried } }
+              : session,
+          ),
+        })),
+      }
+    })
+  }
+
   const pollOnce = async (): Promise<void> => {
     const document = writer.current()
     for (const context of document.contexts) {
@@ -711,8 +753,7 @@ export const createSessionHost = (options: {
       archive: (id) => archiveSession(id, contextId),
       restore: (id) => restoreSession(id, contextId),
       rename: (id, displayName) => renameSession(id, displayName, contextId),
-      draw: () =>
-        Promise.reject(new Error("The verb sessions.draw is not built yet.")),
+      draw: (id, card) => drawCard(id, card, "context", contextId),
     }),
     userVerbs: (): UserSessionVerbs => ({
       spawnInto: (contextId, input) => spawnInto(contextId, input),
@@ -722,6 +763,7 @@ export const createSessionHost = (options: {
       archive: (id) => archiveSession(id),
       restore: (id) => restoreSession(id),
       rename: (id, displayName) => renameSession(id, displayName),
+      draw: (id, card) => drawCard(id, card, "context"),
       archived: () =>
         writer.current().archived.map((entry) => ({
           contextId: entry.contextId,
