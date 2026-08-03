@@ -223,6 +223,152 @@ describe("the walking skeleton", () => {
     expect(contextsOf(writer)[0].title).toBe("Alpha")
   })
 
+  test("a running context outlives a late duplicate that sorts FIRST", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "zzz",
+      contextSource("shared", "The Real One", "real"),
+    )
+    await host.tick()
+    await eventually(() => {
+      expect(contextsOf(writer)[0].draw).toEqual({ mark: "real" })
+    })
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: [
+          {
+            id: "sess-1",
+            displayName: "PR #15",
+            alive: true,
+            machine: "local",
+            terminal: "fake",
+            terminalSessionId: "t-1",
+            token: "tok",
+            launch: { executable: "sh" },
+            card: { context: null, agent: null },
+          },
+        ],
+      })),
+    }))
+    await writeContextDirectory(
+      contextsRoot,
+      "aaa",
+      contextSource("shared", "The Impostor", "impostor"),
+    )
+    await host.tick()
+    const [context] = contextsOf(writer)
+    expect(contextsOf(writer).length).toBe(1)
+    expect(context.title).toBe("The Real One")
+    expect(context.draw).toEqual({ mark: "real" })
+    expect(context.sessions.length).toBe(1)
+    expect(context.conditions[0].kind).toBe("duplicate-id")
+  })
+
+  test("a superseded activation's straggler draw never lands", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "babysitters",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "pr-babysitters",
+        title: "V1",
+        machine: local({ terminal }),
+        loop: {
+          every: "30s",
+          async run(tend) {
+            await Bun.sleep(150)
+            await tend.draw({ from: "v1-stale" })
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+    /* v1's first run is now mid-sleep. Reload to v2 before it wakes. */
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      contextSource("pr-babysitters", "V2", "v2-live"),
+    )
+    await host.tick()
+    await eventually(() => {
+      expect(contextsOf(writer)[0].draw).toEqual({ mark: "v2-live" })
+    })
+    /* Let v1's straggler wake, try to draw, and be refused. */
+    await Bun.sleep(250)
+    expect(contextsOf(writer)[0].draw).toEqual({ mark: "v2-live" })
+    expect(contextsOf(writer)[0].title).toBe("V2")
+  })
+
+  test("a reload to a loop-less config takes loop-failing off the frame", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "babysitters",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "pr-babysitters",
+        title: "Failing",
+        machine: local({ terminal }),
+        loop: {
+          every: "30s",
+          async run() {
+            throw new Error("boom")
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+    await eventually(() => {
+      expect(
+        contextsOf(writer)[0].conditions.some(
+          (condition) => condition.kind === "loop-failing",
+        ),
+      ).toBe(true)
+    })
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "pr-babysitters",
+        title: "Loopless",
+        machine: local({ terminal }),
+      })
+      `,
+    )
+    await host.tick()
+    expect(contextsOf(writer)[0].title).toBe("Loopless")
+    expect(contextsOf(writer)[0].conditions).toEqual([])
+  })
+
   test("a removed directory with no sessions leaves the canvas", async () => {
     const { contextsRoot, writer, host } = await openWorld()
     const directory = await writeContextDirectory(

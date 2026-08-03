@@ -74,16 +74,31 @@ await writeFile(
 )
 
 /* The shutdown order is load-bearing: hosting drains its loops before the
-   writer closes, so nothing left running can find the document gone. */
-const leave = () => {
-  void server
-    .stop()
-    .then(() => hosting.stop())
-    .then(() => writer.close())
-    .then(() => Promise.all([remove(lockPath), remove(socketPath)]))
-    .then(() => {
-      process.exit(0)
-    })
+   writer closes, so nothing left running can find the document gone. A
+   failure along the way must not strand the socket and the lock — SIGTERM
+   was consumed, so this is the one chance to clean up before the next
+   daemon falls back to SIGKILL. */
+const leave = async () => {
+  let failed = false
+  try {
+    await server.stop()
+    await hosting.stop()
+    await writer.close()
+  } catch (error) {
+    failed = true
+    console.error("[tend] shutdown did not finish cleanly:", error)
+  }
+  try {
+    await Promise.all([remove(lockPath), remove(socketPath)])
+  } catch (error) {
+    failed = true
+    console.error("[tend] socket cleanup failed:", error)
+  }
+  process.exit(failed ? 1 : 0)
 }
-process.once("SIGTERM", leave)
-process.once("SIGINT", leave)
+process.once("SIGTERM", () => {
+  void leave()
+})
+process.once("SIGINT", () => {
+  void leave()
+})

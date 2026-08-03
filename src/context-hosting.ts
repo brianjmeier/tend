@@ -56,6 +56,8 @@ type Activation = {
   fingerprint: string
   config: ContextConfig
   loop: LoopHost | null
+  /** Retires this activation's handle: a straggler write is refused. */
+  revoke: () => void
 }
 
 type DirectoryState = {
@@ -107,8 +109,19 @@ export const startContextHosting = (options: {
   }
 
   const activate = (state: DirectoryState, fingerprint: string, config: ContextConfig) => {
+    /* Revoke before stop: the old activation's in-flight run may still be
+       mid-await, and its handle must refuse the draw it wakes up wanting to
+       make — a superseded version's paint never lands over the new one.
+       The stop is not awaited so a hung run cannot block reconcile; the
+       revocation is what makes that safe. */
+    state.activation?.revoke()
     void state.activation?.loop?.stop()
-    const handle = makeTendHandle({ contextId: config.id, writer })
+    let revoked = false
+    const handle = makeTendHandle({
+      contextId: config.id,
+      writer,
+      revoked: () => revoked,
+    })
     const loop =
       config.loop === undefined
         ? null
@@ -121,7 +134,14 @@ export const startContextHosting = (options: {
             contextProps: contextProps(config),
             timers,
           })
-    state.activation = { fingerprint, config, loop }
+    state.activation = {
+      fingerprint,
+      config,
+      loop,
+      revoke: () => {
+        revoked = true
+      },
+    }
   }
 
   const evaluate = async (state: DirectoryState, fingerprint: string) => {
@@ -153,6 +173,9 @@ export const startContextHosting = (options: {
     title: string
     conditions: Array<{ kind: FrameKind; detail: string }>
     real: boolean
+    /** Whether the version that will run has a loop — a loop-failing
+     *  condition with no loop to own it could otherwise never end. */
+    hasLoop: boolean
   }
   type ActivationAction = {
     state: DirectoryState
@@ -189,6 +212,14 @@ export const startContextHosting = (options: {
         claims.set(config.id, [...(claims.get(config.id) ?? []), state.name])
       }
     }
+    /* Which ids already have a running claimant — wherever it sorts. A
+       colliding placeholder must never shadow the record a running context
+       owns: that would replace its title, draw, and sessions with nothing. */
+    const runningIds = new Set<string>()
+    for (const state of ordered) {
+      const runningId = state.activation?.config.id
+      if (runningId !== undefined) runningIds.add(runningId)
+    }
 
     const desired: Desired[] = []
     const actions: ActivationAction[] = []
@@ -220,6 +251,7 @@ export const startContextHosting = (options: {
                 { kind: "reload-failing", detail: failedCurrent.message },
               ],
               real: false,
+              hasLoop: false,
             })
           }
         }
@@ -244,14 +276,17 @@ export const startContextHosting = (options: {
 
       if (colliding) {
         if (state.activation === undefined) {
-          /* Never-running claimants surface the id once, the id for a title. */
-          if (!seenIds.has(willRun.id)) {
+          /* Never-running claimants surface the id once, the id for a
+             title — and only when nobody runs it: a running claimant owns
+             the entry wherever it sorts. */
+          if (!runningIds.has(willRun.id) && !seenIds.has(willRun.id)) {
             seenIds.add(willRun.id)
             desired.push({
               id: willRun.id,
               title: willRun.id,
               conditions,
               real: false,
+              hasLoop: false,
             })
           }
           continue
@@ -266,6 +301,7 @@ export const startContextHosting = (options: {
             title: running.title,
             conditions,
             real: true,
+            hasLoop: running.loop !== undefined,
           })
         }
         continue
@@ -288,6 +324,7 @@ export const startContextHosting = (options: {
           title: willRun.title,
           conditions,
           real: true,
+          hasLoop: willRun.loop !== undefined,
         })
       }
     }
@@ -304,7 +341,12 @@ export const startContextHosting = (options: {
       const next: ContextRecord[] = desired.map((entry) => {
         const record = entry.real ? existing.get(entry.id) : undefined
         const preserved = (record?.conditions ?? []).filter(
-          (condition) => !RECONCILER_KINDS.includes(condition.kind),
+          (condition) =>
+            !RECONCILER_KINDS.includes(condition.kind) &&
+            /* A loop-failing narration whose owner no longer exists could
+               never be taken back — the loop-less version has no run to
+               succeed. It ends with the loop that raised it. */
+            !(condition.kind === "loop-failing" && !entry.hasLoop),
         )
         return {
           id: entry.id,
@@ -324,7 +366,11 @@ export const startContextHosting = (options: {
           ...context,
           conditions: [
             ...context.conditions.filter(
-              (condition) => !RECONCILER_KINDS.includes(condition.kind),
+              (condition) =>
+                !RECONCILER_KINDS.includes(condition.kind) &&
+                /* The removed context's code is stopped; a loop narration
+                   with no loop behind it would stand forever. */
+                condition.kind !== "loop-failing",
             ),
             {
               kind: "context-unavailable",
@@ -352,6 +398,7 @@ export const startContextHosting = (options: {
     /* Directories that left take their code with them. */
     for (const [name, state] of directories) {
       if (!present.has(name)) {
+        state.activation?.revoke()
         void state.activation?.loop?.stop()
         directories.delete(name)
       }

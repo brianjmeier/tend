@@ -74,9 +74,6 @@ type WindowResizeCandidate = {
 
 type WindowRect = Pick<SessionWindowGeometry, "x" | "y" | "width" | "height">
 
-const minWindowWidth = minSessionWindowWidth
-const minWindowHeight = minSessionWindowHeight
-
 const clampWindowPosition = (
   x: number,
   y: number,
@@ -99,22 +96,22 @@ const resizeWindowRect = (
   const bottom = origin.y + origin.height
   const rect = { ...origin }
   if (edge.includes("w")) {
-    rect.x = Math.max(12, Math.min(origin.x + dx, right - minWindowWidth))
+    rect.x = Math.max(12, Math.min(origin.x + dx, right - minSessionWindowWidth))
     rect.width = right - rect.x
   }
   if (edge.includes("n")) {
-    rect.y = Math.max(68, Math.min(origin.y + dy, bottom - minWindowHeight))
+    rect.y = Math.max(68, Math.min(origin.y + dy, bottom - minSessionWindowHeight))
     rect.height = bottom - rect.y
   }
   if (edge.includes("e")) {
     rect.width = Math.max(
-      minWindowWidth,
+      minSessionWindowWidth,
       Math.min(window.innerWidth - rect.x - 12, origin.width + dx),
     )
   }
   if (edge.includes("s")) {
     rect.height = Math.max(
-      minWindowHeight,
+      minSessionWindowHeight,
       Math.min(window.innerHeight - rect.y - 12, origin.height + dy),
     )
   }
@@ -449,11 +446,11 @@ export const AttachmentWindowManager = forwardRef<
           geometry: {
             ...sessionWindow.geometry,
             width: Math.max(
-              minWindowWidth,
+              minSessionWindowWidth,
               Math.min(window.innerWidth - x - 12, width + dw),
             ),
             height: Math.max(
-              minWindowHeight,
+              minSessionWindowHeight,
               Math.min(window.innerHeight - y - 12, height + dh),
             ),
           },

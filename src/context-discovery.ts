@@ -51,9 +51,13 @@ export const discoverContextDirectories = async (
   let entries
   try {
     entries = await readdir(contextsRoot, { withFileTypes: true })
-  } catch {
-    /* No root yet is no contexts yet — first boot, nothing written. */
-    return []
+  } catch (error) {
+    /* No root yet is no contexts yet — first boot, nothing written. Only
+       "not there" gets that grace: a permissions or I/O failure must not
+       read as an empty canvas that quietly dismantles every region — it
+       throws, and the reconcile dies where the probe can see it. */
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return []
+    throw error
   }
   const found: DiscoveredContextDirectory[] = []
   for (const entry of entries) {
@@ -110,31 +114,28 @@ export const makeDirectoryFingerprinter = (): DirectoryFingerprinter => {
          mid-save, not an error: the walk answers what it saw, and the next
          pass sees the settled directory. Only "vanished" gets that grace —
          an unreadable file is a real failure and speaks. */
-      let stamped: { stamp: string; content: () => Promise<Uint8Array> }
+      let stamp: string
       try {
         const { mtimeNs, size } = await stat(path, { bigint: true })
-        stamped = {
-          stamp: `${mtimeNs}:${size}`,
-          content: () => readFile(path),
-        }
+        stamp = `${mtimeNs}:${size}`
       } catch (error) {
         if ((error as NodeJS.ErrnoException)?.code === "ENOENT") continue
         throw error
       }
       const cached = cache.get(path)
-      if (cached?.stamp === stamped.stamp) {
+      if (cached?.stamp === stamp) {
         hashes.push([relative(directory, path), cached.hash])
         continue
       }
       let bytes: Uint8Array
       try {
-        bytes = await stamped.content()
+        bytes = await readFile(path)
       } catch (error) {
         if ((error as NodeJS.ErrnoException)?.code === "ENOENT") continue
         throw error
       }
       const hash = String(Bun.hash(bytes))
-      cache.set(path, { stamp: stamped.stamp, hash })
+      cache.set(path, { stamp, hash })
       hashes.push([relative(directory, path), hash])
     }
 

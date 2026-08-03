@@ -84,6 +84,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "Stamp",
     "StatusNote",
     "TendViewProvider",
+    "isCriticalFrameKind",
     "useContextView",
   ]),
 })

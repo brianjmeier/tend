@@ -43,7 +43,15 @@ export interface CanvasStreamConsumer {
 
 class Refusal extends Error {}
 
-const refuse = (detail: string): never => {
+/* refuse and the expect* helpers below also live in src/state-document.ts,
+   deliberately unshared: the loops are trivial, and what differs is the
+   point — here a refusal throws a catchable `Refusal` routed to
+   onProtocolFailure, there a boot-stopping Error. wire-vocabulary.ts cannot
+   host them without breaking its own no-behavior rule: throwing is a
+   decision about what happens next. The explicit annotation is what lets a
+   `refuse(...)` branch end control flow for the checker — without it, every
+   guard would need a cast behind it. */
+const refuse: (detail: string) => never = (detail) => {
   throw new Refusal(detail)
 }
 
@@ -62,24 +70,24 @@ const expectExactKeys = (
 
 const expectString = (value: unknown, where: string): string => {
   if (typeof value !== "string") refuse(`${where} must be a string`)
-  return value as string
+  return value
 }
 
 const expectBoolean = (value: unknown, where: string): boolean => {
   if (typeof value !== "boolean") refuse(`${where} must be a boolean`)
-  return value as boolean
+  return value
 }
 
 const decodeSession = (value: unknown, where: string): TendCanvasSession => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  const record = value as Record<string, unknown>
+  const record = value
   expectExactKeys(
     record,
     ["id", "displayName", "alive", "machine", "terminal", "card"],
     where,
   )
   if (!isRecord(record.card)) refuse(`${where}.card must be an object`)
-  const card = record.card as Record<string, unknown>
+  const card = record.card
   expectExactKeys(card, ["context", "agent"], `${where}.card`)
   return {
     id: expectString(record.id, `${where}.id`),
@@ -93,7 +101,7 @@ const decodeSession = (value: unknown, where: string): TendCanvasSession => {
 
 const decodeContext = (value: unknown, where: string): TendCanvasContext => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  const record = value as Record<string, unknown>
+  const record = value
   expectExactKeys(
     record,
     ["id", "title", "draw", "view", "sessions", "frame"],
@@ -102,7 +110,7 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
   let view: TendCanvasContext["view"] = null
   if (record.view !== null) {
     if (!isRecord(record.view)) refuse(`${where}.view must be null or an object`)
-    const viewRecord = record.view as Record<string, unknown>
+    const viewRecord = record.view
     expectExactKeys(viewRecord, ["href", "fingerprint"], `${where}.view`)
     view = {
       href: expectString(viewRecord.href, `${where}.view.href`),
@@ -117,12 +125,11 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
     if (!isRecord(record.frame)) {
       refuse(`${where}.frame must be null or an object`)
     }
-    const frameRecord = record.frame as Record<string, unknown>
+    const frameRecord = record.frame
     expectExactKeys(frameRecord, ["kind", "detail"], `${where}.frame`)
     const kind = expectString(frameRecord.kind, `${where}.frame.kind`)
     if (!isFrameKind(kind)) {
       refuse(`${where}.frame.kind "${kind}" is not a frame kind`)
-      throw new Error("unreachable")
     }
     frame = {
       kind,
@@ -137,16 +144,16 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
     title: expectString(record.title, `${where}.title`),
     draw: record.draw,
     view,
-    sessions: (record.sessions as unknown[]).map((session, index) =>
+    sessions: record.sessions.map((session: unknown, index: number) =>
       decodeSession(session, `${where}.sessions[${index}]`),
     ),
     frame,
   }
 }
 
-export const decodeCanvasSnapshot = (value: unknown): TendCanvasSnapshot => {
+const decodeCanvasSnapshot = (value: unknown): TendCanvasSnapshot => {
   if (!isRecord(value)) refuse("the snapshot must be an object")
-  const record = value as Record<string, unknown>
+  const record = value
   expectExactKeys(record, ["revision", "contexts"], "the snapshot")
   if (
     typeof record.revision !== "number" ||
@@ -159,8 +166,8 @@ export const decodeCanvasSnapshot = (value: unknown): TendCanvasSnapshot => {
     refuse("the snapshot contexts must be an array")
   }
   return {
-    revision: record.revision as number,
-    contexts: (record.contexts as unknown[]).map((context, index) =>
+    revision: record.revision,
+    contexts: record.contexts.map((context: unknown, index: number) =>
       decodeContext(context, `contexts[${index}]`),
     ),
   }
@@ -177,7 +184,7 @@ export const createCanvasStreamConsumer = (
 
   const receiveLine = (event: unknown): void => {
     if (!isRecord(event)) refuse("a stream line must be an object")
-    const record = event as Record<string, unknown>
+    const record = event
     if (record.protocolVersion !== PROTOCOL_VERSION) {
       refuse(
         `the stream speaks protocol ${String(record.protocolVersion)}, this renderer speaks ${PROTOCOL_VERSION}`,
@@ -208,7 +215,7 @@ export const createCanvasStreamConsumer = (
       const buildId = record.buildId
       if (!isBuildIdentity(buildId)) refuse("hello carries a malformed buildId")
       if (buildId !== TEND_BUILD_ID) {
-        handlers.onBuildSkew(buildId as string)
+        handlers.onBuildSkew(buildId)
       }
       return
     }

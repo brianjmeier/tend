@@ -1,6 +1,6 @@
 # Between-arcs gate — Arc A
 
-Status: claimed
+Status: resolved
 Rule: spec.md "The between-arcs gate". Two Fable 5 passes over
 `b7915990..HEAD`; verified findings fixed and green before Arc B's
 first ticket is claimed.
@@ -55,8 +55,41 @@ fresh-bundle-per-activation; uds allowlist + caps + framing.
 
 ## Simplify pass
 
-(report pending — applied fixes land with this gate's commit)
+Applied (by the agent + a concurrent quality sweep, verified together):
+dead `isRecordValue` duplicate deleted; ~15 casts made redundant by
+`refuse: (detail) => never` annotations dropped; `decodeCanvasSnapshot`
+and `toJsonPaint` un-exported (no importers); stale casts and dead
+`searchInputRef` removed; `criticalFrameKinds` re-derived from tend-ui's
+`frameTone` so border and frame color cannot disagree; `SessionState`
+renders through `Stamp`; window-size aliases inlined. Deliberate
+non-changes, with reasons pinned in-code: the expect* decode helpers
+stay duplicated (different refusal channels; vocabulary holds no
+behavior), `registerBuiltinModule` waits for tend/terminals, the
+unmounted attachment stack waits for take-over, `deepFreeze` stays
+per-world.
 
-## Fix log
+## Fix log — all eight findings fixed, test-first
 
-(filled as fixes land)
+Seven red tests written and turned green (the eighth, leave(), is
+shutdown-path code):
+
+1. Colliding placeholders can no longer shadow a running claimant's
+   record, wherever it sorts (`runningIds` precomputed; the unlucky
+   order is now the test "a running context outlives a late duplicate
+   that sorts FIRST").
+2. Reactivation revokes the old activation's handle before the new one
+   starts; a superseded run's straggler draw refuses instead of landing
+   (guarded verbs in tend-handle; revoke on removal too).
+3. `loop-failing` ends with the loop that raised it: stripped when the
+   running version has no loop, and on removed-context records.
+4. Build skew condemns its stream: the attempt is invalidated so the
+   verdict cannot be overwritten by the next line.
+5. Discovery's grace narrowed to ENOENT — an unreadable root now dies
+   loudly instead of dismantling the canvas.
+6. Writer listeners are isolated: a throwing subscriber cannot reject a
+   committed write nor starve later listeners; the failure prints.
+7. A failed answer store answers the speakable 400, never a raw 500.
+8. `leave()` hardened: cleanup runs even when a stop fails; exit 1.
+
+Gates at close: 266 bun / 0 fail · tsc clean · both builds ·
+63 cargo / 0 fail.

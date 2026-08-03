@@ -210,7 +210,12 @@ export const startDaemonServer = async (options: {
         if (!isRecord(body)) {
           return errorResponse("The request body must be a JSON object.")
         }
-        return callProcedure(name, body)
+        /* Whatever goes wrong past this point — a failed answer store
+           included — the caller hears the speakable 400, never a bare 500
+           that reads as a dead daemon. */
+        return callProcedure(name, body).catch((error) =>
+          errorResponse(speakable(error)),
+        )
       }
       return new Response(null, { status: 404 })
     },

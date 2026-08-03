@@ -25,7 +25,7 @@ import type { Launch, Tend } from "./tend/index"
  * `Date` and friends serialize through their own `toJSON`, faithfully to
  * what the wire will carry.
  */
-export const toJsonPaint = (value: unknown, path: string): unknown => {
+const toJsonPaint = (value: unknown, path: string): unknown => {
   if (value === null) return null
   switch (typeof value) {
     case "string":
@@ -92,11 +92,24 @@ export const makeTendHandle = (options: {
   contextId: string
   writer: StateWriter
   sessionVerbs?: SessionVerbs
+  /** Answers true once this handle's activation was superseded (§6): a
+   *  reloaded context's old closure may wake mid-await, and its writes must
+   *  refuse rather than paint over the version that replaced it. */
+  revoked?: () => boolean
 }): Tend => {
   const { contextId, writer } = options
   const sessionVerbs = options.sessionVerbs ?? sessionVerbsNotBuilt
 
+  const assertLive = () => {
+    if (options.revoked?.() === true) {
+      throw new Error(
+        `The context "${contextId}" was reloaded; this handle belongs to a retired activation.`,
+      )
+    }
+  }
+
   const drawRegion = async (view: unknown): Promise<void> => {
+    assertLive()
     const carried = view === null ? null : paint(view, "draw")
     await writer.write((document: StateDocument) => {
       if (!document.contexts.some((context) => context.id === contextId)) {
@@ -113,12 +126,29 @@ export const makeTendHandle = (options: {
 
   return {
     draw: drawRegion,
+    /* Guarded wrappers, not a bare copy: every verb checks the activation
+       is still the living one before it delegates. */
     sessions: {
-      spawn: (input) => sessionVerbs.spawn(input),
-      kill: (id) => sessionVerbs.kill(id),
-      revive: (id) => sessionVerbs.revive(id),
-      move: (id, targetContextId) => sessionVerbs.move(id, targetContextId),
-      draw: (id, card) => sessionVerbs.draw(id, card),
+      spawn: async (input) => {
+        assertLive()
+        return sessionVerbs.spawn(input)
+      },
+      kill: async (id) => {
+        assertLive()
+        return sessionVerbs.kill(id)
+      },
+      revive: async (id) => {
+        assertLive()
+        return sessionVerbs.revive(id)
+      },
+      move: async (id, contextId) => {
+        assertLive()
+        return sessionVerbs.move(id, contextId)
+      },
+      draw: async (id, card) => {
+        assertLive()
+        return sessionVerbs.draw(id, card)
+      },
     },
   }
 }

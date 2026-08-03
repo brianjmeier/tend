@@ -15,8 +15,6 @@
 
 import type { FrameKind } from "../../src/wire-vocabulary"
 
-export { isSessionDisplayName } from "../../src/wire-vocabulary"
-
 // ---------------------------------------------------------------------------
 // Settings — the shell's, decoded as served.
 // ---------------------------------------------------------------------------

@@ -33,6 +33,7 @@ import type { MainWindowVisibilityPort } from "./main-window-visibility"
 import { PathField } from "./PathField"
 import {
   DefaultContextView,
+  isCriticalFrameKind,
   RegionFrame,
   RegionTitle,
   TendViewProvider,
@@ -65,15 +66,6 @@ const filterCanvasContexts = (
   })
 }
 
-const criticalFrameKinds = new Set([
-  "context-unavailable",
-  "duplicate-id",
-  "reload-failing",
-  "adapter-failing",
-  "arrival-failing",
-  "loop-failing",
-])
-
 function ContextRegion({
   context,
   index,
@@ -88,7 +80,7 @@ function ContextRegion({
     titleId: `context-title-${index}`,
   }
   const critical =
-    context.frame !== null && criticalFrameKinds.has(context.frame.kind)
+    context.frame !== null && isCriticalFrameKind(context.frame.kind)
   const failing = context.frame?.kind === "loop-failing"
   return (
     <section
@@ -143,7 +135,6 @@ export function TendApp({
   /* Whether any autosave landed since the dialog opened: Cancel only has
      something to undo when one did. */
   const settingsTouched = useRef(false)
-  const searchInputRef = useRef<HTMLInputElement | null>(null)
 
   /* The dialog takes focus while it is open and hands it back on close. */
   useRestoreFocus(settingsDraft !== null)
@@ -261,7 +252,6 @@ export function TendApp({
         <label className="canvas-search">
           <Search size={16} aria-hidden="true" />
           <input
-            ref={searchInputRef}
             type="search"
             aria-label="Search canvas"
             placeholder="Search canvas"

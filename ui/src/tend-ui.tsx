@@ -153,6 +153,13 @@ const frameTone: Record<FrameKind, TendTone> = {
   "loop-failing": "critical",
 }
 
+/**
+ * Whether a kind is one the chrome treats as broken. Read off `frameTone` so
+ * the region's error border and the frame's own colour cannot disagree.
+ */
+export const isCriticalFrameKind = (kind: FrameKind): boolean =>
+  frameTone[kind] === "critical"
+
 export function RegionFrame() {
   const { context } = useRuntime()
   if (context.frame === null) return null
@@ -188,13 +195,9 @@ export function SessionState({
   readonly session: TendCanvasSession
 }) {
   return session.alive ? (
-    <span className="session-card__state session-card__state--running">
-      running
-    </span>
+    <Stamp tone="positive">running</Stamp>
   ) : (
-    <span className="session-card__state session-card__state--error">
-      not running
-    </span>
+    <Stamp tone="critical">not running</Stamp>
   )
 }
 

@@ -324,6 +324,21 @@ describe("invocation ids", () => {
   })
 })
 
+describe("when the answer cannot be stored", () => {
+  test("the caller hears a speakable 400, never a raw 500", async () => {
+    const { socketPath, writer } = await startTestDaemon({
+      fine: async () => ({ ok: true }),
+    })
+    /* A closing writer refuses the answer store the way a full disk would. */
+    await writer.close()
+    const response = await rpc(socketPath, "fine", { invocationId: "inv-9" })
+    expect(response.status).toBe(400)
+    const answer = await response.json()
+    expect(typeof answer.error.message).toBe("string")
+    expect(answer.error.message.length).toBeGreaterThan(0)
+  })
+})
+
 describe("everything else", () => {
   test("an unknown route is 404", async () => {
     const { socketPath } = await startTestDaemon()

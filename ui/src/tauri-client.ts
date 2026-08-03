@@ -376,6 +376,12 @@ export const createTauriTendClient = (
          that. */
       onBuildSkew: () => {
         if (!isCurrent()) return
+        /* The verdict is final and the stream that earned it is condemned:
+           invalidate the attempt so the skewed daemon's next lines — a
+           canvas this renderer was not built for, or a decode refusal that
+           would re-collapse skew into retryable corruption — are never
+           heard over it. */
+        streamAttempt += 1
         finishAutomaticRecovery()
         publish(unavailableState(LOCAL_BUILD_SKEW_ISSUE, settings))
       },

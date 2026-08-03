@@ -21,7 +21,12 @@
  * frame a louder one was hiding.
  */
 
-import { FRAME_KINDS, isFrameKind, type FrameKind } from "./wire-vocabulary"
+import {
+  FRAME_KINDS,
+  isFrameKind,
+  isRecord,
+  type FrameKind,
+} from "./wire-vocabulary"
 
 // ---------------------------------------------------------------------------
 // The document
@@ -163,14 +168,18 @@ export const projectSnapshot = (document: StateDocument): WireSnapshot => ({
 // posture the renderer takes on the wire (§7), applied to our own persisted
 // file. A state document that fails here refuses loudly at boot; silently
 // starting empty would throw away someone's sessions.
+//
+// The expect* helpers are deliberately duplicated with ui/src/canvas-stream.ts
+// rather than shared through wire-vocabulary.ts: the loops are trivial, and
+// what differs is the point — a boot-stopping Error here, a caught-and-routed
+// `Refusal` there. Vocabulary holds no behavior, and throwing is behavior.
 // ---------------------------------------------------------------------------
 
-const refuse = (detail: string): never => {
+/* The explicit annotation is what lets a `refuse(...)` branch end control
+   flow for the checker — without it, every guard would need a cast behind it. */
+const refuse: (detail: string) => never = (detail) => {
   throw new Error(`The state document is invalid: ${detail}.`)
 }
-
-const isRecordValue = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value)
 
 const expectExactKeys = (
   value: Record<string, unknown>,
@@ -187,17 +196,17 @@ const expectExactKeys = (
 
 const expectString = (value: unknown, where: string): string => {
   if (typeof value !== "string") refuse(`${where} must be a string`)
-  return value as string
+  return value
 }
 
 const expectBoolean = (value: unknown, where: string): boolean => {
   if (typeof value !== "boolean") refuse(`${where} must be a boolean`)
-  return value as boolean
+  return value
 }
 
 const decodeLaunch = (value: unknown, where: string): LaunchRecord => {
-  if (!isRecordValue(value)) refuse(`${where} must be an object`)
-  const record = value as Record<string, unknown>
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
   const known = ["executable", "args", "cwd", "env"]
   for (const key of Object.keys(record)) {
     if (!known.includes(key)) refuse(`${where} carries an unknown key "${key}"`)
@@ -212,17 +221,15 @@ const decodeLaunch = (value: unknown, where: string): LaunchRecord => {
     ) {
       refuse(`${where}.args must be an array of strings`)
     }
-    launch.args = [...(record.args as string[])]
+    launch.args = [...record.args]
   }
   if (Object.hasOwn(record, "cwd")) {
     launch.cwd = expectString(record.cwd, `${where}.cwd`)
   }
   if (Object.hasOwn(record, "env")) {
-    if (!isRecordValue(record.env)) refuse(`${where}.env must be an object`)
+    if (!isRecord(record.env)) refuse(`${where}.env must be an object`)
     const env: Record<string, string> = {}
-    for (const [name, entry] of Object.entries(
-      record.env as Record<string, unknown>,
-    )) {
+    for (const [name, entry] of Object.entries(record.env)) {
       env[name] = expectString(entry, `${where}.env.${name}`)
     }
     launch.env = env
@@ -234,15 +241,15 @@ const decodeCard = (
   value: unknown,
   where: string,
 ): { context: unknown; agent: unknown } => {
-  if (!isRecordValue(value)) refuse(`${where} must be an object`)
-  expectExactKeys(value as Record<string, unknown>, ["context", "agent"], where)
-  const record = value as Record<string, unknown>
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["context", "agent"], where)
+  const record = value
   return { context: record.context, agent: record.agent }
 }
 
 const decodeSession = (value: unknown, where: string): SessionRecord => {
-  if (!isRecordValue(value)) refuse(`${where} must be an object`)
-  const record = value as Record<string, unknown>
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
   expectExactKeys(
     record,
     [
@@ -275,13 +282,13 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
 }
 
 const decodeCondition = (value: unknown, where: string): FrameCondition => {
-  if (!isRecordValue(value)) refuse(`${where} must be an object`)
-  expectExactKeys(value as Record<string, unknown>, ["kind", "detail"], where)
-  const record = value as Record<string, unknown>
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["kind", "detail"], where)
+  const record = value
   const kind = expectString(record.kind, `${where}.kind`)
   if (!isFrameKind(kind)) refuse(`${where}.kind "${kind}" is not a frame kind`)
   return {
-    kind: kind as FrameKind,
+    kind,
     detail: expectString(record.detail, `${where}.detail`),
   }
 }
@@ -291,13 +298,9 @@ const decodeView = (
   where: string,
 ): { href: string; fingerprint: string } | null => {
   if (value === null) return null
-  if (!isRecordValue(value)) refuse(`${where} must be null or an object`)
-  expectExactKeys(
-    value as Record<string, unknown>,
-    ["href", "fingerprint"],
-    where,
-  )
-  const record = value as Record<string, unknown>
+  if (!isRecord(value)) refuse(`${where} must be null or an object`)
+  expectExactKeys(value, ["href", "fingerprint"], where)
+  const record = value
   return {
     href: expectString(record.href, `${where}.href`),
     fingerprint: expectString(record.fingerprint, `${where}.fingerprint`),
@@ -305,8 +308,8 @@ const decodeView = (
 }
 
 const decodeContext = (value: unknown, where: string): ContextRecord => {
-  if (!isRecordValue(value)) refuse(`${where} must be an object`)
-  const record = value as Record<string, unknown>
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
   expectExactKeys(
     record,
     ["id", "title", "draw", "view", "conditions", "sessions"],
@@ -323,10 +326,10 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
     title: expectString(record.title, `${where}.title`),
     draw: record.draw,
     view: decodeView(record.view, `${where}.view`),
-    conditions: (record.conditions as unknown[]).map((condition, index) =>
+    conditions: record.conditions.map((condition: unknown, index: number) =>
       decodeCondition(condition, `${where}.conditions[${index}]`),
     ),
-    sessions: (record.sessions as unknown[]).map((session, index) =>
+    sessions: record.sessions.map((session: unknown, index: number) =>
       decodeSession(session, `${where}.sessions[${index}]`),
     ),
   }
@@ -336,8 +339,8 @@ const decodeInvocation = (
   value: unknown,
   where: string,
 ): StoredInvocationAnswer => {
-  if (!isRecordValue(value)) refuse(`${where} must be an object`)
-  const record = value as Record<string, unknown>
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
   if (record.outcome === "result") {
     expectExactKeys(record, ["outcome", "result"], where)
     return { outcome: "result", result: record.result }
@@ -349,14 +352,14 @@ const decodeInvocation = (
       message: expectString(record.message, `${where}.message`),
     }
   }
-  return refuse(`${where}.outcome must be "result" or "error"`)
+  refuse(`${where}.outcome must be "result" or "error"`)
 }
 
 export const decodeStateDocument = (value: unknown): StateDocument => {
-  if (!isRecordValue(value)) {
+  if (!isRecord(value)) {
     refuse("the state document must be an object")
   }
-  const record = value as Record<string, unknown>
+  const record = value
   expectExactKeys(
     record,
     ["revision", "contexts", "invocations"],
@@ -370,18 +373,16 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     refuse("revision must be a non-negative integer")
   }
   if (!Array.isArray(record.contexts)) refuse("contexts must be an array")
-  if (!isRecordValue(record.invocations)) {
+  if (!isRecord(record.invocations)) {
     refuse("invocations must be an object")
   }
   const invocations: Record<string, StoredInvocationAnswer> = {}
-  for (const [id, answer] of Object.entries(
-    record.invocations as Record<string, unknown>,
-  )) {
+  for (const [id, answer] of Object.entries(record.invocations)) {
     invocations[id] = decodeInvocation(answer, `invocations["${id}"]`)
   }
   return {
-    revision: record.revision as number,
-    contexts: (record.contexts as unknown[]).map((context, index) =>
+    revision: record.revision,
+    contexts: record.contexts.map((context: unknown, index: number) =>
       decodeContext(context, `contexts[${index}]`),
     ),
     invocations,

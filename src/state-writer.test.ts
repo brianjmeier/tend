@@ -186,6 +186,26 @@ describe("subscribe", () => {
   })
 })
 
+describe("subscribe isolation", () => {
+  test("a throwing listener neither rejects the committed write nor starves the rest", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    const seen: number[] = []
+    writer.subscribe(() => {
+      throw new Error("a broken subscriber")
+    })
+    writer.subscribe((document) => {
+      seen.push(document.revision)
+    })
+    const applied = await writer.write((document) =>
+      withContexts(document, [bareContext("c")]),
+    )
+    expect(applied.revision).toBe(1)
+    expect(seen).toEqual([1])
+    await writer.close()
+  })
+})
+
 describe("restore", () => {
   test("a replacement writer restores the document — the canvas survives retirement, draws included", async () => {
     const directory = await temporaryStateDirectory()

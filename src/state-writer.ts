@@ -110,7 +110,14 @@ export const openStateWriter = async (options: {
       await persist(next)
       current = next
       for (const listener of listeners) {
-        listener(next)
+        try {
+          listener(next)
+        } catch (error) {
+          /* The write is committed; one broken subscriber must neither
+             reject an accepted verb nor starve the listeners after it.
+             Loud, not silent — this names a bug in whoever subscribed. */
+          console.error("[tend] a state subscriber failed:", error)
+        }
       }
       return next
     })

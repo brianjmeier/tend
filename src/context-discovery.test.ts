@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -51,6 +51,17 @@ describe("discoverContextDirectories", () => {
   test("a missing root answers no contexts — first boot has nothing yet", async () => {
     const root = join(await temporaryRoot(), "never-created")
     expect(await discoverContextDirectories(root)).toEqual([])
+  })
+
+  test("an unreadable root is a loud failure, never an empty canvas", async () => {
+    const root = await temporaryRoot()
+    await contextDirectory(root, "live")
+    await chmod(root, 0o000)
+    try {
+      await expect(discoverContextDirectories(root)).rejects.toThrow()
+    } finally {
+      await chmod(root, 0o755)
+    }
   })
 })
 

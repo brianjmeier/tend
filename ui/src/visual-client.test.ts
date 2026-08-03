@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import type { FakeTendClient, TendClientState, TendSettings } from "./client"
+import type { TendClientState, TendSettings } from "./client"
 import { createVisualTendClient } from "./visual-client"
 
 const someSettings: TendSettings = {
@@ -16,20 +16,15 @@ const someSettings: TendSettings = {
   repositoryPath: "/Users/sample/dev",
 }
 
-/* `createVisualTendClient` is declared as the narrow port, so publishing —
-   which the fake does offer — needs the fake's own type back. */
-const visualClient = (initial: TendClientState) =>
-  createVisualTendClient(initial) as FakeTendClient
-
 describe("the visual client", () => {
   test("answers with the state the harness asked for", () => {
     const state: TendClientState = { status: "connecting" }
 
-    expect(visualClient(state).getState()).toBe(state)
+    expect(createVisualTendClient(state).getState()).toBe(state)
   })
 
   test("tells its subscribers when a new state is published", () => {
-    const client = visualClient({ status: "connecting" })
+    const client = createVisualTendClient({ status: "connecting" })
     let notifications = 0
     const unsubscribe = client.subscribe(() => {
       notifications += 1
@@ -49,7 +44,7 @@ describe("the visual client", () => {
   })
 
   test("a published snapshot is a copy, unreachable from the fixture", () => {
-    const client = visualClient({ status: "connecting" })
+    const client = createVisualTendClient({ status: "connecting" })
     const context = {
       id: "workers",
       title: "Workers",

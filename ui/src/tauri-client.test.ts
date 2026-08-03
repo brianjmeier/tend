@@ -304,6 +304,26 @@ describe("createTauriTendClient", () => {
     expect(world.commands()).toEqual(["native_bootstrap"])
   })
 
+  test("after build skew, the stream's later lines are not heard", async () => {
+    const harness = createHarness()
+    await harness.client.start()
+    await settle()
+    const [stream] = harness.streams
+    stream.emit(helloLine("9.9.9"))
+    await settle()
+    const verdict = harness.client.getState()
+    expect(verdict.status).toBe("unavailable")
+    /* The condemned stream keeps talking; the verdict must stand. */
+    stream.emit(statusLine())
+    stream.emit(snapshotLine(canvas(1), 2))
+    await settle()
+    const after = harness.client.getState()
+    expect(after.status).toBe("unavailable")
+    if (after.status === "unavailable") {
+      expect(after.issue.code).toBe("daemon-build-skew")
+    }
+  })
+
   test("a hello from a different build is named as skew, and retry bootstraps again", async () => {
     const world = await connected()
     world.streams[0].emit(helloLine("9.9.9"))
