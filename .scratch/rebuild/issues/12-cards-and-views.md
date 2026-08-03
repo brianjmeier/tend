@@ -1,6 +1,6 @@
 # 12 — Cards and views
 
-Status: ready-for-agent
+Status: claimed
 Blocked by: 06, 08
 Plan: §8 (views), §9 (default card), §2 (Card, Draw, View), §6
 (view-only reload)
