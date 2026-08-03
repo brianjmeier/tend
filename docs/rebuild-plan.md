@@ -26,9 +26,11 @@ exactly.
 - **Session** — a terminal program Tend spawned inside its context's
   terminal, shown as a card, owned by exactly one context,
   take-over-able.
-- **Terminal** — the multiplexer that runs and holds sessions on a
-  machine: `zellij()` or `tmux()`. Written explicitly in the machine
-  config; take-over attaches through it.
+- **Terminal** — the adapter that runs and holds sessions on a machine.
+  Tend defines only the interface (§10); implementations are user-side
+  code, written for whatever terminal the user lives in. zellij and tmux
+  ship as free defaults (`tend/terminals`). Written explicitly in the
+  machine config; take-over attaches through it.
 - **Card** — a session's tile on its context's region: Tend-owned facts
   (display name, alive) plus whatever card draw it carries.
 - **Draw** — data a context or agent publishes via `tend.draw` (region)
@@ -199,12 +201,13 @@ scope from it.
 
 ```ts
 // ~/.config/tend/contexts/<dir>/tend.context.ts — the whole authoring surface
-import { defineContext, local, zellij } from "tend"
+import { defineContext, local } from "tend"
+import { zellij } from "tend/terminals"    // free default — or your own Terminal
 
 export default defineContext({
   id: "pr-babysitters",          // identity is declared, not located (§11)
   title: "PR Babysitters",
-  machine: local({ terminal: zellij() }),   // or ssh({ host, terminal }), tmux()
+  machine: local({ terminal: zellij() }),   // or ssh({ host, terminal })
 
   loop: {
     every: "30s",                // the cadence sits beside the code it schedules
@@ -304,14 +307,21 @@ Copying is the act — no scaffolds. Default-component conventions (the
 `Draw` shape the default card renders: a title line, quiet chips, a tone)
 are documented by those components and belong to whoever holds the file.
 
+The same deal covers every adapter Tend ships: the zellij and tmux
+terminals (`tend/terminals`) are free defaults implemented purely against
+the public `Terminal` interface — import them, or copy and edit them into
+whatever terminal you actually use. Tend's own code holds no privileged
+implementation of anything a user could implement.
+
 ## 10. Machines and terminals
 
 A context writes where it runs and how its sessions live there:
 `machine: local({ terminal: zellij() })` or
 `machine: ssh({ host, terminal: tmux() })` — both parts always written.
 The machine is hosting configuration — it says where the verbs execute —
-and the terminal is the multiplexer its sessions run in. The author's
-code is identical in every combination.
+and the terminal is a user-side adapter implementing Tend's `Terminal`
+interface: use a shipped default, or implement it for any terminal. The
+author's code is identical in every combination.
 
 **One daemon binary, one wire protocol, one implementation of every
 verb.** Polymorphism lives only at two edges:
@@ -332,11 +342,11 @@ interface Terminal {
 }
 ```
 
-No code above these edges names zellij, tmux, or ssh. Tend keeps its
-terminal universe private in both implementations (zellij:
-`ZELLIJ_SOCKET_DIR`; tmux: a dedicated socket via `-L`), and `ssh()`
-provisioning verifies the declared terminal exists on the machine,
-narrating when it does not.
+Tend's code never names zellij or tmux — they exist only as the free
+default adapters in `tend/terminals` (§9), implemented against this same
+public interface with no private hooks. A failing adapter call lands on
+the region's frame, labeled, like any hosting failure — including a
+declared terminal that is missing on an `ssh()` machine.
 
 `ssh()` is fully Tend-managed; the user installs nothing by hand:
 open/reuse the connection (auth from `~/.ssh/config` — Tend manages the
@@ -372,11 +382,12 @@ rides the ssh session-attach.
 
 ## 12. Operational rules
 
-- Tend's terminal universe is private: zellij runs with
-  `ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-<uid>`, tmux on its own socket
-  (`tmux -L tend-<uid>`). A bare `zellij` or `tmux` in a user shell
-  addresses the default namespace and will swear a tend session doesn't
-  exist.
+- The default terminal adapters keep their universes private: zellij
+  runs with `ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-<uid>`, tmux on its own
+  socket (`tmux -L tend-<uid>`). A bare `zellij` or `tmux` in a user
+  shell addresses the default namespace and will swear a tend session
+  doesn't exist. A user-written adapter should keep its universe private
+  the same way.
 - The wire vocabulary is pinned across two languages: `TEND_BUILD_ID` in
   `src/wire-vocabulary.ts` and the versions in `src-tauri/Cargo.toml` and
   `tauri.conf.json` agree; Rust reads the TypeScript at compile time to
@@ -409,11 +420,12 @@ trim to this plan, own it.
   cadence, `tend.draw` lands in a real snapshot, the re-cut client
   renders it. One context file on disk renders on the canvas. Gates from
   §3, plus: edit the context → hot reload; kill its loop → labeled frame.
-- **M1 — sessions.** `spawn` / `kill` / `move` over the `Terminal` seam:
-  the zellij implementation salvaged from the archive, the tmux one
-  written fresh; cards appear; take-over works through both; revive
-  returns. Manual smoke per terminal: spawn from a command, attach, type,
-  kill.
+- **M1 — sessions.** `spawn` / `kill` / `move` over the `Terminal` seam,
+  the daemon knowing only the interface; the two free default adapters
+  land in `tend/terminals` — zellij salvaged from the archive, tmux
+  written fresh — against the public interface alone; cards appear;
+  take-over works through both; revive returns. Manual smoke per
+  adapter: spawn from a command, attach, type, kill.
 - **M2 — cards + views.** `sessions.draw`, the default card's documented
   convention, the `tend.view.tsx` pipeline, the types installer,
   droppable default source. A workers demo context is the proof.
