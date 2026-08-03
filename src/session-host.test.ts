@@ -505,6 +505,144 @@ describe("archive, restore, rename — amendment 01", () => {
   })
 })
 
+describe("the arc-B review pins", () => {
+  test("a context reloaded onto a different terminal cannot answer its old sessions (F2)", async () => {
+    const { writer, host, fake } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Old universe",
+      launch: { executable: "sh" },
+    })
+    /* The reload declares a DIFFERENT terminal for the context. */
+    const other = fakeTerminal("other")
+    host.registerAdapter("workers", other.terminal)
+    /* The old session's verbs still resolve its recorded universe. */
+    expect(host.attachCommandFor(id).argv[0]).toBe("fake")
+    await host.pollOnce()
+    expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
+    await host.userVerbs().kill(id)
+    expect(fake.kills).toEqual(["fake-1"])
+    expect(other.kills).toEqual([])
+    await writer.close()
+  })
+
+  test("a second restore refuses instead of duplicating (F3)", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Once only",
+      launch: { executable: "sh" },
+    })
+    await host.userVerbs().archive(id)
+    const [first, second] = await Promise.allSettled([
+      host.userVerbs().restore(id),
+      host.userVerbs().restore(id),
+    ])
+    expect([first.status, second.status].sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ])
+    expect(sessionsOf(writer, "workers").length).toBe(1)
+    expect(writer.current().archived).toEqual([])
+    await writer.close()
+  })
+
+  test("a kill winning the archive's adapter window makes the archive refuse (F3a)", async () => {
+    const { writer, host, fake } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Contested",
+      launch: { executable: "sh" },
+    })
+    /* Hold the archive's adapter kill open while a user kill commits. */
+    let release: (() => void) | undefined
+    const gated = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const original = fake.terminal.kill.bind(fake.terminal)
+    let firstKill = true
+    ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill = async (
+      terminalId,
+    ) => {
+      if (firstKill) {
+        firstKill = false
+        await gated
+      }
+      return original(terminalId)
+    }
+    const archive = host.verbsFor("workers").archive(id)
+    await Bun.sleep(10)
+    await host.userVerbs().kill(id)
+    release?.()
+    await expect(archive).rejects.toThrow(/mid-archive/)
+    expect(writer.current().archived).toEqual([])
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    await writer.close()
+  })
+
+  test("move authority is the owner at commit, not at precheck (F4)", async () => {
+    const { writer, host } = await openWorld()
+    host.wireHosting({
+      declaredFacts: (contextId) =>
+        contextId === "workers" || contextId === "planner"
+          ? { machine: "local", terminal: "fake" }
+          : undefined,
+      runArrival: async () => {},
+    })
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Contested",
+      launch: { executable: "sh" },
+    })
+    const results = await Promise.allSettled([
+      host.userVerbs().move(id, "planner"),
+      host.verbsFor("workers").move(id, "workers"),
+    ])
+    expect(results[0].status).toBe("fulfilled")
+    expect(results[1].status).toBe("rejected")
+    expect(sessionsOf(writer, "planner").length).toBe(1)
+    await writer.close()
+  })
+
+  test("a revive whose session was killed mid-spawn cleans its orphan (F5)", async () => {
+    const { writer, host, fake } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Fragile",
+      launch: { executable: "sh" },
+    })
+    fake.living.clear()
+    await host.pollOnce()
+    /* Hold the revive's spawn open while a kill commits. */
+    let release: (() => void) | undefined
+    const gated = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const original = fake.terminal.spawn.bind(fake.terminal)
+    ;(fake.terminal as { spawn: (launch: Launch) => Promise<string> }).spawn =
+      async (launch) => {
+        await gated
+        return original(launch)
+      }
+    const revive = host.verbsFor("workers").revive(id)
+    await Bun.sleep(10)
+    await host.userVerbs().kill(id)
+    release?.()
+    await expect(revive).rejects.toThrow(/mid-revive/)
+    /* The freshly spawned terminal session did not leak. */
+    expect(fake.kills).toContain("fake-2")
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    await writer.close()
+  })
+
+  test("attaching a dead session says to revive it first (F9)", async () => {
+    const { writer, host, fake } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Dead",
+      launch: { executable: "sh" },
+    })
+    fake.living.clear()
+    await host.pollOnce()
+    expect(() => host.attachCommandFor(id)).toThrow(/revive it first/)
+    await writer.close()
+  })
+})
+
 describe("the user's procedures", () => {
   test("spawnInto reaches any context; the input is validated strictly", async () => {
     const { writer, host } = await openWorld()

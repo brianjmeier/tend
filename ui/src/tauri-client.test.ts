@@ -595,7 +595,7 @@ describe("the tauri attachment port", () => {
     expect(events).toEqual([failed, failed, failed])
   })
 
-  test("a daemon that refuses the attach command surfaces as the same failure", async () => {
+  test("a daemon that refuses the attach command speaks its own refusal", async () => {
     const world = createHarness({
       daemonRequest: () => ({
         status: 400,
@@ -603,7 +603,15 @@ describe("the tauri attachment port", () => {
       }),
     })
     const events = await attachTo(world)
-    expect(events).toEqual([failed])
+    expect(events).toEqual([
+      {
+        kind: "failed",
+        issue: {
+          code: "attachment-unavailable",
+          message: "The session does not exist.",
+        },
+      },
+    ])
   })
 
   test("an attach the shell refuses surfaces as the same failure, not a rejection", async () => {

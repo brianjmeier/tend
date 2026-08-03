@@ -224,8 +224,9 @@ export function SessionState({
 /**
  * The affordance icons, exactly where 0.1.7 kept them: revive stands in
  * for the remove affordance when the session is dead, and the remove icon
- * is the kill verb. (The archive box and the rename pencil return with the
- * plan amendment that restores their meanings.)
+ * is the kill verb. (Amendment 01 gave the archive box and the rename
+ * pencil their meanings back; their affordances land with the
+ * Session-history drawer and the card work.)
  */
 export function SessionActions({
   session,

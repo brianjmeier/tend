@@ -31,3 +31,10 @@ the devbox (`dev-brian`, linux x64).
 ## Notes
 
 Needs the devbox up; sequence late but before the daily driver.
+
+Inherited from the arc-B review (must land with this ticket): the
+shipped adapters pass the launch env — session credential included —
+as `/usr/bin/env` words on a command line, visible via ps and
+serialized into zellij's resurrection state. Acceptable single-user;
+not on a shared machine. tmux ≥ 3.2 takes `new-session -e`; zellij
+needs an env-file or wrapper vehicle.

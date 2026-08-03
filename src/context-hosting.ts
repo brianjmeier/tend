@@ -37,6 +37,7 @@ import {
   makeDirectoryFingerprinter,
   type DirectoryFingerprint,
 } from "./context-discovery"
+import { narrateCondition } from "./condition-narration"
 import { buildAndLoadContext } from "./context-build"
 import { clampDetail, startLoopHost, type LoopHost, type Timers, realTimers } from "./loop-host"
 import { validateCommandInput } from "./tend/command-schema"
@@ -186,39 +187,9 @@ export const startContextHosting = (options: {
       (state) => state.activation?.config.id === contextId,
     )?.activation
 
-  /** Replace the arrival's own narration, leaving every other kind alone. */
-  const narrateArrival = async (contextId: string, failure: string | null) => {
-    const context = writer
-      .current()
-      .contexts.find((candidate) => candidate.id === contextId)
-    if (context === undefined) return
-    const standing = context.conditions.find(
-      (condition) => condition.kind === "arrival-failing",
-    )
-    if (
-      failure === null ? standing === undefined : standing?.detail === failure
-    ) {
-      return
-    }
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      contexts: document.contexts.map((candidate) =>
-        candidate.id === contextId
-          ? {
-              ...candidate,
-              conditions: [
-                ...candidate.conditions.filter(
-                  (condition) => condition.kind !== "arrival-failing",
-                ),
-                ...(failure === null
-                  ? []
-                  : [{ kind: "arrival-failing" as const, detail: failure }]),
-              ],
-            }
-          : candidate,
-      ),
-    }))
-  }
+  /** The arrival's own kind on the shared condition list — nobody else's. */
+  const narrateArrival = (contextId: string, failure: string | null) =>
+    narrateCondition(writer, contextId, "arrival-failing", failure)
 
   const declaredFacts = (
     contextId: string,
@@ -245,7 +216,10 @@ export const startContextHosting = (options: {
     } catch (error) {
       await narrateArrival(
         contextId,
-        clampDetail(error instanceof Error ? error.message : String(error)),
+        clampDetail(
+          error instanceof Error ? error.message : String(error),
+          "The arrival failed.",
+        ),
       )
     }
   }
@@ -297,7 +271,10 @@ export const startContextHosting = (options: {
       state.failed = undefined
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      state.failed = { fingerprint, message: clampDetail(message) }
+      state.failed = {
+        fingerprint,
+        message: clampDetail(message, "The reload failed."),
+      }
       state.evaluated = undefined
     }
   }
@@ -479,7 +456,12 @@ export const startContextHosting = (options: {
         document.contexts.map((context) => [context.id, context]),
       )
       const next: ContextRecord[] = desired.map((entry) => {
-        const record = entry.real ? existing.get(entry.id) : undefined
+        /* EVERY entry preserves what the document already holds for its id —
+           placeholders included: a duplicate-id standoff over a dormant
+           record must not erase its sessions (§11 keeps them), its draw, or
+           its title. Display regions (dir:*) never collide with real ids,
+           so this is a no-op for them. */
+        const record = existing.get(entry.id)
         const preserved = (record?.conditions ?? []).filter(
           (condition) =>
             !RECONCILER_KINDS.includes(condition.kind) &&
@@ -491,7 +473,7 @@ export const startContextHosting = (options: {
         )
         return {
           id: entry.id,
-          title: entry.title,
+          title: entry.real ? entry.title : (record?.title ?? entry.title),
           draw: record?.draw ?? null,
           view: record?.view ?? null,
           conditions: [...preserved, ...entry.conditions],

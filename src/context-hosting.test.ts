@@ -632,6 +632,54 @@ describe("the walking skeleton", () => {
     })
   })
 
+  test("a duplicate standoff over a dormant record keeps its sessions (§11)", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    /* A record with sessions whose directory is gone — the daemon knows it
+       only from the document (a restart, or a removed dir). */
+    await writer.write((document) => ({
+      ...document,
+      contexts: [
+        {
+          id: "shared",
+          title: "The Real Title",
+          draw: { standing: true },
+          view: null,
+          conditions: [],
+          sessions: [
+            {
+              id: "sess-1",
+              displayName: "Survivor",
+              alive: true,
+              machine: "local",
+              terminal: "fake",
+              terminalSessionId: "t-1",
+              token: "tok",
+              launch: { executable: "sh" },
+              card: { context: null, agent: null },
+            },
+          ],
+        },
+      ],
+    }))
+    await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      contextSource("shared", "Alpha", "a"),
+    )
+    await writeContextDirectory(
+      contextsRoot,
+      "beta",
+      contextSource("shared", "Beta", "b"),
+    )
+    await host.tick()
+    const [context] = contextsOf(writer)
+    expect(context.id).toBe("shared")
+    expect(context.title).toBe("The Real Title")
+    expect(context.draw).toEqual({ standing: true })
+    expect(context.sessions.length).toBe(1)
+    expect(context.conditions[0].kind).toBe("duplicate-id")
+  })
+
   test("the canvas order is the sorted discovery order", async () => {
     const { contextsRoot, writer, host } = await openWorld()
     await writeContextDirectory(

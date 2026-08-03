@@ -339,6 +339,27 @@ describe("when the answer cannot be stored", () => {
   })
 })
 
+describe("the invocation store's bound", () => {
+  test("the newest answers stay, the oldest go — the document never grows without end", async () => {
+    const { socketPath, writer } = await startTestDaemon({
+      echo: async (input) => input,
+    })
+    for (let index = 0; index < 520; index += 1) {
+      await rpc(socketPath, "echo", { invocationId: `inv-${index}`, index })
+    }
+    const stored = Object.keys(writer.current().invocations)
+    expect(stored.length).toBe(512)
+    expect(stored).not.toContain("inv-0")
+    expect(stored).toContain("inv-519")
+    /* Within the window, the stored answer still replays. */
+    const replay = await rpc(socketPath, "echo", {
+      invocationId: "inv-519",
+      index: -1,
+    })
+    expect(await replay.json()).toEqual({ index: 519 })
+  }, 30_000)
+})
+
 describe("everything else", () => {
   test("an unknown route is 404", async () => {
     const { socketPath } = await startTestDaemon()

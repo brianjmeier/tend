@@ -20,6 +20,17 @@
  * `Error` with a speakable message naming the field — lands on the frame.
  */
 
+import {
+  validateInputSchema,
+  type CommandInputSchema,
+} from "./command-schema"
+
+export type {
+  CommandInputSchema,
+  InferCommandInput,
+  SchemaNode,
+} from "./command-schema"
+
 // ---------------------------------------------------------------------------
 // The SDK handle (§5) — passed into every closure Tend calls.
 // ---------------------------------------------------------------------------
@@ -184,17 +195,6 @@ export const ssh = (options: {
 // ---------------------------------------------------------------------------
 // The context file's one call (§6).
 // ---------------------------------------------------------------------------
-
-import {
-  validateInputSchema,
-  type CommandInputSchema,
-} from "./command-schema"
-
-export type {
-  CommandInputSchema,
-  InferCommandInput,
-  SchemaNode,
-} from "./command-schema" 
 
 export type LoopSection<Region, Card> = {
   /** `"<n>s"` or `"<n>m"` — the cadence sits beside the code it schedules. */

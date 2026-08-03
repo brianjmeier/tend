@@ -70,20 +70,30 @@ const speakably = (message: string): never => {
 const oneLine = (text: string): string =>
   text.split(/[\r\n]/, 1)[0]?.trim() ?? ""
 
+/** A launch's env as `NAME=value` words, sorted so a spawn is repeatable:
+ *  neither zellij's KDL nor tmux's new-session carries an environment, so
+ *  an env-carrying launch rides `/usr/bin/env` in both adapters.
+ *
+ *  KNOWN HAZARD (fix before machines ship, §13): these words — the
+ *  session credential included — ride a command line, briefly visible to
+ *  any local user via ps, and zellij serializes the layout into its
+ *  resurrection state. Harmless on a single-user laptop; not on a shared
+ *  devbox. tmux ≥ 3.2 has `new-session -e`; zellij needs another vehicle
+ *  (an env file or wrapper). Tracked on ticket 17. */
+const environmentWords = (launch: Launch): string[] =>
+  Object.entries(launch.env ?? {})
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([name, value]) => `${name}=${value}`)
+
 /* ————— zellij ————— */
 
 export const MINIMUM_ZELLIJ_VERSION = "0.44.1"
 
 const kdlString = (value: string): string => JSON.stringify(value)
 
-/**
- * One borderless pane running the launch. KDL has no env attribute, so an
- * env-carrying launch rides `/usr/bin/env NAME=value… executable args…`.
- */
+/** One borderless pane running the launch, env riding `/usr/bin/env`. */
 const launchLayout = (launch: Launch): string => {
-  const environment = Object.entries(launch.env ?? {})
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([name, value]) => `${name}=${value}`)
+  const environment = environmentWords(launch)
   const command = environment.length === 0 ? launch.executable : "/usr/bin/env"
   const commandArguments =
     environment.length === 0
@@ -211,9 +221,7 @@ export const tmux = (options: { runner?: CommandRunner } = {}): Terminal => {
     id: "tmux",
     spawn: async (launch) => {
       const name = mintSessionName()
-      const environment = Object.entries(launch.env ?? {})
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, value]) => `${key}=${value}`)
+      const environment = environmentWords(launch)
       const command =
         environment.length === 0
           ? [launch.executable, ...(launch.args ?? [])]

@@ -19,7 +19,7 @@
  * ones.
  */
 
-import type { StateDocument } from "./state-document"
+import { narrateCondition } from "./condition-narration"
 import type { StateWriter } from "./state-writer"
 import type { ContextProps, Tend } from "./tend/index"
 
@@ -35,11 +35,16 @@ export const realTimers: Timers = {
 
 const BACKOFF_CAP_MS = 5 * 60 * 1000
 
-/** The one line of a failure that fits on a frame. */
-export const clampDetail = (message: string): string => {
+/** The one line of a failure that fits on a frame; the fallback is the
+ *  caller's own sentence, because "The loop failed." is wrong on an
+ *  adapter's or an arrival's condition. */
+export const clampDetail = (
+  message: string,
+  emptyFallback = "The loop failed.",
+): string => {
   const line = message.split(/[\r\n]/, 1)[0]?.trim() ?? ""
   const bounded = line.length > 240 ? `${line.slice(0, 239)}…` : line
-  return bounded.length === 0 ? "The loop failed." : bounded
+  return bounded.length === 0 ? emptyFallback : bounded
 }
 
 export type LoopHost = {
@@ -70,37 +75,9 @@ export const startLoopHost = (options: {
   let pendingTimer: unknown
   let currentRun: Promise<void> = Promise.resolve()
 
-  /** Replace the loop's own narration, leaving every other condition alone. */
-  const narrate = async (failure: string | null) => {
-    const context = writer
-      .current()
-      .contexts.find((candidate) => candidate.id === contextId)
-    if (context === undefined) return
-    const standing = context.conditions.find(
-      (condition) => condition.kind === "loop-failing",
-    )
-    if (failure === null ? standing === undefined : standing?.detail === failure) {
-      return
-    }
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      contexts: document.contexts.map((candidate) =>
-        candidate.id === contextId
-          ? {
-              ...candidate,
-              conditions: [
-                ...candidate.conditions.filter(
-                  (condition) => condition.kind !== "loop-failing",
-                ),
-                ...(failure === null
-                  ? []
-                  : [{ kind: "loop-failing" as const, detail: failure }]),
-              ],
-            }
-          : candidate,
-      ),
-    }))
-  }
+  /** The loop's own kind on the shared condition list — nobody else's. */
+  const narrate = (failure: string | null) =>
+    narrateCondition(writer, contextId, "loop-failing", failure)
 
   const schedule = (delayMs: number) => {
     if (stopped) return

@@ -77,7 +77,10 @@ export type TendAttachmentEvent =
       readonly kind: "failed"
       readonly issue: {
         readonly code: "attachment-unavailable"
-        readonly message: "The Tend session attachment is unavailable."
+        /** The daemon's speakable refusal when there is one ("revive it
+         *  first", "adapter is gone"); the fixed transport sentence
+         *  otherwise. */
+        readonly message: string
       }
     }
 

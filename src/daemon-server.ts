@@ -31,6 +31,15 @@ import { isRecord, TEND_BUILD_ID } from "./wire-vocabulary"
 
 const WIRE_PROTOCOL_VERSION = 1
 
+/**
+ * The replay window (§6's stored answers). The plan sets no bound, but an
+ * adapter stamping an id on every tool call would otherwise grow the
+ * document without end — so the store keeps the newest answers and lets
+ * the oldest go. A retry older than the window re-runs its procedure;
+ * within it, retries are safe everywhere.
+ */
+const MAX_STORED_INVOCATIONS = 512
+
 export type Procedure = (input: unknown) => Promise<unknown>
 
 export type DaemonServer = {
@@ -128,10 +137,19 @@ export const startDaemonServer = async (options: {
     invocationId: string,
     answer: StoredInvocationAnswer,
   ) => {
-    await writer.write((document) => ({
-      ...document,
-      invocations: { ...document.invocations, [invocationId]: answer },
-    }))
+    await writer.write((document) => {
+      const entries = Object.entries(document.invocations).filter(
+        ([id]) => id !== invocationId,
+      )
+      const kept =
+        entries.length >= MAX_STORED_INVOCATIONS
+          ? entries.slice(entries.length - (MAX_STORED_INVOCATIONS - 1))
+          : entries
+      return {
+        ...document,
+        invocations: { ...Object.fromEntries(kept), [invocationId]: answer },
+      }
+    })
   }
 
   const runProcedure = async (

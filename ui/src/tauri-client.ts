@@ -30,6 +30,8 @@ import type {
 
 const ATTACHMENT_UNAVAILABLE_MESSAGE =
   "The Tend session attachment is unavailable."
+const INVALID_NATIVE_RESPONSE_MESSAGE =
+  "Tend received an invalid response from its native service."
 const DAEMON_STARTUP_GRACE_MS = 3_000
 const MAX_STREAM_START_ATTEMPTS = 3
 const MAX_CONNECTION_RECOVERY_ATTEMPTS = 2
@@ -137,9 +139,7 @@ const callProcedure = async (
     !Array.isArray(response.body) ||
     !response.body.every(isByte)
   ) {
-    throw new Error(
-      "Tend received an invalid response from its native service.",
-    )
+    throw new Error(INVALID_NATIVE_RESPONSE_MESSAGE)
   }
   let payload: unknown
   try {
@@ -147,9 +147,7 @@ const callProcedure = async (
       new TextDecoder().decode(Uint8Array.from(response.body as number[])),
     )
   } catch {
-    throw new Error(
-      "Tend received an invalid response from its native service.",
-    )
+    throw new Error(INVALID_NATIVE_RESPONSE_MESSAGE)
   }
   if (response.status === 200) return payload
   const message =
@@ -526,7 +524,7 @@ export const createTauriTendClient = (
       publish(
         unavailableState({
           code: "protocol-unavailable",
-          message: "Tend received an invalid response from its native service.",
+          message: INVALID_NATIVE_RESPONSE_MESSAGE,
         }),
       )
       return false
@@ -590,10 +588,30 @@ export const createTauriTendClient = (
       )()
       channel.onmessage = (event) =>
         onEvent(decodeNativeAttachmentEvent(event))
+      /* Two failure faces, on purpose: the daemon's refusal is a
+         diagnosis ("revive it first", "the adapter is gone") and reaches
+         the person verbatim; the shell's PTY machinery failing is
+         transport, and native detail stays behind the one fixed
+         sentence. */
+      let command: { argv: string[]; env?: Record<string, string> }
       try {
-        const command = decodeAttachCommand(
+        command = decodeAttachCommand(
           await callProcedure(invoke, "sessions.attach", { id: attachmentId }),
         )
+      } catch (error) {
+        onEvent({
+          kind: "failed",
+          issue: {
+            code: "attachment-unavailable",
+            message:
+              error instanceof Error && error.message.length > 0
+                ? error.message
+                : ATTACHMENT_UNAVAILABLE_MESSAGE,
+          },
+        })
+        return
+      }
+      try {
         await invoke("native_attachment_attach", {
           attachmentId,
           argv: command.argv,
