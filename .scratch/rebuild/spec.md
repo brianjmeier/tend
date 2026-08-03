@@ -34,3 +34,11 @@ workers template is the views proof; agents after commands because
 tools are mostly commands; ssh late because every verb must already
 have its one implementation; cutover last because it is destructive
 and needs Brian.
+
+## The between-arcs gate
+
+Brian's standing rule (2026-08-03): when an arc completes and before the
+next one opens, two Fable 5 subagents sweep the arc's diff — a simplify
+pass (reuse, altitude, dead weight) and a review pass (correctness,
+invariants, silent failures). Verified findings are fixed and land green
+before the next arc's first ticket is claimed.
