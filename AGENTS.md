@@ -7,23 +7,26 @@ them see each other. Tend renders the workflow; it never defines one — so no
 workflow concept ever earns a Tend code path.
 
 **Read `docs/rebuild-plan.md` before planning or implementing anything.** It is
-the law: five verbs, one SDK held by humans and agents alike, framework-calls-
+the law: six verbs, one SDK held by humans and agents alike, framework-calls-
 you, shadcn-style droppable components, plain `async`/`await` on the authoring
 surface, and Tend interpreting nothing it is handed. Everything below is
 subordinate to it.
 
 ## Where the tree stands
 
-Demolition (`.scratch/fresh-canvas/`) has stripped Tend to bedrock plus the UI.
-`ui/` and `src-tauri/` stand whole; `src/` holds four files, one of which is a
-stub daemon marked `// fresh-canvas shim` that exists only so the app opens to
-an empty canvas. The rebuild writes the new daemon from the law.
+The rebuild is underway; `.scratch/rebuild/` is the charter and the ledger
+(spec + one file per ticket, statuses current). The walking skeleton stands:
+`src/` holds the real daemon — the state document and its one writer, the
+wire (health, the coalescing canvas stream, `POST /v1/rpc/<name>` with the
+invocation store), the `tend` authoring surface, discovery/build/hot-reload
+hosting, and the loop host. `ui/` renders the new snapshot (regions, frames,
+session facts); `src-tauri/` stands whole with its allowlist re-cut to
+health + the rpc namespace. Sessions, cards/views, agents, machines, and the
+daily driver are the remaining arcs.
 
 - Do not restore deleted machinery by copying it out of git history. The old
-  implementation is an archive, not a reference — if the rebuild needs a
-  behavior back, it earns its way in through the verbs.
-- Do not grow the shim. It answers `/v1/health` and `/v1/canvas/stream` and
-  nothing else, on purpose.
+  implementation (branch `claude/two-props-daily-driver` @ `da96f33b`) is an
+  archive for *deliberate salvage only* — copy, trim to the plan, own it.
 
 ## Architecture
 
