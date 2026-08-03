@@ -391,7 +391,6 @@ function RenameForm({
   readonly onDone: () => void
 }) {
   const { affordances } = useRuntime()
-  const [draft, setDraft] = useState(session.displayName)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | undefined>()
 
@@ -425,8 +424,6 @@ function RenameForm({
       onKeyDown={(event) => {
         if (event.key !== "Escape") return
         event.stopPropagation()
-        setDraft(session.displayName)
-        setError(undefined)
         onDone()
       }}
     >
@@ -437,8 +434,7 @@ function RenameForm({
           autoFocus
           maxLength={80}
           name="displayName"
-          value={draft}
-          onChange={(event) => setDraft(event.currentTarget.value)}
+          defaultValue={session.displayName}
         />
       </label>
       <div className="session-card__rename-actions">
@@ -455,11 +451,7 @@ function RenameForm({
           className="compact-action session-card__rename-cancel"
           type="button"
           disabled={pending}
-          onClick={() => {
-            setDraft(session.displayName)
-            setError(undefined)
-            onDone()
-          }}
+          onClick={onDone}
         >
           Cancel
         </button>
@@ -491,6 +483,9 @@ const SessionEditContext = createContext<SessionEditScope | undefined>(
  * rename, the box archives (amendment 01 gave it its meaning back), and the
  * kill X removes. Reply stays retired. Inside a `SessionCard` the rename
  * form takes over the card; standing on its own it opens in place.
+ * Tooltips speak the bare verb — hovering, the session is under the
+ * pointer; aria-labels keep the session's name, because a screen reader
+ * announces the button out of visual context.
  */
 export function SessionActions({
   session,
@@ -513,7 +508,7 @@ export function SessionActions({
         <IconActionButton
           className="session-card__revive"
           label={`Revive ${title}`}
-          title={`Revive ${title}`}
+          title="Revive"
           onClick={() => affordances.revive(session)}
         >
           <Play size={17} aria-hidden="true" />
@@ -522,7 +517,7 @@ export function SessionActions({
       <IconActionButton
         className="session-card__rename"
         label={`Rename ${title}`}
-        title={`Rename ${title}`}
+        title="Rename"
         onClick={() => setRenaming(true)}
       >
         <Pencil size={17} aria-hidden="true" />
@@ -530,7 +525,7 @@ export function SessionActions({
       <IconActionButton
         className="session-card__archive"
         label={`Archive ${title}`}
-        title={`Archive ${title}`}
+        title="Archive"
         onClick={() => affordances.archive(session)}
       >
         <Archive size={18} aria-hidden="true" />
@@ -538,7 +533,7 @@ export function SessionActions({
       <IconActionButton
         className="session-card__kill"
         label={`Kill ${title}`}
-        title={`Kill ${title}`}
+        title="Kill"
         onClick={() => affordances.kill(session)}
       >
         <X size={17} aria-hidden="true" />
