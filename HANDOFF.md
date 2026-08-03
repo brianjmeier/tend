@@ -68,6 +68,20 @@ written into §7/§10 and annotated in the snapshot block itself, and he
 approved. **§14 is retired — the plan states "Everything in it is
 decided," and it is.**
 
+Fresh-eyes round 3 (2026-08-03, over the finished plan) asked 42
+questions; all are folded. Brian ruled three: **the user's draws land
+in the context's slot** (two slots stay two; the user speaks in their
+context's voice); **closures run concurrently** (only the loop never
+overlaps itself); and **M5 is a fresh start that deletes
+`~/.config/tend/` whole** — contexts written new, empty state document,
+0.1.7's zellij universe wound down by hand once. That last one amends
+the standing constraint: the config dir is out of bounds UNTIL M5, and
+at M5 it is deliberately wiped. Notable pins from the fold, flagged for
+Brian's veto-eye: credential env names `TEND_SOCKET` /
+`TEND_SESSION_TOKEN`; the frame-kind list and its re-derivation order;
+`host.sync` / `host.activate` / `tools` procedure names; the devbox
+stated as `dev-brian`, linux x64.
+
 ## Operating model (Brian-set, unchanged)
 
 - **Fable orchestrates, reviews, consults; Opus subagents implement;
@@ -75,10 +89,10 @@ decided," and it is.**
   building — never build on a framing he hasn't confirmed. When he
   answers a question with his own third option, his words go into the
   plan near-verbatim.
-- **The fresh-eyes trick works**: two no-context Fable passes ran — 29
-  questions (glossary round) and 36 (whole plan, 2026-08-03) — all
-  folded. If the Agent tool's pane spawn dies ("fork failed: Device not
-  configured"), the working fallback is headless
+- **The fresh-eyes trick works**: three no-context Fable passes ran —
+  29 questions (glossary), 36 (whole plan), 42 (finished plan, all
+  2026-08-03) — all folded. If the Agent tool's pane spawn dies ("fork
+  failed: Device not configured"), the working fallback is headless
   `claude -p --model claude-fable-5` run from the scratchpad dir.
 - Decision rounds via structured questions with a recommendation first.
 
@@ -98,9 +112,7 @@ decided," and it is.**
 
 ## Next steps, in order
 
-1. **Fresh-eyes round 3** over the finished plan (no-context Fable via
-   the headless fallback); fold anything real it finds.
-2. **Then the rebuild begins in a brand-new session** whose only inputs
+1. **The rebuild begins in a brand-new session** whose only inputs
    are `docs/rebuild-plan.md` and the tree. It charters its own milestone
    tickets (M0 first, walking skeleton), Opus implements, Fable reviews,
    Brian vetoes. The planning session does not implement — that

@@ -68,7 +68,8 @@ exactly.
   user's computer is simply the one the app talks to; because the
   configuration lives there, it also distributes contexts to their
   declared machines and merges every machine's stream into the one
-  snapshot the app reads.
+  snapshot the app reads. Holding the configuration is the whole of
+  that role — nothing on the wire or in config names a hub.
 - **Wire** — the daemon's HTTP surface over its unix socket:
   `/v1/health`, `/v1/canvas/stream`, and the procedure routes (§7) the
   derived tools, the app's affordances, and daemon-to-daemon hosting
@@ -111,17 +112,22 @@ exactly.
   `visual.html?state=<name>`), tests.
 - **`src-tauri/`** — the native shell: window, attachment terminal (PTY —
   take-over), settings, daemon ensure/probe/retirement (the upgrade
-  handshake), wire-vocabulary ratchets. 67 cargo tests.
+  handshake), wire-vocabulary ratchets — a ratchet is a test pinning a
+  fact so drift fails loudly. 67 cargo tests.
 - **`src/`** — four files: `wire-vocabulary.ts` and
   `context-view-surface.ts` (vocabulary ui imports and Rust reads at
   compile time), `build-identity-cases.json`, and `daemon-sidecar.ts` — a
   stub daemon (`// fresh-canvas shim`) answering `/v1/health` with the
   real build id and `/v1/canvas/stream` with one empty snapshot. The
-  rebuild replaces the stub from the inside out.
+  rebuild replaces the stub from the inside out; the three vocabulary
+  files stay and grow with it.
 - Branch `claude/fresh-canvas`. Reference implementations for salvage
-  (§13) live at `claude/two-props-daily-driver` @ `da96f33b`; the
-  installed 0.1.7 app was built from that commit and stays untouched
-  (`~/.config/tend/` is out of bounds) until M5 ships.
+  (§13) live at `claude/two-props-daily-driver` @ `da96f33b` — **the
+  archive**; the installed 0.1.7 app was built from that commit and
+  stays untouched (`~/.config/tend/` is out of bounds) until M5 ships.
+  The rebuild's inputs are this plan, the tree, and the archive:
+  salvage items — paths, formats, adapters — are specified by their
+  archive implementations, trimmed to this plan.
 - **Gates:** `bun test` (0 fail) · `bun run check-types` ·
   `bun run build:sidecar && bun run build` · `cargo test` from
   `src-tauri/` (0 fail). Judge by 0 fail, never by totals.
@@ -164,7 +170,8 @@ nothing. The split into code and data exists only because context code
 runs in the daemon and pixels render in the app — your code crosses that
 boundary as the compiled view, your data crosses as draws, and both
 halves are yours. A new power joins Tend only as a new verb on this
-list.
+list. Every write is a verb; a procedure that is not a verb (§7) only
+reads or carries hosting — it can change nothing.
 
 **Everything is explicit.** A context states every choice in its file;
 an omitted field never means something. The flagship case: `machine` is
@@ -199,8 +206,8 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: kill a session — removes it from the canvas. */
     kill(id: string): Promise<void>
     /** Verb: revive a dead session — clears the terminal's remnant of it,
-     *  re-runs the recorded launch: same id, same card. Idempotent while
-     *  the session is alive. */
+     *  re-runs the recorded launch: same id, same card. Reviving an
+     *  alive session is a successful no-op. */
     revive(id: string): Promise<void>
     /** Verb: move a session to another context — ownership only, and legal
      *  only between contexts declaring the same machine and terminal. */
@@ -221,7 +228,8 @@ export interface Tend<Region = unknown, Card = unknown> {
   and terminal are its own recorded facts; `move` changes whose region
   it sits on, and is legal only when source and destination contexts
   declare the same machine and terminal — anything else is a labeled
-  error.
+  error. A move clears the card's context slot — the new owner hasn't
+  spoken; the agent's slot rides along.
 - **Kill removes; death lingers.** `kill` takes the session off the
   canvas. A session whose process died on its own stays, `alive: false`,
   revivable from its recorded launch, until killed or revived.
@@ -255,7 +263,10 @@ belongs to the session's current owner — and to the user.
 
 **How agents hold it.** At spawn, Tend injects a credential into the
 session's environment: the daemon's socket path and a session-scoped
-token. The daemon serves the derived tool surface against it — the
+token — `TEND_SOCKET` and `TEND_SESSION_TOKEN`. The token is minted at
+spawn and at revive, lives in the state document, and stays valid
+across daemon retirement. The daemon serves the derived tool surface
+against it — the
 direct reach plus the owning context's commands, one tool per entry.
 Tool schemas are written once as data beside the `Tend` interface and
 pinned equal to it by test (one list read twice) — what a caller is
@@ -272,7 +283,16 @@ stamps each write into its author's slot and enforces the reach from it.
 the default components ship session affordances — take-over, kill,
 move — wired to the verbs, and a view can dispatch its own context's
 commands (a button in `tend.view.tsx` invokes `babysit-pr`). Same
-routes, same scope model; the user's identity is the app.
+routes, same scope model; the user's identity is the app. The user's
+reach is every verb on every context — the shipped affordances are
+what the default components render, not a scope limit. The user's
+draws land in the context's slot, region and card alike: the user
+speaks in their context's voice, and the loop's next pass may repaint
+over them — last-write-wins as always; authorship on the wire still
+says app. A call without a token is the user — the socket is
+user-private, and the bridge is the app's only path. Daemon-to-daemon
+calls authenticate by riding the machine's ssh tunnel: the tunnel is
+their credential.
 
 ## 6. The context file
 
@@ -318,28 +338,49 @@ export default defineContext<BabysitterRegion, BabysitterCard>({
 
 Hosting behavior — Tend's, never authored:
 
+- **The config value is closed.** `id`, `title`, `machine` are
+  required; `loop`, `commands`, `arrival` are the optional sections;
+  unknown keys are refused. `arrival` is an object like `loop` —
+  `{ async run(tend, session, ctx) }`. `every` is `"<n>s"` or `"<n>m"`.
 - **The file's top level runs once per activation.** That is all the
   setup there is; there is no setup hook. An activation is each (re)load
   of the file by its hosting daemon: daemon boot, a passing rebuild
   after a change, code arriving on its machine.
-- **Discovery + reload.** Contexts live under `~/.config/tend/contexts/`,
-  fingerprinted; a change rebuilds and validates — the build succeeds
-  and the module evaluates to a valid `defineContext` value — before
-  activating; a failed reload keeps the last working version running and
-  shows the error on the frame. Dot-dirs and `.bak` names are skipped.
-  Two directories declaring the same id: neither activates; the
-  snapshot carries the id once — the id is its title — wearing the
-  labeled frame that names both directories.
+- **Discovery + reload.** Contexts are the direct child directories of
+  `~/.config/tend/contexts/` holding a `tend.context.ts` — one level
+  deep. Each is fingerprinted: a content hash of every file in the
+  directory, dot-files and `.bak` names skipped (dot-dirs and `.bak`
+  dirs are skipped whole). A change rebuilds and validates — the build
+  succeeds and the module evaluates to a valid `defineContext` value —
+  before activating; a failed reload keeps the last working version
+  running and shows the error on the frame. A view-only change
+  rebundles the view without reactivating the context; a change
+  reaching the entry's import graph reactivates. The build resolves
+  `tend` and `tend/terminals` to the daemon's own built-in modules (the
+  view's `tend/ui` likewise, §8) — no install step exists. Two
+  directories declaring the same id: neither *activates* — an
+  already-running context keeps running (a failed activation keeps the
+  last working version, §11) with the labeled frame naming both
+  directories; when neither was running, the id appears once, the id
+  for a title, framed the same.
 - **Loop ownership.** Tend schedules `loop.run` on its `every` (a
   duration: `"30s"`, `"5m"`): the first run fires at activation, the
-  next is scheduled `every` after a run completes — runs never overlap.
-  Repeated failure backs off from `every`, doubling, capped at five
-  minutes, reset by a success; the labeled failure prints on the frame,
+  next is scheduled `every` after a run completes — the loop never
+  overlaps itself. A failure doubles the next wait (2×`every`, then
+  4×…), capped at five minutes or `every`, whichever is larger; a
+  success resets it. The labeled failure prints on the frame,
   and the region's interior grays from the chrome outside it — custom
   views included — while the loop is failing.
+- **Closures run concurrently.** The loop never overlaps itself;
+  commands and arrivals run when called, mid-loop included — verbs
+  serialize at the writer (§5), and userland state shared between
+  closures is the author's to guard.
 - **Commands** are invocable by agents through the derived tools and by
   the user through the app (§5). A command invoked twice with the same
-  invocation id returns the same result — retries are safe.
+  invocation id returns the same result — retries are safe. Stored
+  answers live in the state document: they survive restart, errors
+  replay like results, and a duplicate id arriving mid-run waits for
+  the first answer.
 - **The `input` schema language** is a JSON Schema subset. Each field is
   a `"string"` / `"number"` / `"boolean"` shorthand or an object node —
   `{ type, optional?, enum?, description? }` for scalars,
@@ -347,9 +388,13 @@ Hosting behavior — Tend's, never authored:
   nothing else; unknown keys are refused like the wire envelope's.
   Absent `optional` means required.
   `input: { url: "string", draft: { type: "boolean", optional: true } }`
-  reads both forms. Invalid invocation input answers the speakable error
-  before `run` is called; the declared schema is the source of `input`'s
-  TypeScript type, and adapters serve it as JSON Schema unchanged.
+  reads both forms. Array and object nodes may carry `optional` and
+  `description`; `items` and `properties` hold full nodes, shorthand
+  included; absent `optional` means required at every depth; `enum`
+  fits strings and numbers. Invalid invocation input answers the
+  speakable error before `run` is called; the declared schema is the
+  source of `input`'s TypeScript type, and adapters serve it as JSON
+  Schema — shorthand expands to its object node, mechanically.
 - **Arrivals.** Only a move triggers `arrival` (a spawn does not):
   `async run(tend, session, ctx)`, the moved session arriving as
   `{id, displayName, alive}`. It runs after the move commits, and its
@@ -360,8 +405,9 @@ Hosting behavior — Tend's, never authored:
 
 **RPC semantics, HTTP framing — not REST.** Every verb and command is a
 procedure call: `POST`, JSON message in, JSON answer out, schema from the
-one list (§5). There is exactly one `GET`, the canvas stream, and one
-probe, `/v1/health`. Nothing else of HTTP is used: no resource modeling,
+one list (§5). The `GET`s are the canvas stream, the view bundles (§8),
+and the probe `/v1/health`; everything else is `POST`. Nothing else of
+HTTP is used: no resource modeling,
 no method semantics, no status-code vocabulary beyond ok and a speakable
 error. HTTP is only the framing, chosen because this wire has three
 callers that must share one protocol: an agent — any program in any
@@ -372,22 +418,32 @@ remote machine's daemon serves the same bytes through an ssh-forwarded
 socket. A framing that any of those three cannot speak plainly is the
 wrong framing.
 
-Procedure routes are one namespace: `POST /v1/rpc/<name>`. Verbs and
-commands mirror the SDK — `draw`, `sessions.spawn`, `sessions.revive`,
-`commands.<contextId>.<command>` — and the app's affordances are
-procedures in the same namespace (`sessions.attach` answers the
-`AttachCommand`, §10). Every call may carry a caller-generated
-`invocationId`; the daemon answers a repeated id with its stored
-result — retries are safe everywhere, `spawn` included. An error is
-status 400 carrying `{"error": {"message": "…"}}` — the speakable
-message, nothing more.
+Procedure routes are one namespace: `POST /v1/rpc/<name>`. The
+namespace, whole: the six verbs and `commands.<contextId>.<command>`,
+mirroring the SDK; the read procedures — `sessions.attach` (answers the
+`AttachCommand`, §10) and `tools` (the caller's scoped tool list); and
+the hosting procedures daemons speak to each other, `host.sync` and
+`host.activate` (§10). A call's body is the SDK signature's parameters
+by name, plus the target the caller's identity doesn't imply — `draw`
+from the app names its `contextId`; `move` is `{id, contextId}` — and
+answers are the SDK return values as JSON. Every call may carry a
+caller-generated `invocationId`; the daemon answers a repeated id with
+its stored result — retries are safe everywhere, `spawn` included. An
+error is status 400 carrying `{"error": {"message": "…"}}` — the
+speakable message, nothing more. The stream and every read are open to
+socket holders — the socket is user-private (§11); the token exists to
+stamp agent authorship and scope writes, not to gate reads.
 
 Every stream line wears the envelope
 `{protocolVersion, daemonInstanceId, streamId, sequence, type}`:
 `hello` carries `buildId`, `status` carries `status: "ready"`,
-`snapshot` carries the document below under `snapshot`. `/v1/health`
-answers `{protocolVersion, daemonInstanceId, buildId, status}` — the
-shell's probe judges join-or-retire on that `buildId` (§12).
+`snapshot` carries the document below under `snapshot`. `status` is
+`"ready"` — the closed v1 vocabulary; `hello` and `status` open the
+stream once; `streamId` is per connection and `sequence` counts its
+lines from 0; `protocolVersion` is 1 and bumps only when the envelope
+changes. `/v1/health` answers
+`{protocolVersion, daemonInstanceId, buildId, status}` — the shell's
+probe judges join-or-retire on that `buildId` (§12).
 
 One snapshot document, complete and immutable, revision-monotonic:
 
@@ -401,6 +457,7 @@ One snapshot document, complete and immutable, revision-monotonic:
       "id": "pr-babysitters",
       "title": "PR Babysitters",
       "draw": { /* the context's region draw — opaque */ },
+      "view": null,              // or {"href","fingerprint"} — lands at M2 (§8)
       "sessions": [
         { "id": "sess-a1", "displayName": "PR #15", "alive": true,
           "machine": "local", "terminal": "zellij",
@@ -425,8 +482,13 @@ One snapshot document, complete and immutable, revision-monotonic:
   skip.
 - `frame` is Tend speaking about its own machinery — the one voice that
   is Tend's. Its `kind`s are a closed list pinned in
-  `wire-vocabulary.ts`; the end of a condition clears or replaces the
-  frame.
+  `wire-vocabulary.ts` — `context-unavailable`, `duplicate-id`,
+  `provisioning`, `reconnecting`, `adapter-failing`, `arrival-failing`,
+  `loop-failing` — and the payload is exactly `{kind, detail}`. Hosting
+  re-derives the frame from the conditions still active: when one ends,
+  the earliest in that pinned order stands; none active, `null`.
+- An undrawn slot is `null` — `draw`, `card.context`, and `card.agent`
+  all start there — and drawing `null` clears a slot.
 - The revision is the reading daemon's own counter; staleness is judged
   on that one number.
 - `machine` and `terminal` are the session's recorded facts —
@@ -436,7 +498,9 @@ One snapshot document, complete and immutable, revision-monotonic:
   itself. The app needs no knowledge of the terminal behind the
   string — take-over asks `sessions.attach` and runs the argv it gets.
 - The `contexts` array order is the canvas order — the reading daemon's
-  stable discovery order, merged streams included.
+  stable discovery order, merged streams included. Within a context,
+  `sessions` is spawn order; a moved session appends to its new
+  context.
 - The renderer's client layer (`ui/src/client.ts` / `canvas-stream.ts` /
   `tauri-client.ts`) is re-cut to this shape first. Components stay;
   App's data wiring adapts; M2 grows the default card and the view
@@ -458,7 +522,22 @@ props** — the context's draw, the sessions with their facts and both
 card slots, the frame — plus a dispatcher for its own context's
 commands; the props are generic over the same draw types the context
 declared, imported type-only, so both halves of the contract are
-compiler-checked. It owns the entire interior, sessions included: the default
+compiler-checked:
+
+```ts
+type RegionProps<Region, Card> = {
+  draw: Region | null
+  sessions: Array<{
+    id: string; displayName: string; alive: boolean
+    machine: string; terminal: string
+    card: { context: Card | null; agent: unknown }  // the agent's shape is its own
+  }>
+  frame: { kind: string; detail: string } | null
+  dispatch: (command: string, input: object) => Promise<object>  // rejects speakably
+}
+```
+
+It owns the entire interior, sessions included: the default
 view renders cards with the default card component; a custom view
 renders anything. Absent → default view; crash → error boundary →
 default view with the labeled failure. Pipeline: fingerprint tick →
@@ -474,9 +553,10 @@ two voices; the shadcn *library* appears nowhere. What Tend takes from
 shadcn is the distribution model alone: the user is never handed a
 component they can only pass props to — they are handed the code. The
 default view, cards, and components reach the user as full source they
-own: import the defaults for a quick start, or have an explicit command
-copy any component's source into your configuration and do whatever —
-Tend never writes there unprompted. What you copy, you own. Copying is
+own: import the defaults for a quick start, or ask the app to copy any
+component's source into your configuration and do whatever (an
+affordance — M2's droppable default source) — Tend never writes there
+unprompted. What you copy, you own. Copying is
 the act — no scaffolds.
 
 The default card renders one pinned shape from either slot — the
@@ -536,12 +616,17 @@ interface AttachCommand { argv: string[]; env?: Record<string, string> }  // run
 `Launch` is `spawn`'s launch shape (§5); `TerminalSessionId` is the
 terminal's own string name for a session. A `Terminal.id` names a
 session universe: adapters that differ in where sessions live must
-differ in id — the string is compared, never interpreted.
+differ in id — the string is compared, never interpreted. The hosting
+daemon polls `alive` on its own tick (seconds, not configurable) and
+reconciles at boot; a death flips the session's `alive` fact in the
+next snapshot.
 
 Machine identity is derived, never written: two contexts declaring the
 same host share one daemon and one tunnel, and their terminals may
 differ freely — the terminal is the session's fact, the daemon is the
-machine's. Tend's code never names zellij or tmux — they exist only as
+machine's. Resolution is ssh's own (`ssh -G`): aliases collapsing to
+one `user@hostname` are one machine; distinct names for one box are
+honestly distinct. Tend's code never names zellij or tmux — they exist only as
 the free default adapters in `tend/terminals` (§9), implemented against
 this same public interface with no private hooks. A failing adapter call
 lands on the frame, labeled, like any hosting failure — including a
@@ -563,9 +648,11 @@ inside the machine's own daemon, where the context is hosted, so the
 `Terminal` interface stays SSH-free by construction and a user-written
 adapter needs zero networking knowledge. Take-over reaches the wire
 like everything else: the app calls `sessions.attach` (§7), receives
-the `AttachCommand`, and runs it in its own PTY — a remote session's
-answer is an ssh argv that joins the machine's master connection
-(`ControlPath`) as a channel. A verb or command on a remote-hosted
+the `AttachCommand`, and runs it in its own PTY — the daemon the app
+talks to answers it, obtaining the terminal's attach argv from the
+hosting daemon over the tunnel and wrapping it in the master
+connection's ssh argv (`ControlPath`), which joins the master as a
+channel. A verb or command on a remote-hosted
 context rides the tunnel to the daemon hosting it: that daemon's
 writer applies it and its accept resolves the promise; the hub only
 merges streams. While a machine is unreachable, its contexts stand at
@@ -580,12 +667,16 @@ retire-and-replace on build mismatch (the upgrade handshake, reused) →
 tunnel the remote socket to a local path (that path is the channel) →
 sync the fingerprinted context dir into the remote daemon's state
 directory and activate it over the wire (discovery walks only the user's
-computer; remote daemons are told) → merge that machine's stream into
-the one snapshot the UI reads. Provisioning narrates on the frame while
-it works. The remote machine's daemon keeps looping with the laptop
-closed; reconnect reads the current snapshot. v1: machine-per-context;
-sessions live where their context lives; take-over rides the session's
-recorded machine and terminal.
+computer; remote daemons are told — `host.sync` and `host.activate`,
+§7) → merge that machine's stream into the one snapshot the UI reads.
+Activation tells the remote daemon the machine identity it hosts under;
+a session's `machine` fact is its context's `Machine.id` everywhere —
+`"local"` only on the user's computer. Provisioning narrates on the
+frame while it works. The remote machine's daemon keeps looping with
+the laptop closed; reconnect reads the current snapshot. v1:
+machine-per-context — a context declares exactly one machine and its
+sessions cannot leave it; take-over rides the session's recorded
+machine and terminal.
 
 ## 11. Doctrine
 
@@ -626,7 +717,8 @@ recorded machine and terminal.
   the terminal, not the daemon process; the next daemon reconciles them
   from the terminal and its state directory. Socket, pid lock, and
   state directory keep 0.1.7's paths — salvage the constants — so the
-  M5 handshake can retire the installed daemon.
+  M5 handshake can retire the installed daemon. The M5 cutover itself
+  is the one exception to session survival: a fresh start (§13).
 - Every daemon route gets its `uds.rs` allowlist arm; a route without one
   is refused as `bridge-invalid-request` and wears the symptoms of a dead
   daemon. POST bodies cap at 64 KiB, responses 1 MiB (bridge properties;
@@ -663,10 +755,12 @@ glue. Salvage deliberately: copy, trim to this plan, own it.
 - **M1 — sessions.** `spawn` / `kill` / `move` over the `Terminal` seam,
   the daemon knowing only the interface; the two free default adapters
   land in `tend/terminals` — zellij salvaged from the archive, tmux
-  written fresh — against the public interface alone; cards appear;
-  take-over works through both; revive returns; a move triggers
-  `arrival`. Manual smoke per adapter: spawn from a command (`curl`
-  against its route — §7's complete integration), attach, type, kill.
+  written fresh — against the public interface alone; commands land
+  whole — the schema language, validation, the invocation store, the
+  `commands.*` routes; cards appear; take-over works through both;
+  revive returns; a move triggers `arrival`. Manual smoke per adapter:
+  spawn from a command (`curl` against its route — §7's complete
+  integration), attach, type, kill.
 - **M2 — cards + views.** `sessions.draw` with both slots, the default
   card's documented convention, the `tend.view.tsx` pipeline with the
   full region props, the types installer, droppable default source. A
@@ -674,13 +768,17 @@ glue. Salvage deliberately: copy, trim to this plan, own it.
 - **M3 — agents hold the SDK.** Credential injection at spawn, the tool
   surface derived from the `Tend` interface (direct reach + commands),
   the pi program adapter, the agent slot wearing the hand.
-- **M4 — machines.** `ssh()` end to end against the devbox: provision,
-  tunnel, narrate, merge.
+- **M4 — machines.** `ssh()` end to end against the devbox
+  (`dev-brian`, linux x64 — the second daemon binary Tend carries):
+  provision, tunnel, narrate, merge.
 - **M5 — daily driver.** babysitters / reviewers / workers written as
   six-verb contexts (a session per watched PR; the review queue; a
   session per assigned ticket — their previous lives are in the
   archive); version 0.1.0; the install ritual returns (quit → swap →
-  open → health check); Brian drives daily.
+  open → health check). The cutover is a fresh start: delete
+  `~/.config/tend/` whole — contexts are written new, the state
+  document begins empty, and 0.1.7's zellij universe is wound down by
+  hand, once. Brian drives daily.
 
 Operating model: Opus subagents implement milestone tickets, Fable
 orchestrates and reviews, Brian vetoes decisions and user-facing copy.
