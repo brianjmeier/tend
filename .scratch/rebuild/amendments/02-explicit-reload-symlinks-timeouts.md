@@ -1,6 +1,6 @@
 # Amendment 02 — explicit reload, symlinks followed, the two timeouts
 
-Status: DRAFT (awaiting Brian's veto pass on the law edits and the words)
+Status: APPROVED (Brian, 2026-08-03)
 Origin: Brian's arc-C gate rulings (2026-08-03): "We should have an
 explicit reload so I can change the code and improve the contexts while
 the old version keeps running" (supersedes the M8 freeze proposal);
@@ -31,8 +31,8 @@ new code and view swap in together, one pair, atomically.
   (still-active) code until reload. The held stale-dispatch test is
   rewritten to pin: the old version runs and dispatches until the
   explicit reload; after it, the new pair stands whole. The proposed
-  "waiting for its updated code" sentence covers only the brief
-  post-reload bundle fetch, if it is kept at all.
+  "waiting for its updated code" sentence is retired: the reload must
+  not create a seam where old controls dispatch against new code.
 
 **The snapshot carries the fact** (amends §7's document): a context
 entry gains `"pendingVersion": null | {"fingerprint": "..."}` — null
@@ -40,15 +40,17 @@ when nothing newer stands ready. Strict decode grows this one key.
 
 **The wire grows one hosting procedure** (amends §7's namespace):
 `host.reload`, body `{contextId}` — activates the standing build; a
-missing pending version answers the speakable error. It carries
+missing pending version answers
+`The context "<contextId>" has no update ready to reload.` It carries
 hosting, changes no session, draws nothing — a procedure, not a verb.
-The app's reload affordance calls it; `uds.rs` gets its arm.
+`uds.rs` gets its arm.
 
-**The affordance (words for Brian's veto).** The region's chrome shows
-a reload action only when `pendingVersion` is non-null — proposed as a
-quiet icon button in the region's title row (0.1.7's chrome idiom, the
-one new element this law requires):
-- aria-label / tooltip: `Reload context`
+**The affordance (approved words and scope).** The app shows one global
+reload action when at least one context has a non-null `pendingVersion`.
+It iterates those contexts and calls the per-context `host.reload`
+procedure; there is no bulk wire procedure and no per-region control.
+The one new chrome element uses the existing global-action idiom:
+- visible text / aria-label / tooltip: `Reload all contexts`
 - the frame stays failure-only; readiness is chrome, not narration.
 
 ## 2. Symlinks are followed (amends §6 discovery)
@@ -72,6 +74,7 @@ it if the code imports it).
 
 ## Also ruled 2026-08-03
 
-The five defensive sentences from the gate repair are approved as
-written. The plan-file §5 verb-count correction (six → nine, ratcheted)
-made by the other model stands.
+The five defensive sentences from the gate repair and the later console
+prefix `[tend] a retired adapter call failed:` are approved as written.
+The plan-file §5 verb-count correction (six → nine, ratcheted) made by
+the other model stands.

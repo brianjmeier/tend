@@ -1,6 +1,7 @@
 # Rebuild progress — plain terms
 
-Updated 2026-08-03, third build session, arc-C gate repair checkpoint. The law is
+Updated 2026-08-03, fourth build session, arc-C amendment implementation.
+The law is
 `docs/rebuild-plan.md` (NINE verbs since amendment 01). The ticket
 ledger is `issues/` here; every resolved ticket carries an `## Answer`
 with its decisions. Gate reports: `gate-arc-a.md`, `gate-arc-b.md`.
@@ -95,7 +96,7 @@ Done and committed:
   fail, both typechecks, both production builds, 62 Cargo / 0 fail,
   and a clean diff check.
 
-**UNCOMMITTED GATE REPAIR CHECKPOINT:** the required Sol xhigh builder,
+**COMMITTED GATE REPAIR CHECKPOINT:** the required Sol xhigh builder,
 simplifier, and adversarial reviewer passes ran. The first review found
 eight must-fix and six should-fix seams. The repair made whole custom
 view context available, matched the installed React/DOM value surface,
@@ -115,15 +116,18 @@ remain one-import-per-href instead of being re-evaluated by a fake LRU;
 and move revalidates destination terminal facts at commit. Follow-up
 simplification also pruned retired adapters, narrowed the Lucide facade
 instead of copying its 39 MiB package, and made the droppable-source
-descriptor the single path source.
+descriptor the single path source. This tranche is 02fd205f; the
+cross-model simplify pass is 7799cc7a.
 
-Current targeted evidence after the second repair: 115 core tests / 0
-fail / 320 expects; 99 UI tests pass with exactly one deliberately held
-M8 stale-dispatch test failing; both typechecks pass. Earlier production
-builds pass. The worktree is frozen, uncommitted, and `git diff --check`
-is clean. Do not call arc C complete from this evidence: the held branch
-must be implemented after Brian rules, then all four gates and a final
-simplify + adversarial review must run over the resulting state.
+A fresh independent review confirmed all five families, then reproduced
+one CAS-width family: kill/archive could refuse their own converged death,
+rename/draw/move judged `alive` although they do not change it, and a
+dead-leased adapter failure swallowed the adapter's complaint. All three
+are fixed and pinned in c998de7a. Current root evidence at clean HEAD
+6dc26525: 439 Bun pass with exactly one deliberately held M8 test failing,
+both typechecks clean, 62 Cargo pass. Do not call arc C complete: the held
+test belongs to the now-approved explicit-reload law, which must land,
+then all four gates and one final simplify + adversarial review must run.
 
 **Brian RULED (2026-08-03, all four):**
 - S1 timeouts: YES — 30s context evaluation, 5s terminal adapter, both
@@ -136,16 +140,20 @@ simplify + adversarial review must run over the resulting state.
   on the user's explicit reload only; the held stale-dispatch test is
   rewritten to pin the new law. Draft law + words:
   `amendments/02-explicit-reload-symlinks-timeouts.md` (snapshot gains
-  `pendingVersion`, wire gains `host.reload`, region chrome gains the
-  reload affordance — words awaiting Brian's veto).
-- The five defensive sentences: approved. The other model's plan-file
+  `pendingVersion`, wire gains per-context `host.reload`, and the app
+  gains one global `Reload all contexts` action that iterates pending
+  contexts. No per-region reload control.
+- The six defensive sentences: approved. The other model's plan-file
   §5 count fix (six → nine): stands.
+- Amendment 02's five design calls and exact words were approved. Its
+  status is APPROVED; the stale M8 waiting sentence and symlink-refusal
+  sentence are retired.
 
-After Brian rules: re-engage the Arc C builder red→green for S1/M5/M8,
-run all four root gates, run one final Sol xhigh simplify + independent
-review pair, resolve every finding, update tickets 12–13 and write
-`gate-arc-c.md`, then make an explicit-path commit. Only then start arc
-D (ticket 14).
+NEXT: re-engage the Arc C Sol xhigh builder red→green for the two
+timeouts, symlink-following, and explicit reload. Then run all four root
+gates, one final Sol xhigh simplify + independent review pair, resolve
+every finding, update tickets 12–13 and write `gate-arc-c.md`, and make
+an explicit-path commit. Only then start arc D (ticket 14).
 
 **Brian's arc-C rulings (2026-08-03, this session):**
 - Revive glyph: Play returns (5a24806d) — 0.1.7's glyph on the card;
@@ -169,27 +177,31 @@ D (ticket 14).
   (validated like spawn's) — plan-decided, reported for visibility,
   no objection.
 
-**Exact copy still awaiting Brian's veto:**
+**Exact copy decisions (Brian-approved unless marked retired):**
 - `The context did not finish loading within 30 seconds.`
 - `The terminal adapter did not answer within 5 seconds.`
-- `Tend cannot load the symbolic link "<relative-path>" in context
+- RETIRED — `Tend cannot load the symbolic link "<relative-path>" in
+  context
   "<directory-name>"; every context file must live inside its context
   directory.`
-- `This view is waiting for its updated code before it can run commands.`
+- RETIRED — `This view is waiting for its updated code before it can run
+  commands.`
 - `sessions.draw needs its card (use null to clear it).`
 - `The view could not be inspected.`
 - `The session "${id}" left the canvas mid-kill.`
 - `The session "${id}" left the canvas mid-rename.`
 - `[tend] a retired adapter call could not be reconciled:`
-- `[tend] a retired adapter call failed:` — NEW with the CAS-width fix
-  (c998de7a): the console line F3's repair requires, same family as the
-  reconciled one above; awaiting the same nod.
+- `[tend] a retired adapter call failed:`
+- `Reload all contexts`
+- `The context "<contextId>" has no update ready to reload.`
 
 ## Standing decisions worth re-reading
 
 - Ticket answers in `issues/*.md` — each records its builder decisions.
 - `amendments/01-archive-restore-rename.md` — the approved ninth-verb
   law.
+- `amendments/02-explicit-reload-symlinks-timeouts.md` — the approved
+  explicit-reload, symlink-following, and timeout law.
 - Debts: tauri-client's silent-stream wedge (arc B note, revisit with
   verbs wiring); credential rides argv through `/usr/bin/env`
   (MUST fix in ticket 17 before machines — pinned in terminals.ts);
