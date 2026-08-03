@@ -1,6 +1,6 @@
 # 04 — Delete the intake panel
 
-Status: open
+Status: superseded by 07
 
 ## Charter
 

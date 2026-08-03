@@ -1,6 +1,6 @@
 # 05 — Delete the authoring layer the verbs replace
 
-Status: open
+Status: superseded by 07
 
 ## Charter
 

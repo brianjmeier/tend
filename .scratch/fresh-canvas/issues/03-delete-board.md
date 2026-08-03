@@ -1,6 +1,6 @@
 # 03 — Delete the shared board
 
-Status: open
+Status: superseded by 07
 
 ## Charter
 

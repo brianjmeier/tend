@@ -1,6 +1,6 @@
 # 02 — Delete the companion service
 
-Status: open
+Status: superseded by 07
 
 ## Charter
 

@@ -1,6 +1,6 @@
 # 06 — Sweep: examples, docs, dead keys, size report
 
-Status: open
+Status: superseded by 07
 
 ## Charter
 

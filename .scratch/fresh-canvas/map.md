@@ -39,12 +39,11 @@ build the SDK from `docs/five-verbs.md` and the clean tree alone. Tend gets
 
 ## Tickets
 
-- [01 — Delete remote daemon homes](issues/01-delete-remote-homes.md)
-- [02 — Delete the companion service](issues/02-delete-companions.md)
-- [03 — Delete the shared board](issues/03-delete-board.md)
-- [04 — Delete the intake panel](issues/04-delete-intake.md)
-- [05 — Delete the authoring layer the verbs replace](issues/05-delete-authoring-layer.md)
-- [06 — Sweep: examples, docs, dead keys, size report](issues/06-sweep.md)
+- [01 — Delete remote daemon homes](issues/01-delete-remote-homes.md) — resolved
+- [07 — Demolish everything but the UI](issues/07-demolish-everything-but-the-ui.md)
+  — **supersedes 02–06** (Brian: demolishing in pieces was unnecessarily
+  slow). Tickets 02–06 stand only as scope notes folded into 07; their
+  files are marked superseded.
 
 ## Decisions so far
 
