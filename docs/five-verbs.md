@@ -181,6 +181,40 @@ export const context = {
 - **v1 scope:** machine-per-context; sessions live where their context
   lives. Take-over rides the bedrock ssh session-attach.
 
+## Inherited doctrine
+
+*Folded out of `docs/core-direction.md` on 2026-08-02, when demolition deleted
+that file. These are the lines of the old contract the five verbs do not
+already say and the rebuild would otherwise have to relitigate. Everything
+else in it was either restated above or described machinery that is gone.*
+
+- **Trust.** Context code is installed and trusted by the user. There is no
+  sandbox, no marketplace permission system, no capability policy. RPC input is
+  still validated and local transport is still hardened against accidental
+  non-local access — that is not a sandbox for trusted code, and must not be
+  mistaken for one.
+- **The product guardrail.** No feature gets a special Tend code path merely
+  because it appears in Brian's personal setup. Personal configurations are
+  examples built with the same SDK anyone else has.
+- **Where Effect lives.** Inside the daemon, where concurrency, typed failure,
+  resources, cancellation, schedules, or streams are real. Ordinary TypeScript
+  for plain data and pure transformations. This is the inside half of the rule
+  already stated above; together they say Effect is an implementation choice
+  the authoring surface never sees.
+- **Context identity is declared, not located.** The entry file declares a
+  stable identity; the directory path is for discovery and organization only,
+  so moving or renaming a directory does not change the context. Changing the
+  declared identity removes one context and adds another.
+- **A failed reload keeps the last working version.** A changed context is
+  built and validated before it activates; a failure leaves the previous
+  version running and shows the error on that context's region. Removing a
+  context stops its code and never its sessions — those stay on the canvas
+  under an unavailable region until someone moves them.
+- **Snapshots carry revisions.** Every change produces a complete immutable
+  snapshot with a monotonically increasing revision, and clients ignore stale
+  ones. Patch or delta transport may be added later without changing that.
+- **Never spawn a process per SDK call.**
+
 ## Bedrock (survives demolition, carries the rebuild)
 
 - Session service, registry, transport (Zellij pane addressing, corpse

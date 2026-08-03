@@ -6,55 +6,49 @@ is also the surface where the agents in those sessions and the person watching
 them see each other. Tend renders the workflow; it never defines one — so no
 workflow concept ever earns a Tend code path.
 
-This canonical `tend/` directory is that implementation. The pre-rebuild Tend is
-not in the working tree and is not a reference.
+**Read `docs/five-verbs.md` before planning or implementing anything.** It is
+the law: five verbs, one SDK held by humans and agents alike, framework-calls-
+you, shadcn-style droppable components, plain `async`/`await` on the authoring
+surface, and Tend interpreting nothing it is handed. Everything below is
+subordinate to it.
 
-## Isolation
+## Where the tree stands
 
-- Do not read, search, copy, import, or inspect the previous Tend implementation
-  through git history, deleted files, temporary backups, prior screenshots, or
-  prototypes.
-- Work only from this directory, the approved rebuild brief, explicit reference
-  behavior documents, and primary upstream documentation.
-- If information is missing, record the question for the human checkpoint.
-  Do not answer it by mining the old implementation.
+Demolition (`.scratch/fresh-canvas/`) has stripped Tend to bedrock plus the UI.
+`ui/` and `src-tauri/` stand whole; `src/` holds four files, one of which is a
+stub daemon marked `// fresh-canvas shim` that exists only so the app opens to
+an empty canvas. The rebuild writes the new daemon from the law.
+
+- Do not restore deleted machinery by copying it out of git history. The old
+  implementation is an archive, not a reference — if the rebuild needs a
+  behavior back, it earns its way in through the verbs.
+- Do not grow the shim. It answers `/v1/health` and `/v1/canvas/stream` and
+  nothing else, on purpose.
 
 ## Architecture
 
-- Read `docs/core-direction.md` before planning or implementation.
-- One long-lived per-user TypeScript/Effect daemon owns the registry, toolkit,
-  trusted context code, streams, and real resource lifecycles.
-- Use Effect where concurrency, typed failure, resources, schedules, or streams
-  are real. Use ordinary TypeScript for plain data and pure transformations.
+- One long-lived per-user TypeScript daemon owns the registry, trusted context
+  code, streams, and real resource lifecycles.
+- Effect lives inside the daemon, where concurrency, typed failure, resources,
+  schedules, or streams are real. Ordinary TypeScript for plain data and pure
+  transformations — and never on the authoring surface.
 - React renders plain daemon-client view models and owns only ephemeral state.
-- Tauri is limited to window and login-daemon lifecycle capabilities.
+- Tauri is limited to window, attachment, settings, and daemon lifecycle.
 - Zellij is the first session transport.
-- Context-specific behavior belongs in trusted context code, never the Tend
-  core.
-- Do not spawn a Node/Bun process per toolkit call.
-- Implement the smallest coherent set of approved user stories with
-  behavior-first TDD. User stories are not implementation slices by default.
-- The suite runs as plain `bun test`, never `--pass-with-no-tests`: an
-  accidentally missing suite must not pass.
-
-## Models and cost
-
-- Implementation/review agents run through Codex with ChatGPT authentication,
-  model `gpt-5.6-sol`, reasoning effort `xhigh`.
-- Pi test runs use `scripts/pi-test`, which pins
-  `openai-codex/gpt-5.4-mini` and removes API-key provider variables.
-- Never use OpenAI API, Anthropic API, Vertex, OpenRouter, or another billed API
-  provider for agent or test execution.
+- Context-specific behavior belongs in trusted context code, never Tend core.
+- Do not spawn a Node/Bun process per SDK call.
+- Behavior-first TDD. The suite runs as plain `bun test`, never
+  `--pass-with-no-tests`: an accidentally missing suite must not pass.
 
 ## Changes and coordination
 
 - Own only the paths named in the task prompt.
-- Do not commit, push, publish, install dependencies, or mutate external systems.
+- Do not push, publish, install dependencies, or mutate external systems.
+- **Never touch `~/.config/tend/`.** The installed 0.1.7 app is Brian's daily
+  driver and is out of bounds; no installs during demolition.
 - Finish with changed paths, decisions, open questions, and verification run.
-- Stop at explicit human checkpoints agreed for the current implementation
-  session. Do not invent a checkpoint for every user story.
-- Do not reconstruct the removed window-owned startup spike; see
-  `docs/implementation-reset.md`.
+- Stop at explicit human checkpoints agreed for the current session. Do not
+  invent a checkpoint for every slice.
 
 ## Agent skills
 
@@ -70,6 +64,5 @@ Default canonical five (`needs-triage`, `needs-info`, `ready-for-agent`,
 
 ### Domain docs
 
-Single-context: `tend/CONTEXT.md` is the glossary, `docs/core-direction.md` the
-product contract, ADRs under `docs/adr/` when they exist. See
-`docs/agents/domain.md`.
+Single-context: `docs/five-verbs.md` is both the glossary and the product
+contract. See `docs/agents/domain.md`.
