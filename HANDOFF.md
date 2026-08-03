@@ -56,7 +56,8 @@ command `input` language is a **JSON Schema subset** (spec in §6 —
 shorthand or object nodes, `optional?`, `enum`, arrays, nested objects,
 nothing else); the default card's `DefaultCardDraw` is **pinned in §9
 now** (title / chips / tone, either slot, agent's in the hand); the
-terminal stays **inside the machine config**; M5 ships as **0.1.0**
+terminal stays **inside the machine config**; the daily driver ships
+as **0.1.0**
 (Brian's inline edit — not 0.2.0; the handshake judges by inequality so
 it still retires 0.1.7); **one-file authoring is dropped entirely**, not
 parked; and the `Tend<Region = unknown, Card = unknown>` type-parameter
