@@ -1,11 +1,85 @@
-# Tend handoff
+# Tend handoff — 2026-08-03
 
-**Read [`docs/rebuild-plan.md`](docs/rebuild-plan.md). It is all there is** —
-the law, every layer, the build order, the rules, and what is open for
-Brian's review. The demolition is complete; the tree is the UI, the shell,
-a stub daemon, and that plan.
+**The law and the plan are one file: [`docs/rebuild-plan.md`](docs/rebuild-plan.md).
+Read it before anything.** This handoff carries everything that is
+deliberately NOT in it — process, state, and the review in flight — so a
+new session continues with full context.
 
-The live install is the **0.1.7 build** from the pre-demolition tree
-(branch `claude/two-props-daily-driver` @ `da96f33b` — git is the archive),
-still daily-driving with `~/.config/tend/` out of bounds. No installs until
-the rebuild reaches its daily-driver milestone.
+## Where things stand
+
+- Branch `claude/fresh-canvas`, tree clean. Demolition is complete: the
+  tree is `ui/` (whole) + `src-tauri/` (whole) + a 4-file `src/` with a
+  stub daemon. Gates: **332 bun / 0 fail · 67 cargo / 0 fail · tsc clean ·
+  the app builds and opens to an empty canvas** (intended, not a defect).
+- The installed **0.1.7** app (built from the archive branch) keeps
+  daily-driving Brian's work. `~/.config/tend/` is OUT OF BOUNDS; no
+  installs until M5.
+- Archive: `claude/two-props-daily-driver` @ `da96f33b` = the full
+  pre-demolition tree. Salvage from it deliberately (plan §13); read it
+  for archaeology; never touch the branch.
+
+## The review in flight
+
+Brian is reading the plan in Zed, section by section, and correcting the
+framing until it is exactly his idea. **The rhythm: he critiques → fix the
+plan → commit → he reloads.** Every correction so far became a rule —
+apply them to any new text before he has to:
+
+- The plan states only what we want: **no history, no reasons, no
+  rejected alternatives, no negative-space framing** ("talks a lot about
+  what Tend is not… let's not add unnecessary context").
+- **No coupling to examples; interfaces over implementations** (terminal
+  adapters are user-side code; "Tend's own code holds no privileged
+  implementation of anything a user could implement").
+- **No defaults** ("default params are in a lot of cases a smell") —
+  machine and terminal are always written.
+- **No invented kinds** ("Satellite" was deleted: daemons have roles, not
+  types).
+- **shadcn = the distribution model only** — `tend/ui` is Tend's own
+  design system; users are handed full code, never a props-only API.
+- **The wire is RPC in substance; HTTP is only the framing** — kill any
+  REST reading on sight.
+
+Still open, in the plan's §14: six review items. Plus one flag Brian has
+NOT ruled on: `Tend<Region = unknown, Card = unknown>` type-parameter
+defaults (a type-level default for untyped quick starts — technically a
+default; his explicitness rule may strike it).
+
+## Operating model (Brian-set, unchanged)
+
+- **Fable orchestrates, reviews, consults; Opus subagents implement;
+  Brian vetoes every decision and every user-facing word.** Align before
+  building — never build on a framing he hasn't confirmed. When he
+  answers a question with his own third option, his words go into the
+  plan near-verbatim.
+- **The fresh-eyes trick works**: a no-context Fable subagent
+  interrogating the doc produced 29 real questions, all folded in. A
+  second pass over the FULL plan is offered and pending — run it before
+  the rebuild starts.
+- Decision rounds via structured questions with a recommendation first.
+
+## Session-learned rules (beyond plan §12)
+
+- Absolute paths everywhere (a zoxide shim resets cwd between commands).
+  Never push. `rm -rf` is hook-blocked — `git rm -r` removes directories.
+  Conventional hand-voice commits ending
+  `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
+- **Commit with explicit pathspec** (`git commit <paths> -m …`) whenever a
+  subagent shares the worktree — a bare `git commit` sweeps their staged
+  files into your commit (it happened once, harmlessly: `234ee817`).
+- `bun test` from the worktree root; judge by 0 fail, never totals; one
+  hung test file poisons every later file.
+- Memory: `tend-five-verbs-fresh-canvas` is the arc's memory file — keep
+  it current when direction changes.
+
+## Next steps, in order
+
+1. **Finish Brian's review** — same rhythm, corrections folded as they
+   come.
+2. **Resolve §14** and the type-default flag with him.
+3. **Second fresh-eyes pass** over the whole plan; fold the answers.
+4. **Then the rebuild begins in a brand-new session** whose only inputs
+   are `docs/rebuild-plan.md` and the tree. It charters its own milestone
+   tickets (M0 first, walking skeleton), Opus implements, Fable reviews,
+   Brian vetoes. The planning session does not implement — that
+   separation is deliberate.
