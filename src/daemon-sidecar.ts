@@ -71,7 +71,8 @@ sessions.wireHosting({
 
 /* Boot reconciliation: restored sessions get their alive facts refreshed
    as soon as the first discovery pass has registered adapters. */
-void hosting.tick().then(() => sessions.pollOnce())
+await hosting.tick()
+await sessions.pollOnce()
 sessions.startPolling()
 
 const server = await startDaemonServer({

@@ -80,10 +80,11 @@ const recordingClient = (sourceFor: (href: string) => Promise<string>) => {
 const renderRegion = (
   context: TendCanvasContext,
   client: Parameters<typeof RegionView>[0]["client"],
+  revision = 1,
 ) =>
   render(
     <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
-      <RegionView context={context} client={client} />
+      <RegionView context={context} client={client} revision={revision} />
     </TendViewProvider>,
   )
 
@@ -280,6 +281,94 @@ describe("RegionView", () => {
     expect(view.container.querySelector(".empty-context")).not.toBeNull()
   })
 
+  test("a failed bundle fetch retries once when a newer snapshot carries the same href", async () => {
+    let attempt = 0
+    const world = recordingClient(() => {
+      attempt += 1
+      return attempt === 1
+        ? Promise.reject(new Error("The bundle is not ready yet."))
+        : Promise.resolve(
+            globalsReactSource(
+              `export default () => runtime.createElement("p", null, "caught up")`,
+            ),
+          )
+    })
+    const context = aContext("retrying", "fp1")
+    const view = renderRegion(context, world.client, 7)
+
+    await waitFor(() =>
+      expect(view.container.querySelector("[data-view-failure]")).not.toBeNull(),
+    )
+    view.rerender(
+      <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+        <RegionView context={context} client={world.client} revision={7} />
+      </TendViewProvider>,
+    )
+    expect(world.fetched).toEqual(["/v1/views/retrying/fp1"])
+
+    view.rerender(
+      <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+        <RegionView context={context} client={world.client} revision={8} />
+      </TendViewProvider>,
+    )
+    await waitFor(() => expect(view.getByText("caught up")).toBeDefined())
+    expect(world.fetched).toEqual([
+      "/v1/views/retrying/fp1",
+      "/v1/views/retrying/fp1",
+    ])
+  })
+
+  test("a transient bridge failure retries on the next snapshot revision", async () => {
+    const answers: Array<() => Promise<string>> = [
+      () => Promise.reject(new Error("The Tend daemon could not be reached.")),
+      () =>
+        Promise.resolve(
+          globalsReactSource(
+            `export default () => runtime.createElement("p", null, "bridge returned")`,
+          ),
+        ),
+    ]
+    const world = recordingClient(() => answers.shift()?.() ?? Promise.reject())
+    const context = aContext("bridge-retry", "fp1")
+    const view = renderRegion(context, world.client, 10)
+    await waitFor(() =>
+      expect(view.container.querySelector("[data-view-failure]")).not.toBeNull(),
+    )
+
+    view.rerender(
+      <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+        <RegionView context={context} client={world.client} revision={11} />
+      </TendViewProvider>,
+    )
+    await waitFor(() => expect(view.getByText("bridge returned")).toBeDefined())
+  })
+
+  test("a view that crashes on one snapshot recovers when newer draw data is valid", async () => {
+    const world = recordingClient(() =>
+      Promise.resolve(
+        globalsReactSource(
+          `export default (props) => {
+            if (props.draw?.ready !== true) throw new Error("draw is not ready")
+            return runtime.createElement("p", null, "healthy draw")
+          }`,
+        ),
+      ),
+    )
+    const bad = aContext("recovering-crash", "fp1", { draw: { ready: false } })
+    const view = renderRegion(bad, world.client, 20)
+    await waitFor(() =>
+      expect(view.container.querySelector("[data-view-failure]")).not.toBeNull(),
+    )
+
+    const good = aContext("recovering-crash", "fp1", { draw: { ready: true } })
+    view.rerender(
+      <TendViewProvider runtime={{ context: good, titleId: "region-title-0" }}>
+        <RegionView context={good} client={world.client} revision={21} />
+      </TendViewProvider>,
+    )
+    await waitFor(() => expect(view.getByText("healthy draw")).toBeDefined())
+  })
+
   test("a module that is not a component is a labeled failure, not a crash", async () => {
     const world = recordingClient(() =>
       Promise.resolve("export default 42"),
@@ -318,7 +407,7 @@ describe("RegionView", () => {
     /* The same snapshot rendered again: the cache answers, no second fetch. */
     view.rerender(
       <TendViewProvider runtime={{ context: first, titleId: "region-title-0" }}>
-        <RegionView context={first} client={world.client} />
+        <RegionView context={first} client={world.client} revision={2} />
       </TendViewProvider>,
     )
     await waitFor(() => expect(view.getByText("first view")).toBeDefined())
@@ -331,7 +420,7 @@ describe("RegionView", () => {
       <TendViewProvider
         runtime={{ context: second, titleId: "region-title-0" }}
       >
-        <RegionView context={second} client={world.client} />
+        <RegionView context={second} client={world.client} revision={3} />
       </TendViewProvider>,
     )
     expect(view.getByText("first view")).toBeDefined()

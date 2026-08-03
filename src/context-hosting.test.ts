@@ -160,6 +160,71 @@ describe("the walking skeleton", () => {
     expect(contextsOf(writer)[0].conditions).toEqual([])
   })
 
+  test("a failed entry-graph activation keeps the previous code and view together", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      import { title } from "./context-helper"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({ id: "workers", title, machine: local({ terminal }) })
+      `,
+    )
+    await writeFile(
+      join(directory, "context-helper.ts"),
+      `export const title = "Old"`,
+    )
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `export default function View() { return <p>old view</p> }`,
+    )
+    await host.tick()
+    const first = contextsOf(writer)[0]
+    const firstView = first.view!
+    expect(host.views.get("workers", firstView.fingerprint)).toContain(
+      "old view",
+    )
+
+    await writeFile(
+      join(directory, "context-helper.ts"),
+      `export const title =`,
+    )
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `export default function View() { return <p>new view</p> }`,
+    )
+    await host.tick()
+    const failed = contextsOf(writer)[0]
+    expect(failed.title).toBe("Old")
+    expect(failed.view).toEqual(firstView)
+    expect(host.views.get("workers", firstView.fingerprint)).toContain(
+      "old view",
+    )
+    expect(failed.conditions).toEqual([
+      expect.objectContaining({ kind: "reload-failing" }),
+    ])
+
+    await writeFile(
+      join(directory, "context-helper.ts"),
+      `export const title = "New"`,
+    )
+    await host.tick()
+    const fixed = contextsOf(writer)[0]
+    expect(fixed.title).toBe("New")
+    expect(fixed.view?.fingerprint).not.toBe(firstView.fingerprint)
+    expect(host.views.get("workers", fixed.view!.fingerprint)).toContain(
+      "new view",
+    )
+  })
+
   test("a directory that has never built shows as a directory-titled region", async () => {
     const { contextsRoot, writer, host } = await openWorld()
     const directory = await writeContextDirectory(
@@ -400,7 +465,12 @@ describe("the walking skeleton", () => {
       "babysitters",
       contextSource("pr-babysitters", "PR Babysitters", "v1"),
     )
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `export default function View() { return <p>custom</p> }`,
+    )
     await host.tick()
+    expect(contextsOf(writer)[0].view).not.toBeNull()
     await writer.write((document) => ({
       ...document,
       contexts: document.contexts.map((context) => ({
@@ -428,6 +498,7 @@ describe("the walking skeleton", () => {
     expect(context.conditions).toEqual([
       expect.objectContaining({ kind: "context-unavailable" }),
     ])
+    expect(context.view).toBeNull()
   })
 
   test("a changed id removes one context and adds another", async () => {
@@ -643,7 +714,10 @@ describe("the walking skeleton", () => {
           id: "shared",
           title: "The Real Title",
           draw: { standing: true },
-          view: null,
+          view: {
+            href: "/v1/views/shared/stale",
+            fingerprint: "stale",
+          },
           conditions: [],
           sessions: [
             {
@@ -678,6 +752,7 @@ describe("the walking skeleton", () => {
     expect(context.draw).toEqual({ standing: true })
     expect(context.sessions.length).toBe(1)
     expect(context.conditions[0].kind).toBe("duplicate-id")
+    expect(context.view).toBeNull()
   })
 
   test("the canvas order is the sorted discovery order", async () => {

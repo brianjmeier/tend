@@ -12,11 +12,11 @@
  * *file*, not every source file: a context's behavior can read its own
  * notes, and a changed input is a changed context. Two fingerprints come
  * out of one walk: `whole` (every file) answers "did anything change", and
- * `activation` (every file except `tend.view.tsx`) answers "does the
- * change reach the context itself" — a view-only edit rebundles the view
- * without reactivating the context. The view's import graph refines this
- * when the view pipeline lands; until then the one filename is the
- * approximation, and it errs toward reactivating.
+ * `activation` (the entry's Bun-resolved import graph) answers "does the
+ * change reach the context itself" — a view and the helpers only it imports
+ * rebundle without reactivating the context. A side-effect import is still
+ * an edge; Bun's own graph is the authority, the same resolver activation
+ * builds with.
  *
  * Reading every byte several times a second for an answer that is almost
  * always "no" would be rude, so each file is stamped with `mtimeNs` + size
@@ -26,7 +26,7 @@
  * archive, which measured it).
  */
 
-import { readdir, readFile, stat } from "node:fs/promises"
+import { readdir, readFile, realpath, stat } from "node:fs/promises"
 import { join, relative } from "node:path"
 
 export const CONTEXT_ENTRY_FILENAME = "tend.context.ts"
@@ -79,7 +79,7 @@ export const discoverContextDirectories = async (
 export type DirectoryFingerprint = {
   /** Every participating file — "did anything change". */
   whole: string
-  /** Every file but the view — "does it reach the context". */
+  /** The entry's resolved runtime graph — "does it reach the context". */
   activation: string
 }
 
@@ -90,6 +90,7 @@ export type DirectoryFingerprinter = (
 export const makeDirectoryFingerprinter = (): DirectoryFingerprinter => {
   /** file path → its stamp and the content hash that stamp vouches for */
   const cache = new Map<string, { stamp: string; hash: string }>()
+  const graphCache = new Map<string, { whole: string; activation: string }>()
 
   return async (directory) => {
     const files: string[] = []
@@ -140,13 +141,52 @@ export const makeDirectoryFingerprinter = (): DirectoryFingerprinter => {
     }
 
     const whole = String(Bun.hash(JSON.stringify(hashes)))
+    const cachedGraph = graphCache.get(directory)
+    if (cachedGraph?.whole === whole) {
+      return { whole, activation: cachedGraph.activation }
+    }
+
+    const entryGraph = new Set<string>()
+    /* Bun canonicalizes symlinked temp roots (`/var` → `/private/var`) before
+       plugin callbacks. Compare canonical paths so the entry cannot look as
+       though it lives outside its own directory. */
+    const canonicalDirectory = await realpath(directory)
+    const graphPlugin: Bun.BunPlugin = {
+      name: "tend-context-entry-graph",
+      setup(build) {
+        /* These are synthesized by the real context build. Keeping them
+           external here lets Bun continue through every relative edge. */
+        build.onResolve({ filter: /^tend(?:\/terminals)?$/ }, ({ path }) => ({
+          path,
+          external: true,
+        }))
+        build.onLoad({ filter: /.*/ }, ({ path }) => {
+          const name = relative(canonicalDirectory, path)
+          if (name !== "" && name !== ".." && !name.startsWith("../")) {
+            entryGraph.add(name)
+          }
+        })
+      },
+    }
+    /* A broken graph is still a graph worth fingerprinting: Bun calls
+       onLoad for every file it reached before naming the build failure.
+       The hosting evaluator owns the speakable failure itself. */
+    await Bun.build({
+      entrypoints: [join(directory, CONTEXT_ENTRY_FILENAME)],
+      format: "esm",
+      packages: "bundle",
+      plugins: [graphPlugin],
+      splitting: false,
+      sourcemap: "none",
+      target: "bun",
+      throw: false,
+    }).catch(() => undefined)
     const activation = String(
       Bun.hash(
-        JSON.stringify(
-          hashes.filter(([name]) => name !== CONTEXT_VIEW_FILENAME),
-        ),
+        JSON.stringify(hashes.filter(([name]) => entryGraph.has(name))),
       ),
     )
+    graphCache.set(directory, { whole, activation })
     return { whole, activation }
   }
 }

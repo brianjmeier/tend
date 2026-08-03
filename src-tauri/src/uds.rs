@@ -330,9 +330,39 @@ pub(crate) fn round_trip_classified(
 #[cfg(test)]
 mod tests {
     use super::{
-        BridgeIssue, DaemonMethod, DaemonRequest, DaemonResponse, MAX_REQUEST_BYTES, MAX_RPC_PATH_BYTES,
-        encode_request, parse_response, round_trip_classified, validate_request,
+        BridgeIssue, DaemonMethod, DaemonRequest, DaemonResponse, MAX_REQUEST_BYTES,
+        MAX_RPC_PATH_BYTES, encode_request, is_view_path, parse_response, round_trip_classified,
+        validate_request,
     };
+
+    const CONTEXT_VIEW_SURFACE_SOURCE: &str = include_str!("../../src/context-view-surface.ts");
+
+    fn typescript_string_constant(name: &str) -> &str {
+        let anchor = format!("export const {name} =");
+        let rest = CONTEXT_VIEW_SURFACE_SOURCE
+            .split_once(&anchor)
+            .unwrap_or_else(|| panic!("src/context-view-surface.ts no longer declares {name}"))
+            .1
+            .trim_start()
+            .strip_prefix('"')
+            .unwrap_or_else(|| panic!("{name} is no longer a double-quoted string"));
+        rest.split_once('"')
+            .unwrap_or_else(|| panic!("{name} is no longer a double-quoted string"))
+            .0
+    }
+
+    #[test]
+    fn bridge_view_path_mirrors_the_typescript_route_source() {
+        let route_pattern = typescript_string_constant("CONTEXT_VIEW_ROUTE_PATTERN");
+        assert_eq!(
+            route_pattern, "^/v1/views/([A-Za-z0-9][A-Za-z0-9_-]{0,79})/([A-Za-z0-9]+)$",
+            "is_view_path and src/context-view-surface.ts disagree about the view route",
+        );
+
+        assert!(is_view_path("/v1/views/a/0"));
+        assert!(!is_view_path("/v1/views/-a/0"));
+        assert!(!is_view_path("/v1/views/a/fingerprint.with.dots"));
+    }
 
     #[test]
     fn bridge_accepts_only_the_probe_the_procedures_and_the_view_bundles() {
@@ -361,7 +391,11 @@ mod tests {
                 path: path.into(),
                 body: body.map(<[u8]>::to_vec),
             };
-            assert_eq!(validate_request(&request), Ok(()), "expected {path} accepted");
+            assert_eq!(
+                validate_request(&request),
+                Ok(()),
+                "expected {path} accepted"
+            );
         }
 
         let oversized_view_id = format!("/v1/views/{}/abc123", "a".repeat(81));

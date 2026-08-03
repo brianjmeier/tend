@@ -99,6 +99,44 @@ describe("makeDirectoryFingerprinter", () => {
     expect(after.activation).toBe(before.activation)
   })
 
+  test("a helper imported only by the view rebundles without reactivating", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `import { headline } from "./view-helper"\nexport default () => headline`,
+    )
+    await writeFile(
+      join(directory, "view-helper.ts"),
+      `export const headline = "v1"`,
+    )
+    const fingerprint = makeDirectoryFingerprinter()
+    const before = await fingerprint(directory)
+    await writeFile(
+      join(directory, "view-helper.ts"),
+      `export const headline = "v2"`,
+    )
+    const after = await fingerprint(directory)
+    expect(after.whole).not.toBe(before.whole)
+    expect(after.activation).toBe(before.activation)
+  })
+
+  test("a side-effect dependency in the entry import graph reactivates", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import "./entry-helper"\n`,
+    )
+    await writeFile(join(directory, "entry-helper.ts"), `globalThis.mark = "v1"`)
+    const fingerprint = makeDirectoryFingerprinter()
+    const before = await fingerprint(directory)
+    await writeFile(join(directory, "entry-helper.ts"), `globalThis.mark = "v2"`)
+    const after = await fingerprint(directory)
+    expect(after.whole).not.toBe(before.whole)
+    expect(after.activation).not.toBe(before.activation)
+  })
+
   test("dot-files and .bak names do not participate", async () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")

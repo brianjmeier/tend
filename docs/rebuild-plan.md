@@ -238,7 +238,7 @@ export interface Tend<Region = unknown, Card = unknown> {
 }
 ```
 
-- **Reads are props.** The six verbs are all writes. What a closure
+- **Reads are props.** The nine verbs are all writes. What a closure
   needs to know arrives as an argument: `loop.run(tend, ctx)` and
   `run(tend, input, ctx)` receive `ctx` as `{id, title, sessions}` — the
   context's own identity and its sessions as

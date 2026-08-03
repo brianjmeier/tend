@@ -78,9 +78,14 @@ type DirectoryState = {
   evaluated?: { fingerprint: string; config: ContextConfig }
   failed?: { fingerprint: string; message: string }
   activation?: Activation
-  /** The built tend.view.tsx, per whole-fingerprint (§8): a view-only
-   *  change lands here without reactivating the context. */
-  view?: { fingerprint: string; source: string }
+  /** Passing view states, paired to the entry graph they were built beside.
+   *  History keeps a running activation's bundle while a newer activation is
+   *  blocked; only a fingerprint published in a snapshot is ever fetched. */
+  views?: Array<{
+    fingerprint: string
+    activationFingerprint: string
+    source: string | null
+  }>
   viewFailed?: { fingerprint: string; message: string }
 }
 
@@ -351,6 +356,26 @@ export const startContextHosting = (options: {
     const actions: ActivationAction[] = []
     const seenIds = new Set<string>()
 
+    const viewFor = (
+      state: DirectoryState,
+      activationFingerprint: string | undefined,
+      contextId: string,
+    ): Desired["view"] => {
+      if (activationFingerprint === undefined) return null
+      const version = [...(state.views ?? [])]
+        .reverse()
+        .find(
+          (candidate) =>
+            candidate.activationFingerprint === activationFingerprint,
+        )
+      return version?.source == null
+        ? null
+        : {
+            href: `/v1/views/${contextId}/${version.fingerprint}`,
+            fingerprint: version.fingerprint,
+          }
+    }
+
     for (const state of ordered) {
       const current = state.fingerprint
       if (current === undefined) continue
@@ -413,14 +438,6 @@ export const startContextHosting = (options: {
           detail: state.viewFailed.message,
         })
       }
-      const view =
-        state.view === undefined
-          ? null
-          : {
-              href: `/v1/views/${willRun.id}/${state.view.fingerprint}`,
-              fingerprint: state.view.fingerprint,
-            }
-
       if (colliding) {
         if (state.activation === undefined) {
           /* Never-running claimants surface the id once, the id for a
@@ -452,7 +469,7 @@ export const startContextHosting = (options: {
             real: true,
             hasLoop: running.loop !== undefined,
             hasArrival: running.arrival !== undefined,
-            view,
+            view: viewFor(state, state.activation.fingerprint, running.id),
           })
         }
         continue
@@ -477,7 +494,11 @@ export const startContextHosting = (options: {
           real: true,
           hasLoop: willRun.loop !== undefined,
           hasArrival: willRun.arrival !== undefined,
-          view,
+          view: viewFor(
+            state,
+            evaluatedCurrent?.fingerprint ?? state.activation?.fingerprint,
+            willRun.id,
+          ),
         })
       }
     }
@@ -511,7 +532,7 @@ export const startContextHosting = (options: {
           id: entry.id,
           title: entry.real ? entry.title : (record?.title ?? entry.title),
           draw: record?.draw ?? null,
-          view: entry.real ? entry.view : (record?.view ?? null),
+          view: entry.real ? entry.view : null,
           conditions: [...preserved, ...entry.conditions],
           sessions: record?.sessions ?? [],
         }
@@ -523,6 +544,7 @@ export const startContextHosting = (options: {
         if (context.sessions.length === 0) continue
         next.push({
           ...context,
+          view: null,
           conditions: [
             ...context.conditions.filter(
               (condition) =>
@@ -583,33 +605,54 @@ export const startContextHosting = (options: {
       if (!alreadyKnown) {
         await evaluate(state, target)
       }
-      /* The view rides the WHOLE fingerprint: a view-only edit rebundles
-         here and never reaches the activation above. A failed view build
-         keeps the last working bundle serving and narrates reload-failing;
-         the §8 render-time failures are the boundary's business. */
-      const viewPath = join(state.directory, CONTEXT_VIEW_FILENAME)
-      const holdsView = await stat(viewPath).then(
-        (stats) => stats.isFile(),
-        () => false,
-      )
-      if (!holdsView) {
-        state.view = undefined
-        state.viewFailed = undefined
-      } else if (
-        state.view?.fingerprint !== state.fingerprint.whole &&
-        state.viewFailed?.fingerprint !== state.fingerprint.whole
-      ) {
-        try {
-          const source = await buildContextViewModule(viewPath)
-          state.view = { fingerprint: state.fingerprint.whole, source }
+      /* The view rides the WHOLE fingerprint only beside a valid entry
+         graph. A view-only edit therefore rebundles without activation; a
+         failed activation keeps its previous code+view pair whole until the
+         entry passes. A failed view build likewise keeps the last bundle. */
+      const activationFingerprint = state.fingerprint.activation
+      const entryIsValid =
+        state.evaluated?.fingerprint === activationFingerprint ||
+        state.activation?.fingerprint === activationFingerprint
+      if (entryIsValid) {
+        const viewPath = join(state.directory, CONTEXT_VIEW_FILENAME)
+        const holdsView = await stat(viewPath).then(
+          (stats) => stats.isFile(),
+          () => false,
+        )
+        const alreadyBuilt = state.views?.some(
+          (view) => view.fingerprint === state.fingerprint!.whole,
+        )
+        if (!holdsView) {
+          if (!alreadyBuilt) {
+            const views = (state.views ??= [])
+            views.push({
+              fingerprint: state.fingerprint.whole,
+              activationFingerprint,
+              source: null,
+            })
+          }
           state.viewFailed = undefined
-        } catch (error) {
-          state.viewFailed = {
-            fingerprint: state.fingerprint.whole,
-            message: clampDetail(
-              error instanceof Error ? error.message : String(error),
-              "The view could not be built.",
-            ),
+        } else if (
+          !alreadyBuilt &&
+          state.viewFailed?.fingerprint !== state.fingerprint.whole
+        ) {
+          try {
+            const source = await buildContextViewModule(viewPath)
+            const views = (state.views ??= [])
+            views.push({
+              fingerprint: state.fingerprint.whole,
+              activationFingerprint,
+              source,
+            })
+            state.viewFailed = undefined
+          } catch (error) {
+            state.viewFailed = {
+              fingerprint: state.fingerprint.whole,
+              message: clampDetail(
+                error instanceof Error ? error.message : String(error),
+                "The view could not be built.",
+              ),
+            }
           }
         }
       }
@@ -646,9 +689,12 @@ export const startContextHosting = (options: {
         (candidate) =>
           (candidate.activation?.config.id === contextId ||
             candidate.evaluated?.config.id === contextId) &&
-          candidate.view?.fingerprint === fingerprint,
+          candidate.views?.some(
+            (view) => view.fingerprint === fingerprint && view.source !== null,
+          ),
       )
-      return state?.view?.source
+      return state?.views?.find((view) => view.fingerprint === fingerprint)
+        ?.source ?? undefined
     },
   }
 

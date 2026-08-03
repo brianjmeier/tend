@@ -2,7 +2,7 @@
  * The vocabulary of a context's own view, shared by both ends: the one
  * bound, and what `tend.view.tsx` may import.
  *
- * The five specifiers below are provided by the renderer at import time rather
+ * The six specifiers below are provided by the renderer at import time rather
  * than bundled into the view — the renderer's React has to be the view's React,
  * and the library has to be the same instance the region's provider is feeding.
  * The daemon synthesizes a module per specifier off this table
@@ -12,8 +12,9 @@
  * A name a view imports that is not here fails at the bundler, naming the
  * symbol — the same contract a context importing an unknown name from `tend`
  * already gets. `ui/src/tend-view-runtime.test.ts` refuses a name in this
- * table that the real `tend/ui` module does not have, so the list cannot
- * quietly promise something that is not there.
+ * table that its real renderer namespace does not have; the two authored
+ * namespaces (`tend/ui` and the five-icon lucide subset) are pinned in both
+ * directions, so neither can quietly promise or hide something.
  */
 
 /**
@@ -24,6 +25,11 @@
  * that went quiet.
  */
 export const MAXIMUM_CONTEXT_VIEW_BYTES = 512 * 1024
+
+/** The §8 bundle route. Rust compile-reads this source and ratchets its bridge
+ *  allowlist against the same shape (`src-tauri/src/uds.rs`). */
+export const CONTEXT_VIEW_ROUTE_PATTERN =
+  "^/v1/views/([A-Za-z0-9][A-Za-z0-9_-]{0,79})/([A-Za-z0-9]+)$"
 
 export const CONTEXT_VIEW_MODULES: Readonly<
   Record<string, readonly string[]>
@@ -68,6 +74,13 @@ export const CONTEXT_VIEW_MODULES: Readonly<
   "react/jsx-runtime": Object.freeze(["Fragment", "jsx", "jsxs"]),
   "react/jsx-dev-runtime": Object.freeze(["Fragment", "jsxDEV"]),
   "react-dom": Object.freeze(["createPortal", "flushSync", "version"]),
+  "lucide-react": Object.freeze([
+    "Archive",
+    "Check",
+    "Pencil",
+    "Play",
+    "X",
+  ]),
   "tend/ui": Object.freeze([
     "Chip",
     "DefaultContextView",

@@ -68,12 +68,12 @@ names (naming the known ones), a missing target directory (not
 created — no scaffolds), an existing file (what you copied, you own —
 never overwritten).
 
-- Known limit, recorded: a copied `tend-ui.tsx` still imports
-  `lucide-react` for its icons, which a context directory cannot
-  resolve — the icon dependency needs an answer (vendor the five icons
-  as source? serve lucide through the view runtime?) before a copied
-  design system builds in userland. Decision deferred to the template
-  arc, where the workers proof will hit it for real.
+- A copied `tend-ui.tsx` builds in a bare context with no install step:
+  the view runtime serves exactly the five `lucide-react` exports the
+  design system imports (`Archive`, `Check`, `Pencil`, `Play`, `X`),
+  pinned both to that import and to the real namespace. Widening that
+  surface to all of lucide, or replacing the imports with vendored SVG
+  source, remains the templates arc's call.
 - **No affordance was wired** — new chrome is Brian's veto. Where it
   could live, for his call: the natural seat is the app side, next to
   the settings dialog (a quiet "copy source…" action listing the
@@ -81,5 +81,5 @@ never overwritten).
   the machinery is a plain function either could call through a future
   procedure route.
 
-Gates: 393 bun / 0 fail · tsc clean · sidecar + app build · cargo not
-runnable this session (no Rust touched; last verified 61 / 0).
+Gates after the arc-C repair pass: 406 bun / 0 fail · tsc clean ·
+sidecar + app build · 62 cargo / 0 fail.

@@ -116,6 +116,7 @@ type ArchivedSessionsSurface = {
 
 function ContextRegion({
   context,
+  revision,
   index,
   wide,
   client,
@@ -125,6 +126,7 @@ function ContextRegion({
   onDragTargetChange,
 }: {
   readonly context: TendCanvasContext
+  readonly revision: number
   readonly index: number
   readonly wide: boolean
   readonly client: TendClientPort
@@ -183,7 +185,7 @@ function ContextRegion({
           {context.view === null ? (
             <DefaultContextView />
           ) : (
-            <RegionView context={context} client={client} />
+            <RegionView context={context} client={client} revision={revision} />
           )}
         </div>
       </TendViewProvider>
@@ -666,6 +668,7 @@ export function TendApp({
               <ContextRegion
                 key={context.id}
                 context={context}
+                revision={snapshot.revision}
                 index={index}
                 wide={
                   visibleContexts.length % 2 === 1 &&

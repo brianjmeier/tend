@@ -65,13 +65,14 @@ in the ledger. What closed the ticket is the renderer's half:
   is app-lifetime, one import per href shared across renders; a new
   fingerprint in the snapshot is the reload signal, and until it lands
   the region stands as it last stood — never a blank. A failed load
-  leaves the map so the next snapshot render retries.
+  leaves the map and retries once per newer snapshot revision, including
+  when a transient bridge failure leaves the href unchanged.
 - **Failure never blanks a region**: fetch refused, module not a
   component, view crashing mid-render — each falls back to the default
   interior wearing the labeled failure in the frame's critical dress
   (`This context’s view failed — …` / `crashed — …`), the crash walled
-  off by an error boundary keyed to the fingerprint so a fixed view
-  gets a clean slate. Copy flagged for Brian's veto.
+  off by an error boundary that resets for a newer snapshot so good draw
+  data can recover without an edit. Copy flagged for Brian's veto.
 - **RegionProps lives in `tend/ui`** as a type export (types ride
   d.ts, not the runtime table), pinned exactly as §8 writes it;
   `dispatch` closes over the region's own context id and rides
@@ -84,7 +85,13 @@ in the ledger. What closed the ticket is the renderer's half:
 - The `archived` visual state now stages its drawer entries
   (`visual.tsx` passes `getVisualClientOptions(stateName)` — the
   harness fix the face restoration left open).
+- **Dependency semantics follow the graph, not filenames**: the entry's
+  Bun-resolved runtime import graph is the activation fingerprint. A
+  helper reached only by the view rebundles without activation; a helper
+  reached by the entry reactivates, side-effect imports included. Passing
+  view states are paired to their activation fingerprint, so a failed or
+  duplicate-blocked activation keeps the previous code + view together
+  until the entry passes.
 
-Gates: 393 bun / 0 fail · tsc clean · sidecar + app build · cargo not
-runnable this session (no Rust touched; the bridge arm and its tests
-landed green in c856870c at 61 / 0).
+Gates after the arc-C repair pass: 406 bun / 0 fail · tsc clean ·
+sidecar + app build · 62 cargo / 0 fail.

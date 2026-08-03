@@ -23,6 +23,7 @@ import {
   Component,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentType,
   type ReactNode,
@@ -94,17 +95,26 @@ function FailedView({ message }: { readonly message: string }) {
   )
 }
 
-/* A crash inside the view's own render must not unmount the canvas. The
-   boundary is keyed by the loaded href — which carries the fingerprint — so
-   a fixed view gets a clean slate instead of a remembered crash. */
+/* A crash inside the view's own render must not unmount the canvas. A new
+   href mounts a new boundary; newer snapshot data clears a remembered crash
+   for the same href so a transient bad draw cannot strand the region. */
 class ViewErrorBoundary extends Component<
-  { readonly children: ReactNode },
+  { readonly children: ReactNode; readonly revision: number },
   { readonly message: string | null }
 > {
   override state: { readonly message: string | null } = { message: null }
 
   static getDerivedStateFromError(error: unknown) {
     return { message: speakable(error) }
+  }
+
+  override componentDidUpdate(previous: Readonly<{ revision: number }>) {
+    if (
+      this.state.message !== null &&
+      this.props.revision > previous.revision
+    ) {
+      this.setState({ message: null })
+    }
   }
 
   override render() {
@@ -122,9 +132,13 @@ class ViewErrorBoundary extends Component<
 export function RegionView({
   context,
   client,
+  revision,
 }: {
   readonly context: TendCanvasContext
   readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchCommand">
+  /** The snapshot's monotonic revision — a loader retry/reset signal, never
+   *  part of the context-authored RegionProps. */
+  readonly revision: number
 }) {
   const href = context.view?.href ?? null
   const [loaded, setLoaded] = useState<{
@@ -133,24 +147,37 @@ export function RegionView({
   } | null>(null)
   const [failure, setFailure] = useState<{
     readonly href: string
+    readonly revision: number
     readonly message: string
   } | null>(null)
+  const attemptedRevision = useRef(new Map<string, number>())
 
   useEffect(() => {
     if (href === null) return
+    const attempted = attemptedRevision.current.get(href)
+    if (attempted !== undefined && attempted >= revision) return
+    attemptedRevision.current.set(href, revision)
+    setFailure((current) =>
+      current?.href === href && current.revision < revision ? null : current,
+    )
     let cancelled = false
     loadView(href, client.fetchViewBundle).then(
       (component) => {
-        if (!cancelled) setLoaded({ href, component })
+        if (!cancelled) {
+          setLoaded({ href, component })
+          setFailure((current) => (current?.href === href ? null : current))
+        }
       },
       (error) => {
-        if (!cancelled) setFailure({ href, message: speakable(error) })
+        if (!cancelled) {
+          setFailure({ href, revision, message: speakable(error) })
+        }
       },
     )
     return () => {
       cancelled = true
     }
-  }, [href, client])
+  }, [href, client, revision])
 
   /* The dispatcher closes over its own context: a view can only ask for
      what its context provides (§8). */
@@ -193,7 +220,7 @@ export function RegionView({
   }
   const View = loaded.component
   return (
-    <ViewErrorBoundary key={loaded.href}>
+    <ViewErrorBoundary key={loaded.href} revision={revision}>
       <View {...props} />
     </ViewErrorBoundary>
   )

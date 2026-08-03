@@ -6,18 +6,18 @@
  * served over the daemon socket per fingerprint; the renderer imports it inside
  * an error boundary and falls back to the default view when it throws.
  *
- * `react`, `react/jsx-runtime`, `react-dom` and `tend/ui` are **external**, in
- * the same idiom `context-module.ts` externalises `effect` and `tend`: the
- * plugin synthesizes each specifier as a module that reads the renderer's own
- * namespace off a global symbol. That is what makes the renderer's React THE
- * React — a second copy would have its own hooks dispatcher and every hook in
- * the view would throw — and it is why there is no import map: a blob module
- * cannot resolve a bare specifier, and an inline import map would cost the
- * webview `script-src 'unsafe-inline'`.
+ * React, `tend/ui`, and the five lucide icons that design system uses are
+ * **external**, in the same idiom `context-module.ts` externalises `effect`
+ * and `tend`: the plugin synthesizes each specifier as a module that reads the
+ * renderer's own namespace off a global symbol. That is what makes the
+ * renderer's React THE React — a second copy would have its own hooks
+ * dispatcher and every hook in the view would throw — and it is why there is
+ * no import map: a blob module cannot resolve a bare specifier, and an inline
+ * import map would cost the webview `script-src 'unsafe-inline'`.
  *
  * The names each specifier provides live in `context-view-surface.ts`, read
  * from there rather than restated, with `ui/src/tend-view-runtime.test.ts`
- * refusing any drift between the table and the real `tend/ui` module.
+ * refusing drift between the table and every real renderer namespace.
  */
 
 import {

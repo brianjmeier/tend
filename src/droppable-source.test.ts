@@ -9,13 +9,17 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { CONTEXT_VIEW_MODULES } from "./context-view-surface"
+import { buildContextViewModule } from "./context-view"
 import { copyDefaultSource, DROPPABLE_SOURCES } from "./droppable-source"
 
 const aTargetDirectory = () => mkdtempSync(join(tmpdir(), "tend-droppable-"))
 
 /** Every specifier the copied module imports from. */
 const importedSpecifiers = (source: string): string[] =>
-  [...source.matchAll(/from\s+"([^"]+)"/g)].map((match) => match[1]!)
+  [...source.matchAll(/(?:\bfrom\s*|\bimport\s*)["']([^"']+)["']/g)].map(
+    (match) => match[1]!,
+  )
 
 describe("copyDefaultSource", () => {
   test("the terminals copy is the real adapters speaking the public surface", () => {
@@ -42,13 +46,40 @@ describe("copyDefaultSource", () => {
     const copy = readFileSync(writtenPath, "utf8")
     expect(copy).toContain("export function SessionCard")
     expect(copy).toContain("export function DefaultContextView")
-    for (const specifier of importedSpecifiers(copy)) {
+    const specifiers = new Set(importedSpecifiers(copy))
+    expect(specifiers).toEqual(new Set(["react", "tend/ui", "lucide-react"]))
+    for (const specifier of specifiers) {
       expect(specifier.startsWith(".")).toBe(false)
-      expect(["react", "tend/ui", "lucide-react"]).toContain(specifier)
+      expect(Object.hasOwn(CONTEXT_VIEW_MODULES, specifier)).toBe(true)
     }
     expect(() =>
       new Bun.Transpiler({ loader: "tsx" }).transformSync(copy),
     ).not.toThrow()
+  })
+
+  test("the tend/ui copy builds in a bare context with no install step", async () => {
+    const directory = aTargetDirectory()
+    copyDefaultSource("tend/ui", directory)
+    const viewPath = join(directory, "tend.view.tsx")
+    writeFileSync(
+      viewPath,
+      [
+        `import { EmptyState } from "./tend-ui"`,
+        `export default function View() {`,
+        `  return <EmptyState>Ready.</EmptyState>`,
+        `}`,
+      ].join("\n"),
+    )
+
+    await expect(buildContextViewModule(viewPath)).resolves.toContain(
+      "tend.view.lucide-react",
+    )
+  })
+
+  test("the import drift net sees side-effect imports", () => {
+    expect(importedSpecifiers(`import "./styles.css"`)).toEqual([
+      "./styles.css",
+    ])
   })
 
   test("a name Tend does not ship is refused with the names it does", () => {

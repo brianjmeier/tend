@@ -1,10 +1,10 @@
 /**
  * The renderer's half of the view handshake.
  *
- * A context's view is bundled by the daemon with `react`, `react/jsx-runtime`,
- * `react-dom` and `tend/ui` left external — each one compiled to a read of a
- * global symbol. This module is what puts something at those symbols, and it
- * has to run before any view module is imported.
+ * A context's view is bundled by the daemon with React, the five icons used by
+ * `tend/ui`, and `tend/ui` itself left external — each one compiled to a read
+ * of a global symbol. This module is what puts something at those symbols,
+ * and it has to run before any view module is imported.
  *
  * Why globals rather than an import map: a view arrives as a blob module, and a
  * blob module cannot resolve a bare specifier. The alternative is an inline
@@ -20,6 +20,7 @@ import * as React from "react"
 import * as ReactJsxRuntime from "react/jsx-runtime"
 import * as ReactJsxDevRuntime from "react/jsx-dev-runtime"
 import * as ReactDom from "react-dom"
+import { Archive, Check, Pencil, Play, X } from "lucide-react"
 
 import { CONTEXT_VIEW_MODULES } from "../../src/context-view-surface"
 import * as TendUi from "./tend-ui"
@@ -58,6 +59,7 @@ const runtimes: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   "react/jsx-runtime": ReactJsxRuntime,
   "react/jsx-dev-runtime": jsxDevRuntime,
   "react-dom": ReactDom,
+  "lucide-react": { Archive, Check, Pencil, Play, X },
   "tend/ui": TendUi,
 }
 

@@ -27,6 +27,7 @@ import {
   type StoredInvocationAnswer,
 } from "./state-document"
 import type { StateWriter } from "./state-writer"
+import { CONTEXT_VIEW_ROUTE_PATTERN } from "./context-view-surface"
 import { isRecord, TEND_BUILD_ID } from "./wire-vocabulary"
 
 const WIRE_PROTOCOL_VERSION = 1
@@ -39,6 +40,7 @@ const WIRE_PROTOCOL_VERSION = 1
  * within it, retries are safe everywhere.
  */
 const MAX_STORED_INVOCATIONS = 512
+const contextViewRoutePattern = new RegExp(CONTEXT_VIEW_ROUTE_PATTERN)
 
 export type Procedure = (input: unknown) => Promise<unknown>
 
@@ -217,9 +219,7 @@ export const startDaemonServer = async (options: {
         }
         /* GET /v1/views/<contextId>/<fingerprint> — the context's own React,
            browser-built, immutable per fingerprint (§8). */
-        const viewMatch = pathname.match(
-          /^\/v1\/views\/([A-Za-z0-9][A-Za-z0-9_-]{0,79})\/([A-Za-z0-9]+)$/,
-        )
+        const viewMatch = pathname.match(contextViewRoutePattern)
         if (viewMatch !== null) {
           const source = options.views?.get(viewMatch[1]!, viewMatch[2]!)
           if (source === undefined) return new Response(null, { status: 404 })
