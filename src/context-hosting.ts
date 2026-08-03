@@ -39,6 +39,8 @@ import {
 } from "./context-discovery"
 import { buildAndLoadContext } from "./context-build"
 import { clampDetail, startLoopHost, type LoopHost, type Timers, realTimers } from "./loop-host"
+import { validateCommandInput } from "./tend/command-schema"
+import { toJsonPaint } from "./tend-handle"
 import type { ContextRecord, StateDocument } from "./state-document"
 import type { StateWriter } from "./state-writer"
 import { makeTendHandle } from "./tend-handle"
@@ -56,6 +58,8 @@ type Activation = {
   fingerprint: string
   config: ContextConfig
   loop: LoopHost | null
+  /** The activation's own handle — commands and arrivals run with it. */
+  handle: import("./tend/index").Tend
   /** Retires this activation's handle: a straggler write is refused. */
   revoke: () => void
 }
@@ -81,6 +85,14 @@ export type SessionWiring = {
 export type ContextHost = {
   /** One reconcile pass. The poll calls this; tests call it directly. */
   tick(): Promise<void>
+  /** Run a context's command (§6): validated input in, JSON answer out.
+   *  Runs whenever called, mid-loop included — verbs serialize at the
+   *  writer, and userland state between closures is the author's to guard. */
+  invokeCommand(
+    contextId: string,
+    commandName: string,
+    input: unknown,
+  ): Promise<unknown>
   stop(): Promise<void>
 }
 
@@ -152,10 +164,39 @@ export const startContextHosting = (options: {
       fingerprint,
       config,
       loop,
+      handle,
       revoke: () => {
         revoked = true
       },
     }
+  }
+
+  const invokeCommand = async (
+    contextId: string,
+    commandName: string,
+    input: unknown,
+  ): Promise<unknown> => {
+    const activation = [...directories.values()].find(
+      (state) => state.activation?.config.id === contextId,
+    )?.activation
+    if (activation === undefined) {
+      throw new Error(`The context "${contextId}" is not running.`)
+    }
+    const command = activation.config.commands?.[commandName]
+    if (command === undefined) {
+      throw new Error(
+        `The context "${contextId}" has no command "${commandName}".`,
+      )
+    }
+    const decoded = validateCommandInput(command.input, input ?? {})
+    const result = await command.run(
+      activation.handle,
+      decoded as never,
+      contextProps(activation.config)(),
+    )
+    /* A JSON result (§6): normalized by the same walk a draw takes, so a
+       value JSON cannot carry refuses with its path named. */
+    return result === undefined ? {} : toJsonPaint(result, "the command result")
   }
 
   const evaluate = async (state: DirectoryState, fingerprint: string) => {
@@ -466,6 +507,7 @@ export const startContextHosting = (options: {
 
   return {
     tick,
+    invokeCommand,
     stop: async () => {
       stopped = true
       timers.clearTimeout(pollTimer)

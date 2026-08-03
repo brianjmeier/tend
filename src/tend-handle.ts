@@ -25,7 +25,10 @@ import type { Launch, Tend } from "./tend/index"
  * `Date` and friends serialize through their own `toJSON`, faithfully to
  * what the wire will carry.
  */
-const toJsonPaint = (value: unknown, path: string): unknown => {
+/* Exported again the moment it grew a second caller: command results cross
+   the wire as JSON too, and hosting refuses what JSON cannot carry with the
+   same walk and the same path-naming voice. */
+export const toJsonPaint = (value: unknown, path: string): unknown => {
   if (value === null) return null
   switch (typeof value) {
     case "string":

@@ -73,6 +73,13 @@ const server = await startDaemonServer({
   socketPath,
   writer,
   procedures: buildProcedures({ sessions }),
+  /* commands.<contextId>.<command> — both names are dot-free by the §6
+     rules, so three segments are the whole grammar. */
+  resolveProcedure: (name) => {
+    const segments = name.split(".")
+    if (segments.length !== 3 || segments[0] !== "commands") return undefined
+    return (input) => hosting.invokeCommand(segments[1]!, segments[2]!, input)
+  },
 })
 
 /* The pid the shell signals when it finds a daemon of another build holding

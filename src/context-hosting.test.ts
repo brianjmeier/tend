@@ -515,6 +515,62 @@ describe("the walking skeleton", () => {
     expect(session.token.length).toBeGreaterThan(0)
   })
 
+  test("a command runs with validated input, the handle, and fresh props", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        commands: {
+          "hello": {
+            description: "Say hello and paint it.",
+            input: { name: "string", shout: { type: "boolean", optional: true } },
+            async run(tend, input: { name: string; shout?: boolean }, ctx) {
+              await tend.draw({ greeted: input.name })
+              return {
+                greeting: input.shout ? input.name.toUpperCase() : input.name,
+                sessions: ctx.sessions.length,
+              }
+            },
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+    const result = await host.invokeCommand("workers", "hello", {
+      name: "brian",
+      shout: true,
+    })
+    expect(result).toEqual({ greeting: "BRIAN", sessions: 0 })
+    expect(contextsOf(writer)[0].draw).toEqual({ greeted: "brian" })
+
+    await expect(
+      host.invokeCommand("workers", "hello", { shout: true }),
+    ).rejects.toThrow(/name/)
+    await expect(
+      host.invokeCommand("workers", "hello", { name: "x", extra: 1 }),
+    ).rejects.toThrow(/extra/)
+    await expect(
+      host.invokeCommand("workers", "nope", {}),
+    ).rejects.toThrow(/nope/)
+    await expect(host.invokeCommand("ghost", "hello", {})).rejects.toThrow(
+      /ghost/,
+    )
+  })
+
   test("the canvas order is the sorted discovery order", async () => {
     const { contextsRoot, writer, host } = await openWorld()
     await writeContextDirectory(

@@ -176,12 +176,16 @@ export const ssh = (options: {
 // The context file's one call (§6).
 // ---------------------------------------------------------------------------
 
-/**
- * The §6 input schema language — a JSON Schema subset. The full grammar is
- * validated when commands land whole; the config gate here requires an
- * object.
- */
-export type CommandInput = Record<string, unknown>
+import {
+  validateInputSchema,
+  type CommandInputSchema,
+} from "./command-schema"
+
+export type {
+  CommandInputSchema,
+  InferCommandInput,
+  SchemaNode,
+} from "./command-schema" 
 
 export type LoopSection<Region, Card> = {
   /** `"<n>s"` or `"<n>m"` — the cadence sits beside the code it schedules. */
@@ -192,8 +196,11 @@ export type LoopSection<Region, Card> = {
 export type CommandSection<Region, Card> = {
   /** Read by people and served verbatim as the derived tool's description. */
   description: string
-  /** Declared schema — it is also the tool schema. */
-  input: CommandInput
+  /** Declared schema — it is also the tool schema (§5). Annotate `run`'s
+   *  input with `InferCommandInput<typeof schema>` (or your own shape) —
+   *  the runtime validates every invocation against this declaration
+   *  before `run` is called either way. */
+  input: CommandInputSchema
   run(
     tend: Tend<Region, Card>,
     input: never,
@@ -317,6 +324,13 @@ export const defineContext = <Region = unknown, Card = unknown>(
       }
       if (typeof command.input !== "object" || command.input === null) {
         speakably(`The command "${name}" needs its declared input schema.`)
+      }
+      try {
+        validateInputSchema(command.input)
+      } catch (error) {
+        speakably(
+          `The command "${name}"'s ${error instanceof Error ? error.message : String(error)}`,
+        )
       }
       if (typeof command.run !== "function") {
         speakably(`The command "${name}" needs its run(tend, input, ctx) closure.`)

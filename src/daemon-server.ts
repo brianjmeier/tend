@@ -52,6 +52,9 @@ export const startDaemonServer = async (options: {
   socketPath: string
   writer: StateWriter
   procedures: Record<string, Procedure>
+  /** Consulted when the static table misses — commands live and die with
+   *  their contexts, so their arms resolve at call time. */
+  resolveProcedure?: (name: string) => Procedure | undefined
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
   const daemonInstanceId = crypto.randomUUID()
@@ -147,7 +150,7 @@ export const startDaemonServer = async (options: {
     name: string,
     body: Record<string, unknown>,
   ): Promise<Response> => {
-    const procedure = procedures[name]
+    const procedure = procedures[name] ?? options.resolveProcedure?.(name)
     if (procedure === undefined) {
       return errorResponse(`The procedure "${name}" does not exist.`)
     }

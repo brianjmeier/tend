@@ -50,7 +50,16 @@ const openWorld = async (): Promise<World> => {
     writer,
     pollIntervalMs: 0,
   })
-  const server = await startDaemonServer({ socketPath, writer, procedures: {} })
+  const server = await startDaemonServer({
+    socketPath,
+    writer,
+    procedures: {},
+    resolveProcedure: (name) => {
+      const segments = name.split(".")
+      if (segments.length !== 3 || segments[0] !== "commands") return undefined
+      return (input) => host.invokeCommand(segments[1]!, segments[2]!, input)
+    },
+  })
   const world = { contextsRoot, writer, host, server, socketPath }
   running.push(world)
   return world
@@ -123,6 +132,77 @@ const decodeUntil = async (
   if (answer === undefined) throw new Error("the stream ended early")
   return answer
 }
+
+describe("a command over the wire — §7's complete integration", () => {
+  test("POST /v1/rpc/commands.<contextId>.<command> answers the JSON result", async () => {
+    const world = await openWorld()
+    const directory = join(world.contextsRoot, "workers")
+    await mkdir(directory, { recursive: true })
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        commands: {
+          "hello": {
+            description: "Say hello.",
+            input: { name: "string" },
+            async run(_tend, input: { name: string }) {
+              return { greeting: "hi " + input.name }
+            },
+          },
+        },
+      })
+      `,
+    )
+    await world.host.tick()
+    const response = await fetch(
+      "http://tend.local/v1/rpc/commands.workers.hello",
+      {
+        method: "POST",
+        unix: world.socketPath,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "brian", invocationId: "inv-1" }),
+      },
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ greeting: "hi brian" })
+
+    /* The stored answer replays — retries are safe everywhere (§7). */
+    const replay = await fetch(
+      "http://tend.local/v1/rpc/commands.workers.hello",
+      {
+        method: "POST",
+        unix: world.socketPath,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "someone-else", invocationId: "inv-1" }),
+      },
+    )
+    expect(await replay.json()).toEqual({ greeting: "hi brian" })
+
+    const refused = await fetch(
+      "http://tend.local/v1/rpc/commands.workers.hello",
+      {
+        method: "POST",
+        unix: world.socketPath,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      },
+    )
+    expect(refused.status).toBe(400)
+    expect((await refused.json()).error.message).toContain("name")
+  })
+})
 
 describe("the walking skeleton, end to end", () => {
   test("a context file on disk reaches the renderer's decoder with its draw", async () => {
