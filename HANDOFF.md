@@ -61,11 +61,12 @@ terminal stays **inside the machine config**; M5 ships as **0.1.0**
 it still retires 0.1.7); **one-file authoring is dropped entirely**, not
 parked; and the `Tend<Region = unknown, Card = unknown>` type-parameter
 defaults **stay** (absence states a fact — no declared shapes IS
-unknown). Still open, the plan's §14 has exactly ONE item: the snapshot
-shape — Brian asked how `terminal: "zellij"` works for arbitrary
-terminals; the answer (the adapter's self-declared `Terminal.id`,
-compared never interpreted) is now written into §7/§10 and awaits his
-confirmation.
+unknown). The snapshot shape closed last: Brian asked how
+`terminal: "zellij"` works for arbitrary terminals; the answer (the
+adapter's self-declared `Terminal.id`, compared never interpreted) is
+written into §7/§10 and annotated in the snapshot block itself, and he
+approved. **§14 is retired — the plan states "Everything in it is
+decided," and it is.**
 
 ## Operating model (Brian-set, unchanged)
 
@@ -97,8 +98,8 @@ confirmation.
 
 ## Next steps, in order
 
-1. **Close §14's last item** — Brian confirms the snapshot shape after
-   reading the `Terminal.id` answer in §7/§10; fold any correction.
+1. **Fresh-eyes round 3** over the finished plan (no-context Fable via
+   the headless fallback); fold anything real it finds.
 2. **Then the rebuild begins in a brand-new session** whose only inputs
    are `docs/rebuild-plan.md` and the tree. It charters its own milestone
    tickets (M0 first, walking skeleton), Opus implements, Fable reviews,

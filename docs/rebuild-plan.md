@@ -1,8 +1,7 @@
 # Tend rebuild plan
 
 *This file is the whole plan. The rebuild session follows it exactly.
-§14 lists the points still open for Brian's review; everything else is
-decided.*
+Everything in it is decided.*
 
 ## 1. Goal
 
@@ -405,6 +404,8 @@ One snapshot document, complete and immutable, revision-monotonic:
       "sessions": [
         { "id": "sess-a1", "displayName": "PR #15", "alive": true,
           "machine": "local", "terminal": "zellij",
+                                 // ^ Machine.id + the adapter's self-declared
+                                 //   Terminal.id — compared, never interpreted
           "card": {
             "context": { /* opaque */ },
             "agent":   { /* opaque — the default card renders this in the hand */ }
@@ -685,8 +686,3 @@ Operating model: Opus subagents implement milestone tickets, Fable
 orchestrates and reviews, Brian vetoes decisions and user-facing copy.
 The rebuild session charters its own tickets from this file.
 
-## 14. Open for Brian's review
-
-1. §7 snapshot shape — `draw` / two-slot `card` / `frame`, and the
-   per-session `machine`/`terminal` facts (`Machine.id` + the adapter's
-   self-declared `Terminal.id`, compared never interpreted).
