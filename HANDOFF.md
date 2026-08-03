@@ -1,5 +1,20 @@
 # Tend handoff — 2026-07-31 (night)
 
+## NEWEST DIRECTION (2026-08-02): fresh canvas, then the five verbs (`claude/fresh-canvas`)
+
+Brian re-founded the architecture after ticket 19 proved the view library and
+one long alignment conversation stripped every abstraction he didn't mean.
+**The law is `docs/five-verbs.md`** — five verbs, one SDK for humans and
+agents, framework-calls-you, shadcn components, plain async, Tend interprets
+nothing. Before the rebuild, a **demolition pass** ("no harm, we always have
+git"): delete remote homes, companions, the shared board, intake, and the
+authoring layer the verbs replace — map at `.scratch/fresh-canvas/map.md`,
+tickets 01–06, strictly sequential, green after every slice. Checkpoint:
+`claude/two-props-daily-driver` frozen at `da96f33b` (= the installed 0.1.7,
+which keeps daily-driving untouched; no installs during demolition). The
+rebuild itself starts in a **fresh session** from the law doc + clean tree.
+Everything below this line is the previous arc, kept for archaeology.
+
 ## NEW DIRECTION: two value props, prop 1 first (`claude/two-props-daily-driver`)
 
 Brian named Tend's two value propositions — (1) **a UI for workflows** (pieces
