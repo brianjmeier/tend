@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { startContextHosting, type ContextHost } from "./context-hosting"
+import { createSessionHost } from "./session-host"
 import type { ContextRecord } from "./state-document"
 import { openStateWriter, type StateWriter } from "./state-writer"
 
@@ -22,11 +23,16 @@ const openWorld = async () => {
   const stateDirectory = join(root, "state")
   await mkdir(contextsRoot, { recursive: true })
   const writer = await openStateWriter({ stateDirectory })
+  const sessions = createSessionHost({
+    writer,
+    socketPath: join(root, "tend.sock"),
+  })
   const host = startContextHosting({
     contextsRoot,
     stateDirectory,
     writer,
     pollIntervalMs: 0,
+    sessions,
   })
   running.push({ host, writer })
   return { contextsRoot, writer, host }
@@ -462,6 +468,51 @@ describe("the walking skeleton", () => {
     const [context] = contextsOf(writer)
     expect(context.id).toBe("dir:remote")
     expect(context.conditions[0].detail).toContain("ssh")
+  })
+
+  test("a context's loop spawns into itself through the wired session host", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        loop: {
+          every: "30s",
+          async run(tend, ctx) {
+            if (ctx.sessions.length === 0) {
+              await tend.sessions.spawn({
+                displayName: "Worker 1",
+                launch: { executable: "sh" },
+              })
+            }
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+    await eventually(() => {
+      const [context] = contextsOf(writer)
+      expect(context.sessions.length).toBe(1)
+    })
+    const [session] = contextsOf(writer)[0].sessions
+    expect(session.displayName).toBe("Worker 1")
+    expect(session.terminal).toBe("fake")
+    expect(session.machine).toBe("local")
+    expect(session.alive).toBe(true)
+    expect(session.token.length).toBeGreaterThan(0)
   })
 
   test("the canvas order is the sorted discovery order", async () => {

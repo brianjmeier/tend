@@ -70,6 +70,14 @@ type DirectoryState = {
   activation?: Activation
 }
 
+/** What hosting needs from the session host — wired by the daemon entry,
+ *  optional so hosting stands alone under test. */
+export type SessionWiring = {
+  verbsFor(contextId: string): import("./tend-handle").SessionVerbs
+  registerAdapter(contextId: string, terminal: import("./tend/index").Terminal): void
+  unregisterAdapter(contextId: string): void
+}
+
 export type ContextHost = {
   /** One reconcile pass. The poll calls this; tests call it directly. */
   tick(): Promise<void>
@@ -83,6 +91,8 @@ export const startContextHosting = (options: {
   timers?: Timers
   /** 0 disables the poll — the caller drives tick() itself. */
   pollIntervalMs?: number
+  /** The session host's surface; absent, session verbs answer not-built. */
+  sessions?: SessionWiring
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
   const timers = options.timers ?? realTimers
@@ -116,11 +126,15 @@ export const startContextHosting = (options: {
        revocation is what makes that safe. */
     state.activation?.revoke()
     void state.activation?.loop?.stop()
+    /* The activation's declared adapter becomes reachable for its sessions —
+       and stays remembered by Terminal.id so the sessions outlive the code. */
+    options.sessions?.registerAdapter(config.id, config.machine.terminal)
     let revoked = false
     const handle = makeTendHandle({
       contextId: config.id,
       writer,
       revoked: () => revoked,
+      sessionVerbs: options.sessions?.verbsFor(config.id),
     })
     const loop =
       config.loop === undefined
@@ -400,6 +414,9 @@ export const startContextHosting = (options: {
       if (!present.has(name)) {
         state.activation?.revoke()
         void state.activation?.loop?.stop()
+        if (state.activation !== undefined) {
+          options.sessions?.unregisterAdapter(state.activation.config.id)
+        }
         directories.delete(name)
       }
     }

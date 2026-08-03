@@ -15,6 +15,8 @@ import { dirname } from "node:path"
 
 import { startContextHosting } from "./context-hosting"
 import { startDaemonServer } from "./daemon-server"
+import { buildProcedures } from "./procedures"
+import { createSessionHost } from "./session-host"
 import { openStateWriter } from "./state-writer"
 
 const argumentValue = (flag: string): string | undefined => {
@@ -53,16 +55,24 @@ const stateDirectory = dirname(socketPath)
 
 const writer = await openStateWriter({ stateDirectory })
 
+const sessions = createSessionHost({ writer, socketPath })
+
 const hosting = startContextHosting({
   contextsRoot,
   stateDirectory,
   writer,
+  sessions,
 })
+
+/* Boot reconciliation: restored sessions get their alive facts refreshed
+   as soon as the first discovery pass has registered adapters. */
+void hosting.tick().then(() => sessions.pollOnce())
+sessions.startPolling()
 
 const server = await startDaemonServer({
   socketPath,
   writer,
-  procedures: {},
+  procedures: buildProcedures({ sessions }),
 })
 
 /* The pid the shell signals when it finds a daemon of another build holding
@@ -83,6 +93,7 @@ const leave = async () => {
   try {
     await server.stop()
     await hosting.stop()
+    await sessions.stop()
     await writer.close()
   } catch (error) {
     failed = true
