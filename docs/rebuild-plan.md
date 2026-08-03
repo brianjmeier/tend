@@ -459,6 +459,22 @@ this same public interface with no private hooks. A failing adapter call
 lands on the frame, labeled, like any hosting failure — including a
 declared terminal that is missing on an `ssh()` machine.
 
+**The connection model: one master connection per machine.** `Machine.id`
+dedupes it — every context declaring the same host shares one
+authenticated SSH connection, opened by the first to need it and
+supervised by Tend the way loops are (reconnect with backoff, narrated on
+the frame; the autossh role, played by Tend itself so reconnects feed the
+frame and the snapshot catch-up). What rides it: the machine's one tunnel
+(the `DaemonChannel`) carrying all wire traffic — provisioning, context
+sync, the stream merge — and every take-over. A take-over is its own ssh
+*process* (a live PTY needs one per open attachment window) but not its
+own connection: SSH multiplexing (`ControlMaster`/`ControlPath` keyed to
+the machine) joins each attach to the master as a channel — no new TCP,
+no re-auth. Terminal verbs ride nothing: `spawn`/`kill`/`alive` execute
+inside the machine's own daemon, where the context is hosted, so the
+`Terminal` interface stays SSH-free by construction and a user-written
+adapter needs zero networking knowledge.
+
 `ssh()` is fully Tend-managed; the user installs nothing by hand:
 open/reuse the connection (auth from `~/.ssh/config` — Tend manages the
 connection, never the credentials) → probe the remote socket → provision
