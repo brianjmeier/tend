@@ -181,6 +181,9 @@ D (ticket 14).
 - `The session "${id}" left the canvas mid-kill.`
 - `The session "${id}" left the canvas mid-rename.`
 - `[tend] a retired adapter call could not be reconciled:`
+- `[tend] a retired adapter call failed:` — NEW with the CAS-width fix
+  (c998de7a): the console line F3's repair requires, same family as the
+  reconciled one above; awaiting the same nod.
 
 ## Standing decisions worth re-reading
 
