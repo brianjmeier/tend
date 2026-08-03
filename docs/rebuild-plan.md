@@ -358,7 +358,11 @@ Hosting behavior — Tend's, never authored:
   dirs are skipped whole). A change rebuilds and validates — the build
   succeeds and the module evaluates to a valid `defineContext` value —
   before activating; a failed reload keeps the last working version
-  running and shows the error on the frame. A view-only change
+  running and shows the error on the frame (`reload-failing`). A
+  directory whose build has never once succeeded has no declared id, so
+  the canvas shows it as a directory-titled region — id synthesized
+  from the directory name, never an identity a session can attach to —
+  wearing the same frame until a build succeeds. A view-only change
   rebundles the view without reactivating the context; a change
   reaching the entry's import graph reactivates. The build resolves
   `tend` and `tend/terminals` to the daemon's own built-in modules (the
@@ -488,10 +492,11 @@ One snapshot document, complete and immutable, revision-monotonic:
 - `frame` is Tend speaking about its own machinery — the one voice that
   is Tend's. Its `kind`s are a closed list pinned in
   `wire-vocabulary.ts` — `context-unavailable`, `duplicate-id`,
-  `provisioning`, `reconnecting`, `adapter-failing`, `arrival-failing`,
-  `loop-failing` — and the payload is exactly `{kind, detail}`. Hosting
-  re-derives the frame from the conditions still active: when one ends,
-  the earliest in that pinned order stands; none active, `null`.
+  `provisioning`, `reconnecting`, `reload-failing`, `adapter-failing`,
+  `arrival-failing`, `loop-failing` — and the payload is exactly
+  `{kind, detail}`. Hosting re-derives the frame from the conditions
+  still active: when one ends, the earliest in that pinned order
+  stands; none active, `null`.
 - An undrawn slot is `null` — `draw`, `card.context`, and `card.agent`
   all start there — and drawing `null` clears a slot.
 - The revision is the reading daemon's own counter; staleness is judged

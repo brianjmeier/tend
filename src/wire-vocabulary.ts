@@ -121,6 +121,7 @@ export const FRAME_KINDS = Object.freeze([
   "duplicate-id",
   "provisioning",
   "reconnecting",
+  "reload-failing",
   "adapter-failing",
   "arrival-failing",
   "loop-failing",

@@ -1,6 +1,6 @@
 # 04 — Discovery, fingerprint, hot reload
 
-Status: ready-for-agent
+Status: claimed
 Blocked by: 03
 Plan: §6 (discovery + reload), §11 (identity declared; failed reload
 keeps last working), §7 (frame kinds)

@@ -88,6 +88,7 @@ describe("frameOf", () => {
       "duplicate-id",
       "provisioning",
       "reconnecting",
+      "reload-failing",
       "adapter-failing",
       "arrival-failing",
       "loop-failing",

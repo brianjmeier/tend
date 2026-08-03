@@ -1,6 +1,6 @@
 # 05 — Loop hosting
 
-Status: ready-for-agent
+Status: claimed
 Blocked by: 04
 Plan: §6 (loop ownership, closures run concurrently), §7 (frame)
 
