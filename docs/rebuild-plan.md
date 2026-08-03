@@ -217,6 +217,16 @@ export type Draw = unknown
 - **Kill removes; death lingers.** `kill` takes the session off the
   canvas. A session whose process died on its own stays, `alive: false`,
   revivable from its recorded launch, until killed or revived.
+- **A verb's promise resolves on accept, not on render.** The call
+  returns when the daemon has committed the write to the state document;
+  the UI is a stream subscriber, never a participant in the call —
+  whether a window is even open is irrelevant to a verb.
+- **One writer owns the state document.** Every verb from every caller —
+  a context closure in-process, an agent or the app over the wire —
+  becomes a message to a single serialized writer, applied in order.
+  Monotonic revisions and immutable snapshots fall out of this rule;
+  draws are last-write-wins on their slot, and because a snapshot is
+  complete state, subscribers may coalesce to the latest.
 - Errors are plain thrown `Error`s with speakable messages.
 
 **The agent's direct reach.** An agent may draw its own card slot, kill
