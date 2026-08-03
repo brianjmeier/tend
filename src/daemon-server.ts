@@ -1,0 +1,218 @@
+/**
+ * The daemon's wire: RPC semantics, HTTP framing — not REST (§7).
+ *
+ * Three routes exist. `GET /v1/health` answers the shell's probe.
+ * `GET /v1/canvas/stream` is NDJSON — hello, status, then every committed
+ * snapshot, coalesced to the latest when the consumer lags, because a
+ * snapshot is complete state and an old one has nothing the new one lacks.
+ * `POST /v1/rpc/<name>` calls a procedure: JSON message in, JSON answer
+ * out, and an error is status 400 carrying the speakable message, nothing
+ * more.
+ *
+ * The procedure table is handed in, not owned: verbs, commands, and reads
+ * join it as they are built, and this module stays what it is — framing.
+ * What it does own is the invocation store (§6): a call carrying an
+ * `invocationId` has its answer written into the state document before the
+ * caller hears it, a repeated id answers the stored result without
+ * re-running anything, errors replay like results, and a duplicate arriving
+ * mid-run waits for the first answer. Retries are safe everywhere because
+ * this middleware wraps every procedure alike.
+ */
+
+import { unlink } from "node:fs/promises"
+
+import {
+  projectSnapshot,
+  type StateDocument,
+  type StoredInvocationAnswer,
+} from "./state-document"
+import type { StateWriter } from "./state-writer"
+import { isRecord, TEND_BUILD_ID } from "./wire-vocabulary"
+
+const WIRE_PROTOCOL_VERSION = 1
+
+export type Procedure = (input: unknown) => Promise<unknown>
+
+export type DaemonServer = {
+  stop(): Promise<void>
+}
+
+const speakable = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+
+const errorResponse = (message: string): Response =>
+  Response.json({ error: { message } }, { status: 400 })
+
+const answerResponse = (answer: StoredInvocationAnswer): Response =>
+  answer.outcome === "result"
+    ? Response.json(answer.result)
+    : errorResponse(answer.message)
+
+export const startDaemonServer = async (options: {
+  socketPath: string
+  writer: StateWriter
+  procedures: Record<string, Procedure>
+}): Promise<DaemonServer> => {
+  const { socketPath, writer, procedures } = options
+  const daemonInstanceId = crypto.randomUUID()
+  const inFlightInvocations = new Map<string, Promise<StoredInvocationAnswer>>()
+
+  /* A dead socket file from a daemon that never got to clean up would make
+     this one fail to bind; already gone is the outcome asked for. */
+  await unlink(socketPath).catch(() => {})
+
+  const canvasStream = () => {
+    const streamId = crypto.randomUUID()
+    const encoder = new TextEncoder()
+    let sequence = 0
+    let pending: StateDocument | null = null
+    let unsubscribe = () => {}
+    const line = (event: Record<string, unknown>) =>
+      encoder.encode(
+        `${JSON.stringify({
+          protocolVersion: WIRE_PROTOCOL_VERSION,
+          daemonInstanceId,
+          streamId,
+          sequence: sequence++,
+          ...event,
+        })}\n`,
+      )
+    const enqueueSnapshot = (
+      controller: ReadableStreamDefaultController<Uint8Array>,
+      document: StateDocument,
+    ) => {
+      controller.enqueue(
+        line({ type: "snapshot", snapshot: projectSnapshot(document) }),
+      )
+    }
+    return new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(line({ type: "hello", buildId: TEND_BUILD_ID }))
+        controller.enqueue(line({ type: "status", status: "ready" }))
+        enqueueSnapshot(controller, writer.current())
+        unsubscribe = writer.subscribe((document) => {
+          try {
+            if ((controller.desiredSize ?? 0) > 0) {
+              enqueueSnapshot(controller, document)
+            } else {
+              pending = document
+            }
+          } catch {
+            /* The consumer went away between cancel and unsubscribe. */
+          }
+        })
+      },
+      pull(controller) {
+        if (pending !== null) {
+          const document = pending
+          pending = null
+          enqueueSnapshot(controller, document)
+        }
+      },
+      cancel() {
+        unsubscribe()
+      },
+    })
+  }
+
+  const storeAnswer = async (
+    invocationId: string,
+    answer: StoredInvocationAnswer,
+  ) => {
+    await writer.write((document) => ({
+      ...document,
+      invocations: { ...document.invocations, [invocationId]: answer },
+    }))
+  }
+
+  const runProcedure = async (
+    procedure: Procedure,
+    input: unknown,
+  ): Promise<StoredInvocationAnswer> => {
+    try {
+      const result = await procedure(input)
+      return { outcome: "result", result: result === undefined ? {} : result }
+    } catch (error) {
+      return { outcome: "error", message: speakable(error) }
+    }
+  }
+
+  const callProcedure = async (
+    name: string,
+    body: Record<string, unknown>,
+  ): Promise<Response> => {
+    const procedure = procedures[name]
+    if (procedure === undefined) {
+      return errorResponse(`The procedure "${name}" does not exist.`)
+    }
+    const { invocationId, ...input } = body
+    if (invocationId === undefined) {
+      return answerResponse(await runProcedure(procedure, input))
+    }
+    if (typeof invocationId !== "string" || invocationId.length === 0) {
+      return errorResponse("The invocationId must be a non-empty string.")
+    }
+    const stored = writer.current().invocations[invocationId]
+    if (stored !== undefined) return answerResponse(stored)
+    const inFlight = inFlightInvocations.get(invocationId)
+    if (inFlight !== undefined) return answerResponse(await inFlight)
+    const running = runProcedure(procedure, input)
+      .then(async (answer) => {
+        await storeAnswer(invocationId, answer)
+        return answer
+      })
+      .finally(() => {
+        inFlightInvocations.delete(invocationId)
+      })
+    inFlightInvocations.set(invocationId, running)
+    return answerResponse(await running)
+  }
+
+  const server = Bun.serve({
+    unix: socketPath,
+    development: false,
+    async fetch(request, bunServer) {
+      const { pathname } = new URL(request.url)
+      if (request.method === "GET") {
+        if (pathname === "/v1/health") {
+          return Response.json({
+            protocolVersion: WIRE_PROTOCOL_VERSION,
+            daemonInstanceId,
+            buildId: TEND_BUILD_ID,
+            status: "ready",
+          })
+        }
+        if (pathname === "/v1/canvas/stream") {
+          bunServer.timeout(request, 0)
+          return new Response(canvasStream(), {
+            headers: {
+              "cache-control": "no-store",
+              "content-type": "application/x-ndjson",
+            },
+          })
+        }
+        return new Response(null, { status: 404 })
+      }
+      if (request.method === "POST" && pathname.startsWith("/v1/rpc/")) {
+        const name = pathname.slice("/v1/rpc/".length)
+        let body: unknown
+        try {
+          body = await request.json()
+        } catch {
+          return errorResponse("The request body is not valid JSON.")
+        }
+        if (!isRecord(body)) {
+          return errorResponse("The request body must be a JSON object.")
+        }
+        return callProcedure(name, body)
+      }
+      return new Response(null, { status: 404 })
+    },
+  })
+
+  return {
+    stop: async () => {
+      await server.stop(true)
+    },
+  }
+}
