@@ -52,6 +52,10 @@ build the SDK from `docs/five-verbs.md` and the clean tree alone. Tend gets
   remote homes, companions, board, intake — plus the authoring layer;
   bedrock and `tend/ui` survive; rebuild happens in a fresh session from
   `docs/five-verbs.md`.
+- (chartered) Brian, 2026-08-02, second breath: "also, delete old historical
+  docs that might confuse us in the future" — ticket 06 carries the purge
+  (plans/briefs/audits/handoffs/completed maps go; git is the archive; a
+  surviving doc must describe the tree as it stands or the five-verbs law).
 
 ## Out of scope
 
