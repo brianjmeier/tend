@@ -70,6 +70,52 @@ export const buildProcedures = (options: {
         expectString(body.contextId, "contextId"),
       )
     },
+    "sessions.archive": async (input) => {
+      const body = expectRecord(input, "sessions.archive")
+      for (const key of Object.keys(body)) {
+        if (key !== "id") {
+          speakably(`sessions.archive does not know the key "${key}".`)
+        }
+      }
+      await user.archive(expectString(body.id, "id"))
+    },
+    "sessions.restore": async (input) => {
+      const body = expectRecord(input, "sessions.restore")
+      for (const key of Object.keys(body)) {
+        if (key !== "id") {
+          speakably(`sessions.restore does not know the key "${key}".`)
+        }
+      }
+      await user.restore(expectString(body.id, "id"))
+    },
+    "sessions.rename": async (input) => {
+      const body = expectRecord(input, "sessions.rename")
+      for (const key of Object.keys(body)) {
+        if (key !== "id" && key !== "displayName") {
+          speakably(`sessions.rename does not know the key "${key}".`)
+        }
+      }
+      await user.rename(
+        expectString(body.id, "id"),
+        expectString(body.displayName, "displayName"),
+      )
+    },
+    "sessions.archived": async (input) => {
+      const body = expectRecord(input, "sessions.archived")
+      if (Object.keys(body).length > 0) {
+        speakably("sessions.archived takes no input.")
+      }
+      return { sessions: user.archived() }
+    },
+    "sessions.attach": async (input) => {
+      const body = expectRecord(input, "sessions.attach")
+      for (const key of Object.keys(body)) {
+        if (key !== "id") {
+          speakably(`sessions.attach does not know the key "${key}".`)
+        }
+      }
+      return options.sessions.attachCommandFor(expectString(body.id, "id"))
+    },
     "sessions.revive": async (input) => {
       const body = expectRecord(input, "sessions.revive")
       for (const key of Object.keys(body)) {

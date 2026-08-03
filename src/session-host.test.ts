@@ -396,6 +396,115 @@ describe("move", () => {
   })
 })
 
+describe("attach", () => {
+  test("the attach command comes from the session's own recorded terminal", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "X",
+      launch: { executable: "sh" },
+    })
+    expect(host.attachCommandFor(id)).toEqual({
+      argv: ["fake", "attach", "fake-1"],
+    })
+    await writer.close()
+  })
+
+  test("an unknown session or a gone adapter refuses speakably", async () => {
+    const { writer, host } = await openWorld()
+    expect(() => host.attachCommandFor("sess-nope")).toThrow(/sess-nope/)
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "X",
+      launch: { executable: "sh" },
+    })
+    host.unregisterAdapter("workers")
+    /* Still reachable: the instance is remembered by Terminal.id. */
+    expect(host.attachCommandFor(id).argv[0]).toBe("fake")
+    await writer.close()
+  })
+})
+
+describe("archive, restore, rename — amendment 01", () => {
+  test("archive shelves the record whole and kills the terminal's session", async () => {
+    const { writer, host, fake } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Shelve me",
+      launch: { executable: "sh" },
+    })
+    await host.verbsFor("workers").archive(id)
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    expect(fake.kills).toEqual(["fake-1"])
+    const [entry] = writer.current().archived
+    expect(entry.contextId).toBe("workers")
+    expect(entry.session.id).toBe(id)
+    expect(entry.session.alive).toBe(false)
+    expect(entry.session.launch).toEqual({ executable: "sh" })
+    await writer.close()
+  })
+
+  test("restore returns it to its owner, alive false, revivable", async () => {
+    const { writer, host, fake } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Shelve me",
+      launch: { executable: "sh" },
+    })
+    await host.verbsFor("workers").archive(id)
+    await host.userVerbs().restore(id)
+    expect(writer.current().archived).toEqual([])
+    const [session] = sessionsOf(writer, "workers")
+    expect(session.id).toBe(id)
+    expect(session.alive).toBe(false)
+    await host.verbsFor("workers").revive(id)
+    expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
+    expect(fake.spawns.length).toBe(2)
+    await writer.close()
+  })
+
+  test("restore into a missing owner is refused speakably", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Shelve me",
+      launch: { executable: "sh" },
+    })
+    await host.verbsFor("workers").archive(id)
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.filter((context) => context.id !== "workers"),
+    }))
+    await expect(host.userVerbs().restore(id)).rejects.toThrow(/workers/)
+    await writer.close()
+  })
+
+  test("rename validates like spawn and respects the walls", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Old name",
+      launch: { executable: "sh" },
+    })
+    await expect(
+      host.verbsFor("workers").rename(id, "  padded  "),
+    ).rejects.toThrow(/display name/i)
+    await expect(
+      host.verbsFor("planner").rename(id, "Stolen"),
+    ).rejects.toThrow(/workers/)
+    await host.verbsFor("workers").rename(id, "New name")
+    expect(sessionsOf(writer, "workers")[0].displayName).toBe("New name")
+    await writer.close()
+  })
+
+  test("the archived read answers the drawer's list", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Shelved one",
+      launch: { executable: "sh" },
+    })
+    await host.userVerbs().archive(id)
+    expect(host.userVerbs().archived()).toEqual([
+      { contextId: "workers", id, displayName: "Shelved one" },
+    ])
+    await writer.close()
+  })
+})
+
 describe("the user's procedures", () => {
   test("spawnInto reaches any context; the input is validated strictly", async () => {
     const { writer, host } = await openWorld()

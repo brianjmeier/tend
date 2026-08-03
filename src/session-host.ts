@@ -116,6 +116,11 @@ export type UserSessionVerbs = {
   kill(id: string): Promise<void>
   revive(id: string): Promise<void>
   move(id: string, contextId: string): Promise<void>
+  archive(id: string): Promise<void>
+  restore(id: string): Promise<void>
+  rename(id: string, displayName: string): Promise<void>
+  /** The Session-history drawer's read: the archived records. */
+  archived(): Array<{ contextId: string; id: string; displayName: string }>
 }
 
 /** What move and arrival need from hosting — wired by the daemon entry. */
@@ -134,6 +139,9 @@ export type HostingPort = {
 export type SessionHost = {
   /** Hosting's surface for move legality and arrivals. */
   wireHosting(port: HostingPort): void
+  /** §7's read procedure: the AttachCommand take-over runs, from the
+   *  session's own recorded terminal. */
+  attachCommandFor(id: string): { argv: string[]; env?: Record<string, string> }
   /** The context-scoped implementation the tend handle delegates to. */
   verbsFor(contextId: string): SessionVerbs
   /** The user's reach: every verb on every context (§5). */
@@ -440,6 +448,145 @@ export const createSessionHost = (options: {
     })
   }
 
+  const attachCommandFor = (
+    id: string,
+  ): { argv: string[]; env?: Record<string, string> } => {
+    const found = findSession(id)
+    if (found === undefined) {
+      speakably(`The session "${id}" does not exist.`)
+    }
+    if (found.session.terminalSessionId === null) {
+      speakably(`The session "${id}" has no terminal to attach to.`)
+    }
+    const adapter = adapterFor(found.contextId, found.session.terminal)
+    if (adapter === undefined) {
+      speakably(
+        `The "${found.session.terminal}" adapter that held "${id}" is gone; restore its context to attach.`,
+      )
+    }
+    const command = adapter.attach(found.session.terminalSessionId)
+    if (
+      !Array.isArray(command?.argv) ||
+      command.argv.length === 0 ||
+      command.argv.some((part) => typeof part !== "string" || part.length === 0)
+    ) {
+      speakably(
+        `The "${found.session.terminal}" adapter answered a malformed attach command.`,
+      )
+    }
+    return {
+      argv: [...command.argv],
+      ...(command.env === undefined ? {} : { env: { ...command.env } }),
+    }
+  }
+
+  const archiveSession = async (id: string, withinContextId?: string) => {
+    const found = findSession(id)
+    if (found === undefined) {
+      speakably(`The session "${id}" does not exist.`)
+    }
+    if (withinContextId !== undefined && found.contextId !== withinContextId) {
+      speakably(
+        `The session "${id}" belongs to "${found.contextId}" — a context archives only its own sessions.`,
+      )
+    }
+    /* The record survives; the terminal's session does not. A gone adapter
+       still archives — the record is the point, and the terminal side is
+       already beyond reach. */
+    const adapter = adapterFor(found.contextId, found.session.terminal)
+    if (adapter !== undefined && found.session.terminalSessionId !== null) {
+      await throughAdapter(found.contextId, () =>
+        adapter.kill(found.session.terminalSessionId!),
+      )
+    }
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      contexts: document.contexts.map((candidate) => ({
+        ...candidate,
+        sessions: candidate.sessions.filter((session) => session.id !== id),
+      })),
+      archived: [
+        ...document.archived,
+        {
+          contextId: found.contextId,
+          session: { ...found.session, alive: false },
+        },
+      ],
+    }))
+  }
+
+  const restoreSession = async (id: string, withinContextId?: string) => {
+    const entry = writer
+      .current()
+      .archived.find((candidate) => candidate.session.id === id)
+    if (entry === undefined) {
+      speakably(`The session "${id}" is not in the archive.`)
+    }
+    if (withinContextId !== undefined && entry.contextId !== withinContextId) {
+      speakably(
+        `The session "${id}" belongs to "${entry.contextId}" — a context restores only its own sessions.`,
+      )
+    }
+    await writer.write((document: StateDocument) => {
+      if (
+        !document.contexts.some(
+          (candidate) => candidate.id === entry.contextId,
+        )
+      ) {
+        speakably(
+          `The context "${entry.contextId}" is not on the canvas; restore after it returns.`,
+        )
+      }
+      return {
+        ...document,
+        contexts: document.contexts.map((candidate) =>
+          candidate.id === entry.contextId
+            ? {
+                ...candidate,
+                sessions: [
+                  ...candidate.sessions,
+                  { ...entry.session, alive: false },
+                ],
+              }
+            : candidate,
+        ),
+        archived: document.archived.filter(
+          (candidate) => candidate.session.id !== id,
+        ),
+      }
+    })
+  }
+
+  const renameSession = async (
+    id: string,
+    displayName: string,
+    withinContextId?: string,
+  ) => {
+    if (!isSessionDisplayName(displayName)) {
+      speakably(
+        "The display name must be one trimmed line, at most 80 characters.",
+      )
+    }
+    const found = findSession(id)
+    if (found === undefined) {
+      speakably(`The session "${id}" does not exist.`)
+    }
+    if (withinContextId !== undefined && found.contextId !== withinContextId) {
+      speakably(
+        `The session "${id}" belongs to "${found.contextId}" — a context renames only its own sessions.`,
+      )
+    }
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      contexts: document.contexts.map((candidate) => ({
+        ...candidate,
+        sessions: candidate.sessions.map((session) =>
+          session.id === id ? { ...session, displayName } : session,
+        ),
+      })),
+    }))
+  }
+
   const pollOnce = async (): Promise<void> => {
     const document = writer.current()
     for (const context of document.contexts) {
@@ -503,6 +650,9 @@ export const createSessionHost = (options: {
       revive: (id) => reviveSession(id, contextId),
       move: (id, targetContextId) =>
         moveSession(id, targetContextId, contextId),
+      archive: (id) => archiveSession(id, contextId),
+      restore: (id) => restoreSession(id, contextId),
+      rename: (id, displayName) => renameSession(id, displayName, contextId),
       draw: () =>
         Promise.reject(new Error("The verb sessions.draw is not built yet.")),
     }),
@@ -511,10 +661,20 @@ export const createSessionHost = (options: {
       kill: (id) => killSession(id),
       revive: (id) => reviveSession(id),
       move: (id, contextId) => moveSession(id, contextId),
+      archive: (id) => archiveSession(id),
+      restore: (id) => restoreSession(id),
+      rename: (id, displayName) => renameSession(id, displayName),
+      archived: () =>
+        writer.current().archived.map((entry) => ({
+          contextId: entry.contextId,
+          id: entry.session.id,
+          displayName: entry.session.displayName,
+        })),
     }),
     wireHosting: (port) => {
       hostingPort = port
     },
+    attachCommandFor,
     registerAdapter: (contextId, terminal) => {
       byContext.set(contextId, terminal)
       byTerminalId.set(terminal.id, terminal)

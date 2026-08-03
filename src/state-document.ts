@@ -78,9 +78,17 @@ export type StoredInvocationAnswer =
   | { outcome: "result"; result: unknown }
   | { outcome: "error"; message: string }
 
+/** An archived session: off the canvas, record kept whole, owner named. */
+export type ArchivedSessionRecord = {
+  contextId: string
+  session: SessionRecord
+}
+
 export type StateDocument = {
   revision: number
   contexts: ContextRecord[]
+  /** The archive (amendment 01): restorable records, never on the canvas. */
+  archived: ArchivedSessionRecord[]
   /** Stored command answers by invocation id — retries are safe everywhere (§6). */
   invocations: Record<string, StoredInvocationAnswer>
 }
@@ -88,6 +96,7 @@ export type StateDocument = {
 export const emptyStateDocument = (): StateDocument => ({
   revision: 0,
   contexts: [],
+  archived: [],
   invocations: {},
 })
 
@@ -362,7 +371,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   const record = value
   expectExactKeys(
     record,
-    ["revision", "contexts", "invocations"],
+    ["revision", "contexts", "archived", "invocations"],
     "the state document",
   )
   if (
@@ -373,6 +382,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     refuse("revision must be a non-negative integer")
   }
   if (!Array.isArray(record.contexts)) refuse("contexts must be an array")
+  if (!Array.isArray(record.archived)) refuse("archived must be an array")
   if (!isRecord(record.invocations)) {
     refuse("invocations must be an object")
   }
@@ -385,6 +395,14 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     contexts: record.contexts.map((context: unknown, index: number) =>
       decodeContext(context, `contexts[${index}]`),
     ),
+    archived: record.archived.map((entry: unknown, index: number) => {
+      if (!isRecord(entry)) refuse(`archived[${index}] must be an object`)
+      expectExactKeys(entry, ["contextId", "session"], `archived[${index}]`)
+      return {
+        contextId: expectString(entry.contextId, `archived[${index}].contextId`),
+        session: decodeSession(entry.session, `archived[${index}].session`),
+      }
+    }),
     invocations,
   }
 }

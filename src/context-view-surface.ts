@@ -77,6 +77,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "EmptyState",
     "RegionFrame",
     "RegionTitle",
+    "SessionActions",
     "SessionCard",
     "SessionList",
     "SessionState",

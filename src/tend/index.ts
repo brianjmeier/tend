@@ -58,6 +58,15 @@ export interface Tend<Region = unknown, Card = unknown> {
     move(id: string, contextId: string): Promise<void>
     /** Verb: update a session's card UI — the caller's slot on that card. */
     draw(id: string, card: Card): Promise<void>
+    /** Verb: archive a session — off the canvas into the document's
+     *  archive, record kept whole; the terminal's session is killed. */
+    archive(id: string): Promise<void>
+    /** Verb: restore an archived session — back onto its owning context's
+     *  region, alive: false, revivable. A missing owner is a speakable
+     *  error. */
+    restore(id: string): Promise<void>
+    /** Verb: rename a session — the display name, validated like spawn's. */
+    rename(id: string, displayName: string): Promise<void>
   }
 }
 

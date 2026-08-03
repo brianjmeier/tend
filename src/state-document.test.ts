@@ -42,6 +42,22 @@ const populatedDocument = (): StateDocument => ({
       ],
     },
   ],
+  archived: [
+    {
+      contextId: "workers",
+      session: {
+        id: "sess-old",
+        displayName: "Shelved",
+        alive: false,
+        machine: "local",
+        terminal: "zellij",
+        terminalSessionId: null,
+        token: "tok-old",
+        launch: { executable: "sh" },
+        card: { context: null, agent: null },
+      },
+    },
+  ],
   invocations: {
     "inv-1": { outcome: "result", result: { sessionId: "sess-a1" } },
     "inv-2": { outcome: "error", message: "The PR does not exist." },
@@ -53,6 +69,7 @@ describe("emptyStateDocument", () => {
     expect(emptyStateDocument()).toEqual({
       revision: 0,
       contexts: [],
+      archived: [],
       invocations: {},
     })
   })
@@ -192,6 +209,7 @@ describe("decodeStateDocument", () => {
             extra: true,
           },
         ],
+        archived: [],
         invocations: {},
       }),
     ).toThrow(/extra/)
@@ -218,6 +236,7 @@ describe("decodeStateDocument", () => {
             sessions: [],
           },
         ],
+        archived: [],
         invocations: {},
       }),
     ).toThrow(/vibes-off/)
@@ -225,13 +244,13 @@ describe("decodeStateDocument", () => {
 
   test("a non-integer revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: 1.5, contexts: [], invocations: {} }),
+      decodeStateDocument({ revision: 1.5, contexts: [], archived: [], invocations: {} }),
     ).toThrow(/revision/)
   })
 
   test("a negative revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: -1, contexts: [], invocations: {} }),
+      decodeStateDocument({ revision: -1, contexts: [], archived: [], invocations: {} }),
     ).toThrow(/revision/)
   })
 
@@ -240,6 +259,7 @@ describe("decodeStateDocument", () => {
       decodeStateDocument({
         revision: 0,
         contexts: [],
+        archived: [],
         invocations: { "inv-1": { outcome: "pending" } },
       }),
     ).toThrow(/outcome/)

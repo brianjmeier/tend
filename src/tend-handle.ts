@@ -78,6 +78,9 @@ export type SessionVerbs = {
   revive(id: string): Promise<void>
   move(id: string, contextId: string): Promise<void>
   draw(id: string, card: unknown): Promise<void>
+  archive(id: string): Promise<void>
+  restore(id: string): Promise<void>
+  rename(id: string, displayName: string): Promise<void>
 }
 
 const notBuilt = (verb: string): Promise<never> =>
@@ -89,6 +92,9 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   revive: () => notBuilt("revive"),
   move: () => notBuilt("move"),
   draw: () => notBuilt("draw"),
+  archive: () => notBuilt("archive"),
+  restore: () => notBuilt("restore"),
+  rename: () => notBuilt("rename"),
 }
 
 export const makeTendHandle = (options: {
@@ -151,6 +157,18 @@ export const makeTendHandle = (options: {
       draw: async (id, card) => {
         assertLive()
         return sessionVerbs.draw(id, card)
+      },
+      archive: async (id) => {
+        assertLive()
+        return sessionVerbs.archive(id)
+      },
+      restore: async (id) => {
+        assertLive()
+        return sessionVerbs.restore(id)
+      },
+      rename: async (id, displayName) => {
+        assertLive()
+        return sessionVerbs.rename(id, displayName)
       },
     },
   }
