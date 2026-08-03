@@ -10,7 +10,6 @@ export interface TendSettings {
   readonly appearance: "light" | "dark"
   readonly contextsDirectory: string
   readonly repositoryPath: string
-  readonly remoteHomes?: readonly string[]
   /**
    * Prop 2 — the shared board — behind its experimental flag. Absent means off,
    * so a settings file that never mentions it gets no board chips, no board
@@ -213,7 +212,7 @@ export interface TendCanvasContextBoard {
  * What a context asks when a session arrives by user gesture, compiled
  * daemon-side from the board vocabulary and carried whole on the snapshot —
  * inline, not summary-plus-fetch, because the drop gesture cannot wait on a
- * round trip to a possibly-remote home. Absent means no question: the move
+ * round trip. Absent means no question: the move
  * fires the moment the card lands.
  */
 export interface TendCanvasContextIntake {
@@ -248,51 +247,11 @@ export interface TendCanvasContext {
   /** The question this context asks at its door, when it asks one. */
   readonly intake?: TendCanvasContextIntake
   readonly issue?: TendCanvasIssue
-  /**
-   * Home affiliation, a homeId (`"ssh:<host>"`). Absent means the local home.
-   * Assigned by the shell's client layer, never by a daemon: a remote home's
-   * contexts always carry it once merged onto the canvas.
-   */
-  readonly home?: string
-  /**
-   * True while this context belongs to a remote home whose stream is
-   * unreachable and its last-known snapshot is being retained. Shell-assigned
-   * like `home` — the canvas-stream decoder rejects any wire context carrying
-   * it.
-   */
-  readonly unreachable?: true
-  /**
-   * Session ids that flipped to `requires-attention` while this remote home was
-   * unreachable, surfaced on the first snapshot after reconnect. Shell-assigned
-   * like `home`; the canvas-stream decoder rejects any wire context carrying it.
-   */
-  readonly attentionWhileAway?: readonly string[]
 }
 
 export interface TendCanvasSnapshot {
   readonly revision: number
   readonly contexts: readonly TendCanvasContext[]
-}
-
-export interface TendHomeView {
-  readonly id: string
-  readonly host: string
-  readonly status: "connected" | "connecting" | "unreachable"
-  readonly issue?: {
-    readonly code: string
-    readonly message: string
-  }
-}
-
-export interface TendHomeProvisionStage {
-  readonly id: string
-  readonly ok: boolean
-  readonly detail?: string
-}
-
-export interface TendHomeProvisionResult {
-  readonly host: string
-  readonly stages: readonly TendHomeProvisionStage[]
 }
 
 export interface TendSessionView {
@@ -340,13 +299,11 @@ export type TendClientState =
       readonly status: "connecting"
       readonly settings?: TendSettings
       readonly snapshot?: TendCanvasSnapshot
-      readonly homes?: readonly TendHomeView[]
     }
   | {
       readonly status: "ready"
       readonly snapshot: TendCanvasSnapshot
       readonly settings: TendSettings
-      readonly homes?: readonly TendHomeView[]
     }
   | {
       readonly status: "unavailable"
@@ -368,7 +325,6 @@ export type TendClientState =
       }
       readonly snapshot?: TendCanvasSnapshot
       readonly settings?: TendSettings
-      readonly homes?: readonly TendHomeView[]
     }
 
 export interface TendClientPort {
@@ -434,7 +390,6 @@ export interface TendClientPort {
     data?: Readonly<Record<string, TendArtifactJsonValue>>,
   ) => Promise<void>
   readonly updateSettings: (settings: TendSettings) => Promise<void>
-  readonly provisionHome: (host: string) => Promise<TendHomeProvisionResult>
   readonly attachment: TendAttachmentPort
 }
 
@@ -485,16 +440,15 @@ export interface FakeTendClientOptions {
     data?: Readonly<Record<string, TendArtifactJsonValue>>,
   ) => Promise<void>
   readonly updateSettings?: (settings: TendSettings) => Promise<void>
-  readonly provisionHome?: (host: string) => Promise<TendHomeProvisionResult>
   readonly attachment?: TendAttachmentPort
 }
 
 /* The fake used to hand the app whatever object a test wrote — unfrozen, with
    every untouched context carried across publishes **by reference**. Production
    does the opposite: a snapshot arrives as JSON, the canvas-stream decoder walks
-   it into a wholly new deeply frozen graph, and the client layer merges homes on
-   top of that. Nothing survives a publish by identity, and nothing the app holds
-   can be written to. A fake steadier than the thing it stands for is not a
+   it into a wholly new deeply frozen graph. Nothing survives a publish by
+   identity, and nothing the app holds can be written to. A fake steadier than
+   the thing it stands for is not a
    convenience, it is a blind spot — it is why the intake panel could compare its
    document by object identity, close itself mid-typing whenever any agent
    anywhere printed a line, and have no test able to see it.
@@ -505,13 +459,9 @@ export interface FakeTendClientOptions {
    cycle.
 
    Note what this deliberately does *not* do: re-run `decodeSnapshot`. That
-   decodes the **wire**, and this port sits one step later — after the client
-   layer has stamped `home`, `unreachable` and `attentionWhileAway`, which the
-   wire decoder rejects on purpose. Nor is the decoder idempotent: it accepts an
-   issue only with its *wire* sentence and hands back the *safe* one, so its own
-   output will not go through it twice. Running it here would have meant
-   rewriting eight tests into a vocabulary this boundary does not speak, four of
-   them the very tests covering the shell-assigned fields. Freezing and
+   decodes the **wire**, and this port sits one step later. Nor is the decoder
+   idempotent: it accepts an issue only with its *wire* sentence and hands back
+   the *safe* one, so its own output will not go through it twice. Freezing and
    rebuilding is the property production actually has here; wire validation
    belongs to `canvas-stream.test.ts`, which does it against the wire. */
 const deepFreeze = <Value>(value: Value): Value => {
@@ -784,9 +734,6 @@ export const createFakeTendClient = (
       })),
     invokeContextAction: options.invokeContextAction ?? (async () => undefined),
     updateSettings: options.updateSettings ?? (async () => undefined),
-    provisionHome:
-      options.provisionHome ??
-      (async (host) => ({ host, stages: [] })),
     attachment:
       options.attachment ??
       {

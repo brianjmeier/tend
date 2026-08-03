@@ -28,37 +28,6 @@ describe("Tend visual fixtures", () => {
     ])
   })
 
-  test("merges a connected and an unreachable remote home", () => {
-    const homes = getVisualState("homes")
-
-    expect(homes.status).toBe("ready")
-    expect(homes.settings?.remoteHomes).toEqual(["devbox", "ci-box"])
-    expect(homes.homes).toEqual([
-      { id: "ssh:devbox", host: "devbox", status: "connected" },
-      {
-        id: "ssh:ci-box",
-        host: "ci-box",
-        status: "unreachable",
-        issue: {
-          code: "home-daemon-unreachable",
-          message: "Tend could not reach this home’s daemon. Retry to reconnect.",
-        },
-      },
-    ])
-    const remote = homes.snapshot?.contexts.find(
-      (context) => context.home === "ssh:devbox",
-    )
-    expect(remote?.title).toBe("PR Medics")
-
-    // The unreachable home retains its last snapshot behind the stamp, with a
-    // while-you-were-away session surfaced.
-    const retained = homes.snapshot?.contexts.find(
-      (context) => context.home === "ssh:ci-box",
-    )
-    expect(retained?.unreachable).toBe(true)
-    expect(retained?.attentionWhileAway).toEqual(["PR #150 · Chase down the flake"])
-  })
-
   test("extends the approved canvas for the dense fixture", () => {
     const dense = getVisualState("dense")
 

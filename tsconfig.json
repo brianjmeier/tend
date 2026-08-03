@@ -9,8 +9,7 @@
     "types": ["bun"],
     // The package the daemon synthesizes at build time. examples/ and
     // examples/contexts/ each map it already; mapping it here too is what lets
-    // anything under scripts/ reach a context's own code — the devbox board
-    // fixture compiles the pr-medics fleet board rather than imitating it.
+    // anything under scripts/ reach a context's own code.
     // `tend/ui` rides along for the same reason bun test needs it: the root
     // tsconfig is the one bun resolves runtime paths from, and a test that
     // renders an example's `tend.view.tsx` for real follows its import here.

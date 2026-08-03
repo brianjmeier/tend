@@ -4,16 +4,7 @@ import { dirname, resolve } from "node:path"
 const projectRoot = resolve(import.meta.dir, "..")
 const entrypoint = resolve(projectRoot, "src", "daemon-sidecar.ts")
 
-// `--all-targets` also cross-compiles the Linux daemons a remote home is
-// provisioned with. Without it the build stays darwin-only, exactly as before,
-// so `tauri:dev` never pays for the extra targets.
-const allTargets = process.argv.includes("--all-targets")
-
-type DaemonTarget =
-  | "bun-darwin-arm64"
-  | "bun-darwin-x64"
-  | "bun-linux-x64"
-  | "bun-linux-arm64"
+type DaemonTarget = "bun-darwin-arm64" | "bun-darwin-x64"
 
 const buildDaemon = async (compileTarget: DaemonTarget, outfile: string) => {
   await mkdir(dirname(outfile), { recursive: true })
@@ -63,18 +54,3 @@ await buildDaemon(
   compileTarget,
   resolve(projectRoot, "src-tauri", "binaries", `tend-daemon-${targetTriple}`),
 )
-
-// The Linux daemons are bundled as tauri `resources` (not `externalBin`): the
-// shell pushes the one matching a remote home's detected architecture over ssh.
-if (allTargets) {
-  const linuxTargets = [
-    ["bun-linux-x64", "tend-daemon-x86_64-unknown-linux-gnu"],
-    ["bun-linux-arm64", "tend-daemon-aarch64-unknown-linux-gnu"],
-  ] as const
-  for (const [compileTarget, name] of linuxTargets) {
-    await buildDaemon(
-      compileTarget,
-      resolve(projectRoot, "src-tauri", "resources", name),
-    )
-  }
-}

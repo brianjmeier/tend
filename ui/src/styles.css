@@ -944,8 +944,7 @@ select:focus-visible {
 
 .session-card__state--error,
 .session-card__state--running,
-.session-card__state--requires-attention,
-.session-card__state--unreachable {
+.session-card__state--requires-attention {
   padding: 3px 7px;
   border: 1px solid currentColor;
   border-radius: 4px;
@@ -956,7 +955,6 @@ select:focus-visible {
   text-transform: uppercase;
 }
 
-.session-card__state--unreachable,
 .session-card__state--error,
 .session-card__state--requires-attention {
   color: var(--critical-text);
@@ -2361,12 +2359,10 @@ select:focus-visible {
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
-/* Settings is the one dialog wide enough to hold two columns, and it centers
-   rather than hanging from the bar so a taller homes list stays on screen. No
-   max-height: the panel is sized by its content, so nothing can be clipped or
-   hidden behind the pinned actions row. */
+/* Settings centers rather than hanging from the bar. No max-height: the panel
+   is sized by its content, so nothing can be clipped or hidden behind the
+   pinned actions row. */
 .paper-dialog--settings {
-  width: min(940px, calc(100vw - 64px));
   max-height: none;
   border: 1px solid var(--line);
   border-radius: var(--radius-dialog);
@@ -2389,43 +2385,26 @@ select:focus-visible {
   font-weight: 500;
 }
 
-/* Settings never scrolls: the dialog is sized to hold its content. Two
-   columns keep it short enough that the eight-home maximum still fits — the
-   left column's height is fixed by construction (appearance + two paths), so
-   only the homes list grows. */
+/* Settings never scrolls: the dialog is sized to hold its content, which is
+   one short stack — appearance, the two paths, the board switch. */
 .settings-form {
   display: grid;
   align-content: start;
-  align-items: start;
-  gap: 18px 32px;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
   padding: 22px 24px 24px;
 }
 
-/* Appearance spans both columns so each column below it starts with a label
-   and an input at the same height — the two inputs read as one row. */
-.settings-appearance {
-  grid-column: 1 / -1;
-}
-
-/* The left column is a single grid cell holding its own stack, so the homes
-   list growing beside it never stretches these fields apart. */
 .settings-column {
   display: grid;
   align-content: start;
   gap: 18px;
 }
 
-/* Deliberately no narrow-viewport collapse: stacking would put all eight
-   homes below the paths and overflow the dialog vertically at the 720px
-   minimum window, where two ~300px columns still fit comfortably. */
-
 /* Prop 2's switch: one flat row across the foot of the form, under everything
    the daily driver actually needs. Firm chrome and print voice like the rest of
    settings — the word in the label is the only warning the board gets. */
 .settings-board {
   display: flex;
-  grid-column: 1 / -1;
   align-items: center;
   gap: 9px;
   cursor: pointer;
@@ -2446,179 +2425,11 @@ select:focus-visible {
 }
 
 .settings-form__error {
-  grid-column: 1 / -1;
   margin: 0;
   color: var(--critical-text);
   font-family: var(--mono);
   font-size: 12px;
   line-height: 1.45;
-}
-
-/* Remote homes: firm chrome list, machine-voice provisioning progress. The
-   status dot mirrors the canvas dot but is driven by each home's live stream
-   state (positive/neutral/negative). This is settings chrome, so every word
-   here is print — the hand voice belongs to agents, not to a form. */
-/* 7px matches .path-field's label-to-input gap, so the add input sits at the
-   same height as the contexts-directory input beside it. */
-.settings-homes {
-  display: grid;
-  gap: 7px;
-}
-
-.settings-homes__list {
-  margin-top: 5px;
-}
-
-.settings-homes > span {
-  font-size: 15px;
-}
-
-.settings-homes__empty {
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.settings-homes__list {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.settings-home {
-  display: grid;
-  gap: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-  background: var(--surface-strong);
-}
-
-.settings-home__row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 8px 8px 12px;
-}
-
-/* Dot and host read as one unit; the actions sit against the right edge. */
-.settings-home__identity {
-  display: flex;
-  overflow: hidden;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 9px;
-}
-
-.settings-home__host {
-  overflow: hidden;
-  font-family: var(--mono);
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The live stream state, in the same small-caps machine voice the landing
-   demo uses for facts the daemon reports rather than the user typed. */
-.settings-home__status {
-  flex: 0 0 auto;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-}
-
-.settings-home__status--positive {
-  color: var(--positive-text);
-}
-
-.settings-home__status--negative {
-  color: var(--critical-text);
-}
-
-.settings-home__action {
-  flex: 0 0 auto;
-  min-height: 30px;
-  padding: 4px 10px;
-  border-color: color-mix(in srgb, var(--line) 45%, transparent);
-  color: var(--ink);
-  font-size: 13px;
-}
-
-.settings-home__remove {
-  flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  color: var(--muted);
-}
-
-/* Why a home is unreachable, under its row. Shares the provision block's inset
-   and hairline so a home showing both reads as one column, and takes the
-   critical tone because this is always a fault rather than progress. */
-.settings-home__issue {
-  margin: 0;
-  padding: 8px 12px 9px 32px;
-  border-top: 1px solid var(--hairline);
-  color: var(--critical-text);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-/* Provisioning output hangs under the row behind a hairline, indented to the
-   host so the stages read as that home's log rather than loose debug text. */
-.settings-home__provision {
-  display: grid;
-  gap: 3px;
-  padding: 8px 12px 9px 32px;
-  border-top: 1px solid var(--hairline);
-}
-
-.settings-home__stage {
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 12px;
-  letter-spacing: 0.01em;
-}
-
-.settings-home__stage--failed {
-  color: var(--critical-text);
-}
-
-.settings-home-add {
-  display: grid;
-  gap: 7px;
-}
-
-.settings-home-add__row {
-  display: flex;
-  gap: 9px;
-}
-
-.settings-home-add__row input {
-  flex: 1 1 auto;
-  height: 42px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-field);
-  background: var(--surface-strong);
-  font-family: var(--mono);
-  font-size: 13px;
-}
-
-.status-dot--positive {
-  background: var(--positive-dot);
-}
-
-.status-dot--neutral {
-  background: var(--muted);
-}
-
-.status-dot--negative {
-  background: var(--danger);
 }
 
 .path-field {

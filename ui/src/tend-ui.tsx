@@ -95,9 +95,7 @@ export interface TendViewRuntime {
   readonly view: TendContextView
   readonly titleId: string
   readonly availability: "active" | "unavailable"
-  readonly unreachable: boolean
-  readonly attentionWhileAway: readonly string[]
-  /** The host a remote region runs on, already stripped of its `ssh:` prefix. */
+  /** The host this context launches its sessions on, when it names one. */
   readonly transportHost?: string
   readonly dispatch: TendActions["dispatch"]
   /** The context's board summary, when it has one. */
@@ -131,8 +129,6 @@ export interface TendViewRuntime {
 export interface TendSessionRuntime {
   readonly mutation: (sessionId: string) => SessionMutation | undefined
   readonly isDragging: (sessionId: string) => boolean
-  /** The region's home is unreachable: rows list, writes are suppressed. */
-  readonly actionsDisabled: boolean
   readonly onPointerDown: (
     event: React.PointerEvent<HTMLElement>,
     session: TendCanvasSession,
@@ -336,11 +332,6 @@ export function RegionTitle({ children }: { readonly children?: ReactNode }) {
             source needs attention
           </span>
         ) : null}
-        {runtime.unreachable ? (
-          <span className="session-card__state session-card__state--unreachable">
-            unreachable
-          </span>
-        ) : null}
         {children}
       </div>
       <span className="context-region__count">
@@ -383,23 +374,6 @@ export function EmptyState({ children }: { readonly children?: ReactNode }) {
   return <p className="empty-context">{children ?? "No active sessions."}</p>
 }
 
-/**
- * The reconnect note: printed while sessions flipped to needing you during a
- * remote home's outage, and nothing the rest of the time. The default view
- * places it in its header; a custom view that writes its own header keeps
- * the affordance by placing this one — without it, a region that came back
- * from an outage would have nowhere to say so.
- */
-export function AwayNote() {
-  const runtime = useRuntime()
-  if (runtime.attentionWhileAway.length === 0) return null
-  return (
-    <span className="context-region__margin-note context-region__margin-note--critical">
-      while you were away
-    </span>
-  )
-}
-
 /* ————— authored content ————— */
 
 /**
@@ -423,9 +397,7 @@ export function PresentationStrip() {
         <div className="context-presentation__surface">
           <ArtifactRenderer
             document={presentation.document}
-            {...(runtime.unreachable
-              ? {}
-              : { dispatchAction: runtime.dispatch })}
+            dispatchAction={runtime.dispatch}
           />
         </div>
       )}
@@ -442,7 +414,7 @@ export function PresentationStrip() {
                 <button
                   className="compact-action"
                   type="button"
-                  disabled={runtime.unreachable || mutation?.phase === "pending"}
+                  disabled={mutation?.phase === "pending"}
                   aria-label={label}
                   onClick={() => runtime.invokeLegacyAction(action.id)}
                 >
@@ -537,7 +509,7 @@ export function ActionButton({
       <button
         className="artifact-action"
         type="button"
-        disabled={runtime.unreachable || pending}
+        disabled={pending}
         onClick={() => {
           setPending(true)
           setError(undefined)
@@ -931,7 +903,7 @@ export function SessionActions({
   const title = titleOf(resolved)
   const identity = identityOf(resolved)
   const archivePending = mutation !== undefined && mutation.phase !== "failed"
-  const actionsBlocked = archivePending || runtime.session.actionsDisabled
+  const actionsBlocked = archivePending
   const archiveLabel =
     mutation?.kind === "archive" && mutation.phase === "pending"
       ? `Archiving ${resolved.id}`
@@ -1168,7 +1140,6 @@ export function DefaultContextView() {
           <Board />
         </RegionTitle>
         {hasProblem ? null : <StatusNote />}
-        <AwayNote />
       </header>
       {hasProblem ? (
         <div className="context-load-error" role="alert">

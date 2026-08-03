@@ -526,89 +526,10 @@ describe("Tend application bootstrap", () => {
     expect(view.getByRole("dialog", { name: "Settings" })).toBeTruthy()
   })
 
-  /* `TendHomeView.issue` is decoded, carried through the merge, and asserted in
-     `tauri-client.test.ts` — and until now `App.tsx` rendered it nowhere. The
-     only `issue.message` sites were the app bar, the session card and the
-     context region, so a home's issue was a sentence no person could reach.
-
-     What that cost: a home on a foreign Tend build and a home that is simply
-     down were the same row on screen — same dot, same word, same button — which
-     is exactly the confusion the build fingerprint exists to end. This asserts
-     the general property rather than the skew case, because every home issue
-     had the same problem and a skew-only fix would leave the hole open under
-     the next code. */
-  test("says why a remote home is unreachable, whatever the reason", async () => {
-    const client = createFakeTendClient({
-      status: "ready",
-      snapshot: { revision: 1, contexts: [] },
-      settings: {
-        appearance: "light",
-        contextsDirectory: "/Users/brian/.config/tend/contexts",
-        repositoryPath: "/Users/brian/dev/project",
-        remoteHomes: ["devbox", "ci-box"],
-      },
-      homes: [
-        {
-          id: "ssh:devbox",
-          host: "devbox",
-          status: "unreachable",
-          issue: {
-            code: "home-daemon-outdated",
-            message:
-              "This home runs a different Tend build. Set it up again from Settings to update it.",
-          },
-        },
-        {
-          id: "ssh:ci-box",
-          host: "ci-box",
-          status: "unreachable",
-          issue: {
-            code: "home-daemon-unreachable",
-            message: "Tend could not reach this home’s daemon. Retry to reconnect.",
-          },
-        },
-      ],
-    })
-    const view = render(<TendApp client={client} />)
-
-    fireEvent.click(view.getByRole("button", { name: "Settings" }))
-    await act(async () => {})
-
-    // Two homes, both "unreachable", telling the person different things.
-    expect(
-      view.getByText(
-        "This home runs a different Tend build. Set it up again from Settings to update it.",
-      ),
-    ).toBeTruthy()
-    expect(
-      view.getByText("Tend could not reach this home’s daemon. Retry to reconnect."),
-    ).toBeTruthy()
-  })
-
-  test("a connected home carries no issue line at all", async () => {
-    const client = createFakeTendClient({
-      status: "ready",
-      snapshot: { revision: 1, contexts: [] },
-      settings: {
-        appearance: "light",
-        contextsDirectory: "/Users/brian/.config/tend/contexts",
-        repositoryPath: "/Users/brian/dev/project",
-        remoteHomes: ["devbox"],
-      },
-      homes: [{ id: "ssh:devbox", host: "devbox", status: "connected" }],
-    })
-    const view = render(<TendApp client={client} />)
-
-    fireEvent.click(view.getByRole("button", { name: "Settings" }))
-    await act(async () => {})
-
-    expect(view.container.querySelector(".settings-home__issue")).toBeNull()
-  })
-
-  /* Retry re-bootstraps and re-probes, which cannot change which binary is on
-     the far end — the same reason the ensure loop correctly stops retrying a
-     skewed home. Offering it beside a sentence that says to quit and reopen
-     points at the one action that will not work. */
+  /* A daemon on a foreign Tend build and a daemon that is simply down read the
+     same on screen unless the copy says otherwise — which is exactly the
+     confusion the build fingerprint exists to end. Retrying cannot change which
+     binary is on the far end, so the skew sentence must not offer one. */
   test("offers no retry for a daemon on a different build", () => {
     const client = createFakeTendClient({
       status: "unavailable",
@@ -667,14 +588,13 @@ describe("Tend application bootstrap", () => {
   })
 
   /* Locks the composition rather than a fix: the canvas is driven by the
-     snapshot alone, with no gate on the client's status. Two separate repairs
-     depend on that — remote contexts surviving the merge when there is no local
-     snapshot, and remote homes being set up at all when the local daemon is
-     unavailable at bootstrap. Both deliver exactly nothing if a
-     `status === "ready"` gate ever grows in front of the canvas, and it would
-     look entirely reasonable to whoever added it. This passes today; it exists
-     so that stops being quiet. */
-  test("still shows a remote home's contexts while the local daemon is unavailable", () => {
+     snapshot alone, with no gate on the client's status. The last canvas a
+     person saw stays on screen while the daemon is away, which is what makes
+     the sentence in the app bar the only thing that changed. All of that
+     delivers exactly nothing if a `status === "ready"` gate ever grows in front
+     of the canvas, and it would look entirely reasonable to whoever added it.
+     This passes today; it exists so that stops being quiet. */
+  test("still shows the last canvas while the daemon is unavailable", () => {
     const client = createFakeTendClient({
       status: "unavailable",
       issue: {
@@ -688,12 +608,10 @@ describe("Tend application bootstrap", () => {
             id: "pr-medics",
             title: "PR Medics",
             availability: "active",
-            home: "ssh:devbox",
             sessions: [],
           },
         ],
       },
-      homes: [{ id: "ssh:devbox", host: "devbox", status: "connected" }],
       settings: {
         appearance: "light",
         contextsDirectory: "/Users/brian/.config/tend/contexts",
@@ -786,8 +704,8 @@ describe("Tend application bootstrap", () => {
 
     fireEvent.click(view.getByRole("button", { name: "Settings" }))
     const dialog = view.getByRole("dialog", { name: "Settings" })
-    // Two path fields, the add-a-remote-home field, and the board's checkbox.
-    expect(dialog.querySelectorAll('input:not([type="radio"])')).toHaveLength(4)
+    // Two path fields and the board's checkbox.
+    expect(dialog.querySelectorAll('input:not([type="radio"])')).toHaveLength(3)
     expect(dialog.querySelectorAll('input[type="radio"]')).toHaveLength(2)
     // A toggle commits the moment it is chosen — no Save button involved.
     fireEvent.click(view.getByRole("radio", { name: "Light" }))
@@ -855,25 +773,19 @@ describe("Tend application bootstrap", () => {
     })
     fireEvent.blur(view.getByLabelText("Repository path"))
     await act(async () => {})
-    fireEvent.input(view.getByLabelText("Add a remote home"), {
-      target: { value: "devbox" },
-    })
-    fireEvent.click(view.getByRole("button", { name: "Add" }))
-    await act(async () => {})
     expect(state.settings?.appearance).toBe("dark")
-    expect(state.settings?.remoteHomes).toEqual(["devbox"])
+    expect(state.settings?.repositoryPath).toBe("/Users/brian/dev/scratch")
 
     fireEvent.click(view.getByRole("button", { name: "Cancel" }))
     await act(async () => {})
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
 
-    // The pre-open snapshot is what was persisted last, remote homes included.
+    // The pre-open snapshot is what was persisted last.
     expect(saves.at(-1)).toEqual({
       appearance: "light",
       contextsDirectory: "/Users/brian/.config/tend/contexts",
       repositoryPath: "/Users/brian/dev/project",
     })
-    expect(state.settings?.remoteHomes).toBeUndefined()
   })
 
   test("closes with X while keeping the autosaved changes", async () => {
@@ -940,92 +852,6 @@ describe("Tend application bootstrap", () => {
     await act(async () => {})
 
     expect(document.activeElement).toBe(repositoryInput)
-  })
-
-  test("lists remote homes, provisions one, and autosaves an added host", async () => {
-    const saved: { current: NonNullable<TendClientState["settings"]> | null } = {
-      current: null,
-    }
-    const client = createFakeTendClient(
-      {
-        status: "ready",
-        snapshot: { revision: 1, contexts: [] },
-        settings: {
-          appearance: "light",
-          contextsDirectory: "/Users/brian/.config/tend/contexts",
-          repositoryPath: "/Users/brian/dev/project",
-          remoteHomes: ["devbox"],
-        },
-        homes: [{ id: "ssh:devbox", host: "devbox", status: "connected" }],
-      },
-      {
-        provisionHome: async (host) => ({
-          host,
-          stages: [
-            { id: "probe-ssh", ok: true },
-            { id: "detect-arch", ok: true, detail: "x86_64-unknown-linux-gnu" },
-            { id: "verify-health", ok: false },
-          ],
-        }),
-        updateSettings: async (settings) => {
-          saved.current = settings
-        },
-      },
-    )
-    const view = render(<TendApp client={client} />)
-
-    fireEvent.click(view.getByRole("button", { name: "Settings" }))
-    const dialog = view.getByRole("dialog", { name: "Settings" })
-
-    // The configured home is listed with a positive (connected) status dot.
-    expect(view.getByText("devbox")).toBeTruthy()
-    expect(dialog.querySelector(".status-dot--positive")).not.toBeNull()
-
-    // Provisioning renders machine-voice staged progress inside the dialog.
-    fireEvent.click(view.getByRole("button", { name: "Set up" }))
-    await act(async () => {})
-    expect(view.getByText("probe-ssh ok")).toBeTruthy()
-    expect(
-      view.getByText("detect-arch ok x86_64-unknown-linux-gnu"),
-    ).toBeTruthy()
-    expect(view.getByText("verify-health failed")).toBeTruthy()
-
-    // Adding a home commits on the spot — no Save button involved.
-    fireEvent.input(view.getByLabelText("Add a remote home"), {
-      target: { value: "ci-box" },
-    })
-    fireEvent.click(view.getByRole("button", { name: "Add" }))
-    expect(view.getByText("ci-box")).toBeTruthy()
-    await act(async () => {})
-    expect(saved.current?.remoteHomes).toEqual(["devbox", "ci-box"])
-
-    // Removing one commits too, and drops that home's provisioning output.
-    fireEvent.click(view.getByRole("button", { name: "Remove devbox" }))
-    await act(async () => {})
-    expect(saved.current?.remoteHomes).toEqual(["ci-box"])
-    expect(view.queryByText("probe-ssh ok")).toBeNull()
-  })
-
-  test("rejects an invalid remote home with an inline error", async () => {
-    const client = createFakeTendClient({
-      status: "ready",
-      snapshot: { revision: 1, contexts: [] },
-      settings: {
-        appearance: "light",
-        contextsDirectory: "/Users/brian/.config/tend/contexts",
-        repositoryPath: "/Users/brian/dev/project",
-      },
-    })
-    const view = render(<TendApp client={client} />)
-
-    fireEvent.click(view.getByRole("button", { name: "Settings" }))
-    fireEvent.input(view.getByLabelText("Add a remote home"), {
-      target: { value: "user@devbox" },
-    })
-    fireEvent.click(view.getByRole("button", { name: "Add" }))
-
-    expect(view.getByRole("alert").textContent).toContain("valid host alias")
-    expect(view.queryByText("user@devbox")).toBeNull()
   })
 
   test("suggests directories while editing settings paths", async () => {
@@ -3969,38 +3795,6 @@ describe("Tend context transport badge", () => {
     expect(view.getByText("2 sessions · devbox over ssh")).toBeTruthy()
     expect(view.getByText("1 session").textContent).not.toContain("over ssh")
   })
-
-  test("prints a remote home's host in the transport badge slot", () => {
-    const client = createFakeTendClient({
-      status: "ready",
-      settings: {
-        appearance: "light",
-        contextsDirectory: "/Users/brian/.config/tend/contexts",
-        repositoryPath: "/Users/brian/dev/project",
-      },
-      snapshot: {
-        revision: 1,
-        contexts: [
-          {
-            id: "pr-medics",
-            title: "PR Medics",
-            availability: "active",
-            home: "ssh:devbox",
-            // Both present: the load-bearing home wins over the cosmetic badge.
-            execution: { kind: "ssh", host: "stale-host" },
-            sessions: [
-              { id: "medic-1", attachmentId: "attachment-medic-1", lifecycle: "alive" },
-            ],
-          },
-        ],
-      },
-      homes: [{ id: "ssh:devbox", host: "devbox", status: "connected" }],
-    })
-    const view = render(<TendApp client={client} />)
-
-    expect(view.getByText("1 session · devbox over ssh")).toBeTruthy()
-  })
-
 })
 
 describe("Tend context margin notes", () => {
@@ -4035,110 +3829,6 @@ describe("Tend context margin notes", () => {
     expect(note.className).toContain("context-region__margin-note")
     expect(note.className).toContain("context-region__margin-note--warning")
     expect(note.closest("header")).toBeTruthy()
-  })
-})
-
-describe("Tend unreachable remote home", () => {
-  const unreachableSettings = {
-    appearance: "light" as const,
-    contextsDirectory: "/Users/brian/.config/tend/contexts",
-    repositoryPath: "/Users/brian/dev/project",
-  }
-
-  test("stamps an unreachable context and quiets its actions", () => {
-    const client = createFakeTendClient({
-      status: "ready",
-      settings: unreachableSettings,
-      snapshot: {
-        revision: 1,
-        contexts: [
-          {
-            id: "ci-medics",
-            title: "CI Medics",
-            availability: "active",
-            home: "ssh:ci-box",
-            unreachable: true,
-            presentation: {
-              revision: 1,
-              actions: [{ id: "review-next", label: "Review next" }],
-            },
-            sessions: [
-              {
-                id: "medic-150",
-                attachmentId: "ci-box-medic-150",
-                lifecycle: "alive",
-                activity: "requires-attention",
-              },
-            ],
-          },
-        ],
-      },
-      homes: [
-        {
-          id: "ssh:ci-box",
-          host: "ci-box",
-          status: "unreachable",
-          issue: {
-            code: "home-daemon-unreachable",
-            message: "Tend could not reach this home’s daemon. Retry to reconnect.",
-          },
-        },
-      ],
-    })
-    const view = render(<TendApp client={client} />)
-
-    // The hand-voice stamp lives in the session-state stamp family.
-    const stamp = view.getByText("unreachable")
-    expect(stamp.className).toContain("session-card__state--unreachable")
-    // Last-known session state still lists.
-    expect(view.getByText("needs you")).toBeTruthy()
-    // Every mutating action is disabled: session actions and presentation.
-    expect(
-      (view.getByRole("button", { name: "Rename session medic-150" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true)
-    expect(
-      (view.getByRole("button", { name: "Archive medic-150" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true)
-    expect(
-      (view.getByRole("button", { name: "Review next" }) as HTMLButtonElement).disabled,
-    ).toBe(true)
-  })
-
-  test("handwrites a while-you-were-away note for reconnect attention", () => {
-    const client = createFakeTendClient({
-      status: "ready",
-      settings: unreachableSettings,
-      snapshot: {
-        revision: 1,
-        contexts: [
-          {
-            id: "ci-medics",
-            title: "CI Medics",
-            availability: "active",
-            home: "ssh:ci-box",
-            attentionWhileAway: ["medic-150"],
-            sessions: [
-              {
-                id: "medic-150",
-                attachmentId: "ci-box-medic-150",
-                lifecycle: "alive",
-                activity: "requires-attention",
-              },
-            ],
-          },
-        ],
-      },
-      homes: [{ id: "ssh:ci-box", host: "ci-box", status: "connected" }],
-    })
-    const view = render(<TendApp client={client} />)
-
-    const note = view.getByText("while you were away")
-    expect(note.className).toContain("context-region__margin-note")
-    expect(note.closest("header")).toBeTruthy()
-    // The existing attention affordance still renders on the session.
-    expect(view.getByText("needs you")).toBeTruthy()
   })
 })
 

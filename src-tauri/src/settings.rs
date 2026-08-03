@@ -10,22 +10,6 @@ use serde::{Deserialize, Serialize};
 const INVALID_SETTINGS_MESSAGE: &str = "Tend settings contain an invalid path.";
 const SETTINGS_UNAVAILABLE_MESSAGE: &str = "Tend settings are unavailable.";
 const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
-const MAX_REMOTE_HOMES: usize = 8;
-const MAX_HOST_LENGTH: usize = 64;
-
-/// A remote home host is a literal SSH alias: user, port, and identity live in
-/// the user's SSH config, never here. No `@`, no whitespace.
-pub(crate) fn is_valid_home_host(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= MAX_HOST_LENGTH
-        && value
-            .chars()
-            .next()
-            .is_some_and(|first| first.is_ascii_alphanumeric())
-        && value
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '_' | '.' | '-'))
-}
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -49,8 +33,6 @@ pub struct TendSettings {
     pub appearance: TendAppearance,
     pub contexts_directory: String,
     pub repository_path: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub remote_homes: Vec<String>,
     /// Prop 2 — the shared board — is experimental and opt-in. Absent means
     /// off: a settings file that never mentions it gets no board surfaces and
     /// no board agent tools at all.
@@ -67,16 +49,8 @@ impl TendSettings {
                 .to_string_lossy()
                 .into_owned(),
             repository_path: home_directory.to_string_lossy().into_owned(),
-            remote_homes: Vec::new(),
             board_enabled: false,
         }
-    }
-
-    /// Whether `host` is a configured remote home. The single membership rule
-    /// every bridge/attachment command validates a bare host against, so the
-    /// webview can never point native at an unconfigured host.
-    pub(crate) fn has_remote_home(&self, host: &str) -> bool {
-        self.remote_homes.iter().any(|entry| entry == host)
     }
 }
 
@@ -114,17 +88,9 @@ fn is_unambiguous_absolute_path(value: &str) -> bool {
             .all(|component| !matches!(component, Component::CurDir | Component::ParentDir))
 }
 
-fn are_valid_remote_homes(homes: &[String]) -> bool {
-    homes.len() <= MAX_REMOTE_HOMES
-        && homes.iter().enumerate().all(|(index, host)| {
-            is_valid_home_host(host) && !homes[..index].contains(host)
-        })
-}
-
 pub fn validate_settings(settings: &TendSettings) -> Result<(), &'static str> {
     if is_unambiguous_absolute_path(&settings.contexts_directory)
         && is_unambiguous_absolute_path(&settings.repository_path)
-        && are_valid_remote_homes(&settings.remote_homes)
     {
         Ok(())
     } else {
@@ -238,7 +204,6 @@ mod tests {
             appearance: Default::default(),
             contexts_directory: "/Users/brian/.config/tend/../other".into(),
             repository_path: "relative/repository".into(),
-            remote_homes: Vec::new(),
             board_enabled: false,
         };
 
@@ -259,8 +224,7 @@ mod tests {
                 appearance: Default::default(),
                 contexts_directory: "/Users/tester/.config/tend/contexts".into(),
                 repository_path: invalid_path.into(),
-                remote_homes: Vec::new(),
-                board_enabled: false,
+                    board_enabled: false,
             };
 
             assert_eq!(
@@ -362,7 +326,6 @@ mod tests {
             appearance: Default::default(),
             contexts_directory: custom_contexts_directory.to_string_lossy().into_owned(),
             repository_path: directory.join("repository").to_string_lossy().into_owned(),
-            remote_homes: Vec::new(),
             board_enabled: false,
         };
         let store = SettingsStore::new(directory.join("settings.json"), defaults);
@@ -372,70 +335,6 @@ mod tests {
         assert!(!custom_contexts_directory.exists());
 
         fs::remove_dir_all(directory).expect("remove settings fixture");
-    }
-
-    #[test]
-    fn settings_absent_remote_homes_load_as_an_empty_list() {
-        let decoded = serde_json::from_str::<TendSettings>(
-            r#"{"contextsDirectory":"/contexts","repositoryPath":"/repo"}"#,
-        )
-        .expect("legacy settings without remote homes decode");
-        assert_eq!(decoded.remote_homes, Vec::<String>::new());
-    }
-
-    #[test]
-    fn settings_round_trip_preserves_configured_remote_homes() {
-        let settings = TendSettings {
-            appearance: Default::default(),
-            contexts_directory: "/contexts".into(),
-            repository_path: "/repo".into(),
-            remote_homes: vec!["devbox".into(), "ci-box".into()],
-            board_enabled: false,
-        };
-        let encoded = serde_json::to_value(&settings).expect("serialize remote homes");
-        assert_eq!(encoded["remoteHomes"], serde_json::json!(["devbox", "ci-box"]));
-
-        let decoded = serde_json::from_value::<TendSettings>(encoded)
-            .expect("decode remote homes round-trip");
-        assert_eq!(decoded, settings);
-    }
-
-    #[test]
-    fn settings_omit_empty_remote_homes_from_the_wire() {
-        let settings = TendSettings::defaults(std::path::Path::new("/Users/tester"));
-        let encoded = serde_json::to_value(&settings).expect("serialize defaults");
-        assert!(encoded.get("remoteHomes").is_none());
-    }
-
-    #[test]
-    fn settings_reject_invalid_duplicate_or_excessive_remote_homes() {
-        let base = TendSettings::defaults(std::path::Path::new("/Users/tester"));
-        let invalid_home_sets = [
-            vec!["dev box".into()],
-            vec!["user@devbox".into()],
-            vec!["-leading-dash".into()],
-            vec![String::new()],
-            vec!["x".repeat(65)],
-            vec!["devbox".into(), "devbox".into()],
-            (0..9).map(|index| format!("host-{index}")).collect(),
-        ];
-        for remote_homes in invalid_home_sets {
-            let settings = TendSettings {
-                remote_homes: remote_homes.clone(),
-                ..base.clone()
-            };
-            assert_eq!(
-                validate_settings(&settings),
-                Err("Tend settings contain an invalid path."),
-                "accepted {remote_homes:?}",
-            );
-        }
-
-        let valid = TendSettings {
-            remote_homes: vec!["devbox".into(), "ci.box_1".into()],
-            ..base
-        };
-        assert_eq!(validate_settings(&valid), Ok(()));
     }
 
     #[test]

@@ -44,20 +44,16 @@ pub enum NativeAttachmentEvent {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct AttachmentSpawnRequest {
-    /// The home whose Zellij server owns the session: `None` is the local
-    /// machine, `Some(host)` a configured remote home reached over ssh.
-    host: Option<String>,
     attachment_id: String,
     rows: u16,
     cols: u16,
 }
 
-/// Registry key for one attachment client. Scoping the id by home lets equal
-/// attachment ids on two homes coexist without colliding.
-type AttachmentKey = (Option<String>, String);
+/// Registry key for one attachment client.
+type AttachmentKey = String;
 
-fn attachment_key(host: Option<&str>, attachment_id: &str) -> AttachmentKey {
-    (host.map(str::to_owned), attachment_id.to_owned())
+fn attachment_key(attachment_id: &str) -> AttachmentKey {
+    attachment_id.to_owned()
 }
 
 trait AttachmentProcess: Send {
@@ -181,121 +177,6 @@ fn zellij_attach_command(attachment_id: &str) -> Result<portable_pty::CommandBui
     ))
 }
 
-// Remote homes run Zellij natively on the SSH host. The shell reaches them by
-// running `ssh` in the local PTY; the remote Zellij flags mirror the local ones
-// exactly so a session the daemon created is attachable either way.
-//
-// The remote `ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-$(id -u)` must stay in lockstep
-// with the daemon's own socket-dir convention in `src/zellij.ts`
-// (`/tmp/tend-zellij-<uid>`): the daemon runs on the same remote machine, so
-// `$(id -u)` resolves to the same uid that created the session.
-const REMOTE_ZELLIJ_SOCKET_DIR: &str = "/tmp/tend-zellij-$(id -u)";
-
-/// The `sh -lc` script run on the remote host to attach to a session. A login
-/// shell is required because Zellij is only on the remote login PATH
-/// (`~/.local/bin`), not the non-interactive one.
-fn remote_attach_script(attachment_id: &str) -> String {
-    format!(
-        "ZELLIJ_SOCKET_DIR={REMOTE_ZELLIJ_SOCKET_DIR} exec zellij attach {attachment_id}"
-    )
-}
-
-fn remote_borderless_script(attachment_id: &str) -> String {
-    format!(
-        "ZELLIJ_SOCKET_DIR={REMOTE_ZELLIJ_SOCKET_DIR} zellij --session {attachment_id} action set-pane-borderless --pane-id terminal_0 --borderless"
-    )
-}
-
-fn remote_list_script() -> String {
-    format!(
-        "ZELLIJ_SOCKET_DIR={REMOTE_ZELLIJ_SOCKET_DIR} zellij list-sessions --no-formatting"
-    )
-}
-
-/// Argv after `ssh` for a remote attachment command. A PTY attach prepends
-/// `-t`; the shared `sh -lc '<script>'` login-shell wrapping (BatchMode base,
-/// single-quoted script, `$(id -u)` deferred to the remote shell) is the same
-/// one the provisioning pipeline uses, so both quote remote scripts identically.
-fn remote_ssh_arguments(host: &str, pty: bool, script: &str) -> Vec<String> {
-    let mut arguments = Vec::with_capacity(9);
-    if pty {
-        arguments.push("-t".into());
-    }
-    arguments.extend(crate::ssh::login_shell_arguments(host, script));
-    arguments
-}
-
-/// Refuse to build a remote command for an id that fails the attachment-id
-/// charset, so the single-quoted `sh -lc` script can never be broken out of even
-/// though `attach` already validates the id before it reaches here.
-fn remote_attach_command_for_host(
-    host: &str,
-    attachment_id: &str,
-) -> Result<portable_pty::CommandBuilder, ()> {
-    if !is_safe_attachment_id(attachment_id) {
-        return Err(());
-    }
-    let mut command = portable_pty::CommandBuilder::new("ssh");
-    for argument in remote_ssh_arguments(host, true, &remote_attach_script(attachment_id)) {
-        command.arg(argument);
-    }
-    command.env("PATH", DAEMON_PATH);
-    Ok(command)
-}
-
-fn remote_borderless_command_for_host(
-    host: &str,
-    attachment_id: &str,
-) -> Result<std::process::Command, ()> {
-    if !is_safe_attachment_id(attachment_id) {
-        return Err(());
-    }
-    let mut command = std::process::Command::new("ssh");
-    command.args(remote_ssh_arguments(host, false, &remote_borderless_script(attachment_id)));
-    command.env("PATH", DAEMON_PATH);
-    Ok(command)
-}
-
-fn remote_list_command_for_host(host: &str) -> std::process::Command {
-    let mut command = std::process::Command::new("ssh");
-    command.args(remote_ssh_arguments(host, false, &remote_list_script()));
-    command.env("PATH", DAEMON_PATH);
-    command
-}
-
-fn remote_attach_command_from_listing(
-    listing: &str,
-    host: &str,
-    attachment_id: &str,
-) -> Result<portable_pty::CommandBuilder, ()> {
-    if !zellij_listing_has_active_session(listing, attachment_id) {
-        return Err(());
-    }
-    remote_attach_command_for_host(host, attachment_id)
-}
-
-/// Mirror of `zellij_attach_command` for a remote home: list sessions over ssh,
-/// gate on an active session, run the borderless pre-attach remotely, then build
-/// the PTY attach command.
-fn remote_zellij_attach_command(
-    host: &str,
-    attachment_id: &str,
-) -> Result<portable_pty::CommandBuilder, ()> {
-    let output = remote_list_command_for_host(host).output().map_err(|_| ())?;
-    if !output.status.success() {
-        return Err(());
-    }
-    let listing = std::str::from_utf8(&output.stdout).map_err(|_| ())?;
-    let command = remote_attach_command_from_listing(listing, host, attachment_id)?;
-    let borderless = remote_borderless_command_for_host(host, attachment_id)?
-        .status()
-        .map_err(|_| ())
-        .and_then(|status| status.success().then_some(()).ok_or(()));
-    Ok(zellij_attach_command_after_borderless_attempt(
-        command, borderless,
-    ))
-}
-
 #[derive(Debug, Default)]
 struct PortablePtyBackend;
 
@@ -313,10 +194,7 @@ impl AttachmentBackend for PortablePtyBackend {
             .map_err(|_| ())?;
         let reader = pair.master.try_clone_reader().map_err(|_| ())?;
         let writer = pair.master.take_writer().map_err(|_| ())?;
-        let command = match request.host.as_deref() {
-            None => zellij_attach_command(&request.attachment_id)?,
-            Some(host) => remote_zellij_attach_command(host, &request.attachment_id)?,
-        };
+        let command = zellij_attach_command(&request.attachment_id)?;
         let child = pair.slave.spawn_command(command).map_err(|_| ())?;
         Ok(SpawnedAttachment {
             reader,
@@ -442,7 +320,6 @@ impl AttachmentManager {
 
     pub fn attach(
         &self,
-        host: Option<&str>,
         attachment_id: &str,
         rows: u16,
         cols: u16,
@@ -453,9 +330,8 @@ impl AttachmentManager {
         if self.inner.shutting_down.load(Ordering::Acquire) {
             return Err(AttachmentIssue::unavailable());
         }
-        let key = attachment_key(host, attachment_id);
+        let key = attachment_key(attachment_id);
         let request = AttachmentSpawnRequest {
-            host: host.map(str::to_owned),
             attachment_id: attachment_id.to_owned(),
             rows,
             cols,
@@ -528,7 +404,6 @@ impl AttachmentManager {
 
     pub fn write(
         &self,
-        host: Option<&str>,
         attachment_id: &str,
         bytes: &[u8],
     ) -> Result<(), AttachmentIssue> {
@@ -536,7 +411,7 @@ impl AttachmentManager {
         if bytes.is_empty() || bytes.len() > MAX_INPUT_BYTES {
             return Err(AttachmentIssue::unavailable());
         }
-        let active = self.active(host, attachment_id)?;
+        let active = self.active(attachment_id)?;
         active
             .process
             .lock()
@@ -547,14 +422,13 @@ impl AttachmentManager {
 
     pub fn resize(
         &self,
-        host: Option<&str>,
         attachment_id: &str,
         rows: u16,
         cols: u16,
     ) -> Result<(), AttachmentIssue> {
         validate_attachment_id(attachment_id)?;
         validate_size(rows, cols)?;
-        let active = self.active(host, attachment_id)?;
+        let active = self.active(attachment_id)?;
         active
             .process
             .lock()
@@ -563,9 +437,9 @@ impl AttachmentManager {
             .map_err(|_| AttachmentIssue::unavailable())
     }
 
-    pub fn detach(&self, host: Option<&str>, attachment_id: &str) -> Result<(), AttachmentIssue> {
+    pub fn detach(&self, attachment_id: &str) -> Result<(), AttachmentIssue> {
         validate_attachment_id(attachment_id)?;
-        let key = attachment_key(host, attachment_id);
+        let key = attachment_key(attachment_id);
         let active = {
             let mut clients = self
                 .inner
@@ -599,17 +473,13 @@ impl AttachmentManager {
         }
     }
 
-    fn active(
-        &self,
-        host: Option<&str>,
-        attachment_id: &str,
-    ) -> Result<Arc<ActiveAttachment>, AttachmentIssue> {
+    fn active(&self, attachment_id: &str) -> Result<Arc<ActiveAttachment>, AttachmentIssue> {
         self.inner
             .clients
             .lock()
             .map_err(|_| AttachmentIssue::unavailable())?
             .active
-            .get(&attachment_key(host, attachment_id))
+            .get(&attachment_key(attachment_id))
             .cloned()
             .ok_or_else(AttachmentIssue::unavailable)
     }
@@ -725,8 +595,7 @@ mod tests {
     use super::{
         ATTACHMENT_UNAVAILABLE_MESSAGE, AttachmentBackend, AttachmentIssue, AttachmentManager,
         AttachmentProcess, AttachmentSpawnRequest, NativeAttachmentEvent, OUTPUT_CHUNK_BYTES,
-        SpawnedAttachment, remote_attach_command_for_host, remote_borderless_command_for_host,
-        remote_list_command_for_host, zellij_attach_command_after_borderless_attempt,
+        SpawnedAttachment, zellij_attach_command_after_borderless_attempt,
         zellij_attach_command_for_user, zellij_attach_command_from_listing,
         zellij_borderless_command_for_user, zellij_list_command_for_user,
     };
@@ -1002,7 +871,7 @@ mod tests {
         let (events_tx, events_rx) = mpsc::channel();
 
         manager
-            .attach(None, "attachment-1", 24, 80, move |event| {
+            .attach("attachment-1", 24, 80, move |event| {
                 events_tx.send(event).map_err(|_| ())
             })
             .expect("attach succeeds");
@@ -1010,7 +879,6 @@ mod tests {
         assert_eq!(
             spawned.lock().expect("spawn record lock").as_slice(),
             &[AttachmentSpawnRequest {
-                host: None,
                 attachment_id: "attachment-1".into(),
                 rows: 24,
                 cols: 80,
@@ -1044,27 +912,27 @@ mod tests {
         }));
 
         manager
-            .attach(None, "attachment-1", 24, 80, |_| Ok(()))
+            .attach("attachment-1", 24, 80, |_| Ok(()))
             .expect("attach succeeds");
         manager
-            .write(None, "attachment-1", b"hello\r")
+            .write("attachment-1", b"hello\r")
             .expect("input succeeds");
         manager
-            .resize(None, "attachment-1", 42, 120)
+            .resize("attachment-1", 42, 120)
             .expect("resize succeeds");
-        manager.detach(None, "attachment-1").expect("detach succeeds");
+        manager.detach("attachment-1").expect("detach succeeds");
         manager
-            .detach(None, "attachment-1")
+            .detach("attachment-1")
             .expect("repeated detach is a no-op");
 
         manager
-            .attach(None, "attachment-1", 24, 80, |_| Ok(()))
+            .attach("attachment-1", 24, 80, |_| Ok(()))
             .expect("same attachment can reattach after detach");
         manager
-            .write(None, "attachment-1", b"again\r")
+            .write("attachment-1", b"again\r")
             .expect("reattached input succeeds");
         manager
-            .detach(None, "attachment-1")
+            .detach("attachment-1")
             .expect("reattached client detaches");
 
         assert_eq!(
@@ -1095,12 +963,12 @@ mod tests {
             },
         )));
         manager
-            .attach(None, "attachment-live", 24, 80, |_| Ok(()))
+            .attach("attachment-live", 24, 80, |_| Ok(()))
             .expect("live attachment starts");
 
         let blocked_manager = manager.clone();
         let blocked_attach =
-            thread::spawn(move || blocked_manager.attach(None, "attachment-blocked", 24, 80, |_| Ok(())));
+            thread::spawn(move || blocked_manager.attach("attachment-blocked", 24, 80, |_| Ok(())));
         spawn_started_rx
             .recv_timeout(Duration::from_secs(1))
             .expect("blocked spawn began");
@@ -1109,7 +977,7 @@ mod tests {
         let (write_result_tx, write_result_rx) = mpsc::channel();
         let writable = thread::spawn(move || {
             let _ =
-                write_result_tx.send(writable_manager.write(None, "attachment-live", b"still live\r"));
+                write_result_tx.send(writable_manager.write("attachment-live", b"still live\r"));
         });
         let write_result = write_result_rx.recv_timeout(Duration::from_millis(100));
 
@@ -1120,10 +988,10 @@ mod tests {
             .expect("attach thread ends")
             .expect("blocked client starts");
         manager
-            .detach(None, "attachment-live")
+            .detach("attachment-live")
             .expect("live attachment detaches");
         manager
-            .detach(None, "attachment-blocked")
+            .detach("attachment-blocked")
             .expect("blocked attachment detaches");
 
         assert_eq!(write_result, Ok(Ok(())));
@@ -1152,15 +1020,15 @@ mod tests {
         )));
 
         let first_manager = manager.clone();
-        let first = thread::spawn(move || first_manager.attach(None, "attachment-1", 24, 80, |_| Ok(())));
+        let first = thread::spawn(move || first_manager.attach("attachment-1", 24, 80, |_| Ok(())));
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(0));
         manager
-            .detach(None, "attachment-1")
+            .detach("attachment-1")
             .expect("detach cancels the pending attach");
 
         let second_manager = manager.clone();
         let second =
-            thread::spawn(move || second_manager.attach(None, "attachment-1", 24, 80, |_| Ok(())));
+            thread::spawn(move || second_manager.attach("attachment-1", 24, 80, |_| Ok(())));
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(1));
 
         release_first_tx.send(()).expect("release first spawn");
@@ -1171,10 +1039,10 @@ mod tests {
         assert_eq!(first_result, Err(AttachmentIssue::unavailable()));
         assert_eq!(second_result, Ok(()));
         manager
-            .write(None, "attachment-1", b"fresh\r")
+            .write("attachment-1", b"fresh\r")
             .expect("replacement attachment is active");
         manager
-            .detach(None, "attachment-1")
+            .detach("attachment-1")
             .expect("replacement attachment detaches");
         assert_eq!(
             first_actions
@@ -1213,15 +1081,15 @@ mod tests {
         )));
 
         let first_manager = manager.clone();
-        let first = thread::spawn(move || first_manager.attach(None, "attachment-1", 24, 80, |_| Ok(())));
+        let first = thread::spawn(move || first_manager.attach("attachment-1", 24, 80, |_| Ok(())));
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(0));
         manager
-            .detach(None, "attachment-1")
+            .detach("attachment-1")
             .expect("detach cancels the pending attach");
 
         let second_manager = manager.clone();
         let second =
-            thread::spawn(move || second_manager.attach(None, "attachment-1", 24, 80, |_| Ok(())));
+            thread::spawn(move || second_manager.attach("attachment-1", 24, 80, |_| Ok(())));
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(1));
 
         release_first_tx.send(()).expect("fail first spawn");
@@ -1232,10 +1100,10 @@ mod tests {
         assert_eq!(first_result, Err(AttachmentIssue::unavailable()));
         assert_eq!(second_result, Ok(()));
         manager
-            .write(None, "attachment-1", b"fresh\r")
+            .write("attachment-1", b"fresh\r")
             .expect("replacement attachment is active");
         manager
-            .detach(None, "attachment-1")
+            .detach("attachment-1")
             .expect("replacement attachment detaches");
         assert_eq!(
             second_actions
@@ -1278,12 +1146,12 @@ mod tests {
             ("attachment-1", 24, 1_001),
         ] {
             assert_eq!(
-                manager.attach(None, attachment_id, rows, cols, |_| Ok(())),
+                manager.attach(attachment_id, rows, cols, |_| Ok(())),
                 Err(safe_issue.clone())
             );
         }
         assert_eq!(
-            manager.attach(None, &"a".repeat(129), 24, 80, |_| Ok(())),
+            manager.attach(&"a".repeat(129), 24, 80, |_| Ok(())),
             Err(safe_issue.clone())
         );
         assert!(spawned.lock().expect("spawn record lock").is_empty());
@@ -1294,27 +1162,27 @@ mod tests {
             spawned: Arc::new(Mutex::new(Vec::new())),
         }));
         attached
-            .attach(None, "attachment-1", 24, 80, |_| Ok(()))
+            .attach("attachment-1", 24, 80, |_| Ok(()))
             .expect("attach succeeds");
         assert_eq!(
-            attached.write(None, "attachment-1", &vec![b'x'; 64 * 1024 + 1]),
+            attached.write("attachment-1", &vec![b'x'; 64 * 1024 + 1]),
             Err(safe_issue.clone())
         );
         assert_eq!(
-            attached.resize(None, "attachment-1", 0, 80),
+            attached.resize("attachment-1", 0, 80),
             Err(safe_issue.clone())
         );
-        assert_eq!(attached.detach(None, "-option"), Err(safe_issue));
+        assert_eq!(attached.detach("-option"), Err(safe_issue));
         assert!(actions.lock().expect("process actions lock").is_empty());
         attached
-            .write(None, "attachment-1", &vec![b'x'; 64 * 1024])
+            .write("attachment-1", &vec![b'x'; 64 * 1024])
             .expect("input at the bound succeeds");
         assert!(matches!(
             actions.lock().expect("process actions lock").as_slice(),
             [ProcessAction::Write(bytes)] if bytes.len() == 64 * 1024
         ));
         attached
-            .detach(None, "attachment-1")
+            .detach("attachment-1")
             .expect("valid attachment detaches");
     }
 
@@ -1332,14 +1200,14 @@ mod tests {
         };
 
         manager
-            .attach(None, "attachment-1", 24, 80, |_| Ok(()))
+            .attach("attachment-1", 24, 80, |_| Ok(()))
             .expect("first attach succeeds");
         assert_eq!(
-            manager.attach(None, "attachment-1", 24, 80, |_| Ok(())),
+            manager.attach("attachment-1", 24, 80, |_| Ok(())),
             Err(safe_issue.clone())
         );
         manager
-            .attach(None, "attachment-2", 40, 120, |_| Ok(()))
+            .attach("attachment-2", 40, 120, |_| Ok(()))
             .expect("second distinct attach succeeds");
 
         manager.shutdown();
@@ -1351,7 +1219,7 @@ mod tests {
             &[ProcessAction::Terminate, ProcessAction::Terminate]
         );
         assert_eq!(
-            manager.write(None, "attachment-1", b"after shutdown"),
+            manager.write("attachment-1", b"after shutdown"),
             Err(safe_issue)
         );
     }
@@ -1364,11 +1232,11 @@ mod tests {
         }));
 
         assert_eq!(
-            manager.attach(None, "attachment-1", 24, 80, |_| Ok(())),
+            manager.attach("attachment-1", 24, 80, |_| Ok(())),
             Err(AttachmentIssue::unavailable())
         );
         manager
-            .attach(None, "attachment-1", 24, 80, |_| Ok(()))
+            .attach("attachment-1", 24, 80, |_| Ok(()))
             .expect("failed spawn releases its attachment reservation");
         assert_eq!(*attempts.lock().expect("attempts lock"), 2);
     }
@@ -1493,141 +1361,6 @@ mod tests {
     }
 
     #[test]
-    fn a_remote_attach_runs_zellij_over_ssh_in_a_login_shell_pty() {
-        let command = remote_attach_command_for_host("devbox", "opaque-attachment-id")
-            .expect("a safe id builds a remote attach command");
-
-        assert_eq!(
-            command.get_argv(),
-            &[
-                std::ffi::OsString::from("ssh"),
-                std::ffi::OsString::from("-t"),
-                std::ffi::OsString::from("-o"),
-                std::ffi::OsString::from("BatchMode=yes"),
-                std::ffi::OsString::from("devbox"),
-                std::ffi::OsString::from("--"),
-                std::ffi::OsString::from("sh"),
-                std::ffi::OsString::from("-lc"),
-                std::ffi::OsString::from(
-                    "'ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-$(id -u) exec zellij attach opaque-attachment-id'"
-                ),
-            ]
-        );
-        assert_eq!(
-            command.get_env("PATH"),
-            Some(std::ffi::OsStr::new(crate::daemon::DAEMON_PATH))
-        );
-    }
-
-    #[test]
-    fn a_remote_listing_runs_zellij_over_ssh_without_a_pty() {
-        let command = remote_list_command_for_host("devbox");
-
-        assert_eq!(command.get_program(), std::ffi::OsStr::new("ssh"));
-        assert_eq!(
-            command.get_args().collect::<Vec<_>>(),
-            [
-                std::ffi::OsStr::new("-o"),
-                std::ffi::OsStr::new("BatchMode=yes"),
-                std::ffi::OsStr::new("devbox"),
-                std::ffi::OsStr::new("--"),
-                std::ffi::OsStr::new("sh"),
-                std::ffi::OsStr::new("-lc"),
-                std::ffi::OsStr::new(
-                    "'ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-$(id -u) zellij list-sessions --no-formatting'"
-                ),
-            ]
-        );
-        assert_eq!(
-            command
-                .get_envs()
-                .find(|(name, _)| *name == std::ffi::OsStr::new("PATH"))
-                .and_then(|(_, value)| value),
-            Some(std::ffi::OsStr::new(crate::daemon::DAEMON_PATH))
-        );
-    }
-
-    #[test]
-    fn a_remote_borderless_pre_attach_runs_over_ssh_without_a_pty() {
-        let command = remote_borderless_command_for_host("devbox", "opaque-attachment-id")
-            .expect("a safe id builds a remote borderless command");
-
-        assert_eq!(command.get_program(), std::ffi::OsStr::new("ssh"));
-        assert_eq!(
-            command.get_args().collect::<Vec<_>>(),
-            [
-                std::ffi::OsStr::new("-o"),
-                std::ffi::OsStr::new("BatchMode=yes"),
-                std::ffi::OsStr::new("devbox"),
-                std::ffi::OsStr::new("--"),
-                std::ffi::OsStr::new("sh"),
-                std::ffi::OsStr::new("-lc"),
-                std::ffi::OsStr::new(
-                    "'ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-$(id -u) zellij --session opaque-attachment-id action set-pane-borderless --pane-id terminal_0 --borderless'"
-                ),
-            ]
-        );
-    }
-
-    #[test]
-    fn a_remote_command_refuses_to_quote_an_unsafe_attachment_id() {
-        for unsafe_id in [
-            "", " opaque", "opaque ", "-leading", "_leading", "opaque id", "opaque.id",
-            "opaque/id", "opaque'id", "opaque;id", "opaqué", &"a".repeat(129),
-        ] {
-            assert!(
-                remote_attach_command_for_host("devbox", unsafe_id).is_err(),
-                "attach accepted {unsafe_id:?}"
-            );
-            assert!(
-                remote_borderless_command_for_host("devbox", unsafe_id).is_err(),
-                "borderless accepted {unsafe_id:?}"
-            );
-        }
-        assert!(remote_attach_command_for_host("devbox", "opaque-attachment_1").is_ok());
-    }
-
-    #[test]
-    fn equal_attachment_ids_on_two_homes_do_not_collide() {
-        let spawned = Arc::new(Mutex::new(Vec::new()));
-        let manager = AttachmentManager::with_backend(Arc::new(RecordingBackend {
-            actions: Arc::new(Mutex::new(Vec::new())),
-            spawned: spawned.clone(),
-        }));
-
-        manager
-            .attach(None, "attachment-1", 24, 80, |_| Ok(()))
-            .expect("local attach succeeds");
-        manager
-            .attach(Some("devbox"), "attachment-1", 24, 80, |_| Ok(()))
-            .expect("a same-id attach on a remote home does not collide");
-
-        assert_eq!(
-            spawned
-                .lock()
-                .expect("spawn record lock")
-                .iter()
-                .map(|request| request.host.clone())
-                .collect::<Vec<_>>(),
-            vec![None, Some("devbox".to_owned())]
-        );
-
-        // Each scope has its own lifecycle: detaching one leaves the other live.
-        manager
-            .detach(None, "attachment-1")
-            .expect("local detaches");
-        manager
-            .write(Some("devbox"), "attachment-1", b"still\r")
-            .expect("the remote-scoped client is still active after the local detach");
-        manager
-            .write(None, "attachment-1", b"gone\r")
-            .expect_err("the detached local client no longer accepts input");
-        manager
-            .detach(Some("devbox"), "attachment-1")
-            .expect("remote detaches");
-    }
-
-    #[test]
     fn attachment_events_have_an_exact_opaque_transport_contract() {
         assert_eq!(
             serde_json::to_value(NativeAttachmentEvent::Chunk {
@@ -1663,14 +1396,14 @@ mod tests {
         )));
 
         manager
-            .attach(None, "attachment-1", 24, 80, |_| Err(()))
+            .attach("attachment-1", 24, 80, |_| Err(()))
             .expect("attach starts before the channel closes");
 
         terminated_rx
             .recv_timeout(Duration::from_secs(1))
             .expect("local attach client terminated");
         manager
-            .detach(None, "attachment-1")
+            .detach("attachment-1")
             .expect("reader cleanup already detached the client");
     }
 
@@ -1680,7 +1413,7 @@ mod tests {
         let (events_tx, events_rx) = mpsc::channel();
 
         manager
-            .attach(None, "attachment-1", 24, 80, move |event| {
+            .attach("attachment-1", 24, 80, move |event| {
                 events_tx.send(event).map_err(|_| ())
             })
             .expect("attach starts");

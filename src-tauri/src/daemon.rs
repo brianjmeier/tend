@@ -1093,7 +1093,6 @@ mod tests {
             appearance: Default::default(),
             contexts_directory: "/contexts".into(),
             repository_path: "/repository".into(),
-            remote_homes: Vec::new(),
             board_enabled: false,
         };
 

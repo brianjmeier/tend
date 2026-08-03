@@ -36,8 +36,6 @@ export const viewTestRuntime = (
   },
   titleId: "context-title-0",
   availability: "active",
-  unreachable: false,
-  attentionWhileAway: [],
   dispatch: async () => undefined,
   hasBoard: false,
   boardCall: false,
@@ -49,7 +47,6 @@ export const viewTestRuntime = (
   session: {
     mutation: () => undefined,
     isDragging: () => false,
-    actionsDisabled: false,
     onPointerDown: () => undefined,
     open: () => undefined,
     openBoard: () => undefined,

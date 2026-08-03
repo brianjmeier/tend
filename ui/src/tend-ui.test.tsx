@@ -39,8 +39,6 @@ const makeRuntime = (
   },
   titleId: "context-title-0",
   availability: "active",
-  unreachable: false,
-  attentionWhileAway: [],
   dispatch: async () => undefined,
   hasBoard: false,
   boardCall: false,
@@ -52,7 +50,6 @@ const makeRuntime = (
   session: {
     mutation: () => undefined,
     isDragging: () => false,
-    actionsDisabled: false,
     onPointerDown: () => undefined,
     open: () => undefined,
     openBoard: () => undefined,
@@ -79,30 +76,6 @@ test("the view surface names exactly the library's value exports", () => {
   )
 })
 
-test("a custom view keeps the while-you-were-away note by placing AwayNote", () => {
-  // Quiet while nothing flipped during an outage…
-  const silent = inRegion(
-    makeRuntime(),
-    <header>
-      <TendUi.AwayNote />
-    </header>,
-  )
-  expect(silent.container.textContent).toBe("")
-  cleanup()
-
-  // …and the same critical margin note the default view prints once
-  // something did. Without this export, replacing the default header would
-  // silently lose the affordance.
-  const speaking = inRegion(
-    makeRuntime({ attentionWhileAway: ["s-1"] }),
-    <header>
-      <TendUi.AwayNote />
-    </header>,
-  )
-  expect(speaking.getByText("while you were away").className).toContain(
-    "context-region__margin-note--critical",
-  )
-})
 
 test("a card the author arranged themselves still archives the session", () => {
   const archived: string[] = []

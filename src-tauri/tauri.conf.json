@@ -38,7 +38,6 @@
     "longDescription": "Tend gives the workflows you write a place on screen: contexts hold the sessions they control, sessions move between them, and the work stays visible, takeable, and there when you come back. The agents inside those sessions write back — a status in their own hand, a board they draw on when a sentence isn't enough. Tend renders your workflow; it never defines one.",
     "icon": ["icons/icon.icns", "icons/icon.png"],
     "externalBin": ["binaries/tend-daemon"],
-    "resources": ["resources/*"],
     "macOS": {
       "entitlements": "Entitlements.plist",
       "minimumSystemVersion": "13.0",

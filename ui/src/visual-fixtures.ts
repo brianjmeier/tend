@@ -7,7 +7,6 @@ import type {
   TendContextBoardView,
 } from "./client"
 import {
-  HOME_BUILD_SKEW_ISSUE,
   LOCAL_BUILD_SKEW_ISSUE,
 } from "./tauri-client"
 
@@ -727,56 +726,6 @@ const boardChipArtifactViews: Readonly<
   ],
 }
 
-const remoteHomeContexts: readonly TendCanvasContext[] = [
-  {
-    id: "pr-medics",
-    title: "PR Medics",
-    availability: "active",
-    home: "ssh:devbox",
-    sessions: [
-      {
-        id: "PR #140 · Repair flaky suite",
-        attachmentId: "devbox-medic-140",
-        lifecycle: "alive",
-        activity: "running",
-      },
-      {
-        id: "PR #141 · Restore green CI",
-        attachmentId: "devbox-medic-141",
-        lifecycle: "alive",
-        activity: "idle",
-      },
-    ],
-  },
-]
-
-// A retained snapshot from an unreachable home: rows keep their last-known
-// state (one flipped to requires-attention while away) behind the stamp.
-const unreachableHomeContexts: readonly TendCanvasContext[] = [
-  {
-    id: "ci-medics",
-    title: "CI Medics",
-    availability: "active",
-    home: "ssh:ci-box",
-    unreachable: true,
-    attentionWhileAway: ["PR #150 · Chase down the flake"],
-    sessions: [
-      {
-        id: "PR #150 · Chase down the flake",
-        attachmentId: "ci-box-medic-150",
-        lifecycle: "alive",
-        activity: "requires-attention",
-      },
-      {
-        id: "PR #151 · Re-pin the toolchain",
-        attachmentId: "ci-box-medic-151",
-        lifecycle: "alive",
-        activity: "idle",
-      },
-    ],
-  },
-]
-
 // Context-board fixtures. A context region shows the quiet mono `board` chip
 // when its snapshot carries a board summary; the chip pulses in the call state
 // when the summary says the board wants attention (computed daemon-side).
@@ -1071,69 +1020,6 @@ const ready = (
   snapshot: { revision: 7, contexts },
 })
 
-const homesState: TendClientState = {
-  status: "ready",
-  settings: { ...settings, remoteHomes: ["devbox", "ci-box"] },
-  snapshot: {
-    revision: 9,
-    contexts: [
-      ...populatedContexts,
-      ...remoteHomeContexts,
-      ...unreachableHomeContexts,
-    ],
-  },
-  homes: [
-    { id: "ssh:devbox", host: "devbox", status: "connected" },
-    {
-      id: "ssh:ci-box",
-      host: "ci-box",
-      status: "unreachable",
-      issue: {
-        code: "home-daemon-unreachable",
-        message: "Tend could not reach this home’s daemon. Retry to reconnect.",
-      },
-    },
-  ],
-}
-
-/* The eight-home maximum the settings validator allows — the tallest the
-   dialog can ever be, and what proves it fits without scrolling. */
-const maxHomesState: TendClientState = {
-  status: "ready",
-  settings: {
-    ...settings,
-    remoteHomes: [
-      "devbox",
-      "ci-box",
-      "build-arm",
-      "bench-01",
-      "staging",
-      "sandbox",
-      "gpu-north",
-      "spare-box",
-    ],
-  },
-  snapshot: { revision: 9, contexts: populatedContexts },
-  homes: [
-    { id: "ssh:devbox", host: "devbox", status: "connected" },
-    {
-      id: "ssh:ci-box",
-      host: "ci-box",
-      status: "unreachable",
-      issue: {
-        code: "home-daemon-unreachable",
-        message: "Tend could not reach this home’s daemon. Retry to reconnect.",
-      },
-    },
-    { id: "ssh:build-arm", host: "build-arm", status: "connected" },
-    { id: "ssh:bench-01", host: "bench-01", status: "connecting" },
-    { id: "ssh:staging", host: "staging", status: "connected" },
-    { id: "ssh:sandbox", host: "sandbox", status: "connected" },
-    { id: "ssh:gpu-north", host: "gpu-north", status: "connected" },
-    { id: "ssh:spare-box", host: "spare-box", status: "connected" },
-  ],
-}
-
 /* Build skew, in both directions. The sentences come from `tauri-client.ts`
    rather than being retyped here: these captures exist to be read as the copy
    that ships, and a fixture that can drift from it would be showing Brian
@@ -1147,39 +1033,6 @@ const buildSkewState: TendClientState = {
   settings,
   snapshot: { revision: 7, contexts: populatedContexts },
   issue: LOCAL_BUILD_SKEW_ISSUE,
-}
-
-/* One home on a foreign build beside one that is genuinely unreachable, so the
-   two can be compared at a glance. That comparison is the point of the capture:
-   as of this commit they are indistinguishable on screen. */
-const homeBuildSkewState: TendClientState = {
-  status: "ready",
-  settings: { ...settings, remoteHomes: ["devbox", "ci-box"] },
-  snapshot: {
-    revision: 9,
-    contexts: [
-      ...populatedContexts,
-      ...remoteHomeContexts,
-      ...unreachableHomeContexts,
-    ],
-  },
-  homes: [
-    {
-      id: "ssh:devbox",
-      host: "devbox",
-      status: "unreachable",
-      issue: HOME_BUILD_SKEW_ISSUE,
-    },
-    {
-      id: "ssh:ci-box",
-      host: "ci-box",
-      status: "unreachable",
-      issue: {
-        code: "home-daemon-unreachable",
-        message: "Tend could not reach this home’s daemon. Retry to reconnect.",
-      },
-    },
-  ],
 }
 
 const visualStates: Readonly<Record<string, TendClientState>> = {
@@ -1207,21 +1060,10 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "companion-transport": ready(companionTransportContexts),
   "companion-transport-dark": ready(companionTransportContexts, "dark"),
   dense: ready(denseContexts),
-  homes: homesState,
-  "homes-max": maxHomesState,
-  "homes-max-dark": {
-    ...maxHomesState,
-    settings: { ...maxHomesState.settings!, appearance: "dark" },
-  },
   "build-skew": buildSkewState,
   "build-skew-dark": {
     ...buildSkewState,
     settings: { ...buildSkewState.settings!, appearance: "dark" },
-  },
-  "home-build-skew": homeBuildSkewState,
-  "home-build-skew-dark": {
-    ...homeBuildSkewState,
-    settings: { ...homeBuildSkewState.settings!, appearance: "dark" },
   },
   error: ready(errorContexts),
   "error-dark": ready(errorContexts, "dark"),

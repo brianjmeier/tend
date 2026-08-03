@@ -238,13 +238,8 @@ user's explicit agreement.
 
 A context's sessions run on the machine its daemon runs on, and everything a
 session needs — its working directory, its programs, its Tend agent capability
-— is native to that machine. So a context whose work belongs on another machine
-belongs on that machine's home: the user adds the host under Settings → Remote
-homes, sets it up, and this context is written into that home's contexts
-directory instead. If it is not obvious where this context's work belongs, ask,
-and say that moving it later means moving the directory. Do not declare an
-execution target in the context itself; there is nothing to configure beyond
-where the files live. Keep the Context Builder session itself local.
+— is native to that machine. Do not declare an execution target in the context
+itself; there is nothing to configure beyond where the files live.
 
 A context may inject tools into its own sessions, and may keep a companion — a
 second agent beside a session with its own conversation. The worked example of

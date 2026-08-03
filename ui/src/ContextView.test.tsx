@@ -20,8 +20,6 @@ const runtime: TendViewRuntime = {
   view: { name: "Workers", sessions: [session], boardEnabled: false },
   titleId: "context-title-0",
   availability: "active",
-  unreachable: false,
-  attentionWhileAway: [],
   dispatch: async () => undefined,
   hasBoard: false,
   boardCall: false,
@@ -33,7 +31,6 @@ const runtime: TendViewRuntime = {
   session: {
     mutation: () => undefined,
     isDragging: () => false,
-    actionsDisabled: false,
     onPointerDown: () => undefined,
     open: () => undefined,
     openBoard: () => undefined,

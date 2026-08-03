@@ -67,7 +67,7 @@ test("the Context Builder interviews before writing one stably identified contex
   expect(initialPrompt).toMatch(/must not\s+be derived from its directory/)
 })
 
-test("the Context Builder sends work that belongs elsewhere to a remote home, and never offers an SSH execution target", () => {
+test("the Context Builder never offers an SSH execution target", () => {
   let initialPrompt = ""
   const adapter: ProgramLaunchAdapter = {
     launch: (request) => {
@@ -84,8 +84,7 @@ test("the Context Builder sends work that belongs elsewhere to a remote home, an
 
   expect(initialPrompt).not.toMatch(/ssh/i)
   expect(initialPrompt).not.toMatch(/sessionExecution/)
-  expect(initialPrompt).toMatch(/Remote\s+homes/i)
-  expect(initialPrompt).toMatch(/settings/i)
+  expect(initialPrompt).toMatch(/execution target/i)
 })
 
 test("the Context Builder guides toward the shipped Board Agent and never writes a base prompt itself", () => {

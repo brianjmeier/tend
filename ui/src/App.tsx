@@ -13,8 +13,6 @@ import {
   type TendClientPort,
   type TendArtifactView,
   type TendContextBoardView,
-  type TendHomeProvisionResult,
-  type TendHomeView,
   type TendSettings,
 } from "./client"
 import { useRestoreFocus, trapTabKey } from "./a11y"
@@ -49,40 +47,6 @@ export interface TendAppProps {
   readonly directorySuggestions?: DirectorySuggestionsPort
 }
 
-const remoteHostFromHomeId = (homeId: string) =>
-  homeId.startsWith("ssh:") ? homeId.slice("ssh:".length) : homeId
-
-// The transport badge shows a context's remote host. A load-bearing `home`
-// affiliation wins over the cosmetic `execution` badge when both are present.
-const contextTransportHost = (context: TendCanvasContext) =>
-  context.home !== undefined
-    ? remoteHostFromHomeId(context.home)
-    : context.execution?.host
-
-// The add-a-home field mirrors the native `is_valid_home_host` rule: a literal
-// SSH alias only (user/port/identity belong in the SSH config, never here).
-const isValidRemoteHost = (value: string) =>
-  value.length > 0 &&
-  value.length <= 64 &&
-  /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(value)
-
-// The status dot for a configured home, driven by its live stream state. A
-// host not yet reflected in `state.homes` reads as connecting (neutral).
-const homeStatusTone = (
-  status: TendHomeView["status"] | undefined,
-): "positive" | "neutral" | "negative" =>
-  status === "connected"
-    ? "positive"
-    : status === "unreachable"
-      ? "negative"
-      : "neutral"
-
-// Per-host provisioning progress rendered in machine voice inside the dialog.
-type HomeProvisionState =
-  | { readonly phase: "pending" }
-  | { readonly phase: "done"; readonly result: TendHomeProvisionResult }
-  | { readonly phase: "failed" }
-
 // A write the user started against a context — invoking one of its actions, or
 // starting the Context Builder. Both report the same two things: it is in
 // flight, or it failed and here is what to say. Success is the absence of one.
@@ -103,18 +67,11 @@ type SettingsSaveState =
 const boardEnabledIn = (settings: TendSettings | undefined): boolean =>
   settings?.boardEnabled === true
 
-const sameSettings = (a: TendSettings, b: TendSettings) => {
-  const aHomes = a.remoteHomes ?? []
-  const bHomes = b.remoteHomes ?? []
-  return (
-    a.appearance === b.appearance &&
-    a.contextsDirectory === b.contextsDirectory &&
-    a.repositoryPath === b.repositoryPath &&
-    boardEnabledIn(a) === boardEnabledIn(b) &&
-    aHomes.length === bHomes.length &&
-    aHomes.every((host, index) => host === bHomes[index])
-  )
-}
+const sameSettings = (a: TendSettings, b: TendSettings) =>
+  a.appearance === b.appearance &&
+  a.contextsDirectory === b.contextsDirectory &&
+  a.repositoryPath === b.repositoryPath &&
+  boardEnabledIn(a) === boardEnabledIn(b)
 
 type ArchivedSessionsSurface = {
   readonly phase: "loading" | "ready" | "failed"
@@ -127,8 +84,8 @@ type ArchivedSessionsSurface = {
 }
 
 // A context board opened behind the region chip. Mirrors the session artifact
-// surface, but the document is fetched by context id (routing by the context's
-// home) and its actions ride the context action rails.
+// surface, but the document is fetched by context id and its actions ride the
+// context action rails.
 type ContextBoardSurfaceState = {
   readonly contextId: string
   readonly contextTitle: string
@@ -483,15 +440,11 @@ function ContextRegion({
 }) {
   const hasProblem =
     context.availability === "unavailable" || context.issue !== undefined
-  // A retained snapshot from a home whose stream is down: rows stay, actions
-  // go quiet, and a stamp says so.
-  const isUnreachable = context.unreachable === true
   const isDropEligible =
     dragVisual !== null &&
     context.id !== dragVisual.sourceContextId &&
     context.availability === "active" &&
-    context.issue === undefined &&
-    !isUnreachable
+    context.issue === undefined
 
   /* Everything the region's interior gets to reach. The library's components
      read this, so a card the author moved into their own layout still drags,
@@ -512,11 +465,9 @@ function ContextRegion({
     },
     titleId: `context-title-${index}`,
     availability: context.availability,
-    unreachable: isUnreachable,
-    attentionWhileAway: context.attentionWhileAway ?? [],
-    ...(contextTransportHost(context) === undefined
+    ...(context.execution === undefined
       ? {}
-      : { transportHost: contextTransportHost(context) }),
+      : { transportHost: context.execution.host }),
     dispatch: (actionId, data) =>
       client.invokeContextAction(context.id, actionId, data),
     hasBoard: context.board !== undefined,
@@ -532,7 +483,6 @@ function ContextRegion({
       isDragging: (sessionId) =>
         dragVisual?.sessionId === sessionId &&
         dragVisual.sourceContextId === context.id,
-      actionsDisabled: isUnreachable,
       onPointerDown: (event, session) =>
         onSessionPointerDown(event, session, context.id),
       open: (session) => onSessionOpen(session, context.title),
@@ -595,69 +545,6 @@ function ContextRegion({
   )
 }
 
-/* The add-a-remote-home field. A native keydown listener (as in PathField)
-   adds on Enter, because React's delegated keydown never fires for input
-   targets under happy-dom. `type="button"` keeps it from submitting the
-   settings form. */
-function RemoteHomeAddField({
-  disabled,
-  onAdd,
-}: {
-  readonly disabled: boolean
-  readonly onAdd: (host: string) => boolean
-}) {
-  const inputId = useId()
-  const inputRef = useRef<HTMLInputElement>(null)
-  const [value, setValue] = useState("")
-
-  const submit = () => {
-    if (onAdd(value)) setValue("")
-  }
-
-  useEffect(() => {
-    const input = inputRef.current
-    if (input === null) return
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Enter") {
-        event.preventDefault()
-        submit()
-      }
-    }
-    input.addEventListener("keydown", onKeyDown)
-    return () => input.removeEventListener("keydown", onKeyDown)
-  })
-
-  /* No visible label: the "Remote homes" heading above it serves as one,
-     which also lets this input line up with the paths column. The input
-     carries its own aria-label. */
-  return (
-    <div className="settings-home-add">
-      <div className="settings-home-add__row">
-        <input
-          ref={inputRef}
-          id={inputId}
-          aria-label="Add a remote home"
-          placeholder="host-alias"
-          value={value}
-          autoComplete="off"
-          spellCheck={false}
-          disabled={disabled}
-          onInput={(event) => setValue(event.currentTarget.value)}
-        />
-        <button
-          type="button"
-          className="compact-action"
-          disabled={disabled}
-          onClick={submit}
-        >
-          <Plus size={14} aria-hidden="true" />
-          Add
-        </button>
-      </div>
-    </div>
-  )
-}
-
 export function TendApp({
   client,
   mainWindowVisibility,
@@ -680,10 +567,6 @@ export function TendApp({
   // Set between Cancel's pointerdown and click so the field blur it causes
   // does not autosave the values Cancel is about to throw away.
   const settingsCancelling = useRef(false)
-  const [addHomeError, setAddHomeError] = useState(false)
-  const [homeProvisions, setHomeProvisions] = useState<
-    Readonly<Record<string, HomeProvisionState>>
-  >({})
   const [canvasSearch, setCanvasSearch] = useState("")
   const [contextActionMutations, setContextActionMutations] = useState<
     Readonly<Record<string, ContextMutation>>
@@ -1309,16 +1192,12 @@ export function TendApp({
     )
   }
 
-  const draftRemoteHomes = settingsDraft?.remoteHomes ?? []
-
   const openSettings = () => {
     if (availableSettings === undefined || settingsDraft !== null) return
     settingsSaveRevision.current += 1
     settingsCancelling.current = false
     settingsBaseline.current = { ...availableSettings }
     setSettingsSaveState({ phase: "idle" })
-    setAddHomeError(false)
-    setHomeProvisions({})
     setSettingsDraft({ ...availableSettings })
   }
 
@@ -1349,13 +1228,10 @@ export function TendApp({
     )
   }
 
-  // The live form fields plus the given remote homes, which live in draft
-  // state rather than in the form. The board flag now has a control of its own,
-  // so its value is read from the checkbox like every other field — the draft
-  // is never consulted, or toggling it would save the value it just left.
-  const readSettingsForm = (
-    remoteHomes: readonly string[],
-  ): TendSettings | null => {
+  // The live form fields. The board flag has a control of its own, so its value
+  // is read from the checkbox like every other field — the draft is never
+  // consulted, or toggling it would save the value it just left.
+  const readSettingsForm = (): TendSettings | null => {
     const form = settingsFormRef.current
     if (form === null) return null
     const fields = new FormData(form)
@@ -1365,15 +1241,14 @@ export function TendApp({
         | "dark",
       contextsDirectory: String(fields.get("contextsDirectory") ?? ""),
       repositoryPath: String(fields.get("repositoryPath") ?? ""),
-      ...(remoteHomes.length === 0 ? {} : { remoteHomes: [...remoteHomes] }),
       boardEnabled: fields.get("boardEnabled") !== null,
     }
   }
 
   // Autosave entry point: persists only when something actually changed, so a
   // stray blur or an unchanged Done costs no daemon round trip.
-  const commitSettings = (remoteHomes: readonly string[] = draftRemoteHomes) => {
-    const next = readSettingsForm(remoteHomes)
+  const commitSettings = () => {
+    const next = readSettingsForm()
     if (next === null || settingsDraft === null) return Promise.resolve(true)
     if (sameSettings(next, settingsDraft)) return Promise.resolve(true)
     return persistSettings(next)
@@ -1416,46 +1291,6 @@ export function TendApp({
       setSettingsSaveState({ phase: "idle" })
       setSettingsDraft(null)
     })
-  }
-
-  const addRemoteHome = (host: string) => {
-    const trimmed = host.trim()
-    if (
-      !isValidRemoteHost(trimmed) ||
-      draftRemoteHomes.includes(trimmed) ||
-      draftRemoteHomes.length >= 8
-    ) {
-      setAddHomeError(true)
-      return false
-    }
-    setAddHomeError(false)
-    void commitSettings([...draftRemoteHomes, trimmed])
-    return true
-  }
-
-  const removeRemoteHome = (host: string) => {
-    // Local removal only — this never touches the remote host.
-    void commitSettings(draftRemoteHomes.filter((entry) => entry !== host))
-    setHomeProvisions((current) => {
-      const { [host]: _removed, ...rest } = current
-      return rest
-    })
-  }
-
-  const setUpRemoteHome = (host: string) => {
-    setHomeProvisions((current) => ({ ...current, [host]: { phase: "pending" } }))
-    void client.provisionHome(host).then(
-      (result) =>
-        setHomeProvisions((current) => ({
-          ...current,
-          [host]: { phase: "done", result },
-        })),
-      () =>
-        setHomeProvisions((current) => ({
-          ...current,
-          [host]: { phase: "failed" },
-        })),
-    )
   }
 
   return (
@@ -1835,7 +1670,7 @@ export function TendApp({
             }}
           >
             <div
-              className="path-field settings-appearance"
+              className="path-field"
               role="radiogroup"
               aria-label="Appearance"
             >
@@ -1878,122 +1713,6 @@ export function TendApp({
               disabled={false}
               suggest={directorySuggestions}
             />
-            </div>
-            <div
-              className="settings-homes"
-              role="group"
-              aria-label="Remote homes"
-            >
-              <span>Remote homes</span>
-              {/* The add field leads the column so it lands on the same row as
-                  the contexts-directory input beside it, whatever the list
-                  below is doing. */}
-              <RemoteHomeAddField disabled={false} onAdd={addRemoteHome} />
-              {addHomeError ? (
-                <p className="settings-form__error" role="alert">
-                  Enter a valid host alias (letters, numbers, dot, dash,
-                  underscore).
-                </p>
-              ) : null}
-              {draftRemoteHomes.length === 0 ? (
-                <p className="settings-homes__empty">No remote homes.</p>
-              ) : (
-                <ul className="settings-homes__list">
-                  {draftRemoteHomes.map((host) => {
-                    const view = (state.homes ?? []).find(
-                      (home) => home.host === host,
-                    )
-                    const provision = homeProvisions[host]
-                    return (
-                      <li key={host} className="settings-home">
-                        <div className="settings-home__row">
-                          <span className="settings-home__identity">
-                            <span
-                              className={`status-dot status-dot--${homeStatusTone(
-                                view?.status,
-                              )}`}
-                              aria-hidden="true"
-                            />
-                            <span className="settings-home__host">{host}</span>
-                          </span>
-                          <span
-                            className={`settings-home__status settings-home__status--${homeStatusTone(
-                              view?.status,
-                            )}`}
-                          >
-                            {view?.status ?? "connecting"}
-                          </span>
-                          <button
-                            type="button"
-                            className="compact-action settings-home__action"
-                            disabled={provision?.phase === "pending"}
-                            onClick={() => setUpRemoteHome(host)}
-                          >
-                            {provision?.phase === "pending"
-                              ? "Setting up…"
-                              : "Set up"}
-                          </button>
-                          <button
-                            type="button"
-                            className="quiet-icon-button settings-home__remove"
-                            aria-label={`Remove ${host}`}
-                            title={`Remove ${host}`}
-                            onClick={() => removeRemoteHome(host)}
-                          >
-                            <X size={16} aria-hidden="true" />
-                          </button>
-                        </div>
-                        {/* Why this home is not reachable, in its own words.
-                            The status word says only *that* it is unreachable,
-                            so without this every reason looked identical — a
-                            home on a foreign Tend build and a home that is
-                            simply down were the same row, which is the exact
-                            confusion the build fingerprint exists to end.
-                            Rendered for any issue rather than for skew alone:
-                            the codes differ, having nowhere to say them does
-                            not. */}
-                        {view?.issue === undefined ? null : (
-                          <p className="settings-home__issue">
-                            {view.issue.message}
-                          </p>
-                        )}
-                        {/* Only rendered once a run has something to report,
-                            so a pending or stage-less run leaves no empty
-                            hairline block under the row. */}
-                        {provision === undefined ||
-                        provision.phase === "pending" ||
-                        (provision.phase === "done" &&
-                          provision.result.stages.length === 0) ? null : (
-                          <div className="settings-home__provision">
-                            {provision.phase === "failed" ? (
-                              <p className="settings-home__stage settings-home__stage--failed">
-                                could not reach this home
-                              </p>
-                            ) : provision.phase === "done" ? (
-                              provision.result.stages.map((stage) => (
-                                <p
-                                  key={stage.id}
-                                  className={`settings-home__stage${
-                                    stage.ok
-                                      ? ""
-                                      : " settings-home__stage--failed"
-                                  }`}
-                                >
-                                  {`${stage.id} ${stage.ok ? "ok" : "failed"}${
-                                    stage.detail === undefined
-                                      ? ""
-                                      : ` ${stage.detail}`
-                                  }`}
-                                </p>
-                              ))
-                            ) : null}
-                          </div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
             </div>
             {/* Prop 2's only switch. It sits at the foot of the form, off
                 unless someone turned it on, and says so in the label — the
