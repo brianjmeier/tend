@@ -31,3 +31,15 @@ props.
 ## Salvage
 
 The view bundler exists in the archive — copy, trim to §8, own.
+
+## Added scope (Brian, 2026-08-03)
+
+The UI does not change: 0.1.7's face is the contract. This ticket
+therefore also restores, on the new wire:
+
+- **Drag-to-move** between regions (the canvas's move gesture — never a
+  menu), with the drag preview and drop-target treatment.
+- The region/status visual language the templates will draw ("Watching",
+  "Ready", region CTAs, PARKED grouping) — via draws + views, not core.
+- The session-card body layout exactly as 0.1.7 rendered it (open
+  button wrapping title+state, icons beside).
