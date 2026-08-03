@@ -105,10 +105,37 @@ fn is_rpc_path(path: &str) -> bool {
         })
 }
 
-/// The §12 allowlist, whole: the probe, and the procedure namespace every
-/// verb and command rides. The canvas stream is deliberately absent — it
-/// rides `native_canvas_stream`'s own channel, not this unary bridge — and
-/// every old-world route is gone with the wire that spoke it.
+/// The §8 view bundles: `GET /v1/views/<contextId>/<fingerprint>`, the
+/// context's own React the renderer imports, immutable per fingerprint. The
+/// shape mirrors the daemon's route — a context id of 1-80 characters that
+/// opens alphanumeric, then a fingerprint of plain alphanumerics — and the
+/// daemon stays the authority on which bundles were actually compiled.
+fn is_view_path(path: &str) -> bool {
+    if path.len() > MAX_RPC_PATH_BYTES || path.contains(['?', '#']) {
+        return false;
+    }
+    let Some((context_id, fingerprint)) = path
+        .strip_prefix("/v1/views/")
+        .and_then(|rest| rest.split_once('/'))
+    else {
+        return false;
+    };
+    let mut id_bytes = context_id.bytes();
+    let Some(first) = id_bytes.next() else {
+        return false;
+    };
+    context_id.len() <= 80
+        && first.is_ascii_alphanumeric()
+        && id_bytes.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+        && !fingerprint.is_empty()
+        && fingerprint.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
+/// The §12 allowlist, whole: the probe, the procedure namespace every verb
+/// and command rides, and the §8 view bundles the renderer imports. The
+/// canvas stream is deliberately absent — it rides `native_canvas_stream`'s
+/// own channel, not this unary bridge — and every old-world route is gone
+/// with the wire that spoke it.
 fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
     let is_valid = match (
         request.method,
@@ -116,6 +143,7 @@ fn validate_request(request: &DaemonRequest) -> Result<(), BridgeIssue> {
         request.body.as_deref(),
     ) {
         (DaemonMethod::Get, "/v1/health", None) => true,
+        (DaemonMethod::Get, path, None) if is_view_path(path) => true,
         (DaemonMethod::Post, path, Some(body)) if is_rpc_path(path) => {
             !body.is_empty() && body.len() <= MAX_REQUEST_BYTES
         }
@@ -307,9 +335,10 @@ mod tests {
     };
 
     #[test]
-    fn bridge_accepts_only_the_probe_and_the_procedure_namespace() {
+    fn bridge_accepts_only_the_probe_the_procedures_and_the_view_bundles() {
         let valid_requests = [
             (DaemonMethod::Get, "/v1/health", None),
+            (DaemonMethod::Get, "/v1/views/pr-babysitters/abc123", None),
             (
                 DaemonMethod::Post,
                 "/v1/rpc/sessions.spawn",
@@ -335,6 +364,8 @@ mod tests {
             assert_eq!(validate_request(&request), Ok(()), "expected {path} accepted");
         }
 
+        let oversized_view_id = format!("/v1/views/{}/abc123", "a".repeat(81));
+        let oversized_view_path = format!("/v1/views/context/{}", "f".repeat(MAX_RPC_PATH_BYTES));
         let refused_requests = [
             // The stream rides its own channel, never this unary bridge.
             (DaemonMethod::Get, "/v1/canvas/stream", None),
@@ -363,6 +394,24 @@ mod tests {
                 Some(b"".as_slice()),
             ),
             (DaemonMethod::Post, "/v1/health", Some(br#"{}"#.as_slice())),
+            // A view bundle is a bodiless GET at the daemon's own shape:
+            // one context id, one fingerprint, nothing else.
+            (
+                DaemonMethod::Post,
+                "/v1/views/pr-babysitters/abc123",
+                Some(br#"{}"#.as_slice()),
+            ),
+            (DaemonMethod::Get, "/v1/views/pr-babysitters", None),
+            (
+                DaemonMethod::Get,
+                "/v1/views/pr-babysitters/abc123/extra",
+                None,
+            ),
+            (DaemonMethod::Get, "/v1/views/-leading/abc", None),
+            (DaemonMethod::Get, "/v1/views/pr.dots/abc", None),
+            (DaemonMethod::Get, "/v1/views/a/fp?x=1", None),
+            (DaemonMethod::Get, oversized_view_id.as_str(), None),
+            (DaemonMethod::Get, oversized_view_path.as_str(), None),
             (DaemonMethod::Get, "/v1/mystery", None),
         ];
         for (method, path, body) in refused_requests {
