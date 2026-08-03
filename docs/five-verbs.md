@@ -107,7 +107,7 @@ is in every hand by construction.
 
 ```ts
 // pr-babysitters under the five verbs — illustrative
-export const context = { id: "pr-babysitters", title: "PR Babysitters", loop: { every: "30s" } }
+export const context = { id: "pr-babysitters", title: "PR Babysitters", machine: local(), loop: { every: "30s" } }
 
 export async function loop(tend: Tend) {
   const prs = await watchedPullRequests()          // gh, userland, daemon-side
@@ -137,15 +137,19 @@ question, not law.
 
 ## Machines (the remote re-add, settled 2026-08-02)
 
-A context may declare the machine it runs on; the default is the local
-computer. The machine is **framework configuration, not a sixth verb** —
-it says *where* the verbs execute, and the author's code is identical
-either way.
+A context declares the machine it runs on — **explicitly, always**. There
+is no default and no omit-means-local: the SDK provides `local()` and the
+author writes it. (Brian, 2026-08-02: "let's don't have optionality where
+is not necessary … default params are in a lot of cases a smell." An
+omitted field that silently means something is interpretation by another
+name.) The machine is **framework configuration, not a sixth verb** — it
+says *where* the verbs execute, and the author's code is identical either
+way.
 
 ```ts
 export const context = {
   id: "pr-medics",
-  machine: ssh({ host: "dev-brian" }),   // omit → local
+  machine: ssh({ host: "dev-brian" }),   // or local() — never omitted
   loop: { every: "60s" },
 }
 ```
