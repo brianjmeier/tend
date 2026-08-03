@@ -33,7 +33,7 @@ What stands today:
 So the app builds and runs, and it opens to an empty canvas. Nothing spawns a
 session yet — that comes back with the rebuild.
 
-**The law is [`docs/five-verbs.md`](docs/five-verbs.md).** Read it first;
+**The law is [`docs/rebuild-plan.md`](docs/rebuild-plan.md).** Read it first;
 it is what the rebuild is graded against. The demolition is charted in
 [`.scratch/fresh-canvas/map.md`](.scratch/fresh-canvas/map.md). Everything
 deleted is in git — the full pre-demolition tree is

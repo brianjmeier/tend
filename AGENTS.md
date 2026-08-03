@@ -6,7 +6,7 @@ is also the surface where the agents in those sessions and the person watching
 them see each other. Tend renders the workflow; it never defines one — so no
 workflow concept ever earns a Tend code path.
 
-**Read `docs/five-verbs.md` before planning or implementing anything.** It is
+**Read `docs/rebuild-plan.md` before planning or implementing anything.** It is
 the law: five verbs, one SDK held by humans and agents alike, framework-calls-
 you, shadcn-style droppable components, plain `async`/`await` on the authoring
 surface, and Tend interpreting nothing it is handed. Everything below is
@@ -64,5 +64,5 @@ Default canonical five (`needs-triage`, `needs-info`, `ready-for-agent`,
 
 ### Domain docs
 
-Single-context: `docs/five-verbs.md` is both the glossary and the product
+Single-context: `docs/rebuild-plan.md` is both the glossary and the product
 contract. See `docs/agents/domain.md`.
