@@ -41,9 +41,9 @@ build the SDK from `docs/five-verbs.md` and the clean tree alone. Tend gets
 
 - [01 — Delete remote daemon homes](issues/01-delete-remote-homes.md) — resolved
 - [07 — Demolish everything but the UI](issues/07-demolish-everything-but-the-ui.md)
-  — **supersedes 02–06** (Brian: demolishing in pieces was unnecessarily
-  slow). Tickets 02–06 stand only as scope notes folded into 07; their
-  files are marked superseded.
+  — resolved. **Supersedes 02–06** (Brian: demolishing in pieces was
+  unnecessarily slow). Tickets 02–06 stand only as scope notes folded into 07;
+  their files are marked superseded and stay for the record.
 
 ## Decisions so far
 
@@ -71,6 +71,23 @@ build the SDK from `docs/five-verbs.md` and the clean tree alone. Tend gets
   `local-test-findings-2026-07-25.md`, `agent-boards-plan.md`,
   `context-tools-and-companions.md`, the example READMEs) now carry dangling
   references and are flagged for 06.
+
+- 07 resolved, 2026-08-02: the tree is bedrock plus the UI (−64,450 lines this
+  slice, −72,683 across the whole demolition; 554 tracked files → 144; 332 bun /
+  67 cargo / 0 fail). `ui/` and `src-tauri/` stand whole — not one Rust line
+  changed, and the only ui edit was a single test that drove the renderer with
+  the board compiler it was losing. `src/` is four files: the stub sidecar
+  (131 lines, 110 of them code) plus three that survive as `ui/`'s and Rust's
+  own dependencies rather than as shims — `wire-vocabulary.ts`,
+  `context-view-surface.ts`, `build-identity-cases.json`. The stub was verified
+  by pushing the compiled binary's literal bytes through the renderer's real
+  decoder, not by inspection. Two things to carry forward: the law's Bedrock
+  list still names `scripts/install-context-types.ts`, which was deleted because
+  its whole input is gone; and the bun-side ratchet that kept Effect out of
+  `wire-vocabulary.ts` left with `src/**`'s tests, so nothing now stops an import
+  landing there — the Rust mirror still pins the build id and the status table.
+  `prototypes/` is the one purge item left standing: it is untracked, so git is
+  not its archive and deleting it would be irreversible.
 
 ## Out of scope
 
