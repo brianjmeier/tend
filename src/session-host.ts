@@ -237,22 +237,60 @@ export const createSessionHost = (options: {
     session.terminalSessionId === expected.terminalSessionId &&
     session.alive === expected.alive
 
+  /** Kill and archive judge one notch wider: their own adapter.kill races
+   *  the alive-poll, so a record still wearing the judged terminalSessionId
+   *  but freshly dead is the verb's own fact converged — the terminal
+   *  session is gone either way. A changed terminalSessionId still refuses:
+   *  that is a revive this commit never judged. */
+  const isIncarnationOrItsDeath = (
+    session: SessionRecord,
+    expected: SessionIncarnation,
+  ): boolean =>
+    session.terminalSessionId === expected.terminalSessionId &&
+    (session.alive === expected.alive || (expected.alive && !session.alive))
+
+  /** Move's width: ownership never judges `alive` — §5 keeps a dead session
+   *  owned and movable — but a revive mid-move re-spawns under a new
+   *  terminalSessionId, a world the commit never judged. */
+  const isSameTerminalIncarnation = (
+    session: SessionRecord,
+    expected: SessionIncarnation,
+  ): boolean => session.terminalSessionId === expected.terminalSessionId
+
+  /** The record as it stands at commit, or the refusal when it left the
+   *  canvas while the verb was queued. Rename and the card draw need no
+   *  more: they touch neither the terminal nor `alive`, so identity — with
+   *  the ownership wall re-checked beside this — is their whole width. */
+  const requireSessionAtCommit = (
+    document: StateDocument,
+    id: string,
+    refusal: string,
+  ): { contextId: string; session: SessionRecord } => {
+    for (const context of document.contexts) {
+      const session = context.sessions.find((candidate) => candidate.id === id)
+      if (session !== undefined) return { contextId: context.id, session }
+    }
+    return speakably(refusal)
+  }
+
   /** The session as it stands at commit — refused unless it still wears the
-   *  exact terminalSessionId + alive the caller observed before awaiting
-   *  external work: a commit may only land on the incarnation it judged. */
+   *  incarnation the caller judged before awaiting external work. `matches`
+   *  is the verb's CAS width over {terminalSessionId, alive}: revive demands
+   *  both exactly; kill and archive tolerate the one convergent drift; move
+   *  pins the terminalSessionId alone. */
   const requireCurrentIncarnation = (
     document: StateDocument,
     id: string,
     expected: SessionIncarnation,
     refusal: string,
+    matches: (
+      session: SessionRecord,
+      expected: SessionIncarnation,
+    ) => boolean = isIncarnation,
   ): { contextId: string; session: SessionRecord } => {
-    for (const context of document.contexts) {
-      const session = context.sessions.find((candidate) => candidate.id === id)
-      if (session === undefined) continue
-      if (!isIncarnation(session, expected)) speakably(refusal)
-      return { contextId: context.id, session }
-    }
-    return speakably(refusal)
+    const found = requireSessionAtCommit(document, id, refusal)
+    if (!matches(found.session, expected)) speakably(refusal)
+    return found
   }
 
   const adapterFor = (
@@ -309,7 +347,15 @@ export const createSessionHost = (options: {
     try {
       result = await call()
     } catch (error) {
-      options.lease?.assertLive()
+      try {
+        options.lease?.assertLive()
+      } catch (leaseError) {
+        /* The frame belongs to the living activation, but the adapter's own
+           complaint must still land somewhere before the lease error buries
+           it — the console is that somewhere. */
+        console.error("[tend] a retired adapter call failed:", messageOf(error))
+        throw leaseError
+      }
       await narrateAdapter(
         contextId,
         clampDetail(messageOf(error), "The adapter call failed."),
@@ -471,6 +517,7 @@ export const createSessionHost = (options: {
           id,
           expected,
           `The session "${id}" left the canvas mid-kill.`,
+          isIncarnationOrItsDeath,
         )
         requireOwnership(
           id,
@@ -610,6 +657,7 @@ export const createSessionHost = (options: {
         id,
         expected,
         `The move of "${id}" could not commit.`,
+        isSameTerminalIncarnation,
       )
       if (
         !document.contexts.some((context) => context.id === targetContextId)
@@ -749,6 +797,7 @@ export const createSessionHost = (options: {
           id,
           expected,
           `The session "${id}" left the canvas mid-archive.`,
+          isIncarnationOrItsDeath,
         )
         if (
           withinContextId !== undefined &&
@@ -868,7 +917,6 @@ export const createSessionHost = (options: {
       )
     }
     const found = requireSession(id)
-    const expected = incarnationOf(found.session)
     requireOwnership(
       id,
       found.contextId,
@@ -877,10 +925,9 @@ export const createSessionHost = (options: {
     )
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
-      const current = requireCurrentIncarnation(
+      const current = requireSessionAtCommit(
         document,
         id,
-        expected,
         `The session "${id}" left the canvas mid-rename.`,
       )
       requireOwnership(
@@ -912,7 +959,6 @@ export const createSessionHost = (options: {
     lease?: MutationLease,
   ): Promise<void> => {
     const found = requireSession(id)
-    const expected = incarnationOf(found.session)
     requireOwnership(
       id,
       found.contextId,
@@ -923,10 +969,9 @@ export const createSessionHost = (options: {
       card === null ? null : toJsonPaint(card, "the card draw")
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
-      const current = requireCurrentIncarnation(
+      const current = requireSessionAtCommit(
         document,
         id,
-        expected,
         `The session "${id}" left the canvas mid-draw.`,
       )
       requireOwnership(

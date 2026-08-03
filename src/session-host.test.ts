@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -730,7 +730,10 @@ describe("the arc-B review pins", () => {
       const revived = sessionsOf(writer, "workers")[0]
       release()
 
-      await expect(losing).rejects.toThrow()
+      /* The genuine trigger of the mid-kill/mid-archive sentence: a revive
+         mid-verb changed the terminalSessionId, a world this commit never
+         judged — the sentence is honest here, and only here. */
+      await expect(losing).rejects.toThrow(`left the canvas mid-${verb}`)
       expect(sessionsOf(writer, "workers")).toEqual([revived])
       expect(revived.alive).toBe(true)
       expect(fake.living.has(revived.terminalSessionId!)).toBe(true)
@@ -819,6 +822,153 @@ describe("the arc-B review pins", () => {
     fake.living.clear()
     await host.pollOnce()
     expect(() => host.attachCommandFor(id)).toThrow(/revive it first/)
+    await writer.close()
+  })
+})
+
+describe("the arc-C review pins — CAS width", () => {
+  /** The poll's death-write, queued but uncommitted when a verb prechecks —
+   *  the F2 window, deterministically: the writer applies in arrival order. */
+  const queueDeathOf = (writer: StateWriter, id: string) =>
+    writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) =>
+          session.id === id ? { ...session, alive: false } : session,
+        ),
+      })),
+    }))
+
+  test.each(["kill", "archive"] as const)(
+    "a %s racing its own adapter kill against the alive-poll commits the converged death (F1)",
+    async (verb) => {
+      const { writer, host, fake } = await openWorld()
+      const { id } = await host.verbsFor("workers").spawn({
+        displayName: "Converged",
+        launch: { executable: "sh" },
+      })
+      /* The review's repro: the poll's alive() is in flight when the verb's
+         own adapter.kill lands, and the poll's death-write commits before
+         the verb's commit. The record then wears the SAME terminalSessionId,
+         freshly dead — the verb's own fact converged, never a refusal. */
+      let releaseAlive!: () => void
+      const aliveGate = new Promise<void>((resolve) => {
+        releaseAlive = resolve
+      })
+      const originalAlive = fake.terminal.alive.bind(fake.terminal)
+      ;(fake.terminal as {
+        alive: (id: string) => Promise<boolean>
+      }).alive = async (terminalId) => {
+        await aliveGate
+        return originalAlive(terminalId)
+      }
+      const poll = host.pollOnce()
+      const originalKill = fake.terminal.kill.bind(fake.terminal)
+      ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill =
+        async (terminalId) => {
+          await originalKill(terminalId)
+          releaseAlive()
+          await poll
+        }
+
+      await host.verbsFor("workers")[verb](id)
+
+      expect(sessionsOf(writer, "workers")).toEqual([])
+      if (verb === "archive") {
+        const [entry] = writer.current().archived
+        expect(entry.contextId).toBe("workers")
+        expect(entry.session.id).toBe(id)
+        expect(entry.session.alive).toBe(false)
+      } else {
+        expect(writer.current().archived).toEqual([])
+      }
+      await writer.close()
+    },
+  )
+
+  test("a death queued behind its precheck does not refuse a rename (F2)", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Dying",
+      launch: { executable: "sh" },
+    })
+    const death = queueDeathOf(writer, id)
+    const renamed = host.verbsFor("workers").rename(id, "Renamed dead")
+    await Promise.all([death, renamed])
+    const [session] = sessionsOf(writer, "workers")
+    expect(session.displayName).toBe("Renamed dead")
+    expect(session.alive).toBe(false)
+    await writer.close()
+  })
+
+  test("a death queued behind its precheck does not refuse a card draw (F2)", async () => {
+    const { writer, host } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Dying",
+      launch: { executable: "sh" },
+    })
+    const death = queueDeathOf(writer, id)
+    const drawn = host.verbsFor("workers").draw(id, { title: "last words" })
+    await Promise.all([death, drawn])
+    const [session] = sessionsOf(writer, "workers")
+    expect(session.card.context).toEqual({ title: "last words" })
+    expect(session.alive).toBe(false)
+    await writer.close()
+  })
+
+  test("a death queued behind its precheck does not refuse a move — a dead session stays owned and movable (F2)", async () => {
+    const { writer, host } = await openWorld()
+    host.wireHosting({
+      declaredFacts: (contextId) =>
+        contextId === "workers" || contextId === "planner"
+          ? { machine: "local", terminal: "fake" }
+          : undefined,
+      runArrival: async () => {},
+    })
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Dying mover",
+      launch: { executable: "sh" },
+    })
+    const death = queueDeathOf(writer, id)
+    const moved = host.verbsFor("workers").move(id, "planner")
+    await Promise.all([death, moved])
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    const [session] = sessionsOf(writer, "planner")
+    expect(session.id).toBe(id)
+    expect(session.alive).toBe(false)
+    await writer.close()
+  })
+
+  test("a failing adapter call under a dead lease still logs the adapter's complaint (F3)", async () => {
+    const { writer, host, fake } = await openWorld()
+    let revoked = false
+    const tend = makeTendHandle({
+      contextId: "workers",
+      writer,
+      sessionVerbs: (lease) => host.verbsFor("workers", lease),
+      revoked: () => revoked,
+    })
+    ;(fake.terminal as { spawn: (launch: Launch) => Promise<string> }).spawn =
+      async () => {
+        /* The reload lands while the spawn is failing: the lease dies with
+           the adapter's complaint in flight. */
+        revoked = true
+        throw new Error("zellij 0.39 is too old for this layout")
+      }
+    const complaints = spyOn(console, "error").mockImplementation(() => {})
+    try {
+      await expect(
+        tend.sessions.spawn({ displayName: "X", launch: { executable: "sh" } }),
+      ).rejects.toThrow(/retired activation/)
+      expect(
+        complaints.mock.calls.some((call) =>
+          call.join(" ").includes("zellij 0.39 is too old for this layout"),
+        ),
+      ).toBe(true)
+    } finally {
+      complaints.mockRestore()
+    }
     await writer.close()
   })
 })
