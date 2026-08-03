@@ -99,6 +99,9 @@ exactly.
   convention that belongs to whoever holds the component file.
 - **Component / `tend/ui`** — the React base library that renders draws;
   its defaults are droppable source the user owns (§9).
+- **Template context** — a context Tend ships as full source under the
+  §9 deal: a working example, a living test, and the proof of a visual
+  claim the SDK must express (§13).
 - **View** — `tend.view.tsx` beside a context's entry: an optional React
   component owning the region's interior.
 - **Hosting** — a daemon discovering, running, supervising, and
@@ -768,22 +771,37 @@ possible.
   integration), attach, type, kill.
 - **Cards + views.** `sessions.draw` with both slots, the default
   card's documented convention, the `tend.view.tsx` pipeline with the
-  full region props, the types installer, droppable default source. A
-  workers demo context is the proof.
+  full region props, the types installer, droppable default source. The
+  workers template is the proof.
+- **The template contexts.** Contexts ship under the same deal as
+  components (§9): full source, copied, owned. Five ship free — each a
+  working example, a living test, and the proof of a visual claim the
+  SDK must be able to express:
+  - **starter** — the smallest context: one command, one button, one
+    plain shell session. The copy-first quick start.
+  - **planner** — a planning session spawns every time a Linear ticket
+    is assigned to you; the region groups sessions by Linear project —
+    Linear's own grouping, visible on the canvas.
+  - **pr-babysitters** — a session per watched PR; stacked PRs read as
+    stacks in the region, and a PR with CI trouble wears it on its
+    card.
+  - **pr-reviewers** — the incoming review queue; stacks and CI state
+    visually clear, the same claims from the reviewer's side.
+  - **workers** — a session per assigned ticket, driven to done; the
+    cards-and-views proof.
 - **Agents hold the SDK.** Credential injection at spawn, the tool
   surface derived from the `Tend` interface (direct reach + commands),
   the pi program adapter, the agent slot wearing the hand.
 - **Machines.** `ssh()` end to end against the devbox
   (`dev-brian`, linux x64 — the second daemon binary Tend carries):
   provision, tunnel, narrate, merge.
-- **The daily driver.** babysitters / reviewers / workers written as
-  six-verb contexts (a session per watched PR; the review queue; a
-  session per assigned ticket — their previous lives are in the
-  archive); version 0.1.0; the install ritual returns (quit → swap →
-  open → health check). The cutover is a fresh start: delete
-  `~/.config/tend/` whole — contexts are written new, the state
-  document begins empty, and 0.1.7's zellij universe is wound down by
-  hand, once. Brian drives daily.
+- **The daily driver.** Brian's copies of the pr-babysitters /
+  pr-reviewers / workers templates drive real work (their previous
+  lives are in the archive); version 0.1.0; the install ritual returns
+  (quit → swap → open → health check). The cutover is a fresh start:
+  delete `~/.config/tend/` whole — contexts are written new from the
+  templates, the state document begins empty, and 0.1.7's zellij
+  universe is wound down by hand, once. Brian drives daily.
 
 Operating model: **Fable 5 builds this**, in a fresh session whose only
 inputs are this file and the tree — chartering its own tickets,
