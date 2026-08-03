@@ -1,9 +1,15 @@
 # Rebuild progress — plain terms
 
-Updated 2026-08-03, end of the first build session. The law is
+Updated 2026-08-03, second build session, mid-arc-C. The law is
 `docs/rebuild-plan.md` (NINE verbs since amendment 01). The ticket
 ledger is `issues/` here; every resolved ticket carries an `## Answer`
 with its decisions. Gate reports: `gate-arc-a.md`, `gate-arc-b.md`.
+
+Second-session amendment to the operating rule: Opus 5 may build
+*really simple* tasks (one surgical file, everything enumerated in the
+brief, kept small); Fable 5 builds everything arc-sized. Headless
+spawns don't inherit interactive permissions — an Opus headless run
+could not run `cargo`; verify its gates yourself.
 
 ## How to continue (Brian's operating rule for the next session)
 
@@ -59,47 +65,56 @@ standoff erasing dormant records, the adapter registry answering from
 the wrong terminal after a reload, archive/restore validating outside
 the writer). All fixes are pinned as regression tests.
 
-## Arc C — IN FLIGHT (ticket 12 claimed)
+## Arc C — IN FLIGHT (tickets 12–13)
 
-Done and committed (daemon half):
-- `sessions.draw` writes the caller's card slot (context slot for
-  contexts and the user; agent slot comes with arc D).
-- The §8 view pipeline: `tend.view.tsx` bundles browser-target
-  (externals synthesized to read the renderer's globals — salvaged
-  archive `context-view.ts`), served at
+Done and committed:
+- Daemon half (57a527ba): `sessions.draw` card slots; the §8 view
+  pipeline — `tend.view.tsx` bundles browser-target (externals
+  synthesized to read the renderer's globals), served at
   `GET /v1/views/<contextId>/<fingerprint>`, snapshot carries
-  `view {href, fingerprint}`; a view-only edit rebundles WITHOUT
-  reactivating (proven); a broken view narrates `reload-failing` while
-  the context keeps running; 512 KiB cap.
+  `view {href, fingerprint}`; view-only edits rebundle WITHOUT
+  reactivating; a broken view narrates `reload-failing`; 512 KiB cap.
+- The face restore (e1415924): 0.1.7's chrome on the new wire — both
+  card slots (context prints, agent wears the hand via
+  `session-card__agent-status`), the icon row
+  (revive/pencil/box/kill-X), the inline rename form, the
+  Session-history drawer on `sessions.archived`/`restore`,
+  drag-to-move dispatching `sessions.move` (daemon = commit-time
+  authority on drop refusals), the port's
+  archive/restore/rename/archived additions, fixtures + 24 tests.
+  The face-restore agent from session one never died — it was still
+  running when session two opened; its report is folded in here.
+- The bridge arm (c856870c): `uds.rs` allows
+  `GET /v1/views/<contextId>/<fingerprint>`, shape-checked mirror of
+  the daemon's route, with the refusal table extended.
 
-IN FLIGHT RIGHT NOW: a headless Fable agent ("face-restore") is
-restoring 0.1.7's chrome in ui/ — card slots rendering (DefaultCardDraw
-{title?, chips?, tone?}, agent slot in the hand via
-`session-card__agent-status`), the icon rows (revive/pencil/box/X),
-the rename inline form, the Session-history drawer, drag-to-move, the
-port's archive/restore/rename/archived additions, fixtures and tests.
-Its report will be at
-`/private/tmp/claude-501/-Users-brianmeier-dev-michiadas/1c8d511b-8d56-4648-9518-a7ce011de545/scratchpad/face-restore-report.txt`
-(worktree edits uncommitted). **Next session: check that report and the
-worktree diff first.**
+IN FLIGHT RIGHT NOW: a headless Fable agent ("arc-c-completion") is
+building the rest of arc C — the `RegionView.tsx` view loader (bundle
+fetch through the client port, blob import against
+`tend-view-runtime`'s globals, RegionProps per §8, error boundary →
+default view), `dispatchCommand` on the client port, App wiring
+(view present → loader), the `visual.tsx` fixture-options one-liner,
+ticket 13's types installer (into a GIVEN dir, carried as a test) and
+copy-component machinery (no new chrome — the affordance surface is a
+Brian question), and the `## Answer` blocks on tickets 12/13. Its
+report lands at
+`/private/tmp/claude-501/-Users-brianmeier-dev-michiadas/94094cc2-2b41-4355-863e-cfed6002095a/scratchpad/arc-c-completion-report.txt`
+(worktree edits uncommitted — the orchestrator commits).
 
-Still to do in arc C:
-- Fold in / verify the face-restore work; commit it.
-- The renderer's view loader (a new `ui/src/RegionView.tsx`): fetch the
-  bundle over the bridge (`native_daemon_request` GET — needs its
-  `uds.rs` allowlist arm for `GET /v1/views/...` + a cargo test), blob
-  import against `tend-view-runtime`'s published globals, RegionProps
-  `{draw, sessions (with card slots), frame, dispatch}` where dispatch
-  calls `commands.<ctx>.<cmd>` (add a `dispatchCommand` to the client
-  port — tauri-client is SHARED with face-restore's edits, integrate
-  after it lands), error boundary → DefaultContextView + labeled
-  failure. Wire into App's ContextRegion (view present → loader,
-  absent/broken → default interior).
-- Ticket 13: the types installer (`install-context-types` writing
-  tsconfig + vendored d.ts for tend / tend/ui / tend/terminals into the
-  config dir — carried as a test, §12) and the copy-component
-  affordance (§9 droppable source).
-- Then the arc C gate (simplify + review), then arc D.
+Then: verify + commit, the arc C gate (simplify + review subagents),
+then arc D (ticket 14).
+
+**Questions accumulating for Brian** (batched for the arc C close):
+- Revive glyph on the card: 0.1.7 used `Play`; the restored face uses
+  `RotateCcw` (the face-restore brief pinned it; the drawer's Restore
+  also uses RotateCcw). Keep RotateCcw or return to Play?
+- Icon aria-labels now read `Revive/Rename/Archive/Kill ${title}`
+  (0.1.7 mixed ids and titles; arc-B's one-voice convention won).
+  Fine?
+- Rename-to-empty: 0.1.7 cleared the name; the new law refuses
+  (validated like spawn's) — plan-decided, reported for visibility.
+- The copy-component affordance needs a visible surface (0.1.7 had
+  none). Proposal comes with the arc-c-completion report.
 
 ## Standing decisions worth re-reading
 
@@ -116,5 +131,5 @@ Still to do in arc C:
   in /tmp.
 - Gates: `bun test` · `bun run check-types` ·
   `bun run build:sidecar && bun run build` · `cargo test` in src-tauri.
-  Judge by 0 fail. At last close: 345 bun / 0 fail · tsc clean ·
-  builds · 61 cargo / 0 fail.
+  Judge by 0 fail. After the face restore + bridge arm: 369 bun /
+  0 fail · tsc clean · builds · 61 cargo / 0 fail.
