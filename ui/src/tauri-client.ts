@@ -115,25 +115,22 @@ const isByte = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255
 
 /**
- * One §7 procedure call over the shell's unary bridge: message in, JSON
- * answer out, a 400's speakable message rethrown as the Error the caller
- * shows. Anything malformed between here and the daemon is named as the
- * native service's problem, not the procedure's.
+ * One request over the shell's unary bridge, its response shape-checked and
+ * its bytes decoded to text — the leg every bridge read shares before the
+ * caller judges the status. Anything malformed between here and the daemon
+ * is named as the native service's problem, not the caller's.
  */
-const callProcedure = async (
+const bridgeRequest = async (
   invoke: NativeInvoke,
-  name: string,
-  body: Record<string, unknown>,
-): Promise<unknown> => {
-  const response = await invoke("native_daemon_request", {
-    request: {
-      method: "POST",
-      path: `/v1/rpc/${name}`,
-      body: Array.from(new TextEncoder().encode(JSON.stringify(body))),
+  request: { method: "GET" | "POST"; path: string; body?: number[] },
+): Promise<{ status: number; text: string }> => {
+  const response = await invoke("native_daemon_request", { request }).catch(
+    () => {
+      throw new Error(
+        "Tend’s local service could not be reached. Retry to reconnect.",
+      )
     },
-  }).catch(() => {
-    throw new Error("Tend’s local service could not be reached. Retry to reconnect.")
-  })
+  )
   if (
     !isRecord(response) ||
     typeof response.status !== "number" ||
@@ -142,15 +139,34 @@ const callProcedure = async (
   ) {
     throw new Error(INVALID_NATIVE_RESPONSE_MESSAGE)
   }
+  return {
+    status: response.status,
+    text: new TextDecoder().decode(Uint8Array.from(response.body as number[])),
+  }
+}
+
+/**
+ * One §7 procedure call over the shell's unary bridge: message in, JSON
+ * answer out, a 400's speakable message rethrown as the Error the caller
+ * shows.
+ */
+const callProcedure = async (
+  invoke: NativeInvoke,
+  name: string,
+  body: Record<string, unknown>,
+): Promise<unknown> => {
+  const { status, text } = await bridgeRequest(invoke, {
+    method: "POST",
+    path: `/v1/rpc/${name}`,
+    body: Array.from(new TextEncoder().encode(JSON.stringify(body))),
+  })
   let payload: unknown
   try {
-    payload = JSON.parse(
-      new TextDecoder().decode(Uint8Array.from(response.body as number[])),
-    )
+    payload = JSON.parse(text)
   } catch {
     throw new Error(INVALID_NATIVE_RESPONSE_MESSAGE)
   }
-  if (response.status === 200) return payload
+  if (status === 200) return payload
   const message =
     isRecord(payload) &&
     isRecord(payload.error) &&
@@ -171,27 +187,16 @@ const fetchViewBundleOverBridge = async (
   invoke: NativeInvoke,
   href: string,
 ): Promise<string> => {
-  const response = await invoke("native_daemon_request", {
-    request: { method: "GET", path: href },
-  }).catch(() => {
-    throw new Error(
-      "Tend’s local service could not be reached. Retry to reconnect.",
-    )
+  const { status, text } = await bridgeRequest(invoke, {
+    method: "GET",
+    path: href,
   })
-  if (
-    !isRecord(response) ||
-    typeof response.status !== "number" ||
-    !Array.isArray(response.body) ||
-    !response.body.every(isByte)
-  ) {
-    throw new Error(INVALID_NATIVE_RESPONSE_MESSAGE)
-  }
-  if (response.status !== 200) {
+  if (status !== 200) {
     throw new Error(
       "The Tend daemon no longer serves this view bundle. The canvas catches up on its next snapshot.",
     )
   }
-  return new TextDecoder().decode(Uint8Array.from(response.body as number[]))
+  return text
 }
 
 const decodeAttachCommand = (

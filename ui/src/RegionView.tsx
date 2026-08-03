@@ -95,8 +95,8 @@ function FailedView({ message }: { readonly message: string }) {
 }
 
 /* A crash inside the view's own render must not unmount the canvas. The
-   boundary is keyed by fingerprint where it is used, so a fixed view gets a
-   clean slate instead of a remembered crash. */
+   boundary is keyed by the loaded href — which carries the fingerprint — so
+   a fixed view gets a clean slate instead of a remembered crash. */
 class ViewErrorBoundary extends Component<
   { readonly children: ReactNode },
   { readonly message: string | null }

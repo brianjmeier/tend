@@ -1,6 +1,6 @@
 /**
- * The vocabulary of a context's own view, shared by both ends: the filename,
- * the one bound, and what `tend.view.tsx` may import.
+ * The vocabulary of a context's own view, shared by both ends: the one
+ * bound, and what `tend.view.tsx` may import.
  *
  * The five specifiers below are provided by the renderer at import time rather
  * than bundled into the view — the renderer's React has to be the view's React,
@@ -11,13 +11,10 @@
  *
  * A name a view imports that is not here fails at the bundler, naming the
  * symbol — the same contract a context importing an unknown name from `tend`
- * already gets. `context-view.test.ts` refuses a name in this table that the
- * real module does not have, so the list cannot quietly promise something that
- * is not there.
+ * already gets. `ui/src/tend-view-runtime.test.ts` refuses a name in this
+ * table that the real `tend/ui` module does not have, so the list cannot
+ * quietly promise something that is not there.
  */
-
-/** The file a context writes its view in, beside `tend.context.ts`. */
-export const contextViewFilename = "tend.view.tsx"
 
 /**
  * What a built view may weigh. Not a cap on anything a context *says* — the

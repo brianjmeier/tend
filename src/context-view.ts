@@ -16,8 +16,8 @@
  * webview `script-src 'unsafe-inline'`.
  *
  * The names each specifier provides live in `context-view-surface.ts`, read
- * from there rather than restated, with `context-view.test.ts` refusing any
- * drift from the real modules.
+ * from there rather than restated, with `ui/src/tend-view-runtime.test.ts`
+ * refusing any drift between the table and the real `tend/ui` module.
  */
 
 import {
