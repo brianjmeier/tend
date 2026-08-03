@@ -1,40 +1,74 @@
+/**
+ * The visual harness runs the app against the same stateful fake the
+ * component tests use — including its publish, which takes the same trip
+ * through JSON a production snapshot does. A fixture the harness mutates
+ * afterwards must not reach back into what the app is already holding.
+ */
+
 import { describe, expect, test } from "bun:test"
 
+import type { FakeTendClient, TendClientState, TendSettings } from "./client"
 import { createVisualTendClient } from "./visual-client"
-import { getVisualState } from "./visual-fixtures"
 
-const afterVisualSnapshot = () =>
-  new Promise<void>((resolve) => setTimeout(resolve, 0))
+const someSettings: TendSettings = {
+  appearance: "light",
+  contextsDirectory: "/Users/sample/.config/tend/contexts",
+  repositoryPath: "/Users/sample/dev",
+}
 
-describe("stateful visual client", () => {
-  test("publishes the snapshot that removes a successfully archived session", async () => {
-    const client = createVisualTendClient(getVisualState("populated"))
-    let publications = 0
-    client.subscribe(() => publications += 1)
+/* `createVisualTendClient` is declared as the narrow port, so publishing —
+   which the fake does offer — needs the fake's own type back. */
+const visualClient = (initial: TendClientState) =>
+  createVisualTendClient(initial) as FakeTendClient
 
-    await client.archiveSession("PR #124 · Add buy screen")
-    await afterVisualSnapshot()
+describe("the visual client", () => {
+  test("answers with the state the harness asked for", () => {
+    const state: TendClientState = { status: "connecting" }
 
-    expect(publications).toBe(1)
-    expect(
-      client.getState().snapshot?.contexts[0]?.sessions.map((session) => session.id),
-    ).toEqual(["PR #123 · Fix login button"])
+    expect(visualClient(state).getState()).toBe(state)
   })
 
-  test("publishes the snapshot that moves a session to its destination", async () => {
-    const client = createVisualTendClient(getVisualState("populated"))
+  test("tells its subscribers when a new state is published", () => {
+    const client = visualClient({ status: "connecting" })
+    let notifications = 0
+    const unsubscribe = client.subscribe(() => {
+      notifications += 1
+    })
 
-    await client.transferSession("Add buy endpoint", "pr-reviewers")
-    await afterVisualSnapshot()
+    client.publish({
+      status: "ready",
+      settings: someSettings,
+      snapshot: { revision: 2, contexts: [] },
+    })
+    expect(notifications).toBe(1)
+    expect(client.getState().status).toBe("ready")
 
-    const contexts = client.getState().snapshot?.contexts
-    expect(
-      contexts?.find((context) => context.id === "workers")?.sessions
-        .map((session) => session.id),
-    ).not.toContain("Add buy endpoint")
-    expect(
-      contexts?.find((context) => context.id === "pr-reviewers")?.sessions
-        .map((session) => session.id),
-    ).toContain("Add buy endpoint")
+    unsubscribe()
+    client.publish({ status: "connecting" })
+    expect(notifications).toBe(1)
+  })
+
+  test("a published snapshot is a copy, unreachable from the fixture", () => {
+    const client = visualClient({ status: "connecting" })
+    const context = {
+      id: "workers",
+      title: "Workers",
+      draw: null,
+      view: null,
+      sessions: [],
+      frame: null,
+    }
+    const snapshot = { revision: 1, contexts: [context] }
+
+    client.publish({ status: "ready", settings: someSettings, snapshot })
+
+    context.title = "Rewritten after the fact"
+    snapshot.contexts.push({ ...context, id: "smuggled" })
+
+    const published = client.getState().snapshot
+    expect(published).not.toBe(snapshot)
+    expect(published?.contexts).toHaveLength(1)
+    expect(published?.contexts[0]?.title).toBe("Workers")
+    expect(Object.isFrozen(published)).toBe(true)
   })
 })

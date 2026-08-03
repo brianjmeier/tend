@@ -1,15 +1,16 @@
 import {
   createFakeTendClient,
+  type FakeTendClient,
   type FakeTendClientOptions,
-  type TendClientPort,
   type TendClientState,
 } from "./client"
 
 /**
- * The visual canvas uses the same stateful in-memory client as component tests,
- * so archive and transfer complete visibly instead of stopping at a mock RPC.
+ * The visual canvas uses the same stateful in-memory client as component
+ * tests — `publish` included, so a harness scenario can move the canvas the
+ * way production snapshots do.
  */
 export const createVisualTendClient = (
   initialState: TendClientState,
   options?: FakeTendClientOptions,
-): TendClientPort => createFakeTendClient(initialState, options)
+): FakeTendClient => createFakeTendClient(initialState, options)

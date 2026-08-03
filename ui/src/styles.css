@@ -629,6 +629,34 @@ select:focus-visible {
   color: var(--critical-text);
 }
 
+/* Tend's one line about a region's machinery — the frame (§7). The detail
+   is a whole sentence; the tone only sets the temperature. */
+.context-region__frame {
+  margin: 2px 0 10px;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.context-region__frame--warning {
+  color: var(--warning-text);
+}
+
+.context-region__frame--critical {
+  color: var(--critical-text);
+}
+
+/* While the loop is failing, the interior grays from the chrome outside
+   it (§6) — the title and the frame stay crisp, the content admits it is
+   stale. Custom views included, by construction: they render inside this. */
+.context-region__interior--failing {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
 .context-region__title-line {
   display: flex;
   min-width: 0;
@@ -1952,62 +1980,7 @@ select:focus-visible {
   grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.session-window__board {
-  position: relative;
-  display: grid;
-  min-width: 0;
-  /* Both placements are explicit: a definite row alone would let the board win
-     the auto-placement pass and push the terminal into the second column. */
-  grid-row: 2;
-  grid-column: 2;
-  /* Bar, chooser (absent for a lone artifact), surface. The surface must be the
-     1fr track, so the three are spelled out rather than left implicit. The
-     single column is pinned too: left implicit it sizes to content, and a wide
-     artifact would push the column past the width the user dragged. */
-  grid-template-rows: auto auto minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  border-left: 1px solid var(--hairline);
-  background: var(--paper-deep);
-}
-
-/* The splitter, reaching a little into the terminal the way the window's own
-   edge grips do. It only shows itself on hover or focus. */
-.session-window__board-grip {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -4px;
-  width: 9px;
-  cursor: ew-resize;
-  touch-action: none;
-}
-
-.session-window__board-grip::after {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 4px;
-  width: 1px;
-  background: var(--accent);
-  content: "";
-  opacity: 0;
-  transition: opacity var(--motion-fast) var(--ease-out);
-}
-
-.session-window__board-grip:hover::after,
-.session-window__board-grip:focus-visible::after {
-  opacity: 1;
-}
-
-.session-window__board-grip:focus-visible {
-  outline: none;
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .session-window__board {
-    animation: session-board-in var(--motion-med) var(--ease-out);
-  }
-
   @keyframes session-board-in {
     from {
       opacity: 0;
@@ -2019,83 +1992,6 @@ select:focus-visible {
       transform: translateX(0);
     }
   }
-}
-
-.session-window__board-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 6px 6px 14px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.session-window__board-bar span {
-  overflow: hidden;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-/* The chooser, printed in the machine voice like the bar above it — what the
-   session has written is a list of names, not handwriting. */
-.session-window__board-tabs {
-  display: flex;
-  overflow-x: auto;
-  gap: 2px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--hairline);
-}
-
-.session-window__board-tab {
-  flex: 0 0 auto;
-  max-width: 14ch;
-  padding: 3px 7px;
-  overflow: hidden;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: none;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    color var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out);
-}
-
-.session-window__board-tab:hover {
-  color: var(--ink);
-}
-
-.session-window__board-tab--selected {
-  border-color: color-mix(in srgb, var(--line) 45%, transparent);
-  background: var(--surface);
-  color: var(--ink);
-}
-
-.session-window__board-surface {
-  min-width: 0;
-  overflow: auto;
-  padding: 18px 16px 24px;
-  background:
-    radial-gradient(circle at 18% 22%, var(--grain-dot) 0 1px, transparent 1.5px),
-    var(--surface);
-  background-size: 14px 14px;
-}
-
-/* The titlebar toggle wears the canvas chip's voice, so "board" reads the same
-   wherever it appears; --call is the same pulse, used here when the board wants
-   to be seen and the window is too narrow to show it. */
-.session-window__board-toggle {
-  margin-right: 6px;
 }
 
 .session-window__bar {

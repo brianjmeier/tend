@@ -1,0 +1,299 @@
+import { describe, expect, test } from "bun:test"
+
+import { TEND_BUILD_ID } from "../../src/wire-vocabulary"
+import {
+  createCanvasStreamConsumer,
+  type CanvasStreamHandlers,
+} from "./canvas-stream"
+import type { TendCanvasSnapshot } from "./client"
+
+const wireContext = (overrides: Record<string, unknown> = {}) => ({
+  id: "pr-babysitters",
+  title: "PR Babysitters",
+  draw: { anything: ["opaque"] },
+  view: null,
+  sessions: [
+    {
+      id: "sess-a1",
+      displayName: "PR #15",
+      alive: true,
+      machine: "local",
+      terminal: "zellij",
+      card: { context: { title: "PR #15" }, agent: null },
+    },
+  ],
+  frame: null,
+  ...overrides,
+})
+
+const collect = () => {
+  const snapshots: TendCanvasSnapshot[] = []
+  const failures: string[] = []
+  const skews: string[] = []
+  let closed = 0
+  const handlers: CanvasStreamHandlers = {
+    onSnapshot: (snapshot) => {
+      snapshots.push(snapshot)
+    },
+    onProtocolFailure: (detail) => {
+      failures.push(detail)
+    },
+    onBuildSkew: (buildId) => {
+      skews.push(buildId)
+    },
+    onClosed: () => {
+      closed += 1
+    },
+  }
+  return {
+    snapshots,
+    failures,
+    skews,
+    closed: () => closed,
+    handlers,
+  }
+}
+
+const opening = (consumer: { receive: (event: unknown) => void }, streamId = "s-1") => {
+  consumer.receive({
+    protocolVersion: 1,
+    daemonInstanceId: "d-1",
+    streamId,
+    sequence: 0,
+    type: "hello",
+    buildId: TEND_BUILD_ID,
+  })
+  consumer.receive({
+    protocolVersion: 1,
+    daemonInstanceId: "d-1",
+    streamId,
+    sequence: 1,
+    type: "status",
+    status: "ready",
+  })
+}
+
+const snapshotLine = (
+  snapshot: unknown,
+  sequence: number,
+  streamId = "s-1",
+) => ({
+  protocolVersion: 1,
+  daemonInstanceId: "d-1",
+  streamId,
+  sequence,
+  type: "snapshot",
+  snapshot,
+})
+
+describe("createCanvasStreamConsumer", () => {
+  test("hello, status, snapshot — the canvas arrives", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(
+      snapshotLine({ revision: 1, contexts: [wireContext()] }, 2),
+    )
+    expect(world.failures).toEqual([])
+    expect(world.snapshots.length).toBe(1)
+    const [snapshot] = world.snapshots
+    expect(snapshot.revision).toBe(1)
+    expect(snapshot.contexts[0].id).toBe("pr-babysitters")
+    expect(snapshot.contexts[0].draw).toEqual({ anything: ["opaque"] })
+    expect(snapshot.contexts[0].sessions[0].card.context).toEqual({
+      title: "PR #15",
+    })
+  })
+
+  test("a hello from a different build is skew, not corruption", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    consumer.receive({
+      protocolVersion: 1,
+      daemonInstanceId: "d-1",
+      streamId: "s-1",
+      sequence: 0,
+      type: "hello",
+      buildId: "9.9.9",
+    })
+    expect(world.skews).toEqual(["9.9.9"])
+    expect(world.failures).toEqual([])
+  })
+
+  test("an unknown key on a context is a labeled protocol failure, never a silent skip", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(
+      snapshotLine(
+        { revision: 1, contexts: [wireContext({ surprise: true })] },
+        2,
+      ),
+    )
+    expect(world.snapshots).toEqual([])
+    expect(world.failures.length).toBe(1)
+    expect(world.failures[0]).toContain("surprise")
+  })
+
+  test("draw and both card slots are exempt — any JSON shape rides through", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    opening(consumer)
+    const oddDraw = { type: "unrecognized", nested: [{ deep: { keys: 1 } }] }
+    consumer.receive(
+      snapshotLine(
+        {
+          revision: 1,
+          contexts: [
+            wireContext({
+              draw: oddDraw,
+              sessions: [
+                {
+                  id: "s",
+                  displayName: "S",
+                  alive: false,
+                  machine: "local",
+                  terminal: "tmux",
+                  card: { context: oddDraw, agent: oddDraw },
+                },
+              ],
+            }),
+          ],
+        },
+        2,
+      ),
+    )
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0].contexts[0].draw).toEqual(oddDraw)
+    expect(world.snapshots[0].contexts[0].sessions[0].card.agent).toEqual(
+      oddDraw,
+    )
+  })
+
+  test("a frame kind outside the pinned list is refused", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(
+      snapshotLine(
+        {
+          revision: 1,
+          contexts: [
+            wireContext({ frame: { kind: "vibes-off", detail: "no" } }),
+          ],
+        },
+        2,
+      ),
+    )
+    expect(world.snapshots).toEqual([])
+    expect(world.failures[0]).toContain("vibes-off")
+  })
+
+  test("a known frame rides through", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(
+      snapshotLine(
+        {
+          revision: 1,
+          contexts: [
+            wireContext({
+              frame: { kind: "loop-failing", detail: "poll: gh timeout" },
+            }),
+          ],
+        },
+        2,
+      ),
+    )
+    expect(world.snapshots[0].contexts[0].frame).toEqual({
+      kind: "loop-failing",
+      detail: "poll: gh timeout",
+    })
+  })
+
+  test("a stale revision is ignored — clients keep the newest canvas", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(snapshotLine({ revision: 5, contexts: [] }, 2))
+    consumer.receive(snapshotLine({ revision: 3, contexts: [] }, 3))
+    consumer.receive(snapshotLine({ revision: 6, contexts: [] }, 4))
+    expect(world.snapshots.map((snapshot) => snapshot.revision)).toEqual([
+      5, 6,
+    ])
+    expect(world.failures).toEqual([])
+  })
+
+  test("a sequence gap is a protocol failure", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(snapshotLine({ revision: 1, contexts: [] }, 5))
+    expect(world.failures.length).toBe(1)
+  })
+
+  test("an envelope missing its type is refused", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    consumer.receive({
+      protocolVersion: 1,
+      daemonInstanceId: "d-1",
+      streamId: "s-1",
+      sequence: 0,
+    })
+    expect(world.failures.length).toBe(1)
+  })
+
+  test("a session missing a fact is refused, naming the path", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(
+      snapshotLine(
+        {
+          revision: 1,
+          contexts: [
+            wireContext({
+              sessions: [
+                {
+                  id: "s",
+                  displayName: "S",
+                  alive: true,
+                  machine: "local",
+                  card: { context: null, agent: null },
+                },
+              ],
+            }),
+          ],
+        },
+        2,
+      ),
+    )
+    expect(world.snapshots).toEqual([])
+    expect(world.failures[0]).toContain("terminal")
+  })
+
+  test("a view href rides through", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(
+      snapshotLine(
+        {
+          revision: 1,
+          contexts: [
+            wireContext({
+              view: { href: "/v1/views/x/abc", fingerprint: "abc" },
+            }),
+          ],
+        },
+        2,
+      ),
+    )
+    expect(world.snapshots[0].contexts[0].view).toEqual({
+      href: "/v1/views/x/abc",
+      fingerprint: "abc",
+    })
+  })
+})

@@ -1,45 +1,28 @@
-import "./test-dom"
-
-import { expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 
 import { CONTEXT_VIEW_MODULES } from "../../src/context-view-surface"
-import { publishContextViewRuntime } from "./tend-view-runtime"
+import * as tendUi from "./tend-ui"
 
-test("every specifier a view may import has something at its symbol", () => {
-  publishContextViewRuntime()
-  for (const [specifier, names] of Object.entries(CONTEXT_VIEW_MODULES)) {
-    const runtime = Reflect.get(
-      globalThis,
-      Symbol.for(`tend.view.${specifier}`),
-    ) as Record<string, unknown> | undefined
-    expect({ specifier, present: runtime !== undefined }).toEqual({
-      specifier,
-      present: true,
-    })
-    const missing = names.filter((name) => runtime?.[name] === undefined)
-    expect({ specifier, missing }).toEqual({ specifier, missing: [] })
-  }
-})
+/**
+ * The table a view imports against, checked against the module that
+ * actually answers: a name `CONTEXT_VIEW_MODULES` promises for `tend/ui`
+ * must exist as a value export, and a value export must be in the table —
+ * one list read twice, so neither can quietly promise or hide something.
+ */
+describe("the tend/ui surface", () => {
+  test("every promised name is a real export", () => {
+    const namespace = tendUi as Record<string, unknown>
+    for (const name of CONTEXT_VIEW_MODULES["tend/ui"]) {
+      expect(namespace[name], `"${name}" is promised but not exported`).toBeDefined()
+    }
+  })
 
-test("`jsxDEV` is a function whichever React build the shell carries", () => {
-  publishContextViewRuntime()
-  const runtime = Reflect.get(
-    globalThis,
-    Symbol.for("tend.view.react/jsx-dev-runtime"),
-  ) as Record<string, unknown>
-  // React's *production* build exports this as `undefined`, and the daemon's
-  // bundler picks the dev runtime unless it is bundling in production. Those
-  // two are decided in different processes, so this is the one that has to hold
-  // whatever they each chose.
-  expect(typeof runtime.jsxDEV).toBe("function")
-
-  const jsxDEV = runtime.jsxDEV as (
-    type: string,
-    props: Record<string, unknown>,
-    key?: string,
-    isStaticChildren?: boolean,
-  ) => { readonly type: unknown; readonly props: unknown }
-  const element = jsxDEV("p", { children: "hello" }, undefined, false)
-  expect(element.type).toBe("p")
-  expect(element.props).toEqual({ children: "hello" })
+  test("every value export is promised", () => {
+    const promised = new Set(CONTEXT_VIEW_MODULES["tend/ui"])
+    for (const name of Object.keys(tendUi)) {
+      expect(promised.has(name), `"${name}" is exported but not promised`).toBe(
+        true,
+      )
+    }
+  })
 })

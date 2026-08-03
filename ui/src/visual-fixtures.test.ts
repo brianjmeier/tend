@@ -1,133 +1,100 @@
+/**
+ * The visual harness is only useful while every state it advertises is a
+ * state it can actually put on screen, and while those states speak the wire
+ * the app decodes. This holds both lines.
+ */
+
 import { describe, expect, test } from "bun:test"
 
-import { getVisualArtifacts, getVisualState } from "./visual-fixtures"
+import { FRAME_KINDS } from "../../src/wire-vocabulary"
+import { getVisualState, visualStateNames } from "./visual-fixtures"
 
-describe("Tend visual fixtures", () => {
-  test("uses the approved prototype contexts and session labels", () => {
-    const populated = getVisualState("populated")
+describe("the advertised states", () => {
+  test("every name the harness lists answers a state", () => {
+    expect(visualStateNames.length).toBeGreaterThan(0)
+    for (const name of visualStateNames) {
+      expect(getVisualState(name).status).toMatch(
+        /^(connecting|ready|unavailable)$/,
+      )
+    }
+  })
 
-    expect(populated.status).toBe("ready")
-    expect(populated.snapshot?.contexts.map((context) => context.title)).toEqual([
+  test("a name nobody serves says which name it was", () => {
+    expect(() => getVisualState("nonesuch")).toThrow(
+      'There is no visual state named "nonesuch".',
+    )
+  })
+
+  test("every dark twin is the same world in the other appearance", () => {
+    const twins = visualStateNames.filter((name) => name.endsWith("-dark"))
+    expect(twins.length).toBeGreaterThan(0)
+    for (const twin of twins) {
+      const light = getVisualState(twin.slice(0, -"-dark".length))
+      const dark = getVisualState(twin)
+      expect(light.settings?.appearance).toBe("light")
+      expect(dark.settings?.appearance).toBe("dark")
+      expect(dark.status).toBe(light.status)
+      expect(dark.snapshot?.contexts ?? []).toEqual(
+        light.snapshot?.contexts ?? [],
+      )
+    }
+  })
+})
+
+describe("the states themselves", () => {
+  test("populated is a ready canvas of three contexts", () => {
+    const state = getVisualState("populated")
+
+    expect(state.status).toBe("ready")
+    expect(state.snapshot?.contexts).toHaveLength(3)
+    expect(state.snapshot?.contexts.map((context) => context.title)).toEqual([
       "PR Babysitters",
-      "PR Reviewers",
       "Workers",
-    ])
-    expect(
-      populated.snapshot?.contexts.map((context) =>
-        context.sessions.map((session) => session.id),
-      ),
-    ).toEqual([
-      ["PR #123 · Fix login button", "PR #124 · Add buy screen"],
-      ["PR #123 · Fix login button", "PR #131 · Review checkout"],
-      [
-        "Add buy endpoint",
-        "Add cancel button",
-        "Add cancel endpoint",
-        "Add buy screen",
-      ],
+      "Planner",
     ])
   })
 
-  test("extends the approved canvas for the dense fixture", () => {
-    const dense = getVisualState("dense")
+  test("empty is ready with nothing on it", () => {
+    const state = getVisualState("empty")
 
-    expect(dense.snapshot?.contexts.map((context) => context.title)).toEqual([
-      "PR Babysitters",
-      "PR Reviewers",
-      "Workers",
-      "Release notes",
-      "Support queue with a deliberately long title",
-    ])
-    expect(dense.snapshot?.contexts[3]?.sessions.map((session) => session.id)).toEqual([
-      "Prepare release note 1",
-      "Prepare release note 2",
-      "Prepare release note 3",
-      "Prepare release note 4",
-      "Prepare release note 5",
-    ])
+    expect(state.status).toBe("ready")
+    expect(state.snapshot?.contexts).toEqual([])
   })
 
-  test("offers a bounded context-authored presentation fixture", () => {
-    const presented = getVisualState("presented")
+  test("frames puts a frame Tend can speak on every region", () => {
+    const contexts = getVisualState("frames").snapshot?.contexts ?? []
 
-    expect(presented.snapshot?.contexts[0]?.presentation).toEqual({
-      revision: 1,
-      status: { text: "Ready for review", tone: "positive" },
-      actions: [{ id: "review-next", label: "Review next" }],
-    })
+    expect(contexts.length).toBeGreaterThan(0)
+    for (const context of contexts) {
+      expect(context.frame).not.toBeNull()
+      expect(FRAME_KINDS).toContain(context.frame!.kind)
+      expect(context.frame!.detail.length).toBeGreaterThan(0)
+    }
   })
 
-  test("offers a context-composed region surface beside the Tend-rendered one", () => {
-    const presented = getVisualState("presented")
-    const composed = presented.snapshot?.contexts[1]?.presentation
+  test("connecting has neither settings nor a canvas yet", () => {
+    const state = getVisualState("connecting")
 
-    expect(composed?.actions).toEqual([{ id: "start-review" }])
-    expect(
-      composed?.document?.components.map((component) => component.type),
-    ).toEqual(["stack", "row", "text-input", "button"])
+    expect(state.status).toBe("connecting")
+    expect(state.snapshot).toBeUndefined()
+    expect(state.settings).toBeUndefined()
   })
 
-  test("shows mutable labels separately from stable session identity", () => {
-    const named = getVisualState("named")
+  test("build-skew is an outage nobody should retry", () => {
+    const state = getVisualState("build-skew")
 
-    expect(named.snapshot?.contexts[0]?.sessions[0]).toMatchObject({
-      id: "review-login",
-      displayName: "Review session metadata",
-    })
+    expect(state.status).toBe("unavailable")
+    expect(state.status === "unavailable" && state.issue.code).toBe(
+      "daemon-build-skew",
+    )
   })
 
-  test("shows agent-authored meaning separately from derived activity", () => {
-    const light = getVisualState("status")
-    const dark = getVisualState("status-dark")
+  test("stale keeps the last canvas standing behind the outage", () => {
+    const state = getVisualState("stale")
 
-    expect(light.settings?.appearance).toBe("light")
-    expect(dark.settings?.appearance).toBe("dark")
-    expect(light.snapshot?.contexts[0]?.sessions).toEqual([
-      expect.objectContaining({
-        id: "checkout-agent",
-        agentStatus: "Reconciling the payment retry path",
-        activity: "running",
-      }),
-      expect.objectContaining({
-        id: "api-agent",
-        agentStatus: "Ready for review",
-        activity: "idle",
-      }),
-      expect.objectContaining({
-        id: "ci-agent",
-        agentStatus: "stuck on a red check — come look",
-        activity: "requires-attention",
-      }),
-    ])
-    expect(light.snapshot?.contexts[0]?.execution).toEqual({
-      kind: "ssh",
-      host: "devbox",
-    })
-    expect(light.snapshot?.contexts[0]?.presentation?.status).toEqual({
-      text: "both waiting on CI",
-      tone: "warning",
-    })
-  })
-
-  test("offers isolated trusted artifact fixtures in both appearances", () => {
-    const light = getVisualState("artifacts")
-    const dark = getVisualState("artifacts-dark")
-    const session = light.snapshot?.contexts[0]?.sessions[0]
-
-    expect(light.settings?.appearance).toBe("light")
-    expect(dark.settings?.appearance).toBe("dark")
-    expect(session?.artifacts).toHaveLength(2)
-    expect(getVisualArtifacts("artifacts", "checkout-agent")).toHaveLength(2)
-    expect(getVisualArtifacts("artifacts", "api-agent")).toEqual([])
-    expect(
-      getVisualArtifacts("artifacts", "checkout-agent")[0]?.document.components
-        .map(({ type }) => type),
-    ).toEqual(expect.arrayContaining([
-      "canvas",
-      "text-input",
-      "select",
-      "checkbox",
-      "button",
-    ]))
+    expect(state.status).toBe("unavailable")
+    expect(state.snapshot?.contexts).toEqual(
+      getVisualState("populated").snapshot?.contexts ?? [],
+    )
   })
 })

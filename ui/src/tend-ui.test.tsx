@@ -1,151 +1,332 @@
+/**
+ * `tend/ui`, the design system, tested the way an author meets it: render a
+ * component inside a region and read what lands on screen. The runtime is
+ * the only thing these components are given, so every test provides one and
+ * nothing else.
+ */
+
 import "./test-dom"
 
-import { cleanup, fireEvent, render } from "@testing-library/react"
-import { afterEach, expect, test } from "bun:test"
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, render } from "@testing-library/react"
+import type { ReactNode } from "react"
 
-import { CONTEXT_VIEW_MODULES } from "../../src/context-view-surface"
-import type { TendCanvasSession } from "./client"
-import * as TendUi from "./tend-ui"
+import type { TendCanvasContext, TendCanvasSession } from "./client"
 import {
-  AgentLine,
-  Board,
   Chip,
+  DefaultContextView,
+  EmptyState,
+  RegionFrame,
+  RegionTitle,
   SessionCard,
   SessionList,
+  SessionState,
+  SessionTitle,
+  Stamp,
+  StatusNote,
   TendViewProvider,
   useContextView,
-  type TendViewRuntime,
 } from "./tend-ui"
 
 afterEach(cleanup)
 
-const session = (
-  overrides: Partial<TendCanvasSession> = {},
+const aSession = (
+  id: string,
+  displayName: string,
+  alive = true,
 ): TendCanvasSession => ({
-  id: "s-1",
-  attachmentId: "a-1",
-  lifecycle: "alive",
-  activity: "running",
+  id,
+  displayName,
+  alive,
+  machine: "local",
+  terminal: "zellij",
+  card: { context: null, agent: null },
+})
+
+const aContext = (
+  overrides: Partial<TendCanvasContext> = {},
+): TendCanvasContext => ({
+  id: "pr-babysitters",
+  title: "PR Babysitters",
+  draw: null,
+  view: null,
+  sessions: [],
+  frame: null,
   ...overrides,
 })
 
-const makeRuntime = (
-  overrides: Partial<TendViewRuntime> = {},
-): TendViewRuntime => ({
-  view: {
-    name: "Workers",
-    sessions: [session()],
-    boardEnabled: false,
-  },
-  titleId: "context-title-0",
-  availability: "active",
-  dispatch: async () => undefined,
-  hasBoard: false,
-  boardCall: false,
-  openBoard: () => undefined,
-  retry: () => undefined,
-  openSource: () => undefined,
-  legacyActionMutation: () => undefined,
-  invokeLegacyAction: () => undefined,
-  session: {
-    mutation: () => undefined,
-    isDragging: () => false,
-    onPointerDown: () => undefined,
-    open: () => undefined,
-    openBoard: () => undefined,
-    archive: () => undefined,
-    retryMutation: () => undefined,
-    rename: async () => undefined,
-    reply: async () => undefined,
-    revive: async () => undefined,
-  },
-  artifact: () => undefined,
-  interactWithArtifact: async () => undefined,
-  ...overrides,
-})
-
-const inRegion = (runtime: TendViewRuntime, children: React.ReactNode) =>
-  render(<TendViewProvider runtime={runtime}>{children}</TendViewProvider>)
-
-test("the view surface names exactly the library's value exports", () => {
-  // Exact, not a subset: a component added here and forgotten there is a
-  // component no view can import, and the author meets that as a bundler error
-  // in their own file rather than as anything Tend said.
-  expect([...CONTEXT_VIEW_MODULES["tend/ui"]!].sort()).toEqual(
-    Object.keys(TendUi).sort(),
-  )
-})
-
-
-test("a card the author arranged themselves still archives the session", () => {
-  const archived: string[] = []
-  const runtime = makeRuntime()
-  const view = inRegion(
-    { ...runtime, session: { ...runtime.session, archive: (s) => archived.push(s.id) } },
-    <div className="author-layout">
-      <SessionCard session={session()} trailing={<Chip tone="warning">ci</Chip>} />
-    </div>,
+const inRegion = (
+  children: ReactNode,
+  context: TendCanvasContext = aContext(),
+  titleId = "context-title-0",
+) =>
+  render(
+    <TendViewProvider runtime={{ context, titleId }}>
+      {children}
+    </TendViewProvider>,
   )
 
-  // The author's own chip sits on the row beside what Tend says.
-  expect(view.getByText("ci")).not.toBeNull()
-  fireEvent.click(view.getByLabelText("Archive s-1"))
-  expect(archived).toEqual(["s-1"])
+describe("the region's title", () => {
+  test("prints the context's title as the region's heading", () => {
+    const view = inRegion(<RegionTitle />, aContext({ title: "Workers" }))
+
+    expect(view.getByRole("heading", { level: 2 }).textContent).toBe("Workers")
+  })
+
+  test("wears the id the region labels itself with", () => {
+    const view = inRegion(<RegionTitle />, aContext(), "context-title-3")
+
+    expect(view.getByRole("heading", { level: 2 }).id).toBe("context-title-3")
+  })
+
+  test("counts a lone session in the singular", () => {
+    const view = inRegion(
+      <RegionTitle />,
+      aContext({ sessions: [aSession("sess-15", "PR #15")] }),
+    )
+
+    expect(view.getByText("1 session")).toBeDefined()
+  })
+
+  test("counts none and many in the plural", () => {
+    const none = inRegion(<RegionTitle />, aContext({ sessions: [] }))
+    expect(none.getByText("0 sessions")).toBeDefined()
+
+    const many = inRegion(
+      <RegionTitle />,
+      aContext({
+        sessions: [aSession("a", "A"), aSession("b", "B"), aSession("c", "C")],
+      }),
+    )
+    expect(many.getByText("3 sessions")).toBeDefined()
+  })
+
+  test("lets an author add to the title line", () => {
+    const view = inRegion(
+      <RegionTitle>
+        <Chip tone="warning">paused</Chip>
+      </RegionTitle>,
+    )
+
+    expect(view.getByText("paused")).toBeDefined()
+  })
 })
 
-test("the board renders nothing while the board is off", () => {
-  const { container } = inRegion(
-    makeRuntime({ hasBoard: true }),
-    <Board />,
-  )
-  expect(container.querySelector(".board-chip")).toBeNull()
+describe("the region's frame", () => {
+  test("prints Tend's line about the machinery, tagged with its kind", () => {
+    const view = inRegion(
+      <RegionFrame />,
+      aContext({
+        frame: { kind: "loop-failing", detail: "poll: gh timeout after 20s" },
+      }),
+    )
+
+    const frame = view.getByText("poll: gh timeout after 20s")
+    expect(frame.dataset.frameKind).toBe("loop-failing")
+  })
+
+  test("says nothing when there is no frame", () => {
+    const view = inRegion(<RegionFrame />, aContext({ frame: null }))
+
+    expect(view.container.querySelector("[data-frame-kind]")).toBeNull()
+    expect(view.container.textContent).toBe("")
+  })
+
+  test("takes its temperature from the kind", () => {
+    const critical = inRegion(
+      <RegionFrame />,
+      aContext({
+        frame: {
+          kind: "duplicate-id",
+          detail: 'Directories alpha and beta both declare "shared".',
+        },
+      }),
+    )
+    expect(
+      critical
+        .getByText('Directories alpha and beta both declare "shared".')
+        .className,
+    ).toContain("context-region__frame--critical")
+
+    const quiet = inRegion(
+      <RegionFrame />,
+      aContext({
+        frame: { kind: "provisioning", detail: "Uploading the Tend daemon…" },
+      }),
+    )
+    expect(quiet.getByText("Uploading the Tend daemon…").className).toContain(
+      "context-region__frame--neutral",
+    )
+  })
 })
 
-test("the board renders its chip once the board is on and the context drew one", () => {
-  const runtime = makeRuntime({ hasBoard: true })
-  const { container } = inRegion(
-    { ...runtime, view: { ...runtime.view, boardEnabled: true } },
-    <Board />,
-  )
-  expect(container.querySelector(".board-chip")).not.toBeNull()
+describe("a session's state", () => {
+  test("reads running while it is alive", () => {
+    const view = inRegion(<SessionState session={aSession("s", "One", true)} />)
+
+    expect(view.getByText("running")).toBeDefined()
+  })
+
+  test("reads not running once it is gone", () => {
+    const view = inRegion(<SessionState session={aSession("s", "One", false)} />)
+
+    expect(view.getByText("not running")).toBeDefined()
+    expect(view.queryByText("running")).toBeNull()
+  })
 })
 
-test("the agent's line keeps the hand class wherever the author puts it", () => {
-  const { container } = inRegion(
-    makeRuntime(),
-    <AgentLine session={session({ agentStatus: "rebasing onto main" })} />,
-  )
-  const line = container.querySelector(".session-card__agent-status")
-  expect(line?.textContent).toBe("rebasing onto main")
+describe("a session's card", () => {
+  test("shows the name a person gave the session", () => {
+    const view = inRegion(
+      <SessionCard session={aSession("sess-15", "PR #15 · registro auth")} />,
+    )
+
+    expect(view.getByText("PR #15 · registro auth")).toBeDefined()
+  })
+
+  test("falls back to the session id when there is no name", () => {
+    const view = inRegion(<SessionTitle session={aSession("sess-15", "")} />)
+
+    expect(view.getByText("sess-15")).toBeDefined()
+  })
+
+  test("carries the session it is for", () => {
+    const view = inRegion(<SessionCard session={aSession("sess-16", "Two")} />)
+
+    expect(
+      view.container.querySelector('[data-session-id="sess-16"]'),
+    ).not.toBeNull()
+  })
 })
 
-test("a view that renders no card for a session simply does not show it", () => {
-  const runtime = makeRuntime()
-  const { container } = inRegion(
-    {
-      ...runtime,
-      view: {
-        ...runtime.view,
-        sessions: [session(), session({ id: "s-2", attachmentId: "a-2" })],
-      },
-    },
-    <SessionList>
-      <SessionCard session={session()} />
-    </SessionList>,
-  )
-  expect(container.querySelectorAll(".session-card").length).toBe(1)
+describe("the session list", () => {
+  test("renders one card per session, in the order the wire gave them", () => {
+    const view = inRegion(
+      <SessionList />,
+      aContext({
+        sessions: [
+          aSession("sess-15", "PR #15"),
+          aSession("sess-16", "PR #16"),
+          aSession("sess-18", "PR #18", false),
+        ],
+      }),
+    )
+
+    const cards = Array.from(
+      view.container.querySelectorAll("[data-session-id]"),
+    )
+    expect(cards.map((card) => card.getAttribute("data-session-id"))).toEqual([
+      "sess-15",
+      "sess-16",
+      "sess-18",
+    ])
+  })
+
+  test("says the region is empty when it holds no sessions", () => {
+    const view = inRegion(<SessionList />, aContext({ sessions: [] }))
+
+    expect(view.getByText("No active sessions.")).toBeDefined()
+    expect(view.container.querySelector("[data-session-id]")).toBeNull()
+  })
+
+  test("lets an author put their own children in place of the cards", () => {
+    const view = inRegion(
+      <SessionList>
+        <p>Nothing worth showing yet.</p>
+      </SessionList>,
+      aContext({ sessions: [aSession("sess-15", "PR #15")] }),
+    )
+
+    expect(view.getByText("Nothing worth showing yet.")).toBeDefined()
+    expect(view.queryByText("PR #15")).toBeNull()
+  })
+
+  test("empty state carries the author's own words when given them", () => {
+    const view = inRegion(<EmptyState>Waiting on the first PR.</EmptyState>)
+
+    expect(view.getByText("Waiting on the first PR.")).toBeDefined()
+  })
 })
 
-test("the data a context published is what the view reads", () => {
-  const runtime = makeRuntime()
-  function Lanes() {
-    const { data } = useContextView()
-    const lanes = (data as { readonly lanes?: readonly string[] })?.lanes ?? []
-    return <p>{lanes.join(" · ")}</p>
+describe("the default view", () => {
+  test("is the session list and nothing more", () => {
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({ sessions: [aSession("sess-15", "PR #15 · registro auth")] }),
+    )
+
+    expect(view.getByText("PR #15 · registro auth")).toBeDefined()
+    expect(view.getByText("running")).toBeDefined()
+  })
+
+  test("does not render the region's opaque draw", () => {
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({ draw: { headline: "never printed" }, sessions: [] }),
+    )
+
+    expect(view.queryByText("never printed")).toBeNull()
+  })
+})
+
+describe("the atoms", () => {
+  test("a chip wears the tone it was given", () => {
+    const view = inRegion(
+      <>
+        <Chip>quiet</Chip>
+        <Chip tone="positive">green</Chip>
+        <Chip tone="warning">amber</Chip>
+        <Chip tone="critical">red</Chip>
+      </>,
+    )
+
+    expect(view.getByText("quiet").className).toContain("tend-chip--neutral")
+    expect(view.getByText("green").className).toContain("tend-chip--positive")
+    expect(view.getByText("amber").className).toContain("tend-chip--warning")
+    expect(view.getByText("red").className).toContain("tend-chip--critical")
+  })
+
+  test("a stamp only stamps for the tones that stamp", () => {
+    const view = inRegion(
+      <>
+        <Stamp>idle</Stamp>
+        <Stamp tone="positive">running</Stamp>
+        <Stamp tone="critical">not running</Stamp>
+      </>,
+    )
+
+    expect(view.getByText("idle").className).toBe("session-card__state")
+    expect(view.getByText("running").className).toContain(
+      "session-card__state--running",
+    )
+    expect(view.getByText("not running").className).toContain(
+      "session-card__state--error",
+    )
+  })
+
+  test("a status note prints the author's words in their tone", () => {
+    const view = inRegion(<StatusNote text="Two PRs are stuck" tone="warning" />)
+
+    expect(view.getByText("Two PRs are stuck").className).toContain(
+      "context-region__margin-note--warning",
+    )
+  })
+})
+
+describe("the region runtime", () => {
+  function ContextTitle() {
+    return <span>{useContextView().title}</span>
   }
-  const view = inRegion(
-    { ...runtime, view: { ...runtime.view, data: { lanes: ["one", "two"] } } },
-    <Lanes />,
-  )
-  expect(view.getByText("one · two")).not.toBeNull()
+
+  test("hands a view the context it is rendering", () => {
+    const view = inRegion(<ContextTitle />, aContext({ title: "Planner" }))
+
+    expect(view.getByText("Planner")).toBeDefined()
+  })
+
+  test("refuses to render outside a region", () => {
+    expect(() => render(<ContextTitle />)).toThrow(
+      "Tend view components must be rendered inside a region.",
+    )
+  })
 })
