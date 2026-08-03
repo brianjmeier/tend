@@ -31,8 +31,11 @@ exactly.
   config; take-over attaches through it.
 - **Card** — a session's tile on its context's region: Tend-owned facts
   (display name, alive) plus whatever card draw it carries.
-- **Draw** — opaque JSON published for rendering, via `tend.draw`
-  (region) or `tend.sessions.draw` (card). Tend carries draws unread.
+- **Draw** — data a context or agent publishes via `tend.draw` (region)
+  or `tend.sessions.draw` (card), in whatever shape the author chooses.
+  Tend transports it to the author's own components and never reads it:
+  the shape is a private contract between the code that draws and the
+  React that renders.
 - **Verb** — one of the five SDK operations (§4). The only things Tend
   can do.
 - **SDK / the `tend` handle** — the object holding the verbs, passed
@@ -125,10 +128,15 @@ its author; agent-authored draws wear the hand, everything else prints.
 - kill a session
 - update a session's card ui
 
-**Draws are opaque.** Tend carries them unread, end to end; the meaning
-of what a context knows is expressed by calling verbs from its own logic,
-and rendered by components (§8–9). A capability joins Tend only as a new
-verb on this list.
+**A draw is yours end to end.** Rendering is user code: your
+`tend.view.tsx` is plain React with full liberty over the region — any
+component, any layout, `tend/ui` optional (§8–9). A draw's shape is
+whatever your components expect; Tend transports it and constrains
+nothing. The split into code and data exists only because context code
+runs in the daemon and pixels render in the app — your code crosses that
+boundary as the compiled view, your data crosses as draws, and both
+halves are yours. A capability joins Tend only as a new verb on this
+list.
 
 **Everything is explicit.** A context states every choice in its file;
 an omitted field never means something. The flagship case: `machine` is
@@ -162,7 +170,8 @@ export interface Tend {
   }
 }
 
-/** Opaque to Tend. Rendered by your view or the default components (§9). */
+/** Any JSON-serializable value. The shape is a contract between your
+ *  drawing code and your components — Tend transports it, nothing more. */
 export type Draw = unknown
 ```
 
@@ -277,12 +286,14 @@ One snapshot document, complete and immutable, revision-monotonic:
 ## 8. Views
 
 Context code runs in the daemon (Bun); pixels render in the app
-(browser). Draws carry data across; components turn it into pixels. Per
-context: `tend.view.tsx` beside the entry, default-exporting a React
-component that owns the region interior; absent → default view; crash →
-error boundary → default view with the labeled failure. Pipeline:
-fingerprint tick → browser-target bundle (react/tend-ui as externals) →
-served by the daemon → blob import.
+(browser). Draws carry data across; the context's own React turns it
+into pixels. Per context: `tend.view.tsx` beside the entry,
+default-exporting a React component that owns the region interior —
+plain React, full liberty: any component, any layout, `tend/ui` is
+convenience, not a vocabulary. Absent → default view; crash → error
+boundary → default view with the labeled failure. Pipeline: fingerprint
+tick → browser-target bundle (react/tend-ui as externals) → served by
+the daemon → blob import.
 
 ## 9. Components are shadcn
 
