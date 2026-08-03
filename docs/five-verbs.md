@@ -225,7 +225,12 @@ else in it was either restated above or described machinery that is gone.*
 - `tend/ui` components (they become the shadcn source) and the view
   compile/serve pipeline (fingerprint tick → bundle → blob import) — the
   wire the draw verbs will ride.
-- `scripts/install-context-types.ts` (one list read twice).
+- ~~`scripts/install-context-types.ts`~~ — deleted in 07 after all: its
+  whole input (the `tend` surface) went with the daemon. The rebuild
+  rewrites it when there is a surface to read — same principle, one list
+  read twice. The rebuild also re-adds the bun-side "this module imports
+  nothing" ratchet on `wire-vocabulary.ts` (lost with `src/**` tests; the
+  Rust mirror still pins the cross-language contract).
 
 ## Deleted (Brian: "delete all four" + the layer the verbs replace)
 
