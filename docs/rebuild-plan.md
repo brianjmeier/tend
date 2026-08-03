@@ -42,8 +42,9 @@ exactly.
 - **Draw** — data a context or agent publishes via `tend.draw` (region)
   or `tend.sessions.draw` (card), in whatever shape the author chooses.
   Tend transports it to the author's own components and never reads it:
-  the shape is a private contract between the code that draws and the
-  React that renders.
+  the shape is the author's own type, declared once and imported
+  (type-only) by both the code that draws and the React that renders, so
+  the compiler checks the contract Tend refuses to know (§5).
 - **Verb** — one of the five SDK operations (§4). The only things Tend
   can do.
 - **SDK / the `tend` handle** — the object holding the verbs, passed
@@ -172,16 +173,20 @@ does not have one, never a silent default choice.
 
 **The context is a component, one level up.** Facts in, UI derived: the
 loop looks at the world and restates what it sees each pass. A fact born
-elsewhere (a command, an arrival) uses the same verbs — the pen is in
-every hand by construction.
+elsewhere (a command, an arrival) uses the same verbs.
 
 ## 5. The SDK
 
 ```ts
-/** The one handle. Same shape for context code and (as tools) for agents. */
-export interface Tend {
-  /** Verb: draw to the context — the region's interior. Opaque paint. */
-  draw(view: Draw): Promise<void>
+/** The one handle, generic over YOUR draw shapes. Declare the region and
+ *  card types once in your context dir; both the context and the view
+ *  import them (type-only), and the compiler checks both halves of the
+ *  contract. Tend itself never reads a draw — the runtime's only demand
+ *  is JSON-serializable, enforced with a speakable error. The type
+ *  parameters default to `unknown` so untyped quick starts still work. */
+export interface Tend<Region = unknown, Card = unknown> {
+  /** Verb: draw to the context — the region's interior. */
+  draw(view: Region): Promise<void>
 
   sessions: {
     /** Verb: spawn a session. Records the context's machine + terminal on it. */
@@ -195,13 +200,9 @@ export interface Tend {
      *  only between contexts declaring the same machine and terminal. */
     move(id: string, contextId: string): Promise<void>
     /** Verb: update a session's card UI — the caller's slot on that card. */
-    draw(id: string, card: Draw): Promise<void>
+    draw(id: string, card: Card): Promise<void>
   }
 }
-
-/** Any JSON-serializable value. The shape is a contract between your
- *  drawing code and your components — Tend transports it, nothing more. */
-export type Draw = unknown
 ```
 
 - **Reads are props.** The five verbs are all writes. What a closure
@@ -261,8 +262,10 @@ routes, same scope model; the user's identity is the app.
 // ~/.config/tend/contexts/<dir>/tend.context.ts — the whole authoring surface
 import { defineContext, local } from "tend"
 import { zellij } from "tend/terminals"    // free default — or your own Terminal
+import type { BabysitterRegion, BabysitterCard } from "./draws"  // your shapes,
+                                           // read by this file AND tend.view.tsx
 
-export default defineContext({
+export default defineContext<BabysitterRegion, BabysitterCard>({
   id: "pr-babysitters",          // identity is declared, not located (§11)
   title: "PR Babysitters",
   machine: local({ terminal: zellij() }),   // or ssh({ host, terminal })
@@ -372,7 +375,9 @@ plain React, full liberty: any component, any layout, `tend/ui` is
 convenience, not a vocabulary. **The view receives the whole region as
 props** — the context's draw, the sessions with their facts and both
 card slots, the frame — plus a dispatcher for its own context's
-commands. It owns the entire interior, sessions included: the default
+commands; the props are generic over the same draw types the context
+declared, imported type-only, so both halves of the contract are
+compiler-checked. It owns the entire interior, sessions included: the default
 view renders cards with the default card component; a custom view
 renders anything. Absent → default view; crash → error boundary →
 default view with the labeled failure. Pipeline: fingerprint tick →
