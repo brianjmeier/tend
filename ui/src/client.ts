@@ -137,12 +137,20 @@ export type TendClientState =
       readonly settings?: TendSettings
     }
 
+/** The user's hand on the session verbs (§5) — same routes as everyone. */
+export interface TendSessionVerbsPort {
+  readonly kill: (id: string) => Promise<void>
+  readonly revive: (id: string) => Promise<void>
+  readonly move: (id: string, contextId: string) => Promise<void>
+}
+
 export interface TendClientPort {
   readonly getState: () => TendClientState
   readonly subscribe: (listener: () => void) => () => void
   readonly start: () => Promise<void>
   readonly retry: () => Promise<void>
   readonly updateSettings: (settings: TendSettings) => Promise<void>
+  readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
 }
 
@@ -154,6 +162,7 @@ export interface FakeTendClientOptions {
   readonly start?: () => Promise<void>
   readonly retry?: () => Promise<void>
   readonly updateSettings?: (settings: TendSettings) => Promise<void>
+  readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
 }
 
@@ -178,6 +187,16 @@ export const asProductionRepublishes = (
   snapshot: TendCanvasSnapshot,
 ): TendCanvasSnapshot =>
   deepFreeze(JSON.parse(JSON.stringify(snapshot)) as TendCanvasSnapshot)
+
+/* Honest by default: a harness with no daemon refuses the verbs the way
+   production would refuse without a socket — a test that needs them passes
+   its own spies. */
+const sessionVerbsUnavailable: TendSessionVerbsPort = {
+  kill: () => Promise.reject(new Error("There is no daemon behind this canvas.")),
+  revive: () =>
+    Promise.reject(new Error("There is no daemon behind this canvas.")),
+  move: () => Promise.reject(new Error("There is no daemon behind this canvas.")),
+}
 
 const attachmentUnavailable: TendAttachmentPort = {
   attach: () =>
@@ -223,6 +242,7 @@ export const createFakeTendClient = (
     retry: options.retry ?? (() => Promise.resolve()),
     updateSettings:
       options.updateSettings ?? (() => Promise.resolve()),
+    sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
     publish,
   }

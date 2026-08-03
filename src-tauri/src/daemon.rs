@@ -359,20 +359,16 @@ pub(crate) fn probe_tend_health(path: &Path) -> SocketProbe {
     }
 }
 
-pub fn daemon_arguments(
-    socket_path: &Path,
-    registry_path: &Path,
-    settings: &TendSettings,
-) -> Vec<String> {
+/// The daemon's whole command line: where to listen and where the contexts
+/// are. Everything else — the state directory included — the daemon derives
+/// from the socket path itself, so there is no repository and no registry to
+/// name here.
+pub fn daemon_arguments(socket_path: &Path, settings: &TendSettings) -> Vec<String> {
     vec![
         "--socket-path".into(),
         socket_path.to_string_lossy().into_owned(),
         "--contexts-directory".into(),
         settings.contexts_directory.clone(),
-        "--repository-path".into(),
-        settings.repository_path.clone(),
-        "--registry-path".into(),
-        registry_path.to_string_lossy().into_owned(),
     ]
 }
 
@@ -501,9 +497,9 @@ fn wait_for_retirement(socket_path: &Path, grace: Duration) -> bool {
 /// but a kill loop is worse than both.
 ///
 /// Retirement is deliberately the same event as a daemon crash, which the system
-/// already survives: sessions are Zellij server processes rather than daemon
-/// children, and the registry and companions are on disk for the next daemon's
-/// reconcile to re-adopt.
+/// already survives: sessions are terminal server processes rather than daemon
+/// children, and the daemon's state is on disk for the next one's reconcile to
+/// re-adopt.
 fn retire_daemon(socket_path: &Path) -> bool {
     let Some(pid) = daemon_lock_pid(socket_path) else {
         return false;
@@ -539,12 +535,7 @@ fn spawn_daemon(arguments: Vec<String>) -> Result<(), ()> {
 }
 
 impl DaemonCoordinator {
-    pub fn ensure(
-        &self,
-        socket_path: &Path,
-        registry_path: &Path,
-        settings: &TendSettings,
-    ) -> DaemonBootstrap {
+    pub fn ensure(&self, socket_path: &Path, settings: &TendSettings) -> DaemonBootstrap {
         /* Held across the retirement too, which can take a couple of seconds.
            That is the point: two bootstraps racing here would otherwise both
            read the same mismatch and both signal the same pid, and the second
@@ -577,7 +568,7 @@ impl DaemonCoordinator {
                         return DaemonBootstrap::joined();
                     }
                 }
-                let arguments = daemon_arguments(socket_path, registry_path, settings);
+                let arguments = daemon_arguments(socket_path, settings);
                 if spawn_daemon(arguments).is_err() {
                     return DaemonBootstrap::unavailable();
                 }
@@ -1087,8 +1078,13 @@ mod tests {
         std::fs::remove_dir_all(directory).expect("remove retirement fixture");
     }
 
+    /// Exactly two flags, and the settings' `repository_path` deliberately not
+    /// among them: the rebuilt daemon derives its state directory from the
+    /// socket path and holds no repository and no registry. A flag added here
+    /// is a flag the daemon has to be taught to refuse or obey — the command
+    /// line is a wire contract like any other.
     #[test]
-    fn sidecar_receives_the_complete_configured_runtime_contract() {
+    fn the_daemon_is_started_with_exactly_the_socket_and_contexts_flags() {
         let settings = TendSettings {
             appearance: Default::default(),
             contexts_directory: "/contexts".into(),
@@ -1097,20 +1093,12 @@ mod tests {
         };
 
         assert_eq!(
-            daemon_arguments(
-                Path::new("/runtime/tend.sock"),
-                Path::new("/data/session-registry.json"),
-                &settings,
-            ),
+            daemon_arguments(Path::new("/runtime/tend.sock"), &settings),
             vec![
                 "--socket-path",
                 "/runtime/tend.sock",
                 "--contexts-directory",
                 "/contexts",
-                "--repository-path",
-                "/repository",
-                "--registry-path",
-                "/data/session-registry.json",
             ]
         );
     }

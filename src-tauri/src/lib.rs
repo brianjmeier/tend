@@ -13,6 +13,7 @@ mod uds;
 mod wire_vocabulary;
 
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -75,7 +76,6 @@ fn replace_canvas_stream_cancellation(
 struct NativeState {
     settings: SettingsStore,
     socket_path: PathBuf,
-    registry_path: PathBuf,
     daemon: DaemonCoordinator,
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
@@ -93,7 +93,6 @@ impl NativeState {
                 TendSettings::defaults(&home_directory),
             ),
             socket_path: data_directory.join("tend.sock"),
-            registry_path: data_directory.join("session-registry.json"),
             daemon: DaemonCoordinator::default(),
             launch_agent: LaunchAgent::new(&home_directory),
             attachments: AttachmentManager::new(),
@@ -117,7 +116,7 @@ impl NativeState {
         if cfg!(debug_assertions) {
             return false;
         }
-        let arguments = daemon::daemon_arguments(&self.socket_path, &self.registry_path, settings);
+        let arguments = daemon::daemon_arguments(&self.socket_path, settings);
         daemon::sidecar_path()
             .and_then(|program| self.launch_agent.install(&program, &arguments))
             .is_ok()
@@ -140,7 +139,7 @@ fn native_bootstrap(state: State<'_, NativeState>) -> Result<NativeBootstrap, Se
     let login_autostart_enabled = state.refresh_launch_agent(&settings);
     let daemon = state
         .daemon
-        .ensure(&state.socket_path, &state.registry_path, &settings);
+        .ensure(&state.socket_path, &settings);
     Ok(NativeBootstrap {
         protocol_version: NATIVE_PROTOCOL_VERSION,
         socket_path: state.socket_path.to_string_lossy().into_owned(),
@@ -235,9 +234,14 @@ async fn native_canvas_stream(
     .map_err(|_| BridgeIssue::unavailable())?
 }
 
+/// Take-over. The argv and env arrive verbatim from `sessions.attach` — the
+/// shell runs what it was told and knows nothing about the terminal behind
+/// the string (docs/rebuild-plan.md §10).
 #[tauri::command]
 async fn native_attachment_attach(
     attachment_id: String,
+    argv: Vec<String>,
+    env: Option<HashMap<String, String>>,
     rows: u16,
     cols: u16,
     channel: tauri::ipc::Channel<NativeAttachmentEvent>,
@@ -245,9 +249,14 @@ async fn native_attachment_attach(
 ) -> Result<(), AttachmentIssue> {
     let attachments = state.attachments.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        attachments.attach(&attachment_id, rows, cols, move |event| {
-            channel.send(event).map_err(|_| ())
-        })
+        attachments.attach(
+            &attachment_id,
+            argv,
+            env.unwrap_or_default(),
+            rows,
+            cols,
+            move |event| channel.send(event).map_err(|_| ()),
+        )
     })
     .await
     .map_err(|_| AttachmentIssue::unavailable())?

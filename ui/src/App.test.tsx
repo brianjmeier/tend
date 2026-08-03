@@ -150,9 +150,9 @@ describe("the canvas", () => {
     )
 
     expect(regionIds(view)).toEqual(["pr-babysitters", "workers", "planner"])
-    expect(view.getByText("PR Babysitters")).toBeDefined()
+    expect(view.getByRole("heading", { name: "PR Babysitters" })).toBeDefined()
     expect(view.getByText("TICKET-114 · wheel focus ring")).toBeDefined()
-    expect(view.getByText("Planner")).toBeDefined()
+    expect(view.getByRole("heading", { name: "Planner" })).toBeDefined()
   })
 
   test("redraws when the client publishes a new snapshot", () => {
@@ -565,5 +565,69 @@ describe("appearance", () => {
       expect(document.documentElement.dataset.appearance).toBe("light"),
     )
     expect(applied).toEqual(["dark", "light"])
+  })
+})
+
+describe("session affordances", () => {
+  test("Kill reaches the client's verb; a refusal prints on the card", async () => {
+    const killed: string[] = []
+    let refuse = false
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+      ]),
+      {
+        sessions: {
+          kill: async (id) => {
+            killed.push(id)
+            if (refuse) throw new Error("The session does not exist.")
+          },
+          revive: async () => {},
+          move: async () => {},
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    const kill = view.getByRole("button", { name: "Kill Worker one" })
+    await act(async () => {
+      fireEvent.click(kill)
+    })
+    expect(killed).toEqual(["sess-w1"])
+    expect(view.queryByRole("alert")).toBeNull()
+
+    refuse = true
+    await act(async () => {
+      fireEvent.click(kill)
+    })
+    expect(view.getByRole("alert").textContent).toBe(
+      "The session does not exist.",
+    )
+  })
+
+  test("clicking the title is the take-over — a window opens for the session", async () => {
+    /* A quiet attachment port: the fake's default rejects every attach and
+       a failed attachment closes the window it just opened. */
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+      ]),
+      {
+        attachment: {
+          attach: async () => {},
+          write: async () => {},
+          resize: async () => {},
+          detach: async () => {},
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    const open = view.getByRole("button", { name: "Open Worker one" })
+    await act(async () => {
+      fireEvent.click(open)
+    })
+    /* The attachment window mounts with the session's title. */
+    expect(
+      view.getAllByText("Worker one").length,
+    ).toBeGreaterThanOrEqual(2)
   })
 })

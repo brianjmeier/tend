@@ -23,8 +23,13 @@ import {
 
 import { trapTabKey, useRestoreFocus } from "./a11y"
 import type { NativeAppearancePort } from "./appearance"
+import {
+  AttachmentWindowManager,
+  type AttachmentWindowManagerHandle,
+} from "./AttachmentWindowManager"
 import type {
   TendCanvasContext,
+  TendCanvasSession,
   TendClientPort,
   TendSettings,
 } from "./client"
@@ -37,6 +42,7 @@ import {
   RegionFrame,
   RegionTitle,
   TendViewProvider,
+  type SessionAffordances,
   type TendViewRuntime,
 } from "./tend-ui"
 import "./styles.css"
@@ -70,14 +76,17 @@ function ContextRegion({
   context,
   index,
   wide,
+  affordances,
 }: {
   readonly context: TendCanvasContext
   readonly index: number
   readonly wide: boolean
+  readonly affordances?: SessionAffordances
 }) {
   const runtime: TendViewRuntime = {
     context,
     titleId: `context-title-${index}`,
+    ...(affordances === undefined ? {} : { affordances }),
   }
   const critical =
     context.frame !== null && isCriticalFrameKind(context.frame.kind)
@@ -112,6 +121,7 @@ type SettingsSaveState =
 
 export function TendApp({
   client,
+  mainWindowVisibility,
   nativeAppearance,
   directorySuggestions,
 }: TendAppProps) {
@@ -125,6 +135,14 @@ export function TendApp({
   const appearance = availableSettings?.appearance ?? "light"
 
   const [canvasSearch, setCanvasSearch] = useState("")
+  const [appVisible, setAppVisible] = useState(true)
+  const [windowsOpen, setWindowsOpen] = useState(false)
+  /* The last refusal a session's affordance met — keyed by session id,
+     cleared when the next attempt starts. */
+  const [sessionFailures, setSessionFailures] = useState<
+    Readonly<Record<string, string>>
+  >({})
+  const attachmentWindows = useRef<AttachmentWindowManagerHandle | null>(null)
   const [settingsDraft, setSettingsDraft] = useState<TendSettings | null>(null)
   const [settingsSaveState, setSettingsSaveState] =
     useState<SettingsSaveState>({ phase: "idle" })
@@ -151,10 +169,65 @@ export function TendApp({
     nativeAppearance?.apply(appearance)
   }, [appearance, nativeAppearance])
 
+  useEffect(() => {
+    if (mainWindowVisibility === undefined) return
+    const subscription = mainWindowVisibility.subscribe(setAppVisible)
+    void mainWindowVisibility.getVisible().then(setAppVisible)
+    return () => {
+      void subscription.then((unsubscribe) => unsubscribe())
+    }
+  }, [mainWindowVisibility])
+
   const visibleContexts =
     snapshot === undefined
       ? []
       : filterCanvasContexts(snapshot.contexts, canvasSearch)
+
+  const noteFailure = (session: TendCanvasSession, error: unknown) => {
+    setSessionFailures((current) => ({
+      ...current,
+      [session.id]:
+        error instanceof Error ? error.message : "The verb could not complete.",
+    }))
+  }
+  const clearFailure = (session: TendCanvasSession) => {
+    setSessionFailures((current) => {
+      if (!Object.hasOwn(current, session.id)) return current
+      const { [session.id]: _, ...rest } = current
+      return rest
+    })
+  }
+
+  const affordancesFor = (context: TendCanvasContext): SessionAffordances => ({
+    takeOver: (session) => {
+      clearFailure(session)
+      attachmentWindows.current?.open({
+        attachmentId: session.id,
+        title: session.displayName,
+        contextTitle: context.title,
+        retention: "canvas",
+      })
+    },
+    kill: (session) => {
+      clearFailure(session)
+      void client.sessions
+        .kill(session.id)
+        .catch((error) => noteFailure(session, error))
+    },
+    revive: (session) => {
+      clearFailure(session)
+      void client.sessions
+        .revive(session.id)
+        .catch((error) => noteFailure(session, error))
+    },
+    move: (session, contextId) => {
+      clearFailure(session)
+      void client.sessions
+        .move(session.id, contextId)
+        .catch((error) => noteFailure(session, error))
+    },
+    failureFor: (session) => sessionFailures[session.id],
+  })
 
   const settingsFromForm = (): TendSettings | null => {
     const form = settingsFormRef.current
@@ -221,7 +294,7 @@ export function TendApp({
   }
 
   return (
-    <div className="tend-app">
+    <div className={`tend-app${windowsOpen ? " tend-app--windows-open" : ""}`}>
       <header className="app-bar" data-tauri-drag-region>
         <div className="brand" aria-label="Tend" data-tauri-drag-region>
           <Leaf className="brand__mark" aria-hidden="true" />
@@ -305,11 +378,21 @@ export function TendApp({
                   visibleContexts.length % 2 === 1 &&
                   index === visibleContexts.length - 1
                 }
+                affordances={affordancesFor(context)}
               />
             ))}
           </div>
         )}
       </main>
+      <AttachmentWindowManager
+        ref={attachmentWindows}
+        client={client}
+        appearance={appearance}
+        appVisible={appVisible}
+        snapshot={snapshot}
+        onClosed={() => {}}
+        onWindowCountChange={(count) => setWindowsOpen(count > 0)}
+      />
       {settingsDraft === null ? null : (
         <div
           className="dialog-layer dialog-layer--settings"

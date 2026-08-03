@@ -13,17 +13,37 @@
  * The dispatch surface (§8's `RegionProps.dispatch`) arrives with views.
  */
 
+import { RotateCcw, X } from "lucide-react"
 import { createContext, useContext, type ReactNode } from "react"
+
+import { IconActionButton } from "./controls"
 
 import type { TendCanvasContext, TendCanvasSession } from "./client"
 import type { FrameKind } from "../../src/wire-vocabulary"
 
 export type TendTone = "neutral" | "positive" | "warning" | "critical"
 
+/**
+ * The user's hand on a session (§5): the shipped affordances, wired to the
+ * verbs by the shell. Optional on the runtime so a harness can render a
+ * region with no daemon behind it.
+ */
+export interface SessionAffordances {
+  readonly takeOver: (session: TendCanvasSession) => void
+  readonly kill: (session: TendCanvasSession) => void
+  readonly revive: (session: TendCanvasSession) => void
+  /** Rides the wire today; its gesture (drag between regions) returns with
+   *  the card work — the 0.1.7 canvas moved sessions by drag, never a menu. */
+  readonly move: (session: TendCanvasSession, contextId: string) => void
+  /** The last refusal this session's affordances met, to print on the card. */
+  readonly failureFor: (session: TendCanvasSession) => string | undefined
+}
+
 /** Everything the shell lends a region's interior. Provided, never authored. */
 export interface TendViewRuntime {
   readonly context: TendCanvasContext
   readonly titleId: string
+  readonly affordances?: SessionAffordances
 }
 
 const RuntimeContext = createContext<TendViewRuntime | undefined>(undefined)
@@ -202,20 +222,80 @@ export function SessionState({
 }
 
 /**
- * A session's tile: Tend-owned facts. The two card slots render here when
- * cards land — the context's in print, the agent's in the hand.
+ * The affordance icons, exactly where 0.1.7 kept them: revive stands in
+ * for the remove affordance when the session is dead, and the remove icon
+ * is the kill verb. (The archive box and the rename pencil return with the
+ * plan amendment that restores their meanings.)
+ */
+export function SessionActions({
+  session,
+}: {
+  readonly session: TendCanvasSession
+}) {
+  const { affordances } = useRuntime()
+  if (affordances === undefined) return null
+  const title = session.displayName.length > 0 ? session.displayName : session.id
+  return (
+    <div className="session-card__actions">
+      {session.alive ? null : (
+        <IconActionButton
+          className="session-card__revive"
+          label={`Revive ${title}`}
+          title={`Revive ${title}`}
+          onClick={() => affordances.revive(session)}
+        >
+          <RotateCcw size={17} aria-hidden="true" />
+        </IconActionButton>
+      )}
+      <IconActionButton
+        className="session-card__kill"
+        label={`Kill ${title}`}
+        title={`Kill ${title}`}
+        onClick={() => affordances.kill(session)}
+      >
+        <X size={17} aria-hidden="true" />
+      </IconActionButton>
+    </div>
+  )
+}
+
+/**
+ * A session's tile in 0.1.7's shape: the body is the take-over button —
+ * clicking the title attaches — with the icon affordances beside it and
+ * the last refusal printed under. The two card slots render here when
+ * cards land.
  */
 export function SessionCard({
   session,
 }: {
   readonly session: TendCanvasSession
 }) {
+  const { affordances } = useRuntime()
+  const failure = affordances?.failureFor(session)
+  const title = session.displayName.length > 0 ? session.displayName : session.id
   return (
     <article className="session-card" data-session-id={session.id}>
       <div className="session-card__row">
-        <SessionTitle session={session} />
-        <SessionState session={session} />
+        <button
+          className="session-card__open"
+          type="button"
+          aria-label={`Open ${title}`}
+          title={`Open ${title}`}
+          disabled={affordances === undefined}
+          onClick={() => affordances?.takeOver(session)}
+        >
+          <span className="session-card__body">
+            <SessionTitle session={session} />
+            <SessionState session={session} />
+          </span>
+        </button>
+        <SessionActions session={session} />
       </div>
+      {failure === undefined ? null : (
+        <div className="session-card__mutation-error" role="alert">
+          <span>{failure}</span>
+        </div>
+      )}
     </article>
   )
 }

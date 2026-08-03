@@ -64,6 +64,7 @@ export type NativeInvoke = (
     | "native_settings_get"
     | "native_settings_update"
     | "native_canvas_stream"
+    | "native_daemon_request"
     | "native_attachment_attach"
     | "native_attachment_write"
     | "native_attachment_resize"
@@ -109,6 +110,78 @@ const isUnambiguousAbsolutePath = (value: unknown): value is string =>
 
 const isByte = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255
+
+/**
+ * One §7 procedure call over the shell's unary bridge: message in, JSON
+ * answer out, a 400's speakable message rethrown as the Error the caller
+ * shows. Anything malformed between here and the daemon is named as the
+ * native service's problem, not the procedure's.
+ */
+const callProcedure = async (
+  invoke: NativeInvoke,
+  name: string,
+  body: Record<string, unknown>,
+): Promise<unknown> => {
+  const response = await invoke("native_daemon_request", {
+    request: {
+      method: "POST",
+      path: `/v1/rpc/${name}`,
+      body: Array.from(new TextEncoder().encode(JSON.stringify(body))),
+    },
+  }).catch(() => {
+    throw new Error("Tend’s local service could not be reached. Retry to reconnect.")
+  })
+  if (
+    !isRecord(response) ||
+    typeof response.status !== "number" ||
+    !Array.isArray(response.body) ||
+    !response.body.every(isByte)
+  ) {
+    throw new Error(
+      "Tend received an invalid response from its native service.",
+    )
+  }
+  let payload: unknown
+  try {
+    payload = JSON.parse(
+      new TextDecoder().decode(Uint8Array.from(response.body as number[])),
+    )
+  } catch {
+    throw new Error(
+      "Tend received an invalid response from its native service.",
+    )
+  }
+  if (response.status === 200) return payload
+  const message =
+    isRecord(payload) &&
+    isRecord(payload.error) &&
+    typeof payload.error.message === "string"
+      ? payload.error.message
+      : "The Tend daemon refused the call."
+  throw new Error(message)
+}
+
+const decodeAttachCommand = (
+  value: unknown,
+): { argv: string[]; env?: Record<string, string> } => {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.argv) ||
+    value.argv.length === 0 ||
+    value.argv.some((part) => typeof part !== "string" || part.length === 0) ||
+    (value.env !== undefined &&
+      (!isRecord(value.env) ||
+        Object.values(value.env).some((entry) => typeof entry !== "string")))
+  ) {
+    throw new Error("The daemon answered a malformed attach command.")
+  }
+  return {
+    argv: [...(value.argv as string[])],
+    ...(value.env === undefined
+      ? {}
+      : { env: { ...(value.env as Record<string, string>) } }),
+  }
+}
 
 const attachmentFailure = (): Extract<
   TendAttachmentEvent,
@@ -508,6 +581,9 @@ export const createTauriTendClient = (
   }
 
   const attachment: TendAttachmentPort = {
+    /* Take-over reaches the wire like everything else (§10): ask the daemon
+       for the AttachCommand, then hand exactly that argv to the shell's
+       PTY — the app knows nothing of the terminal behind the string. */
     attach: async ({ attachmentId, rows, cols, onEvent }) => {
       const channel = (
         options.createAttachmentChannel ?? createTauriAttachmentChannel
@@ -515,8 +591,13 @@ export const createTauriTendClient = (
       channel.onmessage = (event) =>
         onEvent(decodeNativeAttachmentEvent(event))
       try {
+        const command = decodeAttachCommand(
+          await callProcedure(invoke, "sessions.attach", { id: attachmentId }),
+        )
         await invoke("native_attachment_attach", {
           attachmentId,
+          argv: command.argv,
+          ...(command.env === undefined ? {} : { env: command.env }),
           rows,
           cols,
           channel,
@@ -549,6 +630,17 @@ export const createTauriTendClient = (
     },
     start,
     retry,
+    sessions: {
+      kill: async (id) => {
+        await callProcedure(invoke, "sessions.kill", { id })
+      },
+      revive: async (id) => {
+        await callProcedure(invoke, "sessions.revive", { id })
+      },
+      move: async (id, contextId) => {
+        await callProcedure(invoke, "sessions.move", { id, contextId })
+      },
+    },
     refreshSettings,
     updateSettings: async (settings) => {
       const savedSettings = decodeNativeSettings(

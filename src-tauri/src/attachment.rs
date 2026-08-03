@@ -1,3 +1,16 @@
+//! Attachment clients for take-over, holding no knowledge of the terminal
+//! behind them.
+//!
+//! The plan's law (docs/rebuild-plan.md §10): the app asks `sessions.attach`
+//! and runs the argv it gets. Whatever a session actually lives in — zellij,
+//! tmux, a user-written adapter, an ssh process joining a machine's master
+//! connection — is the terminal adapter's business, answered on the daemon
+//! side and delivered here as a finished command. This module is only the PTY
+//! that runs the answer: it spawns exactly `argv[0]` with `argv[1..]` as
+//! arguments and the given env laid over the inherited environment, streams
+//! the bytes, and refuses an argv that names no program. If a function in
+//! here ever names a terminal again, the law is broken.
+
 use std::{
     collections::HashMap,
     io::{Read, Write},
@@ -9,8 +22,6 @@ use std::{
 };
 
 use serde::Serialize;
-
-use crate::daemon::DAEMON_PATH;
 
 const ATTACHMENT_UNAVAILABLE_MESSAGE: &str = "The Tend session attachment is unavailable.";
 const MAX_ATTACHMENT_ID_BYTES: usize = 128;
@@ -45,6 +56,8 @@ pub enum NativeAttachmentEvent {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct AttachmentSpawnRequest {
     attachment_id: String,
+    argv: Vec<String>,
+    env: HashMap<String, String>,
     rows: u16,
     cols: u16,
 }
@@ -71,110 +84,27 @@ trait AttachmentBackend: Send + Sync {
     fn spawn(&self, request: AttachmentSpawnRequest) -> Result<SpawnedAttachment, ()>;
 }
 
-#[cfg(unix)]
-fn effective_user_id() -> u32 {
-    unsafe extern "C" {
-        fn geteuid() -> u32;
-    }
-
-    // SAFETY: `geteuid` takes no arguments, has no failure mode, and returns the
-    // effective user ID for the current process.
-    unsafe { geteuid() }
-}
-
-#[cfg(not(unix))]
-fn effective_user_id() -> u32 {
-    0
-}
-
-fn zellij_attach_command_for_user(
-    attachment_id: &str,
-    user_id: u32,
-) -> portable_pty::CommandBuilder {
-    // No `options --mouse-mode` here: in zellij 0.44.3 that flag disables mouse
-    // reporting for ANY value, `true` included (verified against a live client).
-    // Reporting must stay on — without it xterm.js sees an alternate screen with
-    // no scrollback and turns each wheel tick into an Up/Down arrow, which agent
-    // TUIs read as prompt history instead of scrolling their transcript.
-    let mut command = portable_pty::CommandBuilder::new("zellij");
-    command.arg("attach");
-    command.arg(attachment_id);
-    command.env("PATH", DAEMON_PATH);
-    command.env("ZELLIJ_SOCKET_DIR", format!("/tmp/tend-zellij-{user_id}"));
-    command
-}
-
-fn zellij_borderless_command_for_user(attachment_id: &str, user_id: u32) -> std::process::Command {
-    let mut command = std::process::Command::new("zellij");
-    command.args([
-        "--session",
-        attachment_id,
-        "action",
-        "set-pane-borderless",
-        "--pane-id",
-        "terminal_0",
-        "--borderless",
-    ]);
-    command.env("PATH", DAEMON_PATH);
-    command.env("ZELLIJ_SOCKET_DIR", format!("/tmp/tend-zellij-{user_id}"));
-    command
-}
-
-fn zellij_list_command_for_user(user_id: u32) -> std::process::Command {
-    let mut command = std::process::Command::new("zellij");
-    command.args(["list-sessions", "--no-formatting"]);
-    command.env("PATH", DAEMON_PATH);
-    command.env("ZELLIJ_SOCKET_DIR", format!("/tmp/tend-zellij-{user_id}"));
-    command
-}
-
-fn zellij_listing_has_active_session(listing: &str, attachment_id: &str) -> bool {
-    listing.lines().map(str::trim).any(|line| {
-        if line.split_ascii_whitespace().next() != Some(attachment_id) {
-            return false;
-        }
-        let details = line[attachment_id.len()..].trim();
-        details
-            .strip_prefix("[Created ")
-            .and_then(|created| created.strip_suffix(']'))
-            .is_some_and(|created| !created.is_empty() && !created.contains(['[', ']']))
-    })
-}
-
-fn zellij_attach_command_from_listing(
-    listing: &str,
-    attachment_id: &str,
-    user_id: u32,
+/// The whole translation from wire answer to process: `argv[0]` is the
+/// program, `argv[1..]` are its arguments, and the given env is laid over
+/// this process's own — `CommandBuilder::new` starts from the inherited
+/// environment, so a given entry wins where names collide and every untouched
+/// name passes through. Nothing is added, interpreted, or recognised.
+fn attachment_command(
+    argv: &[String],
+    env: &HashMap<String, String>,
 ) -> Result<portable_pty::CommandBuilder, ()> {
-    zellij_listing_has_active_session(listing, attachment_id)
-        .then(|| zellij_attach_command_for_user(attachment_id, user_id))
-        .ok_or(())
-}
-
-fn zellij_attach_command_after_borderless_attempt(
-    command: portable_pty::CommandBuilder,
-    _borderless: Result<(), ()>,
-) -> portable_pty::CommandBuilder {
-    command
-}
-
-fn zellij_attach_command(attachment_id: &str) -> Result<portable_pty::CommandBuilder, ()> {
-    let user_id = effective_user_id();
-    let output = zellij_list_command_for_user(user_id)
-        .output()
-        .map_err(|_| ())?;
-    if !output.status.success() {
-        return Err(());
+    let (program, arguments) = argv
+        .split_first()
+        .filter(|(program, _)| !program.is_empty())
+        .ok_or(())?;
+    let mut command = portable_pty::CommandBuilder::new(program);
+    for argument in arguments {
+        command.arg(argument);
     }
-    let listing = std::str::from_utf8(&output.stdout).map_err(|_| ())?;
-    let command = zellij_attach_command_from_listing(listing, attachment_id, user_id)?;
-    let borderless = zellij_borderless_command_for_user(attachment_id, user_id)
-        .status()
-        .map_err(|_| ())
-        .and_then(|status| status.success().then_some(()).ok_or(()));
-    Ok(zellij_attach_command_after_borderless_attempt(
-        command, borderless,
-    ))
+    for (name, value) in env {
+        command.env(name, value);
+    }
+    Ok(command)
 }
 
 #[derive(Debug, Default)]
@@ -184,6 +114,7 @@ impl AttachmentBackend for PortablePtyBackend {
     fn spawn(&self, request: AttachmentSpawnRequest) -> Result<SpawnedAttachment, ()> {
         use portable_pty::PtySize;
 
+        let command = attachment_command(&request.argv, &request.env)?;
         let pair = portable_pty::native_pty_system()
             .openpty(PtySize {
                 rows: request.rows,
@@ -194,7 +125,6 @@ impl AttachmentBackend for PortablePtyBackend {
             .map_err(|_| ())?;
         let reader = pair.master.try_clone_reader().map_err(|_| ())?;
         let writer = pair.master.take_writer().map_err(|_| ())?;
-        let command = zellij_attach_command(&request.attachment_id)?;
         let child = pair.slave.spawn_command(command).map_err(|_| ())?;
         Ok(SpawnedAttachment {
             reader,
@@ -321,11 +251,14 @@ impl AttachmentManager {
     pub fn attach(
         &self,
         attachment_id: &str,
+        argv: Vec<String>,
+        env: HashMap<String, String>,
         rows: u16,
         cols: u16,
         mut send: impl FnMut(NativeAttachmentEvent) -> Result<(), ()> + Send + 'static,
     ) -> Result<(), AttachmentIssue> {
         validate_attachment_id(attachment_id)?;
+        validate_argv(&argv)?;
         validate_size(rows, cols)?;
         if self.inner.shutting_down.load(Ordering::Acquire) {
             return Err(AttachmentIssue::unavailable());
@@ -333,6 +266,8 @@ impl AttachmentManager {
         let key = attachment_key(attachment_id);
         let request = AttachmentSpawnRequest {
             attachment_id: attachment_id.to_owned(),
+            argv,
+            env,
             rows,
             cols,
         };
@@ -508,6 +443,14 @@ fn validate_attachment_id(attachment_id: &str) -> Result<(), AttachmentIssue> {
     }
 }
 
+fn validate_argv(argv: &[String]) -> Result<(), AttachmentIssue> {
+    if argv.first().is_some_and(|program| !program.is_empty()) {
+        Ok(())
+    } else {
+        Err(AttachmentIssue::unavailable())
+    }
+}
+
 fn validate_size(rows: u16, cols: u16) -> Result<(), AttachmentIssue> {
     if rows == 0 || cols == 0 || rows > MAX_TERMINAL_DIMENSION || cols > MAX_TERMINAL_DIMENSION {
         Err(AttachmentIssue::unavailable())
@@ -583,7 +526,7 @@ fn remove_current(
 #[cfg(test)]
 mod tests {
     use std::{
-        collections::VecDeque,
+        collections::{HashMap, VecDeque},
         io::{Cursor, Read},
         sync::{Arc, Mutex, mpsc},
         thread,
@@ -595,11 +538,16 @@ mod tests {
     use super::{
         ATTACHMENT_UNAVAILABLE_MESSAGE, AttachmentBackend, AttachmentIssue, AttachmentManager,
         AttachmentProcess, AttachmentSpawnRequest, NativeAttachmentEvent, OUTPUT_CHUNK_BYTES,
-        SpawnedAttachment, zellij_attach_command_after_borderless_attempt,
-        zellij_attach_command_for_user, zellij_attach_command_from_listing,
-        zellij_borderless_command_for_user, zellij_list_command_for_user,
+        SpawnedAttachment,
     };
     use crate::wire_vocabulary;
+
+    /// The argv a test attaches with when the command itself is not the point.
+    /// It deliberately names no real terminal: this module must treat the
+    /// string as opaque, so the tests hand it one nothing could recognise.
+    fn any_argv() -> Vec<String> {
+        vec!["any-terminal".into(), "attach".into(), "session-1".into()]
+    }
 
     /// This sentence runs the other way: Rust owns it, the renderer compares
     /// against it. `ui/src/tauri-client.ts` accepts a `failed` attachment event
@@ -871,7 +819,7 @@ mod tests {
         let (events_tx, events_rx) = mpsc::channel();
 
         manager
-            .attach("attachment-1", 24, 80, move |event| {
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, move |event| {
                 events_tx.send(event).map_err(|_| ())
             })
             .expect("attach succeeds");
@@ -880,6 +828,8 @@ mod tests {
             spawned.lock().expect("spawn record lock").as_slice(),
             &[AttachmentSpawnRequest {
                 attachment_id: "attachment-1".into(),
+                argv: any_argv(),
+                env: HashMap::new(),
                 rows: 24,
                 cols: 80,
             }]
@@ -912,7 +862,7 @@ mod tests {
         }));
 
         manager
-            .attach("attachment-1", 24, 80, |_| Ok(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
             .expect("attach succeeds");
         manager
             .write("attachment-1", b"hello\r")
@@ -926,7 +876,7 @@ mod tests {
             .expect("repeated detach is a no-op");
 
         manager
-            .attach("attachment-1", 24, 80, |_| Ok(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
             .expect("same attachment can reattach after detach");
         manager
             .write("attachment-1", b"again\r")
@@ -963,12 +913,16 @@ mod tests {
             },
         )));
         manager
-            .attach("attachment-live", 24, 80, |_| Ok(()))
+            .attach("attachment-live", any_argv(), HashMap::new(), 24, 80, |_| {
+                Ok(())
+            })
             .expect("live attachment starts");
 
         let blocked_manager = manager.clone();
         let blocked_attach =
-            thread::spawn(move || blocked_manager.attach("attachment-blocked", 24, 80, |_| Ok(())));
+            thread::spawn(move || {
+                blocked_manager.attach("attachment-blocked", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
+            });
         spawn_started_rx
             .recv_timeout(Duration::from_secs(1))
             .expect("blocked spawn began");
@@ -1020,7 +974,7 @@ mod tests {
         )));
 
         let first_manager = manager.clone();
-        let first = thread::spawn(move || first_manager.attach("attachment-1", 24, 80, |_| Ok(())));
+        let first = thread::spawn(move || first_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())));
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(0));
         manager
             .detach("attachment-1")
@@ -1028,7 +982,7 @@ mod tests {
 
         let second_manager = manager.clone();
         let second =
-            thread::spawn(move || second_manager.attach("attachment-1", 24, 80, |_| Ok(())));
+            thread::spawn(move || second_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())));
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(1));
 
         release_first_tx.send(()).expect("release first spawn");
@@ -1081,7 +1035,7 @@ mod tests {
         )));
 
         let first_manager = manager.clone();
-        let first = thread::spawn(move || first_manager.attach("attachment-1", 24, 80, |_| Ok(())));
+        let first = thread::spawn(move || first_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())));
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(0));
         manager
             .detach("attachment-1")
@@ -1089,7 +1043,7 @@ mod tests {
 
         let second_manager = manager.clone();
         let second =
-            thread::spawn(move || second_manager.attach("attachment-1", 24, 80, |_| Ok(())));
+            thread::spawn(move || second_manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())));
         assert_eq!(spawn_started_rx.recv_timeout(Duration::from_secs(1)), Ok(1));
 
         release_first_tx.send(()).expect("fail first spawn");
@@ -1146,12 +1100,12 @@ mod tests {
             ("attachment-1", 24, 1_001),
         ] {
             assert_eq!(
-                manager.attach(attachment_id, rows, cols, |_| Ok(())),
+                manager.attach(attachment_id, any_argv(), HashMap::new(), rows, cols, |_| Ok(())),
                 Err(safe_issue.clone())
             );
         }
         assert_eq!(
-            manager.attach(&"a".repeat(129), 24, 80, |_| Ok(())),
+            manager.attach(&"a".repeat(129), any_argv(), HashMap::new(), 24, 80, |_| Ok(())),
             Err(safe_issue.clone())
         );
         assert!(spawned.lock().expect("spawn record lock").is_empty());
@@ -1162,7 +1116,7 @@ mod tests {
             spawned: Arc::new(Mutex::new(Vec::new())),
         }));
         attached
-            .attach("attachment-1", 24, 80, |_| Ok(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
             .expect("attach succeeds");
         assert_eq!(
             attached.write("attachment-1", &vec![b'x'; 64 * 1024 + 1]),
@@ -1200,14 +1154,16 @@ mod tests {
         };
 
         manager
-            .attach("attachment-1", 24, 80, |_| Ok(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
             .expect("first attach succeeds");
         assert_eq!(
-            manager.attach("attachment-1", 24, 80, |_| Ok(())),
+            manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())),
             Err(safe_issue.clone())
         );
         manager
-            .attach("attachment-2", 40, 120, |_| Ok(()))
+            .attach("attachment-2", any_argv(), HashMap::new(), 40, 120, |_| {
+                Ok(())
+            })
             .expect("second distinct attach succeeds");
 
         manager.shutdown();
@@ -1232,132 +1188,116 @@ mod tests {
         }));
 
         assert_eq!(
-            manager.attach("attachment-1", 24, 80, |_| Ok(())),
+            manager.attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(())),
             Err(AttachmentIssue::unavailable())
         );
         manager
-            .attach("attachment-1", 24, 80, |_| Ok(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
             .expect("failed spawn releases its attachment reservation");
         assert_eq!(*attempts.lock().expect("attempts lock"), 2);
     }
 
+    /// The law itself, held at the seam: what the wire answered is what the
+    /// backend is asked to run — verbatim argv, verbatim env, and nothing this
+    /// module invented. The argv here is an ssh take-over precisely because
+    /// this module must not care that it is one.
     #[test]
-    fn zellij_listing_command_uses_fixed_argv_and_deterministic_environment() {
-        let command = zellij_list_command_for_user(501);
+    fn the_backend_is_asked_to_run_exactly_the_given_argv_and_env() {
+        let spawned = Arc::new(Mutex::new(Vec::new()));
+        let manager = AttachmentManager::with_backend(Arc::new(FakeBackend {
+            spawned: spawned.clone(),
+            output: Vec::new(),
+        }));
+        let argv = vec![
+            "ssh".to_owned(),
+            "-o".to_owned(),
+            "ControlPath=/tmp/tend-master".to_owned(),
+            "dev-brian".to_owned(),
+        ];
+        let env = HashMap::from([("TERM".to_owned(), "xterm-256color".to_owned())]);
 
-        assert_eq!(command.get_program(), std::ffi::OsStr::new("zellij"));
+        manager
+            .attach("attachment-1", argv.clone(), env.clone(), 24, 80, |_| {
+                Ok(())
+            })
+            .expect("attach succeeds");
+
         assert_eq!(
-            command.get_args().collect::<Vec<_>>(),
-            [
-                std::ffi::OsStr::new("list-sessions"),
-                std::ffi::OsStr::new("--no-formatting"),
-            ]
+            spawned.lock().expect("spawn record lock").as_slice(),
+            &[AttachmentSpawnRequest {
+                attachment_id: "attachment-1".into(),
+                argv,
+                env,
+                rows: 24,
+                cols: 80,
+            }]
         );
-        assert_eq!(
-            command
-                .get_envs()
-                .find(|(name, _)| *name == std::ffi::OsStr::new("PATH"))
-                .and_then(|(_, value)| value),
-            Some(std::ffi::OsStr::new(crate::daemon::DAEMON_PATH))
-        );
-        assert_eq!(
-            command
-                .get_envs()
-                .find(|(name, _)| *name == std::ffi::OsStr::new("ZELLIJ_SOCKET_DIR"))
-                .and_then(|(_, value)| value),
-            Some(std::ffi::OsStr::new("/tmp/tend-zellij-501"))
-        );
+        manager.detach("attachment-1").expect("detach succeeds");
     }
 
+    /// The spawn's command, one layer down: program from `argv[0]`, arguments
+    /// from `argv[1..]`, and the given env laid over the process's own — an
+    /// inherited name the env does not touch passes through, and a given
+    /// entry wins where the names collide.
     #[test]
-    fn an_exact_active_zellij_listing_builds_the_fixed_attach_command() {
-        let command = zellij_attach_command_from_listing(
-            "opaque-attachment-id [Created 2m ago]",
-            "opaque-attachment-id",
-            501,
-        )
-        .expect("active session builds an attach command");
+    fn the_pty_command_is_the_argv_with_the_given_env_over_the_inherited_one() {
+        let argv: Vec<String> = vec!["tmux".into(), "attach".into(), "-t".into(), "s-1".into()];
+        let env = HashMap::from([
+            ("TEND_ATTACH_TEST".to_owned(), "given".to_owned()),
+            ("PATH".to_owned(), "/tend-test-bin".to_owned()),
+        ]);
+
+        let command = super::attachment_command(&argv, &env).expect("argv builds a command");
 
         assert_eq!(
             command.get_argv(),
             &[
-                std::ffi::OsString::from("zellij"),
+                std::ffi::OsString::from("tmux"),
                 std::ffi::OsString::from("attach"),
-                std::ffi::OsString::from("opaque-attachment-id"),
+                std::ffi::OsString::from("-t"),
+                std::ffi::OsString::from("s-1"),
             ]
+        );
+        assert_eq!(
+            command.get_env("TEND_ATTACH_TEST"),
+            Some(std::ffi::OsStr::new("given"))
         );
         assert_eq!(
             command.get_env("PATH"),
-            Some(std::ffi::OsStr::new(crate::daemon::DAEMON_PATH))
+            Some(std::ffi::OsStr::new("/tend-test-bin")),
+            "a given entry must win over the inherited one"
         );
-        assert_eq!(
-            command.get_env("ZELLIJ_SOCKET_DIR"),
-            Some(std::ffi::OsStr::new("/tmp/tend-zellij-501"))
-        );
-    }
-
-    #[test]
-    fn the_initial_tend_pane_is_made_borderless_before_attach() {
-        let command = zellij_borderless_command_for_user("opaque-attachment-id", 501);
-
-        assert_eq!(command.get_program(), std::ffi::OsStr::new("zellij"));
-        assert_eq!(
-            command.get_args().collect::<Vec<_>>(),
-            [
-                std::ffi::OsStr::new("--session"),
-                std::ffi::OsStr::new("opaque-attachment-id"),
-                std::ffi::OsStr::new("action"),
-                std::ffi::OsStr::new("set-pane-borderless"),
-                std::ffi::OsStr::new("--pane-id"),
-                std::ffi::OsStr::new("terminal_0"),
-                std::ffi::OsStr::new("--borderless"),
-            ]
-        );
-        assert_eq!(
-            command
-                .get_envs()
-                .find(|(name, _)| *name == std::ffi::OsStr::new("PATH"))
-                .and_then(|(_, value)| value),
-            Some(std::ffi::OsStr::new(crate::daemon::DAEMON_PATH))
-        );
-        assert_eq!(
-            command
-                .get_envs()
-                .find(|(name, _)| *name == std::ffi::OsStr::new("ZELLIJ_SOCKET_DIR"))
-                .and_then(|(_, value)| value),
-            Some(std::ffi::OsStr::new("/tmp/tend-zellij-501"))
+        assert!(
+            command.get_env("HOME").is_some(),
+            "an inherited name the given env does not touch must pass through"
         );
     }
 
+    /// An argv that names no program is refused before anything is reserved
+    /// or spawned — and refusing it must leave the attachment id free, or a
+    /// bad answer from the wire would burn the id for the good one after it.
     #[test]
-    fn borderless_failure_does_not_suppress_a_valid_attach_command() {
-        let command = zellij_attach_command_after_borderless_attempt(
-            zellij_attach_command_for_user("opaque-attachment-id", 501),
-            Err(()),
-        );
+    fn an_argv_that_names_no_program_is_refused_before_anything_spawns() {
+        let spawned = Arc::new(Mutex::new(Vec::new()));
+        let manager = AttachmentManager::with_backend(Arc::new(FakeBackend {
+            spawned: spawned.clone(),
+            output: Vec::new(),
+        }));
 
-        assert_eq!(
-            command.get_argv(),
-            &[
-                std::ffi::OsString::from("zellij"),
-                std::ffi::OsString::from("attach"),
-                std::ffi::OsString::from("opaque-attachment-id"),
-            ]
-        );
-    }
-
-    #[test]
-    fn absent_exited_unknown_and_malformed_listings_do_not_build_an_attach_command() {
-        for listing in [
-            "",
-            "tend-zellij-1-review [Created 3m ago]",
-            "tend-zellij-1 [Created 2m ago] (EXITED - attach to resurrect)",
-            "tend-zellij-1 [Created 2m ago] (EXITED: attach to restore)",
-            "tend-zellij-1 [Created 2m ago] (UNKNOWN)",
-            "tend-zellij-1 Created 2m ago",
+        for argv in [
+            Vec::new(),
+            vec![String::new()],
+            vec![String::new(), "attach".to_owned()],
         ] {
-            assert!(zellij_attach_command_from_listing(listing, "tend-zellij-1", 501).is_err());
+            assert_eq!(
+                manager.attach("attachment-1", argv, HashMap::new(), 24, 80, |_| Ok(())),
+                Err(AttachmentIssue::unavailable())
+            );
         }
+        assert!(spawned.lock().expect("spawn record lock").is_empty());
+        manager
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Ok(()))
+            .expect("a refused argv leaves the attachment free to attach");
     }
 
     #[test]
@@ -1396,7 +1336,7 @@ mod tests {
         )));
 
         manager
-            .attach("attachment-1", 24, 80, |_| Err(()))
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, |_| Err(()))
             .expect("attach starts before the channel closes");
 
         terminated_rx
@@ -1413,7 +1353,7 @@ mod tests {
         let (events_tx, events_rx) = mpsc::channel();
 
         manager
-            .attach("attachment-1", 24, 80, move |event| {
+            .attach("attachment-1", any_argv(), HashMap::new(), 24, 80, move |event| {
                 events_tx.send(event).map_err(|_| ())
             })
             .expect("attach starts");

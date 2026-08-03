@@ -110,6 +110,12 @@ interface HarnessOptions {
   readonly settingsUpdate?: (settings: unknown) => unknown
   /** Throw to make `native_attachment_attach` reject. */
   readonly attach?: () => void
+  /** Answers `native_daemon_request`; the default answers every procedure
+   *  200 — sessions.attach with a plain argv. */
+  readonly daemonRequest?: (request: {
+    path: string
+    body: number[]
+  }) => { status: number; body: unknown }
 }
 
 const createHarness = (options: HarnessOptions = {}) => {
@@ -162,6 +168,21 @@ const createHarness = (options: HarnessOptions = {}) => {
       )
     }
     if (command === "native_settings_get") return settings
+    if (command === "native_daemon_request") {
+      const request = (args as { request: { path: string; body: number[] } })
+        .request
+      const answered = (
+        options.daemonRequest ??
+        (() => ({ status: 200, body: { argv: ["fake", "attach", "sess-15"] } }))
+      )(request)
+      return {
+        status: answered.status,
+        contentType: "application/json",
+        body: Array.from(
+          new TextEncoder().encode(JSON.stringify(answered.body)),
+        ),
+      }
+    }
     if (command === "native_attachment_attach") options.attach?.()
     return undefined
   }
@@ -536,13 +557,20 @@ describe("the tauri attachment port", () => {
     return events
   }
 
-  test("attach wires a channel whose chunks and close arrive decoded", async () => {
+  test("attach asks the daemon for the command, then hands exactly that argv to the PTY", async () => {
     const world = createHarness()
     const events = await attachTo(world)
 
+    const rpcCall = world.calls.find(
+      (call) => call.command === "native_daemon_request",
+    )
+    expect(
+      (rpcCall?.args as { request: { path: string } }).request.path,
+    ).toBe("/v1/rpc/sessions.attach")
     expect(world.calls.at(-1)?.command).toBe("native_attachment_attach")
     expect(world.calls.at(-1)?.args).toMatchObject({
       attachmentId: "sess-15",
+      argv: ["fake", "attach", "sess-15"],
       rows: 30,
       cols: 100,
     })
@@ -565,6 +593,17 @@ describe("the tauri attachment port", () => {
     world.attachmentChannels[0].onmessage({ kind: "closed", extra: true })
 
     expect(events).toEqual([failed, failed, failed])
+  })
+
+  test("a daemon that refuses the attach command surfaces as the same failure", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({
+        status: 400,
+        body: { error: { message: "The session does not exist." } },
+      }),
+    })
+    const events = await attachTo(world)
+    expect(events).toEqual([failed])
   })
 
   test("an attach the shell refuses surfaces as the same failure, not a rejection", async () => {
