@@ -669,5 +669,3 @@ The rebuild session charters its own tickets from this file.
 5. §13 — version restart at 0.2.0 at M5.
 6. One-file authoring (context + view in one file with a compiler split) —
    parked until after M5.
-7. §2/§5 — whether "capability" survives as a named concept, and what
-   the injected credential's role is: under discussion with Brian.

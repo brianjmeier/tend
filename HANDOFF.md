@@ -45,10 +45,11 @@ plan) and its answers are folded. Brian ruled three on the spot: **the
 law is now SIX verbs** (revive joined it), draws persist across daemon
 restarts (the writer writes through to the state directory), and
 component source lands in the user's config only by an explicit copy
-act. Still open, in the plan's §14: seven review items — item 7 is a
-live discussion Brian asked for: whether "capability" (the injected
-credential) survives as a concept at all. Plus one flag Brian has NOT
-ruled on: `Tend<Region = unknown, Card = unknown>` type-parameter
+act. A fourth closed 2026-08-03: **Capability stays** — glossary entry
+and credential modeling as written; the fresh-eyes ambiguity was only
+the word doing double duty in §4 (powers vs credential), and those uses
+are reworded. Still open, in the plan's §14: six review items. Plus one
+flag Brian has NOT ruled on: `Tend<Region = unknown, Card = unknown>` type-parameter
 defaults (a type-level default for untyped quick starts — technically a
 default; his explicitness rule may strike it).
 
@@ -83,7 +84,7 @@ default; his explicitness rule may strike it).
 ## Next steps, in order
 
 1. **Finish Brian's review** — same rhythm, corrections folded as they
-   come. The capability discussion (§14 item 7) is the live thread.
+   come.
 2. **Resolve §14** and the type-default flag with him.
 3. **Then the rebuild begins in a brand-new session** whose only inputs
    are `docs/rebuild-plan.md` and the tree. It charters its own milestone
