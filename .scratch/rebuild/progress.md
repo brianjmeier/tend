@@ -125,15 +125,21 @@ is clean. Do not call arc C complete from this evidence: the held branch
 must be implemented after Brian rules, then all four gates and a final
 simplify + adversarial review must run over the resulting state.
 
-**Waiting on Brian before the final arc-C branch:**
-- S1: whether context top-level evaluation times out at 30 seconds and
-  terminal `alive` at 5 seconds, with the proposed two timeout sentences.
-- M5: whether every symbolic link in a context is refused loudly, with
-  the proposed refusal sentence.
-- M8: whether old pixels, props, and provider freeze together while a
-  replacement view loads, and command dispatch refuses during that
-  interval with the proposed waiting sentence.
-- Copy approval for the five new defensive messages inventoried below.
+**Brian RULED (2026-08-03, all four):**
+- S1 timeouts: YES — 30s context evaluation, 5s terminal adapter, both
+  sentences approved.
+- M5 symlinks: REVERSED — symlinks are allowed and followed (the
+  refusal proposal is dead; the fingerprint reads through links,
+  cycles walked once).
+- M8 freeze: SUPERSEDED by EXPLICIT RELOAD — a passing build stands
+  ready while the old version keeps running whole; activation happens
+  on the user's explicit reload only; the held stale-dispatch test is
+  rewritten to pin the new law. Draft law + words:
+  `amendments/02-explicit-reload-symlinks-timeouts.md` (snapshot gains
+  `pendingVersion`, wire gains `host.reload`, region chrome gains the
+  reload affordance — words awaiting Brian's veto).
+- The five defensive sentences: approved. The other model's plan-file
+  §5 count fix (six → nine): stands.
 
 After Brian rules: re-engage the Arc C builder red→green for S1/M5/M8,
 run all four root gates, run one final Sol xhigh simplify + independent
