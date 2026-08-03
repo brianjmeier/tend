@@ -85,14 +85,14 @@ exactly.
   in it directly, through the session's own machine and terminal.
 - **Agent** — the program running inside a session. It holds the SDK as
   tools, scoped to its direct reach (§5).
-- **Capability** — the session-scoped credential (daemon socket path +
-  token) Tend injects into a spawned session's environment. Every agent
-  call carries it; the daemon stamps authorship and enforces the direct
+- **Credential** — the daemon socket path + session-scoped token Tend
+  injects into a spawned session's environment. Every agent call
+  carries it; the daemon stamps authorship and enforces the direct
   reach from it.
-- **Program adapter** — per-program glue that reads the capability and
+- **Program adapter** — per-program glue that reads the credential and
   registers the derived tools inside the agent. Tend ships one for pi —
   the coding-agent CLI Tend sessions typically run; any program can
-  speak the wire with the capability directly.
+  speak the wire with the credential directly.
 - **The hand / print** — the two rendering voices of the default
   components: the agent's card slot renders in the handwritten face,
   everything else prints. Authorship is wire truth; the voice is a
@@ -254,7 +254,7 @@ its region, spawning into itself, and its own sessions — kill, revive,
 card-draw the context slot, move away to another context. `move`
 belongs to the session's current owner — and to the user.
 
-**How agents hold it.** At spawn, Tend injects a capability into the
+**How agents hold it.** At spawn, Tend injects a credential into the
 session's environment: the daemon's socket path and a session-scoped
 token. The daemon serves the derived tool surface against it — the
 direct reach plus the owning context's commands, one tool per entry.
@@ -266,7 +266,7 @@ the agent; Tend ships the pi adapter — a pi extension, salvaged from
 the archive. The surface follows ownership: the adapter watches the
 stream and re-registers when a move changes its session's owner. The
 adapter is convenience, not privilege: any program in any session can
-speak the wire with the capability directly. Identity rides the token — the daemon
+speak the wire with the credential directly. Identity rides the token — the daemon
 stamps each write into its author's slot and enforces the reach from it.
 
 **How the user holds it.** The app is the user's hand on the same SDK:
@@ -356,7 +356,7 @@ probe, `/v1/health`. Nothing else of HTTP is used: no resource modeling,
 no method semantics, no status-code vocabulary beyond ok and a speakable
 error. HTTP is only the framing, chosen because this wire has three
 callers that must share one protocol: an agent — any program in any
-language — calls a procedure with nothing but its capability and the
+language — calls a procedure with nothing but its credential and the
 socket (`curl --unix-socket` is a complete integration); the renderer
 reaches the same procedures through the shell's `uds.rs` bridge; and a
 remote machine's daemon serves the same bytes through an ssh-forwarded
@@ -640,7 +640,7 @@ glue. Salvage deliberately: copy, trim to this plan, own it.
   card's documented convention, the `tend.view.tsx` pipeline with the
   full region props, the types installer, droppable default source. A
   workers demo context is the proof.
-- **M3 — agents hold the SDK.** Capability injection at spawn, the tool
+- **M3 — agents hold the SDK.** Credential injection at spawn, the tool
   surface derived from the `Tend` interface (direct reach + commands),
   the pi program adapter, the agent slot wearing the hand.
 - **M4 — machines.** `ssh()` end to end against the devbox: provision,

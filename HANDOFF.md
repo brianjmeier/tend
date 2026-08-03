@@ -45,11 +45,12 @@ plan) and its answers are folded. Brian ruled three on the spot: **the
 law is now SIX verbs** (revive joined it), draws persist across daemon
 restarts (the writer writes through to the state directory), and
 component source lands in the user's config only by an explicit copy
-act. A fourth closed 2026-08-03: **Capability stays** — glossary entry
-and credential modeling as written; the fresh-eyes ambiguity was only
-the word doing double duty in §4 (powers vs credential), and those uses
-are reworded. Still open, in the plan's §14: six review items. Plus one
-flag Brian has NOT ruled on: `Tend<Region = unknown, Card = unknown>` type-parameter
+act. A fourth closed 2026-08-03: the word "capability" is **retired** —
+it read as "what something can do" to every cold reader, so the
+glossary entry is now **Credential** (same modeling: socket path +
+session-scoped token, injected at spawn), and §4's powers-sense uses
+stay reworded plain ("a new power", "a section"). Still open, in the
+plan's §14: six review items. Plus one flag Brian has NOT ruled on: `Tend<Region = unknown, Card = unknown>` type-parameter
 defaults (a type-level default for untyped quick starts — technically a
 default; his explicitness rule may strike it).
 
