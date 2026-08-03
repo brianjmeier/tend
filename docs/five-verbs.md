@@ -135,6 +135,48 @@ render in the app (browser). The draw verbs carry data across that boundary;
 authoring later folds into one file with a compiler split is a rebuild-time
 question, not law.
 
+## Machines (the remote re-add, settled 2026-08-02)
+
+A context may declare the machine it runs on; the default is the local
+computer. The machine is **framework configuration, not a sixth verb** —
+it says *where* the verbs execute, and the author's code is identical
+either way.
+
+```ts
+export const context = {
+  id: "pr-medics",
+  machine: ssh({ host: "dev-brian" }),   // omit → local
+  loop: { every: "60s" },
+}
+```
+
+- **One daemon binary, one wire protocol, one implementation of every
+  verb.** The polymorphism lives only at the edge: a `Machine` provides
+  `daemon()` (reach this machine's Tend daemon, making it exist first —
+  idempotent) and `attach(sessionId)` (how the app takes over a session
+  living there). No branch above that edge may mention ssh.
+- **`ssh()` is fully Tend-managed; the user never installs anything by
+  hand.** On first run: open/reuse the connection (auth comes from
+  `~/.ssh/config` — Tend manages the connection, never the credentials),
+  probe the remote socket, provision if absent (Tend uploads the daemon
+  binary it carries and starts it), retire-and-replace on build mismatch
+  (the local upgrade handshake, reused), tunnel the remote socket to a
+  local path (that path is the `DaemonChannel`), sync the fingerprinted
+  context dir so it compiles and runs *there*, and subscribe the home
+  daemon to the satellite's stream, merged into the one snapshot the UI
+  reads. How the binary travels (bundled, cross-compiled on demand,
+  downloaded) is an implementation detail inside `ssh()`.
+- **Provisioning narrates.** While `ssh()` works, the framework says what
+  it is doing on the region ("connecting → checking daemon → installing →
+  opening tunnel → running") — framework-about-itself, the same rail as
+  loop supervision. Failures land there too, labeled.
+- **Autonomy for free.** The satellite daemon keeps looping when the
+  laptop closes; because the snapshot is plain state and Tend interprets
+  nothing, reconnect is just reading the current snapshot — no diffing,
+  no away notes, none of the skew vocabulary the old homes model needed.
+- **v1 scope:** machine-per-context; sessions live where their context
+  lives. Take-over rides the bedrock ssh session-attach.
+
 ## Bedrock (survives demolition, carries the rebuild)
 
 - Session service, registry, transport (Zellij pane addressing, corpse
@@ -153,9 +195,10 @@ question, not law.
   (`attentionWhileAway`, `AwayNote`). **Deleted knowing it returns** (Brian,
   2026-08-02: "that's something we need and we will re add as we continue,
   but is ok to delete for now"): a daemon on a remote computer comes back
-  post-rebuild as a bedrock extension. Session-level SSH execution — a
-  *local* daemon running a session's program on a remote box — is bedrock
-  and survives demolition; only the multi-daemon topology goes.
+  post-rebuild as a bedrock extension — **the shape of the return is
+  settled: see Machines below.** Session-level SSH execution — a *local*
+  daemon running a session's program on a remote box — is bedrock and
+  survives demolition; only the multi-daemon topology goes.
 - **Companion service.**
 - **The shared board** (tools, compile, chips, column, flag).
 - **The intake panel.**
