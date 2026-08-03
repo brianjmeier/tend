@@ -14,7 +14,7 @@
  * reach one fails in the renderer's ordinary RPC-error path. That is the whole
  * bar: the app opens to an empty canvas.
  *
- * The five-verb rebuild replaces this file wholesale. Nothing here is a
+ * The six-verb rebuild replaces this file wholesale. Nothing here is a
  * decision it inherits — the shapes below are the wire as
  * `ui/src/canvas-stream.ts` decodes it today, copied to stay honest, not to be
  * built on.

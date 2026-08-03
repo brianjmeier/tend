@@ -45,7 +45,7 @@ exactly.
   the shape is the author's own type, declared once and imported
   (type-only) by both the code that draws and the React that renders, so
   the compiler checks the contract Tend refuses to know (§5).
-- **Verb** — one of the five SDK operations (§4). The only things Tend
+- **Verb** — one of the six SDK operations (§4). The only things Tend
   can do.
 - **SDK / the `tend` handle** — the object holding the verbs, passed
   into every closure Tend calls, and the surface agents' tools and the
@@ -71,9 +71,10 @@ exactly.
   declared machines and merges every machine's stream into the one
   snapshot the app reads.
 - **Wire** — the daemon's HTTP surface over its unix socket:
-  `/v1/health`, `/v1/canvas/stream`, and the routes the derived tools
-  and app affordances call. The stream opens with `hello` (build id) and
-  `status` envelope lines; snapshots are its payload.
+  `/v1/health`, `/v1/canvas/stream`, and the procedure routes (§7) the
+  derived tools, the app's affordances, and daemon-to-daemon hosting
+  (§10) call. The stream opens with `hello` (build id) and `status`
+  envelope lines; snapshots are its payload.
 - **Snapshot** — one complete, immutable state document with a
   monotonically increasing revision; the canvas stream's payload.
 - **Frame** — a region's single slot for Tend's own line about its
@@ -147,12 +148,13 @@ the default components render the agent's slot in the hand while
 everything else prints — a convention that travels with the component
 files (§9), while authorship itself is wire truth.
 
-**The five verbs — all Tend can do:**
+**The six verbs — all Tend can do:**
 
 - draw to the context
 - move sessions to another context
 - spawn a session
 - kill a session
+- revive a dead session
 - update a session's card ui
 
 **A draw is yours end to end.** Rendering is user code: your
@@ -162,15 +164,15 @@ whatever your components expect; Tend transports it and constrains
 nothing. The split into code and data exists only because context code
 runs in the daemon and pixels render in the app — your code crosses that
 boundary as the compiled view, your data crosses as draws, and both
-halves are yours. A capability joins Tend only as a new verb on this
+halves are yours. A new power joins Tend only as a new verb on this
 list.
 
 **Everything is explicit.** A context states every choice in its file;
 an omitted field never means something. The flagship case: `machine` is
 always written — `local({...})` or `ssh({...})` (§10). Explicitness
-governs choices, not capabilities: a capability section — loop,
-commands, view, arrival — may be absent, and absence means the context
-does not have one, never a silent default choice.
+governs choices, not powers: a section — loop, commands, view,
+arrival — may be absent, and absence means the context does not have
+one, never a silent default choice.
 
 **The context is a component, one level up.** Facts in, UI derived: the
 loop looks at the world and restates what it sees each pass. A fact born
@@ -197,6 +199,10 @@ export interface Tend<Region = unknown, Card = unknown> {
     }): Promise<{ id: string }>
     /** Verb: kill a session — removes it from the canvas. */
     kill(id: string): Promise<void>
+    /** Verb: revive a dead session — clears the terminal's remnant of it,
+     *  re-runs the recorded launch: same id, same card. Idempotent while
+     *  the session is alive. */
+    revive(id: string): Promise<void>
     /** Verb: move a session to another context — ownership only, and legal
      *  only between contexts declaring the same machine and terminal. */
     move(id: string, contextId: string): Promise<void>
@@ -206,9 +212,10 @@ export interface Tend<Region = unknown, Card = unknown> {
 }
 ```
 
-- **Reads are props.** The five verbs are all writes. What a closure
+- **Reads are props.** The six verbs are all writes. What a closure
   needs to know arrives as an argument: `loop.run(tend, ctx)` and
-  `run(tend, input, ctx)` receive `ctx.sessions` as
+  `run(tend, input, ctx)` receive `ctx` as `{id, title, sessions}` — the
+  context's own identity and its sessions as
   `{id, displayName, alive}[]`. State comes in as props, effects go out
   as verbs.
 - **Move is ownership only, between like homes.** A session's machine
@@ -228,7 +235,10 @@ export interface Tend<Region = unknown, Card = unknown> {
   becomes a message to a single serialized writer, applied in order.
   Monotonic revisions and immutable snapshots fall out of this rule;
   draws are last-write-wins on their slot, and because a snapshot is
-  complete state, subscribers may coalesce to the latest.
+  complete state, subscribers may coalesce to the latest. The writer
+  writes the document through to the daemon's state directory; a
+  replacement daemon restores it — the canvas survives retirement,
+  draws included.
 - Errors are plain thrown `Error`s with speakable messages.
 
 **The agent's direct reach.** An agent may draw its own card slot, kill
@@ -239,16 +249,24 @@ the region — is reached through commands the context provides. No hard
 limit anywhere: all power beyond the direct reach is behind the context
 author's configuration.
 
+**The context's reach.** A context closure acts within its own walls:
+its region, spawning into itself, and its own sessions — kill, revive,
+card-draw the context slot, move away to another context. `move`
+belongs to the session's current owner — and to the user.
+
 **How agents hold it.** At spawn, Tend injects a capability into the
 session's environment: the daemon's socket path and a session-scoped
 token. The daemon serves the derived tool surface against it — the
 direct reach plus the owning context's commands, one tool per entry.
 Tool schemas are written once as data beside the `Tend` interface and
-pinned equal to it by test (one list read twice); a command's tool
-schema is its own declared `input`. A program adapter registers the
-tools inside the agent; Tend ships the pi adapter. The adapter is
-convenience, not privilege: any program in any session can speak the
-wire with the capability directly. Identity rides the token — the daemon
+pinned equal to it by test (one list read twice) — what a caller is
+served is its scoped subset of that list; a command's tool schema is
+its own declared `input`. A program adapter registers the tools inside
+the agent; Tend ships the pi adapter — a pi extension, salvaged from
+the archive. The surface follows ownership: the adapter watches the
+stream and re-registers when a move changes its session's owner. The
+adapter is convenience, not privilege: any program in any session can
+speak the wire with the capability directly. Identity rides the token — the daemon
 stamps each write into its author's slot and enforces the reach from it.
 
 **How the user holds it.** The app is the user's hand on the same SDK:
@@ -277,7 +295,7 @@ export default defineContext<BabysitterRegion, BabysitterCard>({
       const prs = await watchedPullRequests()              // userland, daemon-side
       const stacks = placeInStacks(prs)                    // userland
       for (const pr of prs) {
-        tend.sessions.draw(pr.sessionId, cardFor(pr, stacks))
+        await tend.sessions.draw(pr.sessionId, cardFor(pr, stacks))
       }
       await tend.draw(regionFor(prs, ctx.sessions))
     },
@@ -310,18 +328,24 @@ Hosting behavior — Tend's, never authored:
   and the module evaluates to a valid `defineContext` value — before
   activating; a failed reload keeps the last working version running and
   shows the error on the frame. Dot-dirs and `.bak` names are skipped.
-  Two directories declaring the same id: neither activates, both wear
-  the labeled frame.
-- **Loop ownership.** Tend schedules `loop.run` on its `every`,
-  supervises it, backs off on repeated failure (doubling, capped),
-  prints the labeled failure on the frame, and grays the context's
-  output while its loop is failing.
+  Two directories declaring the same id: neither activates; the
+  snapshot carries the id once — the id is its title — wearing the
+  labeled frame that names both directories.
+- **Loop ownership.** Tend schedules `loop.run` on its `every` (a
+  duration: `"30s"`, `"5m"`): the first run fires at activation, the
+  next is scheduled `every` after a run completes — runs never overlap.
+  Repeated failure backs off from `every`, doubling, capped at five
+  minutes, reset by a success; the labeled failure prints on the frame,
+  and the region's interior grays from the chrome outside it — custom
+  views included — while the loop is failing.
 - **Commands** are invocable by agents through the derived tools and by
   the user through the app (§5). A command invoked twice with the same
   invocation id returns the same result — retries are safe.
-- **Arrivals.** Only a move triggers `arrival` (a spawn does not); it
-  runs after the move commits, and its failure lands on the frame.
-  Richer semantics (veto) are settled when first needed.
+- **Arrivals.** Only a move triggers `arrival` (a spawn does not):
+  `async run(tend, session, ctx)`, the moved session arriving as
+  `{id, displayName, alive}`. It runs after the move commits, and its
+  failure lands on the frame. Richer semantics (veto) are settled when
+  first needed.
 
 ## 7. The wire
 
@@ -338,6 +362,23 @@ reaches the same procedures through the shell's `uds.rs` bridge; and a
 remote machine's daemon serves the same bytes through an ssh-forwarded
 socket. A framing that any of those three cannot speak plainly is the
 wrong framing.
+
+Procedure routes are one namespace: `POST /v1/rpc/<name>`. Verbs and
+commands mirror the SDK — `draw`, `sessions.spawn`, `sessions.revive`,
+`commands.<contextId>.<command>` — and the app's affordances are
+procedures in the same namespace (`sessions.attach` answers the
+`AttachCommand`, §10). Every call may carry a caller-generated
+`invocationId`; the daemon answers a repeated id with its stored
+result — retries are safe everywhere, `spawn` included. An error is
+status 400 carrying `{"error": {"message": "…"}}` — the speakable
+message, nothing more.
+
+Every stream line wears the envelope
+`{protocolVersion, daemonInstanceId, streamId, sequence, type}`:
+`hello` carries `buildId`, `status` carries `status: "ready"`,
+`snapshot` carries the document below under `snapshot`. `/v1/health`
+answers `{protocolVersion, daemonInstanceId, buildId, status}` — the
+shell's probe judges join-or-retire on that `buildId` (§12).
 
 One snapshot document, complete and immutable, revision-monotonic:
 
@@ -368,17 +409,25 @@ One snapshot document, complete and immutable, revision-monotonic:
 
 - `draw` and both card slots are carried, never read. Decoding is strict
   on the envelope — every named key accepted, everything else refused —
-  and exactly those opaque values are exempt.
+  and exactly those opaque values are exempt. Refusal is loud: a failing
+  line surfaces a labeled decode error in the client, never a silent
+  skip.
 - `frame` is Tend speaking about its own machinery — the one voice that
-  is Tend's.
+  is Tend's. Its `kind`s are a closed list pinned in
+  `wire-vocabulary.ts`; the end of a condition clears or replaces the
+  frame.
 - The revision is the reading daemon's own counter; staleness is judged
   on that one number.
+- The `contexts` array order is the canvas order — the reading daemon's
+  stable discovery order, merged streams included.
 - The renderer's client layer (`ui/src/client.ts` / `canvas-stream.ts` /
-  `tauri-client.ts`) is re-cut to this shape — the one place the rebuild
-  edits `ui/`. Components stay; App's data wiring adapts.
-- Every daemon route gets its `src-tauri/src/uds.rs` allowlist arm
-  (§12). The bridge's size caps are bridge properties; the canvas stream
-  is exempt.
+  `tauri-client.ts`) is re-cut to this shape first. Components stay;
+  App's data wiring adapts; M2 grows the default card and the view
+  pipeline on top.
+- Every route the app calls gets its `src-tauri/src/uds.rs` allowlist
+  arm (§12); daemon-to-daemon routes (§10) ride the tunnel, never the
+  bridge. The bridge's size caps are bridge properties; the canvas
+  stream is exempt.
 
 ## 8. Views
 
@@ -397,7 +446,9 @@ view renders cards with the default card component; a custom view
 renders anything. Absent → default view; crash → error boundary →
 default view with the labeled failure. Pipeline: fingerprint tick →
 browser-target bundle (react/tend-ui as externals) → served by the
-daemon → blob import.
+daemon → blob import. The app supplies the `react` and `tend/ui`
+singletons to blob imports through its import map; a context's hosting
+daemon builds and serves its bundle, reached like any wire bytes (§10).
 
 ## 9. Components are full code in the user's hands
 
@@ -405,10 +456,11 @@ daemon → blob import.
 two voices; the shadcn *library* appears nowhere. What Tend takes from
 shadcn is the distribution model alone: the user is never handed a
 component they can only pass props to — they are handed the code. The
-default view, cards, and components are injected into the user's
-configuration as full source they own: import the defaults for a quick
-start, or take the files and do whatever. What you copy, you own.
-Copying is the act — no scaffolds. Default-component conventions (the
+default view, cards, and components reach the user as full source they
+own: import the defaults for a quick start, or have an explicit command
+copy any component's source into your configuration and do whatever —
+Tend never writes there unprompted. What you copy, you own. Copying is
+the act — no scaffolds. Default-component conventions (the
 `Draw` shape the default card renders: a title line, quiet chips, a tone;
 the agent slot in the hand) are documented by those components and belong
 to whoever holds the file.
@@ -442,6 +494,8 @@ interface Machine {
 interface DaemonChannel { readonly socketPath: string }  // local socket or tunnel's local end
 
 interface Terminal {
+  readonly id: string                        // "zellij", "tmux", yours — the session's
+                                             // recorded terminal fact; move compares it (§5)
   spawn(launch: Launch): Promise<TerminalSessionId>   // detached, running the launch
   alive(id: TerminalSessionId): Promise<boolean>
   kill(id: TerminalSessionId): Promise<void>
@@ -449,6 +503,9 @@ interface Terminal {
 }
 interface AttachCommand { argv: string[]; env?: Record<string, string> }  // run by the app's PTY
 ```
+
+`Launch` is `spawn`'s launch shape (§5); `TerminalSessionId` is the
+terminal's own string name for a session.
 
 Machine identity is derived, never written: two contexts declaring the
 same host share one daemon and one tunnel, and their terminals may
@@ -473,7 +530,16 @@ the machine) joins each attach to the master as a channel — no new TCP,
 no re-auth. Terminal verbs ride nothing: `spawn`/`kill`/`alive` execute
 inside the machine's own daemon, where the context is hosted, so the
 `Terminal` interface stays SSH-free by construction and a user-written
-adapter needs zero networking knowledge.
+adapter needs zero networking knowledge. Take-over reaches the wire
+like everything else: the app calls `sessions.attach` (§7), receives
+the `AttachCommand`, and runs it in its own PTY — a remote session's
+answer is an ssh argv that joins the machine's master connection
+(`ControlPath`) as a channel. A verb or command on a remote-hosted
+context rides the tunnel to the daemon hosting it: that daemon's
+writer applies it and its accept resolves the promise; the hub only
+merges streams. While a machine is unreachable, its contexts stand at
+their last merged state wearing the reconnect frame, and calls to it
+answer the speakable error.
 
 `ssh()` is fully Tend-managed; the user installs nothing by hand:
 open/reuse the connection (auth from `~/.ssh/config` — Tend manages the
@@ -527,7 +593,9 @@ recorded machine and terminal.
   retire the old daemon through its pid lock — SIGTERM, brief wait,
   SIGKILL — and replace it. Sessions survive retirement: they live in
   the terminal, not the daemon process; the next daemon reconciles them
-  from the terminal and its state directory.
+  from the terminal and its state directory. Socket, pid lock, and
+  state directory keep 0.1.7's paths — salvage the constants — so the
+  M5 handshake can retire the installed daemon.
 - Every daemon route gets its `uds.rs` allowlist arm; a route without one
   is refused as `bridge-invalid-request` and wears the symptoms of a dead
   daemon. POST bodies cap at 64 KiB, responses 1 MiB (bridge properties;
@@ -549,21 +617,25 @@ recorded machine and terminal.
 ## 13. Build order — milestones, each landing green
 
 Salvage rule: `claude/two-props-daily-driver` holds working
-implementations — Zellij pane addressing, corpse clearing, revive, the
-discovery/fingerprint walk, the view bundler. Salvage deliberately: copy,
-trim to this plan, own it.
+implementations — Zellij pane addressing, corpse clearing (a terminal's
+remnant of a dead session, cleared before revive re-spawns), revive,
+the discovery/fingerprint walk, the view bundler, the pi extension
+glue. Salvage deliberately: copy, trim to this plan, own it.
 
 - **M0 — walking skeleton.** The stub grows into the real daemon:
-  discovery reads one context dir, runs `loop.run(tend, ctx)` on its
-  cadence, `tend.draw` lands in a real snapshot, the re-cut client
-  renders it. One context file on disk renders on the canvas. Gates from
-  §3, plus: edit the context → hot reload; kill its loop → labeled frame.
+  discovery walks the contexts root (one context is enough), runs
+  `loop.run(tend, ctx)` on its cadence, `tend.draw` lands in a real
+  snapshot, the re-cut client renders it. One context file on disk
+  renders on the canvas. Gates from §3, plus: edit the context → hot
+  reload; kill its loop → labeled frame; a second dir claiming the id →
+  the labeled frame.
 - **M1 — sessions.** `spawn` / `kill` / `move` over the `Terminal` seam,
   the daemon knowing only the interface; the two free default adapters
   land in `tend/terminals` — zellij salvaged from the archive, tmux
   written fresh — against the public interface alone; cards appear;
-  take-over works through both; revive returns. Manual smoke per
-  adapter: spawn from a command, attach, type, kill.
+  take-over works through both; revive returns; a move triggers
+  `arrival`. Manual smoke per adapter: spawn from a command (`curl`
+  against its route — §7's complete integration), attach, type, kill.
 - **M2 — cards + views.** `sessions.draw` with both slots, the default
   card's documented convention, the `tend.view.tsx` pipeline with the
   full region props, the types installer, droppable default source. A
@@ -574,8 +646,10 @@ trim to this plan, own it.
 - **M4 — machines.** `ssh()` end to end against the devbox: provision,
   tunnel, narrate, merge.
 - **M5 — daily driver.** babysitters / reviewers / workers written as
-  five-verb contexts; version 0.2.0; the install ritual returns (quit →
-  swap → open → health check); Brian drives daily.
+  six-verb contexts (a session per watched PR; the review queue; a
+  session per assigned ticket — their previous lives are in the
+  archive); version 0.2.0; the install ritual returns (quit → swap →
+  open → health check); Brian drives daily.
 
 Operating model: Opus subagents implement milestone tickets, Fable
 orchestrates and reviews, Brian vetoes decisions and user-facing copy.
@@ -584,7 +658,9 @@ The rebuild session charters its own tickets from this file.
 ## 14. Open for Brian's review
 
 1. §5 signatures — reads-as-props (`loop.run(tend, ctx)`,
-   `run(tend, input, ctx)`) and the declared command `input` schema form.
+   `run(tend, input, ctx)`) and the declared command `input` schema form
+   (type vocabulary, optionality, nesting; invalid input answers the
+   speakable error; adapters serve it as JSON Schema).
 2. §7 snapshot shape — `draw` / two-slot `card` / `frame`, and the
    per-session `machine`/`terminal` facts.
 3. §9 — the default card's documented `Draw` convention (shape lands at M2).
@@ -593,3 +669,5 @@ The rebuild session charters its own tickets from this file.
 5. §13 — version restart at 0.2.0 at M5.
 6. One-file authoring (context + view in one file with a compiler split) —
    parked until after M5.
+7. §2/§5 — whether "capability" survives as a named concept, and what
+   the injected credential's role is: under discussion with Brian.

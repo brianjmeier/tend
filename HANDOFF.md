@@ -40,8 +40,15 @@ apply them to any new text before he has to:
 - **The wire is RPC in substance; HTTP is only the framing** — kill any
   REST reading on sight.
 
-Still open, in the plan's §14: six review items. Plus one flag Brian has
-NOT ruled on: `Tend<Region = unknown, Card = unknown>` type-parameter
+The second fresh-eyes pass ran 2026-08-03 (36 questions over the whole
+plan) and its answers are folded. Brian ruled three on the spot: **the
+law is now SIX verbs** (revive joined it), draws persist across daemon
+restarts (the writer writes through to the state directory), and
+component source lands in the user's config only by an explicit copy
+act. Still open, in the plan's §14: seven review items — item 7 is a
+live discussion Brian asked for: whether "capability" (the injected
+credential) survives as a concept at all. Plus one flag Brian has NOT
+ruled on: `Tend<Region = unknown, Card = unknown>` type-parameter
 defaults (a type-level default for untyped quick starts — technically a
 default; his explicitness rule may strike it).
 
@@ -52,10 +59,11 @@ default; his explicitness rule may strike it).
   building — never build on a framing he hasn't confirmed. When he
   answers a question with his own third option, his words go into the
   plan near-verbatim.
-- **The fresh-eyes trick works**: a no-context Fable subagent
-  interrogating the doc produced 29 real questions, all folded in. A
-  second pass over the FULL plan is offered and pending — run it before
-  the rebuild starts.
+- **The fresh-eyes trick works**: two no-context Fable passes ran — 29
+  questions (glossary round) and 36 (whole plan, 2026-08-03) — all
+  folded. If the Agent tool's pane spawn dies ("fork failed: Device not
+  configured"), the working fallback is headless
+  `claude -p --model claude-fable-5` run from the scratchpad dir.
 - Decision rounds via structured questions with a recommendation first.
 
 ## Session-learned rules (beyond plan §12)
@@ -75,10 +83,9 @@ default; his explicitness rule may strike it).
 ## Next steps, in order
 
 1. **Finish Brian's review** — same rhythm, corrections folded as they
-   come.
+   come. The capability discussion (§14 item 7) is the live thread.
 2. **Resolve §14** and the type-default flag with him.
-3. **Second fresh-eyes pass** over the whole plan; fold the answers.
-4. **Then the rebuild begins in a brand-new session** whose only inputs
+3. **Then the rebuild begins in a brand-new session** whose only inputs
    are `docs/rebuild-plan.md` and the tree. It charters its own milestone
    tickets (M0 first, walking skeleton), Opus implements, Fable reviews,
    Brian vetoes. The planning session does not implement — that
