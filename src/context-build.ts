@@ -26,9 +26,12 @@ import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 
 import * as tendSdk from "./tend/index"
+import * as tendTerminals from "./tend/terminals"
 
 const TEND_SDK_SYMBOL_KEY = "tend.sdk"
 Reflect.set(globalThis, Symbol.for(TEND_SDK_SYMBOL_KEY), tendSdk)
+const TEND_TERMINALS_SYMBOL_KEY = "tend.terminals"
+Reflect.set(globalThis, Symbol.for(TEND_TERMINALS_SYMBOL_KEY), tendTerminals)
 
 /**
  * A module of re-exports read off the daemon's own namespace — the names a
@@ -48,30 +51,26 @@ const runtimeModuleSource = (
 
 const builtinModules = new Map([
   ["tend", runtimeModuleSource(TEND_SDK_SYMBOL_KEY, tendSdk)],
+  [
+    "tend/terminals",
+    runtimeModuleSource(TEND_TERMINALS_SYMBOL_KEY, tendTerminals),
+  ],
 ])
 
 const builtinModulePlugin: Bun.BunPlugin = {
   name: "tend-builtin-modules",
   setup(build) {
-    build.onResolve({ filter: /^tend$/ }, ({ path }) => ({
-      namespace: "tend-builtin",
-      path,
-    }))
+    /* Claim only the specifiers the table actually holds — an unknown
+       `tend/...` import falls through to ordinary resolution and fails
+       with Bun's own sentence naming it. */
+    build.onResolve({ filter: /^tend(\/.+)?$/ }, ({ path }) =>
+      builtinModules.has(path) ? { namespace: "tend-builtin", path } : undefined,
+    )
     build.onLoad({ filter: /.*/, namespace: "tend-builtin" }, ({ path }) => ({
       contents: builtinModules.get(path) ?? "",
       loader: "js",
     }))
   },
-}
-
-/** Registers another built-in specifier (tend/terminals lands this way). */
-export const registerBuiltinModule = (
-  specifier: string,
-  symbolKey: string,
-  runtime: Readonly<Record<string, unknown>>,
-): void => {
-  Reflect.set(globalThis, Symbol.for(symbolKey), runtime)
-  builtinModules.set(specifier, runtimeModuleSource(symbolKey, runtime))
 }
 
 const messageTextOf = (value: unknown): string => {

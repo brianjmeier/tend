@@ -109,6 +109,28 @@ describe("buildAndLoadContext", () => {
     expect((globalThis as Record<string, unknown>)[key]).toBe(2)
   })
 
+  test("tend/terminals resolves to the daemon's own adapters", async () => {
+    const options = await writeContext(`
+      import { defineContext, local } from "tend"
+      import { zellij } from "tend/terminals"
+      export default defineContext({
+        id: "sample",
+        title: "Sample",
+        machine: local({ terminal: zellij() }),
+      })
+    `)
+    const config = await buildAndLoadContext(options)
+    expect(config.machine.terminal.id).toBe("zellij")
+  })
+
+  test("an unknown tend submodule fails the build, naming itself", async () => {
+    const options = await writeContext(`
+      import { anything } from "tend/mystery"
+      export default anything
+    `)
+    await expect(buildAndLoadContext(options)).rejects.toThrow(/tend\/mystery/)
+  })
+
   test("relative imports bundle in", async () => {
     const root = await temporaryDirectory()
     const directory = join(root, "sample")

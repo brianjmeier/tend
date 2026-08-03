@@ -23,6 +23,14 @@ Three verbs over the seam; sessions appear as cards.
   land in 12.
 - Verb promises resolve on accept, not render.
 
+## Inherited from 07
+
+- The daemon polls `alive` on its own tick (seconds, not configurable)
+  and reconciles at boot; a death flips the session's `alive` fact.
+- `adapter-failing` frame on a failing adapter call.
+- Manual smoke includes the real zellij binary via an overridden runner
+  (never the installed 0.1.7's socket directory).
+
 ## Manual smoke (per adapter, §13)
 
 Spawn (curl against the route), attach later at 11, type, kill.
