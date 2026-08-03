@@ -16,7 +16,7 @@
  * The dispatch surface (§8's `RegionProps.dispatch`) arrives with views.
  */
 
-import { Archive, Check, Pencil, RotateCcw, X } from "lucide-react"
+import { Archive, Check, Pencil, Play, X } from "lucide-react"
 import {
   createContext,
   useContext,
@@ -516,7 +516,7 @@ export function SessionActions({
           title={`Revive ${title}`}
           onClick={() => affordances.revive(session)}
         >
-          <RotateCcw size={17} aria-hidden="true" />
+          <Play size={17} aria-hidden="true" />
         </IconActionButton>
       )}
       <IconActionButton
