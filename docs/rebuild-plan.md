@@ -779,9 +779,12 @@ possible.
   SDK must be able to express:
   - **starter** — the smallest context: one command, one button, one
     plain shell session. The copy-first quick start.
-  - **planner** — a planning session spawns every time a Linear ticket
-    is assigned to you; the region groups sessions by Linear project —
-    Linear's own grouping, visible on the canvas.
+  - **planner** — the region lists the Linear tickets assigned to you,
+    grouped by Linear project — Linear's own grouping, visible on the
+    canvas. Each ticket wears two CTAs: **Plan**, which spawns the
+    planning session named for the ticket, and a link out to the ticket
+    itself. Sessions never spawn on their own — the human pulls the
+    trigger. This template proves view dispatch alongside grouping.
   - **pr-babysitters** — a session per watched PR; stacked PRs read as
     stacks in the region, and a PR with CI trouble wears it on its
     card.
