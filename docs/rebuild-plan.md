@@ -810,6 +810,12 @@ possible.
 - **Agents hold the SDK.** Credential injection at spawn, the tool
   surface derived from the `Tend` interface (direct reach + commands),
   the pi program adapter, the agent slot wearing the hand.
+- **The Context Builder returns** (added 2026-08-03). Rebuilt on the
+  law instead of beside it: an app affordance spawns a builder
+  *session* — an ordinary session running an agent that interviews the
+  user and writes a context directory into the contexts root, which
+  activates through ordinary discovery. The builder program ships under
+  the §9 deal; no builder kinds, no special routes.
 - **Machines.** `ssh()` end to end against the devbox
   (`dev-brian`, linux x64 — the second daemon binary Tend carries):
   provision, tunnel, narrate, merge.
