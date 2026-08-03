@@ -115,9 +115,25 @@ export type UserSessionVerbs = {
   ): Promise<{ id: string }>
   kill(id: string): Promise<void>
   revive(id: string): Promise<void>
+  move(id: string, contextId: string): Promise<void>
+}
+
+/** What move and arrival need from hosting — wired by the daemon entry. */
+export type HostingPort = {
+  /** The destination's declared facts, when it is running. */
+  declaredFacts(
+    contextId: string,
+  ): { machine: string; terminal: string } | undefined
+  /** Fire the destination's arrival (§6) — after the move commits. */
+  runArrival(
+    contextId: string,
+    session: { id: string; displayName: string; alive: boolean },
+  ): Promise<void>
 }
 
 export type SessionHost = {
+  /** Hosting's surface for move legality and arrivals. */
+  wireHosting(port: HostingPort): void
   /** The context-scoped implementation the tend handle delegates to. */
   verbsFor(contextId: string): SessionVerbs
   /** The user's reach: every verb on every context (§5). */
@@ -142,6 +158,7 @@ export const createSessionHost = (options: {
   const timers = options.timers ?? realTimers
   const byContext = new Map<string, Terminal>()
   const byTerminalId = new Map<string, Terminal>()
+  let hostingPort: HostingPort | undefined
   let pollTimer: unknown
   let stopped = false
   let inFlightPoll: Promise<void> | null = null
@@ -351,6 +368,78 @@ export const createSessionHost = (options: {
     }))
   }
 
+  const moveSession = async (
+    id: string,
+    targetContextId: string,
+    withinContextId?: string,
+  ): Promise<void> => {
+    const found = findSession(id)
+    if (found === undefined) {
+      speakably(`The session "${id}" does not exist.`)
+    }
+    if (withinContextId !== undefined && found.contextId !== withinContextId) {
+      speakably(
+        `The session "${id}" belongs to "${found.contextId}" — move belongs to the current owner, and to the user.`,
+      )
+    }
+    const destination = hostingPort?.declaredFacts(targetContextId)
+    if (destination === undefined) {
+      speakably(`The context "${targetContextId}" is not running.`)
+    }
+    /* §5: legal only between like homes. The session's recorded facts are
+       compared to the destination's declaration — which also covers a
+       session whose own context left the canvas. */
+    if (
+      destination.machine !== found.session.machine ||
+      destination.terminal !== found.session.terminal
+    ) {
+      speakably(
+        `The session "${id}" lives on ${found.session.machine}/${found.session.terminal}; ` +
+          `"${targetContextId}" declares ${destination.machine}/${destination.terminal} — ` +
+          `a move is legal only between contexts declaring the same machine and terminal.`,
+      )
+    }
+    await writer.write((document: StateDocument) => {
+      const moving = document.contexts
+        .flatMap((context) => context.sessions)
+        .find((session) => session.id === id)
+      if (
+        moving === undefined ||
+        !document.contexts.some((context) => context.id === targetContextId)
+      ) {
+        speakably(`The move of "${id}" could not commit.`)
+      }
+      return {
+        ...document,
+        contexts: document.contexts.map((context) =>
+          context.id === targetContextId
+            ? {
+                ...context,
+                sessions: [
+                  ...context.sessions,
+                  /* Ownership only: the new owner has not spoken, so the
+                     context slot clears; the agent's slot rides along. */
+                  { ...moving, card: { ...moving.card, context: null } },
+                ],
+              }
+            : {
+                ...context,
+                sessions: context.sessions.filter(
+                  (session) => session.id !== id,
+                ),
+              },
+        ),
+      }
+    })
+    /* The move resolved on accept; the arrival runs after the commit and
+       its failure lands on the frame (§6), never on this caller. */
+    void hostingPort?.runArrival(targetContextId, {
+      id,
+      displayName: found.session.displayName,
+      alive: found.session.alive,
+    })
+  }
+
   const pollOnce = async (): Promise<void> => {
     const document = writer.current()
     for (const context of document.contexts) {
@@ -412,8 +501,8 @@ export const createSessionHost = (options: {
       spawn: (input) => spawnInto(contextId, input),
       kill: (id) => killSession(id, contextId),
       revive: (id) => reviveSession(id, contextId),
-      move: () =>
-        Promise.reject(new Error("The verb sessions.move is not built yet.")),
+      move: (id, targetContextId) =>
+        moveSession(id, targetContextId, contextId),
       draw: () =>
         Promise.reject(new Error("The verb sessions.draw is not built yet.")),
     }),
@@ -421,7 +510,11 @@ export const createSessionHost = (options: {
       spawnInto: (contextId, input) => spawnInto(contextId, input),
       kill: (id) => killSession(id),
       revive: (id) => reviveSession(id),
+      move: (id, contextId) => moveSession(id, contextId),
     }),
+    wireHosting: (port) => {
+      hostingPort = port
+    },
     registerAdapter: (contextId, terminal) => {
       byContext.set(contextId, terminal)
       byTerminalId.set(terminal.id, terminal)

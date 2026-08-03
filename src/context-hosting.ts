@@ -93,6 +93,16 @@ export type ContextHost = {
     commandName: string,
     input: unknown,
   ): Promise<unknown>
+  /** A running context's declared facts, for move legality (§5). */
+  declaredFacts(
+    contextId: string,
+  ): { machine: string; terminal: string } | undefined
+  /** The destination's arrival (§6): runs after a move commits; its
+   *  failure lands on the frame, never on the mover. */
+  runArrival(
+    contextId: string,
+    session: { id: string; displayName: string; alive: boolean },
+  ): Promise<void>
   stop(): Promise<void>
 }
 
@@ -171,6 +181,75 @@ export const startContextHosting = (options: {
     }
   }
 
+  const activationOf = (contextId: string): Activation | undefined =>
+    [...directories.values()].find(
+      (state) => state.activation?.config.id === contextId,
+    )?.activation
+
+  /** Replace the arrival's own narration, leaving every other kind alone. */
+  const narrateArrival = async (contextId: string, failure: string | null) => {
+    const context = writer
+      .current()
+      .contexts.find((candidate) => candidate.id === contextId)
+    if (context === undefined) return
+    const standing = context.conditions.find(
+      (condition) => condition.kind === "arrival-failing",
+    )
+    if (
+      failure === null ? standing === undefined : standing?.detail === failure
+    ) {
+      return
+    }
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      contexts: document.contexts.map((candidate) =>
+        candidate.id === contextId
+          ? {
+              ...candidate,
+              conditions: [
+                ...candidate.conditions.filter(
+                  (condition) => condition.kind !== "arrival-failing",
+                ),
+                ...(failure === null
+                  ? []
+                  : [{ kind: "arrival-failing" as const, detail: failure }]),
+              ],
+            }
+          : candidate,
+      ),
+    }))
+  }
+
+  const declaredFacts = (
+    contextId: string,
+  ): { machine: string; terminal: string } | undefined => {
+    const activation = activationOf(contextId)
+    if (activation === undefined) return undefined
+    return {
+      /* "local" until machines land (§10) — hosting refuses ssh contexts. */
+      machine: "local",
+      terminal: activation.config.machine.terminal.id,
+    }
+  }
+
+  const runArrival = async (
+    contextId: string,
+    session: { id: string; displayName: string; alive: boolean },
+  ): Promise<void> => {
+    const activation = activationOf(contextId)
+    const arrival = activation?.config.arrival
+    if (activation === undefined || arrival === undefined) return
+    try {
+      await arrival.run(activation.handle, session, contextProps(activation.config)())
+      await narrateArrival(contextId, null)
+    } catch (error) {
+      await narrateArrival(
+        contextId,
+        clampDetail(error instanceof Error ? error.message : String(error)),
+      )
+    }
+  }
+
   const invokeCommand = async (
     contextId: string,
     commandName: string,
@@ -231,6 +310,8 @@ export const startContextHosting = (options: {
     /** Whether the version that will run has a loop — a loop-failing
      *  condition with no loop to own it could otherwise never end. */
     hasLoop: boolean
+    /** Same rule for arrivals: the narration ends with its owner. */
+    hasArrival: boolean
   }
   type ActivationAction = {
     state: DirectoryState
@@ -307,6 +388,7 @@ export const startContextHosting = (options: {
               ],
               real: false,
               hasLoop: false,
+              hasArrival: false,
             })
           }
         }
@@ -342,6 +424,7 @@ export const startContextHosting = (options: {
               conditions,
               real: false,
               hasLoop: false,
+              hasArrival: false,
             })
           }
           continue
@@ -357,6 +440,7 @@ export const startContextHosting = (options: {
             conditions,
             real: true,
             hasLoop: running.loop !== undefined,
+            hasArrival: running.arrival !== undefined,
           })
         }
         continue
@@ -380,6 +464,7 @@ export const startContextHosting = (options: {
           conditions,
           real: true,
           hasLoop: willRun.loop !== undefined,
+          hasArrival: willRun.arrival !== undefined,
         })
       }
     }
@@ -401,7 +486,8 @@ export const startContextHosting = (options: {
             /* A loop-failing narration whose owner no longer exists could
                never be taken back — the loop-less version has no run to
                succeed. It ends with the loop that raised it. */
-            !(condition.kind === "loop-failing" && !entry.hasLoop),
+            !(condition.kind === "loop-failing" && !entry.hasLoop) &&
+            !(condition.kind === "arrival-failing" && !entry.hasArrival),
         )
         return {
           id: entry.id,
@@ -425,7 +511,8 @@ export const startContextHosting = (options: {
                 !RECONCILER_KINDS.includes(condition.kind) &&
                 /* The removed context's code is stopped; a loop narration
                    with no loop behind it would stand forever. */
-                condition.kind !== "loop-failing",
+                condition.kind !== "loop-failing" &&
+                condition.kind !== "arrival-failing",
             ),
             {
               kind: "context-unavailable",
@@ -508,6 +595,8 @@ export const startContextHosting = (options: {
   return {
     tick,
     invokeCommand,
+    declaredFacts,
+    runArrival,
     stop: async () => {
       stopped = true
       timers.clearTimeout(pollTimer)

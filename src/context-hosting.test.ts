@@ -34,8 +34,12 @@ const openWorld = async () => {
     pollIntervalMs: 0,
     sessions,
   })
+  sessions.wireHosting({
+    declaredFacts: (contextId) => host.declaredFacts(contextId),
+    runArrival: (contextId, session) => host.runArrival(contextId, session),
+  })
   running.push({ host, writer })
-  return { contextsRoot, writer, host }
+  return { contextsRoot, writer, host, sessions }
 }
 
 /** A working context whose loop draws a mark every pass. */
@@ -569,6 +573,63 @@ describe("the walking skeleton", () => {
     await expect(host.invokeCommand("ghost", "hello", {})).rejects.toThrow(
       /ghost/,
     )
+  })
+
+  test("a real move greets its arrival; a throwing arrival wears the frame", async () => {
+    const { contextsRoot, writer, host, sessions } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "source",
+      contextSource("source", "Source", "s"),
+    )
+    await writeContextDirectory(
+      contextsRoot,
+      "greeting",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-9",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "greeting",
+        title: "Greeting",
+        machine: local({ terminal }),
+        arrival: {
+          async run(tend, session) {
+            if (session.displayName.includes("bad")) {
+              throw new Error("this one is refused at the door")
+            }
+            await tend.draw({ greeted: session.displayName })
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+    const spawn = await sessions
+      .verbsFor("source")
+      .spawn({ displayName: "Welcome", launch: { executable: "sh" } })
+    await sessions.verbsFor("source").move(spawn.id, "greeting")
+    await eventually(() => {
+      const greeting = contextsOf(writer).find((c) => c.id === "greeting")!
+      expect(greeting.sessions.length).toBe(1)
+      expect(greeting.draw).toEqual({ greeted: "Welcome" })
+    })
+
+    const bad = await sessions
+      .verbsFor("source")
+      .spawn({ displayName: "bad apple", launch: { executable: "sh" } })
+    await sessions.verbsFor("source").move(bad.id, "greeting")
+    await eventually(() => {
+      const greeting = contextsOf(writer).find((c) => c.id === "greeting")!
+      expect(greeting.conditions).toEqual([
+        { kind: "arrival-failing", detail: "this one is refused at the door" },
+      ])
+    })
   })
 
   test("the canvas order is the sorted discovery order", async () => {

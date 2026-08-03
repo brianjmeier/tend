@@ -298,6 +298,104 @@ describe("the alive poll", () => {
   })
 })
 
+describe("move", () => {
+  const wireWorld = async () => {
+    const world = await openWorld()
+    const arrivals: Array<{ contextId: string; sessionId: string }> = []
+    world.host.wireHosting({
+      declaredFacts: (contextId) =>
+        contextId === "workers" || contextId === "planner"
+          ? { machine: "local", terminal: "fake" }
+          : contextId === "elsewhere"
+            ? { machine: "local", terminal: "other" }
+            : undefined,
+      runArrival: async (contextId, session) => {
+        arrivals.push({ contextId, sessionId: session.id })
+      },
+    })
+    return { ...world, arrivals }
+  }
+
+  test("a move changes ownership only: appended to the destination, context slot cleared, agent slot riding", async () => {
+    const { writer, host, arrivals } = await wireWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "X",
+      launch: { executable: "sh" },
+    })
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) => ({
+          ...session,
+          card: { context: { note: "from workers" }, agent: { hand: "mine" } },
+        })),
+      })),
+    }))
+    await host.verbsFor("workers").move(id, "planner")
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    const [moved] = sessionsOf(writer, "planner")
+    expect(moved.id).toBe(id)
+    expect(moved.card.context).toBeNull()
+    expect(moved.card.agent).toEqual({ hand: "mine" })
+    /* Only a move triggers arrival — and this one did. */
+    expect(arrivals).toEqual([{ contextId: "planner", sessionId: id }])
+    await writer.close()
+  })
+
+  test("a spawn is not an arrival", async () => {
+    const { writer, host, arrivals } = await wireWorld()
+    await host.verbsFor("workers").spawn({
+      displayName: "X",
+      launch: { executable: "sh" },
+    })
+    expect(arrivals).toEqual([])
+    await writer.close()
+  })
+
+  test("unlike homes are a labeled error", async () => {
+    const { writer, host } = await wireWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "X",
+      launch: { executable: "sh" },
+    })
+    await expect(
+      host.verbsFor("workers").move(id, "elsewhere"),
+    ).rejects.toThrow(/terminal|machine/)
+    expect(sessionsOf(writer, "workers").length).toBe(1)
+    await writer.close()
+  })
+
+  test("move belongs to the current owner — and to the user", async () => {
+    const { writer, host } = await wireWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "X",
+      launch: { executable: "sh" },
+    })
+    await expect(host.verbsFor("planner").move(id, "planner")).rejects.toThrow(
+      /workers/,
+    )
+    await host.userVerbs().move(id, "planner")
+    expect(sessionsOf(writer, "planner").length).toBe(1)
+    /* The new owner moves it back. */
+    await host.verbsFor("planner").move(id, "workers")
+    expect(sessionsOf(writer, "workers").length).toBe(1)
+    await writer.close()
+  })
+
+  test("a destination that is not running is refused speakably", async () => {
+    const { writer, host } = await wireWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "X",
+      launch: { executable: "sh" },
+    })
+    await expect(host.verbsFor("workers").move(id, "ghost")).rejects.toThrow(
+      /ghost/,
+    )
+    await writer.close()
+  })
+})
+
 describe("the user's procedures", () => {
   test("spawnInto reaches any context; the input is validated strictly", async () => {
     const { writer, host } = await openWorld()

@@ -64,6 +64,11 @@ const hosting = startContextHosting({
   sessions,
 })
 
+sessions.wireHosting({
+  declaredFacts: (contextId) => hosting.declaredFacts(contextId),
+  runArrival: (contextId, session) => hosting.runArrival(contextId, session),
+})
+
 /* Boot reconciliation: restored sessions get their alive facts refreshed
    as soon as the first discovery pass has registered adapters. */
 void hosting.tick().then(() => sessions.pollOnce())

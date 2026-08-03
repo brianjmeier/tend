@@ -58,6 +58,18 @@ export const buildProcedures = (options: {
       }
       await user.kill(expectString(body.id, "id"))
     },
+    "sessions.move": async (input) => {
+      const body = expectRecord(input, "sessions.move")
+      for (const key of Object.keys(body)) {
+        if (key !== "id" && key !== "contextId") {
+          speakably(`sessions.move does not know the key "${key}".`)
+        }
+      }
+      await user.move(
+        expectString(body.id, "id"),
+        expectString(body.contextId, "contextId"),
+      )
+    },
     "sessions.revive": async (input) => {
       const body = expectRecord(input, "sessions.revive")
       for (const key of Object.keys(body)) {
