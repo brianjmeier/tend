@@ -788,8 +788,12 @@ possible.
   - **pr-babysitters** — a session per watched PR; stacked PRs read as
     stacks in the region, and a PR with CI trouble wears it on its
     card.
-  - **pr-reviewers** — the incoming review queue; stacks and CI state
-    visually clear, the same claims from the reviewer's side.
+  - **pr-reviewers** — a session stands ready for every incoming PR:
+    spawned on arrival, holding the PR, waiting. The review starts on
+    the card's **Review** CTA; a second CTA links out to the PR. Stacks
+    and CI state read visually clear, the same claims from the
+    reviewer's side. This template proves the middle ground: sessions
+    spawn on their own, work starts on the human's word.
   - **workers** — a session per assigned ticket, driven to done; the
     cards-and-views proof.
 - **Agents hold the SDK.** Credential injection at spawn, the tool
