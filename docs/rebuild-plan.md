@@ -324,6 +324,20 @@ Hosting behavior — Tend's, never authored:
 
 ## 7. The wire
 
+**RPC semantics, HTTP framing — not REST.** Every verb and command is a
+procedure call: `POST`, JSON message in, JSON answer out, schema from the
+one list (§5). There is exactly one `GET`, the canvas stream, and one
+probe, `/v1/health`. Nothing else of HTTP is used: no resource modeling,
+no method semantics, no status-code vocabulary beyond ok and a speakable
+error. HTTP is only the framing, chosen because this wire has three
+callers that must share one protocol: an agent — any program in any
+language — calls a procedure with nothing but its capability and the
+socket (`curl --unix-socket` is a complete integration); the renderer
+reaches the same procedures through the shell's `uds.rs` bridge; and a
+remote machine's daemon serves the same bytes through an ssh-forwarded
+socket. A framing that any of those three cannot speak plainly is the
+wrong framing.
+
 One snapshot document, complete and immutable, revision-monotonic:
 
 ```jsonc
