@@ -105,9 +105,10 @@ exactly.
 
 ## 3. The tree today
 
-- **`ui/`** — the renderer: `tend-ui.tsx` and every component (the shadcn
-  source, §9), styles, client decoders, tauri client, visual fixtures +
-  harness (`bun run dev`, then `visual.html?state=<name>`), tests.
+- **`ui/`** — the renderer: `tend-ui.tsx` and every component (Tend's own
+  design system — the source users receive, §9), styles, client decoders,
+  tauri client, visual fixtures + harness (`bun run dev`, then
+  `visual.html?state=<name>`), tests.
 - **`src-tauri/`** — the native shell: window, attachment terminal (PTY —
   take-over), settings, daemon ensure/probe/retirement (the upgrade
   handshake), wire-vocabulary ratchets. 67 cargo tests.
@@ -398,11 +399,15 @@ default view with the labeled failure. Pipeline: fingerprint tick →
 browser-target bundle (react/tend-ui as externals) → served by the
 daemon → blob import.
 
-## 9. Components are shadcn
+## 9. Components are full code in the user's hands
 
-`tend/ui` is the base library for a quick start, and the default view and
-cards are droppable source the user owns: import the defaults, or take
-the source into your config and edit it freely. What you copy, you own.
+`tend/ui` is Tend's own design system — our components, our tokens, our
+two voices; the shadcn *library* appears nowhere. What Tend takes from
+shadcn is the distribution model alone: the user is never handed a
+component they can only pass props to — they are handed the code. The
+default view, cards, and components are injected into the user's
+configuration as full source they own: import the defaults for a quick
+start, or take the files and do whatever. What you copy, you own.
 Copying is the act — no scaffolds. Default-component conventions (the
 `Draw` shape the default card renders: a title line, quiet chips, a tone;
 the agent slot in the hand) are documented by those components and belong
