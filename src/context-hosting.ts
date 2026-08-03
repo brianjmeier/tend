@@ -43,6 +43,7 @@ import {
 import { narrateCondition } from "./condition-narration"
 import { buildAndLoadContext } from "./context-build"
 import { buildContextViewModule } from "./context-view"
+import { MAXIMUM_RECENT_CONTEXT_VIEWS } from "./context-view-surface"
 import { CONTEXT_VIEW_FILENAME } from "./context-discovery"
 import { clampDetail, startLoopHost, type LoopHost, type Timers, realTimers } from "./loop-host"
 import { validateCommandInput } from "./tend/command-schema"
@@ -92,7 +93,10 @@ type DirectoryState = {
 /** What hosting needs from the session host — wired by the daemon entry,
  *  optional so hosting stands alone under test. */
 export type SessionWiring = {
-  verbsFor(contextId: string): import("./tend-handle").SessionVerbs
+  verbsFor(
+    contextId: string,
+    lease?: import("./tend-handle").MutationLease,
+  ): import("./tend-handle").SessionVerbs
   registerAdapter(contextId: string, terminal: import("./tend/index").Terminal): void
   unregisterAdapter(contextId: string): void
 }
@@ -173,7 +177,10 @@ export const startContextHosting = (options: {
       contextId: config.id,
       writer,
       revoked: () => revoked,
-      sessionVerbs: options.sessions?.verbsFor(config.id),
+      sessionVerbs:
+        options.sessions === undefined
+          ? undefined
+          : (lease) => options.sessions!.verbsFor(config.id, lease),
     })
     const loop =
       config.loop === undefined
@@ -204,8 +211,14 @@ export const startContextHosting = (options: {
     )?.activation
 
   /** The arrival's own kind on the shared condition list — nobody else's. */
-  const narrateArrival = (contextId: string, failure: string | null) =>
-    narrateCondition(writer, contextId, "arrival-failing", failure)
+  const narrateArrival = (activation: Activation, failure: string | null) =>
+    narrateCondition(
+      writer,
+      activation.config.id,
+      "arrival-failing",
+      failure,
+      () => activationOf(activation.config.id) === activation,
+    )
 
   const declaredFacts = (
     contextId: string,
@@ -228,10 +241,10 @@ export const startContextHosting = (options: {
     if (activation === undefined || arrival === undefined) return
     try {
       await arrival.run(activation.handle, session, contextProps(activation.config)())
-      await narrateArrival(contextId, null)
+      await narrateArrival(activation, null)
     } catch (error) {
       await narrateArrival(
-        contextId,
+        activation,
         clampDetail(
           error instanceof Error ? error.message : String(error),
           "The arrival failed.",
@@ -314,6 +327,52 @@ export const startContextHosting = (options: {
     config: ContextConfig
   }
 
+  const viewFor = (
+    state: DirectoryState,
+    activationFingerprint: string | undefined,
+    contextId: string,
+  ): Desired["view"] => {
+    if (activationFingerprint === undefined) return null
+    const versions = state.views ?? []
+    for (let index = versions.length - 1; index >= 0; index -= 1) {
+      const version = versions[index]!
+      if (version.activationFingerprint !== activationFingerprint) continue
+      return version.source === null
+        ? null
+        : {
+            href: `/v1/views/${contextId}/${version.fingerprint}`,
+            fingerprint: version.fingerprint,
+          }
+    }
+    return null
+  }
+
+  const pruneViewHistory = (state: DirectoryState): void => {
+    const versions = state.views
+    if (versions === undefined || versions.length <= MAXIMUM_RECENT_CONTEXT_VIEWS) {
+      return
+    }
+    const retained = new Set(
+      versions.slice(-MAXIMUM_RECENT_CONTEXT_VIEWS),
+    )
+    /* A collision or failed reload can freeze a running/evaluated entry on
+       an older graph. Preserve the newest view paired with each such graph
+       in addition to the bounded recent window. */
+    for (const activationFingerprint of [
+      state.activation?.fingerprint,
+      state.evaluated?.fingerprint,
+    ]) {
+      if (activationFingerprint === undefined) continue
+      for (let index = versions.length - 1; index >= 0; index -= 1) {
+        const version = versions[index]!
+        if (version.activationFingerprint !== activationFingerprint) continue
+        retained.add(version)
+        break
+      }
+    }
+    state.views = versions.filter((version) => retained.has(version))
+  }
+
   /**
    * The §6/§11 world, computed without side effects: what the canvas should
    * say, and which activations must change to make it true. The document is
@@ -355,26 +414,6 @@ export const startContextHosting = (options: {
     const desired: Desired[] = []
     const actions: ActivationAction[] = []
     const seenIds = new Set<string>()
-
-    const viewFor = (
-      state: DirectoryState,
-      activationFingerprint: string | undefined,
-      contextId: string,
-    ): Desired["view"] => {
-      if (activationFingerprint === undefined) return null
-      const version = [...(state.views ?? [])]
-        .reverse()
-        .find(
-          (candidate) =>
-            candidate.activationFingerprint === activationFingerprint,
-        )
-      return version?.source == null
-        ? null
-        : {
-            href: `/v1/views/${contextId}/${version.fingerprint}`,
-            fingerprint: version.fingerprint,
-          }
-    }
 
     for (const state of ordered) {
       const current = state.fingerprint
@@ -615,10 +654,27 @@ export const startContextHosting = (options: {
         state.activation?.fingerprint === activationFingerprint
       if (entryIsValid) {
         const viewPath = join(state.directory, CONTEXT_VIEW_FILENAME)
-        const holdsView = await stat(viewPath).then(
-          (stats) => stats.isFile(),
-          () => false,
-        )
+        let holdsView: boolean
+        try {
+          holdsView = (await stat(viewPath)).isFile()
+        } catch (error) {
+          if (
+            typeof error === "object" &&
+            error !== null &&
+            Reflect.get(error, "code") === "ENOENT"
+          ) {
+            holdsView = false
+          } else {
+            state.viewFailed = {
+              fingerprint: state.fingerprint.whole,
+              message: clampDetail(
+                error instanceof Error ? error.message : String(error),
+                "The view could not be inspected.",
+              ),
+            }
+            continue
+          }
+        }
         const alreadyBuilt = state.views?.some(
           (view) => view.fingerprint === state.fingerprint!.whole,
         )
@@ -661,6 +717,7 @@ export const startContextHosting = (options: {
     }
 
     await syncDocument()
+    for (const state of directories.values()) pruneViewHistory(state)
   }
 
   const tick = (): Promise<void> => {
@@ -685,16 +742,20 @@ export const startContextHosting = (options: {
 
   const views: import("./daemon-server").ViewStore = {
     get: (contextId, fingerprint) => {
-      const state = [...directories.values()].find(
-        (candidate) =>
-          (candidate.activation?.config.id === contextId ||
-            candidate.evaluated?.config.id === contextId) &&
-          candidate.views?.some(
-            (view) => view.fingerprint === fingerprint && view.source !== null,
-          ),
-      )
-      return state?.views?.find((view) => view.fingerprint === fingerprint)
-        ?.source ?? undefined
+      for (const state of directories.values()) {
+        if (
+          state.activation?.config.id !== contextId &&
+          state.evaluated?.config.id !== contextId
+        ) {
+          continue
+        }
+        const source = state.views?.find(
+          (candidate) =>
+            candidate.fingerprint === fingerprint && candidate.source !== null,
+        )?.source
+        if (typeof source === "string") return source
+      }
+      return undefined
     },
   }
 

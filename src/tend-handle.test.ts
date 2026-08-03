@@ -89,6 +89,23 @@ describe("tend.draw", () => {
     await expect(tend.draw({ any: "thing" })).rejects.toThrow(/gone/)
     await writer.close()
   })
+
+  test("a draw queued before revocation still checks its lease at commit", async () => {
+    const writer = await openSeededWriter()
+    let revoked = false
+    const tend = makeTendHandle({
+      contextId: "pr-babysitters",
+      writer,
+      revoked: () => revoked,
+    })
+
+    const drawing = tend.draw({ stale: true })
+    revoked = true
+
+    await expect(drawing).rejects.toThrow(/retired activation/)
+    expect(writer.current().contexts[0].draw).toBeNull()
+    await writer.close()
+  })
 })
 
 describe("session verbs before sessions land", () => {

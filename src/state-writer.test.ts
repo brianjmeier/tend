@@ -121,6 +121,19 @@ describe("write", () => {
     await writer.close()
   })
 
+  test("a conditional no-op is serialized without persistence or revision churn", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await writer.write((document) => withContexts(document, [bareContext("c")]))
+    const standing = writer.current()
+
+    const answered = await writer.writeIfChanged(() => undefined)
+
+    expect(answered).toBe(standing)
+    expect(writer.current().revision).toBe(standing.revision)
+    await writer.close()
+  })
+
   test("the current document is immutable — mutation throws", async () => {
     const directory = await temporaryStateDirectory()
     const writer = await openStateWriter({ stateDirectory: directory })

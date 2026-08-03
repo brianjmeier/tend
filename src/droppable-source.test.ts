@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test"
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -80,6 +80,41 @@ describe("copyDefaultSource", () => {
     expect(importedSpecifiers(`import "./styles.css"`)).toEqual([
       "./styles.css",
     ])
+  })
+
+  test("a compiled sidecar carries droppable source outside the checkout", async () => {
+    const directory = aTargetDirectory()
+    const target = join(directory, "copied")
+    const entry = join(directory, "copy-runner.ts")
+    const executable = join(directory, "copy-runner")
+    mkdirSync(target)
+    writeFileSync(
+      entry,
+      [
+        `import { copyDefaultSource } from ${JSON.stringify(new URL("./droppable-source.ts", import.meta.url).pathname)}`,
+        `copyDefaultSource("tend/ui", ${JSON.stringify(target)})`,
+      ].join("\n"),
+    )
+    const compileTarget =
+      process.arch === "arm64" ? "bun-darwin-arm64" : "bun-darwin-x64"
+    const built = await Bun.build({
+      entrypoints: [entry],
+      compile: { target: compileTarget, outfile: executable },
+      minify: true,
+    })
+    expect(built.success).toBe(true)
+
+    const child = Bun.spawn([executable], {
+      cwd: directory,
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    const exitCode = await child.exited
+    const stderr = await new Response(child.stderr).text()
+    expect(exitCode, stderr).toBe(0)
+    expect(readFileSync(join(target, "tend-ui.tsx"), "utf8")).toContain(
+      "export function SessionCard",
+    )
   })
 
   test("a name Tend does not ship is refused with the names it does", () => {

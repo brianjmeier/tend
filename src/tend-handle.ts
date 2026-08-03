@@ -83,6 +83,12 @@ export type SessionVerbs = {
   rename(id: string, displayName: string): Promise<void>
 }
 
+/** A context activation's commit authority. Async session work carries this
+ *  through to the writer instead of checking only before it starts. */
+export type MutationLease = {
+  assertLive(): void
+}
+
 const notBuilt = (verb: string): Promise<never> =>
   Promise.reject(new Error(`The verb sessions.${verb} is not built yet.`))
 
@@ -100,14 +106,13 @@ const sessionVerbsNotBuilt: SessionVerbs = {
 export const makeTendHandle = (options: {
   contextId: string
   writer: StateWriter
-  sessionVerbs?: SessionVerbs
+  sessionVerbs?: SessionVerbs | ((lease: MutationLease) => SessionVerbs)
   /** Answers true once this handle's activation was superseded (§6): a
    *  reloaded context's old closure may wake mid-await, and its writes must
    *  refuse rather than paint over the version that replaced it. */
   revoked?: () => boolean
 }): Tend => {
   const { contextId, writer } = options
-  const sessionVerbs = options.sessionVerbs ?? sessionVerbsNotBuilt
 
   const assertLive = () => {
     if (options.revoked?.() === true) {
@@ -116,11 +121,17 @@ export const makeTendHandle = (options: {
       )
     }
   }
+  const lease: MutationLease = { assertLive }
+  const sessionVerbs =
+    typeof options.sessionVerbs === "function"
+      ? options.sessionVerbs(lease)
+      : (options.sessionVerbs ?? sessionVerbsNotBuilt)
 
   const drawRegion = async (view: unknown): Promise<void> => {
     assertLive()
     const carried = view === null ? null : paint(view, "draw")
     await writer.write((document: StateDocument) => {
+      lease.assertLive()
       if (!document.contexts.some((context) => context.id === contextId)) {
         throw new Error(`The context "${contextId}" is not on the canvas.`)
       }

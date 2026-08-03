@@ -68,4 +68,22 @@ describe("the user's session procedures", () => {
     ).rejects.toThrow(/sess-nope/)
     await writer.close()
   })
+
+  test("card is an explicit draw choice: omission refuses and null clears", async () => {
+    const { writer, procedures } = await openWorld()
+    const spawned = (await procedures["sessions.spawn"]({
+      contextId: "workers",
+      displayName: "Card",
+      launch: { executable: "sh" },
+    })) as { id: string }
+
+    await expect(
+      procedures["sessions.draw"]({ id: spawned.id }),
+    ).rejects.toThrow(/card/)
+    await expect(
+      procedures["sessions.draw"]({ id: spawned.id, card: null }),
+    ).resolves.toBeUndefined()
+    expect(writer.current().contexts[0].sessions[0].card.context).toBeNull()
+    await writer.close()
+  })
 })

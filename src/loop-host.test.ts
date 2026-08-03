@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { startLoopHost, type LoopHost } from "./loop-host"
-import type { ContextRecord } from "./state-document"
+import type { ContextRecord, StateDocument } from "./state-document"
 import { openStateWriter, type StateWriter } from "./state-writer"
 import { makeTendHandle } from "./tend-handle"
 import type { ContextProps, Tend } from "./tend/index"
@@ -252,6 +252,51 @@ describe("startLoopHost", () => {
     await fireNext(scheduled, host, 0)
     expect(writer.current().revision).toBe(after)
     await host.stop()
+    await writer.close()
+  })
+
+  test("stop before a queued failure narration commits leaves no loop condition", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    let releaseWrite!: () => void
+    let narrationEntered!: () => void
+    const entered = new Promise<void>((resolve) => {
+      narrationEntered = resolve
+    })
+    const block = (
+      commit: () => Promise<StateDocument>,
+    ): Promise<StateDocument> => {
+      narrationEntered()
+      return new Promise((resolve, reject) => {
+        releaseWrite = () => {
+          commit().then(resolve, reject)
+        }
+      })
+    }
+    const blockedWriter: StateWriter = {
+      ...writer,
+      write: (update) => block(() => writer.write(update)),
+      writeIfChanged: (update) =>
+        block(() => writer.writeIfChanged(update)),
+    }
+    const { timers } = fakeTimers()
+    const host = startLoopHost({
+      contextId: "c",
+      everyMs: 30_000,
+      run: async () => {
+        throw new Error("obsolete failure")
+      },
+      handle,
+      writer: blockedWriter,
+      contextProps: props,
+      timers,
+    })
+
+    await entered
+    const stopping = host.stop()
+    releaseWrite()
+    await stopping
+
+    expect(conditionsOf(writer)).toEqual([])
     await writer.close()
   })
 

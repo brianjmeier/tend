@@ -956,6 +956,10 @@ select:focus-visible {
   -webkit-line-clamp: 2;
 }
 
+.session-card__slot--hand .tend-chip {
+  font-family: var(--hand);
+}
+
 .session-card__issue {
   color: var(--critical-text);
   font-size: 11px;

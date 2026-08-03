@@ -267,6 +267,12 @@ describe("the default card's slots", () => {
     expect(view.getByText("3 of 5 passing").className).toContain(
       "tend-chip--positive",
     )
+    expect(
+      view.getByText("3 of 5 passing").closest(".session-card__slot--hand"),
+    ).not.toBeNull()
+    expect(
+      view.getByText("merge conflict").closest(".session-card__slot--hand"),
+    ).toBeNull()
   })
 
   test("the card wears the strongest tone either slot drew", () => {

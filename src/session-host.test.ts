@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { createSessionHost } from "./session-host"
 import type { ContextRecord } from "./state-document"
 import { openStateWriter, type StateWriter } from "./state-writer"
+import { makeTendHandle } from "./tend-handle"
 import type { Launch, Terminal } from "./tend/index"
 
 const bareContext = (id: string): ContextRecord => ({
@@ -600,6 +601,185 @@ describe("the arc-B review pins", () => {
     await writer.close()
   })
 
+  test("a context card draw rechecks ownership behind a queued move", async () => {
+    const { writer, host } = await openWorld()
+    host.wireHosting({
+      declaredFacts: (contextId) =>
+        contextId === "workers" || contextId === "planner"
+          ? { machine: "local", terminal: "fake" }
+          : undefined,
+      runArrival: async () => {},
+    })
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Contested card",
+      launch: { executable: "sh" },
+    })
+
+    const move = host.userVerbs().move(id, "planner")
+    const staleDraw = host.verbsFor("workers").draw(id, { title: "old owner" })
+    const [moveResult, drawResult] = await Promise.allSettled([move, staleDraw])
+
+    expect(moveResult.status).toBe("fulfilled")
+    expect(drawResult.status).toBe("rejected")
+    expect(sessionsOf(writer, "planner")[0].card.context).toBeNull()
+    await writer.close()
+  })
+
+  test("a move rechecks the destination's current terminal facts at commit", async () => {
+    const { writer, host } = await openWorld()
+    let plannerTerminal = "fake"
+    host.wireHosting({
+      declaredFacts: (contextId) =>
+        contextId === "workers"
+          ? { machine: "local", terminal: "fake" }
+          : contextId === "planner"
+            ? { machine: "local", terminal: plannerTerminal }
+            : undefined,
+      runArrival: async () => {},
+    })
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Destination lease",
+      launch: { executable: "sh" },
+    })
+
+    const moving = host.verbsFor("workers").move(id, "planner")
+    plannerTerminal = "other"
+
+    await expect(moving).rejects.toThrow(/same machine and terminal/)
+    expect(sessionsOf(writer, "workers")).toHaveLength(1)
+    expect(sessionsOf(writer, "planner")).toHaveLength(0)
+    await writer.close()
+  })
+
+  test("two concurrent revives commit exactly one terminal incarnation", async () => {
+    const { writer, host, fake } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "One incarnation",
+      launch: { executable: "sh" },
+    })
+    fake.living.clear()
+    await host.pollOnce()
+    let entered = 0
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const originalSpawn = fake.terminal.spawn.bind(fake.terminal)
+    let bothEntered!: () => void
+    const started = new Promise<void>((resolve) => {
+      bothEntered = resolve
+    })
+    ;(fake.terminal as { spawn: (launch: Launch) => Promise<string> }).spawn =
+      async (launch) => {
+        entered += 1
+        if (entered === 2) bothEntered()
+        await gate
+        return originalSpawn(launch)
+      }
+
+    const first = host.verbsFor("workers").revive(id)
+    const second = host.verbsFor("workers").revive(id)
+    await started
+    release()
+    const results = await Promise.allSettled([first, second])
+
+    expect(results.map((result) => result.status).sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ])
+    const recorded = sessionsOf(writer, "workers")[0]
+    expect(recorded.alive).toBe(true)
+    expect([...fake.living]).toEqual([recorded.terminalSessionId!])
+    await writer.close()
+  })
+
+  test.each(["kill", "archive"] as const)(
+    "a delayed %s of an old terminal incarnation cannot remove a revived one",
+    async (verb) => {
+      const { writer, host, fake } = await openWorld()
+      const { id } = await host.verbsFor("workers").spawn({
+        displayName: "Incarnation race",
+        launch: { executable: "sh" },
+      })
+      fake.living.clear()
+      await host.pollOnce()
+      let release!: () => void
+      let entered!: () => void
+      const started = new Promise<void>((resolve) => {
+        entered = resolve
+      })
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const originalKill = fake.terminal.kill.bind(fake.terminal)
+      let firstKill = true
+      ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill = async (
+        terminalId,
+      ) => {
+        if (firstKill) {
+          firstKill = false
+          entered()
+          await gate
+        }
+        await originalKill(terminalId)
+      }
+
+      const losing = host.verbsFor("workers")[verb](id)
+      await started
+      await host.verbsFor("workers").revive(id)
+      const revived = sessionsOf(writer, "workers")[0]
+      release()
+
+      await expect(losing).rejects.toThrow()
+      expect(sessionsOf(writer, "workers")).toEqual([revived])
+      expect(revived.alive).toBe(true)
+      expect(fake.living.has(revived.terminalSessionId!)).toBe(true)
+      await writer.close()
+    },
+  )
+
+  test("a revoked activation cannot remove a session after its adapter kill returns", async () => {
+    const { writer, host, fake } = await openWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Lease",
+      launch: { executable: "sh" },
+    })
+    let release!: () => void
+    let entered!: () => void
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const originalKill = fake.terminal.kill.bind(fake.terminal)
+    ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill = async (
+      terminalId,
+    ) => {
+      entered()
+      await gate
+      await originalKill(terminalId)
+    }
+    let revoked = false
+    const tend = makeTendHandle({
+      contextId: "workers",
+      writer,
+      sessionVerbs: (lease) => host.verbsFor("workers", lease),
+      revoked: () => revoked,
+    })
+
+    const killing = tend.sessions.kill(id)
+    await started
+    revoked = true
+    release()
+
+    await expect(killing).rejects.toThrow(/retired activation/)
+    expect(sessionsOf(writer, "workers")).toEqual([
+      expect.objectContaining({ id, alive: false }),
+    ])
+    await writer.close()
+  })
+
   test("a revive whose session was killed mid-spawn cleans its orphan (F5)", async () => {
     const { writer, host, fake } = await openWorld()
     const { id } = await host.verbsFor("workers").spawn({
@@ -644,6 +824,41 @@ describe("the arc-B review pins", () => {
 })
 
 describe("the user's procedures", () => {
+  test("an unreferenced historical adapter leaves the registry", async () => {
+    const { writer, host } = await openWorld()
+    const old = fakeTerminal("old")
+    host.registerAdapter("workers", old.terminal)
+    host.unregisterAdapter("workers")
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) =>
+        context.id === "workers"
+          ? {
+              ...context,
+              sessions: [
+                {
+                  id: "orphan",
+                  displayName: "Orphan",
+                  alive: false,
+                  machine: "local",
+                  terminal: "old",
+                  terminalSessionId: "old-1",
+                  token: "token",
+                  launch: { executable: "sh" },
+                  card: { context: null, agent: null },
+                },
+              ],
+            }
+          : context,
+      ),
+    }))
+
+    await host.userVerbs().kill("orphan")
+
+    expect(old.kills).toEqual([])
+    await writer.close()
+  })
+
   test("spawnInto reaches any context; the input is validated strictly", async () => {
     const { writer, host } = await openWorld()
     const user = host.userVerbs()

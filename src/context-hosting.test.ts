@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -223,6 +223,52 @@ describe("the walking skeleton", () => {
     expect(host.views.get("workers", fixed.view!.fingerprint)).toContain(
       "new view",
     )
+  })
+
+  test("successful view history is bounded while the newest immutable href stays served", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      contextSource("workers", "Workers", "v1"),
+    )
+    const fingerprints: string[] = []
+    for (let version = 0; version < 18; version += 1) {
+      await writeFile(
+        join(directory, "tend.view.tsx"),
+        `export default function View() { return <p>view ${version}</p> }`,
+      )
+      await host.tick()
+      fingerprints.push(contextsOf(writer)[0].view!.fingerprint)
+    }
+
+    expect(host.views.get("workers", fingerprints[0]!)).toBeUndefined()
+    expect(host.views.get("workers", fingerprints.at(-1)!)).toContain("view 17")
+  })
+
+  test("a non-ENOENT view stat failure keeps the last view and narrates reload-failing", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      contextSource("workers", "Workers", "v1"),
+    )
+    const viewPath = join(directory, "tend.view.tsx")
+    await writeFile(
+      viewPath,
+      `export default function View() { return <p>standing</p> }`,
+    )
+    await host.tick()
+    const standing = contextsOf(writer)[0].view
+    await unlink(viewPath)
+    await symlink("tend.view.tsx", viewPath)
+
+    await host.tick()
+
+    expect(contextsOf(writer)[0].view).toEqual(standing)
+    expect(contextsOf(writer)[0].conditions).toEqual([
+      expect.objectContaining({ kind: "reload-failing" }),
+    ])
   })
 
   test("a directory that has never built shows as a directory-titled region", async () => {
@@ -701,6 +747,73 @@ describe("the walking skeleton", () => {
         { kind: "arrival-failing", detail: "this one is refused at the door" },
       ])
     })
+  })
+
+  test("an arrival finishing after replacement cannot narrate on the new activation", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const gateSymbol = Symbol.for("tend.test.replaced-arrival")
+    let release!: () => void
+    let entered!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    Reflect.set(globalThis, gateSymbol, () => {
+      entered()
+      return gate
+    })
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "greeting",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "greeting",
+        title: "Old greeting",
+        machine: local({ terminal }),
+        arrival: {
+          async run() {
+            await (globalThis as any)[Symbol.for("tend.test.replaced-arrival")]()
+            throw new Error("obsolete arrival failure")
+          },
+        },
+      })
+      `,
+    )
+    try {
+      await host.tick()
+      const pending = host.runArrival("greeting", {
+        id: "sess-1",
+        displayName: "Hello",
+        alive: true,
+      })
+      await started
+      await writeFile(
+        join(directory, "tend.context.ts"),
+        contextSource("greeting", "New greeting", "new"),
+      )
+      await host.tick()
+      release()
+      await pending
+
+      expect(contextsOf(writer)[0].title).toBe("New greeting")
+      expect(
+        contextsOf(writer)[0].conditions.some(
+          (condition) => condition.kind === "arrival-failing",
+        ),
+      ).toBe(false)
+    } finally {
+      Reflect.deleteProperty(globalThis, gateSymbol)
+    }
   })
 
   test("a duplicate standoff over a dormant record keeps its sessions (§11)", async () => {

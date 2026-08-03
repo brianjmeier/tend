@@ -22,31 +22,39 @@ export const narrateCondition = async (
   contextId: string,
   kind: FrameKind,
   failure: string | null,
+  beforeCommit?: () => boolean | void,
 ): Promise<void> => {
-  const context = writer
-    .current()
-    .contexts.find((candidate) => candidate.id === contextId)
-  if (context === undefined) return
-  const standing = context.conditions.find(
-    (condition) => condition.kind === kind,
-  )
-  if (failure === null ? standing === undefined : standing?.detail === failure) {
-    return
-  }
-  await writer.write((document: StateDocument) => ({
-    ...document,
-    contexts: document.contexts.map((candidate) =>
-      candidate.id === contextId
-        ? {
-            ...candidate,
-            conditions: [
-              ...candidate.conditions.filter(
-                (condition) => condition.kind !== kind,
-              ),
-              ...(failure === null ? [] : [{ kind, detail: failure }]),
-            ],
-          }
-        : candidate,
-    ),
-  }))
+  await writer.writeIfChanged((document: StateDocument) => {
+    if (beforeCommit?.() === false) return undefined
+    const context = document.contexts.find(
+      (candidate) => candidate.id === contextId,
+    )
+    if (context === undefined) return undefined
+    const standing = context.conditions.find(
+      (condition) => condition.kind === kind,
+    )
+    if (
+      failure === null
+        ? standing === undefined
+        : standing?.detail === failure
+    ) {
+      return undefined
+    }
+    return {
+      ...document,
+      contexts: document.contexts.map((candidate) =>
+        candidate.id === contextId
+          ? {
+              ...candidate,
+              conditions: [
+                ...candidate.conditions.filter(
+                  (condition) => condition.kind !== kind,
+                ),
+                ...(failure === null ? [] : [{ kind, detail: failure }]),
+              ],
+            }
+          : candidate,
+      ),
+    }
+  })
 }

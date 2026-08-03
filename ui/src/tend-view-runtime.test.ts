@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test"
+import { mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import * as LucideReact from "lucide-react"
 import * as React from "react"
 import * as ReactDom from "react-dom"
 import * as ReactJsxDevRuntime from "react/jsx-dev-runtime"
 import * as ReactJsxRuntime from "react/jsx-runtime"
+import ts from "typescript"
 
 import { CONTEXT_VIEW_MODULES } from "../../src/context-view-surface"
+import { buildContextViewModule } from "../../src/context-view"
 import * as tendUi from "./tend-ui"
 import { publishContextViewRuntime } from "./tend-view-runtime"
 
@@ -62,6 +67,64 @@ describe("the complete view runtime surface", () => {
         ).toBeDefined()
       }
     }
+  })
+
+  const editorValueExports = (specifier: "react" | "react-dom"): string[] => {
+    const file = new URL(import.meta.url).pathname
+    const program = ts.createProgram([file], {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      jsx: ts.JsxEmit.ReactJSX,
+      skipLibCheck: true,
+    })
+    const source = program.getSourceFile(file)
+    const declaration = source?.statements.find(
+      (statement): statement is ts.ImportDeclaration =>
+        ts.isImportDeclaration(statement) &&
+        ts.isStringLiteral(statement.moduleSpecifier) &&
+        statement.moduleSpecifier.text === specifier,
+    )
+    const symbol =
+      declaration === undefined
+        ? undefined
+        : program.getTypeChecker().getSymbolAtLocation(declaration.moduleSpecifier)
+    if (symbol === undefined) throw new Error(`could not read ${specifier} types`)
+    return program
+      .getTypeChecker()
+      .getExportsOfModule(symbol)
+      .filter((candidate) => (candidate.flags & ts.SymbolFlags.Value) !== 0)
+      .map((candidate) => candidate.name)
+      .sort()
+  }
+
+  test.each(["react", "react-dom"] as const)(
+    "%s editor values and synthetic exports agree in both directions",
+    (specifier) => {
+      expect([...CONTEXT_VIEW_MODULES[specifier]].sort()).toEqual(
+        editorValueExports(specifier),
+      )
+    },
+  )
+
+  test("every React and ReactDOM value the editor permits builds as an import", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tend-runtime-imports-"))
+    const react = editorValueExports("react")
+    const reactDom = editorValueExports("react-dom")
+    const viewPath = join(directory, "tend.view.tsx")
+    writeFileSync(
+      viewPath,
+      [
+        `import { ${react.join(", ")} } from "react"`,
+        `import { ${reactDom.join(", ")} } from "react-dom"`,
+        `const allowed = [${[...react, ...reactDom].join(", ")}]`,
+        `export default function View() { return <p>{allowed.length}</p> }`,
+      ].join("\n"),
+    )
+
+    await expect(buildContextViewModule(viewPath)).resolves.toContain(
+      "tend.view.react-dom",
+    )
   })
 
   test("lucide-react promises exactly the icons tend/ui imports", () => {

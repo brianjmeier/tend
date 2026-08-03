@@ -38,15 +38,42 @@ export interface CommandRunner {
   run(argv: readonly string[]): Promise<CommandResult>
 }
 
-const userId = (): number => process.getuid?.() ?? 0
+type TerminalRuntime = {
+  readonly Bun: {
+    spawn(
+      argv: string[],
+      options: {
+        env: Record<string, string | undefined>
+        stdin: "ignore"
+        stdout: "pipe"
+        stderr: "pipe"
+      },
+    ): {
+      readonly exited: Promise<number>
+      readonly stdout: ReadableStream<Uint8Array>
+      readonly stderr: ReadableStream<Uint8Array>
+    }
+  }
+  readonly process: {
+    readonly env: Record<string, string | undefined>
+    getuid?: () => number
+  }
+}
+
+/* These globals belong to the adapter implementation, not the public author
+ * contract installed beside a context. Naming their shape here keeps copied
+ * default source honest without leaking every Bun/Node ambient to authors. */
+const terminalRuntime = globalThis as unknown as TerminalRuntime
+
+const userId = (): number => terminalRuntime.process.getuid?.() ?? 0
 
 /** Bun-backed runner; `environment` lays over the daemon's own. */
 export const makeCommandRunner = (
   environment: Readonly<Record<string, string>> = {},
 ): CommandRunner => ({
   run: async (argv) => {
-    const child = Bun.spawn([...argv], {
-      env: { ...process.env, ...environment },
+    const child = terminalRuntime.Bun.spawn([...argv], {
+      env: { ...terminalRuntime.process.env, ...environment },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "pipe",

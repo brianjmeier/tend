@@ -77,7 +77,13 @@ export const startLoopHost = (options: {
 
   /** The loop's own kind on the shared condition list — nobody else's. */
   const narrate = (failure: string | null) =>
-    narrateCondition(writer, contextId, "loop-failing", failure)
+    narrateCondition(
+      writer,
+      contextId,
+      "loop-failing",
+      failure,
+      () => !stopped,
+    )
 
   const schedule = (delayMs: number) => {
     if (stopped) return

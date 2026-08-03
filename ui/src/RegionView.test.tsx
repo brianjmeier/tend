@@ -13,6 +13,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
 import { mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { StrictMode } from "react"
 
 import { buildContextViewModule } from "../../src/context-view"
 import type { TendCanvasContext, TendCanvasSession } from "./client"
@@ -318,6 +319,33 @@ describe("RegionView", () => {
     ])
   })
 
+  test("StrictMode's effect replay stays attached to an in-flight bundle", async () => {
+    let finish!: (source: string) => void
+    const world = recordingClient(
+      () =>
+        new Promise<string>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const context = aContext("strict-replay", "fp1")
+    const view = render(
+      <StrictMode>
+        <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+          <RegionView context={context} client={world.client} revision={1} />
+        </TendViewProvider>
+      </StrictMode>,
+    )
+
+    finish(
+      globalsReactSource(
+        `export default () => runtime.createElement("p", null, "strict view")`,
+      ),
+    )
+
+    await waitFor(() => expect(view.getByText("strict view")).toBeDefined())
+    expect(world.fetched).toEqual(["/v1/views/strict-replay/fp1"])
+  })
+
   test("a transient bridge failure retries on the next snapshot revision", async () => {
     const answers: Array<() => Promise<string>> = [
       () => Promise.reject(new Error("The Tend daemon could not be reached.")),
@@ -387,6 +415,80 @@ describe("RegionView", () => {
     )
   })
 
+  test.each([
+    [
+      "memo",
+      `export default runtime.memo(() => runtime.createElement("p", null, "memo view"))`,
+      "memo view",
+    ],
+    [
+      "forwardRef",
+      `export default runtime.forwardRef(() => runtime.createElement("p", null, "forwardRef view"))`,
+      "forwardRef view",
+    ],
+    [
+      "lazy",
+      `export default runtime.lazy(() => Promise.resolve({ default: () => runtime.createElement("p", null, "lazy view") }))`,
+      "lazy view",
+    ],
+  ])("a %s default export is a standard React component", async (_, source, text) => {
+    const world = recordingClient(() => Promise.resolve(globalsReactSource(source)))
+    const view = renderRegion(aContext(`exotic-${text}`, "fp1"), world.client)
+
+    await waitFor(() => expect(view.getByText(text)).toBeDefined())
+    expect(view.container.querySelector("[data-view-failure]")).toBeNull()
+  })
+
+  test("an old view keeps its compatible props and cannot dispatch while its replacement loads", async () => {
+    let finishReplacement!: (source: string) => void
+    const firstSource = globalsReactSource(
+      `export default (props) => {
+        const tendUi = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]
+        const runtimeContext = tendUi.useContextView()
+        const [status, setStatus] = runtime.useState("ready")
+        return runtime.createElement("button", {
+          onClick: () => props.dispatch("old-command", {}).then(
+            () => setStatus("sent"),
+            () => setStatus("blocked"),
+          ),
+        }, runtimeContext.draw.version + "/" + props.draw.version + ":" + status)
+      }`,
+    )
+    const world = recordingClient((href) =>
+      href.endsWith("/fp-a")
+        ? Promise.resolve(firstSource)
+        : new Promise<string>((resolve) => {
+            finishReplacement = resolve
+          }),
+    )
+    const first = aContext("paired-loading", "fp-a", {
+      draw: { version: "A" },
+    })
+    const view = renderRegion(first, world.client, 40)
+    await waitFor(() => expect(view.getByText("A/A:ready")).toBeDefined())
+
+    const second = aContext("paired-loading", "fp-b", {
+      draw: { version: "B" },
+    })
+    view.rerender(
+      <TendViewProvider runtime={{ context: second, titleId: "region-title-0" }}>
+        <RegionView context={second} client={world.client} revision={41} />
+      </TendViewProvider>,
+    )
+
+    expect(view.getByText("A/A:ready")).toBeDefined()
+    fireEvent.click(view.getByText("A/A:ready"))
+    await waitFor(() => expect(view.getByText("A/A:blocked")).toBeDefined())
+    expect(world.dispatched).toEqual([])
+
+    finishReplacement(
+      globalsReactSource(
+        `export default (props) => runtime.createElement("p", null, "new " + props.draw.version)`,
+      ),
+    )
+    await waitFor(() => expect(view.getByText("new B")).toBeDefined())
+  })
+
   test("one fingerprint is one fetch; a new fingerprint is the reload signal", async () => {
     const gates = new Map<string, (source: string) => void>()
     const world = recordingClient(
@@ -434,5 +536,45 @@ describe("RegionView", () => {
       ),
     )
     await waitFor(() => expect(view.getByText("second view")).toBeDefined())
+  })
+
+  test("an immutable href is evaluated once for the app lifetime even after many newer versions", async () => {
+    const world = recordingClient((href) => {
+      const fingerprint = href.split("/").at(-1)!
+      return Promise.resolve(
+        globalsReactSource(
+          `export default () => runtime.createElement("p", null, ${JSON.stringify(fingerprint)})`,
+        ),
+      )
+    })
+    const first = aContext("bounded-cache", "bounded-0")
+    const view = renderRegion(first, world.client, 100)
+    await waitFor(() => expect(view.getByText("bounded-0")).toBeDefined())
+
+    for (let version = 1; version < 18; version += 1) {
+      const context = aContext("bounded-cache", `bounded-${version}`)
+      view.rerender(
+        <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+          <RegionView
+            context={context}
+            client={world.client}
+            revision={100 + version}
+          />
+        </TendViewProvider>,
+      )
+      await waitFor(() =>
+        expect(view.getByText(`bounded-${version}`)).toBeDefined(),
+      )
+    }
+
+    view.rerender(
+      <TendViewProvider runtime={{ context: first, titleId: "region-title-0" }}>
+        <RegionView context={first} client={world.client} revision={200} />
+      </TendViewProvider>,
+    )
+    await waitFor(() => expect(view.getByText("bounded-0")).toBeDefined())
+    expect(
+      world.fetched.filter((href) => href.endsWith("/bounded-0")),
+    ).toHaveLength(1)
   })
 })

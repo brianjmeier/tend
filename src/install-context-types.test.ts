@@ -6,12 +6,13 @@
  */
 
 import { beforeAll, describe, expect, test } from "bun:test"
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import ts from "typescript"
 
+import { copyDefaultSource } from "./droppable-source"
 import { installContextTypes } from "./install-context-types"
 
 const configDirectory = mkdtempSync(join(tmpdir(), "tend-context-types-"))
@@ -98,6 +99,16 @@ beforeAll(() => {
 describe("install-context-types", () => {
   test("a context and view written to the served surfaces typecheck clean", () => {
     expect(diagnose()).toEqual([])
+  })
+
+  test("the actual copied UI and terminal sources are clean under the installed contract", () => {
+    copyDefaultSource("tend/ui", contextDirectory)
+    copyDefaultSource("tend/terminals", contextDirectory)
+
+    expect(diagnose()).toEqual([])
+    expect(
+      existsSync(join(configDirectory, "types", "vendor", "lucide-react")),
+    ).toBe(false)
   })
 
   test("an import the daemon does not serve is named", () => {

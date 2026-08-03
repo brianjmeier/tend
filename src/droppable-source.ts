@@ -15,15 +15,19 @@
  * longer matches the source is a drifted catalog and refuses loudly.
  */
 
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { existsSync, statSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 
-const repositoryRoot = resolve(fileURLToPath(new URL(".", import.meta.url)), "..")
+import { readRepositorySource } from "./read-source.macro" with { type: "macro" }
+
+const tendUiSource = readRepositorySource("ui/src/tend-ui.tsx")
+const terminalsSource = readRepositorySource("src/tend/terminals.ts")
 
 interface DroppableSource {
   /** The source file inside the repo. */
   readonly file: string
+  /** Source text expanded into this module by Bun's build-time macro. */
+  readonly source: string
   /** The filename the copy is written as. */
   readonly target: string
   /** Private specifier → the public module name the user's copy imports. */
@@ -39,7 +43,7 @@ interface DroppableSource {
 export const DROPPABLE_SOURCES: Readonly<Record<string, DroppableSource>> =
   Object.freeze({
     "tend/ui": Object.freeze({
-      file: "ui/src/tend-ui.tsx",
+      ...tendUiSource,
       target: "tend-ui.tsx",
       rewrites: Object.freeze([
         Object.freeze(["./controls", "tend/ui"] as const),
@@ -48,7 +52,7 @@ export const DROPPABLE_SOURCES: Readonly<Record<string, DroppableSource>> =
       ]),
     }),
     "tend/terminals": Object.freeze({
-      file: "src/tend/terminals.ts",
+      ...terminalsSource,
       target: "terminals.ts",
       rewrites: Object.freeze([Object.freeze(["./index", "tend"] as const)]),
     }),
@@ -82,7 +86,7 @@ export const copyDefaultSource = (
       `${writtenPath} already exists. The copy is yours — Tend will not overwrite it.`,
     )
   }
-  let source = readFileSync(join(repositoryRoot, entry.file), "utf8")
+  let source = entry.source
   for (const [specifier, publicName] of entry.rewrites) {
     const quoted = `"${specifier}"`
     if (!source.includes(quoted)) {

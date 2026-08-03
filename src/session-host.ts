@@ -34,7 +34,11 @@ import type {
 } from "./state-document"
 import type { StateWriter } from "./state-writer"
 import { clampDetail, realTimers, type Timers } from "./loop-host"
-import { toJsonPaint, type SessionVerbs } from "./tend-handle"
+import {
+  toJsonPaint,
+  type MutationLease,
+  type SessionVerbs,
+} from "./tend-handle"
 import { isSessionDisplayName } from "./wire-vocabulary"
 import type { Launch, Terminal } from "./tend/index"
 
@@ -146,7 +150,7 @@ export type SessionHost = {
    *  session's own recorded terminal. */
   attachCommandFor(id: string): { argv: string[]; env?: Record<string, string> }
   /** The context-scoped implementation the tend handle delegates to. */
-  verbsFor(contextId: string): SessionVerbs
+  verbsFor(contextId: string, lease?: MutationLease): SessionVerbs
   /** The user's reach: every verb on every context (§5). */
   userVerbs(): UserSessionVerbs
   /** Hosting calls this at activation; the instance is remembered by
@@ -174,6 +178,24 @@ export const createSessionHost = (options: {
   let stopped = false
   let inFlightPoll: Promise<void> | null = null
 
+  /** Registry reach lasts only while a running context or durable session
+   *  record can still name the adapter. In-flight calls retain their own
+   *  local reference until completion. */
+  const pruneAdapterRegistry = (): void => {
+    const referenced = new Set(
+      [...byContext.values()].map((terminal) => terminal.id),
+    )
+    for (const context of writer.current().contexts) {
+      for (const session of context.sessions) referenced.add(session.terminal)
+    }
+    for (const entry of writer.current().archived) {
+      referenced.add(entry.session.terminal)
+    }
+    for (const terminalId of byTerminalId.keys()) {
+      if (!referenced.has(terminalId)) byTerminalId.delete(terminalId)
+    }
+  }
+
   /** The session and its owner, or the one refusal every verb answers alike. */
   const requireSession = (
     id: string,
@@ -196,6 +218,40 @@ export const createSessionHost = (options: {
     if (withinContextId !== undefined && ownerContextId !== withinContextId) {
       speakably(`The session "${id}" belongs to "${ownerContextId}" — ${clause}.`)
     }
+  }
+
+  type SessionIncarnation = Pick<
+    SessionRecord,
+    "terminalSessionId" | "alive"
+  >
+
+  const incarnationOf = (session: SessionRecord): SessionIncarnation => ({
+    terminalSessionId: session.terminalSessionId,
+    alive: session.alive,
+  })
+
+  const isIncarnation = (
+    session: SessionRecord,
+    expected: SessionIncarnation,
+  ): boolean =>
+    session.terminalSessionId === expected.terminalSessionId &&
+    session.alive === expected.alive
+
+  /** Resolve a logical session against the exact terminal process state the
+   *  caller observed before awaiting external work. */
+  const requireCurrentIncarnation = (
+    document: StateDocument,
+    id: string,
+    expected: SessionIncarnation,
+    refusal: string,
+  ): { contextId: string; session: SessionRecord } => {
+    for (const context of document.contexts) {
+      const session = context.sessions.find((candidate) => candidate.id === id)
+      if (session === undefined) continue
+      if (!isIncarnation(session, expected)) speakably(refusal)
+      return { contextId: context.id, session }
+    }
+    return speakably(refusal)
   }
 
   const adapterFor = (
@@ -225,31 +281,81 @@ export const createSessionHost = (options: {
   })
 
   /** This host's own kind on the shared condition list — nobody else's. */
-  const narrateAdapter = (contextId: string, failure: string | null) =>
-    narrateCondition(writer, contextId, "adapter-failing", failure)
+  const narrateAdapter = (
+    contextId: string,
+    failure: string | null,
+    lease?: MutationLease,
+  ) =>
+    narrateCondition(
+      writer,
+      contextId,
+      "adapter-failing",
+      failure,
+      lease?.assertLive,
+    )
 
   /** Run one adapter call under the frame contract: failure narrates and
    *  rethrows speakably; success clears the narration. */
   const throughAdapter = async <Result>(
     contextId: string,
     call: () => Promise<Result>,
+    options: {
+      lease?: MutationLease
+      compensate?: (result: Result) => Promise<void>
+    } = {},
   ): Promise<Result> => {
+    let result: Result
     try {
-      const result = await call()
-      await narrateAdapter(contextId, null)
-      return result
+      result = await call()
     } catch (error) {
+      options.lease?.assertLive()
       await narrateAdapter(
         contextId,
         clampDetail(messageOf(error), "The adapter call failed."),
+        options.lease,
       )
       throw new Error(messageOf(error))
     }
+    try {
+      options.lease?.assertLive()
+      await narrateAdapter(contextId, null, options.lease)
+      return result
+    } catch (error) {
+      await options.compensate?.(result).catch((cleanupError) => {
+        console.error(
+          "[tend] a retired adapter call could not be reconciled:",
+          cleanupError,
+        )
+      })
+      throw error
+    }
+  }
+
+  /** An external kill cannot be undone. If its owning mutation loses its
+   *  lease, retain the record and reconcile that irreversible fact. */
+  const markTerminalDead = async (
+    id: string,
+    terminalSessionId: string,
+  ): Promise<void> => {
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) =>
+          session.id === id &&
+          session.terminalSessionId === terminalSessionId &&
+          session.alive
+            ? { ...session, alive: false }
+            : session,
+        ),
+      })),
+    }))
   }
 
   const spawnInto = async (
     contextId: string,
     rawInput: { displayName: string; launch: Launch },
+    lease?: MutationLease,
   ): Promise<{ id: string }> => {
     const { displayName, launch } = validateSpawnInput(rawInput)
     const context = writer
@@ -266,10 +372,18 @@ export const createSessionHost = (options: {
     }
     const id = `sess-${crypto.randomUUID().slice(0, 13)}`
     const token = mintToken()
-    const terminalSessionId = await throughAdapter(contextId, () =>
-      terminal.spawn(withCredential(launch, token)),
+    const terminalSessionId = await throughAdapter(
+      contextId,
+      () => terminal.spawn(withCredential(launch, token)),
+      {
+        lease,
+        compensate: async (spawnedId) => {
+          await terminal.kill(spawnedId)
+        },
+      },
     )
     const commit = writer.write((document: StateDocument) => {
+      lease?.assertLive()
       if (!document.contexts.some((candidate) => candidate.id === contextId)) {
         speakably(`The context "${contextId}" left the canvas mid-spawn.`)
       }
@@ -309,10 +423,15 @@ export const createSessionHost = (options: {
       })
       throw error
     }
+    pruneAdapterRegistry()
     return { id }
   }
 
-  const killSession = async (id: string, withinContextId?: string) => {
+  const killSession = async (
+    id: string,
+    withinContextId?: string,
+    lease?: MutationLease,
+  ) => {
     const found = requireSession(id)
     requireOwnership(
       id,
@@ -321,6 +440,9 @@ export const createSessionHost = (options: {
       "a context kills only its own sessions",
     )
     const adapter = adapterFor(found.contextId, found.session.terminal)
+    const terminalSessionId = found.session.terminalSessionId
+    const expected = incarnationOf(found.session)
+    let killedExternally = false
     /* §11: the user must be able to kill what a removed context left
        behind. A gone adapter means the terminal side is beyond reach —
        the record still leaves, loudly noted, like archive's stance. */
@@ -328,23 +450,56 @@ export const createSessionHost = (options: {
       console.error(
         `[tend] the "${found.session.terminal}" adapter behind "${id}" is gone; removing the record — its terminal session, if any, is beyond reach.`,
       )
-    } else if (found.session.terminalSessionId !== null) {
-      await throughAdapter(found.contextId, () =>
-        adapter.kill(found.session.terminalSessionId!),
+    } else if (terminalSessionId !== null) {
+      await throughAdapter(
+        found.contextId,
+        () => adapter.kill(terminalSessionId),
+        {
+          lease,
+          compensate: async () => markTerminalDead(id, terminalSessionId),
+        },
       )
+      killedExternally = true
     }
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      contexts: document.contexts.map((candidate) => ({
-        ...candidate,
-        sessions: candidate.sessions.filter(
-          (session) => session.id !== id,
-        ),
-      })),
-    }))
+    try {
+      await writer.write((document: StateDocument) => {
+        lease?.assertLive()
+        const current = requireCurrentIncarnation(
+          document,
+          id,
+          expected,
+          `The session "${id}" left the canvas mid-kill.`,
+        )
+        requireOwnership(
+          id,
+          current.contextId,
+          withinContextId,
+          "a context kills only its own sessions",
+        )
+        return {
+          ...document,
+          contexts: document.contexts.map((candidate) => ({
+            ...candidate,
+            sessions: candidate.sessions.filter(
+              (session) => session.id !== id,
+            ),
+          })),
+        }
+      })
+    } catch (error) {
+      if (killedExternally && terminalSessionId !== null) {
+        await markTerminalDead(id, terminalSessionId)
+      }
+      throw error
+    }
+    pruneAdapterRegistry()
   }
 
-  const reviveSession = async (id: string, withinContextId?: string) => {
+  const reviveSession = async (
+    id: string,
+    withinContextId?: string,
+    lease?: MutationLease,
+  ) => {
     const found = requireSession(id)
     requireOwnership(
       id,
@@ -353,6 +508,7 @@ export const createSessionHost = (options: {
       "a context revives only its own sessions",
     )
     if (found.session.alive) return
+    const expected = incarnationOf(found.session)
     const adapter = adapterFor(found.contextId, found.session.terminal)
     if (adapter === undefined) {
       speakably(
@@ -360,23 +516,38 @@ export const createSessionHost = (options: {
       )
     }
     const token = mintToken()
-    const terminalSessionId = await throughAdapter(found.contextId, async () => {
-      /* Clear the terminal's remnant first (§5) — an attach against a corpse
-         resurrects the suspended layout instead of running the launch. */
-      if (found.session.terminalSessionId !== null) {
-        await adapter.kill(found.session.terminalSessionId)
-      }
-      return adapter.spawn(withCredential(found.session.launch, token))
-    })
+    const terminalSessionId = await throughAdapter(
+      found.contextId,
+      async () => {
+        /* Clear the terminal's remnant first (§5) — an attach against a corpse
+           resurrects the suspended layout instead of running the launch. */
+        if (found.session.terminalSessionId !== null) {
+          await adapter.kill(found.session.terminalSessionId)
+        }
+        return adapter.spawn(withCredential(found.session.launch, token))
+      },
+      {
+        lease,
+        compensate: async (spawnedId) => {
+          await adapter.kill(spawnedId)
+        },
+      },
+    )
     try {
       await writer.write((document: StateDocument) => {
-        if (
-          !document.contexts.some((candidate) =>
-            candidate.sessions.some((session) => session.id === id),
-          )
-        ) {
-          speakably(`The session "${id}" left the canvas mid-revive.`)
-        }
+        lease?.assertLive()
+        const current = requireCurrentIncarnation(
+          document,
+          id,
+          expected,
+          `The session "${id}" left the canvas mid-revive.`,
+        )
+        requireOwnership(
+          id,
+          current.contextId,
+          withinContextId,
+          "a context revives only its own sessions",
+        )
         return {
           ...document,
           contexts: document.contexts.map((candidate) => ({
@@ -403,8 +574,10 @@ export const createSessionHost = (options: {
     id: string,
     targetContextId: string,
     withinContextId?: string,
+    lease?: MutationLease,
   ): Promise<void> => {
     const found = requireSession(id)
+    const expected = incarnationOf(found.session)
     requireOwnership(
       id,
       found.contextId,
@@ -429,23 +602,43 @@ export const createSessionHost = (options: {
       )
     }
     await writer.write((document: StateDocument) => {
-      const owner = document.contexts.find((context) =>
-        context.sessions.some((session) => session.id === id),
+      lease?.assertLive()
+      const current = requireCurrentIncarnation(
+        document,
+        id,
+        expected,
+        `The move of "${id}" could not commit.`,
       )
       if (
-        owner === undefined ||
         !document.contexts.some((context) => context.id === targetContextId)
       ) {
         speakably(`The move of "${id}" could not commit.`)
       }
       /* §5: move belongs to the CURRENT owner — checked again at commit,
          because another move may have won the queue since the precheck. */
-      if (withinContextId !== undefined && owner.id !== withinContextId) {
+      if (
+        withinContextId !== undefined &&
+        current.contextId !== withinContextId
+      ) {
         speakably(
-          `The session "${id}" changed owners mid-move; it now belongs to "${owner.id}".`,
+          `The session "${id}" changed owners mid-move; it now belongs to "${current.contextId}".`,
         )
       }
-      const moving = owner.sessions.find((session) => session.id === id)!
+      const moving = current.session
+      const currentDestination = hostingPort?.declaredFacts(targetContextId)
+      if (currentDestination === undefined) {
+        speakably(`The context "${targetContextId}" is not running.`)
+      }
+      if (
+        currentDestination.machine !== moving.machine ||
+        currentDestination.terminal !== moving.terminal
+      ) {
+        speakably(
+          `The session "${id}" lives on ${moving.machine}/${moving.terminal}; ` +
+            `"${targetContextId}" declares ${currentDestination.machine}/${currentDestination.terminal} — ` +
+            `a move is legal only between contexts declaring the same machine and terminal.`,
+        )
+      }
       return {
         ...document,
         contexts: document.contexts.map((context) =>
@@ -512,7 +705,11 @@ export const createSessionHost = (options: {
     }
   }
 
-  const archiveSession = async (id: string, withinContextId?: string) => {
+  const archiveSession = async (
+    id: string,
+    withinContextId?: string,
+    lease?: MutationLease,
+  ) => {
     const found = requireSession(id)
     requireOwnership(
       id,
@@ -524,49 +721,77 @@ export const createSessionHost = (options: {
        still archives — the record is the point, and the terminal side is
        already beyond reach. */
     const adapter = adapterFor(found.contextId, found.session.terminal)
-    if (adapter !== undefined && found.session.terminalSessionId !== null) {
-      await throughAdapter(found.contextId, () =>
-        adapter.kill(found.session.terminalSessionId!),
+    const terminalSessionId = found.session.terminalSessionId
+    const expected = incarnationOf(found.session)
+    let killedExternally = false
+    if (adapter !== undefined && terminalSessionId !== null) {
+      await throughAdapter(
+        found.contextId,
+        () => adapter.kill(terminalSessionId),
+        {
+          lease,
+          compensate: async () => markTerminalDead(id, terminalSessionId),
+        },
       )
+      killedExternally = true
     }
-    await writer.write((document: StateDocument) => {
-      /* The world may have moved while the adapter call was in flight — a
-         kill, a move, a rename. The commit archives what stands NOW, or
-         refuses when nothing does; the outer capture is only the wall's
-         precheck. */
-      const owner = document.contexts.find((candidate) =>
-        candidate.sessions.some((session) => session.id === id),
-      )
-      if (owner === undefined) {
-        speakably(`The session "${id}" left the canvas mid-archive.`)
-      }
-      if (withinContextId !== undefined && owner.id !== withinContextId) {
-        speakably(
-          `The session "${id}" changed owners mid-archive; it now belongs to "${owner.id}".`,
+    try {
+      await writer.write((document: StateDocument) => {
+        lease?.assertLive()
+        /* The world may have moved while the adapter call was in flight — a
+           kill, a move, a rename. The commit archives what stands NOW, or
+           refuses when nothing does; the outer capture is only the wall's
+           precheck. */
+        const current = requireCurrentIncarnation(
+          document,
+          id,
+          expected,
+          `The session "${id}" left the canvas mid-archive.`,
         )
+        if (
+          withinContextId !== undefined &&
+          current.contextId !== withinContextId
+        ) {
+          speakably(
+            `The session "${id}" changed owners mid-archive; it now belongs to "${current.contextId}".`,
+          )
+        }
+        const fresh = current.session
+        return {
+          ...document,
+          contexts: document.contexts.map((candidate) => ({
+            ...candidate,
+            sessions: candidate.sessions.filter((session) => session.id !== id),
+          })),
+          archived: [
+            ...document.archived,
+            {
+              contextId: current.contextId,
+              session: { ...fresh, alive: false },
+            },
+          ],
+        }
+      })
+    } catch (error) {
+      if (killedExternally && terminalSessionId !== null) {
+        await markTerminalDead(id, terminalSessionId)
       }
-      const fresh = owner.sessions.find((session) => session.id === id)!
-      return {
-        ...document,
-        contexts: document.contexts.map((candidate) => ({
-          ...candidate,
-          sessions: candidate.sessions.filter((session) => session.id !== id),
-        })),
-        archived: [
-          ...document.archived,
-          { contextId: owner.id, session: { ...fresh, alive: false } },
-        ],
-      }
-    })
+      throw error
+    }
   }
 
-  const restoreSession = async (id: string, withinContextId?: string) => {
+  const restoreSession = async (
+    id: string,
+    withinContextId?: string,
+    lease?: MutationLease,
+  ) => {
     const entry = writer
       .current()
       .archived.find((candidate) => candidate.session.id === id)
     if (entry === undefined) {
       speakably(`The session "${id}" is not in the archive.`)
     }
+    const expected = incarnationOf(entry.session)
     requireOwnership(
       id,
       entry.contextId,
@@ -574,6 +799,7 @@ export const createSessionHost = (options: {
       "a context restores only its own sessions",
     )
     await writer.write((document: StateDocument) => {
+      lease?.assertLive()
       /* Authority lives at commit: a concurrent restore already took the
          entry, or already put the id back on the canvas — both refuse
          rather than duplicate. */
@@ -583,6 +809,15 @@ export const createSessionHost = (options: {
       if (committed === undefined) {
         speakably(`The session "${id}" is not in the archive.`)
       }
+      if (!isIncarnation(committed.session, expected)) {
+        speakably(`The session "${id}" is not in the archive.`)
+      }
+      requireOwnership(
+        id,
+        committed.contextId,
+        withinContextId,
+        "a context restores only its own sessions",
+      )
       if (
         document.contexts.some((candidate) =>
           candidate.sessions.some((session) => session.id === id),
@@ -623,6 +858,7 @@ export const createSessionHost = (options: {
     id: string,
     displayName: string,
     withinContextId?: string,
+    lease?: MutationLease,
   ) => {
     if (!isSessionDisplayName(displayName)) {
       speakably(
@@ -630,21 +866,37 @@ export const createSessionHost = (options: {
       )
     }
     const found = requireSession(id)
+    const expected = incarnationOf(found.session)
     requireOwnership(
       id,
       found.contextId,
       withinContextId,
       "a context renames only its own sessions",
     )
-    await writer.write((document: StateDocument) => ({
-      ...document,
-      contexts: document.contexts.map((candidate) => ({
-        ...candidate,
-        sessions: candidate.sessions.map((session) =>
-          session.id === id ? { ...session, displayName } : session,
-        ),
-      })),
-    }))
+    await writer.write((document: StateDocument) => {
+      lease?.assertLive()
+      const current = requireCurrentIncarnation(
+        document,
+        id,
+        expected,
+        `The session "${id}" left the canvas mid-rename.`,
+      )
+      requireOwnership(
+        id,
+        current.contextId,
+        withinContextId,
+        "a context renames only its own sessions",
+      )
+      return {
+        ...document,
+        contexts: document.contexts.map((candidate) => ({
+          ...candidate,
+          sessions: candidate.sessions.map((session) =>
+            session.id === id ? { ...session, displayName } : session,
+          ),
+        })),
+      }
+    })
   }
 
   /** §5: update a session's card UI — the CALLER's slot on that card.
@@ -655,8 +907,10 @@ export const createSessionHost = (options: {
     card: unknown,
     slot: "context" | "agent",
     withinContextId?: string,
+    lease?: MutationLease,
   ): Promise<void> => {
     const found = requireSession(id)
+    const expected = incarnationOf(found.session)
     requireOwnership(
       id,
       found.contextId,
@@ -666,13 +920,19 @@ export const createSessionHost = (options: {
     const carried =
       card === null ? null : toJsonPaint(card, "the card draw")
     await writer.write((document: StateDocument) => {
-      if (
-        !document.contexts.some((candidate) =>
-          candidate.sessions.some((session) => session.id === id),
-        )
-      ) {
-        speakably(`The session "${id}" left the canvas mid-draw.`)
-      }
+      lease?.assertLive()
+      const current = requireCurrentIncarnation(
+        document,
+        id,
+        expected,
+        `The session "${id}" left the canvas mid-draw.`,
+      )
+      requireOwnership(
+        id,
+        current.contextId,
+        withinContextId,
+        "a context draws only on its own sessions' cards",
+      )
       return {
         ...document,
         contexts: document.contexts.map((candidate) => ({
@@ -691,7 +951,7 @@ export const createSessionHost = (options: {
     const document = writer.current()
     for (const context of document.contexts) {
       const failures: string[] = []
-      const deaths = new Set<string>()
+      const deaths = new Map<string, SessionIncarnation>()
       let sawAdapter = false
       for (const session of context.sessions) {
         if (!session.alive || session.terminalSessionId === null) continue
@@ -702,7 +962,7 @@ export const createSessionHost = (options: {
         sawAdapter = true
         try {
           if (!(await adapter.alive(session.terminalSessionId))) {
-            deaths.add(session.id)
+            deaths.set(session.id, incarnationOf(session))
           }
         } catch (error) {
           failures.push(clampDetail(messageOf(error), "The adapter call failed."))
@@ -716,7 +976,8 @@ export const createSessionHost = (options: {
               ? {
                   ...candidate,
                   sessions: candidate.sessions.map((session) =>
-                    deaths.has(session.id)
+                    deaths.has(session.id) &&
+                    isIncarnation(session, deaths.get(session.id)!)
                       ? { ...session, alive: false }
                       : session,
                   ),
@@ -744,16 +1005,18 @@ export const createSessionHost = (options: {
   }
 
   return {
-    verbsFor: (contextId): SessionVerbs => ({
-      spawn: (input) => spawnInto(contextId, input),
-      kill: (id) => killSession(id, contextId),
-      revive: (id) => reviveSession(id, contextId),
+    verbsFor: (contextId, lease): SessionVerbs => ({
+      spawn: (input) => spawnInto(contextId, input, lease),
+      kill: (id) => killSession(id, contextId, lease),
+      revive: (id) => reviveSession(id, contextId, lease),
       move: (id, targetContextId) =>
-        moveSession(id, targetContextId, contextId),
-      archive: (id) => archiveSession(id, contextId),
-      restore: (id) => restoreSession(id, contextId),
-      rename: (id, displayName) => renameSession(id, displayName, contextId),
-      draw: (id, card) => drawCard(id, card, "context", contextId),
+        moveSession(id, targetContextId, contextId, lease),
+      archive: (id) => archiveSession(id, contextId, lease),
+      restore: (id) => restoreSession(id, contextId, lease),
+      rename: (id, displayName) =>
+        renameSession(id, displayName, contextId, lease),
+      draw: (id, card) =>
+        drawCard(id, card, "context", contextId, lease),
     }),
     userVerbs: (): UserSessionVerbs => ({
       spawnInto: (contextId, input) => spawnInto(contextId, input),
@@ -778,9 +1041,11 @@ export const createSessionHost = (options: {
     registerAdapter: (contextId, terminal) => {
       byContext.set(contextId, terminal)
       byTerminalId.set(terminal.id, terminal)
+      pruneAdapterRegistry()
     },
     unregisterAdapter: (contextId) => {
       byContext.delete(contextId)
+      pruneAdapterRegistry()
     },
     pollOnce,
     startPolling: () => {

@@ -1,26 +1,25 @@
 # Rebuild progress — plain terms
 
-Updated 2026-08-03, second build session, mid-arc-C. The law is
+Updated 2026-08-03, third build session, arc-C gate repair checkpoint. The law is
 `docs/rebuild-plan.md` (NINE verbs since amendment 01). The ticket
 ledger is `issues/` here; every resolved ticket carries an `## Answer`
 with its decisions. Gate reports: `gate-arc-a.md`, `gate-arc-b.md`.
 
-Second-session amendment to the operating rule: Opus 5 may build
-*really simple* tasks (one surgical file, everything enumerated in the
-brief, kept small); Fable 5 builds everything arc-sized. Headless
-spawns don't inherit interactive permissions — an Opus headless run
-could not run `cargo`; verify its gates yourself.
+Current operating rule (Brian, 2026-08-03): use Sol xhigh for all
+delegated work. Every arc gets one builder, then a simplification pass
+and an independent adversarial review before the next arc. The root
+agent verifies all four gates itself, makes explicit-path commits, and
+does not push. Never touch `~/.config/tend/`; Brian owns the cutover.
 
 ## How to continue (Brian's operating rule for the next session)
 
-Keep the MAIN session's context small: spawn **one Fable 5 subagent per
-arc** to do the building; the main session only briefs it (point it at
-the plan + this file + the arc's tickets), reviews its report, runs the
-between-arcs gate (simplify + review subagents), and asks Brian the
-questions. If the Agent tool dies with "fork failed: Device not
-configured", spawn headless instead:
-`claude -p "$(cat prompt.txt)" --model claude-fable-5 --permission-mode acceptEdits`
-backgrounded with a `wait` so one notification covers it.
+Keep the MAIN session's context small: spawn **one Sol xhigh subagent
+per arc** to do the building; the main session only briefs it (point it
+at the plan + this file + the arc's tickets), reviews its report, runs
+the between-arcs gate (separate Sol xhigh simplify + review subagents),
+and asks Brian the questions. Each subagent creates and closes its own
+goal. Test-first evidence and the independent gate are mandatory; a
+builder's self-review is not the between-arcs review.
 
 ## Done
 
@@ -87,22 +86,60 @@ Done and committed:
 - The bridge arm (c856870c): `uds.rs` allows
   `GET /v1/views/<contextId>/<fingerprint>`, shape-checked mirror of
   the daemon's route, with the refusal table extended.
+- The first gate-repair tranche (989ada72): browser-runtime and copied
+  type surfaces agree; a newer view revision retries after a failed
+  load; crashed views recover; unavailable views fall back cleanly;
+  Bun import-graph activation, code/view pairing, and the first hosting
+  tick are pinned; the Rust/TypeScript view route and nine-verb docs
+  cannot drift silently. Root verification at that commit: 406 Bun / 0
+  fail, both typechecks, both production builds, 62 Cargo / 0 fail,
+  and a clean diff check.
 
-IN FLIGHT RIGHT NOW: a headless Fable agent ("arc-c-completion") is
-building the rest of arc C — the `RegionView.tsx` view loader (bundle
-fetch through the client port, blob import against
-`tend-view-runtime`'s globals, RegionProps per §8, error boundary →
-default view), `dispatchCommand` on the client port, App wiring
-(view present → loader), the `visual.tsx` fixture-options one-liner,
-ticket 13's types installer (into a GIVEN dir, carried as a test) and
-copy-component machinery (no new chrome — the affordance surface is a
-Brian question), and the `## Answer` blocks on tickets 12/13. Its
-report lands at
-`/private/tmp/claude-501/-Users-brianmeier-dev-michiadas/94094cc2-2b41-4355-863e-cfed6002095a/scratchpad/arc-c-completion-report.txt`
-(worktree edits uncommitted — the orchestrator commits).
+**UNCOMMITTED GATE REPAIR CHECKPOINT:** the required Sol xhigh builder,
+simplifier, and adversarial reviewer passes ran. The first review found
+eight must-fix and six should-fix seams. The repair made whole custom
+view context available, matched the installed React/DOM value surface,
+accepted memo/forwardRef/lazy views, typechecked the actual copied
+sources, rechecked ownership at draw commit, leased in-flight verbs to
+their activation, bounded daemon view history, embedded droppable
+source at build time, distinguished omitted card from explicit null,
+restored the hand over the complete agent slot, and surfaced non-ENOENT
+view-stat failures.
 
-Then: verify + commit, the arc C gate (simplify + review subagents),
-then arc D (ticket 14).
+The second adversarial review rejected five remaining families. Those
+are now independently repaired and targeted-green: the nested provider
+and view props stay whole and revision-paired; terminal incarnation CAS
+prevents double revive and stale kill/archive; condition narration is
+serialized, no-op aware, and activation-leased; immutable view hrefs
+remain one-import-per-href instead of being re-evaluated by a fake LRU;
+and move revalidates destination terminal facts at commit. Follow-up
+simplification also pruned retired adapters, narrowed the Lucide facade
+instead of copying its 39 MiB package, and made the droppable-source
+descriptor the single path source.
+
+Current targeted evidence after the second repair: 115 core tests / 0
+fail / 320 expects; 99 UI tests pass with exactly one deliberately held
+M8 stale-dispatch test failing; both typechecks pass. Earlier production
+builds pass. The worktree is frozen, uncommitted, and `git diff --check`
+is clean. Do not call arc C complete from this evidence: the held branch
+must be implemented after Brian rules, then all four gates and a final
+simplify + adversarial review must run over the resulting state.
+
+**Waiting on Brian before the final arc-C branch:**
+- S1: whether context top-level evaluation times out at 30 seconds and
+  terminal `alive` at 5 seconds, with the proposed two timeout sentences.
+- M5: whether every symbolic link in a context is refused loudly, with
+  the proposed refusal sentence.
+- M8: whether old pixels, props, and provider freeze together while a
+  replacement view loads, and command dispatch refuses during that
+  interval with the proposed waiting sentence.
+- Copy approval for the five new defensive messages inventoried below.
+
+After Brian rules: re-engage the Arc C builder red→green for S1/M5/M8,
+run all four root gates, run one final Sol xhigh simplify + independent
+review pair, resolve every finding, update tickets 12–13 and write
+`gate-arc-c.md`, then make an explicit-path commit. Only then start arc
+D (ticket 14).
 
 **Brian's arc-C rulings (2026-08-03, this session):**
 - Revive glyph: Play returns (5a24806d) — 0.1.7's glyph on the card;
@@ -125,6 +162,19 @@ then arc D (ticket 14).
 - Rename-to-empty: 0.1.7 cleared the name; the new law refuses
   (validated like spawn's) — plan-decided, reported for visibility,
   no objection.
+
+**Exact copy still awaiting Brian's veto:**
+- `The context did not finish loading within 30 seconds.`
+- `The terminal adapter did not answer within 5 seconds.`
+- `Tend cannot load the symbolic link "<relative-path>" in context
+  "<directory-name>"; every context file must live inside its context
+  directory.`
+- `This view is waiting for its updated code before it can run commands.`
+- `sessions.draw needs its card (use null to clear it).`
+- `The view could not be inspected.`
+- `The session "${id}" left the canvas mid-kill.`
+- `The session "${id}" left the canvas mid-rename.`
+- `[tend] a retired adapter call could not be reconciled:`
 
 ## Standing decisions worth re-reading
 

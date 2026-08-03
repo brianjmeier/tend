@@ -41,6 +41,11 @@ export type StateWriter = {
   current(): StateDocument
   /** Queue an update; resolves with the applied document once it is on disk. */
   write(update: (document: StateDocument) => StateDocument): Promise<StateDocument>
+  /** Queue a conditional update. Returning undefined decides, against the
+   *  serialized current document, that no commit or revision is needed. */
+  writeIfChanged(
+    update: (document: StateDocument) => StateDocument | undefined,
+  ): Promise<StateDocument>
   /** Hear every committed document, in order. Returns the unsubscribe. */
   subscribe(listener: (document: StateDocument) => void): () => void
   /** Finish the queued work and stop accepting writes. */
@@ -96,8 +101,8 @@ export const openStateWriter = async (options: {
     await rename(temporaryPath, documentPath)
   }
 
-  const write = (
-    update: (document: StateDocument) => StateDocument,
+  const queueUpdate = (
+    update: (document: StateDocument) => StateDocument | undefined,
   ): Promise<StateDocument> => {
     if (closed) {
       return Promise.reject(
@@ -106,6 +111,7 @@ export const openStateWriter = async (options: {
     }
     const applied = tail.then(async () => {
       const updated = update(current)
+      if (updated === undefined) return current
       const next = deepFreeze({ ...updated, revision: current.revision + 1 })
       await persist(next)
       current = next
@@ -127,9 +133,14 @@ export const openStateWriter = async (options: {
     return applied
   }
 
+  const write = (
+    update: (document: StateDocument) => StateDocument,
+  ): Promise<StateDocument> => queueUpdate(update)
+
   return {
     current: () => current,
     write,
+    writeIfChanged: queueUpdate,
     subscribe: (listener) => {
       listeners.add(listener)
       return () => {

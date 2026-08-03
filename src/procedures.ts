@@ -82,10 +82,10 @@ export const buildProcedures = (options: {
     },
     "sessions.draw": async (input) => {
       const body = expectOnly(input, "sessions.draw", ["id", "card"])
-      await user.draw(
-        expectString(body.id, "id"),
-        Object.hasOwn(body, "card") ? body.card : null,
-      )
+      if (!Object.hasOwn(body, "card")) {
+        speakably("sessions.draw needs its card (use null to clear it).")
+      }
+      await user.draw(expectString(body.id, "id"), body.card)
     },
     "sessions.archive": async (input) => {
       const body = expectOnly(input, "sessions.archive", ["id"])

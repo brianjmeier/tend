@@ -26,6 +26,9 @@
  */
 export const MAXIMUM_CONTEXT_VIEW_BYTES = 512 * 1024
 
+/** The recent immutable versions retained at both ends of the view route. */
+export const MAXIMUM_RECENT_CONTEXT_VIEWS = 16
+
 /** The §8 bundle route. Rust compile-reads this source and ratchets its bridge
  *  allowlist against the same shape (`src-tauri/src/uds.rs`). */
 export const CONTEXT_VIEW_ROUTE_PATTERN =
@@ -35,6 +38,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
   Record<string, readonly string[]>
 > = Object.freeze({
   react: Object.freeze([
+    "Activity",
     "Children",
     "Component",
     "Fragment",
@@ -42,6 +46,10 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "PureComponent",
     "StrictMode",
     "Suspense",
+    "act",
+    "cache",
+    "cacheSignal",
+    "captureOwnerStack",
     "cloneElement",
     "createContext",
     "createElement",
@@ -58,6 +66,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "useDebugValue",
     "useDeferredValue",
     "useEffect",
+    "useEffectEvent",
     "useId",
     "useImperativeHandle",
     "useInsertionEffect",
@@ -73,7 +82,21 @@ export const CONTEXT_VIEW_MODULES: Readonly<
   ]),
   "react/jsx-runtime": Object.freeze(["Fragment", "jsx", "jsxs"]),
   "react/jsx-dev-runtime": Object.freeze(["Fragment", "jsxDEV"]),
-  "react-dom": Object.freeze(["createPortal", "flushSync", "version"]),
+  "react-dom": Object.freeze([
+    "createPortal",
+    "flushSync",
+    "preconnect",
+    "prefetchDNS",
+    "preinit",
+    "preinitModule",
+    "preload",
+    "preloadModule",
+    "requestFormReset",
+    "unstable_batchedUpdates",
+    "useFormState",
+    "useFormStatus",
+    "version",
+  ]),
   "lucide-react": Object.freeze([
     "Archive",
     "Check",

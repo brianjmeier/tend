@@ -334,6 +334,51 @@ describe("searching the canvas", () => {
     expect(sessionNamesIn(view.container)).toEqual(["PR #16 · netlify move"])
   })
 
+  test("search filters the default shell without truncating a custom view's props or tend/ui runtime", async () => {
+    const sessions = [
+      aSession("sess-15", "PR #15 · registro auth"),
+      aSession("sess-16", "PR #16 · netlify move"),
+    ]
+    const context: TendCanvasContext = {
+      ...aContext("pr-babysitters", "PR Babysitters", sessions),
+      view: {
+        href: "/v1/views/pr-babysitters/search-whole",
+        fingerprint: "search-whole",
+      },
+    }
+    const client = createFakeTendClient(ready([context]), {
+      fetchViewBundle: async () =>
+        [
+          `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+          `const tendUi = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]`,
+          `export default (props) => runtime.createElement(`,
+          `  "div",`,
+          `  null,`,
+          `  runtime.createElement("p", { "data-custom-prop-names": "" }, props.sessions.map((session) => session.displayName).join(" | ")),`,
+          `  runtime.createElement("p", { "data-custom-runtime-names": "" }, tendUi.useContextView().sessions.map((session) => session.displayName).join(" | ")),`,
+          `)`,
+        ].join("\n"),
+    })
+    const view = render(<TendApp client={client} />)
+    await waitFor(() =>
+      expect(
+        view.container.querySelector("[data-custom-runtime-names]"),
+      ).not.toBeNull(),
+    )
+
+    search(view, "netlify")
+
+    expect(regionIds(view)).toEqual(["pr-babysitters"])
+    expect(regionOf(view, "pr-babysitters").textContent).toContain("1 session")
+    const allNames = sessions.map((session) => session.displayName).join(" | ")
+    expect(
+      view.container.querySelector("[data-custom-prop-names]")?.textContent,
+    ).toBe(allNames)
+    expect(
+      view.container.querySelector("[data-custom-runtime-names]")?.textContent,
+    ).toBe(allNames)
+  })
+
   test("says so when nothing matches, and restores the canvas when cleared", () => {
     const view = render(<TendApp client={busyClient()} />)
 

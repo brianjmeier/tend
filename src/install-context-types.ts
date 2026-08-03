@@ -38,6 +38,8 @@ import { fileURLToPath } from "node:url"
 
 import ts from "typescript"
 
+import { CONTEXT_VIEW_MODULES } from "./context-view-surface"
+
 const repositoryRoot = resolve(fileURLToPath(new URL(".", import.meta.url)), "..")
 
 /** The served modules (§12), each named by its entry source. */
@@ -81,9 +83,30 @@ export const installContextTypes = (configDirectory: string): void => {
 
   emitServedModuleDeclarations(join(typesDirectory, "modules"))
   vendorTypePackages(join(typesDirectory, "vendor"))
+  writeLucideFacade(join(typesDirectory, "modules", "lucide-react.d.ts"))
   write(
     join(configDirectory, "tsconfig.json"),
     `${JSON.stringify(editorTsconfig(), null, 2)}\n`,
+  )
+}
+
+/** Editors see exactly the five icons the runtime and bundler publish. This
+ *  mirrors lucide-react's public icon type without copying its 39 MiB package
+ *  tree into every config directory. */
+const writeLucideFacade = (path: string): void => {
+  const names = CONTEXT_VIEW_MODULES["lucide-react"] ?? []
+  write(
+    path,
+    [
+      `import type { ForwardRefExoticComponent, RefAttributes, SVGProps } from "react"`,
+      `export interface LucideProps extends RefAttributes<SVGSVGElement>, Partial<SVGProps<SVGSVGElement>> {`,
+      `  size?: string | number`,
+      `  absoluteStrokeWidth?: boolean`,
+      `}`,
+      `export type LucideIcon = ForwardRefExoticComponent<Omit<LucideProps, "ref"> & RefAttributes<SVGSVGElement>>`,
+      ...names.map((name) => `export declare const ${name}: LucideIcon`),
+      ``,
+    ].join("\n"),
   )
 }
 
@@ -170,6 +193,7 @@ const editorTsconfig = () => ({
       "react/jsx-runtime": ["./types/vendor/react/jsx-runtime.d.ts"],
       "react/jsx-dev-runtime": ["./types/vendor/react/jsx-dev-runtime.d.ts"],
       "react-dom": ["./types/vendor/react-dom/index.d.ts"],
+      "lucide-react": ["./types/modules/lucide-react.d.ts"],
       csstype: ["./types/vendor/csstype/index.d.ts"],
     },
   },

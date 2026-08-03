@@ -343,9 +343,8 @@ export function SessionState({
   )
 }
 
-/* One slot's matched reading, in its voice: the context slot prints, the
-   agent slot's title line wears the hand — the one place handwriting appears
-   on a card. Chips are glance tokens and print in both voices. */
+/* One slot's matched reading, in its voice: the context slot prints and the
+   whole agent slot wears the hand, chips included (§2, §9). */
 function CardSlot({
   reading,
   voice,
@@ -353,8 +352,11 @@ function CardSlot({
   readonly reading: CardSlotReading
   readonly voice: "print" | "hand"
 }) {
+  if (reading.title === undefined && reading.chips.length === 0) return null
   return (
-    <>
+    <span
+      className={`session-card__slot session-card__slot--${voice}`}
+    >
       {reading.title === undefined ? null : (
         <span
           className={
@@ -375,7 +377,7 @@ function CardSlot({
           ))}
         </span>
       )}
-    </>
+    </span>
   )
 }
 

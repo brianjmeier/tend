@@ -22,7 +22,6 @@
 import {
   Component,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ComponentType,
@@ -30,10 +29,27 @@ import {
 } from "react"
 
 import type { TendCanvasContext, TendClientPort } from "./client"
-import { DefaultContextView, type RegionProps } from "./tend-ui"
+import {
+  DefaultContextView,
+  TendViewProvider,
+  type RegionProps,
+  type SessionAffordances,
+} from "./tend-ui"
 import { publishContextViewRuntime } from "./tend-view-runtime"
 
 type ViewComponent = ComponentType<RegionProps>
+
+const REACT_COMPONENT_TYPES = new Set([
+  Symbol.for("react.forward_ref"),
+  Symbol.for("react.lazy"),
+  Symbol.for("react.memo"),
+])
+
+const isViewComponent = (value: unknown): value is ViewComponent =>
+  typeof value === "function" ||
+  (typeof value === "object" &&
+    value !== null &&
+    REACT_COMPONENT_TYPES.has(Reflect.get(value, "$$typeof") as symbol))
 
 const speakable = (error: unknown): string =>
   error instanceof Error && error.message.length > 0
@@ -57,7 +73,7 @@ const importViewModule = async (source: string): Promise<ViewComponent> => {
     URL.revokeObjectURL(url)
   }
   const component = (module as { default?: unknown }).default
-  if (typeof component !== "function") {
+  if (!isViewComponent(component)) {
     throw new Error(
       "The view module does not default-export a React component.",
     )
@@ -70,10 +86,16 @@ const loadView = (
   fetchViewBundle: TendClientPort["fetchViewBundle"],
 ): Promise<ViewComponent> => {
   const cached = loadedViews.get(href)
-  if (cached !== undefined) return cached
+  if (cached !== undefined) {
+    loadedViews.delete(href)
+    loadedViews.set(href, cached)
+    return cached
+  }
   const loading = fetchViewBundle(href).then(importViewModule)
   loadedViews.set(href, loading)
-  loading.catch(() => loadedViews.delete(href))
+  loading.catch(() => {
+    if (loadedViews.get(href) === loading) loadedViews.delete(href)
+  })
   return loading
 }
 
@@ -133,44 +155,56 @@ export function RegionView({
   context,
   client,
   revision,
+  titleId = "context-view-title",
+  affordances,
 }: {
   readonly context: TendCanvasContext
   readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchCommand">
   /** The snapshot's monotonic revision — a loader retry/reset signal, never
    *  part of the context-authored RegionProps. */
   readonly revision: number
+  readonly titleId?: string
+  readonly affordances?: SessionAffordances
 }) {
   const href = context.view?.href ?? null
   const [loaded, setLoaded] = useState<{
     readonly href: string
     readonly component: ViewComponent
+    readonly context: TendCanvasContext
+    readonly revision: number
   } | null>(null)
   const [failure, setFailure] = useState<{
     readonly href: string
-    readonly revision: number
     readonly message: string
   } | null>(null)
-  const attemptedRevision = useRef(new Map<string, number>())
+  const failedAttempt = useRef<{
+    readonly href: string
+    readonly revision: number
+  } | null>(null)
+  const lastCompatible = useRef<{
+    readonly href: string
+    readonly context: TendCanvasContext
+    readonly revision: number
+  } | null>(null)
 
   useEffect(() => {
     if (href === null) return
-    const attempted = attemptedRevision.current.get(href)
-    if (attempted !== undefined && attempted >= revision) return
-    attemptedRevision.current.set(href, revision)
-    setFailure((current) =>
-      current?.href === href && current.revision < revision ? null : current,
-    )
+    const failed = failedAttempt.current
+    if (failed?.href === href && failed.revision >= revision) return
+    setFailure((current) => (current?.href === href ? null : current))
     let cancelled = false
     loadView(href, client.fetchViewBundle).then(
       (component) => {
         if (!cancelled) {
-          setLoaded({ href, component })
+          failedAttempt.current = null
+          setLoaded({ href, component, context, revision })
           setFailure((current) => (current?.href === href ? null : current))
         }
       },
       (error) => {
         if (!cancelled) {
-          setFailure({ href, revision, message: speakable(error) })
+          failedAttempt.current = { href, revision }
+          setFailure({ href, message: speakable(error) })
         }
       },
     )
@@ -178,13 +212,6 @@ export function RegionView({
       cancelled = true
     }
   }, [href, client, revision])
-
-  /* The dispatcher closes over its own context: a view can only ask for
-     what its context provides (§8). */
-  const dispatch = useMemo<RegionProps["dispatch"]>(
-    () => (command, input) => client.dispatchCommand(context.id, command, input),
-    [client, context.id],
-  )
 
   if (href === null) return <DefaultContextView />
   if (failure !== null && failure.href === href) {
@@ -199,9 +226,22 @@ export function RegionView({
      paint — never a blank. */
   if (loaded === null) return <DefaultContextView />
 
+  if (loaded.href === href) {
+    lastCompatible.current = { href, context, revision }
+  }
+  const compatible =
+    loaded.href === href
+      ? { context, revision }
+      : lastCompatible.current?.href === loaded.href
+        ? lastCompatible.current
+        : loaded
+  const renderedContext = compatible.context
+  const dispatch: RegionProps["dispatch"] = (command, input) =>
+    client.dispatchCommand(renderedContext.id, command, input)
+
   const props: RegionProps = {
-    draw: context.draw ?? null,
-    sessions: context.sessions.map((session) => ({
+    draw: renderedContext.draw ?? null,
+    sessions: renderedContext.sessions.map((session) => ({
       id: session.id,
       displayName: session.displayName,
       alive: session.alive,
@@ -213,15 +253,26 @@ export function RegionView({
       },
     })),
     frame:
-      context.frame === null
+      renderedContext.frame === null
         ? null
-        : { kind: context.frame.kind, detail: context.frame.detail },
+        : {
+            kind: renderedContext.frame.kind,
+            detail: renderedContext.frame.detail,
+          },
     dispatch,
   }
   const View = loaded.component
   return (
-    <ViewErrorBoundary key={loaded.href} revision={revision}>
-      <View {...props} />
-    </ViewErrorBoundary>
+    <TendViewProvider
+      runtime={{
+        context: renderedContext,
+        titleId,
+        ...(affordances === undefined ? {} : { affordances }),
+      }}
+    >
+      <ViewErrorBoundary key={loaded.href} revision={compatible.revision}>
+        <View {...props} />
+      </ViewErrorBoundary>
+    </TendViewProvider>
   )
 }

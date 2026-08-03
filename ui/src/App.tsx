@@ -116,6 +116,7 @@ type ArchivedSessionsSurface = {
 
 function ContextRegion({
   context,
+  wholeContext,
   revision,
   index,
   wide,
@@ -126,6 +127,9 @@ function ContextRegion({
   onDragTargetChange,
 }: {
   readonly context: TendCanvasContext
+  /** Search may narrow the shell/default cards; authored views receive the
+   *  untouched region from the snapshot (§8). */
+  readonly wholeContext: TendCanvasContext
   readonly revision: number
   readonly index: number
   readonly wide: boolean
@@ -185,7 +189,13 @@ function ContextRegion({
           {context.view === null ? (
             <DefaultContextView />
           ) : (
-            <RegionView context={context} client={client} revision={revision} />
+            <RegionView
+              context={wholeContext}
+              client={client}
+              revision={revision}
+              titleId={runtime.titleId}
+              affordances={affordances}
+            />
           )}
         </div>
       </TendViewProvider>
@@ -668,6 +678,11 @@ export function TendApp({
               <ContextRegion
                 key={context.id}
                 context={context}
+                wholeContext={
+                  snapshot.contexts.find(
+                    (candidate) => candidate.id === context.id,
+                  ) ?? context
+                }
                 revision={snapshot.revision}
                 index={index}
                 wide={
