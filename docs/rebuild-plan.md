@@ -1,7 +1,7 @@
 # Tend rebuild plan
 
 *This file is the whole plan. The rebuild session follows it exactly.
-§13 lists the points still open for Brian's review; everything else is
+§14 lists the points still open for Brian's review; everything else is
 decided.*
 
 ## 1. Goal
@@ -10,10 +10,73 @@ Brian uses Tend for everyday work. Tend is small, simple, and direct: a
 UI that shows a workflow in action, and an SDK through which the user and
 their agents control it.
 
-## 2. The tree today
+## 2. Glossary
+
+Every Tend word, defined once. The plan and the code use these terms
+exactly.
+
+- **Canvas** — the app's main surface: every context's region in one
+  window.
+- **Context** — one unit of user configuration: a directory under
+  `~/.config/tend/contexts/` whose `tend.context.ts` default-exports a
+  `defineContext({...})` value. A context owns a region and a set of
+  sessions.
+- **Region** — the area of the canvas a context owns. Its interior is
+  rendered by the context's view or the default components.
+- **Session** — a terminal program Tend spawned (a Zellij session),
+  shown as a card, owned by exactly one context, take-over-able.
+- **Card** — a session's tile on its context's region: Tend-owned facts
+  (display name, alive) plus whatever card draw it carries.
+- **Draw** — opaque JSON published for rendering, via `tend.draw`
+  (region) or `tend.sessions.draw` (card). Tend carries draws unread.
+- **Verb** — one of the five SDK operations (§4). The only things Tend
+  can do.
+- **SDK / the `tend` handle** — the object holding the verbs, passed
+  into every closure Tend calls, and the single source agents' tools are
+  derived from.
+- **Command** — a named closure a context defines under `commands`: a
+  typed input, a `run(tend, input)` body, a JSON result. It is how an
+  agent (through the derived tools) asks a context to do something the
+  context knows how to do — "babysit this PR" — with the same `tend`
+  handle and the same verbs as everything else.
+- **Loop** — the closure Tend schedules on its `every`: looks at the
+  world, restates the context's UI with verbs.
+- **Arrival** — the closure invoked when a session is moved into the
+  context.
+- **Machine** — where a context runs: `local()` or `ssh({ host })`.
+  Hosting configuration, written explicitly in every context.
+- **Daemon** — the background Tend process that hosts contexts and
+  serves the canvas over a unix socket. One per machine; the app talks
+  to the local one.
+- **Satellite** — the daemon on a remote machine, reached through a
+  Tend-managed tunnel. Same binary, same wire as the local daemon.
+- **Snapshot** — one complete, immutable state document with a
+  monotonically increasing revision; the wire's only payload.
+- **Frame** — Tend's own line on a region about its machinery (a failing
+  loop, machine provisioning). The one voice that is Tend's.
+- **Take-over** — attaching the app's terminal to a session to work in
+  it directly.
+- **Agent** — the program running inside a session. It holds the same
+  SDK as tools, scoped by its identity.
+- **Capability** — the session-scoped credential (daemon socket path +
+  token) Tend injects into a spawned session's environment. Every agent
+  call carries it; identity and scope are enforced daemon-side from it.
+- **Program adapter** — per-program glue that reads the capability and
+  registers the derived tools inside the agent. Tend ships one for pi;
+  any program can speak the same wire with the capability directly.
+- **The hand / print** — the two rendering voices: agent-authored draws
+  render in the handwritten face; everything else prints firm.
+- **Component / `tend/ui`** — the React base library that renders draws;
+  its defaults are droppable source the user owns (§9).
+- **View** — `tend.view.tsx` beside a context's entry: an optional React
+  component owning the region's interior.
+- **Hosting** — the daemon discovering, running, supervising, and
+  hot-reloading context files.
+
+## 3. The tree today
 
 - **`ui/`** — the renderer: `tend-ui.tsx` and every component (the shadcn
-  source, §8), styles, client decoders, tauri client, visual fixtures +
+  source, §9), styles, client decoders, tauri client, visual fixtures +
   harness (`bun run dev`, then `visual.html?state=<name>`), tests.
 - **`src-tauri/`** — the native shell: window, attachment terminal (PTY /
   zellij attach — take-over), settings, daemon ensure/probe/retirement
@@ -25,30 +88,30 @@ their agents control it.
   real build id and `/v1/canvas/stream` with one empty snapshot. The
   rebuild replaces the stub from the inside out.
 - Branch `claude/fresh-canvas`. Reference implementations for salvage
-  (§12) live at `claude/two-props-daily-driver` @ `da96f33b`; the
+  (§13) live at `claude/two-props-daily-driver` @ `da96f33b`; the
   installed 0.1.7 app was built from that commit and stays untouched
   (`~/.config/tend/` is out of bounds) until M5 ships.
 - **Gates:** `bun test` (0 fail) · `bun run check-types` ·
   `bun run build:sidecar && bun run build` · `cargo test` from
   `src-tauri/` (0 fail). Judge by 0 fail, never by totals.
 
-## 3. Architecture
+## 4. Architecture
 
-**Tend is a framework and a library.**
+**Tend is a library; the daemon hosts what you define with it.** A
+context file default-exports one value built by one call —
+`defineContext({...})` (§6). Tend discovers the file, runs it, and calls
+the closures inside that value; all machinery around them — loop cadence,
+supervision, backoff, the "which loop failed and why" display, the
+graying of a failing loop's output, hot reload — is Tend's, written once.
+There are no magic export names and no implicit contracts:
+`defineContext`'s parameter type is the whole authoring surface. Authors
+write plain `async`/`await` TypeScript; Effect stays inside the daemon.
 
-*Framework: Tend calls you.* A context exports functions; Tend owns all
-machinery around them — `setup` (optional, once per activation), `loop`
-(Tend owns cadence, supervision, backoff, the "which loop failed and why"
-display, and the graying of a failing loop's output), commands, arrivals.
-Authors write plain `async`/`await` TypeScript; Effect stays inside the
-daemon.
-
-*Library: one SDK.* The `tend` handle is passed into every framework
-call. It is the same SDK for the user's context code and for agents: an
-agent's toolset is mechanically derived from the SDK — one list read
-twice — and callers differ only in scope, enforced by identity. Every
-write carries its author; agent-authored draws wear the hand, everything
-else prints.
+*One SDK.* The `tend` handle is passed into every closure Tend calls. It
+is the same SDK for the user's context code and for agents: an agent's
+toolset is mechanically derived from the SDK — one list read twice — and
+callers differ only in scope, enforced by identity. Every write carries
+its author; agent-authored draws wear the hand, everything else prints.
 
 **The five verbs — all Tend can do:**
 
@@ -60,19 +123,19 @@ else prints.
 
 **Draws are opaque.** Tend carries them unread, end to end; the meaning
 of what a context knows is expressed by calling verbs from its own logic,
-and rendered by components (§7–8). A capability joins Tend only as a new
+and rendered by components (§8–9). A capability joins Tend only as a new
 verb on this list.
 
 **Everything is explicit.** A context states every choice in its file;
 an omitted field never means something. The flagship case: `machine` is
-always written — `local()` or `ssh(...)` (§9).
+always written — `local()` or `ssh(...)` (§10).
 
 **The context is a component, one level up.** Facts in, UI derived: the
 loop looks at the world and restates what it sees each pass. A fact born
 elsewhere (a command, an arrival) uses the same verbs — the pen is in
 every hand by construction.
 
-## 4. The SDK
+## 5. The SDK
 
 ```ts
 /** The one handle. Same shape for context code and (as tools) for agents. */
@@ -95,72 +158,86 @@ export interface Tend {
   }
 }
 
-/** Opaque to Tend. Rendered by your view or the default components (§8). */
+/** Opaque to Tend. Rendered by your view or the default components (§9). */
 export type Draw = unknown
 ```
 
 - **Reads are props.** The five verbs are all writes. What the loop needs
   to know — the context's current sessions — arrives as an argument:
-  `loop(tend, ctx)` with `ctx.sessions` as `{id, displayName, alive}[]`.
+  `loop.run(tend, ctx)` with `ctx.sessions` as `{id, displayName, alive}[]`.
   State comes in as props, effects go out as verbs.
 - `spawn` belongs to the calling context; sessions live where their
-  context lives (§9). Moving is its own verb.
+  context lives (§10). Moving is its own verb.
 - Errors are plain thrown `Error`s with speakable messages.
 
-## 5. The framework contract
+**How agents hold it.** At spawn, Tend injects a capability into the
+session's environment: the daemon's socket path and a session-scoped
+token. The daemon serves the derived tool surface against it — the five
+verbs plus the owning context's commands, one tool per entry, schemas
+generated from the `Tend` interface (one list read twice). A program
+adapter registers those tools inside the agent; Tend ships the pi
+adapter, which reads the capability on startup. The adapter is
+convenience, not privilege: any program in any session can speak the same
+wire with the capability directly. Identity rides the token — the daemon
+stamps each write's author from it (`cardAuthor` in §7) and enforces
+scope from it.
+
+## 6. The context file
 
 ```ts
 // ~/.config/tend/contexts/<dir>/tend.context.ts — the whole authoring surface
-import { local, ssh, type Tend, type ContextState } from "tend"
+import { defineContext, local, ssh } from "tend"
 
-export const context = {
-  id: "pr-babysitters",          // identity is declared, not located (§10)
+export default defineContext({
+  id: "pr-babysitters",          // identity is declared, not located (§11)
   title: "PR Babysitters",
   machine: local(),              // or ssh({ host: "dev-brian" }) — always written
-  loop: { every: "30s" },        // present exactly when a loop export exists
-}
 
-export async function setup(tend: Tend) { /* optional, once per activation */ }
-
-export async function loop(tend: Tend, ctx: ContextState) {
-  const prs = await watchedPullRequests()                  // userland, daemon-side
-  const stacks = placeInStacks(prs)                        // userland
-  for (const pr of prs) {
-    tend.sessions.draw(pr.sessionId, cardFor(pr, stacks))
-  }
-  await tend.draw(regionFor(prs, ctx.sessions))
-}
-
-export const commands = {
-  "babysit-pr": {
-    description: "Watch a PR in a new session.",
-    async run(tend: Tend, input: { url: string }) {
-      const session = await tend.sessions.spawn({
-        displayName: prName(input.url),
-        launch: launchFor(input.url),
-      })
-      return { sessionId: session.id }
+  loop: {
+    every: "30s",                // the cadence sits beside the code it schedules
+    async run(tend, ctx) {
+      const prs = await watchedPullRequests()              // userland, daemon-side
+      const stacks = placeInStacks(prs)                    // userland
+      for (const pr of prs) {
+        tend.sessions.draw(pr.sessionId, cardFor(pr, stacks))
+      }
+      await tend.draw(regionFor(prs, ctx.sessions))
     },
   },
-}
+
+  commands: {
+    "babysit-pr": {
+      description: "Watch a PR in a new session.",
+      async run(tend, input: { url: string }) {
+        const session = await tend.sessions.spawn({
+          displayName: prName(input.url),
+          launch: launchFor(input.url),
+        })
+        return { sessionId: session.id }
+      },
+    },
+  },
+})
 ```
 
-Framework behavior — Tend's, never authored:
+Hosting behavior — Tend's, never authored:
 
+- **The file's top level runs once per activation.** That is all the
+  setup there is; there is no setup hook.
 - **Discovery + reload.** Contexts live under `~/.config/tend/contexts/`,
   fingerprinted; a change rebuilds and validates before activating; a
   failed reload keeps the last working version running and shows the
   error on the region. Dot-dirs and `.bak` names are skipped.
-- **Loop ownership.** Tend schedules `loop` on its `every`, supervises
-  it, backs off on repeated failure (doubling, capped), prints the
-  labeled failure on the region, and grays the context's output while its
-  loop is failing.
+- **Loop ownership.** Tend schedules `loop.run` on its `every`,
+  supervises it, backs off on repeated failure (doubling, capped), prints
+  the labeled failure on the region, and grays the context's output while
+  its loop is failing.
 - **Commands** are invocable by agents through the derived tools; same
   `tend` handle, same verbs, invocation-stable results.
-- **Arrivals.** A session moved into a context triggers its arrival
-  export (signature settled when first needed).
+- **Arrivals.** A session moved into a context triggers its `arrival`
+  entry (signature settled when first needed).
 
-## 6. The wire
+## 7. The wire
 
 One snapshot document, complete and immutable, revision-monotonic:
 
@@ -184,16 +261,16 @@ One snapshot document, complete and immutable, revision-monotonic:
 }
 ```
 
-- `region` and `cards` are carried, never read. `frame` is the framework
-  speaking about its own machinery (loop failure, machine provisioning) —
-  the one voice that is Tend's.
+- `region` and `cards` are carried, never read. `frame` is Tend speaking
+  about its own machinery (loop failure, machine provisioning) — the one
+  voice that is Tend's.
 - The renderer's client layer (`ui/src/client.ts` / `canvas-stream.ts` /
   `tauri-client.ts`) is re-cut to this shape — the one place the rebuild
   edits `ui/`. Components stay; App's data wiring adapts.
 - Decoders name every key they accept and refuse the rest.
-- Every daemon route gets its `src-tauri/src/uds.rs` allowlist arm (§11).
+- Every daemon route gets its `src-tauri/src/uds.rs` allowlist arm (§12).
 
-## 7. Views
+## 8. Views
 
 Context code runs in the daemon (Bun); pixels render in the app
 (browser). Draws carry data across; components turn it into pixels. Per
@@ -203,22 +280,20 @@ error boundary → default view with the labeled failure. Pipeline:
 fingerprint tick → browser-target bundle (react/tend-ui as externals) →
 served by the daemon → blob import.
 
-## 8. Components are shadcn
+## 9. Components are shadcn
 
 `tend/ui` is the base library for a quick start, and the default view and
 cards are droppable source the user owns: import the defaults, or take
-the source into your config and edit it freely. What you copy, you own;
-updates flow only into unedited copies' replacements. Copying is the act
-— no scaffolds. Default-component conventions (the `Draw` shape the
-default card renders: a title line, quiet chips, a tone) are documented
-by those components and belong to whoever holds the file.
+the source into your config and edit it freely. What you copy, you own.
+Copying is the act — no scaffolds. Default-component conventions (the
+`Draw` shape the default card renders: a title line, quiet chips, a tone)
+are documented by those components and belong to whoever holds the file.
 
-## 9. Machines
+## 10. Machines
 
 A context writes where it runs: `machine: local()` or
-`machine: ssh({ host })`. The machine is framework configuration — it
-says where the verbs execute, and the author's code is identical either
-way.
+`machine: ssh({ host })`. The machine is hosting configuration — it says
+where the verbs execute, and the author's code is identical either way.
 
 **One daemon binary, one wire protocol, one implementation of every
 verb.** Polymorphism lives only at the edge:
@@ -245,7 +320,7 @@ the laptop closed; reconnect reads the current snapshot. v1:
 machine-per-context; sessions live where their context lives; take-over
 rides the ssh session-attach.
 
-## 10. Doctrine
+## 11. Doctrine
 
 - **Trust.** Context code is installed and trusted by the user. RPC input
   is validated and the local transport hardened.
@@ -264,7 +339,7 @@ rides the ssh session-attach.
   stale ones.
 - **Never spawn a process per SDK call.**
 
-## 11. Operational rules
+## 12. Operational rules
 
 - Tend's Zellij universe is private:
   `ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-<uid>`. A bare `zellij` addresses
@@ -289,7 +364,7 @@ rides the ssh session-attach.
   names an author may import and the names the daemon injects are one
   list read twice).
 
-## 12. Build order — milestones, each landing green
+## 13. Build order — milestones, each landing green
 
 Salvage rule: `claude/two-props-daily-driver` holds working
 implementations — Zellij pane addressing, corpse clearing, revive, the
@@ -297,18 +372,19 @@ discovery/fingerprint walk, the view bundler. Salvage deliberately: copy,
 trim to this plan, own it.
 
 - **M0 — walking skeleton.** The stub grows into the real daemon:
-  discovery reads one context dir, runs `loop(tend, ctx)` on its cadence,
-  `tend.draw` lands in a real snapshot, the re-cut client renders it.
-  One context file on disk renders on the canvas. Gates from §2, plus:
-  edit the context → hot reload; kill its loop → labeled frame.
+  discovery reads one context dir, runs `loop.run(tend, ctx)` on its
+  cadence, `tend.draw` lands in a real snapshot, the re-cut client
+  renders it. One context file on disk renders on the canvas. Gates from
+  §3, plus: edit the context → hot reload; kill its loop → labeled frame.
 - **M1 — sessions.** `spawn` / `kill` / `move` over salvaged Zellij
   transport; cards appear; take-over works; revive returns. Manual smoke:
   spawn from a command, attach, type, kill.
 - **M2 — cards + views.** `sessions.draw`, the default card's documented
   convention, the `tend.view.tsx` pipeline, the types installer,
   droppable default source. A workers demo context is the proof.
-- **M3 — agents hold the SDK.** Tools derived from the `Tend` interface,
-  capability identity, `cardAuthor: "agent"` wearing the hand.
+- **M3 — agents hold the SDK.** Capability injection at spawn, the tool
+  surface derived from the `Tend` interface, the pi program adapter,
+  `cardAuthor: "agent"` wearing the hand.
 - **M4 — machines.** `ssh()` end to end against the devbox: provision,
   tunnel, narrate, merge.
 - **M5 — daily driver.** babysitters / reviewers / workers written as
@@ -319,11 +395,11 @@ Operating model: Opus subagents implement milestone tickets, Fable
 orchestrates and reviews, Brian vetoes decisions and user-facing copy.
 The rebuild session charters its own tickets from this file.
 
-## 13. Open for Brian's review
+## 14. Open for Brian's review
 
-1. §4 signatures — especially reads-as-props (`loop(tend, ctx)`).
-2. §6 snapshot shape — the `region` / `cards` / `frame` split and names.
-3. §8 — the default card's documented `Draw` convention (shape lands at M2).
-4. §12 — version restart at 0.2.0 at M5.
+1. §5 signatures — especially reads-as-props (`loop.run(tend, ctx)`).
+2. §7 snapshot shape — the `region` / `cards` / `frame` split and names.
+3. §9 — the default card's documented `Draw` convention (shape lands at M2).
+4. §13 — version restart at 0.2.0 at M5.
 5. One-file authoring (context + view in one file with a compiler split) —
    parked until after M5.
