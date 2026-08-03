@@ -167,6 +167,18 @@ export interface TendClientPort {
   readonly updateSettings: (settings: TendSettings) => Promise<void>
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
+  /** The §8 view pipeline's read: the built bundle behind a snapshot's
+   *  `view.href`, immutable per fingerprint — the source the loader
+   *  blob-imports. */
+  readonly fetchViewBundle: (href: string) => Promise<string>
+  /** A view's hand on its own context's commands (§8): rides
+   *  `commands.<contextId>.<command>` and rejects with the daemon's
+   *  speakable sentence. */
+  readonly dispatchCommand: (
+    contextId: string,
+    command: string,
+    input: object,
+  ) => Promise<object>
 }
 
 // ---------------------------------------------------------------------------
@@ -179,6 +191,12 @@ export interface FakeTendClientOptions {
   readonly updateSettings?: (settings: TendSettings) => Promise<void>
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
+  readonly fetchViewBundle?: (href: string) => Promise<string>
+  readonly dispatchCommand?: (
+    contextId: string,
+    command: string,
+    input: object,
+  ) => Promise<object>
 }
 
 /* The fake must not be steadier than the thing it stands for: production
@@ -221,6 +239,14 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
      way it has an empty snapshot — the drawer renders its empty state. */
   archived: () => Promise.resolve([]),
 }
+
+/* The reads a view rides refuse the same way: no daemon, no bundle, no
+   command route — a test that renders a custom view passes its own. */
+const fetchViewBundleUnavailable = (): Promise<string> =>
+  Promise.reject(new Error("There is no daemon behind this canvas."))
+
+const dispatchCommandUnavailable = (): Promise<object> =>
+  Promise.reject(new Error("There is no daemon behind this canvas."))
 
 const attachmentUnavailable: TendAttachmentPort = {
   attach: () =>
@@ -268,6 +294,8 @@ export const createFakeTendClient = (
       options.updateSettings ?? (() => Promise.resolve()),
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
+    fetchViewBundle: options.fetchViewBundle ?? fetchViewBundleUnavailable,
+    dispatchCommand: options.dispatchCommand ?? dispatchCommandUnavailable,
     publish,
   }
 }

@@ -160,6 +160,40 @@ const callProcedure = async (
   throw new Error(message)
 }
 
+/**
+ * One §8 view-bundle read over the same unary bridge: a bodiless GET at the
+ * snapshot's own `view.href`, answered with the built JavaScript. The bundle
+ * is immutable per fingerprint, so a non-200 means the daemon moved on — the
+ * snapshot that carried this href is stale, and the sentence says so instead
+ * of pretending the daemon is gone.
+ */
+const fetchViewBundleOverBridge = async (
+  invoke: NativeInvoke,
+  href: string,
+): Promise<string> => {
+  const response = await invoke("native_daemon_request", {
+    request: { method: "GET", path: href },
+  }).catch(() => {
+    throw new Error(
+      "Tend’s local service could not be reached. Retry to reconnect.",
+    )
+  })
+  if (
+    !isRecord(response) ||
+    typeof response.status !== "number" ||
+    !Array.isArray(response.body) ||
+    !response.body.every(isByte)
+  ) {
+    throw new Error(INVALID_NATIVE_RESPONSE_MESSAGE)
+  }
+  if (response.status !== 200) {
+    throw new Error(
+      "The Tend daemon no longer serves this view bundle. The canvas catches up on its next snapshot.",
+    )
+  }
+  return new TextDecoder().decode(Uint8Array.from(response.body as number[]))
+}
+
 const decodeAttachCommand = (
   value: unknown,
 ): { argv: string[]; env?: Record<string, string> } => {
@@ -696,6 +730,16 @@ export const createTauriTendClient = (
           await callProcedure(invoke, "sessions.archived", {}),
         ),
     },
+    fetchViewBundle: (href) => fetchViewBundleOverBridge(invoke, href),
+    /* The §8 dispatcher: the context's own command route, the answer's JSON
+       as the resolution, a 400's speakable sentence as the rejection —
+       callProcedure's whole craft, reused. */
+    dispatchCommand: async (contextId, command, input) =>
+      (await callProcedure(
+        invoke,
+        `commands.${contextId}.${command}`,
+        input as Record<string, unknown>,
+      )) as object,
     refreshSettings,
     updateSettings: async (settings) => {
       const savedSettings = decodeNativeSettings(

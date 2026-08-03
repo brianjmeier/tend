@@ -111,11 +111,13 @@ interface HarnessOptions {
   /** Throw to make `native_attachment_attach` reject. */
   readonly attach?: () => void
   /** Answers `native_daemon_request`; the default answers every procedure
-   *  200 — sessions.attach with a plain argv. */
+   *  200 — sessions.attach with a plain argv. `rawBody` answers bytes as
+   *  they are (a view bundle is JavaScript, not JSON); `body` is JSON. */
   readonly daemonRequest?: (request: {
+    method?: string
     path: string
-    body: number[]
-  }) => { status: number; body: unknown }
+    body?: number[]
+  }) => { status: number; body?: unknown; rawBody?: string }
 }
 
 const createHarness = (options: HarnessOptions = {}) => {
@@ -169,17 +171,23 @@ const createHarness = (options: HarnessOptions = {}) => {
     }
     if (command === "native_settings_get") return settings
     if (command === "native_daemon_request") {
-      const request = (args as { request: { path: string; body: number[] } })
-        .request
-      const answered = (
+      const request = (
+        args as {
+          request: { method?: string; path: string; body?: number[] }
+        }
+      ).request
+      const answered: { status: number; body?: unknown; rawBody?: string } = (
         options.daemonRequest ??
         (() => ({ status: 200, body: { argv: ["fake", "attach", "sess-15"] } }))
       )(request)
       return {
         status: answered.status,
-        contentType: "application/json",
+        contentType:
+          answered.rawBody === undefined ? "application/json" : "text/javascript",
         body: Array.from(
-          new TextEncoder().encode(JSON.stringify(answered.body)),
+          new TextEncoder().encode(
+            answered.rawBody ?? JSON.stringify(answered.body),
+          ),
         ),
       }
     }
@@ -643,5 +651,82 @@ describe("the tauri attachment port", () => {
       { attachmentId: "sess-15", rows: 32, cols: 112 },
       { attachmentId: "sess-15" },
     ])
+  })
+})
+
+describe("the view bundle read", () => {
+  test("fetches the snapshot's href as a bodiless GET and answers the source", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({ status: 200, rawBody: "export default 1" }),
+    })
+
+    const source = await world.client.fetchViewBundle(
+      "/v1/views/pr-babysitters/abc123",
+    )
+
+    expect(source).toBe("export default 1")
+    expect(world.calls[0]?.args).toEqual({
+      request: { method: "GET", path: "/v1/views/pr-babysitters/abc123" },
+    })
+  })
+
+  test("a bundle the daemon no longer serves is named as stale, not as a dead daemon", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({ status: 404, rawBody: "" }),
+    })
+
+    expect(
+      world.client.fetchViewBundle("/v1/views/pr-babysitters/gone"),
+    ).rejects.toThrow(
+      "The Tend daemon no longer serves this view bundle. The canvas catches up on its next snapshot.",
+    )
+  })
+
+  test("a bridge that cannot be reached keeps the retry sentence", async () => {
+    const world = createHarness()
+    const invoke: NativeInvoke = () =>
+      Promise.reject(new Error("connection refused"))
+    const client = createTauriTendClient(invoke)
+    void world
+
+    expect(client.fetchViewBundle("/v1/views/a/b")).rejects.toThrow(
+      "Tend’s local service could not be reached. Retry to reconnect.",
+    )
+  })
+})
+
+describe("the command dispatcher", () => {
+  test("dispatch rides the context's own command route and answers the JSON", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({ status: 200, body: { sessionId: "sess-9" } }),
+    })
+
+    const answer = await world.client.dispatchCommand(
+      "pr-babysitters",
+      "babysit-pr",
+      { url: "https://example.test/pr/15" },
+    )
+
+    expect(answer).toEqual({ sessionId: "sess-9" })
+    const request = (
+      world.calls[0]?.args as { request: { path: string; body: number[] } }
+    ).request
+    expect(request.path).toBe("/v1/rpc/commands.pr-babysitters.babysit-pr")
+    expect(JSON.parse(new TextDecoder().decode(Uint8Array.from(request.body)))).toEqual({
+      url: "https://example.test/pr/15",
+    })
+  })
+
+  test("a refusal rejects with the daemon's own sentence", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({
+        status: 400,
+        body: { error: { message: "The command needs its url." } },
+      }),
+    })
+
+    expect(
+      world.client.dispatchCommand("pr-babysitters", "babysit-pr", {}),
+    ).rejects.toThrow("The command needs its url.")
   })
 })

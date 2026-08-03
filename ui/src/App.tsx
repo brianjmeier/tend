@@ -42,6 +42,7 @@ import type {
 import type { DirectorySuggestionsPort } from "./directory-suggestions"
 import type { MainWindowVisibilityPort } from "./main-window-visibility"
 import { PathField } from "./PathField"
+import { RegionView } from "./RegionView"
 import {
   DefaultContextView,
   isCriticalFrameKind,
@@ -117,6 +118,7 @@ function ContextRegion({
   context,
   index,
   wide,
+  client,
   affordances,
   dragVisual,
   dragTargetId,
@@ -125,6 +127,7 @@ function ContextRegion({
   readonly context: TendCanvasContext
   readonly index: number
   readonly wide: boolean
+  readonly client: TendClientPort
   readonly affordances?: SessionAffordances
   readonly dragVisual: DragVisual | null
   readonly dragTargetId: string | null
@@ -173,7 +176,15 @@ function ContextRegion({
             failing ? " context-region__interior--failing" : ""
           }`}
         >
-          <DefaultContextView />
+          {/* A snapshot carrying a view renders the context's own React
+              (§8); absent or broken, the interior stands exactly as it
+              always did. The graying above applies to both — a custom
+              view grays from the chrome outside it too (§6). */}
+          {context.view === null ? (
+            <DefaultContextView />
+          ) : (
+            <RegionView context={context} client={client} />
+          )}
         </div>
       </TendViewProvider>
     </section>
@@ -660,6 +671,7 @@ export function TendApp({
                   visibleContexts.length % 2 === 1 &&
                   index === visibleContexts.length - 1
                 }
+                client={client}
                 affordances={affordancesFor(context)}
                 dragVisual={dragVisual}
                 dragTargetId={dragTargetId}

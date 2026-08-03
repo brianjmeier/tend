@@ -1,0 +1,200 @@
+/**
+ * The renderer's half of the §8 view pipeline: a context whose snapshot
+ * carries `view` gets its own React rendered here instead of the default
+ * interior.
+ *
+ * The bundle crosses the same bridge every read rides, then becomes a module
+ * the only way a webview can make one from source without an import map: a
+ * blob URL. The daemon compiled every bare specifier to a read of the
+ * renderer's published globals (`tend-view-runtime.ts`), so those globals
+ * are published before each import — never after, or the module would meet
+ * an empty symbol.
+ *
+ * A served bundle is immutable per fingerprint, so one import serves the
+ * app's lifetime and every region that shares it; a new fingerprint in the
+ * snapshot is the reload signal. Failure never blanks a region: a fetch or
+ * import that fails, a module that is not a component, a view that crashes
+ * rendering — each falls back to the default interior wearing the labeled
+ * failure, and the crash is walled off by an error boundary so one bad
+ * view cannot take the canvas down.
+ */
+
+import {
+  Component,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from "react"
+
+import type { TendCanvasContext, TendClientPort } from "./client"
+import { DefaultContextView, type RegionProps } from "./tend-ui"
+import { publishContextViewRuntime } from "./tend-view-runtime"
+
+type ViewComponent = ComponentType<RegionProps>
+
+const speakable = (error: unknown): string =>
+  error instanceof Error && error.message.length > 0
+    ? error.message
+    : "The failure did not say why."
+
+/* One import per href for the app's lifetime — the daemon serves a bundle
+   immutable per fingerprint, and the href carries the fingerprint. A failed
+   load leaves the map so the next snapshot render tries again. */
+const loadedViews = new Map<string, Promise<ViewComponent>>()
+
+const importViewModule = async (source: string): Promise<ViewComponent> => {
+  publishContextViewRuntime()
+  const url = URL.createObjectURL(
+    new Blob([source], { type: "text/javascript" }),
+  )
+  let module: unknown
+  try {
+    module = await import(/* @vite-ignore */ url)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+  const component = (module as { default?: unknown }).default
+  if (typeof component !== "function") {
+    throw new Error(
+      "The view module does not default-export a React component.",
+    )
+  }
+  return component as ViewComponent
+}
+
+const loadView = (
+  href: string,
+  fetchViewBundle: TendClientPort["fetchViewBundle"],
+): Promise<ViewComponent> => {
+  const cached = loadedViews.get(href)
+  if (cached !== undefined) return cached
+  const loading = fetchViewBundle(href).then(importViewModule)
+  loadedViews.set(href, loading)
+  loading.catch(() => loadedViews.delete(href))
+  return loading
+}
+
+/* The default interior wearing the failure: Tend speaking about its own
+   machinery, in the frame's critical dress, above the region as it would
+   stand with no view at all. */
+function FailedView({ message }: { readonly message: string }) {
+  return (
+    <>
+      <p
+        className="context-region__frame context-region__frame--critical"
+        role="alert"
+        data-view-failure=""
+      >
+        {message}
+      </p>
+      <DefaultContextView />
+    </>
+  )
+}
+
+/* A crash inside the view's own render must not unmount the canvas. The
+   boundary is keyed by fingerprint where it is used, so a fixed view gets a
+   clean slate instead of a remembered crash. */
+class ViewErrorBoundary extends Component<
+  { readonly children: ReactNode },
+  { readonly message: string | null }
+> {
+  override state: { readonly message: string | null } = { message: null }
+
+  static getDerivedStateFromError(error: unknown) {
+    return { message: speakable(error) }
+  }
+
+  override render() {
+    if (this.state.message !== null) {
+      return (
+        <FailedView
+          message={`This context’s view crashed — ${this.state.message}`}
+        />
+      )
+    }
+    return this.props.children
+  }
+}
+
+export function RegionView({
+  context,
+  client,
+}: {
+  readonly context: TendCanvasContext
+  readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchCommand">
+}) {
+  const href = context.view?.href ?? null
+  const [loaded, setLoaded] = useState<{
+    readonly href: string
+    readonly component: ViewComponent
+  } | null>(null)
+  const [failure, setFailure] = useState<{
+    readonly href: string
+    readonly message: string
+  } | null>(null)
+
+  useEffect(() => {
+    if (href === null) return
+    let cancelled = false
+    loadView(href, client.fetchViewBundle).then(
+      (component) => {
+        if (!cancelled) setLoaded({ href, component })
+      },
+      (error) => {
+        if (!cancelled) setFailure({ href, message: speakable(error) })
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [href, client])
+
+  /* The dispatcher closes over its own context: a view can only ask for
+     what its context provides (§8). */
+  const dispatch = useMemo<RegionProps["dispatch"]>(
+    () => (command, input) => client.dispatchCommand(context.id, command, input),
+    [client, context.id],
+  )
+
+  if (href === null) return <DefaultContextView />
+  if (failure !== null && failure.href === href) {
+    return (
+      <FailedView
+        message={`This context’s view failed — ${failure.message}`}
+      />
+    )
+  }
+  /* While a fingerprint loads, the region stands as it last stood: the
+     previous view if one was imported, the default interior on first
+     paint — never a blank. */
+  if (loaded === null) return <DefaultContextView />
+
+  const props: RegionProps = {
+    draw: context.draw ?? null,
+    sessions: context.sessions.map((session) => ({
+      id: session.id,
+      displayName: session.displayName,
+      alive: session.alive,
+      machine: session.machine,
+      terminal: session.terminal,
+      card: {
+        context: session.card.context ?? null,
+        agent: session.card.agent,
+      },
+    })),
+    frame:
+      context.frame === null
+        ? null
+        : { kind: context.frame.kind, detail: context.frame.detail },
+    dispatch,
+  }
+  const View = loaded.component
+  return (
+    <ViewErrorBoundary key={loaded.href}>
+      <View {...props} />
+    </ViewErrorBoundary>
+  )
+}

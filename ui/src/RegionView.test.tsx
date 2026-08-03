@@ -1,0 +1,349 @@
+/**
+ * The view loader, exercised the way production exercises it: sources become
+ * modules through a real blob import against the published runtime globals —
+ * including one bundle built by the daemon's own bundler, so the two halves
+ * of the §8 handshake (synthesized externals, published namespaces) are
+ * pinned against each other in one test.
+ */
+
+import "./test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react"
+import { mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { buildContextViewModule } from "../../src/context-view"
+import type { TendCanvasContext, TendCanvasSession } from "./client"
+import { RegionView } from "./RegionView"
+import { TendViewProvider } from "./tend-ui"
+
+afterEach(cleanup)
+
+const aSession = (id: string, displayName: string): TendCanvasSession => ({
+  id,
+  displayName,
+  alive: true,
+  machine: "local",
+  terminal: "zellij",
+  card: { context: { title: "watching" }, agent: { title: "on it" } },
+})
+
+/* Each test names its own context, because the loader's module cache is
+   deliberately app-lifetime: an href seen twice must not fetch twice, so an
+   href must never mean two different sources. */
+const aContext = (
+  id: string,
+  fingerprint: string | null,
+  overrides: Partial<TendCanvasContext> = {},
+): TendCanvasContext => ({
+  id,
+  title: id,
+  draw: null,
+  view:
+    fingerprint === null
+      ? null
+      : { href: `/v1/views/${id}/${fingerprint}`, fingerprint },
+  sessions: [],
+  frame: null,
+  ...overrides,
+})
+
+const recordingClient = (sourceFor: (href: string) => Promise<string>) => {
+  const fetched: string[] = []
+  const dispatched: Array<{
+    contextId: string
+    command: string
+    input: object
+  }> = []
+  return {
+    fetched,
+    dispatched,
+    client: {
+      fetchViewBundle: (href: string) => {
+        fetched.push(href)
+        return sourceFor(href)
+      },
+      dispatchCommand: async (
+        contextId: string,
+        command: string,
+        input: object,
+      ) => {
+        dispatched.push({ contextId, command, input })
+        return { ok: true }
+      },
+    },
+  }
+}
+
+const renderRegion = (
+  context: TendCanvasContext,
+  client: Parameters<typeof RegionView>[0]["client"],
+) =>
+  render(
+    <TendViewProvider runtime={{ context, titleId: "region-title-0" }}>
+      <RegionView context={context} client={client} />
+    </TendViewProvider>,
+  )
+
+/* A source shaped exactly like the daemon's output: bare specifiers already
+   compiled to reads of the renderer's published globals. */
+const globalsReactSource = (body: string) =>
+  [
+    `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+    body,
+  ].join("\n")
+
+describe("RegionView", () => {
+  test("a bundle the daemon's own bundler built renders through the published globals", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tend-region-view-"))
+    writeFileSync(
+      join(directory, "tend.view.tsx"),
+      [
+        `import { EmptyState, type RegionProps } from "tend/ui"`,
+        `export default function View(props: RegionProps<{ headline: string }>) {`,
+        `  return (`,
+        `    <div data-custom-view="">`,
+        `      <h3>{props.draw?.headline ?? "no headline"}</h3>`,
+        `      <EmptyState>Nothing yet.</EmptyState>`,
+        `    </div>`,
+        `  )`,
+        `}`,
+      ].join("\n"),
+    )
+    const bundle = await buildContextViewModule(
+      join(directory, "tend.view.tsx"),
+    )
+    const world = recordingClient(() => Promise.resolve(bundle))
+    const context = aContext("bundled", "fp1", {
+      draw: { headline: "Two open PRs" },
+    })
+
+    const view = renderRegion(context, world.client)
+
+    await waitFor(() =>
+      expect(view.container.querySelector("[data-custom-view]")).not.toBeNull(),
+    )
+    expect(view.getByText("Two open PRs")).toBeDefined()
+    expect(view.getByText("Nothing yet.")).toBeDefined()
+    expect(world.fetched).toEqual(["/v1/views/bundled/fp1"])
+  })
+
+  test("the view receives the whole region as §8 props", async () => {
+    const world = recordingClient(() =>
+      Promise.resolve(
+        globalsReactSource(
+          `export default (props) =>
+            runtime.createElement("pre", { "data-region-props": "" },
+              JSON.stringify({
+                draw: props.draw,
+                sessions: props.sessions,
+                frame: props.frame,
+                dispatches: typeof props.dispatch,
+              }))`,
+        ),
+      ),
+    )
+    const context = aContext("props-whole", "fp1", {
+      draw: { stacks: [1, 2] },
+      sessions: [aSession("sess-a", "PR #15")],
+      frame: { kind: "loop-failing", detail: "poll: gh timeout" },
+    })
+
+    const view = renderRegion(context, world.client)
+
+    await waitFor(() =>
+      expect(
+        view.container.querySelector("[data-region-props]"),
+      ).not.toBeNull(),
+    )
+    const props = JSON.parse(
+      view.container.querySelector("[data-region-props]")?.textContent ?? "",
+    )
+    expect(props).toEqual({
+      draw: { stacks: [1, 2] },
+      sessions: [
+        {
+          id: "sess-a",
+          displayName: "PR #15",
+          alive: true,
+          machine: "local",
+          terminal: "zellij",
+          card: { context: { title: "watching" }, agent: { title: "on it" } },
+        },
+      ],
+      frame: { kind: "loop-failing", detail: "poll: gh timeout" },
+      dispatches: "function",
+    })
+  })
+
+  test("dispatch rides the context's own command route and answers the JSON", async () => {
+    const world = recordingClient(() =>
+      Promise.resolve(
+        globalsReactSource(
+          `export default (props) => {
+            const [answer, setAnswer] = runtime.useState("")
+            return runtime.createElement("button", {
+              onClick: () => props.dispatch("do-thing", { n: 1 }).then(
+                (a) => setAnswer(JSON.stringify(a)),
+                (e) => setAnswer(e.message),
+              ),
+            }, answer === "" ? "Go" : answer)
+          }`,
+        ),
+      ),
+    )
+    const view = renderRegion(aContext("dispatching", "fp1"), world.client)
+
+    await waitFor(() => expect(view.getByText("Go")).toBeDefined())
+    fireEvent.click(view.getByText("Go"))
+
+    await waitFor(() => expect(view.getByText('{"ok":true}')).toBeDefined())
+    expect(world.dispatched).toEqual([
+      { contextId: "dispatching", command: "do-thing", input: { n: 1 } },
+    ])
+  })
+
+  test("a dispatch the daemon refuses rejects with its speakable sentence", async () => {
+    const world = recordingClient(() =>
+      Promise.resolve(
+        globalsReactSource(
+          `export default (props) => {
+            const [answer, setAnswer] = runtime.useState("")
+            return runtime.createElement("button", {
+              onClick: () => props.dispatch("do-thing", {}).then(
+                () => setAnswer("resolved"),
+                (e) => setAnswer(e.message),
+              ),
+            }, answer === "" ? "Go" : answer)
+          }`,
+        ),
+      ),
+    )
+    const client = {
+      fetchViewBundle: world.client.fetchViewBundle,
+      dispatchCommand: () =>
+        Promise.reject(new Error("The command needs its url.")),
+    }
+    const view = renderRegion(aContext("refused-dispatch", "fp1"), client)
+
+    await waitFor(() => expect(view.getByText("Go")).toBeDefined())
+    fireEvent.click(view.getByText("Go"))
+
+    await waitFor(() =>
+      expect(view.getByText("The command needs its url.")).toBeDefined(),
+    )
+  })
+
+  test("a crashing view falls back to the default interior wearing the labeled failure", async () => {
+    const world = recordingClient(() =>
+      Promise.resolve(
+        globalsReactSource(
+          `export default () => { throw new Error("stacks is not iterable") }`,
+        ),
+      ),
+    )
+    const view = renderRegion(aContext("crashing", "fp1"), world.client)
+
+    await waitFor(() =>
+      expect(
+        view.container.querySelector("[data-view-failure]"),
+      ).not.toBeNull(),
+    )
+    expect(
+      view.container.querySelector("[data-view-failure]")?.textContent,
+    ).toBe("This context’s view crashed — stacks is not iterable")
+    expect(view.container.querySelector(".empty-context")).not.toBeNull()
+  })
+
+  test("a fetch the daemon refuses falls back the same way, sentence kept", async () => {
+    const world = recordingClient(() =>
+      Promise.reject(
+        new Error(
+          "The Tend daemon no longer serves this view bundle. The canvas catches up on its next snapshot.",
+        ),
+      ),
+    )
+    const view = renderRegion(aContext("unserved", "fp1"), world.client)
+
+    await waitFor(() =>
+      expect(
+        view.container.querySelector("[data-view-failure]"),
+      ).not.toBeNull(),
+    )
+    expect(
+      view.container.querySelector("[data-view-failure]")?.textContent,
+    ).toBe(
+      "This context’s view failed — The Tend daemon no longer serves this view bundle. The canvas catches up on its next snapshot.",
+    )
+    expect(view.container.querySelector(".empty-context")).not.toBeNull()
+  })
+
+  test("a module that is not a component is a labeled failure, not a crash", async () => {
+    const world = recordingClient(() =>
+      Promise.resolve("export default 42"),
+    )
+    const view = renderRegion(aContext("not-a-component", "fp1"), world.client)
+
+    await waitFor(() =>
+      expect(
+        view.container.querySelector("[data-view-failure]"),
+      ).not.toBeNull(),
+    )
+    expect(
+      view.container.querySelector("[data-view-failure]")?.textContent,
+    ).toBe(
+      "This context’s view failed — The view module does not default-export a React component.",
+    )
+  })
+
+  test("one fingerprint is one fetch; a new fingerprint is the reload signal", async () => {
+    const gates = new Map<string, (source: string) => void>()
+    const world = recordingClient(
+      (href) =>
+        new Promise<string>((resolve) => {
+          gates.set(href, resolve)
+        }),
+    )
+    const first = aContext("reloading", "fp1")
+    const view = renderRegion(first, world.client)
+    gates.get("/v1/views/reloading/fp1")?.(
+      globalsReactSource(
+        `export default () => runtime.createElement("p", null, "first view")`,
+      ),
+    )
+    await waitFor(() => expect(view.getByText("first view")).toBeDefined())
+
+    /* The same snapshot rendered again: the cache answers, no second fetch. */
+    view.rerender(
+      <TendViewProvider runtime={{ context: first, titleId: "region-title-0" }}>
+        <RegionView context={first} client={world.client} />
+      </TendViewProvider>,
+    )
+    await waitFor(() => expect(view.getByText("first view")).toBeDefined())
+    expect(world.fetched).toEqual(["/v1/views/reloading/fp1"])
+
+    /* A new fingerprint refetches — and until it lands, the region stands
+       as it last stood instead of blanking. */
+    const second = aContext("reloading", "fp2")
+    view.rerender(
+      <TendViewProvider
+        runtime={{ context: second, titleId: "region-title-0" }}
+      >
+        <RegionView context={second} client={world.client} />
+      </TendViewProvider>,
+    )
+    expect(view.getByText("first view")).toBeDefined()
+    expect(world.fetched).toEqual([
+      "/v1/views/reloading/fp1",
+      "/v1/views/reloading/fp2",
+    ])
+    gates.get("/v1/views/reloading/fp2")?.(
+      globalsReactSource(
+        `export default () => runtime.createElement("p", null, "second view")`,
+      ),
+    )
+    await waitFor(() => expect(view.getByText("second view")).toBeDefined())
+  })
+})

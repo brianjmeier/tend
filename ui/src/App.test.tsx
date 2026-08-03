@@ -262,6 +262,47 @@ describe("the canvas", () => {
   })
 })
 
+describe("a context's own view", () => {
+  test("a snapshot carrying a view renders the context's React as the interior", async () => {
+    const client = createFakeTendClient(
+      ready([
+        {
+          ...aContext("workers", "Workers", [aSession("sess-w1", "TICKET-114")]),
+          view: { href: "/v1/views/workers/appfp1", fingerprint: "appfp1" },
+        },
+        aContext("planner", "Planner", [aSession("sess-p1", "Q3 roadmap")]),
+      ]),
+      {
+        fetchViewBundle: async () =>
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export default (props) =>`,
+            `  runtime.createElement("p", { "data-workers-view": "" },`,
+            `    "one card, " + props.sessions.length + " session")`,
+          ].join("\n"),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    /* Until the bundle lands, the region stands on the default interior. */
+    expect(view.getByText("TICKET-114")).toBeDefined()
+
+    await waitFor(() =>
+      expect(
+        view.container.querySelector("[data-workers-view]"),
+      ).not.toBeNull(),
+    )
+    /* The view owns the whole interior — the default card gave way — while
+       the chrome around it (the title, the count) stays the shell's. */
+    expect(view.getByText("one card, 1 session")).toBeDefined()
+    expect(view.queryByText("TICKET-114")).toBeNull()
+    expect(view.getByRole("heading", { name: "Workers" })).toBeDefined()
+    expect(regionOf(view, "workers").textContent).toContain("1 session")
+    /* The view-less region beside it renders the default interior as ever. */
+    expect(view.getByText("Q3 roadmap")).toBeDefined()
+  })
+})
+
 describe("searching the canvas", () => {
   const busyClient = () =>
     createFakeTendClient(

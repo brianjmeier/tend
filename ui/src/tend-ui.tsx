@@ -30,7 +30,37 @@ import { IconActionButton } from "./controls"
 import type { TendCanvasContext, TendCanvasSession } from "./client"
 import type { FrameKind } from "../../src/wire-vocabulary"
 
+/* The atoms and facts this library leans on are part of its surface: a copy
+   of this file (§9) imports them back from "tend/ui" instead of reaching
+   into the app's private layout. */
+export { IconActionButton } from "./controls"
+export type { TendCanvasContext, TendCanvasSession } from "./client"
+export type { FrameKind } from "../../src/wire-vocabulary"
+
 export type TendTone = "neutral" | "positive" | "warning" | "critical"
+
+/**
+ * §8, pinned: a custom view receives the whole region as props — the
+ * context's draw, the sessions with their facts and both card slots, the
+ * frame — plus a dispatcher for its own context's commands, which rejects
+ * with the daemon's speakable sentence. Generic over the same draw types
+ * the context declared, imported type-only, so the compiler checks both
+ * halves of the contract.
+ */
+export type RegionProps<Region = unknown, Card = unknown> = {
+  draw: Region | null
+  sessions: Array<{
+    id: string
+    displayName: string
+    alive: boolean
+    machine: string
+    terminal: string
+    /** The agent's shape is its own. */
+    card: { context: Card | null; agent: unknown }
+  }>
+  frame: { kind: string; detail: string } | null
+  dispatch: (command: string, input: object) => Promise<object>
+}
 
 /**
  * The user's hand on a session (§5): the shipped affordances, wired to the
