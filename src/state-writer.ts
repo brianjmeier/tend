@@ -1,0 +1,137 @@
+/**
+ * One writer owns the state document (§5).
+ *
+ * Every verb from every caller — a context closure in-process, an agent or
+ * the app over the wire — becomes an update queued here, applied strictly in
+ * arrival order. Monotonic revisions and immutable snapshots fall out of the
+ * queue: the writer bumps the revision itself (an update cannot fake one),
+ * deep-freezes what it applied, and only then lets the next update run.
+ *
+ * A write's promise resolves on accept, and accept means *committed*: the
+ * applied document is on disk in the state directory before the caller hears
+ * yes. Persistence is a whole-file write to a temporary name and an atomic
+ * rename, so a crash leaves either the old document or the new one, never a
+ * torn one. A replacement daemon restores whatever the last accepted write
+ * left — the canvas survives retirement, draws included.
+ *
+ * Updates are synchronous pure functions. Anything that needs to wait — a
+ * terminal spawn, a command body — waits *outside* the writer and enters only
+ * when it has something to say. That is what keeps "applied in order" a fact
+ * about this queue rather than a promise about the whole daemon.
+ *
+ * The values an update returns become the writer's own: they are frozen in
+ * place and kept. Callers hand over copies they will not touch again — the
+ * verb layer normalizes payloads at its boundary — and a caller that keeps a
+ * reference finds it frozen, which is the misuse surfacing loudly.
+ */
+
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { join } from "node:path"
+
+import {
+  decodeStateDocument,
+  emptyStateDocument,
+  type StateDocument,
+} from "./state-document"
+
+export const STATE_DOCUMENT_FILENAME = "state-document.json"
+
+export type StateWriter = {
+  /** The latest committed document. Immutable — hold it as long as you like. */
+  current(): StateDocument
+  /** Queue an update; resolves with the applied document once it is on disk. */
+  write(update: (document: StateDocument) => StateDocument): Promise<StateDocument>
+  /** Hear every committed document, in order. Returns the unsubscribe. */
+  subscribe(listener: (document: StateDocument) => void): () => void
+  /** Finish the queued work and stop accepting writes. */
+  close(): Promise<void>
+}
+
+const deepFreeze = <T>(value: T): T => {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value)
+    for (const property of Object.values(value)) {
+      deepFreeze(property)
+    }
+  }
+  return value
+}
+
+export const openStateWriter = async (options: {
+  stateDirectory: string
+}): Promise<StateWriter> => {
+  const documentPath = join(options.stateDirectory, STATE_DOCUMENT_FILENAME)
+  const temporaryPath = `${documentPath}.tmp`
+
+  await mkdir(options.stateDirectory, { recursive: true })
+
+  const restored = await readFile(documentPath, "utf8").then(
+    (contents) => {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(contents)
+      } catch {
+        throw new Error(
+          `The state document at ${documentPath} is not valid JSON.`,
+        )
+      }
+      return decodeStateDocument(parsed)
+    },
+    (error: NodeJS.ErrnoException) => {
+      if (error?.code === "ENOENT") return emptyStateDocument()
+      throw new Error(
+        `The state document at ${documentPath} could not be read: ${error?.message}`,
+      )
+    },
+  )
+
+  let current = deepFreeze(restored)
+  let closed = false
+  /** The tail of the queue: every write chains behind the one before it. */
+  let tail: Promise<unknown> = Promise.resolve()
+  const listeners = new Set<(document: StateDocument) => void>()
+
+  const persist = async (document: StateDocument) => {
+    await writeFile(temporaryPath, `${JSON.stringify(document, null, 2)}\n`)
+    await rename(temporaryPath, documentPath)
+  }
+
+  const write = (
+    update: (document: StateDocument) => StateDocument,
+  ): Promise<StateDocument> => {
+    if (closed) {
+      return Promise.reject(
+        new Error("The state writer is closed and accepts no more writes."),
+      )
+    }
+    const applied = tail.then(async () => {
+      const updated = update(current)
+      const next = deepFreeze({ ...updated, revision: current.revision + 1 })
+      await persist(next)
+      current = next
+      for (const listener of listeners) {
+        listener(next)
+      }
+      return next
+    })
+    // A failed write rejects its caller and leaves the document as it was;
+    // the queue itself moves on to the next update.
+    tail = applied.catch(() => {})
+    return applied
+  }
+
+  return {
+    current: () => current,
+    write,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    close: async () => {
+      closed = true
+      await tail
+    },
+  }
+}

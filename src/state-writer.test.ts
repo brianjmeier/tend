@@ -1,0 +1,208 @@
+import { describe, expect, test } from "bun:test"
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import {
+  emptyStateDocument,
+  type ContextRecord,
+  type StateDocument,
+} from "./state-document"
+import { openStateWriter, STATE_DOCUMENT_FILENAME } from "./state-writer"
+
+const temporaryStateDirectory = () => mkdtemp(join(tmpdir(), "tend-state-"))
+
+/** A bare context record for tests that need somewhere to write. */
+const bareContext = (id: string): ContextRecord => ({
+  id,
+  title: id,
+  draw: null,
+  view: null,
+  conditions: [],
+  sessions: [],
+})
+
+const withContexts = (
+  document: StateDocument,
+  contexts: ContextRecord[],
+): StateDocument => ({ ...document, contexts })
+
+describe("openStateWriter", () => {
+  test("an empty directory opens to the empty document", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    expect(writer.current()).toEqual(emptyStateDocument())
+    await writer.close()
+  })
+
+  test("a corrupt state document refuses to open, speakably", async () => {
+    const directory = await temporaryStateDirectory()
+    await writeFile(join(directory, STATE_DOCUMENT_FILENAME), "not json {")
+    await expect(openStateWriter({ stateDirectory: directory })).rejects.toThrow(
+      /state document/,
+    )
+  })
+
+  test("a well-formed file of the wrong shape refuses to open", async () => {
+    const directory = await temporaryStateDirectory()
+    await writeFile(
+      join(directory, STATE_DOCUMENT_FILENAME),
+      JSON.stringify({ revision: 0, contexts: [], invocations: {}, extra: 1 }),
+    )
+    await expect(openStateWriter({ stateDirectory: directory })).rejects.toThrow(
+      /extra/,
+    )
+  })
+})
+
+describe("write", () => {
+  test("a write applies, bumps the revision by one, and answers the applied document", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    const applied = await writer.write((document) =>
+      withContexts(document, [bareContext("c")]),
+    )
+    expect(applied.revision).toBe(1)
+    expect(applied.contexts.map((context) => context.id)).toEqual(["c"])
+    expect(writer.current()).toEqual(applied)
+    await writer.close()
+  })
+
+  test("a resolved write is on disk — accept means committed", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await writer.write((document) => withContexts(document, [bareContext("c")]))
+    const onDisk = JSON.parse(
+      await readFile(join(directory, STATE_DOCUMENT_FILENAME), "utf8"),
+    )
+    expect(onDisk.revision).toBe(1)
+    expect(onDisk.contexts[0].id).toBe("c")
+    await writer.close()
+  })
+
+  test("the revision is the writer's to bump — an update cannot fake one", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    const applied = await writer.write((document) => ({
+      ...document,
+      revision: 999,
+    }))
+    expect(applied.revision).toBe(1)
+    await writer.close()
+  })
+
+  test("concurrent writes apply one at a time, in call order", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    const writes = Array.from({ length: 10 }, (_, index) =>
+      writer.write((document) =>
+        withContexts(document, [
+          ...document.contexts,
+          bareContext(`c${index}`),
+        ]),
+      ),
+    )
+    const results = await Promise.all(writes)
+    expect(results.map((document) => document.revision)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+    ])
+    expect(writer.current().contexts.map((context) => context.id)).toEqual([
+      "c0",
+      "c1",
+      "c2",
+      "c3",
+      "c4",
+      "c5",
+      "c6",
+      "c7",
+      "c8",
+      "c9",
+    ])
+    await writer.close()
+  })
+
+  test("the current document is immutable — mutation throws", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await writer.write((document) => withContexts(document, [bareContext("c")]))
+    const document = writer.current()
+    expect(() => {
+      ;(document.contexts as ContextRecord[]).push(bareContext("d"))
+    }).toThrow(TypeError)
+    expect(() => {
+      ;(document.contexts[0] as { title: string }).title = "mutated"
+    }).toThrow(TypeError)
+    await writer.close()
+  })
+
+  test("a throwing update rejects that write and applies nothing", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await expect(
+      writer.write(() => {
+        throw new Error("The update could not decide.")
+      }),
+    ).rejects.toThrow("The update could not decide.")
+    const applied = await writer.write((document) =>
+      withContexts(document, [bareContext("after")]),
+    )
+    expect(applied.revision).toBe(1)
+    await writer.close()
+  })
+
+  test("a write after close is refused speakably", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await writer.close()
+    await expect(
+      writer.write((document) => document),
+    ).rejects.toThrow(/closed/)
+  })
+
+  test("persistence leaves no temporary files behind", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await writer.write((document) => withContexts(document, [bareContext("c")]))
+    await writer.close()
+    expect(await readdir(directory)).toEqual([STATE_DOCUMENT_FILENAME])
+  })
+})
+
+describe("subscribe", () => {
+  test("a subscriber sees every committed document, in order", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    const seen: number[] = []
+    const unsubscribe = writer.subscribe((document) => {
+      seen.push(document.revision)
+    })
+    await writer.write((document) => withContexts(document, [bareContext("a")]))
+    await writer.write((document) => withContexts(document, [bareContext("b")]))
+    expect(seen).toEqual([1, 2])
+    unsubscribe()
+    await writer.write((document) => withContexts(document, [bareContext("c")]))
+    expect(seen).toEqual([1, 2])
+    await writer.close()
+  })
+})
+
+describe("restore", () => {
+  test("a replacement writer restores the document — the canvas survives retirement, draws included", async () => {
+    const directory = await temporaryStateDirectory()
+    const first = await openStateWriter({ stateDirectory: directory })
+    await first.write((document) =>
+      withContexts(document, [
+        { ...bareContext("c"), draw: { survives: true } },
+      ]),
+    )
+    await first.close()
+
+    const second = await openStateWriter({ stateDirectory: directory })
+    expect(second.current().revision).toBe(1)
+    expect(second.current().contexts[0].draw).toEqual({ survives: true })
+
+    const applied = await second.write((document) => document)
+    expect(applied.revision).toBe(2)
+    await second.close()
+  })
+})

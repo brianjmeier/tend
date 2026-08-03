@@ -108,6 +108,30 @@ export const isSessionAgentStatus = (value: unknown): value is string =>
   !lineBreakingCharacter.test(value)
 
 // ---------------------------------------------------------------------------
+// The frame
+//
+// A region's single slot for Tend's own line about its machinery — the one
+// voice that is Tend's. The kinds are a closed list, and the *order* of the
+// list is load-bearing: hosting re-derives the frame from the conditions still
+// active, and when several are, the earliest kind here stands.
+// ---------------------------------------------------------------------------
+
+export const FRAME_KINDS = Object.freeze([
+  "context-unavailable",
+  "duplicate-id",
+  "provisioning",
+  "reconnecting",
+  "adapter-failing",
+  "arrival-failing",
+  "loop-failing",
+] as const)
+
+export type FrameKind = (typeof FRAME_KINDS)[number]
+
+export const isFrameKind = (value: unknown): value is FrameKind =>
+  typeof value === "string" && (FRAME_KINDS as readonly string[]).includes(value)
+
+// ---------------------------------------------------------------------------
 // Build identity
 //
 // Which Tend a daemon is, as opposed to which protocol it speaks.
