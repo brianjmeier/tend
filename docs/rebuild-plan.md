@@ -55,10 +55,12 @@ exactly.
 - **Machine** — where a context runs: `local()` or `ssh({ host })`.
   Hosting configuration, written explicitly in every context.
 - **Daemon** — the background Tend process that hosts contexts and
-  serves the canvas over a unix socket. One per machine; the app talks
-  to the local one.
-- **Satellite** — the daemon on a remote machine, reached through a
-  Tend-managed tunnel. Same binary, same wire as the local daemon.
+  serves the canvas over a unix socket. One per machine, same binary and
+  wire everywhere — there are no kinds of daemon. The daemon on the
+  user's computer is simply the one the app talks to; because the
+  configuration lives there, it also distributes contexts to their
+  declared machines and merges every machine's stream into the one
+  snapshot the app reads.
 - **Snapshot** — one complete, immutable state document with a
   monotonically increasing revision; the wire's only payload.
 - **Frame** — Tend's own line on a region about its machinery (a failing
@@ -355,9 +357,9 @@ if absent (upload the daemon binary Tend carries, start it) →
 retire-and-replace on build mismatch (the upgrade handshake, reused) →
 tunnel the remote socket to a local path (that path is the channel) →
 sync the fingerprinted context dir so it compiles and runs there → merge
-the satellite's stream into the one snapshot the UI reads. Provisioning
-narrates on the region while it works. The satellite keeps looping with
-the laptop closed; reconnect reads the current snapshot. v1:
+that machine's stream into the one snapshot the UI reads. Provisioning
+narrates on the region while it works. The remote machine's daemon keeps
+looping with the laptop closed; reconnect reads the current snapshot. v1:
 machine-per-context; sessions live where their context lives; take-over
 rides the ssh session-attach.
 
