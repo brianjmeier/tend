@@ -1,0 +1,418 @@
+/**
+ * Hosting (§2): a daemon discovering, running, supervising, and
+ * hot-reloading context files. All machinery, never authored.
+ *
+ * One reconcile pass owns the whole story: walk the contexts root,
+ * fingerprint every directory, rebuild what changed, and make the state
+ * document say what is true now — in a single write, so the canvas moves
+ * from one honest world to the next with nothing torn between them. The
+ * pass is single-flight; a poll timer calls it the way a test does, through
+ * `tick()`.
+ *
+ * The rules it enforces are §6 and §11, exactly:
+ *
+ * - A failed reload keeps the last working version running, wearing
+ *   `reload-failing` with the builder's own sentence.
+ * - A directory whose build has never once succeeded gets a
+ *   directory-titled display region — id `dir:<name>`, never an identity a
+ *   session can attach to — wearing the same frame.
+ * - Two directories declaring one id: neither activates; a running
+ *   claimant keeps running, frozen at its version; the labeled frame names
+ *   both directories. When neither runs, the id appears once, the id for a
+ *   title.
+ * - A removed directory (or a changed id — removal and addition in one
+ *   edit) stops its code; sessions keep the record alive under
+ *   `context-unavailable`, and a record with nothing to keep leaves.
+ * - Identity is declared, not located: directories are where code lives,
+ *   ids are who contexts are, and the two never mix.
+ *
+ * Conditions are shared territory: the reconciler owns `duplicate-id`,
+ * `reload-failing`, `context-unavailable`; the loop host owns
+ * `loop-failing`; later arrivals and adapters own theirs. Each writer
+ * replaces only its own kinds, so nobody erases anybody's narration.
+ */
+
+import {
+  discoverContextDirectories,
+  makeDirectoryFingerprinter,
+  type DirectoryFingerprint,
+} from "./context-discovery"
+import { buildAndLoadContext } from "./context-build"
+import { clampDetail, startLoopHost, type LoopHost, type Timers, realTimers } from "./loop-host"
+import type { ContextRecord, StateDocument } from "./state-document"
+import type { StateWriter } from "./state-writer"
+import { makeTendHandle } from "./tend-handle"
+import { parseEvery, type ContextConfig, type ContextProps } from "./tend/index"
+import type { FrameKind } from "./wire-vocabulary"
+
+/** The kinds this reconciler owns on a context's condition list. */
+const RECONCILER_KINDS: readonly FrameKind[] = [
+  "duplicate-id",
+  "reload-failing",
+  "context-unavailable",
+]
+
+type Activation = {
+  fingerprint: string
+  config: ContextConfig
+  loop: LoopHost | null
+}
+
+type DirectoryState = {
+  name: string
+  directory: string
+  entryPath: string
+  fingerprint?: DirectoryFingerprint
+  evaluated?: { fingerprint: string; config: ContextConfig }
+  failed?: { fingerprint: string; message: string }
+  activation?: Activation
+}
+
+export type ContextHost = {
+  /** One reconcile pass. The poll calls this; tests call it directly. */
+  tick(): Promise<void>
+  stop(): Promise<void>
+}
+
+export const startContextHosting = (options: {
+  contextsRoot: string
+  stateDirectory: string
+  writer: StateWriter
+  timers?: Timers
+  /** 0 disables the poll — the caller drives tick() itself. */
+  pollIntervalMs?: number
+}): ContextHost => {
+  const { contextsRoot, stateDirectory, writer } = options
+  const timers = options.timers ?? realTimers
+  const pollIntervalMs = options.pollIntervalMs ?? 500
+  const fingerprintDirectory = makeDirectoryFingerprinter()
+  const directories = new Map<string, DirectoryState>()
+  let stopped = false
+  let inFlight: Promise<void> | null = null
+  let pollTimer: unknown
+
+  const contextProps = (config: ContextConfig) => (): ContextProps => {
+    const record = writer
+      .current()
+      .contexts.find((context) => context.id === config.id)
+    return {
+      id: config.id,
+      title: config.title,
+      sessions: (record?.sessions ?? []).map((session) => ({
+        id: session.id,
+        displayName: session.displayName,
+        alive: session.alive,
+      })),
+    }
+  }
+
+  const activate = (state: DirectoryState, fingerprint: string, config: ContextConfig) => {
+    void state.activation?.loop?.stop()
+    const handle = makeTendHandle({ contextId: config.id, writer })
+    const loop =
+      config.loop === undefined
+        ? null
+        : startLoopHost({
+            contextId: config.id,
+            everyMs: parseEvery(config.loop.every),
+            run: config.loop.run,
+            handle,
+            writer,
+            contextProps: contextProps(config),
+            timers,
+          })
+    state.activation = { fingerprint, config, loop }
+  }
+
+  const evaluate = async (state: DirectoryState, fingerprint: string) => {
+    try {
+      const config = await buildAndLoadContext({
+        entryPath: state.entryPath,
+        directoryName: state.name,
+        stateDirectory,
+      })
+      /* Scaffolding until machines land (§13): only local machines are
+         hosted. An ssh context fails its reload with the reason named,
+         rather than quietly running on the wrong computer. */
+      if (config.machine.transport !== "local") {
+        throw new Error(
+          "The context declares an ssh machine; only local({...}) is hosted until machines land.",
+        )
+      }
+      state.evaluated = { fingerprint, config }
+      state.failed = undefined
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      state.failed = { fingerprint, message: clampDetail(message) }
+      state.evaluated = undefined
+    }
+  }
+
+  type Desired = {
+    id: string
+    title: string
+    conditions: Array<{ kind: FrameKind; detail: string }>
+    real: boolean
+  }
+  type ActivationAction = {
+    state: DirectoryState
+    fingerprint: string
+    config: ContextConfig
+  }
+
+  /**
+   * The §6/§11 world, computed without side effects: what the canvas should
+   * say, and which activations must change to make it true. The document is
+   * written before any loop starts, so a first run always finds its region.
+   */
+  const computeWorld = (): {
+    desired: Desired[]
+    actions: ActivationAction[]
+    seenIds: Set<string>
+  } => {
+    const ordered = [...directories.values()].sort((left, right) =>
+      left.name.localeCompare(right.name),
+    )
+
+    /* Who claims which id, as the world on disk intends it now. */
+    const willRunOf = (state: DirectoryState): ContextConfig | undefined => {
+      const evaluatedCurrent =
+        state.evaluated?.fingerprint === state.fingerprint?.activation
+          ? state.evaluated
+          : undefined
+      return evaluatedCurrent?.config ?? state.activation?.config
+    }
+    const claims = new Map<string, string[]>()
+    for (const state of ordered) {
+      const config = willRunOf(state)
+      if (config !== undefined) {
+        claims.set(config.id, [...(claims.get(config.id) ?? []), state.name])
+      }
+    }
+
+    const desired: Desired[] = []
+    const actions: ActivationAction[] = []
+    const seenIds = new Set<string>()
+
+    for (const state of ordered) {
+      const current = state.fingerprint
+      if (current === undefined) continue
+      const evaluatedCurrent =
+        state.evaluated?.fingerprint === current.activation
+          ? state.evaluated
+          : undefined
+      const failedCurrent =
+        state.failed?.fingerprint === current.activation
+          ? state.failed
+          : undefined
+      const willRun = willRunOf(state)
+
+      if (willRun === undefined) {
+        /* Nothing has ever evaluated here: the directory-titled region. */
+        if (failedCurrent !== undefined) {
+          const id = `dir:${state.name}`
+          if (!seenIds.has(id)) {
+            seenIds.add(id)
+            desired.push({
+              id,
+              title: state.name,
+              conditions: [
+                { kind: "reload-failing", detail: failedCurrent.message },
+              ],
+              real: false,
+            })
+          }
+        }
+        continue
+      }
+
+      const claimants = claims.get(willRun.id) ?? []
+      const colliding = claimants.length > 1
+      const conditions: Array<{ kind: FrameKind; detail: string }> = []
+      if (colliding) {
+        conditions.push({
+          kind: "duplicate-id",
+          detail: `Directories ${claimants.join(" and ")} both declare "${willRun.id}".`,
+        })
+      }
+      if (failedCurrent !== undefined && state.activation !== undefined) {
+        conditions.push({
+          kind: "reload-failing",
+          detail: failedCurrent.message,
+        })
+      }
+
+      if (colliding) {
+        if (state.activation === undefined) {
+          /* Never-running claimants surface the id once, the id for a title. */
+          if (!seenIds.has(willRun.id)) {
+            seenIds.add(willRun.id)
+            desired.push({
+              id: willRun.id,
+              title: willRun.id,
+              conditions,
+              real: false,
+            })
+          }
+          continue
+        }
+        /* A collision freezes what runs: the running claimant keeps its
+           version, upgrades wait for the collision to end. */
+        const running = state.activation.config
+        if (!seenIds.has(running.id)) {
+          seenIds.add(running.id)
+          desired.push({
+            id: running.id,
+            title: running.title,
+            conditions,
+            real: true,
+          })
+        }
+        continue
+      }
+
+      if (
+        evaluatedCurrent !== undefined &&
+        state.activation?.fingerprint !== evaluatedCurrent.fingerprint
+      ) {
+        actions.push({
+          state,
+          fingerprint: evaluatedCurrent.fingerprint,
+          config: evaluatedCurrent.config,
+        })
+      }
+      if (!seenIds.has(willRun.id)) {
+        seenIds.add(willRun.id)
+        desired.push({
+          id: willRun.id,
+          title: willRun.title,
+          conditions,
+          real: true,
+        })
+      }
+    }
+    return { desired, actions, seenIds }
+  }
+
+  const syncDocument = async () => {
+    const { desired, actions, seenIds } = computeWorld()
+
+    await writer.write((document: StateDocument): StateDocument => {
+      const existing = new Map(
+        document.contexts.map((context) => [context.id, context]),
+      )
+      const next: ContextRecord[] = desired.map((entry) => {
+        const record = entry.real ? existing.get(entry.id) : undefined
+        const preserved = (record?.conditions ?? []).filter(
+          (condition) => !RECONCILER_KINDS.includes(condition.kind),
+        )
+        return {
+          id: entry.id,
+          title: entry.title,
+          draw: record?.draw ?? null,
+          view: record?.view ?? null,
+          conditions: [...preserved, ...entry.conditions],
+          sessions: record?.sessions ?? [],
+        }
+      })
+      /* Records nothing on disk speaks for anymore: sessions keep them
+         alive under context-unavailable; empty ones leave with their code. */
+      for (const context of document.contexts) {
+        if (seenIds.has(context.id)) continue
+        if (context.sessions.length === 0) continue
+        next.push({
+          ...context,
+          conditions: [
+            ...context.conditions.filter(
+              (condition) => !RECONCILER_KINDS.includes(condition.kind),
+            ),
+            {
+              kind: "context-unavailable",
+              detail: `No directory declares "${context.id}" anymore.`,
+            },
+          ],
+        })
+      }
+      const unchanged =
+        JSON.stringify(next) === JSON.stringify(document.contexts)
+      return unchanged ? document : { ...document, contexts: next }
+    })
+
+    /* Only now, with every region standing in the document, do loops move:
+       a first run that draws immediately finds its context on the canvas. */
+    for (const action of actions) {
+      activate(action.state, action.fingerprint, action.config)
+    }
+  }
+
+  const pass = async () => {
+    const found = await discoverContextDirectories(contextsRoot)
+    const present = new Set(found.map((entry) => entry.name))
+
+    /* Directories that left take their code with them. */
+    for (const [name, state] of directories) {
+      if (!present.has(name)) {
+        void state.activation?.loop?.stop()
+        directories.delete(name)
+      }
+    }
+
+    for (const entry of found) {
+      const state = directories.get(entry.name) ?? {
+        name: entry.name,
+        directory: entry.directory,
+        entryPath: entry.entryPath,
+      }
+      directories.set(entry.name, state)
+      state.fingerprint = await fingerprintDirectory(entry.directory)
+      const target = state.fingerprint.activation
+      const alreadyKnown =
+        state.activation?.fingerprint === target ||
+        state.evaluated?.fingerprint === target ||
+        state.failed?.fingerprint === target
+      if (!alreadyKnown) {
+        await evaluate(state, target)
+      }
+      /* A stale activation is stopped inside syncDocument's activate();
+         a stale id is handled there too — removal and addition in one pass. */
+    }
+
+    await syncDocument()
+  }
+
+  const tick = (): Promise<void> => {
+    if (inFlight !== null) return inFlight
+    inFlight = pass().finally(() => {
+      inFlight = null
+    })
+    return inFlight
+  }
+
+  const schedulePoll = () => {
+    if (stopped || pollIntervalMs === 0) return
+    pollTimer = timers.setTimeout(() => {
+      /* A reconcile failure is not caught here on purpose: the walk already
+         grants vanished files their grace, so what remains is a real defect,
+         and a daemon that limps invisibly is worse than one that dies where
+         the probe can see it. */
+      void tick().finally(schedulePoll)
+    }, pollIntervalMs)
+  }
+  schedulePoll()
+
+  return {
+    tick,
+    stop: async () => {
+      stopped = true
+      timers.clearTimeout(pollTimer)
+      await (inFlight ?? Promise.resolve())
+      /* Drain every loop before answering: after stop() resolves, hosting
+         writes nothing — which is what lets the caller close the writer. */
+      await Promise.all(
+        [...directories.values()].map(
+          (state) => state.activation?.loop?.stop() ?? Promise.resolve(),
+        ),
+      )
+    },
+  }
+}

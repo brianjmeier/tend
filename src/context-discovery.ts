@@ -1,0 +1,151 @@
+/**
+ * Discovery and the fingerprint (§6): which directories are contexts, and
+ * has one changed.
+ *
+ * Contexts are the direct child directories of the contexts root holding a
+ * `tend.context.ts` — one level deep, sorted by name, which is the stable
+ * discovery order the canvas keeps. Dot-names and `.bak` names sit out at
+ * every level: a dot-file or `.bak` file is skipped, a dot-directory or
+ * `.bak` directory is skipped whole.
+ *
+ * The fingerprint is a content hash of every file in the directory — every
+ * *file*, not every source file: a context's behavior can read its own
+ * notes, and a changed input is a changed context. Two fingerprints come
+ * out of one walk: `whole` (every file) answers "did anything change", and
+ * `activation` (every file except `tend.view.tsx`) answers "does the
+ * change reach the context itself" — a view-only edit rebundles the view
+ * without reactivating the context. The view's import graph refines this
+ * when the view pipeline lands; until then the one filename is the
+ * approximation, and it errs toward reactivating.
+ *
+ * Reading every byte several times a second for an answer that is almost
+ * always "no" would be rude, so each file is stamped with `mtimeNs` + size
+ * and its content hash cached against that stamp — nanoseconds, not
+ * milliseconds, because a formatter can write twice inside a millisecond
+ * and the filesystem stores the nanoseconds anyway (salvaged from the
+ * archive, which measured it).
+ */
+
+import { readdir, readFile, stat } from "node:fs/promises"
+import { join, relative } from "node:path"
+
+export const CONTEXT_ENTRY_FILENAME = "tend.context.ts"
+export const CONTEXT_VIEW_FILENAME = "tend.view.tsx"
+
+const sitsOut = (name: string): boolean =>
+  name.startsWith(".") || name.toLowerCase().endsWith(".bak")
+
+export type DiscoveredContextDirectory = {
+  /** The directory's own name — never an identity, sometimes a title. */
+  name: string
+  /** Absolute path. */
+  directory: string
+  /** Absolute path of the `tend.context.ts` entry. */
+  entryPath: string
+}
+
+/** The direct child directories holding an entry, sorted by name. */
+export const discoverContextDirectories = async (
+  contextsRoot: string,
+): Promise<DiscoveredContextDirectory[]> => {
+  let entries
+  try {
+    entries = await readdir(contextsRoot, { withFileTypes: true })
+  } catch {
+    /* No root yet is no contexts yet — first boot, nothing written. */
+    return []
+  }
+  const found: DiscoveredContextDirectory[] = []
+  for (const entry of entries) {
+    if (!entry.isDirectory() || sitsOut(entry.name)) continue
+    const directory = join(contextsRoot, entry.name)
+    const entryPath = join(directory, CONTEXT_ENTRY_FILENAME)
+    const holdsEntry = await stat(entryPath).then(
+      (stats) => stats.isFile(),
+      () => false,
+    )
+    if (holdsEntry) {
+      found.push({ name: entry.name, directory, entryPath })
+    }
+  }
+  found.sort((left, right) => left.name.localeCompare(right.name))
+  return found
+}
+
+export type DirectoryFingerprint = {
+  /** Every participating file — "did anything change". */
+  whole: string
+  /** Every file but the view — "does it reach the context". */
+  activation: string
+}
+
+export type DirectoryFingerprinter = (
+  directory: string,
+) => Promise<DirectoryFingerprint>
+
+export const makeDirectoryFingerprinter = (): DirectoryFingerprinter => {
+  /** file path → its stamp and the content hash that stamp vouches for */
+  const cache = new Map<string, { stamp: string; hash: string }>()
+
+  return async (directory) => {
+    const files: string[] = []
+    const visit = async (current: string): Promise<void> => {
+      const entries = await readdir(current, { withFileTypes: true })
+      entries.sort((left, right) => left.name.localeCompare(right.name))
+      for (const entry of entries) {
+        if (sitsOut(entry.name)) continue
+        const path = join(current, entry.name)
+        if (entry.isDirectory()) {
+          await visit(path)
+        } else if (entry.isFile()) {
+          files.push(path)
+        }
+      }
+    }
+    await visit(directory)
+
+    const hashes: Array<readonly [string, string]> = []
+    for (const path of files) {
+      /* A file that vanishes between the readdir and here is an editor
+         mid-save, not an error: the walk answers what it saw, and the next
+         pass sees the settled directory. Only "vanished" gets that grace —
+         an unreadable file is a real failure and speaks. */
+      let stamped: { stamp: string; content: () => Promise<Uint8Array> }
+      try {
+        const { mtimeNs, size } = await stat(path, { bigint: true })
+        stamped = {
+          stamp: `${mtimeNs}:${size}`,
+          content: () => readFile(path),
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === "ENOENT") continue
+        throw error
+      }
+      const cached = cache.get(path)
+      if (cached?.stamp === stamped.stamp) {
+        hashes.push([relative(directory, path), cached.hash])
+        continue
+      }
+      let bytes: Uint8Array
+      try {
+        bytes = await stamped.content()
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException)?.code === "ENOENT") continue
+        throw error
+      }
+      const hash = String(Bun.hash(bytes))
+      cache.set(path, { stamp: stamped.stamp, hash })
+      hashes.push([relative(directory, path), hash])
+    }
+
+    const whole = String(Bun.hash(JSON.stringify(hashes)))
+    const activation = String(
+      Bun.hash(
+        JSON.stringify(
+          hashes.filter(([name]) => name !== CONTEXT_VIEW_FILENAME),
+        ),
+      ),
+    )
+    return { whole, activation }
+  }
+}

@@ -1,0 +1,180 @@
+/**
+ * How a context directory's source becomes a running module (§6).
+ *
+ * A context is bundled, not resolved: `tend` (and `tend/terminals`, when it
+ * ships) are not packages on disk — the plugin below synthesizes each one as
+ * re-exports off a `globalThis` symbol the daemon set to its own module
+ * namespace. The bundle therefore shares the daemon's actual SDK — one
+ * `defineContext`, one `local`, the same function identities — whether the
+ * daemon runs from source or as the compiled sidecar binary. No install
+ * step exists; the import works because the daemon is standing there.
+ * (Salvaged from the archive's context-module.ts, trimmed: the archive also
+ * injected `effect` into the authoring surface, and the plan ended that —
+ * authors write plain async TypeScript.)
+ *
+ * Anything else a context imports resolves as Bun resolves: relative files
+ * bundle in, and a `node_modules` the author placed in their directory is
+ * theirs to use. An import that resolves nowhere fails the build with Bun's
+ * own sentence naming the file and the specifier.
+ *
+ * Failing to *build* and failing to *run the top level* are different jobs
+ * for whoever has to fix it, so the two errors wear different headings.
+ */
+
+import { mkdir, rm, writeFile } from "node:fs/promises"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+
+import * as tendSdk from "./tend/index"
+
+const TEND_SDK_SYMBOL_KEY = "tend.sdk"
+Reflect.set(globalThis, Symbol.for(TEND_SDK_SYMBOL_KEY), tendSdk)
+
+/**
+ * A module of re-exports read off the daemon's own namespace — the names a
+ * context may import ARE the names the module exports, one list read twice.
+ */
+const runtimeModuleSource = (
+  symbolKey: string,
+  runtime: Readonly<Record<string, unknown>>,
+): string =>
+  [
+    `const runtime = globalThis[Symbol.for(${JSON.stringify(symbolKey)})]`,
+    `if (runtime === undefined) throw new Error("The Tend runtime is unavailable.")`,
+    ...Object.keys(runtime)
+      .filter((name) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name))
+      .map((name) => `export const ${name} = runtime[${JSON.stringify(name)}]`),
+  ].join("\n")
+
+const builtinModules = new Map([
+  ["tend", runtimeModuleSource(TEND_SDK_SYMBOL_KEY, tendSdk)],
+])
+
+const builtinModulePlugin: Bun.BunPlugin = {
+  name: "tend-builtin-modules",
+  setup(build) {
+    build.onResolve({ filter: /^tend$/ }, ({ path }) => ({
+      namespace: "tend-builtin",
+      path,
+    }))
+    build.onLoad({ filter: /.*/, namespace: "tend-builtin" }, ({ path }) => ({
+      contents: builtinModules.get(path) ?? "",
+      loader: "js",
+    }))
+  },
+}
+
+/** Registers another built-in specifier (tend/terminals lands this way). */
+export const registerBuiltinModule = (
+  specifier: string,
+  symbolKey: string,
+  runtime: Readonly<Record<string, unknown>>,
+): void => {
+  Reflect.set(globalThis, Symbol.for(symbolKey), runtime)
+  builtinModules.set(specifier, runtimeModuleSource(symbolKey, runtime))
+}
+
+const messageTextOf = (value: unknown): string => {
+  if (typeof value === "string") return value
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "message" in value &&
+    typeof (value as { message: unknown }).message === "string"
+  ) {
+    return (value as { message: string }).message
+  }
+  return String(value)
+}
+
+const failureMessagesOf = (reason: unknown): readonly unknown[] => {
+  if (Array.isArray(reason)) return reason
+  if (reason instanceof AggregateError && Array.isArray(reason.errors)) {
+    return reason.errors
+  }
+  return reason === undefined || reason === null ? [] : [reason]
+}
+
+/** One sentence out of whatever was thrown, under a heading naming the step. */
+const describeFailure = (heading: string, reason: unknown): string => {
+  const messages = failureMessagesOf(reason)
+    .map((message) => messageTextOf(message).trim())
+    .filter((message) => message.length > 0)
+  return messages.length === 0 ? heading : `${heading}: ${messages.join("; ")}`
+}
+
+let buildCounter = 0
+
+/**
+ * Build one context entry into the state directory and evaluate it — a
+ * fresh file every time, because an activation means the top level runs
+ * and a module cache would quietly skip it. Returns the validated
+ * `defineContext` value, or throws the speakable failure.
+ */
+export const buildAndLoadContext = async (options: {
+  entryPath: string
+  directoryName: string
+  stateDirectory: string
+}): Promise<tendSdk.ContextConfig> => {
+  const buildsDirectory = join(options.stateDirectory, "context-builds")
+  await mkdir(buildsDirectory, { recursive: true })
+
+  let build: Bun.BuildOutput
+  try {
+    build = await Bun.build({
+      entrypoints: [options.entryPath],
+      format: "esm",
+      packages: "bundle",
+      plugins: [builtinModulePlugin],
+      splitting: false,
+      sourcemap: "none",
+      target: "bun",
+      throw: false,
+    })
+  } catch (error) {
+    throw new Error(describeFailure("The context could not be built", error))
+  }
+  const output = build.outputs[0]
+  if (!build.success || output === undefined) {
+    throw new Error(
+      describeFailure("The context could not be built", build.logs),
+    )
+  }
+
+  buildCounter += 1
+  const bundlePath = join(
+    buildsDirectory,
+    `${options.directoryName}-${buildCounter}.mjs`,
+  )
+  await writeFile(bundlePath, new Uint8Array(await output.arrayBuffer()))
+
+  let module: { default?: unknown }
+  try {
+    module = (await import(pathToFileURL(bundlePath).href)) as {
+      default?: unknown
+    }
+  } catch (error) {
+    throw new Error(
+      describeFailure("The context's top level failed", error),
+    )
+  } finally {
+    /* The module is in memory now; the file has done its one job.
+       `force` already accepts "already gone"; other failures may speak. */
+    await rm(bundlePath, { force: true })
+  }
+
+  if (module.default === undefined) {
+    throw new Error(
+      "The context file must default-export a defineContext({...}) value.",
+    )
+  }
+  /* Re-validating through defineContext itself: the same gate the author's
+     own call went through, applied to whatever was actually exported. */
+  try {
+    return tendSdk.defineContext(module.default as tendSdk.ContextConfig)
+  } catch (error) {
+    throw new Error(
+      describeFailure("The context's exported value is invalid", error),
+    )
+  }
+}

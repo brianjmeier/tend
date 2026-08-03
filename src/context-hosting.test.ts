@@ -1,0 +1,359 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { startContextHosting, type ContextHost } from "./context-hosting"
+import type { ContextRecord } from "./state-document"
+import { openStateWriter, type StateWriter } from "./state-writer"
+
+const running: Array<{ host: ContextHost; writer: StateWriter }> = []
+
+afterEach(async () => {
+  for (const { host, writer } of running.splice(0)) {
+    await host.stop()
+    await writer.close()
+  }
+})
+
+const openWorld = async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-hosting-"))
+  const contextsRoot = join(root, "contexts")
+  const stateDirectory = join(root, "state")
+  await mkdir(contextsRoot, { recursive: true })
+  const writer = await openStateWriter({ stateDirectory })
+  const host = startContextHosting({
+    contextsRoot,
+    stateDirectory,
+    writer,
+    pollIntervalMs: 0,
+  })
+  running.push({ host, writer })
+  return { contextsRoot, writer, host }
+}
+
+/** A working context whose loop draws a mark every pass. */
+const contextSource = (id: string, title: string, mark: string) => `
+import { defineContext, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: async () => "t-1",
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineContext({
+  id: ${JSON.stringify(id)},
+  title: ${JSON.stringify(title)},
+  machine: local({ terminal }),
+  loop: {
+    every: "30s",
+    async run(tend) {
+      await tend.draw({ mark: ${JSON.stringify(mark)} })
+    },
+  },
+})
+`
+
+const writeContextDirectory = async (
+  contextsRoot: string,
+  name: string,
+  source: string,
+) => {
+  const directory = join(contextsRoot, name)
+  await mkdir(directory, { recursive: true })
+  await writeFile(join(directory, "tend.context.ts"), source)
+  return directory
+}
+
+const contextsOf = (writer: StateWriter): ContextRecord[] =>
+  writer.current().contexts
+
+const eventually = async (check: () => void): Promise<void> => {
+  const deadline = Date.now() + 3_000
+  for (;;) {
+    try {
+      check()
+      return
+    } catch (error) {
+      if (Date.now() > deadline) throw error
+      await Bun.sleep(15)
+    }
+  }
+}
+
+describe("the walking skeleton", () => {
+  test("one context file on disk renders on the canvas, loop running", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "babysitters",
+      contextSource("pr-babysitters", "PR Babysitters", "v1"),
+    )
+    await host.tick()
+    const [context] = contextsOf(writer)
+    expect(context.id).toBe("pr-babysitters")
+    expect(context.title).toBe("PR Babysitters")
+    await eventually(() => {
+      expect(contextsOf(writer)[0].draw).toEqual({ mark: "v1" })
+    })
+  })
+
+  test("an edit hot-reloads: new title, restarted loop", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "babysitters",
+      contextSource("pr-babysitters", "PR Babysitters", "v1"),
+    )
+    await host.tick()
+    await eventually(() => {
+      expect(contextsOf(writer)[0].draw).toEqual({ mark: "v1" })
+    })
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      contextSource("pr-babysitters", "The Babysitters", "v2"),
+    )
+    await host.tick()
+    expect(contextsOf(writer)[0].title).toBe("The Babysitters")
+    await eventually(() => {
+      expect(contextsOf(writer)[0].draw).toEqual({ mark: "v2" })
+    })
+  })
+
+  test("a broken edit keeps the last working version, wearing reload-failing", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "babysitters",
+      contextSource("pr-babysitters", "PR Babysitters", "v1"),
+    )
+    await host.tick()
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `throw new Error("busted edit")\nexport default {}`,
+    )
+    await host.tick()
+    const [context] = contextsOf(writer)
+    expect(context.title).toBe("PR Babysitters")
+    expect(context.conditions).toEqual([
+      expect.objectContaining({ kind: "reload-failing" }),
+    ])
+    expect(context.conditions[0].detail).toContain("busted edit")
+
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      contextSource("pr-babysitters", "Fixed", "v3"),
+    )
+    await host.tick()
+    expect(contextsOf(writer)[0].title).toBe("Fixed")
+    expect(contextsOf(writer)[0].conditions).toEqual([])
+  })
+
+  test("a directory that has never built shows as a directory-titled region", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "fresh-typo",
+      `import { nope } from "tend"\nexport default nope`,
+    )
+    await host.tick()
+    const [context] = contextsOf(writer)
+    expect(context.id).toBe("dir:fresh-typo")
+    expect(context.title).toBe("fresh-typo")
+    expect(context.conditions[0].kind).toBe("reload-failing")
+
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      contextSource("real-now", "Real Now", "v1"),
+    )
+    await host.tick()
+    expect(contextsOf(writer).map((entry) => entry.id)).toEqual(["real-now"])
+  })
+
+  test("two directories declaring one id: neither activates, the frame names both", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      contextSource("shared", "Alpha", "a"),
+    )
+    await writeContextDirectory(
+      contextsRoot,
+      "beta",
+      contextSource("shared", "Beta", "b"),
+    )
+    await host.tick()
+    const [context] = contextsOf(writer)
+    expect(contextsOf(writer).length).toBe(1)
+    expect(context.id).toBe("shared")
+    expect(context.title).toBe("shared")
+    expect(context.conditions[0].kind).toBe("duplicate-id")
+    expect(context.conditions[0].detail).toContain("alpha")
+    expect(context.conditions[0].detail).toContain("beta")
+    /* Neither activated: no loop, no draw — give a would-be loop a moment. */
+    await Bun.sleep(50)
+    expect(context.draw).toBeNull()
+  })
+
+  test("a running context outlives a late duplicate, frozen at its version", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      contextSource("shared", "Alpha", "a"),
+    )
+    await host.tick()
+    await eventually(() => {
+      expect(contextsOf(writer)[0].draw).toEqual({ mark: "a" })
+    })
+    const betaDirectory = await writeContextDirectory(
+      contextsRoot,
+      "beta",
+      contextSource("shared", "Beta", "b"),
+    )
+    await host.tick()
+    const [context] = contextsOf(writer)
+    expect(context.title).toBe("Alpha")
+    expect(context.conditions[0].kind).toBe("duplicate-id")
+
+    await rm(betaDirectory, { recursive: true })
+    await host.tick()
+    expect(contextsOf(writer)[0].conditions).toEqual([])
+    expect(contextsOf(writer)[0].title).toBe("Alpha")
+  })
+
+  test("a removed directory with no sessions leaves the canvas", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "babysitters",
+      contextSource("pr-babysitters", "PR Babysitters", "v1"),
+    )
+    await host.tick()
+    expect(contextsOf(writer).length).toBe(1)
+    await rm(directory, { recursive: true })
+    await host.tick()
+    expect(contextsOf(writer)).toEqual([])
+  })
+
+  test("a removed directory with sessions keeps its region under context-unavailable", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "babysitters",
+      contextSource("pr-babysitters", "PR Babysitters", "v1"),
+    )
+    await host.tick()
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: [
+          {
+            id: "sess-1",
+            displayName: "PR #15",
+            alive: true,
+            machine: "local",
+            terminal: "fake",
+            terminalSessionId: "t-1",
+            token: "tok",
+            launch: { executable: "sh" },
+            card: { context: null, agent: null },
+          },
+        ],
+      })),
+    }))
+    await rm(directory, { recursive: true })
+    await host.tick()
+    const [context] = contextsOf(writer)
+    expect(context.id).toBe("pr-babysitters")
+    expect(context.sessions.length).toBe(1)
+    expect(context.conditions).toEqual([
+      expect.objectContaining({ kind: "context-unavailable" }),
+    ])
+  })
+
+  test("a changed id removes one context and adds another", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "babysitters",
+      contextSource("old-name", "Old", "v1"),
+    )
+    await host.tick()
+    expect(contextsOf(writer)[0].id).toBe("old-name")
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      contextSource("new-name", "New", "v2"),
+    )
+    await host.tick()
+    expect(contextsOf(writer).map((entry) => entry.id)).toEqual(["new-name"])
+  })
+
+  test("an ssh context is refused until machines land, with the reason named", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "remote",
+      `
+      import { defineContext, ssh, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "remote",
+        title: "Remote",
+        machine: ssh({ host: "dev-brian", terminal }),
+      })
+      `,
+    )
+    await host.tick()
+    const [context] = contextsOf(writer)
+    expect(context.id).toBe("dir:remote")
+    expect(context.conditions[0].detail).toContain("ssh")
+  })
+
+  test("the canvas order is the sorted discovery order", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "zulu",
+      contextSource("zulu-context", "Z", "z"),
+    )
+    await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      contextSource("alpha-context", "A", "a"),
+    )
+    await host.tick()
+    expect(contextsOf(writer).map((entry) => entry.id)).toEqual([
+      "alpha-context",
+      "zulu-context",
+    ])
+  })
+
+  test("draws persist across a reload — the region is not blanked", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "babysitters",
+      contextSource("pr-babysitters", "PR Babysitters", "v1"),
+    )
+    await host.tick()
+    await eventually(() => {
+      expect(contextsOf(writer)[0].draw).toEqual({ mark: "v1" })
+    })
+    /* The broken edit must not blank what the working version drew. */
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `throw new Error("busted")\nexport default {}`,
+    )
+    await host.tick()
+    expect(contextsOf(writer)[0].draw).toEqual({ mark: "v1" })
+  })
+})

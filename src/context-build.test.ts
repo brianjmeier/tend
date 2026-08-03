@@ -1,0 +1,147 @@
+import { describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { buildAndLoadContext } from "./context-build"
+
+const temporaryDirectory = () => mkdtemp(join(tmpdir(), "tend-build-"))
+
+const writeContext = async (source: string) => {
+  const root = await temporaryDirectory()
+  const directory = join(root, "sample")
+  await mkdir(directory, { recursive: true })
+  const entryPath = join(directory, "tend.context.ts")
+  await writeFile(entryPath, source)
+  return {
+    entryPath,
+    directoryName: "sample",
+    stateDirectory: join(root, "state"),
+  }
+}
+
+const VALID_CONTEXT = `
+import { defineContext, local, type Terminal } from "tend"
+
+const terminal: Terminal = {
+  id: "fake",
+  spawn: async () => "t-1",
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+
+export default defineContext({
+  id: "sample",
+  title: "Sample",
+  machine: local({ terminal }),
+})
+`
+
+describe("buildAndLoadContext", () => {
+  test("a context importing tend builds, evaluates, and answers its config", async () => {
+    const options = await writeContext(VALID_CONTEXT)
+    const config = await buildAndLoadContext(options)
+    expect(config.id).toBe("sample")
+    expect(config.title).toBe("Sample")
+    expect(config.machine.transport).toBe("local")
+  })
+
+  test("the bundle shares the daemon's own SDK — a defineContext refusal is the daemon's", async () => {
+    const options = await writeContext(`
+      import { defineContext, local } from "tend"
+      export default defineContext({ id: "bad id with spaces", title: "X" } as never)
+    `)
+    await expect(buildAndLoadContext(options)).rejects.toThrow(/top level failed.*machine|top level failed.*id/)
+  })
+
+  test("an import that resolves nowhere fails the build, naming the specifier", async () => {
+    const options = await writeContext(`
+      import { mystery } from "no-such-package-anywhere"
+      export default mystery
+    `)
+    await expect(buildAndLoadContext(options)).rejects.toThrow(
+      /could not be built.*no-such-package-anywhere/,
+    )
+  })
+
+  test("a throwing top level wears its own heading", async () => {
+    const options = await writeContext(`
+      throw new Error("the top level could not decide")
+      export default {}
+    `)
+    await expect(buildAndLoadContext(options)).rejects.toThrow(
+      /top level failed.*the top level could not decide/,
+    )
+  })
+
+  test("a file without a default export is refused speakably", async () => {
+    const options = await writeContext(`export const x = 1`)
+    await expect(buildAndLoadContext(options)).rejects.toThrow(
+      /default-export a defineContext/,
+    )
+  })
+
+  test("a default export that is not a defineContext value is refused", async () => {
+    const options = await writeContext(`export default { id: "x" }`)
+    await expect(buildAndLoadContext(options)).rejects.toThrow(
+      /exported value is invalid/,
+    )
+  })
+
+  test("the top level runs once per load — two loads run it twice", async () => {
+    const key = `tend-test-${crypto.randomUUID()}`
+    const options = await writeContext(`
+      import { defineContext, local, type Terminal } from "tend"
+      const bag = globalThis as Record<string, unknown>
+      bag[${JSON.stringify(key)}] = ((bag[${JSON.stringify(key)}] as number) ?? 0) + 1
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({ id: "sample", title: "S", machine: local({ terminal }) })
+    `)
+    await buildAndLoadContext(options)
+    await buildAndLoadContext(options)
+    expect((globalThis as Record<string, unknown>)[key]).toBe(2)
+  })
+
+  test("relative imports bundle in", async () => {
+    const root = await temporaryDirectory()
+    const directory = join(root, "sample")
+    await mkdir(directory, { recursive: true })
+    await writeFile(join(directory, "title.ts"), `export const title = "From Beside"`)
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      import { title } from "./title"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: async () => "t-1",
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({ id: "sample", title, machine: local({ terminal }) })
+      `,
+    )
+    const config = await buildAndLoadContext({
+      entryPath: join(directory, "tend.context.ts"),
+      directoryName: "sample",
+      stateDirectory: join(root, "state"),
+    })
+    expect(config.title).toBe("From Beside")
+  })
+
+  test("built bundles do not accumulate in the state directory", async () => {
+    const options = await writeContext(VALID_CONTEXT)
+    await buildAndLoadContext(options)
+    await buildAndLoadContext(options)
+    const remaining = await readdir(join(options.stateDirectory, "context-builds"))
+    expect(remaining).toEqual([])
+  })
+})

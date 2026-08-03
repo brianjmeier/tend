@@ -58,8 +58,12 @@ export const startDaemonServer = async (options: {
   const inFlightInvocations = new Map<string, Promise<StoredInvocationAnswer>>()
 
   /* A dead socket file from a daemon that never got to clean up would make
-     this one fail to bind; already gone is the outcome asked for. */
-  await unlink(socketPath).catch(() => {})
+     this one fail to bind. Only "already gone" is the outcome asked for —
+     anything else (a permission problem, a directory in the way) must speak
+     now, where the message is clear, not at the bind. */
+  await unlink(socketPath).catch((error: NodeJS.ErrnoException) => {
+    if (error?.code !== "ENOENT") throw error
+  })
 
   const canvasStream = () => {
     const streamId = crypto.randomUUID()
@@ -67,6 +71,10 @@ export const startDaemonServer = async (options: {
     let sequence = 0
     let pending: StateDocument | null = null
     let unsubscribe = () => {}
+    /* Set by cancel() before unsubscribing, so a write landing in the same
+       tick cannot enqueue into a controller the consumer already left. The
+       flag makes the race unrepresentable; there is nothing to catch. */
+    let cancelled = false
     const line = (event: Record<string, unknown>) =>
       encoder.encode(
         `${JSON.stringify({
@@ -91,25 +99,23 @@ export const startDaemonServer = async (options: {
         controller.enqueue(line({ type: "status", status: "ready" }))
         enqueueSnapshot(controller, writer.current())
         unsubscribe = writer.subscribe((document) => {
-          try {
-            if ((controller.desiredSize ?? 0) > 0) {
-              enqueueSnapshot(controller, document)
-            } else {
-              pending = document
-            }
-          } catch {
-            /* The consumer went away between cancel and unsubscribe. */
+          if (cancelled) return
+          if ((controller.desiredSize ?? 0) > 0) {
+            enqueueSnapshot(controller, document)
+          } else {
+            pending = document
           }
         })
       },
       pull(controller) {
-        if (pending !== null) {
+        if (pending !== null && !cancelled) {
           const document = pending
           pending = null
           enqueueSnapshot(controller, document)
         }
       },
       cancel() {
+        cancelled = true
         unsubscribe()
       },
     })

@@ -13,6 +13,7 @@
 import { unlink, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 
+import { startContextHosting } from "./context-hosting"
 import { startDaemonServer } from "./daemon-server"
 import { openStateWriter } from "./state-writer"
 
@@ -29,17 +30,34 @@ const socketPath = (() => {
   return value
 })()
 
+const contextsRoot = (() => {
+  const value = argumentValue("--contexts-directory")
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error("The Tend daemon needs an absolute --contexts-directory.")
+  }
+  return value
+})()
+
 const lockPath = `${socketPath}.lock`
 
 const remove = async (path: string) => {
   try {
     await unlink(path)
-  } catch {
-    /* Already gone is the outcome asked for. */
+  } catch (error) {
+    /* Already gone is the outcome asked for; anything else is not. */
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error
   }
 }
 
-const writer = await openStateWriter({ stateDirectory: dirname(socketPath) })
+const stateDirectory = dirname(socketPath)
+
+const writer = await openStateWriter({ stateDirectory })
+
+const hosting = startContextHosting({
+  contextsRoot,
+  stateDirectory,
+  writer,
+})
 
 const server = await startDaemonServer({
   socketPath,
@@ -55,9 +73,12 @@ await writeFile(
   JSON.stringify({ version: 1, pid: process.pid, uid: process.getuid?.() ?? 0 }),
 )
 
+/* The shutdown order is load-bearing: hosting drains its loops before the
+   writer closes, so nothing left running can find the document gone. */
 const leave = () => {
   void server
     .stop()
+    .then(() => hosting.stop())
     .then(() => writer.close())
     .then(() => Promise.all([remove(lockPath), remove(socketPath)]))
     .then(() => {
