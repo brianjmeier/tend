@@ -150,7 +150,12 @@ question, not law.
 ## Deleted (Brian: "delete all four" + the layer the verbs replace)
 
 - **Remote daemon homes** — and with them the away-note chain
-  (`attentionWhileAway`, `AwayNote`).
+  (`attentionWhileAway`, `AwayNote`). **Deleted knowing it returns** (Brian,
+  2026-08-02: "that's something we need and we will re add as we continue,
+  but is ok to delete for now"): a daemon on a remote computer comes back
+  post-rebuild as a bedrock extension. Session-level SSH execution — a
+  *local* daemon running a session's program on a remote box — is bedrock
+  and survives demolition; only the multi-daemon topology goes.
 - **Companion service.**
 - **The shared board** (tools, compile, chips, column, flag).
 - **The intake panel.**

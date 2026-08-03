@@ -56,6 +56,11 @@ build the SDK from `docs/five-verbs.md` and the clean tree alone. Tend gets
   docs that might confuse us in the future" — ticket 06 carries the purge
   (plans/briefs/audits/handoffs/completed maps go; git is the archive; a
   surviving doc must describe the tree as it stands or the five-verbs law).
+- Brian, 2026-08-02, on ticket 01 mid-cut: remote daemon capability is "something
+  we need and we will re add as we continue, but is ok to delete for now" —
+  proceed with the deletion; the re-add debt is recorded in
+  `docs/five-verbs.md` (Deleted section). Session-level SSH execution stays
+  bedrock either way.
 
 ## Out of scope
 
