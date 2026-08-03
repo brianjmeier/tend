@@ -13,7 +13,7 @@ new session continues with full context.
   the app builds and opens to an empty canvas** (intended, not a defect).
 - The installed **0.1.7** app (built from the archive branch) keeps
   daily-driving Brian's work. `~/.config/tend/` is OUT OF BOUNDS; no
-  installs until M5.
+  installs until the daily-driver cutover ships.
 - Archive: `claude/two-props-daily-driver` @ `da96f33b` = the full
   pre-demolition tree. Salvage from it deliberately (plan §13); read it
   for archaeology; never touch the branch.
@@ -72,11 +72,18 @@ Fresh-eyes round 3 (2026-08-03, over the finished plan) asked 42
 questions; all are folded. Brian ruled three: **the user's draws land
 in the context's slot** (two slots stay two; the user speaks in their
 context's voice); **closures run concurrently** (only the loop never
-overlaps itself); and **M5 is a fresh start that deletes
+overlaps itself); and **the cutover is a fresh start that deletes
 `~/.config/tend/` whole** — contexts written new, empty state document,
 0.1.7's zellij universe wound down by hand once. That last one amends
-the standing constraint: the config dir is out of bounds UNTIL M5, and
-at M5 it is deliberately wiped. Notable pins from the fold, flagged for
+the standing constraint: the config dir is out of bounds UNTIL the
+cutover, where it is deliberately wiped.
+
+A final operational re-ruling (2026-08-03): **Fable 5 builds the
+rebuild — not Opus subagents** — and the plan states requirements, not
+an order: §13 is renamed "The build — requirements, not an order," the
+M0–M5 ordinals are gone, and the builder sequences the work itself,
+test-driving wherever tests can lead. Prescribing order and process
+from the planning side is exactly what Brian said can backfire. Notable pins from the fold, flagged for
 Brian's veto-eye: credential env names `TEND_SOCKET` /
 `TEND_SESSION_TOKEN`; the frame-kind list and its re-derivation order;
 `host.sync` / `host.activate` / `tools` procedure names; the devbox
@@ -84,11 +91,12 @@ stated as `dev-brian`, linux x64.
 
 ## Operating model (Brian-set, unchanged)
 
-- **Fable orchestrates, reviews, consults; Opus subagents implement;
-  Brian vetoes every decision and every user-facing word.** Align before
-  building — never build on a framing he hasn't confirmed. When he
-  answers a question with his own third option, his words go into the
-  plan near-verbatim.
+- **Fable orchestrates, reviews, consults; Brian vetoes every decision
+  and every user-facing word.** For the rebuild itself Brian ruled:
+  **Fable 5 implements — not Opus subagents** — deciding its own build
+  order, TDD-leaning. Align before building — never build on a framing
+  he hasn't confirmed. When he answers a question with his own third
+  option, his words go into the plan near-verbatim.
 - **The fresh-eyes trick works**: three no-context Fable passes ran —
   29 questions (glossary), 36 (whole plan), 42 (finished plan, all
   2026-08-03) — all folded. If the Agent tool's pane spawn dies ("fork
@@ -113,7 +121,7 @@ stated as `dev-brian`, linux x64.
 ## Next steps, in order
 
 1. **The rebuild begins in a brand-new session** whose only inputs
-   are `docs/rebuild-plan.md` and the tree. It charters its own milestone
-   tickets (M0 first, walking skeleton), Opus implements, Fable reviews,
-   Brian vetoes. The planning session does not implement — that
-   separation is deliberate.
+   are `docs/rebuild-plan.md` and the tree. **Fable 5 builds it** —
+   chartering its own tickets, sequencing them itself, test-driving
+   wherever tests can lead — and Brian vetoes. The planning session
+   does not implement — that separation is deliberate.

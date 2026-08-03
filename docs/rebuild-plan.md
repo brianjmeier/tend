@@ -124,7 +124,8 @@ exactly.
 - Branch `claude/fresh-canvas`. Reference implementations for salvage
   (§13) live at `claude/two-props-daily-driver` @ `da96f33b` — **the
   archive**; the installed 0.1.7 app was built from that commit and
-  stays untouched (`~/.config/tend/` is out of bounds) until M5 ships.
+  stays untouched (`~/.config/tend/` is out of bounds) until the daily
+  driver ships (§13).
   The rebuild's inputs are this plan, the tree, and the archive:
   salvage items — paths, formats, adapters — are specified by their
   archive implementations, trimmed to this plan.
@@ -457,7 +458,7 @@ One snapshot document, complete and immutable, revision-monotonic:
       "id": "pr-babysitters",
       "title": "PR Babysitters",
       "draw": { /* the context's region draw — opaque */ },
-      "view": null,              // or {"href","fingerprint"} — lands at M2 (§8)
+      "view": null,              // or {"href","fingerprint"} — lands with views (§8)
       "sessions": [
         { "id": "sess-a1", "displayName": "PR #15", "alive": true,
           "machine": "local", "terminal": "zellij",
@@ -502,9 +503,9 @@ One snapshot document, complete and immutable, revision-monotonic:
   `sessions` is spawn order; a moved session appends to its new
   context.
 - The renderer's client layer (`ui/src/client.ts` / `canvas-stream.ts` /
-  `tauri-client.ts`) is re-cut to this shape first. Components stay;
-  App's data wiring adapts; M2 grows the default card and the view
-  pipeline on top.
+  `tauri-client.ts`) is re-cut to this shape. Components stay; App's
+  data wiring adapts; the cards-and-views work grows the default card
+  and the view pipeline on top.
 - Every route the app calls gets its `src-tauri/src/uds.rs` allowlist
   arm (§12); daemon-to-daemon routes (§10) ride the tunnel, never the
   bridge. The bridge's size caps are bridge properties; the canvas
@@ -555,8 +556,8 @@ component they can only pass props to — they are handed the code. The
 default view, cards, and components reach the user as full source they
 own: import the defaults for a quick start, or ask the app to copy any
 component's source into your configuration and do whatever (an
-affordance — M2's droppable default source) — Tend never writes there
-unprompted. What you copy, you own. Copying is
+affordance — the droppable default source, §13) — Tend never writes
+there unprompted. What you copy, you own. Copying is
 the act — no scaffolds.
 
 The default card renders one pinned shape from either slot — the
@@ -717,7 +718,7 @@ machine and terminal.
   the terminal, not the daemon process; the next daemon reconciles them
   from the terminal and its state directory. Socket, pid lock, and
   state directory keep 0.1.7's paths — salvage the constants — so the
-  M5 handshake can retire the installed daemon. The M5 cutover itself
+  cutover handshake can retire the installed daemon. The cutover itself
   is the one exception to session survival: a fresh start (§13).
 - Every daemon route gets its `uds.rs` allowlist arm; a route without one
   is refused as `bridge-invalid-request` and wears the symptoms of a dead
@@ -730,14 +731,15 @@ machine and terminal.
   push. `git rm -r` is how a directory goes. Conventional hand-voice
   commits ending
   `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
-- Tests to add early: a "wire-vocabulary imports nothing" ratchet; the
+- Tests the rebuild must carry: a "wire-vocabulary imports nothing"
+  ratchet; the
   tools/interface pin (§5's one list read twice); `install-context-types`
   once the `tend` surface exists — it writes a tsconfig and vendored type
   declarations for `tend`, `tend/ui` and `tend/terminals` into
   `~/.config/tend/`, so editors typecheck context files against exactly
   the modules the daemon serves for those imports.
 
-## 13. Build order — milestones, each landing green
+## 13. The build — requirements, not an order
 
 Salvage rule: `claude/two-props-daily-driver` holds working
 implementations — Zellij pane addressing, corpse clearing (a terminal's
@@ -745,14 +747,17 @@ remnant of a dead session, cleared before revive re-spawns), revive,
 the discovery/fingerprint walk, the view bundler, the pi extension
 glue. Salvage deliberately: copy, trim to this plan, own it.
 
-- **M0 — walking skeleton.** The stub grows into the real daemon:
-  discovery walks the contexts root (one context is enough), runs
-  `loop.run(tend, ctx)` on its cadence, `tend.draw` lands in a real
-  snapshot, the re-cut client renders it. One context file on disk
-  renders on the canvas. Gates from §3, plus: edit the context → hot
-  reload; kill its loop → labeled frame; a second dir claiming the id →
-  the labeled frame.
-- **M1 — sessions.** `spawn` / `kill` / `move` over the `Terminal` seam,
+The plan states only what must be true; the builder decides the order.
+Every increment lands green (gates from §3), test-driven as much as
+possible.
+
+- **A walking skeleton.** The stub grows into the real daemon:
+  discovery walks the contexts root, runs `loop.run(tend, ctx)` on its
+  cadence, `tend.draw` lands in a real snapshot, the re-cut client
+  renders it. One context file on disk renders on the canvas. Edit the
+  context → hot reload; kill its loop → labeled frame; a second dir
+  claiming the id → the labeled frame.
+- **Sessions.** `spawn` / `kill` / `move` over the `Terminal` seam,
   the daemon knowing only the interface; the two free default adapters
   land in `tend/terminals` — zellij salvaged from the archive, tmux
   written fresh — against the public interface alone; commands land
@@ -761,17 +766,17 @@ glue. Salvage deliberately: copy, trim to this plan, own it.
   revive returns; a move triggers `arrival`. Manual smoke per adapter:
   spawn from a command (`curl` against its route — §7's complete
   integration), attach, type, kill.
-- **M2 — cards + views.** `sessions.draw` with both slots, the default
+- **Cards + views.** `sessions.draw` with both slots, the default
   card's documented convention, the `tend.view.tsx` pipeline with the
   full region props, the types installer, droppable default source. A
   workers demo context is the proof.
-- **M3 — agents hold the SDK.** Credential injection at spawn, the tool
+- **Agents hold the SDK.** Credential injection at spawn, the tool
   surface derived from the `Tend` interface (direct reach + commands),
   the pi program adapter, the agent slot wearing the hand.
-- **M4 — machines.** `ssh()` end to end against the devbox
+- **Machines.** `ssh()` end to end against the devbox
   (`dev-brian`, linux x64 — the second daemon binary Tend carries):
   provision, tunnel, narrate, merge.
-- **M5 — daily driver.** babysitters / reviewers / workers written as
+- **The daily driver.** babysitters / reviewers / workers written as
   six-verb contexts (a session per watched PR; the review queue; a
   session per assigned ticket — their previous lives are in the
   archive); version 0.1.0; the install ritual returns (quit → swap →
@@ -780,7 +785,8 @@ glue. Salvage deliberately: copy, trim to this plan, own it.
   document begins empty, and 0.1.7's zellij universe is wound down by
   hand, once. Brian drives daily.
 
-Operating model: Opus subagents implement milestone tickets, Fable
-orchestrates and reviews, Brian vetoes decisions and user-facing copy.
-The rebuild session charters its own tickets from this file.
+Operating model: **Fable 5 builds this**, in a fresh session whose only
+inputs are this file and the tree — chartering its own tickets,
+sequencing them itself, test-driving wherever tests can lead. Brian
+vetoes decisions and user-facing copy.
 
