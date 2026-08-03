@@ -341,6 +341,16 @@ Hosting behavior — Tend's, never authored:
 - **Commands** are invocable by agents through the derived tools and by
   the user through the app (§5). A command invoked twice with the same
   invocation id returns the same result — retries are safe.
+- **The `input` schema language** is a JSON Schema subset. Each field is
+  a `"string"` / `"number"` / `"boolean"` shorthand or an object node —
+  `{ type, optional?, enum?, description? }` for scalars,
+  `{ type: "array", items }`, `{ type: "object", properties }` — and
+  nothing else; unknown keys are refused like the wire envelope's.
+  Absent `optional` means required.
+  `input: { url: "string", draft: { type: "boolean", optional: true } }`
+  reads both forms. Invalid invocation input answers the speakable error
+  before `run` is called; the declared schema is the source of `input`'s
+  TypeScript type, and adapters serve it as JSON Schema unchanged.
 - **Arrivals.** Only a move triggers `arrival` (a spawn does not):
   `async run(tend, session, ctx)`, the moved session arriving as
   `{id, displayName, alive}`. It runs after the move commits, and its
@@ -418,6 +428,12 @@ One snapshot document, complete and immutable, revision-monotonic:
   frame.
 - The revision is the reading daemon's own counter; staleness is judged
   on that one number.
+- `machine` and `terminal` are the session's recorded facts —
+  `Machine.id` and the adapter's self-declared `Terminal.id` (§10).
+  Tend compares these strings (move legality) and never interprets
+  them: any user-written adapter works because the adapter names
+  itself. The app needs no knowledge of the terminal behind the
+  string — take-over asks `sessions.attach` and runs the argv it gets.
 - The `contexts` array order is the canvas order — the reading daemon's
   stable discovery order, merged streams included.
 - The renderer's client layer (`ui/src/client.ts` / `canvas-stream.ts` /
@@ -460,10 +476,22 @@ default view, cards, and components reach the user as full source they
 own: import the defaults for a quick start, or have an explicit command
 copy any component's source into your configuration and do whatever —
 Tend never writes there unprompted. What you copy, you own. Copying is
-the act — no scaffolds. Default-component conventions (the
-`Draw` shape the default card renders: a title line, quiet chips, a tone;
-the agent slot in the hand) are documented by those components and belong
-to whoever holds the file.
+the act — no scaffolds.
+
+The default card renders one pinned shape from either slot — the
+context's in print, the agent's in the hand:
+
+```ts
+// tend/ui's default card — either slot draws any subset of this
+type DefaultCardDraw = {
+  title?: string                                       // one line
+  chips?: string[]                                     // quiet facts
+  tone?: "neutral" | "active" | "warning" | "critical"
+}
+```
+
+The convention belongs to whoever holds the file: copy the card, change
+the shape.
 
 The same deal covers every adapter Tend ships: the zellij and tmux
 terminals (`tend/terminals`) are free defaults implemented purely against
@@ -505,7 +533,9 @@ interface AttachCommand { argv: string[]; env?: Record<string, string> }  // run
 ```
 
 `Launch` is `spawn`'s launch shape (§5); `TerminalSessionId` is the
-terminal's own string name for a session.
+terminal's own string name for a session. A `Terminal.id` names a
+session universe: adapters that differ in where sessions live must
+differ in id — the string is compared, never interpreted.
 
 Machine identity is derived, never written: two contexts declaring the
 same host share one daemon and one tunnel, and their terminals may
@@ -648,7 +678,7 @@ glue. Salvage deliberately: copy, trim to this plan, own it.
 - **M5 — daily driver.** babysitters / reviewers / workers written as
   six-verb contexts (a session per watched PR; the review queue; a
   session per assigned ticket — their previous lives are in the
-  archive); version 0.2.0; the install ritual returns (quit → swap →
+  archive); version 0.1.0; the install ritual returns (quit → swap →
   open → health check); Brian drives daily.
 
 Operating model: Opus subagents implement milestone tickets, Fable
@@ -657,15 +687,6 @@ The rebuild session charters its own tickets from this file.
 
 ## 14. Open for Brian's review
 
-1. §5 signatures — reads-as-props (`loop.run(tend, ctx)`,
-   `run(tend, input, ctx)`) and the declared command `input` schema form
-   (type vocabulary, optionality, nesting; invalid input answers the
-   speakable error; adapters serve it as JSON Schema).
-2. §7 snapshot shape — `draw` / two-slot `card` / `frame`, and the
-   per-session `machine`/`terminal` facts.
-3. §9 — the default card's documented `Draw` convention (shape lands at M2).
-4. §10 — the terminal's home in the machine config
-   (`local({ terminal: zellij() })`, both parts always written).
-5. §13 — version restart at 0.2.0 at M5.
-6. One-file authoring (context + view in one file with a compiler split) —
-   parked until after M5.
+1. §7 snapshot shape — `draw` / two-slot `card` / `frame`, and the
+   per-session `machine`/`terminal` facts (`Machine.id` + the adapter's
+   self-declared `Terminal.id`, compared never interpreted).

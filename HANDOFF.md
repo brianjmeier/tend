@@ -49,10 +49,23 @@ act. A fourth closed 2026-08-03: the word "capability" is **retired** —
 it read as "what something can do" to every cold reader, so the
 glossary entry is now **Credential** (same modeling: socket path +
 session-scoped token, injected at spawn), and §4's powers-sense uses
-stay reworded plain ("a new power", "a section"). Still open, in the
-plan's §14: six review items. Plus one flag Brian has NOT ruled on: `Tend<Region = unknown, Card = unknown>` type-parameter
-defaults (a type-level default for untyped quick starts — technically a
-default; his explicitness rule may strike it).
+stay reworded plain ("a new power", "a section").
+
+The §14 resolution round (2026-08-03) closed almost everything: the
+command `input` language is a **JSON Schema subset** (spec in §6 —
+shorthand or object nodes, `optional?`, `enum`, arrays, nested objects,
+nothing else); the default card's `DefaultCardDraw` is **pinned in §9
+now** (title / chips / tone, either slot, agent's in the hand); the
+terminal stays **inside the machine config**; M5 ships as **0.1.0**
+(Brian's inline edit — not 0.2.0; the handshake judges by inequality so
+it still retires 0.1.7); **one-file authoring is dropped entirely**, not
+parked; and the `Tend<Region = unknown, Card = unknown>` type-parameter
+defaults **stay** (absence states a fact — no declared shapes IS
+unknown). Still open, the plan's §14 has exactly ONE item: the snapshot
+shape — Brian asked how `terminal: "zellij"` works for arbitrary
+terminals; the answer (the adapter's self-declared `Terminal.id`,
+compared never interpreted) is now written into §7/§10 and awaits his
+confirmation.
 
 ## Operating model (Brian-set, unchanged)
 
@@ -84,10 +97,9 @@ default; his explicitness rule may strike it).
 
 ## Next steps, in order
 
-1. **Finish Brian's review** — same rhythm, corrections folded as they
-   come.
-2. **Resolve §14** and the type-default flag with him.
-3. **Then the rebuild begins in a brand-new session** whose only inputs
+1. **Close §14's last item** — Brian confirms the snapshot shape after
+   reading the `Terminal.id` answer in §7/§10; fold any correction.
+2. **Then the rebuild begins in a brand-new session** whose only inputs
    are `docs/rebuild-plan.md` and the tree. It charters its own milestone
    tickets (M0 first, walking skeleton), Opus implements, Fable reviews,
    Brian vetoes. The planning session does not implement — that
