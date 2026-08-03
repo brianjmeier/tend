@@ -1,0 +1,177 @@
+/**
+ * The editor contract (§12): `install-context-types` writes into a GIVEN
+ * config directory a `tsconfig.json` and vendored declarations for exactly
+ * the modules the daemon serves a context's imports — `tend`,
+ * `tend/terminals`, and the view's `tend/ui` — so an editor opening
+ * `<configDir>/contexts/<dir>/tend.context.ts` or `tend.view.tsx`
+ * typechecks it against exactly those surfaces.
+ *
+ * The vendoring is generation, not maintenance: the declarations are
+ * emitted from the daemon's own module sources by the TypeScript compiler
+ * at install time, so the vendored surface cannot drift from the served
+ * one — there is nothing to pin because there is no second copy of the
+ * truth. The cost is honest and accepted: installing needs the repo (its
+ * sources and its node_modules), which the cutover has, because the
+ * cutover runs from it.
+ *
+ * React rides along the same way a view does: `tend/ui`'s declarations
+ * name React types, so the repo's `@types/react` (and its one dependency,
+ * `csstype`, plus `@types/react-dom` for the modules a view may import)
+ * are copied in beside them and mapped by path. `types/` and
+ * `tsconfig.json` are the installer's artifacts, regenerated whole on
+ * every run.
+ *
+ * The directory is always a parameter — nothing here knows or touches
+ * `~/.config/tend/` — and every refusal is a plain Error with a speakable
+ * sentence.
+ */
+
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { dirname, join, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
+
+import ts from "typescript"
+
+const repositoryRoot = resolve(fileURLToPath(new URL(".", import.meta.url)), "..")
+
+/** The served modules (§12), each named by its entry source. */
+const SERVED_MODULE_ENTRIES: Readonly<Record<string, string>> = Object.freeze({
+  tend: "src/tend/index.ts",
+  "tend/terminals": "src/tend/terminals.ts",
+  "tend/ui": "ui/src/tend-ui.tsx",
+})
+
+/** What `tend/ui`'s declarations lean on, copied from the repo's own. */
+const VENDORED_TYPE_PACKAGES: ReadonlyArray<{
+  readonly name: string
+  readonly directory: string
+}> = Object.freeze([
+  { name: "react", directory: "node_modules/@types/react" },
+  { name: "react-dom", directory: "node_modules/@types/react-dom" },
+  { name: "csstype", directory: "node_modules/csstype" },
+])
+
+const declarationPathFor = (entry: string): string =>
+  `./types/modules/${entry.replace(/\.tsx?$/, ".d.ts")}`
+
+const write = (path: string, content: string): void => {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, content)
+}
+
+/**
+ * Installs the editor contract into `configDirectory`. Idempotent: the
+ * `types/` tree and `tsconfig.json` are the installer's own artifacts and
+ * are rewritten whole.
+ */
+export const installContextTypes = (configDirectory: string): void => {
+  if (!existsSync(configDirectory)) {
+    throw new Error(
+      `The config directory ${configDirectory} does not exist — install-context-types writes into a directory you already have.`,
+    )
+  }
+  const typesDirectory = join(configDirectory, "types")
+  rmSync(typesDirectory, { recursive: true, force: true })
+
+  emitServedModuleDeclarations(join(typesDirectory, "modules"))
+  vendorTypePackages(join(typesDirectory, "vendor"))
+  write(
+    join(configDirectory, "tsconfig.json"),
+    `${JSON.stringify(editorTsconfig(), null, 2)}\n`,
+  )
+}
+
+/* The declarations are one emit over the three entries; the compiler pulls
+   in their in-repo dependency closure (the command schema, the client's
+   canvas types, the wire vocabulary) and the output mirrors the repo's
+   layout so the emitted relative imports keep resolving. */
+const emitServedModuleDeclarations = (outDir: string): void => {
+  const options: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    jsx: ts.JsxEmit.ReactJSX,
+    strict: true,
+    skipLibCheck: true,
+    declaration: true,
+    emitDeclarationOnly: true,
+    rootDir: repositoryRoot,
+    outDir,
+  }
+  const program = ts.createProgram(
+    Object.values(SERVED_MODULE_ENTRIES).map((entry) =>
+      join(repositoryRoot, entry),
+    ),
+    options,
+  )
+  const emitted = program.emit(undefined, (fileName, text) =>
+    write(fileName, text),
+  )
+  const problems = [
+    ...ts.getPreEmitDiagnostics(program),
+    ...emitted.diagnostics,
+  ].filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error)
+  if (problems.length > 0) {
+    const first = ts.flattenDiagnosticMessageText(
+      problems[0]!.messageText,
+      "\n",
+    )
+    throw new Error(
+      `The served modules did not declare cleanly (${problems.length} error${
+        problems.length === 1 ? "" : "s"
+      }; the first: ${first}). Fix the module surface — the installer refuses to vendor a broken contract.`,
+    )
+  }
+}
+
+const vendorTypePackages = (vendorDirectory: string): void => {
+  for (const { name, directory } of VENDORED_TYPE_PACKAGES) {
+    const source = join(repositoryRoot, directory)
+    if (!existsSync(source)) {
+      throw new Error(
+        `The type package for "${name}" is missing at ${source} — install the repo's dependencies first.`,
+      )
+    }
+    cpSync(source, join(vendorDirectory, name), {
+      recursive: true,
+      dereference: true,
+    })
+  }
+}
+
+const editorTsconfig = () => ({
+  compilerOptions: {
+    target: "ES2022",
+    module: "ESNext",
+    moduleResolution: "Bundler",
+    jsx: "react-jsx",
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    /* No ambient packages: the served modules and the vendored React types
+       are the whole contract. Runtime ambients (Bun's globals) are a
+       userland choice, not something the daemon serves. */
+    types: [],
+    lib: ["ES2022", "DOM", "DOM.Iterable"],
+    baseUrl: ".",
+    paths: {
+      tend: [declarationPathFor(SERVED_MODULE_ENTRIES.tend!)],
+      "tend/terminals": [
+        declarationPathFor(SERVED_MODULE_ENTRIES["tend/terminals"]!),
+      ],
+      "tend/ui": [declarationPathFor(SERVED_MODULE_ENTRIES["tend/ui"]!)],
+      react: ["./types/vendor/react/index.d.ts"],
+      "react/jsx-runtime": ["./types/vendor/react/jsx-runtime.d.ts"],
+      "react/jsx-dev-runtime": ["./types/vendor/react/jsx-dev-runtime.d.ts"],
+      "react-dom": ["./types/vendor/react-dom/index.d.ts"],
+      csstype: ["./types/vendor/csstype/index.d.ts"],
+    },
+  },
+  include: ["contexts/**/*.ts", "contexts/**/*.tsx"],
+})

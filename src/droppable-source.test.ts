@@ -1,0 +1,85 @@
+/**
+ * The copy is the §9 deal held to: the user gets the real source, its
+ * imports speak public module names instead of the repo's private layout,
+ * and Tend never overwrites what is now theirs.
+ */
+
+import { describe, expect, test } from "bun:test"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { copyDefaultSource, DROPPABLE_SOURCES } from "./droppable-source"
+
+const aTargetDirectory = () => mkdtempSync(join(tmpdir(), "tend-droppable-"))
+
+/** Every specifier the copied module imports from. */
+const importedSpecifiers = (source: string): string[] =>
+  [...source.matchAll(/from\s+"([^"]+)"/g)].map((match) => match[1]!)
+
+describe("copyDefaultSource", () => {
+  test("the terminals copy is the real adapters speaking the public surface", () => {
+    const directory = aTargetDirectory()
+
+    const { writtenPath } = copyDefaultSource("tend/terminals", directory)
+
+    expect(writtenPath).toBe(join(directory, "terminals.ts"))
+    const copy = readFileSync(writtenPath, "utf8")
+    expect(copy).toContain("export const zellij")
+    expect(copy).toContain("export const tmux")
+    expect(importedSpecifiers(copy)).toEqual(["tend"])
+    /* The copy is still a whole TypeScript module, not a mangled one. */
+    expect(() =>
+      new Bun.Transpiler({ loader: "ts" }).transformSync(copy),
+    ).not.toThrow()
+  })
+
+  test("the tend/ui copy leaves no private relative import behind", () => {
+    const directory = aTargetDirectory()
+
+    const { writtenPath } = copyDefaultSource("tend/ui", directory)
+
+    const copy = readFileSync(writtenPath, "utf8")
+    expect(copy).toContain("export function SessionCard")
+    expect(copy).toContain("export function DefaultContextView")
+    for (const specifier of importedSpecifiers(copy)) {
+      expect(specifier.startsWith(".")).toBe(false)
+      expect(["react", "tend/ui", "lucide-react"]).toContain(specifier)
+    }
+    expect(() =>
+      new Bun.Transpiler({ loader: "tsx" }).transformSync(copy),
+    ).not.toThrow()
+  })
+
+  test("a name Tend does not ship is refused with the names it does", () => {
+    expect(() => copyDefaultSource("tend/secrets", aTargetDirectory())).toThrow(
+      'Tend has no droppable source named "tend/secrets". The names are: tend/ui, tend/terminals.',
+    )
+  })
+
+  test("a copy never overwrites the file the user now owns", () => {
+    const directory = aTargetDirectory()
+    writeFileSync(join(directory, "terminals.ts"), "// mine now\n")
+
+    expect(() => copyDefaultSource("tend/terminals", directory)).toThrow(
+      "already exists. The copy is yours — Tend will not overwrite it.",
+    )
+    expect(readFileSync(join(directory, "terminals.ts"), "utf8")).toBe(
+      "// mine now\n",
+    )
+  })
+
+  test("a target directory that does not exist is refused, not created", () => {
+    expect(() =>
+      copyDefaultSource("tend/ui", join(aTargetDirectory(), "not-here")),
+    ).toThrow("does not exist — copying writes into a directory you already own.")
+  })
+
+  test("the catalog names every source it copies from truthfully", () => {
+    for (const entry of Object.values(DROPPABLE_SOURCES)) {
+      expect(entry.file.startsWith("src/") || entry.file.startsWith("ui/")).toBe(
+        true,
+      )
+    }
+  })
+})

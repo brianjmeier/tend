@@ -1,0 +1,145 @@
+/**
+ * §12 carried as a test: the installed contract is exercised the way an
+ * editor exercises it — a real TypeScript program over the written
+ * tsconfig — against a context and a view written to the served surfaces,
+ * and against an import the daemon does not serve, which must be named.
+ */
+
+import { beforeAll, describe, expect, test } from "bun:test"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import ts from "typescript"
+
+import { installContextTypes } from "./install-context-types"
+
+const configDirectory = mkdtempSync(join(tmpdir(), "tend-context-types-"))
+const contextDirectory = join(configDirectory, "contexts", "sample")
+
+/** The editor's own read: a program over the installed tsconfig. */
+const diagnose = (): string[] => {
+  const parsed = ts.getParsedCommandLineOfConfigFile(
+    join(configDirectory, "tsconfig.json"),
+    {},
+    {
+      ...ts.sys,
+      onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
+        throw new Error(
+          ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
+        )
+      },
+    },
+  )
+  if (parsed === undefined) {
+    throw new Error("the installed tsconfig did not parse")
+  }
+  const program = ts.createProgram(parsed.fileNames, parsed.options)
+  return ts
+    .getPreEmitDiagnostics(program)
+    .filter(
+      (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
+    )
+    .map((diagnostic) =>
+      ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
+    )
+}
+
+beforeAll(() => {
+  installContextTypes(configDirectory)
+  mkdirSync(contextDirectory, { recursive: true })
+  writeFileSync(
+    join(contextDirectory, "tend.context.ts"),
+    [
+      `import { defineContext, local } from "tend"`,
+      `import { tmux } from "tend/terminals"`,
+      ``,
+      `type Region = { headline: string }`,
+      `type Card = { title?: string; chips?: string[] }`,
+      ``,
+      `export default defineContext<Region, Card>({`,
+      `  id: "sample",`,
+      `  title: "Sample",`,
+      `  machine: local({ terminal: tmux() }),`,
+      `  loop: {`,
+      `    every: "30s",`,
+      `    async run(tend, ctx) {`,
+      `      await tend.draw({ headline: \`\${ctx.sessions.length} sessions\` })`,
+      `      for (const session of ctx.sessions) {`,
+      `        await tend.sessions.draw(session.id, { title: session.displayName })`,
+      `      }`,
+      `    },`,
+      `  },`,
+      `})`,
+    ].join("\n"),
+  )
+  writeFileSync(
+    join(contextDirectory, "tend.view.tsx"),
+    [
+      `import { SessionList, type RegionProps } from "tend/ui"`,
+      ``,
+      `type Region = { headline: string }`,
+      ``,
+      `export default function View(props: RegionProps<Region>) {`,
+      `  return (`,
+      `    <div>`,
+      `      <h3>{props.draw?.headline ?? "quiet"}</h3>`,
+      `      <SessionList />`,
+      `      <button onClick={() => void props.dispatch("plan", { url: "x" })}>`,
+      `        Plan`,
+      `      </button>`,
+      `    </div>`,
+      `  )`,
+      `}`,
+    ].join("\n"),
+  )
+})
+
+describe("install-context-types", () => {
+  test("a context and view written to the served surfaces typecheck clean", () => {
+    expect(diagnose()).toEqual([])
+  })
+
+  test("an import the daemon does not serve is named", () => {
+    writeFileSync(
+      join(contextDirectory, "broken.ts"),
+      [
+        `import { activateHyperdrive } from "tend"`,
+        `import { SecretButton } from "tend/ui"`,
+        ``,
+        `export const nonsense = [activateHyperdrive, SecretButton]`,
+      ].join("\n"),
+    )
+
+    const problems = diagnose()
+
+    expect(
+      problems.some((message) => message.includes("activateHyperdrive")),
+    ).toBe(true)
+    expect(problems.some((message) => message.includes("SecretButton"))).toBe(
+      true,
+    )
+  })
+
+  test("reinstalling regenerates its own artifacts and stays whole", () => {
+    installContextTypes(configDirectory)
+
+    /* The world after a second install reads exactly as after the first:
+       the two unserved names still named, nothing else broken. */
+    const problems = diagnose()
+
+    expect(problems).toHaveLength(2)
+    expect(
+      problems.some((message) => message.includes("activateHyperdrive")),
+    ).toBe(true)
+    expect(problems.some((message) => message.includes("SecretButton"))).toBe(
+      true,
+    )
+  })
+
+  test("a config directory that does not exist is refused speakably", () => {
+    expect(() =>
+      installContextTypes(join(configDirectory, "not-here")),
+    ).toThrow("does not exist — install-context-types writes into a directory")
+  })
+})

@@ -75,6 +75,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "Chip",
     "DefaultContextView",
     "EmptyState",
+    "IconActionButton",
     "RegionFrame",
     "RegionTitle",
     "SessionActions",
