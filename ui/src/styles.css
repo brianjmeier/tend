@@ -1001,6 +1001,39 @@ select:focus-visible {
   background: var(--accent-soft);
 }
 
+/* The context slot's title line on the default card (§9): ordinary print —
+   the hand stays the agent's (.session-card__agent-status). */
+.session-card__context-status {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A slot's quiet facts, in a row under its title line. */
+.session-card__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* The default card's tone (§9): the strongest tone either slot drew tints
+   the card's edge. Active borrows the running green; neutral is the card as
+   it stands. */
+.session-card--active {
+  border-color: var(--positive-text);
+}
+
+.session-card--warning {
+  border-color: var(--warning-text);
+}
+
+.session-card--critical {
+  border-color: var(--critical-text);
+}
+
 /* `Tend.Chip` — the stamp's geometry in the tone palette, for the short facts a
    context knows and Tend does not. Firm print like every other configured
    surface (ticket 15): the hand stays the agent's. */

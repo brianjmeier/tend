@@ -19,13 +19,29 @@ import {
 import { TendApp } from "./App"
 import {
   createFakeTendClient,
+  type TendArchivedSession,
   type TendCanvasContext,
   type TendCanvasSession,
   type TendClientState,
+  type TendSessionVerbsPort,
   type TendSettings,
 } from "./client"
 
 afterEach(cleanup)
+
+/** A whole verbs port from the overrides a test cares about. */
+const sessionVerbs = (
+  overrides: Partial<TendSessionVerbsPort> = {},
+): TendSessionVerbsPort => ({
+  kill: async () => {},
+  revive: async () => {},
+  move: async () => {},
+  archive: async () => {},
+  restore: async () => {},
+  rename: async () => {},
+  archived: async () => [],
+  ...overrides,
+})
 
 const someSettings: TendSettings = {
   appearance: "light",
@@ -577,14 +593,12 @@ describe("session affordances", () => {
         aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
       ]),
       {
-        sessions: {
+        sessions: sessionVerbs({
           kill: async (id) => {
             killed.push(id)
             if (refuse) throw new Error("The session does not exist.")
           },
-          revive: async () => {},
-          move: async () => {},
-        },
+        }),
       },
     )
     const view = render(<TendApp client={client} />)
@@ -602,6 +616,98 @@ describe("session affordances", () => {
     expect(view.getByRole("alert").textContent).toBe(
       "The session does not exist.",
     )
+  })
+
+  test("Archive reaches the client's verb; a refusal prints on the card", async () => {
+    const archived: string[] = []
+    let refuse = false
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+      ]),
+      {
+        sessions: sessionVerbs({
+          archive: async (id) => {
+            archived.push(id)
+            if (refuse) throw new Error("The session is already archived.")
+          },
+        }),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    const archive = view.getByRole("button", { name: "Archive Worker one" })
+    await act(async () => {
+      fireEvent.click(archive)
+    })
+    expect(archived).toEqual(["sess-w1"])
+    expect(view.queryByRole("alert")).toBeNull()
+
+    refuse = true
+    await act(async () => {
+      fireEvent.click(archive)
+    })
+    expect(view.getByRole("alert").textContent).toBe(
+      "The session is already archived.",
+    )
+  })
+
+  test("the pencil renames through the client's verb", async () => {
+    const renames: Array<{ id: string; displayName: string }> = []
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+      ]),
+      {
+        sessions: sessionVerbs({
+          rename: async (id, displayName) => {
+            renames.push({ id, displayName })
+          },
+        }),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Rename Worker one" }))
+    const input = view.getByLabelText("Session display name") as HTMLInputElement
+    expect(input.value).toBe("Worker one")
+    fireEvent.input(input, { target: { value: "Worker prime" } })
+    await act(async () => {
+      fireEvent.click(
+        view.getByRole("button", { name: "Save session display name" }),
+      )
+    })
+
+    expect(renames).toEqual([{ id: "sess-w1", displayName: "Worker prime" }])
+    /* The form closed; the card waits for the snapshot to say the new name. */
+    expect(view.queryByLabelText("Session display name")).toBeNull()
+  })
+
+  test("a rename refusal prints inside the form, and the form stays open", async () => {
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+      ]),
+      {
+        sessions: sessionVerbs({
+          rename: async () => {
+            throw new Error("A session with that name already exists.")
+          },
+        }),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Rename Worker one" }))
+    await act(async () => {
+      fireEvent.click(
+        view.getByRole("button", { name: "Save session display name" }),
+      )
+    })
+
+    expect(view.getByRole("alert").textContent).toBe(
+      "A session with that name already exists.",
+    )
+    expect(view.getByLabelText("Session display name")).toBeDefined()
   })
 
   test("clicking the title is the take-over — a window opens for the session", async () => {
@@ -629,5 +735,203 @@ describe("session affordances", () => {
     expect(
       view.getAllByText("Worker one").length,
     ).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe("the Session-history drawer", () => {
+  test("archive and restore round-trip through the drawer", async () => {
+    const shelf: TendArchivedSession[] = []
+    const restored: string[] = []
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+      ]),
+      {
+        sessions: sessionVerbs({
+          archive: async (id) => {
+            shelf.push({
+              contextId: "workers",
+              id,
+              displayName: "Worker one",
+            })
+          },
+          archived: async () => [...shelf],
+          restore: async (id) => {
+            restored.push(id)
+            const index = shelf.findIndex((entry) => entry.id === id)
+            if (index !== -1) shelf.splice(index, 1)
+          },
+        }),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Archive Worker one" }))
+    })
+
+    await act(async () => {
+      fireEvent.click(
+        view.getByRole("button", { name: "Archived sessions" }),
+      )
+    })
+    const drawer = view.getByRole("dialog", { name: "Archived sessions" })
+    expect(drawer.textContent).toContain("Session history")
+    expect(drawer.textContent).toContain("Worker one")
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Restore Worker one" }))
+    })
+
+    expect(restored).toEqual(["sess-w1"])
+    /* Restore refreshes the drawer from the archive — now empty. */
+    expect(
+      view.getByRole("dialog", { name: "Archived sessions" }).textContent,
+    ).toContain("No archived sessions.")
+  })
+
+  test("says so when the archive cannot be read, and offers Retry", async () => {
+    const client = createFakeTendClient(ready([]), {
+      sessions: sessionVerbs({
+        archived: async () => {
+          throw new Error("There is no daemon behind this canvas.")
+        },
+      }),
+    })
+    const view = render(<TendApp client={client} />)
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
+    })
+
+    const drawer = view.getByRole("dialog", { name: "Archived sessions" })
+    expect(drawer.textContent).toContain(
+      "There is no daemon behind this canvas.",
+    )
+    expect(view.getByRole("button", { name: "Retry" })).toBeDefined()
+  })
+
+  test("closes from its own X", async () => {
+    const client = createFakeTendClient(ready([]))
+    const view = render(<TendApp client={client} />)
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Archived sessions" }))
+    })
+    expect(
+      view.getByRole("dialog", { name: "Archived sessions" }).textContent,
+    ).toContain("No archived sessions.")
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Close archived sessions" }),
+    )
+    expect(
+      view.queryByRole("dialog", { name: "Archived sessions" }),
+    ).toBeNull()
+  })
+})
+
+describe("dragging a session between regions", () => {
+  test("a drop on another region dispatches the move; a refusal prints on the card", async () => {
+    const moves: Array<{ id: string; contextId: string }> = []
+    let refuse = false
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+        aContext("reviewers", "Reviewers"),
+      ]),
+      {
+        sessions: sessionVerbs({
+          move: async (id, contextId) => {
+            moves.push({ id, contextId })
+            if (refuse) throw new Error("The contexts declare different terminals.")
+          },
+        }),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    const card = view
+      .getByText("Worker one")
+      .closest("article") as HTMLElement
+    const destination = view.getByRole("region", { name: "Reviewers" })
+
+    fireEvent.pointerDown(card, {
+      pointerId: 9,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerMove(window, { pointerId: 9, clientX: 130, clientY: 130 })
+    expect(view.getByRole("status", { name: "Moving Worker one" })).toBeDefined()
+    expect(card.className).toContain("session-card--dragging")
+    fireEvent.pointerEnter(destination, { pointerId: 9 })
+    expect(destination.className).toContain("context-region--drop-target")
+    await act(async () => {
+      fireEvent.pointerUp(destination, {
+        pointerId: 9,
+        clientX: 140,
+        clientY: 140,
+      })
+    })
+
+    expect(moves).toEqual([{ id: "sess-w1", contextId: "reviewers" }])
+    expect(view.queryByRole("status", { name: "Moving Worker one" })).toBeNull()
+    expect(destination.className).not.toContain("context-region--drop-target")
+    expect(view.queryByRole("alert")).toBeNull()
+
+    refuse = true
+    fireEvent.pointerDown(card, {
+      pointerId: 10,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    fireEvent.pointerMove(window, { pointerId: 10, clientX: 130, clientY: 130 })
+    await act(async () => {
+      fireEvent.pointerUp(destination, {
+        pointerId: 10,
+        clientX: 140,
+        clientY: 140,
+      })
+    })
+    expect(view.getByRole("alert").textContent).toBe(
+      "The contexts declare different terminals.",
+    )
+  })
+
+  test("a short press is a click, never a move", async () => {
+    const moves: string[] = []
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+        aContext("reviewers", "Reviewers"),
+      ]),
+      {
+        sessions: sessionVerbs({
+          move: async (id) => {
+            moves.push(id)
+          },
+        }),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    const card = view
+      .getByText("Worker one")
+      .closest("article") as HTMLElement
+
+    fireEvent.pointerDown(card, {
+      pointerId: 11,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    /* Under the movement threshold: no drag begins. */
+    fireEvent.pointerMove(window, { pointerId: 11, clientX: 103, clientY: 103 })
+    expect(view.queryByRole("status", { name: "Moving Worker one" })).toBeNull()
+    await act(async () => {
+      fireEvent.pointerUp(card, { pointerId: 11, clientX: 103, clientY: 103 })
+    })
+
+    expect(moves).toEqual([])
   })
 })

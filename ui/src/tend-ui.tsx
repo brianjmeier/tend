@@ -3,9 +3,12 @@
  * made of, and the base library a context's own view may import (§8–§9).
  *
  * Everything here renders the new canvas exactly as the wire speaks it:
- * Tend-owned facts (titles, alive, the frame) and nothing interpreted. The
- * two-voices convention lives in these files — machine facts print; the
- * agent's card slot will wear the hand when cards land — and it travels
+ * Tend-owned facts (titles, alive, the frame) and nothing interpreted — with
+ * one deliberate exception. The default card reads the two card slots against
+ * its own pinned shape (`DefaultCardDraw`) and renders whatever matches;
+ * anything else in a slot is a shape some other card owns, and this card
+ * ignores it rather than guessing. The two-voices convention lives here — the
+ * context's slot prints, the agent's slot wears the hand — and it travels
  * with the source, because whoever copies a component owns its voice too.
  *
  * The runtime context is the app lending a region's interior what it needs
@@ -13,8 +16,14 @@
  * The dispatch surface (§8's `RegionProps.dispatch`) arrives with views.
  */
 
-import { RotateCcw, X } from "lucide-react"
-import { createContext, useContext, type ReactNode } from "react"
+import { Archive, Check, Pencil, RotateCcw, X } from "lucide-react"
+import {
+  createContext,
+  useContext,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react"
 
 import { IconActionButton } from "./controls"
 
@@ -32,9 +41,22 @@ export interface SessionAffordances {
   readonly takeOver: (session: TendCanvasSession) => void
   readonly kill: (session: TendCanvasSession) => void
   readonly revive: (session: TendCanvasSession) => void
-  /** Rides the wire today; its gesture (drag between regions) returns with
-   *  the card work — the 0.1.7 canvas moved sessions by drag, never a menu. */
+  /** Rides the wire on drop; the gesture is the drag the shell runs through
+   *  `onPointerDown` — the 0.1.7 canvas moved sessions by drag, never a menu. */
   readonly move: (session: TendCanvasSession, contextId: string) => void
+  readonly archive: (session: TendCanvasSession) => void
+  /** Resolves or rejects with the daemon's sentence — the rename form shows
+   *  the refusal inline, where the person is typing. */
+  readonly rename: (
+    session: TendCanvasSession,
+    displayName: string,
+  ) => Promise<void>
+  /** The card hands the shell its pointer so the shell can run the drag. */
+  readonly onPointerDown: (
+    event: ReactPointerEvent<HTMLElement>,
+    session: TendCanvasSession,
+  ) => void
+  readonly isDragging: (session: TendCanvasSession) => boolean
   /** The last refusal this session's affordances met, to print on the card. */
   readonly failureFor: (session: TendCanvasSession) => string | undefined
 }
@@ -74,6 +96,76 @@ export const useContextView = (): TendCanvasContext => useRuntime().context
 
 const titleOf = (session: TendCanvasSession) =>
   session.displayName.length > 0 ? session.displayName : session.id
+
+/* ————— the default card's pinned shape (§9) ————— */
+
+/** tend/ui's default card — either slot draws any subset of this. */
+export type DefaultCardDraw = {
+  /** one line */
+  title?: string
+  /** quiet facts */
+  chips?: string[]
+  tone?: "neutral" | "active" | "warning" | "critical"
+}
+
+type CardTone = NonNullable<DefaultCardDraw["tone"]>
+
+const CARD_TONES: readonly CardTone[] = [
+  "neutral",
+  "active",
+  "warning",
+  "critical",
+]
+
+/* What a slot actually said in the pinned vocabulary. A draw is whatever the
+   author published — the default card takes the fields that match its shape
+   and ignores the rest, so a foreign draw renders as nothing, never as a
+   crash. */
+type CardSlotReading = {
+  readonly title?: string
+  readonly chips: readonly string[]
+  readonly tone?: CardTone
+}
+
+const readCardSlot = (draw: unknown): CardSlotReading => {
+  if (typeof draw !== "object" || draw === null || Array.isArray(draw)) {
+    return { chips: [] }
+  }
+  const slot = draw as Record<string, unknown>
+  const title = typeof slot.title === "string" ? slot.title : undefined
+  const chips = Array.isArray(slot.chips)
+    ? slot.chips.filter((chip): chip is string => typeof chip === "string")
+    : []
+  const tone = CARD_TONES.find((candidate) => candidate === slot.tone)
+  return {
+    ...(title === undefined ? {} : { title }),
+    chips,
+    ...(tone === undefined ? {} : { tone }),
+  }
+}
+
+/* The chip palette speaks `positive`; the card vocabulary says `active` for
+   the same temperature — the running green. */
+const chipToneOf = (tone: CardTone | undefined): TendTone =>
+  tone === undefined ? "neutral" : tone === "active" ? "positive" : tone
+
+/* The card wears the strongest tone either slot drew; neutral is the card as
+   it stands. */
+const strongestCardTone = (
+  ...readings: readonly CardSlotReading[]
+): CardTone | undefined => {
+  let strongest: CardTone | undefined
+  for (const reading of readings) {
+    if (reading.tone === undefined || reading.tone === "neutral") continue
+    if (
+      strongest === undefined ||
+      CARD_TONES.indexOf(reading.tone) > CARD_TONES.indexOf(strongest)
+    ) {
+      strongest = reading.tone
+    }
+  }
+  return strongest
+}
 
 /* ————— atoms ————— */
 
@@ -221,12 +313,154 @@ export function SessionState({
   )
 }
 
+/* One slot's matched reading, in its voice: the context slot prints, the
+   agent slot's title line wears the hand — the one place handwriting appears
+   on a card. Chips are glance tokens and print in both voices. */
+function CardSlot({
+  reading,
+  voice,
+}: {
+  readonly reading: CardSlotReading
+  readonly voice: "print" | "hand"
+}) {
+  return (
+    <>
+      {reading.title === undefined ? null : (
+        <span
+          className={
+            voice === "hand"
+              ? "session-card__agent-status"
+              : "session-card__context-status"
+          }
+        >
+          {reading.title}
+        </span>
+      )}
+      {reading.chips.length === 0 ? null : (
+        <span className="session-card__chips">
+          {reading.chips.map((chip, index) => (
+            <Chip key={`${index}-${chip}`} tone={chipToneOf(reading.tone)}>
+              {chip}
+            </Chip>
+          ))}
+        </span>
+      )}
+    </>
+  )
+}
+
+/* The card the pencil takes over (0.1.7's inline pattern): FormData at
+   submit rather than controlled state — React's delegated onChange never
+   fires for input targets under happy-dom — Escape cancels, and a refusal
+   prints inside the form, where the person is typing. */
+function RenameForm({
+  session,
+  onDone,
+}: {
+  readonly session: TendCanvasSession
+  readonly onDone: () => void
+}) {
+  const { affordances } = useRuntime()
+  const [draft, setDraft] = useState(session.displayName)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | undefined>()
+
+  return (
+    <form
+      className="session-card__rename-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (pending || affordances === undefined) return
+        const displayName = String(
+          new FormData(event.currentTarget).get("displayName") ?? "",
+        ).trim()
+        setPending(true)
+        setError(undefined)
+        void affordances.rename(session, displayName).then(
+          () => {
+            setPending(false)
+            onDone()
+          },
+          (failure) => {
+            setPending(false)
+            setError(
+              failure instanceof Error && failure.message.length > 0
+                ? failure.message
+                : "Tend could not rename this session. Retry to try again.",
+            )
+          },
+        )
+      }}
+      onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return
+        event.stopPropagation()
+        setDraft(session.displayName)
+        setError(undefined)
+        onDone()
+      }}
+    >
+      <label className="path-field session-card__rename-label">
+        <span>Session display name</span>
+        <input
+          aria-label="Session display name"
+          autoFocus
+          maxLength={80}
+          name="displayName"
+          value={draft}
+          onChange={(event) => setDraft(event.currentTarget.value)}
+        />
+      </label>
+      <div className="session-card__rename-actions">
+        <button
+          className="compact-action session-card__rename-save"
+          type="submit"
+          aria-label="Save session display name"
+          disabled={pending}
+        >
+          <Check size={15} aria-hidden="true" />
+          {pending ? "Saving…" : "Save"}
+        </button>
+        <button
+          className="compact-action session-card__rename-cancel"
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            setDraft(session.displayName)
+            setError(undefined)
+            onDone()
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+      {error === undefined ? null : (
+        <span className="session-card__rename-error" role="alert">
+          {error}
+        </span>
+      )}
+    </form>
+  )
+}
+
+/* The card's editing mode, shared between the card and its actions: the
+   pencil inside a card takes the whole card over with the rename form, the
+   way 0.1.7 did. */
+interface SessionEditScope {
+  readonly session: TendCanvasSession
+  readonly setRenaming: (renaming: boolean) => void
+}
+
+const SessionEditContext = createContext<SessionEditScope | undefined>(
+  undefined,
+)
+
 /**
  * The affordance icons, exactly where 0.1.7 kept them: revive stands in
- * for the remove affordance when the session is dead, and the remove icon
- * is the kill verb. (Amendment 01 gave the archive box and the rename
- * pencil their meanings back; their affordances land with the
- * Session-history drawer and the card work.)
+ * ahead of the row when the session is dead, the pencil opens the inline
+ * rename, the box archives (amendment 01 gave it its meaning back), and the
+ * kill X removes. Reply stays retired. Inside a `SessionCard` the rename
+ * form takes over the card; standing on its own it opens in place.
  */
 export function SessionActions({
   session,
@@ -234,10 +468,17 @@ export function SessionActions({
   readonly session: TendCanvasSession
 }) {
   const { affordances } = useRuntime()
+  const scope = useContext(SessionEditContext)
+  const [ownRenaming, setOwnRenaming] = useState(false)
   if (affordances === undefined) return null
-  const title = session.displayName.length > 0 ? session.displayName : session.id
+  const insideCard = scope !== undefined && scope.session.id === session.id
+  const setRenaming = insideCard ? scope.setRenaming : setOwnRenaming
+  if (!insideCard && ownRenaming) {
+    return <RenameForm session={session} onDone={() => setOwnRenaming(false)} />
+  }
+  const title = titleOf(session)
   return (
-    <div className="session-card__actions">
+    <>
       {session.alive ? null : (
         <IconActionButton
           className="session-card__revive"
@@ -249,6 +490,22 @@ export function SessionActions({
         </IconActionButton>
       )}
       <IconActionButton
+        className="session-card__rename"
+        label={`Rename ${title}`}
+        title={`Rename ${title}`}
+        onClick={() => setRenaming(true)}
+      >
+        <Pencil size={17} aria-hidden="true" />
+      </IconActionButton>
+      <IconActionButton
+        className="session-card__archive"
+        label={`Archive ${title}`}
+        title={`Archive ${title}`}
+        onClick={() => affordances.archive(session)}
+      >
+        <Archive size={18} aria-hidden="true" />
+      </IconActionButton>
+      <IconActionButton
         className="session-card__kill"
         label={`Kill ${title}`}
         title={`Kill ${title}`}
@@ -256,15 +513,15 @@ export function SessionActions({
       >
         <X size={17} aria-hidden="true" />
       </IconActionButton>
-    </div>
+    </>
   )
 }
 
 /**
  * A session's tile in 0.1.7's shape: the body is the take-over button —
  * clicking the title attaches — with the icon affordances beside it and
- * the last refusal printed under. The two card slots render here when
- * cards land.
+ * the last refusal printed under. The two card slots render in the body,
+ * each in its own voice; the drag rides the article's pointer.
  */
 export function SessionCard({
   session,
@@ -272,11 +529,40 @@ export function SessionCard({
   readonly session: TendCanvasSession
 }) {
   const { affordances } = useRuntime()
+  const [renaming, setRenaming] = useState(false)
+  const scope: SessionEditScope = { session, setRenaming }
+
+  if (renaming) {
+    return (
+      <SessionEditContext.Provider value={scope}>
+        <article
+          className="session-card session-card--editing"
+          data-session-id={session.id}
+        >
+          <RenameForm session={session} onDone={() => setRenaming(false)} />
+        </article>
+      </SessionEditContext.Provider>
+    )
+  }
+
   const failure = affordances?.failureFor(session)
-  const title = session.displayName.length > 0 ? session.displayName : session.id
+  const title = titleOf(session)
+  const contextSlot = readCardSlot(session.card.context)
+  const agentSlot = readCardSlot(session.card.agent)
+  const cardTone = strongestCardTone(contextSlot, agentSlot)
   return (
-    <article className="session-card" data-session-id={session.id}>
-      <div className="session-card__row">
+    <SessionEditContext.Provider value={scope}>
+      <article
+        className={`session-card${
+          cardTone === undefined ? "" : ` session-card--${cardTone}`
+        }${affordances?.isDragging(session) === true ? " session-card--dragging" : ""}`}
+        data-session-id={session.id}
+        onPointerDown={
+          affordances === undefined
+            ? undefined
+            : (event) => affordances.onPointerDown(event, session)
+        }
+      >
         <button
           className="session-card__open"
           type="button"
@@ -287,17 +573,19 @@ export function SessionCard({
         >
           <span className="session-card__body">
             <SessionTitle session={session} />
-            <SessionState session={session} />
+            <CardSlot reading={contextSlot} voice="print" />
+            <CardSlot reading={agentSlot} voice="hand" />
           </span>
+          <SessionState session={session} />
         </button>
         <SessionActions session={session} />
-      </div>
-      {failure === undefined ? null : (
-        <div className="session-card__mutation-error" role="alert">
-          <span>{failure}</span>
-        </div>
-      )}
-    </article>
+        {failure === undefined ? null : (
+          <div className="session-card__mutation-error" role="alert">
+            <span>{failure}</span>
+          </div>
+        )}
+      </article>
+    </SessionEditContext.Provider>
   )
 }
 
@@ -307,7 +595,7 @@ export function SessionList({ children }: { readonly children?: ReactNode }) {
     return <EmptyState />
   }
   return (
-    <div className="session-list">
+    <div className="session-grid">
       {children ??
         context.sessions.map((session) => (
           <SessionCard key={session.id} session={session} />

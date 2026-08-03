@@ -8,8 +8,11 @@
  */
 
 import type {
+  FakeTendClientOptions,
+  TendArchivedSession,
   TendCanvasContext,
   TendClientState,
+  TendSessionVerbsPort,
   TendSettings,
 } from "./client"
 import { LOCAL_BUILD_SKEW_ISSUE } from "./tauri-client"
@@ -91,6 +94,55 @@ const framedContexts: readonly TendCanvasContext[] = [
   }),
 ]
 
+/* The default card with both slots speaking (§9): the context's draw in
+   print, the agent's in the hand, chips in their tones — plus one foreign
+   shape the default card must ignore rather than crash on, and a dead card
+   whose revive affordance shows. */
+const cardContexts: readonly TendCanvasContext[] = [
+  context("pr-babysitters", "PR Babysitters", [
+    {
+      ...session("sess-15", "PR #15 · registro auth"),
+      card: {
+        context: {
+          title: "babysitting: CI green, review pending",
+          chips: ["ci passed", "2 threads open"],
+          tone: "active",
+        },
+        agent: { title: "waiting on CodeRabbit — poking it again in 5m" },
+      },
+    },
+    {
+      ...session("sess-16", "PR #16 · netlify move"),
+      card: {
+        context: { chips: ["merge conflict"], tone: "warning" },
+        agent: { title: "rebasing onto main, one conflict left" },
+      },
+    },
+    {
+      ...session("sess-18", "PR #18 · emotion picker", false),
+      card: {
+        context: { title: "the terminal lost this one", tone: "critical" },
+        agent: null,
+      },
+    },
+  ]),
+  context("workers", "Workers", [
+    {
+      ...session("sess-w1", "TICKET-114 · wheel focus ring"),
+      card: {
+        /* A shape some other card owns — the default card renders nothing
+           for it. */
+        context: { headline: "never printed", severity: 9 },
+        agent: {
+          title: "writing tests",
+          chips: ["3 of 5 passing"],
+          tone: "neutral",
+        },
+      },
+    },
+  ]),
+]
+
 const denseContexts: readonly TendCanvasContext[] = Array.from(
   { length: 6 },
   (_, contextIndex) =>
@@ -136,8 +188,14 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "populated-dark": ready(populatedContexts, "dark"),
   frames: ready(framedContexts),
   "frames-dark": ready(framedContexts, "dark"),
+  cards: ready(cardContexts),
+  "cards-dark": ready(cardContexts, "dark"),
   dense: ready(denseContexts),
   "dense-dark": ready(denseContexts, "dark"),
+  /* The Session-history drawer's world: open it from the app bar's box; the
+     entries come from this fixture's client options, not the snapshot. */
+  archived: ready(populatedContexts),
+  "archived-dark": ready(populatedContexts, "dark"),
   connecting: { status: "connecting" },
   "build-skew": {
     status: "unavailable",
@@ -165,3 +223,44 @@ export const getVisualState = (name: string): TendClientState => {
   }
   return state
 }
+
+/* ————— client options for the states that need a verb answered ————— */
+
+const archivedEntries: readonly TendArchivedSession[] = [
+  {
+    contextId: "pr-babysitters",
+    id: "sess-04",
+    displayName: "PR #4 · logging groundwork",
+  },
+  { contextId: "workers", id: "sess-w0", displayName: "" },
+  {
+    contextId: "planner",
+    id: "sess-p2",
+    displayName: "Q3 roadmap sketch",
+  },
+]
+
+/* Honest like the fake's own default: what this harness state does not
+   stage, it refuses the way a daemonless canvas would. */
+const refuseSpeakably = () =>
+  Promise.reject(new Error("There is no daemon behind this canvas."))
+
+const archivedSessionVerbs: TendSessionVerbsPort = {
+  kill: refuseSpeakably,
+  revive: refuseSpeakably,
+  move: refuseSpeakably,
+  archive: refuseSpeakably,
+  rename: refuseSpeakably,
+  restore: () => Promise.resolve(),
+  archived: () => Promise.resolve(archivedEntries),
+}
+
+const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
+  archived: { sessions: archivedSessionVerbs },
+  "archived-dark": { sessions: archivedSessionVerbs },
+}
+
+/** The fake-client options a state needs beside its snapshot, when it does. */
+export const getVisualClientOptions = (
+  name: string,
+): FakeTendClientOptions | undefined => visualClientOptions[name]

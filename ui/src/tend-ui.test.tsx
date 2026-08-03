@@ -8,7 +8,7 @@
 import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, render } from "@testing-library/react"
+import { cleanup, fireEvent, render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
 import type { TendCanvasContext, TendCanvasSession } from "./client"
@@ -26,6 +26,7 @@ import {
   StatusNote,
   TendViewProvider,
   useContextView,
+  type SessionAffordances,
 } from "./tend-ui"
 
 afterEach(cleanup)
@@ -55,16 +56,47 @@ const aContext = (
   ...overrides,
 })
 
+const someAffordances = (
+  overrides: Partial<SessionAffordances> = {},
+): SessionAffordances => ({
+  takeOver: () => {},
+  kill: () => {},
+  revive: () => {},
+  move: () => {},
+  archive: () => {},
+  rename: () => Promise.resolve(),
+  onPointerDown: () => {},
+  isDragging: () => false,
+  failureFor: () => undefined,
+  ...overrides,
+})
+
 const inRegion = (
   children: ReactNode,
   context: TendCanvasContext = aContext(),
   titleId = "context-title-0",
+  affordances?: SessionAffordances,
 ) =>
   render(
-    <TendViewProvider runtime={{ context, titleId }}>
+    <TendViewProvider
+      runtime={{
+        context,
+        titleId,
+        ...(affordances === undefined ? {} : { affordances }),
+      }}
+    >
       {children}
     </TendViewProvider>,
   )
+
+/** A session whose two card slots carry whatever the test stages. */
+const aDrawnSession = (
+  card: { readonly context?: unknown; readonly agent?: unknown },
+  alive = true,
+): TendCanvasSession => ({
+  ...aSession("sess-15", "PR #15 · registro auth", alive),
+  card: { context: card.context ?? null, agent: card.agent ?? null },
+})
 
 describe("the region's title", () => {
   test("prints the context's title as the region's heading", () => {
@@ -196,6 +228,232 @@ describe("a session's card", () => {
     expect(
       view.container.querySelector('[data-session-id="sess-16"]'),
     ).not.toBeNull()
+  })
+})
+
+describe("the default card's slots", () => {
+  test("prints the context slot's line; the agent's line wears the hand", () => {
+    const view = inRegion(
+      <SessionCard
+        session={aDrawnSession({
+          context: { title: "babysitting: CI green" },
+          agent: { title: "poking CodeRabbit again in 5m" },
+        })}
+      />,
+    )
+
+    const contextLine = view.getByText("babysitting: CI green")
+    const agentLine = view.getByText("poking CodeRabbit again in 5m")
+    expect(contextLine.className).toContain("session-card__context-status")
+    expect(contextLine.className).not.toContain("session-card__agent-status")
+    expect(agentLine.className).toContain("session-card__agent-status")
+  })
+
+  test("renders a slot's chips as tend-chips in the draw's tone", () => {
+    const view = inRegion(
+      <SessionCard
+        session={aDrawnSession({
+          context: { chips: ["merge conflict"], tone: "warning" },
+          agent: { chips: ["3 of 5 passing"], tone: "active" },
+        })}
+      />,
+    )
+
+    expect(view.getByText("merge conflict").className).toContain(
+      "tend-chip--warning",
+    )
+    /* The card vocabulary says `active`; the chip palette speaks the same
+       temperature as `positive`. */
+    expect(view.getByText("3 of 5 passing").className).toContain(
+      "tend-chip--positive",
+    )
+  })
+
+  test("the card wears the strongest tone either slot drew", () => {
+    const view = inRegion(
+      <SessionCard
+        session={aDrawnSession({
+          context: { tone: "warning" },
+          agent: { tone: "critical" },
+        })}
+      />,
+    )
+
+    const card = view.container.querySelector('[data-session-id="sess-15"]')
+    expect(card?.className).toContain("session-card--critical")
+    expect(card?.className).not.toContain("session-card--warning")
+  })
+
+  test("a neutral draw leaves the card's face alone", () => {
+    const view = inRegion(
+      <SessionCard
+        session={aDrawnSession({ context: { title: "quiet", tone: "neutral" } })}
+      />,
+    )
+
+    const card = view.container.querySelector('[data-session-id="sess-15"]')
+    expect(card?.className).toBe("session-card")
+  })
+
+  test("ignores a foreign shape in a slot without crashing", () => {
+    const view = inRegion(
+      <SessionCard
+        session={aDrawnSession({
+          context: { headline: "never printed", severity: 9 },
+          agent: 42,
+        })}
+      />,
+    )
+
+    expect(view.queryByText("never printed")).toBeNull()
+    expect(view.getByText("PR #15 · registro auth")).toBeDefined()
+  })
+
+  test("renders the matching subset of a partly foreign draw", () => {
+    const view = inRegion(
+      <SessionCard
+        session={aDrawnSession({
+          context: { title: 42, chips: ["ok", 7, null], tone: "loud" },
+        })}
+      />,
+    )
+
+    const chip = view.getByText("ok")
+    expect(chip.className).toContain("tend-chip--neutral")
+    expect(view.queryByText("42")).toBeNull()
+    expect(view.queryByText("7")).toBeNull()
+    expect(
+      view.container.querySelector('[data-session-id="sess-15"]')?.className,
+    ).toBe("session-card")
+  })
+})
+
+describe("a session's affordance icons", () => {
+  test("an alive card offers rename, archive and kill — no revive", () => {
+    const view = inRegion(
+      <SessionCard session={aSession("sess-15", "PR #15")} />,
+      aContext(),
+      "context-title-0",
+      someAffordances(),
+    )
+
+    expect(view.queryByRole("button", { name: "Revive PR #15" })).toBeNull()
+    expect(
+      view.getByRole("button", { name: "Rename PR #15" }).className,
+    ).toContain("session-card__rename")
+    expect(
+      view.getByRole("button", { name: "Archive PR #15" }).className,
+    ).toContain("session-card__archive")
+    expect(
+      view.getByRole("button", { name: "Kill PR #15" }).className,
+    ).toContain("session-card__kill")
+  })
+
+  test("a dead card leads with revive, in 0.1.7's order", () => {
+    const view = inRegion(
+      <SessionCard session={aSession("sess-15", "PR #15", false)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances(),
+    )
+
+    const icons = Array.from(
+      view.container.querySelectorAll(".icon-action"),
+    ).map((button) => button.className)
+    expect(icons).toHaveLength(4)
+    expect(icons[0]).toContain("session-card__revive")
+    expect(icons[1]).toContain("session-card__rename")
+    expect(icons[2]).toContain("session-card__archive")
+    expect(icons[3]).toContain("session-card__kill")
+  })
+
+  test("the icons reach the verbs they are named for", () => {
+    const reached: string[] = []
+    const view = inRegion(
+      <SessionCard session={aSession("sess-15", "PR #15", false)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({
+        kill: () => {
+          reached.push("kill")
+        },
+        revive: () => {
+          reached.push("revive")
+        },
+        archive: () => {
+          reached.push("archive")
+        },
+      }),
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Revive PR #15" }))
+    fireEvent.click(view.getByRole("button", { name: "Archive PR #15" }))
+    fireEvent.click(view.getByRole("button", { name: "Kill PR #15" }))
+    expect(reached).toEqual(["revive", "archive", "kill"])
+  })
+
+  test("the pencil takes the card over with the rename form; Escape hands it back", () => {
+    const view = inRegion(
+      <SessionCard session={aSession("sess-15", "PR #15")} />,
+      aContext(),
+      "context-title-0",
+      someAffordances(),
+    )
+
+    fireEvent.click(view.getByRole("button", { name: "Rename PR #15" }))
+    const editing = view.container.querySelector(
+      '[data-session-id="sess-15"]',
+    )
+    expect(editing?.className).toContain("session-card--editing")
+    const input = view.getByLabelText(
+      "Session display name",
+    ) as HTMLInputElement
+    expect(input.value).toBe("PR #15")
+
+    fireEvent.keyDown(input.closest("form")!, { key: "Escape" })
+    expect(view.queryByLabelText("Session display name")).toBeNull()
+    expect(view.getByText("PR #15")).toBeDefined()
+  })
+
+  test("without affordances a card offers no icons", () => {
+    const view = inRegion(<SessionCard session={aSession("sess-15", "PR #15")} />)
+
+    expect(view.container.querySelector(".icon-action")).toBeNull()
+  })
+})
+
+describe("the card under the pointer", () => {
+  test("hands its pointer-down to the shell with its session", () => {
+    const seen: string[] = []
+    const view = inRegion(
+      <SessionCard session={aSession("sess-15", "PR #15")} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({
+        onPointerDown: (_event, session) => {
+          seen.push(session.id)
+        },
+      }),
+    )
+
+    fireEvent.pointerDown(
+      view.container.querySelector('[data-session-id="sess-15"]')!,
+      { pointerId: 4, button: 0 },
+    )
+    expect(seen).toEqual(["sess-15"])
+  })
+
+  test("wears the dragging face while the shell says it drags", () => {
+    const view = inRegion(
+      <SessionCard session={aSession("sess-15", "PR #15")} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({ isDragging: (session) => session.id === "sess-15" }),
+    )
+
+    expect(
+      view.container.querySelector('[data-session-id="sess-15"]')?.className,
+    ).toContain("session-card--dragging")
   })
 })
 

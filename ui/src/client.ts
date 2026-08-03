@@ -140,11 +140,23 @@ export type TendClientState =
       readonly settings?: TendSettings
     }
 
+/** One archived record, as the read procedure answers it (amendment 01). */
+export interface TendArchivedSession {
+  readonly contextId: string
+  readonly id: string
+  readonly displayName: string
+}
+
 /** The user's hand on the session verbs (§5) — same routes as everyone. */
 export interface TendSessionVerbsPort {
   readonly kill: (id: string) => Promise<void>
   readonly revive: (id: string) => Promise<void>
   readonly move: (id: string, contextId: string) => Promise<void>
+  readonly archive: (id: string) => Promise<void>
+  readonly restore: (id: string) => Promise<void>
+  readonly rename: (id: string, displayName: string) => Promise<void>
+  /** The document's archive, read whole — what the Session-history drawer lists. */
+  readonly archived: () => Promise<readonly TendArchivedSession[]>
 }
 
 export interface TendClientPort {
@@ -199,6 +211,15 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
   revive: () =>
     Promise.reject(new Error("There is no daemon behind this canvas.")),
   move: () => Promise.reject(new Error("There is no daemon behind this canvas.")),
+  archive: () =>
+    Promise.reject(new Error("There is no daemon behind this canvas.")),
+  restore: () =>
+    Promise.reject(new Error("There is no daemon behind this canvas.")),
+  rename: () =>
+    Promise.reject(new Error("There is no daemon behind this canvas.")),
+  /* A read, not a write: a daemonless canvas has an empty archive, the same
+     way it has an empty snapshot — the drawer renders its empty state. */
+  archived: () => Promise.resolve([]),
 }
 
 const attachmentUnavailable: TendAttachmentPort = {

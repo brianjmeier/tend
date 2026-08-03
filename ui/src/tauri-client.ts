@@ -21,6 +21,7 @@ import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
 import { hasExactKeys, isRecord } from "../../src/wire-vocabulary"
 import { createCanvasStreamConsumer } from "./canvas-stream"
 import type {
+  TendArchivedSession,
   TendAttachmentEvent,
   TendAttachmentPort,
   TendClientPort,
@@ -179,6 +180,29 @@ const decodeAttachCommand = (
       ? {}
       : { env: { ...(value.env as Record<string, string>) } }),
   }
+}
+
+const decodeArchivedSessions = (
+  value: unknown,
+): readonly TendArchivedSession[] => {
+  if (!isRecord(value) || !Array.isArray(value.sessions)) {
+    throw new Error("The daemon answered a malformed archived-sessions list.")
+  }
+  return value.sessions.map((entry) => {
+    if (
+      !isRecord(entry) ||
+      typeof entry.contextId !== "string" ||
+      typeof entry.id !== "string" ||
+      typeof entry.displayName !== "string"
+    ) {
+      throw new Error("The daemon answered a malformed archived-sessions list.")
+    }
+    return {
+      contextId: entry.contextId,
+      id: entry.id,
+      displayName: entry.displayName,
+    }
+  })
 }
 
 const attachmentFailure = (): Extract<
@@ -658,6 +682,19 @@ export const createTauriTendClient = (
       move: async (id, contextId) => {
         await callProcedure(invoke, "sessions.move", { id, contextId })
       },
+      archive: async (id) => {
+        await callProcedure(invoke, "sessions.archive", { id })
+      },
+      restore: async (id) => {
+        await callProcedure(invoke, "sessions.restore", { id })
+      },
+      rename: async (id, displayName) => {
+        await callProcedure(invoke, "sessions.rename", { id, displayName })
+      },
+      archived: async () =>
+        decodeArchivedSessions(
+          await callProcedure(invoke, "sessions.archived", {}),
+        ),
     },
     refreshSettings,
     updateSettings: async (settings) => {

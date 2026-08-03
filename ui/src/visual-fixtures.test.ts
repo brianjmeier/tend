@@ -7,7 +7,11 @@
 import { describe, expect, test } from "bun:test"
 
 import { FRAME_KINDS } from "../../src/wire-vocabulary"
-import { getVisualState, visualStateNames } from "./visual-fixtures"
+import {
+  getVisualClientOptions,
+  getVisualState,
+  visualStateNames,
+} from "./visual-fixtures"
 
 describe("the advertised states", () => {
   test("every name the harness lists answers a state", () => {
@@ -96,5 +100,53 @@ describe("the states themselves", () => {
     expect(state.snapshot?.contexts).toEqual(
       getVisualState("populated").snapshot?.contexts ?? [],
     )
+  })
+
+  test("cards exercises both slots: print, the hand, a dead card, a foreign shape", () => {
+    const contexts = getVisualState("cards").snapshot?.contexts ?? []
+    const sessions = contexts.flatMap((context) => context.sessions)
+
+    const drawnContextSlots = sessions.filter(
+      (session) =>
+        typeof session.card.context === "object" &&
+        session.card.context !== null,
+    )
+    const drawnAgentSlots = sessions.filter(
+      (session) =>
+        typeof session.card.agent === "object" && session.card.agent !== null,
+    )
+    expect(drawnContextSlots.length).toBeGreaterThan(0)
+    expect(drawnAgentSlots.length).toBeGreaterThan(0)
+
+    /* One slot must carry a shape the default card does not speak. */
+    expect(
+      sessions.some((session) => {
+        const slot = session.card.context as Record<string, unknown> | null
+        return slot !== null && typeof slot === "object" && "headline" in slot
+      }),
+    ).toBe(true)
+
+    /* And one card must be dead, so the revive affordance shows. */
+    expect(sessions.some((session) => !session.alive)).toBe(true)
+  })
+})
+
+describe("the client options", () => {
+  test("the archived states answer the drawer's read with entries", async () => {
+    for (const name of ["archived", "archived-dark"]) {
+      const options = getVisualClientOptions(name)
+      expect(options?.sessions).toBeDefined()
+      const entries = await options!.sessions!.archived()
+      expect(entries.length).toBeGreaterThan(0)
+      for (const entry of entries) {
+        expect(typeof entry.contextId).toBe("string")
+        expect(typeof entry.id).toBe("string")
+        expect(typeof entry.displayName).toBe("string")
+      }
+    }
+  })
+
+  test("a state with no staged verbs has no options", () => {
+    expect(getVisualClientOptions("populated")).toBeUndefined()
   })
 })

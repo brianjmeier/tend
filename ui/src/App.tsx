@@ -11,14 +11,20 @@
  * The app bar carries the connection truth: a daemon that cannot be
  * reached offers Retry; a daemon of a different build does not, because
  * retrying cannot change which binary is on the far end.
+ *
+ * The shell also runs the two gestures the cards cannot run alone: the
+ * drag that moves a session between regions (the pointer leaves the card,
+ * so the listeners live on the window), and the Session-history drawer
+ * behind the app bar's box — the archive, read whole, restored from here.
  */
 
-import { Leaf, RotateCcw, Search, Settings, X } from "lucide-react"
+import { Archive, Leaf, RotateCcw, Search, Settings, X } from "lucide-react"
 import {
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
+  type PointerEvent as ReactPointerEvent,
 } from "react"
 
 import { trapTabKey, useRestoreFocus } from "./a11y"
@@ -72,16 +78,60 @@ const filterCanvasContexts = (
   })
 }
 
+/* A pointer that went down on a card and may become a drag. Nothing is a
+   drag until the pointer has moved past the threshold — a click stays a
+   click. */
+type DragCandidate = {
+  readonly pointerId: number
+  readonly sessionId: string
+  readonly title: string
+  readonly sourceContextId: string
+  readonly startX: number
+  readonly startY: number
+  readonly width: number
+  dragging: boolean
+}
+
+type DragVisual = {
+  readonly sessionId: string
+  readonly title: string
+  readonly sourceContextId: string
+  readonly x: number
+  readonly y: number
+  readonly width: number
+}
+
+/* The Session-history drawer, as it stands: reading, read, or refused —
+   plus which entry a Restore is in flight for. */
+type ArchivedSessionsSurface = {
+  readonly phase: "loading" | "ready" | "failed"
+  readonly sessions: readonly {
+    readonly id: string
+    readonly title: string
+  }[]
+  readonly restoringSessionId?: string
+  readonly message?: string
+}
+
 function ContextRegion({
   context,
   index,
   wide,
   affordances,
+  dragVisual,
+  dragTargetId,
+  onDragTargetChange,
 }: {
   readonly context: TendCanvasContext
   readonly index: number
   readonly wide: boolean
   readonly affordances?: SessionAffordances
+  readonly dragVisual: DragVisual | null
+  readonly dragTargetId: string | null
+  readonly onDragTargetChange: (
+    pointerId: number,
+    contextId: string | null,
+  ) => void
 }) {
   const runtime: TendViewRuntime = {
     context,
@@ -91,13 +141,29 @@ function ContextRegion({
   const critical =
     context.frame !== null && isCriticalFrameKind(context.frame.kind)
   const failing = context.frame?.kind === "loop-failing"
+  /* Any other region is a place to drop; whether the move is legal there is
+     the daemon's call at commit, and its refusal prints on the card. */
+  const isDropEligible =
+    dragVisual !== null && context.id !== dragVisual.sourceContextId
   return (
     <section
       className={`context-region${wide ? " context-region--wide" : ""}${
         critical ? " context-region--error" : ""
+      }${isDropEligible ? " context-region--drop-eligible" : ""}${
+        isDropEligible && dragTargetId === context.id
+          ? " context-region--drop-target"
+          : ""
       }`}
       aria-labelledby={runtime.titleId}
       data-context-id={context.id}
+      onPointerEnter={(event) => {
+        if (isDropEligible) onDragTargetChange(event.pointerId, context.id)
+      }}
+      onPointerLeave={(event) => {
+        if (dragTargetId === context.id) {
+          onDragTargetChange(event.pointerId, null)
+        }
+      }}
     >
       <TendViewProvider runtime={runtime}>
         <RegionTitle />
@@ -143,6 +209,16 @@ export function TendApp({
     Readonly<Record<string, string>>
   >({})
   const attachmentWindows = useRef<AttachmentWindowManagerHandle | null>(null)
+  const dragCandidate = useRef<DragCandidate | null>(null)
+  /* A drag that ends over a region still fires the card's click on release;
+     the take-over checks here first so a drop never also opens a window. */
+  const suppressedSessionOpen = useRef(new Set<string>())
+  const [dragVisual, setDragVisual] = useState<DragVisual | null>(null)
+  const [dragTargetId, setDragTargetId] = useState<string | null>(null)
+  const [archivedSessionsSurface, setArchivedSessionsSurface] =
+    useState<ArchivedSessionsSurface | null>(null)
+  const archivedSessionsRequest = useRef(0)
+  const archivedSessionsRef = useRef<HTMLElement | null>(null)
   const [settingsDraft, setSettingsDraft] = useState<TendSettings | null>(null)
   const [settingsSaveState, setSettingsSaveState] =
     useState<SettingsSaveState>({ phase: "idle" })
@@ -154,11 +230,17 @@ export function TendApp({
      something to undo when one did. */
   const settingsTouched = useRef(false)
 
-  /* The dialog takes focus while it is open and hands it back on close. */
+  /* The dialog takes focus while it is open and hands it back on close; the
+     drawer does the same. */
   useRestoreFocus(settingsDraft !== null)
   useEffect(() => {
     if (settingsDraft !== null) settingsDialogRef.current?.focus()
   }, [settingsDraft])
+  const archivedSessionsOpen = archivedSessionsSurface !== null
+  useRestoreFocus(archivedSessionsOpen)
+  useEffect(() => {
+    if (archivedSessionsOpen) archivedSessionsRef.current?.focus()
+  }, [archivedSessionsOpen])
 
   useEffect(() => {
     void client.start()
@@ -183,24 +265,137 @@ export function TendApp({
       ? []
       : filterCanvasContexts(snapshot.contexts, canvasSearch)
 
-  const noteFailure = (session: TendCanvasSession, error: unknown) => {
+  const noteFailure = (sessionId: string, error: unknown) => {
     setSessionFailures((current) => ({
       ...current,
-      [session.id]:
+      [sessionId]:
         error instanceof Error ? error.message : "The verb could not complete.",
     }))
   }
-  const clearFailure = (session: TendCanvasSession) => {
+  const clearFailure = (sessionId: string) => {
     setSessionFailures((current) => {
-      if (!Object.hasOwn(current, session.id)) return current
-      const { [session.id]: _, ...rest } = current
+      if (!Object.hasOwn(current, sessionId)) return current
+      const { [sessionId]: _, ...rest } = current
       return rest
     })
   }
 
+  /* The window owns the drag once a card's pointer goes down: the pointer
+     leaves the card immediately, so move/up/cancel have to be heard from
+     here. Drops resolve against the release point and the snapshot at
+     release — the canvas may have redrawn mid-drag. */
+  useEffect(() => {
+    const clearDrag = (removeClickSuppression = false) => {
+      const candidate = dragCandidate.current
+      dragCandidate.current = null
+      setDragTargetId(null)
+      setDragVisual(null)
+      if (removeClickSuppression && candidate?.dragging) {
+        suppressedSessionOpen.current.delete(candidate.sessionId)
+      }
+    }
+    const moveDrag = (event: PointerEvent) => {
+      const candidate = dragCandidate.current
+      if (candidate === null || event.pointerId !== candidate.pointerId) return
+      if (!candidate.dragging) {
+        const distance = Math.hypot(
+          event.clientX - candidate.startX,
+          event.clientY - candidate.startY,
+        )
+        if (distance < 7) return
+        candidate.dragging = true
+        suppressedSessionOpen.current.add(candidate.sessionId)
+      }
+      event.preventDefault()
+      setDragVisual({
+        sessionId: candidate.sessionId,
+        title: candidate.title,
+        sourceContextId: candidate.sourceContextId,
+        x: event.clientX,
+        y: event.clientY,
+        width: candidate.width,
+      })
+    }
+    const finishDrag = (event: PointerEvent) => {
+      const candidate = dragCandidate.current
+      if (candidate === null || event.pointerId !== candidate.pointerId) return
+      const releaseElement =
+        document.elementFromPoint(event.clientX, event.clientY) ??
+        (event.target instanceof HTMLElement ? event.target : null)
+      const destinationContextId = releaseElement
+        ?.closest<HTMLElement>("[data-context-id]")
+        ?.dataset.contextId
+      const releaseSnapshot = client.getState().snapshot
+      const sourceSession = releaseSnapshot?.contexts
+        .find((context) => context.id === candidate.sourceContextId)
+        ?.sessions.find((session) => session.id === candidate.sessionId)
+      const destination =
+        candidate.dragging && sourceSession !== undefined
+          ? releaseSnapshot?.contexts.find(
+              (context) =>
+                context.id === destinationContextId &&
+                context.id !== candidate.sourceContextId,
+            ) ?? null
+          : null
+      clearDrag()
+      if (candidate.dragging) {
+        window.setTimeout(() => {
+          suppressedSessionOpen.current.delete(candidate.sessionId)
+        }, 0)
+      }
+      if (destination === null) return
+      clearFailure(candidate.sessionId)
+      void client.sessions
+        .move(candidate.sessionId, destination.id)
+        .catch((error) => noteFailure(candidate.sessionId, error))
+    }
+    const cancelDrag = (event: PointerEvent) => {
+      const candidate = dragCandidate.current
+      if (candidate === null || event.pointerId !== candidate.pointerId) return
+      clearDrag(true)
+    }
+    const clearDragOnBlur = () => clearDrag(true)
+    window.addEventListener("pointermove", moveDrag, { passive: false })
+    window.addEventListener("pointerup", finishDrag)
+    window.addEventListener("pointercancel", cancelDrag)
+    window.addEventListener("blur", clearDragOnBlur)
+    return () => {
+      window.removeEventListener("pointermove", moveDrag)
+      window.removeEventListener("pointerup", finishDrag)
+      window.removeEventListener("pointercancel", cancelDrag)
+      window.removeEventListener("blur", clearDragOnBlur)
+    }
+  }, [client])
+
+  const beginSessionDrag = (
+    event: ReactPointerEvent<HTMLElement>,
+    session: TendCanvasSession,
+    contextId: string,
+  ) => {
+    if (event.button !== 0 || dragCandidate.current !== null) return
+    const bounds = event.currentTarget.getBoundingClientRect()
+    dragCandidate.current = {
+      pointerId: event.pointerId,
+      sessionId: session.id,
+      title: session.displayName.length > 0 ? session.displayName : session.id,
+      sourceContextId: contextId,
+      startX: event.clientX,
+      startY: event.clientY,
+      width: Math.min(560, Math.max(240, bounds.width)),
+      dragging: false,
+    }
+  }
+
+  const changeDragTarget = (pointerId: number, contextId: string | null) => {
+    if (dragCandidate.current?.pointerId === pointerId) {
+      setDragTargetId(contextId)
+    }
+  }
+
   const affordancesFor = (context: TendCanvasContext): SessionAffordances => ({
     takeOver: (session) => {
-      clearFailure(session)
+      if (suppressedSessionOpen.current.delete(session.id)) return
+      clearFailure(session.id)
       attachmentWindows.current?.open({
         attachmentId: session.id,
         title: session.displayName,
@@ -209,25 +404,99 @@ export function TendApp({
       })
     },
     kill: (session) => {
-      clearFailure(session)
+      clearFailure(session.id)
       void client.sessions
         .kill(session.id)
-        .catch((error) => noteFailure(session, error))
+        .catch((error) => noteFailure(session.id, error))
     },
     revive: (session) => {
-      clearFailure(session)
+      clearFailure(session.id)
       void client.sessions
         .revive(session.id)
-        .catch((error) => noteFailure(session, error))
+        .catch((error) => noteFailure(session.id, error))
     },
     move: (session, contextId) => {
-      clearFailure(session)
+      clearFailure(session.id)
       void client.sessions
         .move(session.id, contextId)
-        .catch((error) => noteFailure(session, error))
+        .catch((error) => noteFailure(session.id, error))
     },
+    archive: (session) => {
+      clearFailure(session.id)
+      void client.sessions
+        .archive(session.id)
+        .catch((error) => noteFailure(session.id, error))
+    },
+    /* The rename form prints the refusal inline, so the promise passes
+       through untouched rather than landing on the card's failure line. */
+    rename: (session, displayName) =>
+      client.sessions.rename(session.id, displayName),
+    onPointerDown: (event, session) =>
+      beginSessionDrag(event, session, context.id),
+    isDragging: (session) =>
+      dragVisual?.sessionId === session.id &&
+      dragVisual.sourceContextId === context.id,
     failureFor: (session) => sessionFailures[session.id],
   })
+
+  const openArchivedSessions = () => {
+    const request = ++archivedSessionsRequest.current
+    setArchivedSessionsSurface({ phase: "loading", sessions: [] })
+    void client.sessions.archived().then(
+      (sessions) => {
+        if (archivedSessionsRequest.current !== request) return
+        setArchivedSessionsSurface({
+          phase: "ready",
+          sessions: sessions.map((session) => ({
+            id: session.id,
+            title:
+              session.displayName.length > 0 ? session.displayName : session.id,
+          })),
+        })
+      },
+      (error) => {
+        if (archivedSessionsRequest.current !== request) return
+        setArchivedSessionsSurface({
+          phase: "failed",
+          sessions: [],
+          message:
+            error instanceof Error && error.message.length > 0
+              ? error.message
+              : "Tend could not read archived sessions. Retry to try again.",
+        })
+      },
+    )
+  }
+
+  const restoreArchivedSession = (sessionId: string) => {
+    const surface = archivedSessionsSurface
+    if (surface === null || surface.restoringSessionId !== undefined) return
+    const request = ++archivedSessionsRequest.current
+    setArchivedSessionsSurface({
+      ...surface,
+      restoringSessionId: sessionId,
+    })
+    void client.sessions.restore(sessionId).then(
+      () => {
+        /* The canvas gains the session only from its later snapshot. This
+           drawer is refreshed from the archive, never patched. */
+        if (archivedSessionsRequest.current === request) {
+          openArchivedSessions()
+        }
+      },
+      (error) => {
+        if (archivedSessionsRequest.current !== request) return
+        setArchivedSessionsSurface({
+          ...surface,
+          phase: "failed",
+          message:
+            error instanceof Error && error.message.length > 0
+              ? error.message
+              : "Tend could not restore this session. Retry to try again.",
+        })
+      },
+    )
+  }
 
   const settingsFromForm = (): TendSettings | null => {
     const form = settingsFormRef.current
@@ -336,6 +605,19 @@ export function TendApp({
           <button
             className="icon-button app-bar__action"
             type="button"
+            aria-label="Archived sessions"
+            title="Archived sessions"
+            disabled={
+              state.status !== "ready" ||
+              archivedSessionsSurface?.restoringSessionId !== undefined
+            }
+            onClick={openArchivedSessions}
+          >
+            <Archive size={15} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+          <button
+            className="icon-button app-bar__action"
+            type="button"
             aria-label="Settings"
             title="Settings"
             disabled={availableSettings === undefined || settingsDraft !== null}
@@ -379,6 +661,9 @@ export function TendApp({
                   index === visibleContexts.length - 1
                 }
                 affordances={affordancesFor(context)}
+                dragVisual={dragVisual}
+                dragTargetId={dragTargetId}
+                onDragTargetChange={changeDragTarget}
               />
             ))}
           </div>
@@ -393,6 +678,95 @@ export function TendApp({
         onClosed={() => {}}
         onWindowCountChange={(count) => setWindowsOpen(count > 0)}
       />
+      {archivedSessionsSurface === null ? null : (
+        <section
+          ref={archivedSessionsRef}
+          tabIndex={-1}
+          className="archived-sessions"
+          role="dialog"
+          aria-modal="false"
+          aria-label="Archived sessions"
+        >
+          <header className="archived-sessions__header">
+            <div>
+              <span>Session history</span>
+              <h2>Archived sessions</h2>
+            </div>
+            <button
+              className="quiet-icon-button"
+              type="button"
+              aria-label="Close archived sessions"
+              title="Close archived sessions"
+              onClick={() => {
+                archivedSessionsRequest.current += 1
+                setArchivedSessionsSurface(null)
+              }}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </header>
+          <div className="archived-sessions__body">
+            {archivedSessionsSurface.phase === "loading" ? (
+              <p>Reading archived sessions…</p>
+            ) : archivedSessionsSurface.phase === "failed" ? (
+              <div role="alert">
+                <p>{archivedSessionsSurface.message}</p>
+                <button
+                  className="compact-action"
+                  type="button"
+                  onClick={openArchivedSessions}
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                  Retry
+                </button>
+              </div>
+            ) : archivedSessionsSurface.sessions.length === 0 ? (
+              <p>No archived sessions.</p>
+            ) : (
+              <ul>
+                {archivedSessionsSurface.sessions.map((session) => (
+                  <li key={session.id}>
+                    <div>
+                      <strong>{session.title}</strong>
+                      {session.title === session.id ? null : (
+                        <small>{session.id}</small>
+                      )}
+                    </div>
+                    <button
+                      className="compact-action"
+                      type="button"
+                      aria-label={`Restore ${session.title}`}
+                      disabled={
+                        archivedSessionsSurface.restoringSessionId !== undefined
+                      }
+                      onClick={() => restoreArchivedSession(session.id)}
+                    >
+                      <RotateCcw size={14} aria-hidden="true" />
+                      {archivedSessionsSurface.restoringSessionId === session.id
+                        ? "Restoring…"
+                        : "Restore"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      )}
+      {dragVisual === null ? null : (
+        <div
+          className="session-drag-preview"
+          role="status"
+          aria-label={`Moving ${dragVisual.title}`}
+          style={{
+            left: dragVisual.x + 14,
+            top: dragVisual.y + 14,
+            width: dragVisual.width,
+          }}
+        >
+          {dragVisual.title}
+        </div>
+      )}
       {settingsDraft === null ? null : (
         <div
           className="dialog-layer dialog-layer--settings"
