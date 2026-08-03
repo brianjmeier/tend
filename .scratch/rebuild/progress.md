@@ -104,17 +104,27 @@ report lands at
 Then: verify + commit, the arc C gate (simplify + review subagents),
 then arc D (ticket 14).
 
-**Questions accumulating for Brian** (batched for the arc C close):
-- Revive glyph on the card: 0.1.7 used `Play`; the restored face uses
-  `RotateCcw` (the face-restore brief pinned it; the drawer's Restore
-  also uses RotateCcw). Keep RotateCcw or return to Play?
-- Icon aria-labels now read `Revive/Rename/Archive/Kill ${title}`
-  (0.1.7 mixed ids and titles; arc-B's one-voice convention won).
-  Fine?
+**Brian's arc-C rulings (2026-08-03, this session):**
+- Revive glyph: Play returns (5a24806d) — 0.1.7's glyph on the card;
+  the drawer's Restore and the retry buttons keep RotateCcw (also
+  faithful).
+- Icon labels: SPLIT approved — the hover tooltip (`title=`) reads the
+  bare verb (Revive/Rename/Archive/Kill), the `aria-label` keeps
+  `<verb> ${title}` for screen readers, and the Session-history drawer
+  keeps names everywhere. TO APPLY after the simplify gate agent lands
+  (it edits the same files).
+- Copy-source affordance: settings seat FIRST, the Context Builder's
+  tool later (ticket 19) — BOTH call the same `copyDefaultSource`
+  machinery so the act is deterministic whichever hand triggers it.
+  The settings action's exact visible words still need Brian's eyes
+  before wiring.
+- The view-failure sentences ("This context's view failed/crashed —
+  <sentence>") and the stale-bundle sentence stand; Brian asked for
+  the stale case (snapshot/bundle skew during catch-up) and it was
+  explained — no veto raised.
 - Rename-to-empty: 0.1.7 cleared the name; the new law refuses
-  (validated like spawn's) — plan-decided, reported for visibility.
-- The copy-component affordance needs a visible surface (0.1.7 had
-  none). Proposal comes with the arc-c-completion report.
+  (validated like spawn's) — plan-decided, reported for visibility,
+  no objection.
 
 ## Standing decisions worth re-reading
 
