@@ -14,6 +14,7 @@ const bareContext = (id: string): ContextRecord => ({
   title: id,
   draw: null,
   view: null,
+  pendingVersion: null,
   conditions: [],
   sessions: [],
 })
@@ -68,6 +69,106 @@ const fireNext = async (
 }
 
 describe("startLoopHost", () => {
+  test("a deferred host schedules its first turn only when publication releases it", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    let runs = 0
+    const { timers, scheduled } = fakeTimers()
+    const host = startLoopHost({
+      contextId: "c",
+      everyMs: 30_000,
+      run: async () => {
+        runs += 1
+      },
+      handle,
+      writer,
+      contextProps: props,
+      timers,
+      deferFirstRun: true,
+    })
+
+    expect(runs).toBe(0)
+    expect(scheduled).toEqual([])
+    host.start()
+    expect(scheduled.map((entry) => entry.delayMs)).toEqual([0])
+    await fireNext(scheduled, host, 0)
+    expect(runs).toBe(1)
+    await host.stop()
+    await writer.close()
+  })
+
+  test("a deferred scheduler throw is narrated and retried without escaping start", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const { timers: backingTimers, scheduled } = fakeTimers()
+    let scheduleAttempts = 0
+    let runs = 0
+    const host = startLoopHost({
+      contextId: "c",
+      everyMs: 1,
+      run: async () => {
+        runs += 1
+      },
+      handle,
+      writer,
+      contextProps: props,
+      timers: {
+        ...backingTimers,
+        setTimeout: (callback, delayMs) => {
+          scheduleAttempts += 1
+          if (scheduleAttempts <= 2) throw new Error("timer schedule failed")
+          return backingTimers.setTimeout(callback, delayMs)
+        },
+      },
+      deferFirstRun: true,
+    })
+
+    expect(() => host.start()).not.toThrow()
+    await host.settled()
+    expect(conditionsOf(writer)).toEqual([
+      { kind: "loop-failing", detail: "timer schedule failed" },
+    ])
+    for (let attempt = 0; attempt < 50 && scheduled.length === 0; attempt += 1) {
+      await Bun.sleep(2)
+    }
+    expect(scheduleAttempts).toBe(3)
+    expect(scheduled.map((entry) => entry.delayMs)).toEqual([0])
+
+    scheduled[0]!.callback()
+    await host.settled()
+    expect(runs).toBe(1)
+    expect(conditionsOf(writer)).toEqual([])
+    await host.stop()
+    await writer.close()
+  })
+
+  test("stop cancels scheduler recovery without a retry spin", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    let scheduleAttempts = 0
+    const host = startLoopHost({
+      contextId: "c",
+      everyMs: 1,
+      run: async () => {},
+      handle,
+      writer,
+      contextProps: props,
+      timers: {
+        setTimeout: () => {
+          scheduleAttempts += 1
+          throw new Error("timer schedule failed")
+        },
+        clearTimeout: () => {},
+      },
+      deferFirstRun: true,
+    })
+
+    host.start()
+    await host.settled()
+    expect(scheduleAttempts).toBe(1)
+    await host.stop()
+    await Bun.sleep(10)
+    expect(scheduleAttempts).toBe(1)
+    await writer.close()
+  })
+
   test("the first run fires at activation", async () => {
     const { writer, handle, props } = await openLoopWorld()
     let runs = 0

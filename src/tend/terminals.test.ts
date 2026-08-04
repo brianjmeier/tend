@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test"
 
-import { tmux, zellij, type CommandResult } from "./terminals"
+import {
+  tmux,
+  zellij,
+  type CommandResult,
+  type CommandRunner,
+} from "./terminals"
 
 /** A runner that answers from a script and records every argv it saw. */
 const fakeRunner = (
@@ -24,6 +29,167 @@ const fakeRunner = (
   }
 }
 
+const adapterCases = [
+  {
+    name: "zellij",
+    make: (runner: CommandRunner) => zellij({ runner }),
+    isCreate: (argv: readonly string[]) => argv.includes("--create-background"),
+    isCleanup: (argv: readonly string[]) =>
+      argv.includes("kill-session") || argv.includes("delete-session"),
+    absent: (argv: readonly string[]): Partial<CommandResult> | undefined =>
+      argv.includes("list-sessions") ? { stdout: "" } : undefined,
+    stillAlive: (
+      argv: readonly string[],
+      id: string,
+    ): Partial<CommandResult> | undefined =>
+      argv.includes("list-sessions")
+        ? { stdout: `${id} [Created 2s ago]` }
+        : undefined,
+  },
+  {
+    name: "tmux",
+    make: (runner: CommandRunner) => tmux({ runner }),
+    isCreate: (argv: readonly string[]) => argv.includes("new-session"),
+    isCleanup: (argv: readonly string[]) => argv.includes("kill-session"),
+    absent: (argv: readonly string[]): Partial<CommandResult> | undefined =>
+      argv.includes("has-session") ? { exitCode: 1 } : undefined,
+    stillAlive: (
+      argv: readonly string[],
+      _id: string,
+    ): Partial<CommandResult> | undefined =>
+      argv.includes("has-session") ? { exitCode: 0 } : undefined,
+  },
+]
+
+describe.each(adapterCases)("$name retirable spawn contract", (adapterCase) => {
+  test("retire before start prevents the create command", async () => {
+    const { calls, runner } = fakeRunner(adapterCase.absent)
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+
+    await operation.retire()
+
+    await expect(operation.result).rejects.toThrow(
+      "The terminal adapter did not answer within 5 seconds.",
+    )
+    expect(calls).toEqual([])
+  })
+
+  test("retire during start waits for creation, removes it, and is idempotent", async () => {
+    const calls: string[][] = []
+    let finishCreate!: (result: CommandResult) => void
+    const runner: CommandRunner = {
+      run: async (argv) => {
+        calls.push([...argv])
+        if (adapterCase.isCreate(argv)) {
+          return new Promise<CommandResult>((resolve) => {
+            finishCreate = resolve
+          })
+        }
+        const scripted = adapterCase.absent(argv)
+        return {
+          exitCode: scripted?.exitCode ?? 0,
+          stdout: scripted?.stdout ?? "",
+          stderr: scripted?.stderr ?? "",
+        }
+      },
+    }
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+    while (!calls.some(adapterCase.isCreate)) await Bun.sleep(0)
+
+    const firstRetirement = operation.retire()
+    const secondRetirement = operation.retire()
+    expect(secondRetirement).toBe(firstRetirement)
+    finishCreate({ exitCode: 0, stdout: "", stderr: "" })
+
+    await firstRetirement
+    await expect(operation.result).rejects.toBeDefined()
+    expect(calls.some(adapterCase.isCleanup)).toBe(true)
+  })
+
+  test("retire after result settlement removes the revealed process", async () => {
+    const { calls, runner } = fakeRunner(adapterCase.absent)
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+
+    const id = await operation.result
+    await operation.retire()
+
+    expect(id.startsWith("tend-")).toBe(true)
+    expect(calls.some(adapterCase.isCleanup)).toBe(true)
+  })
+
+  test("a rejected create still has an idempotent cleanup retirement", async () => {
+    const { calls, runner } = fakeRunner((argv) => {
+      if (adapterCase.isCreate(argv)) {
+        return { exitCode: 1, stderr: "create rejected" }
+      }
+      return adapterCase.absent(argv)
+    })
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+
+    await expect(operation.result).rejects.toThrow(/create rejected/)
+    const firstRetirement = operation.retire()
+    expect(operation.retire()).toBe(firstRetirement)
+    await firstRetirement
+    expect(calls.some(adapterCase.isCleanup)).toBe(true)
+  })
+
+  test("retirement rejects while its process still answers alive", async () => {
+    let revealedId = ""
+    const { runner } = fakeRunner((argv) => {
+      if (adapterCase.isCreate(argv)) return undefined
+      return adapterCase.stillAlive(argv, revealedId)
+    })
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+    revealedId = await operation.result
+
+    await expect(operation.retire()).rejects.toThrow()
+  })
+
+  test("a rejected cleanup may retire only after explicit absence is proven", async () => {
+    const { runner } = fakeRunner((argv) => {
+      if (adapterCase.isCreate(argv)) return undefined
+      if (adapterCase.isCleanup(argv)) {
+        return { exitCode: 2, stderr: "permission denied" }
+      }
+      return adapterCase.absent(argv)
+    })
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+
+    await operation.result
+    await expect(operation.retire()).resolves.toBeUndefined()
+  })
+
+  test("a rejected cleanup plus failed verification rejects", async () => {
+    const { runner } = fakeRunner((argv) => {
+      if (adapterCase.isCreate(argv)) return undefined
+      return { exitCode: 2, stderr: "permission denied" }
+    })
+    const operation = adapterCase.make(runner).spawn({ executable: "/bin/sh" })
+
+    await operation.result
+    await expect(operation.retire()).rejects.toThrow(/permission denied/)
+  })
+
+  test("a thrown verification command rejects retirement", async () => {
+    const operation = adapterCase.make({
+      run: async (argv) => {
+        if (adapterCase.isCreate(argv)) {
+          return { exitCode: 0, stdout: "", stderr: "" }
+        }
+        if (adapterCase.isCleanup(argv)) {
+          return { exitCode: 0, stdout: "", stderr: "" }
+        }
+        throw new Error("verification transport failed")
+      },
+    }).spawn({ executable: "/bin/sh" })
+
+    await operation.result
+    await expect(operation.retire()).rejects.toThrow(
+      /verification transport failed/,
+    )
+  })
+})
+
 describe("zellij", () => {
   test("declares its id — the string move compares", () => {
     expect(zellij().id).toBe("zellij")
@@ -37,7 +203,7 @@ describe("zellij", () => {
       args: ["-lc", "echo hi"],
       cwd: "/tmp/work",
       env: { GH_PAGER: "cat" },
-    })
+    }).result
     expect(id.startsWith("tend-")).toBe(true)
     const [argv] = calls
     expect(argv[0]).toBe("zellij")
@@ -56,7 +222,7 @@ describe("zellij", () => {
 
   test("a plain launch runs its executable directly", async () => {
     const { calls, runner } = fakeRunner()
-    await zellij({ runner }).spawn({ executable: "/bin/sh" })
+    await zellij({ runner }).spawn({ executable: "/bin/sh" }).result
     const layout = calls[0][calls[0].indexOf("--layout-string") + 1]
     expect(layout).toContain('command="/bin/sh"')
     expect(layout).not.toContain("/usr/bin/env")
@@ -71,7 +237,7 @@ describe("zellij", () => {
       return undefined
     })
     await expect(
-      zellij({ runner }).spawn({ executable: "/bin/sh" }),
+      zellij({ runner }).spawn({ executable: "/bin/sh" }).result,
     ).rejects.toThrow(/0\.43\.1.*0\.44\.1|0\.44\.1.*0\.43\.1/)
   })
 
@@ -84,7 +250,7 @@ describe("zellij", () => {
       return undefined
     })
     await expect(
-      zellij({ runner }).spawn({ executable: "/bin/sh" }),
+      zellij({ runner }).spawn({ executable: "/bin/sh" }).result,
     ).rejects.toThrow(/something else broke/)
   })
 
@@ -111,6 +277,25 @@ describe("zellij", () => {
     expect(await zellij({ runner }).alive("tend-aaa")).toBe(false)
   })
 
+  test("the no-active-sessions proof rejects contradictory extra output", async () => {
+    const terminal = zellij({
+      runner: {
+        run: async (argv) =>
+          argv.includes("list-sessions")
+            ? {
+                exitCode: 1,
+                stdout: "tend-aaa [Created 2s ago]",
+                stderr: "No active zellij sessions found.\npermission denied",
+              }
+            : { exitCode: 0, stdout: "", stderr: "" },
+      },
+    })
+
+    await expect(terminal.alive("tend-aaa")).rejects.toThrow(
+      /could not list sessions/,
+    )
+  })
+
   test("kill stops the session AND forgets its corpse", async () => {
     const { calls, runner } = fakeRunner((argv) =>
       argv.includes("list-sessions") ? { stdout: "" } : undefined,
@@ -129,6 +314,24 @@ describe("zellij", () => {
     await expect(zellij({ runner }).kill("tend-aaa")).rejects.toThrow(
       /tend-aaa/,
     )
+  })
+
+  test("retirement rejects when failed deletion leaves a resurrectable corpse", async () => {
+    let id = ""
+    const { runner } = fakeRunner((argv) => {
+      if (argv.includes("--create-background")) return undefined
+      if (argv.includes("delete-session")) {
+        return { exitCode: 2, stderr: "delete denied" }
+      }
+      if (argv.includes("list-sessions")) {
+        return { stdout: `${id} (EXITED - attach to resurrect)` }
+      }
+      return undefined
+    })
+    const operation = zellij({ runner }).spawn({ executable: "/bin/sh" })
+    id = await operation.result
+
+    await expect(operation.retire()).rejects.toThrow(/delete denied/)
   })
 
   test("attach answers the argv the app's PTY runs, private universe included", () => {
@@ -151,7 +354,7 @@ describe("tmux", () => {
       args: ["-lc", "echo hi"],
       cwd: "/tmp/work",
       env: { GH_PAGER: "cat" },
-    })
+    }).result
     expect(id.startsWith("tend-")).toBe(true)
     const [argv] = calls
     expect(argv[0]).toBe("tmux")
@@ -225,7 +428,7 @@ describe.if(tmuxPresent)("tmux against the real binary", () => {
     const id = await terminal.spawn({
       executable: "/bin/sh",
       args: ["-c", "sleep 30"],
-    })
+    }).result
     try {
       expect(await terminal.alive(id)).toBe(true)
     } finally {

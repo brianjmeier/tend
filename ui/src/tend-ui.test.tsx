@@ -51,6 +51,7 @@ const aContext = (
   title: "PR Babysitters",
   draw: null,
   view: null,
+  pendingVersion: null,
   sessions: [],
   frame: null,
   ...overrides,

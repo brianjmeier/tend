@@ -12,6 +12,7 @@ const context = (conditions: ContextRecord["conditions"]): ContextRecord => ({
   title: "c",
   draw: null,
   view: null,
+  pendingVersion: null,
   conditions,
   sessions: [],
 })

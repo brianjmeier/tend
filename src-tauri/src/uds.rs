@@ -331,8 +331,8 @@ pub(crate) fn round_trip_classified(
 mod tests {
     use super::{
         BridgeIssue, DaemonMethod, DaemonRequest, DaemonResponse, MAX_REQUEST_BYTES,
-        MAX_RPC_PATH_BYTES, encode_request, is_view_path, parse_response, round_trip_classified,
-        validate_request,
+        MAX_RPC_PATH_BYTES, RoundTripFailure, encode_request, is_view_path, parse_response,
+        round_trip_classified, validate_request,
     };
 
     const CONTEXT_VIEW_SURFACE_SOURCE: &str = include_str!("../../src/context-view-surface.ts");
@@ -649,5 +649,87 @@ mod tests {
             elapsed < read_timeout,
             "complete response waited {elapsed:?} for the {read_timeout:?} read timeout",
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn post_write_timeout_close_truncation_and_malformed_response_are_ambiguous() {
+        use std::{
+            io::{Read, Write},
+            os::unix::net::UnixListener,
+            sync::mpsc,
+            thread,
+            time::{Duration, SystemTime},
+        };
+
+        let cases: [(&str, Option<&[u8]>, Duration); 4] = [
+            ("read timeout", None, Duration::from_millis(100)),
+            ("early close", None, Duration::ZERO),
+            (
+                "truncated response",
+                Some(b"HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n{}"),
+                Duration::ZERO,
+            ),
+            (
+                "malformed response",
+                Some(b"this is not an HTTP response"),
+                Duration::ZERO,
+            ),
+        ];
+
+        for (index, (name, response, hold)) in cases.into_iter().enumerate() {
+            let socket_path = std::env::temp_dir().join(format!(
+                "tend-uds-ambiguous-{}-{}-{index}.sock",
+                std::process::id(),
+                SystemTime::now()
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .expect("current time")
+                    .as_nanos(),
+            ));
+            let listener = UnixListener::bind(&socket_path).expect("bind test socket");
+            let response = response.map(<[u8]>::to_vec);
+            let request = DaemonRequest {
+                method: DaemonMethod::Post,
+                path: "/v1/rpc/host.reload".into(),
+                body: Some(
+                    br#"{"contextId":"workers","invocationId":"reload-1"}"#.to_vec(),
+                ),
+            };
+            let expected_request_bytes = encode_request(&request)
+                .expect("encode request")
+                .len();
+            let (request_seen, seen) = mpsc::channel();
+            let server = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().expect("accept request");
+                let mut request_bytes = Vec::new();
+                while request_bytes.len() < expected_request_bytes {
+                    let mut buffer = [0_u8; 1024];
+                    let read = stream.read(&mut buffer).expect("read request");
+                    assert!(read > 0, "client wrote the complete request");
+                    request_bytes.extend_from_slice(&buffer[..read]);
+                }
+                request_seen.send(()).expect("record request write");
+                if let Some(response) = response {
+                    stream.write_all(&response).expect("write broken response");
+                }
+                thread::sleep(hold);
+            });
+
+            let result = round_trip_classified(
+                &socket_path,
+                &request,
+                Duration::from_millis(20),
+            );
+
+            seen.recv_timeout(Duration::from_secs(1))
+                .expect("server observed the complete client write");
+            server.join().expect("join test server");
+            std::fs::remove_file(&socket_path).expect("remove test socket");
+            assert_eq!(
+                result,
+                Err(RoundTripFailure::Unavailable),
+                "{name} after the request write must remain ambiguous",
+            );
+        }
     }
 }

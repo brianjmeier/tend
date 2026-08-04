@@ -40,12 +40,22 @@ import {
   type SessionVerbs,
 } from "./tend-handle"
 import { isSessionDisplayName } from "./wire-vocabulary"
-import type { Launch, Terminal } from "./tend/index"
+import type {
+  Launch,
+  RetirableTerminalSpawn,
+  Terminal,
+} from "./tend/index"
 
 /** §10: Machine.id is "local" on the user's computer; 17 threads the rest. */
 const LOCAL_MACHINE_ID = "local"
 
 const ALIVE_POLL_MS = 2_000
+const ALIVE_POLL_CONCURRENCY = 8
+const ADAPTER_CALL_TIMEOUT_MS = 5_000
+const ORPHAN_CLEANUP_CAPACITY = 64
+const ORPHAN_CLEANUP_MAX_ATTEMPTS = 4
+const ADAPTER_CALL_TIMEOUT_MESSAGE =
+  "The terminal adapter did not answer within 5 seconds."
 
 /* The explicit annotation lets a `speakably(...)` branch end control flow
    for the checker — the guards after it narrow on their own. */
@@ -55,6 +65,30 @@ const speakably: (message: string) => never = (message) => {
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
+
+const mapConcurrent = async <Item, Result>(
+  items: readonly Item[],
+  concurrency: number,
+  visit: (item: Item) => Promise<Result>,
+): Promise<Result[]> => {
+  let cursor = 0
+  const results = new Array<Result>(items.length)
+  const worker = async (): Promise<void> => {
+    while (true) {
+      const index = cursor
+      cursor += 1
+      if (index >= items.length) return
+      results[index] = await visit(items[index]!)
+    }
+  }
+  await Promise.all(
+    Array.from(
+      { length: Math.min(concurrency, items.length) },
+      () => worker(),
+    ),
+  )
+  return results
+}
 
 /** The §5 spawn input, strictly: exactly these keys, exactly these shapes. */
 const validateSpawnInput = (input: {
@@ -143,6 +177,19 @@ export type HostingPort = {
   ): Promise<void>
 }
 
+export type AdapterRegistryUpdate = {
+  readonly removeContextIds: readonly string[]
+  readonly replacements: readonly {
+    readonly contextId: string
+    readonly terminal: Terminal
+  }[]
+}
+
+export type PreparedAdapterRegistry = {
+  /** A precomputed Map swap. No validation, callbacks, or user code. */
+  commit(): void
+}
+
 export type SessionHost = {
   /** Hosting's surface for move legality and arrivals. */
   wireHosting(port: HostingPort): void
@@ -157,6 +204,11 @@ export type SessionHost = {
    *  Terminal.id too, so sessions outlive their context's code. */
   registerAdapter(contextId: string, terminal: Terminal): void
   unregisterAdapter(contextId: string): void
+  /** Prepare every registry mutation before a state document is persisted. */
+  prepareAdapterRegistry(
+    update: AdapterRegistryUpdate,
+    document?: StateDocument,
+  ): PreparedAdapterRegistry
   /** One alive pass — the poll's tick, and boot reconciliation's whole. */
   pollOnce(): Promise<void>
   /** The poll on its own tick (seconds, not configurable). */
@@ -168,31 +220,76 @@ export const createSessionHost = (options: {
   writer: StateWriter
   socketPath: string
   timers?: Timers
+  /** Internal lifecycle seams: production uses the finite defaults; tests
+   *  lower them to exercise capacity and exhaustion without spawning dozens
+   *  of fake processes. */
+  orphanCleanupCapacity?: number
+  orphanCleanupMaxAttempts?: number
 }): SessionHost => {
   const { writer, socketPath } = options
   const timers = options.timers ?? realTimers
-  const byContext = new Map<string, Terminal>()
-  const byTerminalId = new Map<string, Terminal>()
+  let byContext = new Map<string, Terminal>()
+  let byTerminalId = new Map<string, Terminal>()
   let hostingPort: HostingPort | undefined
   let pollTimer: unknown
   let stopped = false
   let inFlightPoll: Promise<void> | null = null
+  let stopPromise: Promise<void> | null = null
+
+  const assertProcessAdmissionOpen = (): void => {
+    if (stopped) throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
+  }
 
   /** Registry reach lasts only while a running context or durable session
    *  record can still name the adapter. In-flight calls retain their own
    *  local reference until completion. */
-  const pruneAdapterRegistry = (): void => {
+  const referencedTerminalIds = (
+    document: StateDocument,
+    contextAdapters: ReadonlyMap<string, Terminal>,
+  ): Set<string> => {
     const referenced = new Set(
-      [...byContext.values()].map((terminal) => terminal.id),
+      [...contextAdapters.values()].map((terminal) => terminal.id),
     )
-    for (const context of writer.current().contexts) {
+    for (const context of document.contexts) {
       for (const session of context.sessions) referenced.add(session.terminal)
     }
-    for (const entry of writer.current().archived) {
+    for (const entry of document.archived) {
       referenced.add(entry.session.terminal)
     }
+    return referenced
+  }
+
+  const pruneAdapterRegistry = (): void => {
+    const referenced = referencedTerminalIds(writer.current(), byContext)
     for (const terminalId of byTerminalId.keys()) {
       if (!referenced.has(terminalId)) byTerminalId.delete(terminalId)
+    }
+  }
+
+  const prepareAdapterRegistry = (
+    update: AdapterRegistryUpdate,
+    document: StateDocument = writer.current(),
+  ): PreparedAdapterRegistry => {
+    const nextByContext = new Map(byContext)
+    const nextByTerminalId = new Map(byTerminalId)
+    for (const contextId of update.removeContextIds) {
+      nextByContext.delete(contextId)
+    }
+    for (const replacement of update.replacements) {
+      nextByContext.set(replacement.contextId, replacement.terminal)
+      nextByTerminalId.set(replacement.terminal.id, replacement.terminal)
+    }
+
+    const referenced = referencedTerminalIds(document, nextByContext)
+    for (const terminalId of nextByTerminalId.keys()) {
+      if (!referenced.has(terminalId)) nextByTerminalId.delete(terminalId)
+    }
+
+    return {
+      commit: () => {
+        byContext = nextByContext
+        byTerminalId = nextByTerminalId
+      },
     }
   }
 
@@ -333,6 +430,215 @@ export const createSessionHost = (options: {
       lease?.assertLive,
     )
 
+  /** Bound every asynchronous Terminal seam. A call that answers after its
+   *  caller timed out still gets reconciled when the verb supplied a
+   *  compensation — especially spawn/revive, whose late process would
+   *  otherwise be orphaned beyond the state document. */
+  const timedAdapterCall = async <Result>(
+    call: () => Promise<Result>,
+    options: {
+      compensateLate?: (result: Result) => Promise<void>
+    } = {},
+  ): Promise<Result> => {
+    const pending = Promise.resolve().then(call)
+    const timeout = new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
+    let timeoutHandle: unknown
+    try {
+      return await Promise.race([
+        pending,
+        new Promise<never>((_resolve, reject) => {
+          timeoutHandle = timers.setTimeout(
+            () => reject(timeout),
+            ADAPTER_CALL_TIMEOUT_MS,
+          )
+        }),
+      ])
+    } catch (error) {
+      if (error === timeout) {
+        void pending
+          .then(
+            (result) => options.compensateLate?.(result),
+            (lateError) => {
+              console.error(
+                "[tend] a retired adapter call failed:",
+                messageOf(lateError),
+              )
+            },
+          )
+          .catch((cleanupError) => {
+            console.error(
+              "[tend] a retired adapter call could not be reconciled:",
+              messageOf(cleanupError),
+            )
+          })
+      }
+      throw error
+    } finally {
+      if (timeoutHandle !== undefined) timers.clearTimeout(timeoutHandle)
+    }
+  }
+
+  type OrphanCleanup = {
+    readonly terminal: Terminal
+    readonly terminalSessionId: string
+    attempts: number
+    nextAttemptPoll: number
+    exhausted: boolean
+    lastFailure?: unknown
+    inFlight?: Promise<void>
+  }
+  /** A terminal process born outside an accepted document remains a named
+   *  reconciliation obligation until one bounded kill succeeds. Polling
+   *  retries it; no individual cleanup can hold a verb or poll forever. */
+  const orphanCleanupCapacity =
+    Math.max(
+      1,
+      Math.trunc(
+        options.orphanCleanupCapacity ?? ORPHAN_CLEANUP_CAPACITY,
+      ),
+    )
+  const orphanCleanupMaxAttempts =
+    Math.max(
+      1,
+      Math.trunc(
+        options.orphanCleanupMaxAttempts ?? ORPHAN_CLEANUP_MAX_ATTEMPTS,
+      ),
+    )
+  const orphanCleanups = new Map<Terminal, Map<string, OrphanCleanup>>()
+  let orphanCleanupCount = 0
+  let cleanupReservations = 0
+  let cleanupPoll = 0
+
+  const cleanupObligations = (): OrphanCleanup[] =>
+    [...orphanCleanups.values()].flatMap((bySessionId) => [
+      ...bySessionId.values(),
+    ])
+
+  const getOrphanCleanup = (
+    terminal: Terminal,
+    terminalSessionId: string,
+  ): OrphanCleanup => {
+    let bySessionId = orphanCleanups.get(terminal)
+    if (bySessionId === undefined) {
+      bySessionId = new Map()
+      orphanCleanups.set(terminal, bySessionId)
+    }
+    let obligation = bySessionId.get(terminalSessionId)
+    if (obligation === undefined) {
+      obligation = {
+        terminal,
+        terminalSessionId,
+        attempts: 0,
+        nextAttemptPoll: cleanupPoll,
+        exhausted: false,
+      }
+      bySessionId.set(terminalSessionId, obligation)
+      orphanCleanupCount += 1
+    }
+    return obligation
+  }
+
+  const removeOrphanCleanup = (obligation: OrphanCleanup): void => {
+    const bySessionId = orphanCleanups.get(obligation.terminal)
+    if (bySessionId?.get(obligation.terminalSessionId) !== obligation) return
+    bySessionId.delete(obligation.terminalSessionId)
+    if (bySessionId.size === 0) orphanCleanups.delete(obligation.terminal)
+    orphanCleanupCount -= 1
+  }
+
+  type CleanupAttempt =
+    | { readonly ok: true }
+    | { readonly ok: false; readonly error: unknown }
+
+  const attemptOrphanCleanup = async (
+    obligation: OrphanCleanup,
+    mode: "initial" | "routine" | "capacity" | "shutdown",
+  ): Promise<CleanupAttempt> => {
+    if (obligation.inFlight !== undefined) {
+      await obligation.inFlight
+      return orphanCleanups
+        .get(obligation.terminal)
+        ?.get(obligation.terminalSessionId) === obligation
+        ? { ok: false, error: obligation.lastFailure }
+        : { ok: true }
+    }
+    if (
+      mode === "routine" &&
+      (obligation.exhausted || cleanupPoll < obligation.nextAttemptPoll)
+    ) {
+      return { ok: false, error: obligation.lastFailure }
+    }
+
+    let result: CleanupAttempt = { ok: true }
+    const attempt = (async () => {
+      if (mode === "initial" || mode === "routine") {
+        obligation.attempts += 1
+      }
+      try {
+        await timedAdapterCall(() =>
+          obligation.terminal.kill(obligation.terminalSessionId),
+        )
+        removeOrphanCleanup(obligation)
+      } catch (error) {
+        obligation.lastFailure = error
+        if (mode === "initial" || mode === "routine") {
+          obligation.exhausted =
+            obligation.attempts >= orphanCleanupMaxAttempts
+          if (!obligation.exhausted) {
+            obligation.nextAttemptPoll =
+              cleanupPoll + 2 ** (obligation.attempts - 1)
+          }
+        }
+        result = { ok: false, error }
+        console.error(
+          "[tend] a retired adapter call could not be reconciled:",
+          obligation.terminal.id,
+          obligation.terminalSessionId,
+          messageOf(error),
+        )
+      }
+    })()
+    obligation.inFlight = attempt.finally(() => {
+      obligation.inFlight = undefined
+    })
+    await obligation.inFlight
+    return result
+  }
+
+  const reconcileOrphan = async (
+    terminal: Terminal,
+    terminalSessionId: string,
+  ): Promise<void> => {
+    await attemptOrphanCleanup(
+      getOrphanCleanup(terminal, terminalSessionId),
+      "initial",
+    )
+  }
+
+  /** Reserve room for the one external process a spawn/revive may create.
+   *  At capacity, one exact retained obligation gets a fresh bounded attempt;
+   *  its own adapter error is the refusal if no slot opens. */
+  const reserveCleanupCapacity = async (): Promise<() => void> => {
+    if (orphanCleanupCount + cleanupReservations >= orphanCleanupCapacity) {
+      const retained = cleanupObligations()[0]
+      if (retained === undefined) throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
+      const result = await attemptOrphanCleanup(retained, "capacity")
+      if (!result.ok && orphanCleanupCount + cleanupReservations >= orphanCleanupCapacity) {
+        throw new Error(messageOf(result.error))
+      }
+    }
+    if (orphanCleanupCount + cleanupReservations >= orphanCleanupCapacity) {
+      throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
+    }
+    cleanupReservations += 1
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      cleanupReservations -= 1
+    }
+  }
+
   /** Run one adapter call under the frame contract: failure narrates and
    *  rethrows speakably; success clears the narration. */
   const throughAdapter = async <Result>(
@@ -345,7 +651,9 @@ export const createSessionHost = (options: {
   ): Promise<Result> => {
     let result: Result
     try {
-      result = await call()
+      result = await timedAdapterCall(call, {
+        compensateLate: options.compensate,
+      })
     } catch (error) {
       try {
         options.lease?.assertLive()
@@ -378,6 +686,199 @@ export const createSessionHost = (options: {
     }
   }
 
+  type OwnedTerminalSpawn = {
+    readonly terminal: Terminal
+    readonly operation: RetirableTerminalSpawn
+    readonly releaseCleanupCapacity: () => void
+    readonly lifecycle: Promise<void>
+    settleLifecycle(): void
+    phase: "result" | "committing" | "retiring" | "retirement-failed" | "accepted"
+    terminalSessionId?: string
+    lastFailure?: unknown
+    retirementAttempt?: Promise<void>
+  }
+  const ownedTerminalSpawns = new Set<OwnedTerminalSpawn>()
+
+  const acceptTerminalSpawn = (owned: OwnedTerminalSpawn): void => {
+    if (owned.phase !== "committing") return
+    owned.phase = "accepted"
+    ownedTerminalSpawns.delete(owned)
+    owned.releaseCleanupCapacity()
+    owned.settleLifecycle()
+  }
+
+  const finishTerminalSpawnRetirement = (owned: OwnedTerminalSpawn): void => {
+    if (owned.phase === "accepted") return
+    ownedTerminalSpawns.delete(owned)
+    owned.releaseCleanupCapacity()
+    owned.settleLifecycle()
+  }
+
+  const concludeTerminalSpawnRetirement = (owned: OwnedTerminalSpawn): void => {
+    const terminalSessionId = owned.terminalSessionId
+    if (terminalSessionId !== undefined) {
+      const obligation = orphanCleanups
+        .get(owned.terminal)
+        ?.get(terminalSessionId)
+      if (obligation !== undefined) removeOrphanCleanup(obligation)
+    }
+    finishTerminalSpawnRetirement(owned)
+  }
+
+  const retainFailedTerminalSpawnRetirement = (
+    owned: OwnedTerminalSpawn,
+    error: unknown,
+  ): void => {
+    const terminalSessionId = owned.terminalSessionId
+    if (terminalSessionId === undefined) return
+    const obligation = getOrphanCleanup(owned.terminal, terminalSessionId)
+    if (obligation.attempts === 0) obligation.attempts = 1
+    obligation.lastFailure = error
+    obligation.exhausted = obligation.attempts >= orphanCleanupMaxAttempts
+    if (!obligation.exhausted) {
+      obligation.nextAttemptPoll =
+        cleanupPoll + 2 ** (obligation.attempts - 1)
+    }
+    finishTerminalSpawnRetirement(owned)
+  }
+
+  const retireTerminalSpawn = (owned: OwnedTerminalSpawn): Promise<void> => {
+    if (owned.phase === "accepted") return Promise.resolve()
+    if (owned.retirementAttempt !== undefined) return owned.retirementAttempt
+    owned.phase = "retiring"
+    owned.retirementAttempt = (async () => {
+      try {
+        /* The public law closes materialization admission in the retire()
+           call itself. Invoke it before entering the asynchronous timeout
+           race; the returned promise reports already-admitted cleanup. */
+        const retirement = owned.operation.retire()
+        await timedAdapterCall(() => retirement, {
+          compensateLate: async () => {
+            concludeTerminalSpawnRetirement(owned)
+          },
+        })
+        concludeTerminalSpawnRetirement(owned)
+      } catch (error) {
+        owned.lastFailure = error
+        owned.phase = "retirement-failed"
+        console.error(
+          "[tend] a retired adapter call could not be reconciled:",
+          owned.terminal.id,
+          messageOf(error),
+        )
+        /* A failed retirement is itself the initial cleanup attempt. When
+           its result already revealed an identity, retain that exact orphan
+           for the ordinary bounded retry schedule without issuing a second
+           overlapping kill immediately. */
+        if (owned.terminalSessionId !== undefined) {
+          retainFailedTerminalSpawnRetirement(owned, error)
+        } else {
+          /* retire() has synchronously closed materialization admission by
+             contract. Its rejected/timed-out completion is diagnosed and
+             retained, but it cannot hold shutdown open without a process
+             identity on which bounded orphan reconciliation can operate. */
+          owned.settleLifecycle()
+        }
+      }
+    })()
+    return owned.retirementAttempt
+  }
+
+  const ownTerminalSpawn = (
+    terminal: Terminal,
+    operation: RetirableTerminalSpawn,
+    releaseCleanupCapacity: () => void,
+  ): OwnedTerminalSpawn => {
+    if (
+      typeof operation !== "object" ||
+      operation === null ||
+      !(operation.result instanceof Promise) ||
+      typeof operation.retire !== "function"
+    ) {
+      throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
+    }
+    let settleLifecycle!: () => void
+    let lifecycleSettled = false
+    const lifecycle = new Promise<void>((resolve) => {
+      settleLifecycle = () => {
+        if (lifecycleSettled) return
+        lifecycleSettled = true
+        resolve()
+      }
+    })
+    const owned: OwnedTerminalSpawn = {
+      terminal,
+      operation,
+      releaseCleanupCapacity,
+      lifecycle,
+      settleLifecycle,
+      phase: "result",
+    }
+    ownedTerminalSpawns.add(owned)
+    void operation.result.then(
+      (terminalSessionId) => {
+        owned.terminalSessionId = terminalSessionId
+        if (owned.phase === "retirement-failed") {
+          const obligation = getOrphanCleanup(terminal, terminalSessionId)
+          finishTerminalSpawnRetirement(owned)
+          void attemptOrphanCleanup(obligation, "initial")
+        }
+      },
+      () => {},
+    )
+    return owned
+  }
+
+  const startOwnedTerminalSpawn = (
+    terminal: Terminal,
+    launch: Launch,
+    releaseCleanupCapacity: () => void,
+  ): OwnedTerminalSpawn => {
+    try {
+      assertProcessAdmissionOpen()
+      return ownTerminalSpawn(
+        terminal,
+        terminal.spawn(launch),
+        releaseCleanupCapacity,
+      )
+    } catch (error) {
+      releaseCleanupCapacity()
+      throw error
+    }
+  }
+
+  const beginTerminalSpawnCommit = (
+    owned: OwnedTerminalSpawn,
+    terminalSessionId: string,
+  ): void => {
+    owned.terminalSessionId = terminalSessionId
+    /* Stop retires result-phase operations. A conforming custom adapter may
+       still reveal work admitted before retire() while that cleanup is in
+       flight; such a result must never overwrite retirement with commit. */
+    if (owned.phase !== "result") {
+      throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
+    }
+    owned.phase = "committing"
+  }
+
+  const terminalSpawnResult = async (
+    contextId: string,
+    owned: OwnedTerminalSpawn,
+    lease?: MutationLease,
+  ): Promise<string> => {
+    try {
+      return await throughAdapter(contextId, () => owned.operation.result, {
+        lease,
+      })
+    } catch (error) {
+      /* The caller still receives the adapter result failure at its own
+         bound. Retirement continues under a separate bound, and the host
+         keeps owning the operation until that retirement is conclusive. */
+      void retireTerminalSpawn(owned)
+      throw error
+    }
+  }
+
   /** An external kill cannot be undone. When the commit that would record
    *  it is refused — a revoked lease, a changed world — the record must
    *  still absorb the irreversible fact: that terminal session is gone, so
@@ -406,6 +907,7 @@ export const createSessionHost = (options: {
     rawInput: { displayName: string; launch: Launch },
     lease?: MutationLease,
   ): Promise<{ id: string }> => {
+    assertProcessAdmissionOpen()
     const { displayName, launch } = validateSpawnInput(rawInput)
     const context = writer
       .current()
@@ -421,55 +923,56 @@ export const createSessionHost = (options: {
     }
     const id = `sess-${crypto.randomUUID().slice(0, 13)}`
     const token = mintToken()
-    const terminalSessionId = await throughAdapter(
-      contextId,
-      () => terminal.spawn(withCredential(launch, token)),
-      {
-        lease,
-        compensate: async (spawnedId) => {
-          await terminal.kill(spawnedId)
-        },
-      },
+    const releaseCleanupCapacity = await reserveCleanupCapacity()
+    /* reserveCleanupCapacity is asynchronous even when room is available.
+       startOwnedTerminalSpawn rechecks admission and synchronously takes
+       ownership, so stop cannot enter between those two acts. */
+    const owned = startOwnedTerminalSpawn(
+      terminal,
+      withCredential(launch, token),
+      releaseCleanupCapacity,
     )
-    const commit = writer.write((document: StateDocument) => {
-      lease?.assertLive()
-      if (!document.contexts.some((candidate) => candidate.id === contextId)) {
-        speakably(`The context "${contextId}" left the canvas mid-spawn.`)
-      }
-      return {
-        ...document,
-        contexts: document.contexts.map((candidate) =>
-          candidate.id === contextId
-            ? {
-                ...candidate,
-                sessions: [
-                  ...candidate.sessions,
-                  {
-                    id,
-                    displayName,
-                    alive: true,
-                    machine: LOCAL_MACHINE_ID,
-                    terminal: terminal.id,
-                    terminalSessionId,
-                    token,
-                    launch,
-                    card: { context: null, agent: null },
-                  },
-                ],
-              }
-            : candidate,
-        ),
-      }
-    })
+    const terminalSessionId = await terminalSpawnResult(contextId, owned, lease)
     /* A refused commit must not orphan the terminal session it already
        spawned — with credentials injected, nothing else would ever know
        to kill it. */
     try {
-      await commit
+      beginTerminalSpawnCommit(owned, terminalSessionId)
+      await writer.write(
+        (document: StateDocument) => {
+          lease?.assertLive()
+          if (!document.contexts.some((candidate) => candidate.id === contextId)) {
+            speakably(`The context "${contextId}" left the canvas mid-spawn.`)
+          }
+          return {
+            ...document,
+            contexts: document.contexts.map((candidate) =>
+              candidate.id === contextId
+                ? {
+                    ...candidate,
+                    sessions: [
+                      ...candidate.sessions,
+                      {
+                        id,
+                        displayName,
+                        alive: true,
+                        machine: LOCAL_MACHINE_ID,
+                        terminal: terminal.id,
+                        terminalSessionId,
+                        token,
+                        launch,
+                        card: { context: null, agent: null },
+                      },
+                    ],
+                  }
+                : candidate,
+            ),
+          }
+        },
+        () => acceptTerminalSpawn(owned),
+      )
     } catch (error) {
-      await terminal.kill(terminalSessionId).catch((cleanupError) => {
-        console.error("[tend] a refused spawn's terminal session could not be cleaned:", cleanupError)
-      })
+      await retireTerminalSpawn(owned)
       throw error
     }
     return { id }
@@ -549,6 +1052,7 @@ export const createSessionHost = (options: {
     withinContextId?: string,
     lease?: MutationLease,
   ) => {
+    assertProcessAdmissionOpen()
     const found = requireSession(id)
     requireOwnership(
       id,
@@ -565,56 +1069,64 @@ export const createSessionHost = (options: {
       )
     }
     const token = mintToken()
-    const terminalSessionId = await throughAdapter(
+    /* Clear the terminal's remnant first (§5) — an attach against a corpse
+       resurrects the suspended layout instead of running the launch. This is
+       its own bounded adapter seam; only then may process creation begin. */
+    if (found.session.terminalSessionId !== null) {
+      await throughAdapter(
+        found.contextId,
+        () => adapter.kill(found.session.terminalSessionId!),
+        { lease },
+      )
+    }
+    const releaseCleanupCapacity = await reserveCleanupCapacity()
+    /* The corpse kill and capacity reservation both yield. The final helper
+       combines the admission recheck with the synchronous spawn handoff. */
+    const owned = startOwnedTerminalSpawn(
+      adapter,
+      withCredential(found.session.launch, token),
+      releaseCleanupCapacity,
+    )
+    const terminalSessionId = await terminalSpawnResult(
       found.contextId,
-      async () => {
-        /* Clear the terminal's remnant first (§5) — an attach against a corpse
-           resurrects the suspended layout instead of running the launch. */
-        if (found.session.terminalSessionId !== null) {
-          await adapter.kill(found.session.terminalSessionId)
-        }
-        return adapter.spawn(withCredential(found.session.launch, token))
-      },
-      {
-        lease,
-        compensate: async (spawnedId) => {
-          await adapter.kill(spawnedId)
-        },
-      },
+      owned,
+      lease,
     )
     try {
-      await writer.write((document: StateDocument) => {
-        lease?.assertLive()
-        const current = requireCurrentIncarnation(
-          document,
-          id,
-          expected,
-          `The session "${id}" left the canvas mid-revive.`,
-        )
-        requireOwnership(
-          id,
-          current.contextId,
-          withinContextId,
-          "a context revives only its own sessions",
-        )
-        return {
-          ...document,
-          contexts: document.contexts.map((candidate) => ({
-            ...candidate,
-            sessions: candidate.sessions.map((session) =>
-              session.id === id
-                ? { ...session, alive: true, terminalSessionId, token }
-                : session,
-            ),
-          })),
-        }
-      })
+      beginTerminalSpawnCommit(owned, terminalSessionId)
+      await writer.write(
+        (document: StateDocument) => {
+          lease?.assertLive()
+          const current = requireCurrentIncarnation(
+            document,
+            id,
+            expected,
+            `The session "${id}" left the canvas mid-revive.`,
+          )
+          requireOwnership(
+            id,
+            current.contextId,
+            withinContextId,
+            "a context revives only its own sessions",
+          )
+          return {
+            ...document,
+            contexts: document.contexts.map((candidate) => ({
+              ...candidate,
+              sessions: candidate.sessions.map((session) =>
+                session.id === id
+                  ? { ...session, alive: true, terminalSessionId, token }
+                  : session,
+              ),
+            })),
+          }
+        },
+        () => acceptTerminalSpawn(owned),
+      )
     } catch (error) {
       /* The revived process exists but nothing on the canvas names it —
          kill it before answering, or nothing ever could. */
-      await adapter.kill(terminalSessionId).catch((cleanupError) => {
-        console.error("[tend] a refused revive's terminal session could not be cleaned:", cleanupError)
-      })
+      await retireTerminalSpawn(owned)
       throw error
     }
   }
@@ -995,47 +1507,110 @@ export const createSessionHost = (options: {
   }
 
   const pollOnce = async (): Promise<void> => {
+    if (stopped) return
+    cleanupPoll += 1
+    await mapConcurrent(
+      cleanupObligations(),
+      ALIVE_POLL_CONCURRENCY,
+      async (obligation) => {
+        await attemptOrphanCleanup(obligation, "routine")
+      },
+    )
     const document = writer.current()
+    /* One stable, document-ordered queue makes eight a daemon-wide ceiling,
+       not eight per context. It also bounds a silent multi-context poll to
+       ceil(total / eight) timeout waves. */
+    const candidates: Array<{
+      readonly contextId: string
+      readonly session: SessionRecord
+    }> = []
     for (const context of document.contexts) {
-      const failures: string[] = []
-      const deaths = new Map<string, SessionIncarnation>()
-      let sawAdapter = false
       for (const session of context.sessions) {
-        if (!session.alive || session.terminalSessionId === null) continue
-        const adapter = adapterFor(context.id, session.terminal)
-        /* No adapter, no answer: the last-known fact stands, quietly — the
-           record's owner already wears context-unavailable if its code left. */
-        if (adapter === undefined) continue
-        sawAdapter = true
-        try {
-          if (!(await adapter.alive(session.terminalSessionId))) {
-            deaths.set(session.id, incarnationOf(session))
-          }
-        } catch (error) {
-          failures.push(clampDetail(messageOf(error), "The adapter call failed."))
+        if (session.alive && session.terminalSessionId !== null) {
+          candidates.push({ contextId: context.id, session })
         }
       }
-      if (deaths.size > 0) {
-        await writer.write((current: StateDocument) => ({
-          ...current,
-          contexts: current.contexts.map((candidate) =>
-            candidate.id === context.id
-              ? {
-                  ...candidate,
-                  sessions: candidate.sessions.map((session) =>
-                    deaths.has(session.id) &&
-                    isIncarnation(session, deaths.get(session.id)!)
-                      ? { ...session, alive: false }
-                      : session,
-                  ),
-                }
-              : candidate,
-          ),
-        }))
+    }
+    const observations = await mapConcurrent(
+      candidates,
+      ALIVE_POLL_CONCURRENCY,
+      async ({ contextId, session }) => {
+        const adapter = adapterFor(contextId, session.terminal)
+        /* No adapter, no answer: the last-known fact stands, quietly — the
+           record's owner already wears context-unavailable if its code left. */
+        if (adapter === undefined) {
+          return { contextId, session, sawAdapter: false } as const
+        }
+        try {
+          const alive = await timedAdapterCall(() =>
+            adapter.alive(session.terminalSessionId!),
+          )
+          return { contextId, session, sawAdapter: true, alive } as const
+        } catch (error) {
+          return {
+            contextId,
+            session,
+            sawAdapter: true,
+            failure: clampDetail(
+              messageOf(error),
+              "The adapter call failed.",
+            ),
+          } as const
+        }
+      },
+    )
+    const summaries = new Map<
+      string,
+      {
+        firstFailure?: string
+        sawAdapter: boolean
+        deaths: Map<string, SessionIncarnation>
       }
-      if (failures.length > 0) {
-        await narrateAdapter(context.id, failures[0]!)
-      } else if (sawAdapter) {
+    >()
+    for (const context of document.contexts) {
+      summaries.set(context.id, {
+        sawAdapter: false,
+        deaths: new Map(),
+      })
+    }
+    for (const observation of observations) {
+      if (!observation.sawAdapter) continue
+      const summary = summaries.get(observation.contextId)!
+      summary.sawAdapter = true
+      if ("failure" in observation) {
+        summary.firstFailure ??= observation.failure
+      } else if (!observation.alive) {
+        summary.deaths.set(
+          observation.session.id,
+          incarnationOf(observation.session),
+        )
+      }
+    }
+    if ([...summaries.values()].some((summary) => summary.deaths.size > 0)) {
+      await writer.write((current: StateDocument) => ({
+        ...current,
+        contexts: current.contexts.map((context) => {
+          const deaths = summaries.get(context.id)?.deaths
+          if (deaths === undefined || deaths.size === 0) return context
+          return {
+            ...context,
+            sessions: context.sessions.map((session) =>
+              deaths.has(session.id) &&
+              isIncarnation(session, deaths.get(session.id)!)
+                ? { ...session, alive: false }
+                : session,
+            ),
+          }
+        }),
+      }))
+    }
+    /* Narration remains context-ordered even when adapter answers settle in
+       another order; the first failure is the first session in the snapshot. */
+    for (const context of document.contexts) {
+      const summary = summaries.get(context.id)!
+      if (summary.firstFailure !== undefined) {
+        await narrateAdapter(context.id, summary.firstFailure)
+      } else if (summary.sawAdapter) {
         await narrateAdapter(context.id, null)
       }
     }
@@ -1086,22 +1661,64 @@ export const createSessionHost = (options: {
     },
     attachCommandFor,
     registerAdapter: (contextId, terminal) => {
-      byContext.set(contextId, terminal)
-      byTerminalId.set(terminal.id, terminal)
-      pruneAdapterRegistry()
+      prepareAdapterRegistry({
+        removeContextIds: [],
+        replacements: [{ contextId, terminal }],
+      }).commit()
     },
     unregisterAdapter: (contextId) => {
-      byContext.delete(contextId)
-      pruneAdapterRegistry()
+      prepareAdapterRegistry({
+        removeContextIds: [contextId],
+        replacements: [],
+      }).commit()
     },
+    prepareAdapterRegistry,
     pollOnce,
     startPolling: () => {
       schedulePoll()
     },
-    stop: async () => {
-      stopped = true
-      timers.clearTimeout(pollTimer)
-      await (inFlightPoll ?? Promise.resolve())
+    stop: () => {
+      if (stopPromise !== null) return stopPromise
+      stopPromise = (async () => {
+        stopped = true
+        timers.clearTimeout(pollTimer)
+        await (inFlightPoll ?? Promise.resolve())
+        const ownedAtStop = [...ownedTerminalSpawns]
+        await Promise.all(
+          ownedAtStop.map(async (owned) => {
+            if (owned.phase !== "committing") {
+              await retireTerminalSpawn(owned)
+            }
+            await owned.lifecycle
+          }),
+        )
+        await Promise.all(
+          cleanupObligations().flatMap((obligation) =>
+            obligation.inFlight === undefined ? [] : [obligation.inFlight],
+          ),
+        )
+        await mapConcurrent(
+          cleanupObligations(),
+          ALIVE_POLL_CONCURRENCY,
+          (obligation) => attemptOrphanCleanup(obligation, "shutdown"),
+        )
+        for (const obligation of cleanupObligations()) {
+          console.error(
+            "[tend] a retired adapter call could not be reconciled:",
+            obligation.terminal.id,
+            obligation.terminalSessionId,
+            messageOf(obligation.lastFailure),
+          )
+        }
+        for (const owned of ownedTerminalSpawns) {
+          console.error(
+            "[tend] a retired adapter call could not be reconciled:",
+            owned.terminal.id,
+            messageOf(owned.lastFailure),
+          )
+        }
+      })()
+      return stopPromise
     },
   }
 }

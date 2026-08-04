@@ -26,6 +26,7 @@ import type {
   TendAttachmentPort,
   TendClientPort,
   TendClientState,
+  TendReloadReceipt,
   TendSettings,
 } from "./client"
 
@@ -114,6 +115,10 @@ const isUnambiguousAbsolutePath = (value: unknown): value is string =>
 const isByte = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255
 
+class AmbiguousProcedureOutcome extends Error {}
+
+class DefinitiveProcedureRefusal extends Error {}
+
 /**
  * One request over the shell's unary bridge, its response shape-checked and
  * its bytes decoded to text — the leg every bridge read shares before the
@@ -126,7 +131,7 @@ const bridgeRequest = async (
 ): Promise<{ status: number; text: string }> => {
   const response = await invoke("native_daemon_request", { request }).catch(
     () => {
-      throw new Error(
+      throw new AmbiguousProcedureOutcome(
         "Tend’s local service could not be reached. Retry to reconnect.",
       )
     },
@@ -137,7 +142,7 @@ const bridgeRequest = async (
     !Array.isArray(response.body) ||
     !response.body.every(isByte)
   ) {
-    throw new Error(INVALID_NATIVE_RESPONSE_MESSAGE)
+    throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
   }
   return {
     status: response.status,
@@ -164,16 +169,35 @@ const callProcedure = async (
   try {
     payload = JSON.parse(text)
   } catch {
-    throw new Error(INVALID_NATIVE_RESPONSE_MESSAGE)
+    throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
   }
   if (status === 200) return payload
-  const message =
+  if (
+    status === 400 &&
     isRecord(payload) &&
     isRecord(payload.error) &&
     typeof payload.error.message === "string"
-      ? payload.error.message
-      : "The Tend daemon refused the call."
-  throw new Error(message)
+  ) {
+    throw new DefinitiveProcedureRefusal(payload.error.message)
+  }
+  throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
+}
+
+const decodeReloadReceipt = (value: unknown): TendReloadReceipt => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ["fingerprint", "revision"]) ||
+    typeof value.fingerprint !== "string" ||
+    value.fingerprint.length === 0 ||
+    !Number.isSafeInteger(value.revision) ||
+    (value.revision as number) < 0
+  ) {
+    throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
+  }
+  return {
+    fingerprint: value.fingerprint,
+    revision: value.revision as number,
+  }
 }
 
 /**
@@ -379,16 +403,139 @@ export const createTauriTendClient = (
   let connectionRecoveryAttempts = 0
   let lastSnapshot: TendClientState["snapshot"]
   let streamAttempt = 0
+  let reloadPublicationWaiters = 0
+  let ambiguousReloads = 0
   const listeners = new Set<() => void>()
 
   const notify = () => {
     for (const listener of listeners) listener()
   }
 
+  const reloadPublicationLostState = (
+    nextState: Extract<TendClientState, { status: "unavailable" }>,
+  ): TendClientState => ({
+    ...nextState,
+    issue: {
+      code: "reload-publication-lost",
+      message: "Tend lost its local service connection. Retry to reconnect.",
+    },
+  })
+
   const publish = (nextState: TendClientState) => {
-    state = nextState
+    state =
+      nextState.status === "unavailable" &&
+      nextState.issue.code !== "daemon-build-skew" &&
+      (reloadPublicationWaiters > 0 || ambiguousReloads > 0)
+        ? reloadPublicationLostState(nextState)
+        : nextState
     notify()
   }
+
+  const abortError = (): Error => {
+    const error = new Error()
+    error.name = "AbortError"
+    return error
+  }
+
+  const waitWithAbort = <Value>(
+    promise: Promise<Value>,
+    signal?: AbortSignal,
+  ): Promise<Value> => {
+    if (signal?.aborted) return Promise.reject(abortError())
+    return new Promise<Value>((resolve, reject) => {
+      let settled = false
+      const finish = (result: { value: Value } | { error: unknown }) => {
+        if (settled) return
+        settled = true
+        signal?.removeEventListener("abort", abort)
+        if ("value" in result) resolve(result.value)
+        else reject(result.error)
+      }
+      const abort = () => finish({ error: abortError() })
+      signal?.addEventListener("abort", abort, { once: true })
+      promise.then(
+        (value) => finish({ value }),
+        (error) => finish({ error }),
+      )
+    })
+  }
+
+  const waitForReadySnapshot = (signal?: AbortSignal): Promise<void> => {
+    if (state.status === "ready" && state.snapshot !== undefined) {
+      return Promise.resolve()
+    }
+    return new Promise<void>((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(abortError())
+        return
+      }
+      const finish = (error?: Error) => {
+        listeners.delete(listener)
+        signal?.removeEventListener("abort", abort)
+        if (error === undefined) resolve()
+        else reject(error)
+      }
+      const listener = () => {
+        if (state.status === "ready" && state.snapshot !== undefined) finish()
+      }
+      const abort = () => finish(abortError())
+      listeners.add(listener)
+      signal?.addEventListener("abort", abort, { once: true })
+      listener()
+    })
+  }
+
+  /* The RPC's 200 means the daemon committed the handoff. The renderer may
+     still hold the old snapshot for another task, so callers stay pending
+     until this client has actually published a pair beyond the candidate it
+     asked the daemon to promote. */
+  const waitForReloadPublication = (
+    revision: number,
+    signal?: AbortSignal,
+  ): Promise<void> =>
+    new Promise((resolve, reject) => {
+      const hasPublishedHandoff = () =>
+        (state.snapshot?.revision ?? -1) >= revision
+      if (hasPublishedHandoff()) {
+        resolve()
+        return
+      }
+      if (signal?.aborted) {
+        reject(abortError())
+        return
+      }
+      let settled = false
+      reloadPublicationWaiters += 1
+      const finish = (failure?: Error) => {
+        if (settled) return
+        settled = true
+        listeners.delete(listener)
+        signal?.removeEventListener("abort", abort)
+        reloadPublicationWaiters -= 1
+        if (failure === undefined) resolve()
+        else reject(failure)
+      }
+      const listener = () => {
+        if (!hasPublishedHandoff()) return
+        finish()
+      }
+      const abort = () => finish(abortError())
+      listeners.add(listener)
+      signal?.addEventListener("abort", abort, { once: true })
+      /* Close the subscribe/check race if a host test publishes from a
+         listener added during the same turn. */
+      if (hasPublishedHandoff()) {
+        finish()
+      } else if (
+        state.status === "unavailable" &&
+        state.issue.code !== "daemon-build-skew"
+      ) {
+        /* The committed pair is still unknown, so the waiter stays live and
+           the affected region stays inert. The client makes that safe wait
+           visible and retryable until a resnapshot reaches the receipt. */
+        publish(reloadPublicationLostState(state))
+      }
+    })
 
   const now = options.now ?? (() => performance.now())
   const waitBeforeStreamRetry =
@@ -711,6 +858,66 @@ export const createTauriTendClient = (
     },
     start,
     retry,
+    reloadContext: async (contextId, expectedFingerprint, signal) => {
+      const invocationId = crypto.randomUUID()
+      let retryNumber = 0
+      let recordedAmbiguity = false
+      const acknowledgeAnswer = (): void => {
+        /* Losing this release is safe: the durable answer remains retained.
+           It must not hold the accepted pair's publication fence open. */
+        void callProcedure(invoke, "host.reload", {
+          contextId,
+          expectedFingerprint,
+          invocationId,
+          acknowledgeAnswer: true,
+        }).catch(() => undefined)
+      }
+      try {
+        for (;;) {
+          if (signal?.aborted) throw abortError()
+          try {
+            const receipt = decodeReloadReceipt(
+              await waitWithAbort(
+                callProcedure(invoke, "host.reload", {
+                  contextId,
+                  expectedFingerprint,
+                  invocationId,
+                  retainAnswer: true,
+                }),
+                signal,
+              ),
+            )
+            if (receipt.fingerprint !== expectedFingerprint) {
+              throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
+            }
+            acknowledgeAnswer()
+            await waitForReloadPublication(receipt.revision, signal)
+            return receipt
+          } catch (error) {
+            if (signal?.aborted) throw abortError()
+            if (error instanceof DefinitiveProcedureRefusal) {
+              acknowledgeAnswer()
+              throw error
+            }
+            if (!(error instanceof AmbiguousProcedureOutcome)) throw error
+            if (!recordedAmbiguity) {
+              recordedAmbiguity = true
+              ambiguousReloads += 1
+            }
+            publish(unavailableState(lostConnectionIssue()))
+            retryNumber += 1
+            await waitWithAbort(
+              waitBeforeConnectionRecovery(retryNumber),
+              signal,
+            )
+            await waitWithAbort(retry(), signal)
+            await waitForReadySnapshot(signal)
+          }
+        }
+      } finally {
+        if (recordedAmbiguity) ambiguousReloads -= 1
+      }
+    },
     sessions: {
       kill: async (id) => {
         await callProcedure(invoke, "sessions.kill", { id })

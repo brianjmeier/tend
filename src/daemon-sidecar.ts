@@ -80,7 +80,11 @@ sessions.startPolling()
 const server = await startDaemonServer({
   socketPath,
   writer,
-  procedures: buildProcedures({ sessions }),
+  procedures: buildProcedures({
+    sessions,
+    reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
+      hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
+  }),
   views: hosting.views,
   /* commands.<contextId>.<command> — both names are dot-free by the §6
      rules, so three segments are the whole grammar. */

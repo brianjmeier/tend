@@ -46,6 +46,7 @@ const aContext = (
     fingerprint === null
       ? null
       : { href: `/v1/views/${id}/${fingerprint}`, fingerprint },
+  pendingVersion: null,
   sessions: [],
   frame: null,
   ...overrides,
@@ -439,7 +440,7 @@ describe("RegionView", () => {
     expect(view.container.querySelector("[data-view-failure]")).toBeNull()
   })
 
-  test("an old view keeps its compatible props and cannot dispatch while its replacement loads", async () => {
+  test("an old pair keeps running and dispatching until an explicit reload publishes its replacement", async () => {
     let finishReplacement!: (source: string) => void
     const firstSource = globalsReactSource(
       `export default (props) => {
@@ -449,7 +450,7 @@ describe("RegionView", () => {
         return runtime.createElement("button", {
           onClick: () => props.dispatch("old-command", {}).then(
             () => setStatus("sent"),
-            () => setStatus("blocked"),
+            () => setStatus("failed"),
           ),
         }, runtimeContext.draw.version + "/" + props.draw.version + ":" + status)
       }`,
@@ -463,10 +464,20 @@ describe("RegionView", () => {
     )
     const first = aContext("paired-loading", "fp-a", {
       draw: { version: "A" },
+      pendingVersion: { fingerprint: "fp-b" },
     })
     const view = renderRegion(first, world.client, 40)
     await waitFor(() => expect(view.getByText("A/A:ready")).toBeDefined())
 
+    fireEvent.click(view.getByText("A/A:ready"))
+    await waitFor(() => expect(view.getByText("A/A:sent")).toBeDefined())
+    expect(world.dispatched).toEqual([
+      { contextId: "paired-loading", command: "old-command", input: {} },
+    ])
+
+    /* The explicit reload publishes one new code/view pair. While its
+       immutable bundle crosses the bridge, the last compatible pair still
+       stands whole; the app shell makes this interior inert for that gap. */
     const second = aContext("paired-loading", "fp-b", {
       draw: { version: "B" },
     })
@@ -476,10 +487,7 @@ describe("RegionView", () => {
       </TendViewProvider>,
     )
 
-    expect(view.getByText("A/A:ready")).toBeDefined()
-    fireEvent.click(view.getByText("A/A:ready"))
-    await waitFor(() => expect(view.getByText("A/A:blocked")).toBeDefined())
-    expect(world.dispatched).toEqual([])
+    expect(view.getByText("A/A:sent")).toBeDefined()
 
     finishReplacement(
       globalsReactSource(

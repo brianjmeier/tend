@@ -1,9 +1,22 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtemp } from "node:fs/promises"
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { startDaemonServer, type DaemonServer } from "./daemon-server"
+import {
+  startDaemonServer,
+  type DaemonServer,
+  type Procedure,
+  type ProcedureExecutionContext,
+} from "./daemon-server"
+import { startContextHosting, type ContextHost } from "./context-hosting"
+import { buildProcedures } from "./procedures"
+import { createSessionHost, type SessionHost } from "./session-host"
+import {
+  emptyStateDocument,
+  type StateDocument,
+  type StoredInvocationAnswer,
+} from "./state-document"
 import { openStateWriter, type StateWriter } from "./state-writer"
 import { TEND_BUILD_ID } from "./wire-vocabulary"
 
@@ -17,7 +30,7 @@ afterEach(async () => {
 })
 
 const startTestDaemon = async (
-  procedures: Record<string, (input: unknown) => Promise<unknown>> = {},
+  procedures: Record<string, Procedure> = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const socketPath = join(directory, "tend.sock")
@@ -112,6 +125,7 @@ describe("/v1/canvas/stream", () => {
           title: "C",
           draw: { hello: true },
           view: null,
+          pendingVersion: null,
           conditions: [],
           sessions: [],
         },
@@ -138,6 +152,7 @@ describe("/v1/canvas/stream", () => {
           title: "C",
           draw: null,
           view: null,
+          pendingVersion: null,
           conditions: [],
           sessions: [
             {
@@ -204,10 +219,12 @@ describe("POST /v1/rpc/<name>", () => {
 
   test("an unknown procedure is a speakable 400", async () => {
     const { socketPath } = await startTestDaemon()
-    const response = await rpc(socketPath, "sessions.frobnicate")
-    expect(response.status).toBe(400)
-    const answer = await response.json()
-    expect(answer.error.message).toMatch(/sessions\.frobnicate/)
+    for (const name of ["sessions.frobnicate", "toString", "constructor"]) {
+      const response = await rpc(socketPath, name)
+      expect(response.status).toBe(400)
+      const answer = await response.json()
+      expect(answer.error.message).toMatch(new RegExp(name.replace(".", "\\.")))
+    }
   })
 
   test("a throwing procedure answers its speakable message", async () => {
@@ -221,6 +238,20 @@ describe("POST /v1/rpc/<name>", () => {
     expect((await response.json()).error).toEqual({
       message: "The command could not complete.",
     })
+  })
+
+  test("an own prototype-named procedure dispatches as ordinary data", async () => {
+    const procedures = Object.create(null) as Record<
+      string,
+      (input: unknown) => Promise<unknown>
+    >
+    procedures.__proto__ = async () => ({ ok: true })
+    const { socketPath } = await startTestDaemon(procedures)
+
+    const response = await rpc(socketPath, "__proto__")
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true })
   })
 
   test("a body that is not JSON is refused speakably", async () => {
@@ -241,6 +272,78 @@ describe("POST /v1/rpc/<name>", () => {
 })
 
 describe("invocation ids", () => {
+  test("host.reload replays its exact stored receipt without activating again", async () => {
+    let activations = 0
+    const { socketPath } = await startTestDaemon({
+      "host.reload": async () => {
+        activations += 1
+        return { fingerprint: "accepted-pair", revision: 7 }
+      },
+    })
+
+    const first = await rpc(socketPath, "host.reload", {
+      contextId: "workers",
+      invocationId: "reload-1",
+    })
+    const replay = await rpc(socketPath, "host.reload", {
+      contextId: "workers",
+      invocationId: "reload-1",
+    })
+
+    expect(await first.json()).toEqual({
+      fingerprint: "accepted-pair",
+      revision: 7,
+    })
+    expect(await replay.json()).toEqual({
+      fingerprint: "accepted-pair",
+      revision: 7,
+    })
+    expect(activations).toBe(1)
+  })
+
+  test("host.reload replays a stored refusal without entering the host again", async () => {
+    let activations = 0
+    const { socketPath, writer } = await startTestDaemon({
+      "host.reload": async () => {
+        activations += 1
+        throw new Error("There is no passing version ready.")
+      },
+    })
+
+    const first = await rpc(socketPath, "host.reload", {
+      contextId: "workers",
+      invocationId: "reload-refused",
+      retainAnswer: true,
+    })
+    const replay = await rpc(socketPath, "host.reload", {
+      contextId: "workers",
+      invocationId: "reload-refused",
+      retainAnswer: true,
+    })
+
+    expect(first.status).toBe(400)
+    expect(replay.status).toBe(400)
+    expect((await replay.json()).error.message).toBe(
+      "There is no passing version ready.",
+    )
+    expect(activations).toBe(1)
+    expect(writer.current().invocations["reload-refused"]).toEqual({
+      outcome: "error",
+      message: "There is no passing version ready.",
+    })
+    expect(writer.current().retainedInvocations).toEqual(["reload-refused"])
+
+    const acknowledged = await rpc(socketPath, "host.reload", {
+      invocationId: "reload-refused",
+      acknowledgeAnswer: true,
+    })
+    expect(acknowledged.status).toBe(400)
+    expect((await acknowledged.json()).error.message).toBe(
+      "There is no passing version ready.",
+    )
+    expect(writer.current().retainedInvocations).toEqual([])
+  })
+
   test("a repeated invocation id answers the stored result without re-running", async () => {
     let runs = 0
     const { socketPath } = await startTestDaemon({
@@ -300,6 +403,99 @@ describe("invocation ids", () => {
     expect(runs).toBe(1)
   })
 
+  test("a duplicate retain request leases the answer it joined in flight", async () => {
+    let release!: () => void
+    let entered!: () => void
+    const procedureEntered = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const procedureRelease = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let runs = 0
+    const { socketPath, writer } = await startTestDaemon({
+      slow: async () => {
+        runs += 1
+        entered()
+        await procedureRelease
+        return { done: true }
+      },
+    })
+    const first = rpc(socketPath, "slow", { invocationId: "in-flight-retain" })
+    await procedureEntered
+    const retained = rpc(socketPath, "slow", {
+      invocationId: "in-flight-retain",
+      retainAnswer: true,
+    })
+    await Bun.sleep(10)
+    release()
+
+    expect(await (await first).json()).toEqual({ done: true })
+    expect(await (await retained).json()).toEqual({ done: true })
+    expect(runs).toBe(1)
+    expect(writer.current().retainedInvocations).toEqual(["in-flight-retain"])
+  })
+
+  test("retaining a stored answer restores that exact answer if pruning wins the queue", async () => {
+    const answer: StoredInvocationAnswer = {
+      outcome: "result",
+      result: { fingerprint: "ready-v1", revision: 4 },
+    }
+    let current: StateDocument = {
+      ...emptyStateDocument(),
+      invocations: Object.assign(Object.create(null), {
+        "retain-race": answer,
+      }) as Record<string, StoredInvocationAnswer>,
+    }
+    let pruneBeforeNextConditionalWrite = true
+    const apply = (
+      update: (document: StateDocument) => StateDocument | undefined,
+    ): StateDocument => {
+      const nextRevision = current.revision + 1
+      const updated = update(current)
+      if (updated !== undefined) {
+        current = { ...updated, revision: nextRevision }
+      }
+      return current
+    }
+    const writer: StateWriter = {
+      current: () => current,
+      write: async (update) => apply(update),
+      writeIfChanged: async (update) => {
+        if (pruneBeforeNextConditionalWrite) {
+          pruneBeforeNextConditionalWrite = false
+          current = {
+            ...current,
+            invocations: Object.create(null) as Record<
+              string,
+              StoredInvocationAnswer
+            >,
+          }
+        }
+        return apply(update)
+      },
+      subscribe: () => () => {},
+      close: async () => {},
+    }
+    const directory = await mkdtemp(join(tmpdir(), "tend-daemon-retain-race-"))
+    const socketPath = join(directory, "tend.sock")
+    const server = await startDaemonServer({
+      socketPath,
+      writer,
+      procedures: { echo: async () => ({ wrong: true }) },
+    })
+    running.push({ server, writer })
+
+    const response = await rpc(socketPath, "echo", {
+      invocationId: "retain-race",
+      retainAnswer: true,
+    })
+
+    expect(await response.json()).toEqual(answer.result)
+    expect(current.invocations["retain-race"]).toEqual(answer)
+    expect(current.retainedInvocations).toEqual(["retain-race"])
+  })
+
   test("stored answers survive into the state document", async () => {
     const { socketPath, writer } = await startTestDaemon({
       remembered: async () => ({ ok: true }),
@@ -309,34 +505,347 @@ describe("invocation ids", () => {
       outcome: "result",
       result: { ok: true },
     })
+    expect(Object.getPrototypeOf(writer.current().invocations)).toBeNull()
   })
+
+  test.each(["toString", "constructor", "__proto__"])(
+    "prototype-named invocation id %s executes once and replays exactly",
+    async (invocationId) => {
+      let runs = 0
+      const { socketPath, writer } = await startTestDaemon({
+        echo: async () => ({ run: ++runs }),
+      })
+      const first = await rpc(socketPath, "echo", { invocationId })
+      const replay = await rpc(socketPath, "echo", { invocationId })
+
+      expect(await first.json()).toEqual({ run: 1 })
+      expect(await replay.json()).toEqual({ run: 1 })
+      expect(runs).toBe(1)
+      expect(Object.hasOwn(writer.current().invocations, invocationId)).toBe(true)
+      expect(Object.getPrototypeOf(writer.current().invocations)).toBeNull()
+    },
+  )
 
   test("the invocation id never reaches the procedure's input", async () => {
     let seen: unknown
+    let execution: ProcedureExecutionContext | undefined
     const { socketPath } = await startTestDaemon({
-      observe: async (input) => {
+      observe: async (input, context) => {
         seen = input
+        execution = context
         return {}
       },
     })
     await rpc(socketPath, "observe", { invocationId: "inv-5", url: "u" })
     expect(seen).toEqual({ url: "u" })
+    expect(execution).toBeUndefined()
+  })
+
+  test("replay-control fields never reach the procedure's input", async () => {
+    let seen: unknown
+    let execution: ProcedureExecutionContext | undefined
+    const { socketPath } = await startTestDaemon({
+      observe: async (input, context) => {
+        seen = input
+        execution = context
+        return { ok: true }
+      },
+    })
+    await rpc(socketPath, "observe", {
+      invocationId: "retained-input",
+      retainAnswer: true,
+      url: "u",
+    })
+    expect(seen).toEqual({ url: "u" })
+    expect(execution).toEqual({
+      retainedInvocationId: "retained-input",
+    })
+  })
+
+  test("a call without replay metadata gets no invocation identity", async () => {
+    let execution: ProcedureExecutionContext | undefined
+    const { socketPath } = await startTestDaemon({
+      observe: async (_input, context) => {
+        execution = context
+        return {}
+      },
+    })
+
+    await rpc(socketPath, "observe", { url: "u" })
+
+    expect(execution).toBeUndefined()
   })
 })
 
 describe("when the answer cannot be stored", () => {
-  test("the caller hears a speakable 400, never a raw 500", async () => {
-    const { socketPath, writer } = await startTestDaemon({
-      fine: async () => ({ ok: true }),
+  test("a completed answer stays ambiguous until a later replay stores it", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-daemon-flaky-store-"))
+    const socketPath = join(directory, "tend.sock")
+    const backingWriter = await openStateWriter({ stateDirectory: directory })
+    let stores = 0
+    const store = <Result>(persist: () => Promise<Result>): Promise<Result> => {
+      stores += 1
+      return stores === 1
+        ? Promise.reject(new Error("transient state-store failure"))
+        : persist()
+    }
+    const writer: StateWriter = {
+      ...backingWriter,
+      write: (update, beforePublish) =>
+        store(() => backingWriter.write(update, beforePublish)),
+      writeIfChanged: (update, beforePublish) =>
+        store(() => backingWriter.writeIfChanged(update, beforePublish)),
+    }
+    let runs = 0
+    const server = await startDaemonServer({
+      socketPath,
+      writer,
+      procedures: {
+        fine: async () => {
+          runs += 1
+          await backingWriter.write((document) => ({
+            ...document,
+            contexts: [
+              {
+                id: "committed-reload",
+                title: "Committed reload",
+                draw: null,
+                view: null,
+                pendingVersion: null,
+                conditions: [],
+                sessions: [],
+              },
+            ],
+          }))
+          return { ok: true }
+        },
+      },
     })
-    /* A closing writer refuses the answer store the way a full disk would. */
-    await writer.close()
-    const response = await rpc(socketPath, "fine", { invocationId: "inv-9" })
-    expect(response.status).toBe(400)
-    const answer = await response.json()
-    expect(typeof answer.error.message).toBe("string")
-    expect(answer.error.message.length).toBeGreaterThan(0)
+    running.push({ server, writer })
+
+    const first = await rpc(socketPath, "fine", { invocationId: "inv-9" })
+    const replay = await rpc(socketPath, "fine", { invocationId: "inv-9" })
+
+    expect(first.status).toBe(500)
+    expect(writer.current().contexts[0]?.id).toBe("committed-reload")
+    expect(await replay.json()).toEqual({ ok: true })
+    expect(runs).toBe(1)
+    expect(writer.current().invocations["inv-9"]).toEqual({
+      outcome: "result",
+      result: { ok: true },
+    })
   })
+
+  test("a retained reload commits its exact receipt with the activated pair across replacement and pruning", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-daemon-reload-atomic-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    const socketPath = join(root, "tend.sock")
+    const contextDirectory = join(contextsRoot, "workers")
+    const invocationId = "__proto__"
+    await mkdir(contextDirectory, { recursive: true })
+
+    const contextSource = (title: string) => `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: ${JSON.stringify(title)},
+        machine: local({ terminal }),
+      })
+    `
+
+    type RealWorld = {
+      writer: StateWriter
+      host: ContextHost
+      sessions: SessionHost
+      server: DaemonServer
+    }
+    const worlds: RealWorld[] = []
+    let procedureEntries = 0
+    let successfulReloads = 0
+
+    const openWorld = async (writer: StateWriter): Promise<RealWorld> => {
+      const sessions = createSessionHost({ writer, socketPath })
+      const host = startContextHosting({
+        contextsRoot,
+        stateDirectory,
+        writer,
+        pollIntervalMs: 0,
+        sessions,
+      })
+      sessions.wireHosting({
+        declaredFacts: (contextId) => host.declaredFacts(contextId),
+        runArrival: (contextId, session) => host.runArrival(contextId, session),
+      })
+      await host.tick()
+      const procedures = buildProcedures({
+        sessions,
+        reloadContext: async (
+          contextId,
+          expectedFingerprint,
+          retainedInvocationId,
+        ) => {
+          procedureEntries += 1
+          const receipt = await host.reload(
+            contextId,
+            expectedFingerprint,
+            retainedInvocationId,
+          )
+          successfulReloads += 1
+          return receipt
+        },
+      })
+      procedures.noise = async (input) => input
+      const server = await startDaemonServer({
+        socketPath,
+        writer,
+        procedures,
+        views: host.views,
+      })
+      const world = { writer, host, sessions, server }
+      worlds.push(world)
+      return world
+    }
+
+    const closeWorld = async (world: RealWorld): Promise<void> => {
+      const at = worlds.indexOf(world)
+      if (at !== -1) worlds.splice(at, 1)
+      await world.server.stop()
+      await world.host.stop()
+      await world.sessions.stop()
+      await world.writer.close()
+    }
+
+    try {
+      await writeFile(
+        join(contextDirectory, "tend.context.ts"),
+        contextSource("Workers one"),
+      )
+      const backingWriter = await openStateWriter({ stateDirectory })
+      let reloadCommitted = false
+      let postCommitStoreAttempts = 0
+      const firstWriter: StateWriter = {
+        ...backingWriter,
+        writeIfChanged: (update, beforePublish) => {
+          if (reloadCommitted) {
+            postCommitStoreAttempts += 1
+            return Promise.reject(
+              new Error("the atomic reload must not attempt a later store"),
+            )
+          }
+          let activatesVersionTwo = false
+          return backingWriter.writeIfChanged(
+            (document) => {
+              const updated = update(document)
+              activatesVersionTwo =
+                updated?.contexts.some(
+                  (context) =>
+                    context.id === "workers" &&
+                    context.title === "Workers two" &&
+                    context.pendingVersion === null,
+                ) === true
+              return updated
+            },
+            () => {
+              beforePublish?.()
+              if (activatesVersionTwo) reloadCommitted = true
+            },
+          )
+        },
+      }
+      const firstWorld = await openWorld(firstWriter)
+
+      await writeFile(
+        join(contextDirectory, "tend.context.ts"),
+        contextSource("Workers two"),
+      )
+      await firstWorld.host.tick()
+      const pendingFingerprint = firstWriter.current().contexts[0]!
+        .pendingVersion!.fingerprint
+      const revisionBeforeReload = firstWriter.current().revision
+      const publishedRevisions: number[] = []
+      const unsubscribe = firstWriter.subscribe((document) => {
+        publishedRevisions.push(document.revision)
+      })
+      const first = await rpc(socketPath, "host.reload", {
+        contextId: "workers",
+        expectedFingerprint: pendingFingerprint,
+        invocationId,
+        retainAnswer: true,
+      })
+      unsubscribe()
+      const firstBody = first.status === 200 ? await first.json() : null
+      const committed = firstWriter.current()
+      const expectedReceipt = {
+        fingerprint: pendingFingerprint,
+        revision: revisionBeforeReload + 1,
+      }
+
+      await closeWorld(firstWorld)
+      await writeFile(
+        join(contextDirectory, "tend.context.ts"),
+        contextSource("Workers three"),
+      )
+      const replacementWriter = await openStateWriter({ stateDirectory })
+      const replacement = await openWorld(replacementWriter)
+      expect(replacementWriter.current().contexts[0]?.title).toBe(
+        "Workers three",
+      )
+      for (let index = 0; index < 513; index += 1) {
+        const noise = await rpc(socketPath, "noise", {
+          invocationId: `reload-noise-${index}`,
+          index,
+        })
+        expect(noise.status).toBe(200)
+      }
+      const replay = await rpc(socketPath, "host.reload", {
+        contextId: "workers",
+        expectedFingerprint: pendingFingerprint,
+        invocationId,
+        retainAnswer: true,
+      })
+      const replayBody = await replay.json()
+
+      expect(first.status).toBe(200)
+      expect(firstBody).toEqual(expectedReceipt)
+      expect(committed.revision).toBe(expectedReceipt.revision)
+      expect(publishedRevisions).toEqual([expectedReceipt.revision])
+      expect(committed.invocations[invocationId]).toEqual({
+        outcome: "result",
+        result: expectedReceipt,
+      })
+      expect(committed.retainedInvocations).toContain(invocationId)
+      expect(reloadCommitted).toBe(true)
+      expect(postCommitStoreAttempts).toBe(0)
+      expect(replay.status).toBe(200)
+      expect(replayBody).toEqual(expectedReceipt)
+      expect(replacementWriter.current().invocations[invocationId]).toEqual({
+        outcome: "result",
+        result: expectedReceipt,
+      })
+      expect(replacementWriter.current().retainedInvocations).toContain(
+        invocationId,
+      )
+      expect(procedureEntries).toBe(1)
+      expect(successfulReloads).toBe(1)
+
+      await closeWorld(replacement)
+    } finally {
+      for (const world of worlds.splice(0).reverse()) {
+        await world.server.stop()
+        await world.host.stop()
+        await world.sessions.stop()
+        await world.writer.close()
+      }
+    }
+  }, 30_000)
 })
 
 describe("the invocation store's bound", () => {
@@ -358,6 +867,110 @@ describe("the invocation store's bound", () => {
     })
     expect(await replay.json()).toEqual({ index: 519 })
   }, 30_000)
+
+  test("a retained answer survives ordinary pruning until acknowledgement", async () => {
+    let runs = 0
+    const { socketPath, writer } = await startTestDaemon({
+      echo: async (input) => {
+        runs += 1
+        return input
+      },
+    })
+    const retained = await rpc(socketPath, "echo", {
+      invocationId: "reload-retained",
+      retainAnswer: true,
+      fingerprint: "ready-v1",
+    })
+    expect(await retained.json()).toEqual({ fingerprint: "ready-v1" })
+    for (let index = 0; index < 520; index += 1) {
+      await rpc(socketPath, "echo", { invocationId: `noise-${index}`, index })
+    }
+
+    expect(writer.current().retainedInvocations).toEqual(["reload-retained"])
+    expect(writer.current().invocations["reload-retained"]).toEqual({
+      outcome: "result",
+      result: { fingerprint: "ready-v1" },
+    })
+    const replay = await rpc(socketPath, "echo", {
+      invocationId: "reload-retained",
+      retainAnswer: true,
+      fingerprint: "wrong",
+    })
+    expect(await replay.json()).toEqual({ fingerprint: "ready-v1" })
+
+    const acknowledged = await rpc(socketPath, "echo", {
+      invocationId: "reload-retained",
+      acknowledgeAnswer: true,
+      fingerprint: "wrong",
+    })
+    expect(await acknowledged.json()).toEqual({ fingerprint: "ready-v1" })
+    expect(writer.current().retainedInvocations).toEqual([])
+    expect(runs).toBe(521)
+  }, 30_000)
+
+  test("a retained answer replays after daemon restart without re-running", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-daemon-restart-"))
+    const socketPath = join(directory, "tend.sock")
+    const firstWriter = await openStateWriter({ stateDirectory: directory })
+    let runs = 0
+    const procedure = async () => {
+      runs += 1
+      return { fingerprint: "ready-v1", revision: 4 }
+    }
+    const firstServer = await startDaemonServer({
+      socketPath,
+      writer: firstWriter,
+      procedures: { "host.reload": procedure },
+    })
+    const first = await rpc(socketPath, "host.reload", {
+      contextId: "workers",
+      invocationId: "reload-restart",
+      retainAnswer: true,
+    })
+    expect(first.status).toBe(200)
+    await firstServer.stop()
+    await firstWriter.close()
+
+    const secondWriter = await openStateWriter({ stateDirectory: directory })
+    const secondServer = await startDaemonServer({
+      socketPath,
+      writer: secondWriter,
+      procedures: { "host.reload": procedure },
+    })
+    running.push({ server: secondServer, writer: secondWriter })
+    const replay = await rpc(socketPath, "host.reload", {
+      contextId: "workers",
+      invocationId: "reload-restart",
+      retainAnswer: true,
+    })
+
+    expect(await replay.json()).toEqual({ fingerprint: "ready-v1", revision: 4 })
+    expect(runs).toBe(1)
+    expect(secondWriter.current().retainedInvocations).toEqual([
+      "reload-restart",
+    ])
+  })
+})
+
+describe("invocation replay-control validation", () => {
+  test.each([
+    { invocationId: "inv", retainAnswer: false },
+    { invocationId: "inv", acknowledgeAnswer: false },
+    { invocationId: "inv", retainAnswer: true, acknowledgeAnswer: true },
+    { retainAnswer: true },
+    { acknowledgeAnswer: true },
+  ])("refuses malformed replay control %#", async (body) => {
+    let runs = 0
+    const { socketPath } = await startTestDaemon({
+      noop: async () => {
+        runs += 1
+        return {}
+      },
+    })
+    const response = await rpc(socketPath, "noop", body)
+    expect(response.status).toBe(400)
+    expect(runs).toBe(0)
+  })
 })
 
 describe("everything else", () => {

@@ -52,6 +52,7 @@ export interface TendCanvasContext {
   /** The context's region draw — opaque. */
   readonly draw: unknown
   readonly view: { readonly href: string; readonly fingerprint: string } | null
+  readonly pendingVersion: { readonly fingerprint: string } | null
   readonly sessions: readonly TendCanvasSession[]
   readonly frame: TendCanvasFrame | null
 }
@@ -116,6 +117,8 @@ export type TendClientIssueCode =
    * retried — whoever renders it must not offer a retry as the fix.
    */
   | "daemon-build-skew"
+  /** A committed reload has not yet been observed after stream recovery. */
+  | "reload-publication-lost"
   /** The stream said something this renderer refuses. Retry may fix it. */
   | "protocol-unavailable"
 
@@ -147,6 +150,13 @@ export interface TendArchivedSession {
   readonly displayName: string
 }
 
+/** The exact host commit a reload caller must see and present before the
+ *  old region becomes interactive again. */
+export interface TendReloadReceipt {
+  readonly fingerprint: string
+  readonly revision: number
+}
+
 /** The user's hand on the session verbs (§5) — same routes as everyone. */
 export interface TendSessionVerbsPort {
   readonly kill: (id: string) => Promise<void>
@@ -165,6 +175,13 @@ export interface TendClientPort {
   readonly start: () => Promise<void>
   readonly retry: () => Promise<void>
   readonly updateSettings: (settings: TendSettings) => Promise<void>
+  /** Promote one context's newest passing version. The promise does not
+   *  resolve until this client has published the resulting canvas pair. */
+  readonly reloadContext: (
+    contextId: string,
+    expectedFingerprint: string,
+    signal?: AbortSignal,
+  ) => Promise<TendReloadReceipt>
   readonly sessions: TendSessionVerbsPort
   readonly attachment: TendAttachmentPort
   /** The §8 view pipeline's read: the built bundle behind a snapshot's
@@ -189,6 +206,11 @@ export interface FakeTendClientOptions {
   readonly start?: () => Promise<void>
   readonly retry?: () => Promise<void>
   readonly updateSettings?: (settings: TendSettings) => Promise<void>
+  readonly reloadContext?: (
+    contextId: string,
+    expectedFingerprint: string,
+    signal?: AbortSignal,
+  ) => Promise<TendReloadReceipt>
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
   readonly fetchViewBundle?: (href: string) => Promise<string>
@@ -248,6 +270,9 @@ const fetchViewBundleUnavailable = (): Promise<string> =>
 const dispatchCommandUnavailable = (): Promise<object> =>
   Promise.reject(new Error("There is no daemon behind this canvas."))
 
+const reloadContextUnavailable = (): Promise<TendReloadReceipt> =>
+  Promise.reject(new Error("There is no daemon behind this canvas."))
+
 const attachmentUnavailable: TendAttachmentPort = {
   attach: () =>
     Promise.reject(new Error("The Tend session attachment is unavailable.")),
@@ -292,6 +317,7 @@ export const createFakeTendClient = (
     retry: options.retry ?? (() => Promise.resolve()),
     updateSettings:
       options.updateSettings ?? (() => Promise.resolve()),
+    reloadContext: options.reloadContext ?? reloadContextUnavailable,
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
     fetchViewBundle: options.fetchViewBundle ?? fetchViewBundleUnavailable,

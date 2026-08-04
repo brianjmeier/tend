@@ -50,6 +50,7 @@ describe("the visual client", () => {
       title: "Workers",
       draw: null,
       view: null,
+      pendingVersion: null,
       sessions: [],
       frame: null,
     }

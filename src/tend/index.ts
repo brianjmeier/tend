@@ -95,6 +95,25 @@ export type ContextProps = {
 /** The terminal's own string name for a session. */
 export type TerminalSessionId = string
 
+/**
+ * One terminal process creation, returned synchronously so Tend owns it
+ * before asynchronous adapter work begins.
+ *
+ * Calling `retire()` synchronously closes this operation's admission to
+ * begin new process materialization. It is idempotent and safe before,
+ * during, or after `result` settles; its promise reports retirement of work
+ * already admitted. Once that promise fulfills, this operation can never
+ * later create or reveal a live terminal process. Rejection or non-settlement
+ * is an adapter contract failure and callers may bound and diagnose it. A
+ * caller that durably accepts `result` detaches the operation and must not
+ * retire it merely because the daemon is stopping; accepted sessions survive
+ * daemon retirement.
+ */
+export interface RetirableTerminalSpawn {
+  readonly result: Promise<TerminalSessionId>
+  retire(): Promise<void>
+}
+
 /** What the app's PTY runs to attach — argv, verbatim. */
 export interface AttachCommand {
   argv: string[]
@@ -109,8 +128,8 @@ export interface AttachCommand {
  */
 export interface Terminal {
   readonly id: string
-  /** Start the launch detached; answer the terminal's own name for it. */
-  spawn(launch: Launch): Promise<TerminalSessionId>
+  /** Start detached as an immediately owned, linearly retirable operation. */
+  spawn(launch: Launch): RetirableTerminalSpawn
   alive(id: TerminalSessionId): Promise<boolean>
   kill(id: TerminalSessionId): Promise<void>
   attach(id: TerminalSessionId): AttachCommand

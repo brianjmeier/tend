@@ -380,7 +380,14 @@ Hosting behavior — Tend's, never authored:
   from the directory name, never an identity a session can attach to —
   wearing the same frame until a build succeeds. A view-only change
   rebundles the view without reactivating the context; a change
-  reaching the entry's import graph reactivates. The build resolves
+  reaching the entry's import graph reactivates. Both the context entry and
+  authored view fingerprints follow their actual Bun-resolved dependency
+  graphs through external links: logical aliases, physical targets, and
+  reached bytes participate in the whole pair, while only the context-entry
+  graph participates in activation. The target build itself is the authority
+  for reached bytes: the browser graph fingerprints the exact modules its
+  `browser` export condition or legacy browser-field replacement loaded, never
+  a second runtime-default resolution of the same specifier. The build resolves
   `tend` and `tend/terminals` to the daemon's own built-in modules (the
   view's `tend/ui` likewise, §8) — no install step exists. Two
   directories declaring the same id: neither *activates* — an
@@ -456,7 +463,22 @@ from the app names its `contextId`; `move` is `{id, contextId}` — and
 answers are the SDK return values as JSON. Every call may carry a
 caller-generated `invocationId`; the daemon answers a repeated id with
 its stored result — retries are safe everywhere, `spawn` included. An
-error is status 400 carrying `{"error": {"message": "…"}}` — the
+ambiguous `host.reload` transport outcome reuses that same id until its exact
+stored receipt or refusal is recovered. Reload requests also carry the
+fingerprint captured from `pendingVersion` and retain that invocation answer
+past the ordinary bounded replay window. The client acknowledges the same id
+only after it decodes the exact receipt or refusal; a lost acknowledgement
+leaves the answer retained safely. Answer-store infrastructure failure is a
+transport-ambiguous 500, never a definitive procedure refusal, and a completed
+in-process answer is retried without re-entering the procedure. A retained
+successful `host.reload` is stronger: its exact fingerprint/revision receipt
+and retain lease are persisted in the same StateWriter revision that activates
+the code/view pair, so there is no later answer-store decision to lose; the
+generic store recognizes that exact answer and adds no revision. A refusal has
+no activation to join and uses the generic durable answer path. The affected
+region remains behind the existing receipt-and-presentation barrier throughout
+recovery. An error
+is status 400 carrying `{"error": {"message": "…"}}` — the
 speakable message, nothing more. The stream and every read are open to
 socket holders — the socket is user-private (§11); the token exists to
 stamp agent authorship and scope writes, not to gate reads.
@@ -633,16 +655,36 @@ interface DaemonChannel { readonly socketPath: string }  // local socket or tunn
 interface Terminal {
   readonly id: string                        // "zellij", "tmux", yours — the session's
                                              // recorded terminal fact; move compares it (§5)
-  spawn(launch: Launch): Promise<TerminalSessionId>   // detached, running the launch
+  spawn(launch: Launch): RetirableTerminalSpawn
   alive(id: TerminalSessionId): Promise<boolean>
   kill(id: TerminalSessionId): Promise<void>
   attach(id: TerminalSessionId): AttachCommand
+}
+interface RetirableTerminalSpawn {
+  readonly result: Promise<TerminalSessionId>
+  retire(): Promise<void>
 }
 interface AttachCommand { argv: string[]; env?: Record<string, string> }  // run by the app's PTY
 ```
 
 `Launch` is `spawn`'s launch shape (§5); `TerminalSessionId` is the
-terminal's own string name for a session. A `Terminal.id` names a
+terminal's own string name for a session. `spawn` returns its operation
+synchronously, before asynchronous adapter work begins. Calling `retire()`
+synchronously closes admission to new materialization; the idempotent promise
+reports cleanup of work already admitted. Fulfillment guarantees the operation
+can never later create or reveal a live process. A rejected or non-settling
+retirement is an adapter contract failure and is bounded and diagnosed like
+the other terminal calls.
+
+The daemon owns every spawn and revive operation until the session fact is
+durably committed. The persistence hook detaches an accepted operation before
+publication, so accepted sessions survive daemon shutdown. Timeout, refused
+commit, or shutdown retires every still-owned operation; a revealed identity
+joins the exact terminal-instance orphan ledger for bounded retry and one final
+shutdown reconciliation. Shutdown closes process admission before taking its
+snapshot of owned work.
+
+A `Terminal.id` names a
 session universe: adapters that differ in where sessions live must
 differ in id — the string is compared, never interpreted. The hosting
 daemon polls `alive` on its own tick (seconds, not configurable) and
@@ -849,4 +891,3 @@ Operating model: **Fable 5 builds this**, in a fresh session whose only
 inputs are this file and the tree — chartering its own tickets,
 sequencing them itself, test-driving wherever tests can lead. Brian
 vetoes decisions and user-facing copy.
-

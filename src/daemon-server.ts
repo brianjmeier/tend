@@ -42,7 +42,16 @@ const WIRE_PROTOCOL_VERSION = 1
 const MAX_STORED_INVOCATIONS = 512
 const contextViewRoutePattern = new RegExp(CONTEXT_VIEW_ROUTE_PATTERN)
 
-export type Procedure = (input: unknown) => Promise<unknown>
+/** Invocation metadata validated and removed from procedure input by the
+ * generic RPC envelope. It is daemon-internal, never SDK input. */
+export type ProcedureExecutionContext = {
+  readonly retainedInvocationId?: string
+}
+
+export type Procedure = (
+  input: unknown,
+  execution?: ProcedureExecutionContext,
+) => Promise<unknown>
 
 /** Built view bundles, served per fingerprint (§8). Hosting fills it. */
 export type ViewStore = {
@@ -59,10 +68,20 @@ const speakable = (error: unknown): string =>
 const errorResponse = (message: string): Response =>
   Response.json({ error: { message } }, { status: 400 })
 
+const infrastructureResponse = (): Response => new Response(null, { status: 500 })
+
 const answerResponse = (answer: StoredInvocationAnswer): Response =>
   answer.outcome === "result"
     ? Response.json(answer.result)
     : errorResponse(answer.message)
+
+const invocationRecord = (
+  entries: ReadonlyArray<readonly [string, StoredInvocationAnswer]>,
+): Record<string, StoredInvocationAnswer> => {
+  const record = Object.create(null) as Record<string, StoredInvocationAnswer>
+  for (const [id, answer] of entries) record[id] = answer
+  return record
+}
 
 export const startDaemonServer = async (options: {
   socketPath: string
@@ -76,6 +95,8 @@ export const startDaemonServer = async (options: {
   const { socketPath, writer, procedures } = options
   const daemonInstanceId = crypto.randomUUID()
   const inFlightInvocations = new Map<string, Promise<StoredInvocationAnswer>>()
+  /* A completed procedure owns its answer even when persistence fails. */
+  const completedInvocations = new Map<string, StoredInvocationAnswer>()
 
   /* A dead socket file from a daemon that never got to clean up would make
      this one fail to bind. Only "already gone" is the outcome asked for —
@@ -144,28 +165,84 @@ export const startDaemonServer = async (options: {
   const storeAnswer = async (
     invocationId: string,
     answer: StoredInvocationAnswer,
+    retainAnswer: boolean,
   ) => {
-    await writer.write((document) => {
+    const current = writer.current()
+    if (
+      Object.hasOwn(current.invocations, invocationId) &&
+      current.invocations[invocationId] === answer &&
+      (!retainAnswer || current.retainedInvocations.includes(invocationId))
+    ) {
+      return
+    }
+    await writer.writeIfChanged((document) => {
+      const retained = new Set(document.retainedInvocations)
+      if (
+        Object.hasOwn(document.invocations, invocationId) &&
+        document.invocations[invocationId] === answer &&
+        (!retainAnswer || retained.has(invocationId))
+      ) {
+        return undefined
+      }
+      if (retainAnswer) retained.add(invocationId)
       const entries = Object.entries(document.invocations).filter(
         ([id]) => id !== invocationId,
       )
-      const kept =
-        entries.length >= MAX_STORED_INVOCATIONS
-          ? entries.slice(entries.length - (MAX_STORED_INVOCATIONS - 1))
-          : entries
+      const retainedEntries = entries.filter(([id]) => retained.has(id))
+      const ordinaryEntries = entries.filter(([id]) => !retained.has(id))
+      const ordinaryLimit = retained.has(invocationId)
+        ? MAX_STORED_INVOCATIONS
+        : MAX_STORED_INVOCATIONS - 1
       return {
         ...document,
-        invocations: { ...Object.fromEntries(kept), [invocationId]: answer },
+        invocations: invocationRecord([
+          ...retainedEntries,
+          ...ordinaryEntries.slice(-ordinaryLimit),
+          [invocationId, answer],
+        ]),
+        retainedInvocations: [...retained],
       }
     })
+  }
+
+  const acknowledgeStoredAnswer = async (
+    invocationId: string,
+  ): Promise<StoredInvocationAnswer | undefined> => {
+    let answer: StoredInvocationAnswer | undefined
+    await writer.writeIfChanged((document) => {
+      answer = Object.hasOwn(document.invocations, invocationId)
+        ? document.invocations[invocationId]
+        : undefined
+      if (answer === undefined) return undefined
+      if (!document.retainedInvocations.includes(invocationId)) return undefined
+      const retainedInvocations = document.retainedInvocations.filter(
+        (id) => id !== invocationId,
+      )
+      const retained = new Set(retainedInvocations)
+      const entries = Object.entries(document.invocations)
+      const retainedEntries = entries.filter(([id]) => retained.has(id))
+      const ordinaryEntries = entries.filter(
+        ([id]) => !retained.has(id),
+      )
+      return {
+        ...document,
+        invocations: invocationRecord([
+          ...retainedEntries,
+          ...ordinaryEntries.slice(-MAX_STORED_INVOCATIONS),
+        ]),
+        retainedInvocations,
+      }
+    })
+    return answer
   }
 
   const runProcedure = async (
     procedure: Procedure,
     input: unknown,
+    execution?: ProcedureExecutionContext,
   ): Promise<StoredInvocationAnswer> => {
     try {
-      const result = await procedure(input)
+      const result = await procedure(input, execution)
       return { outcome: "result", result: result === undefined ? {} : result }
     } catch (error) {
       return { outcome: "error", message: speakable(error) }
@@ -176,26 +253,84 @@ export const startDaemonServer = async (options: {
     name: string,
     body: Record<string, unknown>,
   ): Promise<Response> => {
-    const procedure = procedures[name] ?? options.resolveProcedure?.(name)
-    if (procedure === undefined) {
-      return errorResponse(`The procedure "${name}" does not exist.`)
+    const { invocationId, retainAnswer, acknowledgeAnswer, ...input } = body
+    const hasRetainAnswer = Object.hasOwn(body, "retainAnswer")
+    const hasAcknowledgeAnswer = Object.hasOwn(body, "acknowledgeAnswer")
+    if (
+      (hasRetainAnswer && retainAnswer !== true) ||
+      (hasAcknowledgeAnswer && acknowledgeAnswer !== true) ||
+      (hasRetainAnswer && hasAcknowledgeAnswer)
+    ) {
+      return errorResponse("The invocationId must be a non-empty string.")
     }
-    const { invocationId, ...input } = body
     if (invocationId === undefined) {
+      if (hasRetainAnswer || hasAcknowledgeAnswer) {
+        return errorResponse("The invocationId must be a non-empty string.")
+      }
+      const procedure = Object.hasOwn(procedures, name)
+        ? procedures[name]
+        : options.resolveProcedure?.(name)
+      if (procedure === undefined) {
+        return errorResponse(`The procedure "${name}" does not exist.`)
+      }
       return answerResponse(await runProcedure(procedure, input))
     }
     if (typeof invocationId !== "string" || invocationId.length === 0) {
       return errorResponse("The invocationId must be a non-empty string.")
     }
-    const stored = writer.current().invocations[invocationId]
-    if (stored !== undefined) return answerResponse(stored)
+    if (hasAcknowledgeAnswer) {
+      const acknowledged = await acknowledgeStoredAnswer(invocationId)
+      return acknowledged === undefined
+        ? Response.json({})
+        : answerResponse(acknowledged)
+    }
+    const document = writer.current()
+    const stored = Object.hasOwn(document.invocations, invocationId)
+      ? document.invocations[invocationId]
+      : undefined
+    if (stored !== undefined) {
+      if (hasRetainAnswer) await storeAnswer(invocationId, stored, true)
+      return answerResponse(stored)
+    }
     const inFlight = inFlightInvocations.get(invocationId)
-    if (inFlight !== undefined) return answerResponse(await inFlight)
-    const running = runProcedure(procedure, input)
-      .then(async (answer) => {
-        await storeAnswer(invocationId, answer)
-        return answer
-      })
+    if (inFlight !== undefined) {
+      const answer = await inFlight
+      if (hasRetainAnswer) await storeAnswer(invocationId, answer, true)
+      return answerResponse(answer)
+    }
+    const procedure = Object.hasOwn(procedures, name)
+      ? procedures[name]
+      : options.resolveProcedure?.(name)
+    if (procedure === undefined) {
+      return errorResponse(`The procedure "${name}" does not exist.`)
+    }
+    const running = (async () => {
+      let answer = completedInvocations.get(invocationId)
+      if (answer === undefined) {
+        answer = await runProcedure(
+          procedure,
+          input,
+          hasRetainAnswer ? { retainedInvocationId: invocationId } : undefined,
+        )
+        if (hasRetainAnswer) {
+          const current = writer.current()
+          if (
+            current.retainedInvocations.includes(invocationId) &&
+            Object.hasOwn(current.invocations, invocationId)
+          ) {
+            /* A retained answer that appeared while this invocation was the
+               sole in-flight owner is the procedure's atomic commit. Make
+               that persisted answer authoritative; no second writer call or
+               payload-identity convention is needed. */
+            answer = current.invocations[invocationId]!
+          }
+        }
+        completedInvocations.set(invocationId, answer)
+      }
+      await storeAnswer(invocationId, answer, hasRetainAnswer)
+      completedInvocations.delete(invocationId)
+      return answer
+    })()
       .finally(() => {
         inFlightInvocations.delete(invocationId)
       })
@@ -252,12 +387,9 @@ export const startDaemonServer = async (options: {
         if (!isRecord(body)) {
           return errorResponse("The request body must be a JSON object.")
         }
-        /* Whatever goes wrong past this point — a failed answer store
-           included — the caller hears the speakable 400, never a bare 500
-           that reads as a dead daemon. */
-        return callProcedure(name, body).catch((error) =>
-          errorResponse(speakable(error)),
-        )
+        /* Procedure refusals are exact stored answers. Infrastructure that
+           prevents storing one stays transport-ambiguous. */
+        return callProcedure(name, body).catch(infrastructureResponse)
       }
       return new Response(null, { status: 404 })
     },

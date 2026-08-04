@@ -46,6 +46,7 @@ const context = (
   title,
   draw: null,
   view: null,
+  pendingVersion: null,
   sessions,
   frame,
 })
@@ -62,6 +63,13 @@ const populatedContexts: readonly TendCanvasContext[] = [
   ]),
   context("planner", "Planner", []),
 ]
+
+const pendingContexts: readonly TendCanvasContext[] = populatedContexts.map(
+  (entry, index) =>
+    index === 0
+      ? { ...entry, pendingVersion: { fingerprint: "pending-pair" } }
+      : entry,
+)
 
 const framedContexts: readonly TendCanvasContext[] = [
   context(
@@ -186,6 +194,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "empty-dark": ready([], "dark"),
   populated: ready(populatedContexts),
   "populated-dark": ready(populatedContexts, "dark"),
+  pending: ready(pendingContexts),
+  "pending-dark": ready(pendingContexts, "dark"),
   frames: ready(framedContexts),
   "frames-dark": ready(framedContexts, "dark"),
   cards: ready(cardContexts),
@@ -258,6 +268,10 @@ const archivedSessionVerbs: TendSessionVerbsPort = {
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   archived: { sessions: archivedSessionVerbs },
   "archived-dark": { sessions: archivedSessionVerbs },
+  /* Held deliberately: browser QA can inspect the committed inert/loading
+     state after clicking the global action without a daemon racing it away. */
+  pending: { reloadContext: () => new Promise(() => {}) },
+  "pending-dark": { reloadContext: () => new Promise(() => {}) },
 }
 
 /** The fake-client options a state needs beside its snapshot, when it does. */

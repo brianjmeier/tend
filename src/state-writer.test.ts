@@ -18,6 +18,7 @@ const bareContext = (id: string): ContextRecord => ({
   title: id,
   draw: null,
   view: null,
+  pendingVersion: null,
   conditions: [],
   sessions: [],
 })
@@ -88,6 +89,25 @@ describe("write", () => {
       revision: 999,
     }))
     expect(applied.revision).toBe(1)
+    await writer.close()
+  })
+
+  test("an update can derive the revision that its serialized write will accept", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    let serializedRevision = -1
+    let derivedRevision = -1
+
+    const applied = await writer.write((document) => {
+      serializedRevision = document.revision
+      derivedRevision = document.revision + 1
+      return withContexts(document, [bareContext("c")])
+    })
+
+    expect(serializedRevision).toBe(0)
+    expect(derivedRevision).toBe(1)
+    expect(applied.revision).toBe(derivedRevision)
+    expect(writer.current()).toBe(applied)
     await writer.close()
   })
 
@@ -178,6 +198,31 @@ describe("write", () => {
     await writer.write((document) => withContexts(document, [bareContext("c")]))
     await writer.close()
     expect(await readdir(directory)).toEqual([STATE_DOCUMENT_FILENAME])
+  })
+
+  test("a publication handoff defect cannot reject or hide an accepted write", async () => {
+    const directory = await temporaryStateDirectory()
+    const failures: unknown[] = []
+    const writer = await openStateWriter({
+      stateDirectory: directory,
+      onPublicationFailure: (error) => failures.push(error),
+    })
+    const seen: number[] = []
+    writer.subscribe((document) => seen.push(document.revision))
+
+    const applied = await writer.write(
+      (document) => withContexts(document, [bareContext("c")]),
+      () => {
+        throw new Error("activation handoff defect")
+      },
+    )
+
+    expect(applied.revision).toBe(1)
+    expect(writer.current()).toEqual(applied)
+    expect(seen).toEqual([1])
+    expect(failures).toHaveLength(1)
+    expect((failures[0] as Error).message).toBe("activation handoff defect")
+    await writer.close()
   })
 })
 

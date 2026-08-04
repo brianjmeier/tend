@@ -104,7 +104,15 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
   const record = value
   expectExactKeys(
     record,
-    ["id", "title", "draw", "view", "sessions", "frame"],
+    [
+      "id",
+      "title",
+      "draw",
+      "view",
+      "pendingVersion",
+      "sessions",
+      "frame",
+    ],
     where,
   )
   let view: TendCanvasContext["view"] = null
@@ -117,6 +125,24 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
       fingerprint: expectString(
         viewRecord.fingerprint,
         `${where}.view.fingerprint`,
+      ),
+    }
+  }
+  let pendingVersion: TendCanvasContext["pendingVersion"] = null
+  if (record.pendingVersion !== null) {
+    if (!isRecord(record.pendingVersion)) {
+      refuse(`${where}.pendingVersion must be null or an object`)
+    }
+    const pendingRecord = record.pendingVersion
+    expectExactKeys(
+      pendingRecord,
+      ["fingerprint"],
+      `${where}.pendingVersion`,
+    )
+    pendingVersion = {
+      fingerprint: expectString(
+        pendingRecord.fingerprint,
+        `${where}.pendingVersion.fingerprint`,
       ),
     }
   }
@@ -144,6 +170,7 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
     title: expectString(record.title, `${where}.title`),
     draw: record.draw,
     view,
+    pendingVersion,
     sessions: record.sessions.map((session: unknown, index: number) =>
       decodeSession(session, `${where}.sessions[${index}]`),
     ),

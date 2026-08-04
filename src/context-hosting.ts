@@ -45,13 +45,28 @@ import { buildAndLoadContext } from "./context-build"
 import { buildContextViewModule } from "./context-view"
 import { MAXIMUM_RECENT_CONTEXT_VIEWS } from "./context-view-surface"
 import { CONTEXT_VIEW_FILENAME } from "./context-discovery"
-import { clampDetail, startLoopHost, type LoopHost, type Timers, realTimers } from "./loop-host"
+import {
+  clampDetail,
+  startLoopHost,
+  type LoopHost,
+  type LoopHostOptions,
+  type Timers,
+  realTimers,
+} from "./loop-host"
 import { validateCommandInput } from "./tend/command-schema"
 import { toJsonPaint } from "./tend-handle"
-import type { ContextRecord, StateDocument } from "./state-document"
+import type {
+  ContextRecord,
+  StateDocument,
+  StoredInvocationAnswer,
+} from "./state-document"
 import type { StateWriter } from "./state-writer"
 import { makeTendHandle } from "./tend-handle"
 import { parseEvery, type ContextConfig, type ContextProps } from "./tend/index"
+import type {
+  AdapterRegistryUpdate,
+  PreparedAdapterRegistry,
+} from "./session-host"
 import type { FrameKind } from "./wire-vocabulary"
 
 /** The kinds this reconciler owns on a context's condition list. */
@@ -62,13 +77,31 @@ const RECONCILER_KINDS: readonly FrameKind[] = [
 ]
 
 type Activation = {
-  fingerprint: string
+  /** The entry import graph this code came from. */
+  activationFingerprint: string
+  /** The whole code/view pair currently published on the snapshot. */
+  versionFingerprint: string
   config: ContextConfig
   loop: LoopHost | null
   /** The activation's own handle — commands and arrivals run with it. */
   handle: import("./tend/index").Tend
   /** Retires this activation's handle: a straggler write is refused. */
   revoke: () => void
+}
+
+type ReadyVersion = {
+  /** The whole directory fingerprint exposed as pendingVersion. */
+  readonly versionFingerprint: string
+  /** The entry graph paired with this version's view. */
+  readonly activationFingerprint: string
+  readonly config: ContextConfig
+}
+
+export type ContextReloadReceipt = {
+  /** The exact whole code/view pair the host accepted. */
+  fingerprint: string
+  /** The committed snapshot revision carrying that active pair. */
+  revision: number
 }
 
 type DirectoryState = {
@@ -79,10 +112,12 @@ type DirectoryState = {
   evaluated?: { fingerprint: string; config: ContextConfig }
   failed?: { fingerprint: string; message: string }
   activation?: Activation
+  /** The newest passing whole pair; active or waiting for explicit reload. */
+  ready?: ReadyVersion
   /** Built views, each paired to the entry graph it was built beside (§8).
    *  History keeps a running activation's bundle serving while a newer
-   *  activation is blocked; only a fingerprint published in a snapshot is
-   *  ever fetched. A `source: null` entry records a version with no view
+   *  pair stands ready; only a fingerprint published in a snapshot is ever
+   *  fetched. A `source: null` entry records a version with no view
    *  file, so an older bundle cannot answer for a deleted view. */
   views?: Array<{
     fingerprint: string
@@ -92,6 +127,14 @@ type DirectoryState = {
   viewFailed?: { fingerprint: string; message: string }
 }
 
+type ReloadTarget = {
+  readonly contextId: string
+  readonly state: DirectoryState
+  readonly directory: string
+  readonly ready: ReadyVersion
+  readonly retainedInvocationId?: string
+}
+
 /** What hosting needs from the session host — wired by the daemon entry,
  *  optional so hosting stands alone under test. */
 export type SessionWiring = {
@@ -99,13 +142,21 @@ export type SessionWiring = {
     contextId: string,
     lease?: import("./tend-handle").MutationLease,
   ): import("./tend-handle").SessionVerbs
-  registerAdapter(contextId: string, terminal: import("./tend/index").Terminal): void
-  unregisterAdapter(contextId: string): void
+  prepareAdapterRegistry(
+    update: AdapterRegistryUpdate,
+    document: StateDocument,
+  ): PreparedAdapterRegistry
 }
 
 export type ContextHost = {
   /** One reconcile pass. The poll calls this; tests call it directly. */
   tick(): Promise<void>
+  /** Amendment 02: activate one context's newest passing whole pair. */
+  reload(
+    contextId: string,
+    expectedFingerprint?: string,
+    retainedInvocationId?: string,
+  ): Promise<ContextReloadReceipt>
   /** The §8 view store the wire serves — built bundles per fingerprint. */
   views: import("./daemon-server").ViewStore
   /** Run a context's command (§6): validated input in, JSON answer out.
@@ -138,15 +189,31 @@ export const startContextHosting = (options: {
   pollIntervalMs?: number
   /** The session host's surface; absent, session verbs answer not-built. */
   sessions?: SessionWiring
+  /** Fault-injection seam for proving loop construction and start
+   *  preparation happen before persistence. */
+  prepareLoopHost?: (options: LoopHostOptions) => {
+    host: LoopHost
+    prepareStart(): () => void
+  }
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
   const timers = options.timers ?? realTimers
   const pollIntervalMs = options.pollIntervalMs ?? 500
   const fingerprintDirectory = makeDirectoryFingerprinter()
   const directories = new Map<string, DirectoryState>()
+  /** Removed directories remain callable until their document removal and
+   *  registry retirement commit as one publication handoff. */
+  const retirements = new Set<DirectoryState>()
   let stopped = false
+  let stopPromise: Promise<void> | undefined
   let inFlight: Promise<void> | null = null
   let pollTimer: unknown
+  const prepareLoopHost =
+    options.prepareLoopHost ??
+    ((loopOptions: LoopHostOptions) => {
+      const host = startLoopHost(loopOptions)
+      return { host, prepareStart: () => host.start }
+    })
 
   const contextProps = (config: ContextConfig) => (): ContextProps => {
     const record = writer
@@ -163,54 +230,124 @@ export const startContextHosting = (options: {
     }
   }
 
-  const activate = (state: DirectoryState, fingerprint: string, config: ContextConfig) => {
-    /* Revoke before stop: the old activation's in-flight run may still be
-       mid-await, and its handle must refuse the draw it wakes up wanting to
-       make — a superseded version's paint never lands over the new one.
-       The stop is not awaited so a hung run cannot block reconcile; the
-       revocation is what makes that safe. */
-    state.activation?.revoke()
-    void state.activation?.loop?.stop()
-    /* The activation's declared adapter becomes reachable for its sessions —
-       and stays remembered by Terminal.id so the sessions outlive the code. */
-    options.sessions?.registerAdapter(config.id, config.machine.terminal)
+  type PreparedActivationCommit = {
+    /** Deliberately only bounded in-memory installation: all validation and
+     *  object construction happened before persistence began. */
+    commit(): void
+    /** The registry delta is folded into one prepared transaction. */
+    registryReplacement?: AdapterRegistryUpdate["replacements"][number]
+    removeContextId?: string
+    /** Schedules, but never runs, a new loop's first turn. */
+    startNext(): void
+    /** Old loop draining may await user code, so it begins after publish. */
+    drainPrevious(): void
+  }
+
+  /** Prepare every operation that can refuse before the writer persists.
+   *  The resulting commit performs the synchronous activation-pointer,
+   *  adapter-registry and loop-host handoff; it contains no validation and
+   *  awaits nothing, so the writer's before-publish phase cannot strand an
+   *  accepted document behind a rejected callback. */
+  const prepareActivationCommit = (
+    state: DirectoryState,
+    ready: ReadyVersion,
+  ): PreparedActivationCommit => {
+    const current = state.activation
+    if (
+      current !== undefined &&
+      current.activationFingerprint === ready.activationFingerprint &&
+      current.config.id === ready.config.id
+    ) {
+      return {
+        commit: () => {
+          current.versionFingerprint = ready.versionFingerprint
+        },
+        startNext: () => {},
+        drainPrevious: () => {},
+      }
+    }
+
+    const config = ready.config
+    /* Parsing is one of the few activation steps that may reject; do it now,
+       before the document can be accepted. */
+    const everyMs =
+      config.loop === undefined ? undefined : parseEvery(config.loop.every)
+    let installed = false
     let revoked = false
     const handle = makeTendHandle({
       contextId: config.id,
       writer,
-      revoked: () => revoked,
+      revoked: () => !installed || revoked,
       sessionVerbs:
         options.sessions === undefined
           ? undefined
           : (lease) => options.sessions!.verbsFor(config.id, lease),
     })
-    const loop =
-      config.loop === undefined
+    const preparedLoop =
+      config.loop === undefined || everyMs === undefined
         ? null
-        : startLoopHost({
+        : prepareLoopHost({
             contextId: config.id,
-            everyMs: parseEvery(config.loop.every),
+            everyMs,
             run: config.loop.run,
             handle,
             writer,
             contextProps: contextProps(config),
             timers,
+            deferFirstRun: true,
           })
-    state.activation = {
-      fingerprint,
+    /* Capturing the start operation is itself part of preparation. A faulty
+       host cannot become an accepted activation merely because construction
+       happened to succeed. */
+    const startLoop = preparedLoop?.prepareStart()
+    const next: Activation = {
+      activationFingerprint: ready.activationFingerprint,
+      versionFingerprint: ready.versionFingerprint,
       config,
-      loop,
+      loop: preparedLoop?.host ?? null,
       handle,
       revoke: () => {
         revoked = true
       },
     }
+    return {
+      commit: () => {
+        /* Revoke before swapping the pointer: a straggler from the old loop
+           cannot paint over the new pair. Registry methods are concrete Map
+           updates in SessionHost; all user input was validated above. */
+        current?.revoke()
+        installed = true
+        state.activation = next
+      },
+      registryReplacement: {
+        contextId: config.id,
+        terminal: config.machine.terminal,
+      },
+      removeContextId:
+        current !== undefined && current.config.id !== config.id
+          ? current.config.id
+          : undefined,
+      startNext: () => {
+        startLoop?.()
+      },
+      drainPrevious: () => {
+        /* A hung old run cannot block reload; revocation is the write fence. */
+        void current?.loop?.stop()
+      },
+    }
   }
 
-  const activationOf = (contextId: string): Activation | undefined =>
-    [...directories.values()].find(
-      (state) => state.activation?.config.id === contextId,
-    )?.activation
+  const hostedStates = function* (): Generator<DirectoryState> {
+    yield* directories.values()
+    yield* retirements
+  }
+
+  const activationOf = (contextId: string): Activation | undefined => {
+    for (const state of hostedStates()) {
+      if (state.activation?.config.id === contextId) return state.activation
+    }
+    return undefined
+  }
 
   /** The arrival's own kind on the shared condition list — nobody else's. */
   const narrateArrival = (activation: Activation, failure: string | null) =>
@@ -238,6 +375,9 @@ export const startContextHosting = (options: {
     contextId: string,
     session: { id: string; displayName: string; alive: boolean },
   ): Promise<void> => {
+    if (stopped) {
+      throw new Error(`The context "${contextId}" is not running.`)
+    }
     const activation = activationOf(contextId)
     const arrival = activation?.config.arrival
     if (activation === undefined || arrival === undefined) return
@@ -260,13 +400,18 @@ export const startContextHosting = (options: {
     commandName: string,
     input: unknown,
   ): Promise<unknown> => {
-    const activation = [...directories.values()].find(
-      (state) => state.activation?.config.id === contextId,
-    )?.activation
+    if (stopped) {
+      throw new Error(`The context "${contextId}" is not running.`)
+    }
+    const activation = activationOf(contextId)
     if (activation === undefined) {
       throw new Error(`The context "${contextId}" is not running.`)
     }
-    const command = activation.config.commands?.[commandName]
+    const commands = activation.config.commands
+    const command =
+      commands !== undefined && Object.hasOwn(commands, commandName)
+        ? commands[commandName]
+        : undefined
     if (command === undefined) {
       throw new Error(
         `The context "${contextId}" has no command "${commandName}".`,
@@ -322,31 +467,28 @@ export const startContextHosting = (options: {
     hasArrival: boolean
     /** The built view the wire should point at, when the context has one. */
     view: { href: string; fingerprint: string } | null
+    pendingVersion: { fingerprint: string } | null
   }
   type ActivationAction = {
     state: DirectoryState
-    fingerprint: string
-    config: ContextConfig
+    ready: ReadyVersion
   }
 
   const viewFor = (
     state: DirectoryState,
-    activationFingerprint: string | undefined,
+    versionFingerprint: string | undefined,
     contextId: string,
   ): Desired["view"] => {
-    if (activationFingerprint === undefined) return null
-    const versions = state.views ?? []
-    for (let index = versions.length - 1; index >= 0; index -= 1) {
-      const version = versions[index]!
-      if (version.activationFingerprint !== activationFingerprint) continue
-      return version.source === null
-        ? null
-        : {
-            href: `/v1/views/${contextId}/${version.fingerprint}`,
-            fingerprint: version.fingerprint,
-          }
-    }
-    return null
+    if (versionFingerprint === undefined) return null
+    const version = state.views?.find(
+      (candidate) => candidate.fingerprint === versionFingerprint,
+    )
+    return version?.source == null
+      ? null
+      : {
+          href: `/v1/views/${contextId}/${version.fingerprint}`,
+          fingerprint: version.fingerprint,
+        }
   }
 
   const pruneViewHistory = (state: DirectoryState): void => {
@@ -357,20 +499,18 @@ export const startContextHosting = (options: {
     const retained = new Set(
       versions.slice(-MAXIMUM_RECENT_CONTEXT_VIEWS),
     )
-    /* A collision or failed reload can freeze a running/evaluated entry on
-       an older graph. Preserve the newest view paired with each such graph
-       in addition to the bounded recent window. */
-    for (const activationFingerprint of [
-      state.activation?.fingerprint,
-      state.evaluated?.fingerprint,
+    /* A collision or failed reload can leave active and ready pairs outside
+       the recent window. Preserve both exact versions while they can still
+       be published or served. */
+    for (const versionFingerprint of [
+      state.activation?.versionFingerprint,
+      state.ready?.versionFingerprint,
     ]) {
-      if (activationFingerprint === undefined) continue
-      for (let index = versions.length - 1; index >= 0; index -= 1) {
-        const version = versions[index]!
-        if (version.activationFingerprint !== activationFingerprint) continue
-        retained.add(version)
-        break
-      }
+      if (versionFingerprint === undefined) continue
+      const version = versions.find(
+        (candidate) => candidate.fingerprint === versionFingerprint,
+      )
+      if (version !== undefined) retained.add(version)
     }
     state.views = versions.filter((version) => retained.has(version))
   }
@@ -380,7 +520,7 @@ export const startContextHosting = (options: {
    * say, and which activations must change to make it true. The document is
    * written before any loop starts, so a first run always finds its region.
    */
-  const computeWorld = (): {
+  const computeWorld = (reloadTarget?: ReloadTarget): {
     desired: Desired[]
     actions: ActivationAction[]
     seenIds: Set<string>
@@ -390,13 +530,14 @@ export const startContextHosting = (options: {
     )
 
     /* Who claims which id, as the world on disk intends it now. */
-    const willRunOf = (state: DirectoryState): ContextConfig | undefined => {
-      const evaluatedCurrent =
-        state.evaluated?.fingerprint === state.fingerprint?.activation
-          ? state.evaluated
+    const readyToRun = (state: DirectoryState): ReadyVersion | undefined =>
+      state === reloadTarget?.state
+        ? reloadTarget.ready
+        : state.activation === undefined
+          ? state.ready
           : undefined
-      return evaluatedCurrent?.config ?? state.activation?.config
-    }
+    const willRunOf = (state: DirectoryState): ContextConfig | undefined =>
+      readyToRun(state)?.config ?? state.activation?.config
     const claims = new Map<string, string[]>()
     for (const state of ordered) {
       const config = willRunOf(state)
@@ -420,10 +561,6 @@ export const startContextHosting = (options: {
     for (const state of ordered) {
       const current = state.fingerprint
       if (current === undefined) continue
-      const evaluatedCurrent =
-        state.evaluated?.fingerprint === current.activation
-          ? state.evaluated
-          : undefined
       const failedCurrent =
         state.failed?.fingerprint === current.activation
           ? state.failed
@@ -446,6 +583,7 @@ export const startContextHosting = (options: {
               hasLoop: false,
               hasArrival: false,
               view: null,
+              pendingVersion: null,
             })
           }
         }
@@ -494,6 +632,7 @@ export const startContextHosting = (options: {
               hasLoop: false,
               hasArrival: false,
               view: null,
+              pendingVersion: null,
             })
           }
           continue
@@ -510,20 +649,30 @@ export const startContextHosting = (options: {
             real: true,
             hasLoop: running.loop !== undefined,
             hasArrival: running.arrival !== undefined,
-            view: viewFor(state, state.activation.fingerprint, running.id),
+            view: viewFor(
+              state,
+              state.activation.versionFingerprint,
+              running.id,
+            ),
+            pendingVersion:
+              state.ready !== undefined &&
+              state.ready.versionFingerprint !==
+                state.activation.versionFingerprint
+                ? { fingerprint: state.ready.versionFingerprint }
+                : null,
           })
         }
         continue
       }
 
+      const ready = readyToRun(state)
       if (
-        evaluatedCurrent !== undefined &&
-        state.activation?.fingerprint !== evaluatedCurrent.fingerprint
+        ready !== undefined &&
+        state.activation?.versionFingerprint !== ready.versionFingerprint
       ) {
         actions.push({
           state,
-          fingerprint: evaluatedCurrent.fingerprint,
-          config: evaluatedCurrent.config,
+          ready,
         })
       }
       if (!seenIds.has(willRun.id)) {
@@ -537,81 +686,234 @@ export const startContextHosting = (options: {
           hasArrival: willRun.arrival !== undefined,
           view: viewFor(
             state,
-            evaluatedCurrent?.fingerprint ?? state.activation?.fingerprint,
+            ready?.versionFingerprint ?? state.activation?.versionFingerprint,
             willRun.id,
           ),
+          pendingVersion:
+            state.ready !== undefined &&
+            state.ready.versionFingerprint !==
+              (ready?.versionFingerprint ??
+                state.activation?.versionFingerprint)
+              ? { fingerprint: state.ready.versionFingerprint }
+              : null,
         })
       }
     }
     return { desired, actions, seenIds }
   }
 
-  const syncDocument = async () => {
-    const { desired, actions, seenIds } = computeWorld()
+  const reloadRefusal = (contextId: string): Error =>
+    new Error(`The context "${contextId}" has no update ready to reload.`)
 
-    await writer.write((document: StateDocument): StateDocument => {
-      const existing = new Map(
-        document.contexts.map((context) => [context.id, context]),
-      )
-      const next: ContextRecord[] = desired.map((entry) => {
-        /* EVERY entry preserves what the document already holds for its id —
-           placeholders included: a duplicate-id standoff over a dormant
-           record must not erase its sessions (§11 keeps them), its draw, or
-           its title. Display regions (dir:*) never collide with real ids,
-           so this is a no-op for them. */
-        const record = existing.get(entry.id)
-        const preserved = (record?.conditions ?? []).filter(
-          (condition) =>
-            !RECONCILER_KINDS.includes(condition.kind) &&
-            /* A loop-failing narration whose owner no longer exists could
-               never be taken back — the loop-less version has no run to
-               succeed. It ends with the loop that raised it. */
-            !(condition.kind === "loop-failing" && !entry.hasLoop) &&
-            !(condition.kind === "arrival-failing" && !entry.hasArrival),
-        )
-        return {
-          id: entry.id,
-          title: entry.real ? entry.title : (record?.title ?? entry.title),
-          draw: record?.draw ?? null,
-          view: entry.real ? entry.view : null,
-          conditions: [...preserved, ...entry.conditions],
-          sessions: record?.sessions ?? [],
-        }
-      })
-      /* Records nothing on disk speaks for anymore: sessions keep them
-         alive under context-unavailable; empty ones leave with their code. */
-      for (const context of document.contexts) {
-        if (seenIds.has(context.id)) continue
-        if (context.sessions.length === 0) continue
-        next.push({
-          ...context,
-          view: null,
-          conditions: [
-            ...context.conditions.filter(
-              (condition) =>
-                !RECONCILER_KINDS.includes(condition.kind) &&
-                /* The removed context's code is stopped; a loop narration
-                   with no loop behind it would stand forever. */
-                condition.kind !== "loop-failing" &&
-                condition.kind !== "arrival-failing",
-            ),
-            {
-              kind: "context-unavailable",
-              detail: `No directory declares "${context.id}" anymore.`,
-            },
-          ],
-        })
-      }
-      const unchanged =
-        JSON.stringify(next) === JSON.stringify(document.contexts)
-      return unchanged ? document : { ...document, contexts: next }
-    })
-
-    /* Only now, with every region standing in the document, do loops move:
-       a first run that draws immediately finds its context on the canvas. */
-    for (const action of actions) {
-      activate(action.state, action.fingerprint, action.config)
+  const withAtomicReloadReceipt = (
+    document: StateDocument,
+    invocationId: string,
+    receipt: ContextReloadReceipt,
+  ): StateDocument => {
+    const invocations = Object.create(null) as Record<
+      string,
+      StoredInvocationAnswer
+    >
+    for (const [id, answer] of Object.entries(document.invocations)) {
+      if (id !== invocationId) invocations[id] = answer
     }
+    invocations[invocationId] = {
+      outcome: "result",
+      result: receipt,
+    }
+    return {
+      ...document,
+      invocations,
+      retainedInvocations: document.retainedInvocations.includes(invocationId)
+        ? document.retainedInvocations
+        : [...document.retainedInvocations, invocationId],
+    }
+  }
+
+  const assertReloadTarget = (target: ReloadTarget): void => {
+    const { contextId, state, ready } = target
+    if (
+      directories.get(state.name) !== state ||
+      state.directory !== target.directory ||
+      state.activation?.config.id !== contextId ||
+      state.activation.versionFingerprint === ready.versionFingerprint ||
+      !state.views?.some(
+        (view) =>
+          view.fingerprint === ready.versionFingerprint &&
+          view.activationFingerprint === ready.activationFingerprint,
+      )
+    ) {
+      throw reloadRefusal(contextId)
+    }
+    const claimants = [...directories.values()]
+      .filter((candidate) => {
+        if (candidate === state) return true
+        const config = candidate.ready?.config ?? candidate.activation?.config
+        return config?.id === ready.config.id
+      })
+      .map((candidate) => candidate.name)
+      .sort((left, right) => left.localeCompare(right))
+    if (claimants.length > 1) {
+      throw new Error(
+        `Directories ${claimants.join(" and ")} both declare "${ready.config.id}".`,
+      )
+    }
+  }
+
+  const publishWorld = async (
+    reloadTarget?: ReloadTarget,
+  ): Promise<{
+    document: StateDocument
+    receipt?: ContextReloadReceipt
+  }> => {
+    if (reloadTarget !== undefined) assertReloadTarget(reloadTarget)
+    const { desired, actions, seenIds } = computeWorld(reloadTarget)
+    const prepared = actions.map((action) =>
+      prepareActivationCommit(action.state, action.ready),
+    )
+    const retiring = [...retirements]
+    const registryUpdate: AdapterRegistryUpdate = {
+      removeContextIds: [
+        ...retiring.flatMap((state) =>
+          state.activation === undefined ? [] : [state.activation.config.id],
+        ),
+        ...prepared.flatMap((activation) =>
+          activation.removeContextId === undefined
+            ? []
+            : [activation.removeContextId],
+        ),
+      ],
+      replacements: prepared.flatMap((activation) =>
+        activation.registryReplacement === undefined
+          ? []
+          : [activation.registryReplacement],
+      ),
+    }
+    let registry: PreparedAdapterRegistry | undefined
+    let receipt: ContextReloadReceipt | undefined
+
+    const published = await writer.writeIfChanged(
+      (document: StateDocument): StateDocument | undefined => {
+        const existing = new Map(
+          document.contexts.map((context) => [context.id, context]),
+        )
+        const next: ContextRecord[] = desired.map((entry) => {
+          /* EVERY entry preserves what the document already holds for its id —
+             placeholders included: a duplicate-id standoff over a dormant
+             record must not erase its sessions (§11 keeps them), its draw, or
+             its title. Display regions (dir:*) never collide with real ids,
+             so this is a no-op for them. */
+          const record = existing.get(entry.id)
+          const preserved = (record?.conditions ?? []).filter(
+            (condition) =>
+              !RECONCILER_KINDS.includes(condition.kind) &&
+              /* A loop-failing narration whose owner no longer exists could
+                 never be taken back — the loop-less version has no run to
+                 succeed. It ends with the loop that raised it. */
+              !(condition.kind === "loop-failing" && !entry.hasLoop) &&
+              !(condition.kind === "arrival-failing" && !entry.hasArrival),
+          )
+          return {
+            id: entry.id,
+            title: entry.real ? entry.title : (record?.title ?? entry.title),
+            draw: record?.draw ?? null,
+            view: entry.real ? entry.view : null,
+            pendingVersion: entry.real ? entry.pendingVersion : null,
+            conditions: [...preserved, ...entry.conditions],
+            sessions: record?.sessions ?? [],
+          }
+        })
+        /* Records nothing on disk speaks for anymore: sessions keep them
+           alive under context-unavailable; empty ones leave with their code. */
+        for (const context of document.contexts) {
+          if (seenIds.has(context.id)) continue
+          if (context.sessions.length === 0) continue
+          next.push({
+            ...context,
+            view: null,
+            pendingVersion: null,
+            conditions: [
+              ...context.conditions.filter(
+                (condition) =>
+                  !RECONCILER_KINDS.includes(condition.kind) &&
+                  /* The removed context's code is stopped; a loop narration
+                     with no loop behind it would stand forever. */
+                  condition.kind !== "loop-failing" &&
+                  condition.kind !== "arrival-failing",
+              ),
+              {
+                kind: "context-unavailable",
+                detail: `No directory declares "${context.id}" anymore.`,
+              },
+            ],
+          })
+        }
+        const unchanged =
+          JSON.stringify(next) === JSON.stringify(document.contexts)
+        if (unchanged && prepared.length === 0 && retiring.length === 0) {
+          return undefined
+        }
+        let nextDocument = unchanged
+          ? document
+          : { ...document, contexts: next }
+        if (reloadTarget?.retainedInvocationId !== undefined) {
+          receipt = {
+            fingerprint: reloadTarget.ready.versionFingerprint,
+            revision: document.revision + 1,
+          }
+          nextDocument = withAtomicReloadReceipt(
+            nextDocument,
+            reloadTarget.retainedInvocationId,
+            receipt,
+          )
+        }
+        /* This callback runs inside the writer's serialization, before
+           persistence. Prepare against the exact document being accepted so a
+           session write already ahead of this publication cannot lose its
+           historical adapter. */
+        registry = options.sessions?.prepareAdapterRegistry(
+          registryUpdate,
+          nextDocument,
+        )
+        return nextDocument
+      },
+      () => {
+        /* Persistence is complete and writer.current() is the new document,
+           but stream subscribers have not seen it yet. Switch every command,
+           arrival, adapter and loop lookup in this synchronous handoff. */
+        registry?.commit()
+        for (const state of retiring) {
+          state.activation?.revoke()
+          retirements.delete(state)
+        }
+        for (const activation of prepared) activation.commit()
+      },
+    )
+    for (const activation of prepared) activation.startNext()
+    for (const activation of prepared) activation.drainPrevious()
+    for (const state of retiring) void state.activation?.loop?.stop()
+    return { document: published, receipt }
+  }
+
+  /* Every publication computes its whole-canvas projection inside this
+     queue. The writer already serializes persistence, but computing outside
+     that queue would let concurrent per-context reloads carry stale desired
+     worlds and overwrite one another after both had been accepted. */
+  let publicationTail: Promise<void> = Promise.resolve()
+  const serializePublication = <Result>(
+    publish: () => Promise<Result>,
+  ): Promise<Result> => {
+    const publication = publicationTail.then(publish)
+    publicationTail = publication.then(
+      () => undefined,
+      () => undefined,
+    )
+    return publication
+  }
+  const syncDocument = (
+    reloadTarget?: ReloadTarget,
+  ): Promise<{ document: StateDocument; receipt?: ContextReloadReceipt }> => {
+    return serializePublication(() => publishWorld(reloadTarget))
   }
 
   const pass = async () => {
@@ -621,12 +923,8 @@ export const startContextHosting = (options: {
     /* Directories that left take their code with them. */
     for (const [name, state] of directories) {
       if (!present.has(name)) {
-        state.activation?.revoke()
-        void state.activation?.loop?.stop()
-        if (state.activation !== undefined) {
-          options.sessions?.unregisterAdapter(state.activation.config.id)
-        }
         directories.delete(name)
+        retirements.add(state)
       }
     }
 
@@ -640,20 +938,20 @@ export const startContextHosting = (options: {
       state.fingerprint = await fingerprintDirectory(entry.directory)
       const target = state.fingerprint.activation
       const alreadyKnown =
-        state.activation?.fingerprint === target ||
+        state.activation?.activationFingerprint === target ||
         state.evaluated?.fingerprint === target ||
         state.failed?.fingerprint === target
       if (!alreadyKnown) {
         await evaluate(state, target)
       }
       /* The view rides the WHOLE fingerprint only beside a valid entry
-         graph. A view-only edit therefore rebundles without activation; a
-         failed activation keeps its previous code+view pair whole until the
-         entry passes. A failed view build likewise keeps the last bundle. */
+         graph. A view-only edit rebundles without reevaluating code, then
+         stands ready with that code; a failed entry or view build keeps the
+         previous active pair whole. */
       const activationFingerprint = state.fingerprint.activation
       const entryIsValid =
         state.evaluated?.fingerprint === activationFingerprint ||
-        state.activation?.fingerprint === activationFingerprint
+        state.activation?.activationFingerprint === activationFingerprint
       if (entryIsValid) {
         const viewPath = join(state.directory, CONTEXT_VIEW_FILENAME)
         let holdsView: boolean
@@ -711,10 +1009,41 @@ export const startContextHosting = (options: {
                 "The view could not be built.",
               ),
             }
+            /* Boot/restore still activates the current disk state. A view
+               that has never built therefore starts the valid entry behind
+               the established default-view fallback and narration. Once a
+               context is running, a broken replacement never becomes ready:
+               the old code/view pair remains whole until a passing build. */
+            if (state.activation === undefined) {
+              const views = (state.views ??= [])
+              views.push({
+                fingerprint: state.fingerprint.whole,
+                activationFingerprint,
+                source: null,
+              })
+            }
           }
         }
       }
-      /* A stale activation is stopped inside syncDocument's activate();
+      const readyConfig =
+        state.evaluated?.fingerprint === activationFingerprint
+          ? state.evaluated.config
+          : state.activation?.activationFingerprint === activationFingerprint
+            ? state.activation.config
+            : undefined
+      const readyView = state.views?.find(
+        (view) =>
+          view.fingerprint === state.fingerprint!.whole &&
+          view.activationFingerprint === activationFingerprint,
+      )
+      if (readyConfig !== undefined && readyView !== undefined) {
+        state.ready = Object.freeze({
+          versionFingerprint: state.fingerprint.whole,
+          activationFingerprint,
+          config: readyConfig,
+        })
+      }
+      /* A stale activation is retired by syncDocument's prepared handoff;
          a stale id is handled there too — removal and addition in one pass. */
     }
 
@@ -723,6 +1052,7 @@ export const startContextHosting = (options: {
   }
 
   const tick = (): Promise<void> => {
+    if (stopped) return Promise.resolve()
     if (inFlight !== null) return inFlight
     inFlight = pass().finally(() => {
       inFlight = null
@@ -744,7 +1074,7 @@ export const startContextHosting = (options: {
 
   const views: import("./daemon-server").ViewStore = {
     get: (contextId, fingerprint) => {
-      for (const state of directories.values()) {
+      for (const state of hostedStates()) {
         if (
           state.activation?.config.id !== contextId &&
           state.evaluated?.config.id !== contextId
@@ -763,21 +1093,97 @@ export const startContextHosting = (options: {
 
   return {
     tick,
+    reload: async (contextId, expectedFingerprint, retainedInvocationId) => {
+      if (stopped) {
+        throw new Error(`The context "${contextId}" is not running.`)
+      }
+      const state = [...directories.values()].find(
+        (candidate) => candidate.activation?.config.id === contextId,
+      )
+      const active = state?.activation
+      if (
+        expectedFingerprint !== undefined &&
+        active?.versionFingerprint === expectedFingerprint
+      ) {
+        if (retainedInvocationId !== undefined) {
+          return serializePublication(async () => {
+            let receipt: ContextReloadReceipt | undefined
+            await writer.write((document) => {
+              if (
+                state?.activation?.versionFingerprint !== expectedFingerprint
+              ) {
+                throw reloadRefusal(contextId)
+              }
+              receipt = {
+                fingerprint: expectedFingerprint,
+                revision: document.revision + 1,
+              }
+              return withAtomicReloadReceipt(
+                document,
+                retainedInvocationId,
+                receipt,
+              )
+            })
+            return receipt!
+          })
+        }
+        return {
+          fingerprint: expectedFingerprint,
+          revision: writer.current().revision,
+        }
+      }
+      const ready = state?.ready
+      if (
+        state === undefined ||
+        ready === undefined ||
+        ready.versionFingerprint === active?.versionFingerprint ||
+        (expectedFingerprint !== undefined &&
+          ready.versionFingerprint !== expectedFingerprint)
+      ) {
+        throw reloadRefusal(contextId)
+      }
+      const target: ReloadTarget = Object.freeze({
+        contextId,
+        state,
+        directory: state.directory,
+        ready,
+        retainedInvocationId,
+      })
+      assertReloadTarget(target)
+      const published = await syncDocument(target)
+      const installed = target.state.activation
+      if (
+        installed === undefined ||
+        installed.versionFingerprint !== target.ready.versionFingerprint ||
+        installed.config !== target.ready.config
+      ) {
+        throw reloadRefusal(contextId)
+      }
+      return published.receipt ?? {
+        fingerprint: installed.versionFingerprint,
+        revision: published.document.revision,
+      }
+    },
     views,
     invokeCommand,
     declaredFacts,
     runArrival,
-    stop: async () => {
+    stop: () => {
+      if (stopPromise !== undefined) return stopPromise
       stopped = true
       timers.clearTimeout(pollTimer)
-      await (inFlight ?? Promise.resolve())
-      /* Drain every loop before answering: after stop() resolves, hosting
-         writes nothing — which is what lets the caller close the writer. */
-      await Promise.all(
-        [...directories.values()].map(
-          (state) => state.activation?.loop?.stop() ?? Promise.resolve(),
-        ),
-      )
+      stopPromise = (async () => {
+        await (inFlight ?? Promise.resolve())
+        await publicationTail
+        /* Drain every loop before answering: after stop() resolves, hosting
+           writes nothing — which is what lets the caller close the writer. */
+        await Promise.all(
+          [...hostedStates()].map(
+            (state) => state.activation?.loop?.stop() ?? Promise.resolve(),
+          ),
+        )
+      })()
+      return stopPromise
     },
   }
 }

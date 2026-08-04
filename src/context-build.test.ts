@@ -25,7 +25,7 @@ import { defineContext, local, type Terminal } from "tend"
 
 const terminal: Terminal = {
   id: "fake",
-  spawn: async () => "t-1",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
   alive: async () => true,
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
@@ -75,6 +75,77 @@ describe("buildAndLoadContext", () => {
     )
   })
 
+  test("a context top level that does not finish times out after 30 seconds", async () => {
+    const options = await writeContext(`
+      await new Promise(() => {})
+      export default {}
+    `)
+    let scheduledFor: number | undefined
+    const loading = buildAndLoadContext({
+      ...options,
+      timers: {
+        setTimeout: (callback, delayMs) => {
+          scheduledFor = delayMs
+          queueMicrotask(callback)
+          return callback
+        },
+        clearTimeout: () => {},
+      },
+    })
+
+    expect(await loading.catch((error) => error.message)).toBe(
+      "The context did not finish loading within 30 seconds.",
+    )
+    expect(scheduledFor).toBe(30_000)
+  })
+
+  test("a timed-out top level cannot become an activation when it resolves late", async () => {
+    const gateKey = `tend-late-context-${crypto.randomUUID()}`
+    let finishTopLevel!: () => void
+    const gate = new Promise<void>((resolve) => {
+      finishTopLevel = resolve
+    })
+    Reflect.set(globalThis, Symbol.for(gateKey), gate)
+    const options = await writeContext(`
+      import { defineContext, local, type Terminal } from "tend"
+      await globalThis[Symbol.for(${JSON.stringify(gateKey)})]
+      const terminal: Terminal = {
+        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+        kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "late", title: "Late", machine: local({ terminal }),
+      })
+    `)
+    let fireTimeout: (() => void) | undefined
+    const cleared: unknown[] = []
+    const loading = buildAndLoadContext({
+      ...options,
+      timers: {
+        setTimeout: (callback) => {
+          fireTimeout = callback
+          return callback
+        },
+        clearTimeout: (handle) => cleared.push(handle),
+      },
+    })
+    while (fireTimeout === undefined) await Bun.sleep(0)
+    fireTimeout()
+
+    await expect(loading).rejects.toThrow(
+      "The context did not finish loading within 30 seconds.",
+    )
+    expect(cleared).toHaveLength(1)
+    expect(await readdir(join(options.stateDirectory, "context-builds"))).toEqual([])
+
+    finishTopLevel()
+    await Bun.sleep(0)
+    await expect(loading).rejects.toThrow(
+      "The context did not finish loading within 30 seconds.",
+    )
+    Reflect.deleteProperty(globalThis, Symbol.for(gateKey))
+  })
+
   test("a file without a default export is refused speakably", async () => {
     const options = await writeContext(`export const x = 1`)
     await expect(buildAndLoadContext(options)).rejects.toThrow(
@@ -97,7 +168,7 @@ describe("buildAndLoadContext", () => {
       bag[${JSON.stringify(key)}] = ((bag[${JSON.stringify(key)}] as number) ?? 0) + 1
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -143,7 +214,7 @@ describe("buildAndLoadContext", () => {
       import { title } from "./title"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),

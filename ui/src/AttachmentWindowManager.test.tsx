@@ -33,6 +33,7 @@ const snapshot = (
         title: contextTitle,
         draw: null,
         view: null,
+        pendingVersion: null,
         sessions: [
           {
             id: "fix-login",

@@ -12,6 +12,7 @@ const wireContext = (overrides: Record<string, unknown> = {}) => ({
   title: "PR Babysitters",
   draw: { anything: ["opaque"] },
   view: null,
+  pendingVersion: null,
   sessions: [
     {
       id: "sess-a1",
@@ -294,6 +295,26 @@ describe("createCanvasStreamConsumer", () => {
     expect(world.snapshots[0].contexts[0].view).toEqual({
       href: "/v1/views/x/abc",
       fingerprint: "abc",
+    })
+  })
+
+  test("a pending version rides through as the one strict ready fact", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(
+      snapshotLine(
+        {
+          revision: 1,
+          contexts: [
+            wireContext({ pendingVersion: { fingerprint: "ready456" } }),
+          ],
+        },
+        2,
+      ),
+    )
+    expect(world.snapshots[0].contexts[0].pendingVersion).toEqual({
+      fingerprint: "ready456",
     })
   })
 })

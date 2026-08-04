@@ -11,6 +11,7 @@
  */
 
 import type { Procedure } from "./daemon-server"
+import type { ContextReloadReceipt } from "./context-hosting"
 import type { SessionHost } from "./session-host"
 import { isRecord } from "./wire-vocabulary"
 import type { Launch } from "./tend/index"
@@ -51,6 +52,11 @@ const expectOnly = (
 
 export const buildProcedures = (options: {
   sessions: SessionHost
+  reloadContext(
+    contextId: string,
+    expectedFingerprint: string,
+    retainedInvocationId?: string,
+  ): Promise<ContextReloadReceipt>
 }): Record<string, Procedure> => {
   const user = options.sessions.userVerbs()
   return {
@@ -112,6 +118,17 @@ export const buildProcedures = (options: {
     "sessions.attach": async (input) => {
       const body = expectOnly(input, "sessions.attach", ["id"])
       return options.sessions.attachCommandFor(expectString(body.id, "id"))
+    },
+    "host.reload": async (input, execution) => {
+      const body = expectOnly(input, "host.reload", [
+        "contextId",
+        "expectedFingerprint",
+      ])
+      return options.reloadContext(
+        expectString(body.contextId, "contextId"),
+        expectString(body.expectedFingerprint, "expectedFingerprint"),
+        execution?.retainedInvocationId,
+      )
     },
   }
 }

@@ -39,7 +39,9 @@ entry gains `"pendingVersion": null | {"fingerprint": "..."}` — null
 when nothing newer stands ready. Strict decode grows this one key.
 
 **The wire grows one hosting procedure** (amends §7's namespace):
-`host.reload`, body `{contextId}` — activates the standing build; a
+`host.reload`, strict procedure body `{contextId, expectedFingerprint}` —
+activates only that standing build; if that fingerprint is already active,
+replay answers its exact active pair without consuming a newer ready pair. A
 missing pending version answers
 `The context "<contextId>" has no update ready to reload.` It carries
 hosting, changes no session, draws nothing — a procedure, not a verb.
@@ -78,3 +80,66 @@ The five defensive sentences from the gate repair and the later console
 prefix `[tend] a retired adapter call failed:` are approved as written.
 The plan-file §5 verb-count correction (six → nine, ratcheted) made by
 the other model stands.
+
+## 4. Retirable terminal spawn operations (approved 2026-08-04)
+
+The five-second terminal-call bound also owns process creation across timeout
+and daemon shutdown. `Terminal.spawn` returns a `RetirableTerminalSpawn`
+synchronously, with `result: Promise<TerminalSessionId>` and an idempotent
+`retire(): Promise<void>`.
+
+Calling `retire()` synchronously closes the operation's admission to begin new
+process materialization. Its promise reports cleanup of work already admitted;
+fulfillment means that operation can never later create or reveal a live
+terminal process. Rejection or non-settlement is an adapter contract failure,
+bounded and diagnosed through the already approved terminal timeout and
+retired-adapter console prefixes.
+
+The daemon owns each spawn and revive operation until its session fact is
+durably committed. Acceptance detaches in the persistence boundary before
+publication, so accepted sessions survive daemon shutdown. Timeout, refused
+commit, and shutdown retire all operations still owned. A revealed process
+identity moves into the exact adapter-instance orphan ledger for its bounded
+retry schedule and final shutdown pass. Shutdown closes new spawn/revive
+admission first; a conforming operation therefore cannot materialize a process
+after shutdown returns. The shipped zellij and tmux adapters implement this
+law without a private hook.
+
+## 5. Final-review invariant clarifications (2026-08-04)
+
+These are implementation consequences of the approved laws, not new product
+surface or copy:
+
+- A shipped adapter's retirement fulfills only after its terminal tool has
+  explicitly proved the session absent. zellij accepts a successful listing
+  that omits the identity or its exact no-active-sessions outcome; a listed
+  exited corpse is still a resurrectable remnant, not absence. tmux accepts
+  only `has-session` exit 1 as absence. Cleanup rejection may be recovered by
+  that proof, but permission,
+  transport, executable, configuration, and other verification failures fail
+  closed under the existing five-second host bound.
+- The authored view's actual Bun-resolved logical/physical graph participates
+  in `whole`, including external transitives reached through file or directory
+  links. It never participates in `activation`; only the context-entry graph
+  can reactivate context code.
+- Each logical `host.reload` carries one client-minted invocation id. An
+  ambiguous post-write bridge outcome reconnects, resnapshots, and replays that
+  same per-context call until the invocation store returns its exact receipt or
+  refusal. The affected interior remains inert through recovery and the
+  existing revision/fingerprint/presentation barrier; a strict daemon 400 is a
+  definitive refusal and may release it.
+- The generic invocation envelope retains a reload answer until the client
+  acknowledges that same id after exact decode. Retained answers are exempt
+  from the ordinary 512-answer pruning window; a lost acknowledgement keeps
+  safety rather than forcing a second activation. A retained successful reload
+  persists its exact fingerprint/revision answer and retain lease in the same
+  StateWriter decision and revision that promotes the whole code/view pair.
+  The later generic answer-store step is an exact no-op and cannot create a
+  second revision. Persistence or activation preparation failure therefore
+  commits neither pair nor success answer; retained refusals, which have no
+  activation to join, continue through the generic durable answer path. These
+  are RPC mechanics, not a new route, verb, user-visible action, or product
+  sentence.
+- Hosting closes admission synchronously when `stop()` begins. Already-admitted
+  reconciliation/publication work drains; later reconciliation is a no-op and
+  later reload, command, or arrival work uses the existing not-running refusal.

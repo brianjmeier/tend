@@ -7,6 +7,7 @@ import { buildProcedures } from "./procedures"
 import { createSessionHost } from "./session-host"
 import type { ContextRecord } from "./state-document"
 import { openStateWriter } from "./state-writer"
+import { fakeTerminalSpawn } from "./test-terminal"
 import type { Terminal } from "./tend/index"
 
 const bareContext = (id: string): ContextRecord => ({
@@ -14,13 +15,14 @@ const bareContext = (id: string): ContextRecord => ({
   title: id,
   draw: null,
   view: null,
+  pendingVersion: null,
   conditions: [],
   sessions: [],
 })
 
 const quietTerminal: Terminal = {
   id: "fake",
-  spawn: async () => "t-1",
+  spawn: () => fakeTerminalSpawn("t-1"),
   alive: async () => true,
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
@@ -35,7 +37,26 @@ const openWorld = async () => {
   }))
   const sessions = createSessionHost({ writer, socketPath: "/tmp/x.sock" })
   sessions.registerAdapter("workers", quietTerminal)
-  return { writer, procedures: buildProcedures({ sessions }) }
+  const reloads: Array<{
+    contextId: string
+    expectedFingerprint: string
+    retainedInvocationId?: string
+  }> = []
+  return {
+    writer,
+    reloads,
+    procedures: buildProcedures({
+      sessions,
+      reloadContext: async (
+        contextId: string,
+        expectedFingerprint: string,
+        retainedInvocationId?: string,
+      ) => {
+        reloads.push({ contextId, expectedFingerprint, retainedInvocationId })
+        return { fingerprint: "ready-workers", revision: 7 }
+      },
+    }),
+  }
 }
 
 describe("the user's session procedures", () => {
@@ -84,6 +105,50 @@ describe("the user's session procedures", () => {
       procedures["sessions.draw"]({ id: spawned.id, card: null }),
     ).resolves.toBeUndefined()
     expect(writer.current().contexts[0].sessions[0].card.context).toBeNull()
+    await writer.close()
+  })
+})
+
+describe("the hosting procedures", () => {
+  test("host.reload carries one strict contextId and expected fingerprint to the host", async () => {
+    const { writer, procedures, reloads } = await openWorld()
+    expect(
+      await procedures["host.reload"]({
+        contextId: "workers",
+        expectedFingerprint: "ready-workers",
+      }),
+    ).toEqual({ fingerprint: "ready-workers", revision: 7 })
+    expect(reloads).toEqual([
+      {
+        contextId: "workers",
+        expectedFingerprint: "ready-workers",
+        retainedInvocationId: undefined,
+      },
+    ])
+    expect(
+      await procedures["host.reload"](
+        {
+          contextId: "workers",
+          expectedFingerprint: "ready-workers",
+        },
+        { retainedInvocationId: "retained-reload" },
+      ),
+    ).toEqual({ fingerprint: "ready-workers", revision: 7 })
+    expect(reloads[1]).toEqual({
+      contextId: "workers",
+      expectedFingerprint: "ready-workers",
+      retainedInvocationId: "retained-reload",
+    })
+    await expect(
+      procedures["host.reload"]({
+        contextId: "workers",
+        expectedFingerprint: "ready-workers",
+        all: true,
+      }),
+    ).rejects.toThrow(/all/)
+    await expect(
+      procedures["host.reload"]({ contextId: "workers" }),
+    ).rejects.toThrow(/expectedFingerprint/)
     await writer.close()
   })
 })

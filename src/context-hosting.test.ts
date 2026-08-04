@@ -3,10 +3,20 @@ import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from "node:fs/promises
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { startContextHosting, type ContextHost } from "./context-hosting"
+import {
+  startContextHosting,
+  type ContextHost,
+  type SessionWiring,
+} from "./context-hosting"
+import { makeDirectoryFingerprinter } from "./context-discovery"
+import { startLoopHost } from "./loop-host"
 import { createSessionHost } from "./session-host"
 import type { ContextRecord } from "./state-document"
-import { openStateWriter, type StateWriter } from "./state-writer"
+import {
+  openStateWriter,
+  STATE_DOCUMENT_FILENAME,
+  type StateWriter,
+} from "./state-writer"
 
 const running: Array<{ host: ContextHost; writer: StateWriter }> = []
 
@@ -39,7 +49,126 @@ const openWorld = async () => {
     runArrival: (contextId, session) => host.runArrival(contextId, session),
   })
   running.push({ host, writer })
-  return { contextsRoot, writer, host, sessions }
+  return { contextsRoot, stateDirectory, writer, host, sessions }
+}
+
+const openGatedWorld = async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-hosting-queued-"))
+  const contextsRoot = join(root, "contexts")
+  const stateDirectory = join(root, "state")
+  await mkdir(contextsRoot, { recursive: true })
+  const persistedWriter = await openStateWriter({ stateDirectory })
+  let gate:
+    | {
+        readonly entered: () => void
+        readonly released: Promise<void>
+      }
+    | undefined
+  const enterGate = async (): Promise<void> => {
+    const held = gate
+    gate = undefined
+    if (held !== undefined) {
+      held.entered()
+      await held.released
+    }
+  }
+  const writer: StateWriter = {
+    current: persistedWriter.current,
+    subscribe: persistedWriter.subscribe,
+    close: persistedWriter.close,
+    writeIfChanged: async (update, beforePublish) => {
+      await enterGate()
+      return persistedWriter.writeIfChanged(update, beforePublish)
+    },
+    write: async (update, beforePublish) => {
+      await enterGate()
+      return persistedWriter.write(update, beforePublish)
+    },
+  }
+  const host = startContextHosting({
+    contextsRoot,
+    stateDirectory,
+    writer,
+    pollIntervalMs: 0,
+  })
+  running.push({ host, writer })
+  return {
+    contextsRoot,
+    writer,
+    host,
+    holdNextWrite: () => {
+      let noteEntered!: () => void
+      let release!: () => void
+      const entered = new Promise<void>((resolve) => {
+        noteEntered = resolve
+      })
+      const released = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      gate = { entered: noteEntered, released }
+      return { entered, release }
+    },
+  }
+}
+
+const openFaultWorld = async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-hosting-fault-"))
+  const contextsRoot = join(root, "contexts")
+  const stateDirectory = join(root, "state")
+  await mkdir(contextsRoot, { recursive: true })
+  const publicationFailures: unknown[] = []
+  const writer = await openStateWriter({
+    stateDirectory,
+    onPublicationFailure: (error) => publicationFailures.push(error),
+  })
+  const realSessions = createSessionHost({
+    writer,
+    socketPath: join(root, "tend.sock"),
+  })
+  let fault: "register" | "unregister" | "loop-setup" | "loop-start" | null =
+    null
+  const sessions: SessionWiring = {
+    verbsFor: realSessions.verbsFor,
+    prepareAdapterRegistry: (update, document) => {
+      if (fault === "register" && update.replacements.length > 0) {
+        throw new Error("register boundary failed")
+      }
+      if (fault === "unregister" && update.removeContextIds.length > 0) {
+        throw new Error("unregister boundary failed")
+      }
+      return realSessions.prepareAdapterRegistry(update, document)
+    },
+  }
+  const host = startContextHosting({
+    contextsRoot,
+    stateDirectory,
+    writer,
+    pollIntervalMs: 0,
+    sessions,
+    prepareLoopHost: (options) => {
+      if (fault === "loop-setup") throw new Error("loop setup failed")
+      const host = startLoopHost(options)
+      return {
+        host,
+        prepareStart: () => {
+          if (fault === "loop-start") {
+            throw new Error("loop start preparation failed")
+          }
+          return host.start
+        },
+      }
+    },
+  })
+  running.push({ host, writer })
+  return {
+    contextsRoot,
+    writer,
+    host,
+    publicationFailures,
+    failAt: (next: typeof fault) => {
+      fault = next
+    },
+  }
 }
 
 /** A working context whose loop draws a mark every pass. */
@@ -47,7 +176,7 @@ const contextSource = (id: string, title: string, mark: string) => `
 import { defineContext, local, type Terminal } from "tend"
 const terminal: Terminal = {
   id: "fake",
-  spawn: async () => "t-1",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
   alive: async () => true,
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
@@ -62,6 +191,51 @@ export default defineContext({
       await tend.draw({ mark: ${JSON.stringify(mark)} })
     },
   },
+})
+`
+
+const staticContextSource = (id: string, title: string) => `
+import { defineContext, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineContext({
+  id: ${JSON.stringify(id)},
+  title: ${JSON.stringify(title)},
+  machine: local({ terminal }),
+})
+`
+
+const commandContextSource = (
+  id: string,
+  title: string,
+  answer: string,
+  loop = "",
+) => `
+import { defineContext, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineContext({
+  id: ${JSON.stringify(id)},
+  title: ${JSON.stringify(title)},
+  machine: local({ terminal }),
+  commands: {
+    version: {
+      description: "Answer the active version",
+      input: {},
+      async run() { return { answer: ${JSON.stringify(answer)} } },
+    },
+  },
+  ${loop}
 })
 `
 
@@ -104,12 +278,34 @@ describe("the walking skeleton", () => {
     const [context] = contextsOf(writer)
     expect(context.id).toBe("pr-babysitters")
     expect(context.title).toBe("PR Babysitters")
+    expect(context.pendingVersion).toBeNull()
     await eventually(() => {
       expect(contextsOf(writer)[0].draw).toEqual({ mark: "v1" })
     })
   })
 
-  test("an edit hot-reloads: new title, restarted loop", async () => {
+  test("an unchanged reconcile publishes no revision", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      staticContextSource("workers", "Workers"),
+    )
+    await host.tick()
+    const revision = writer.current().revision
+    let publications = 0
+    const unsubscribe = writer.subscribe(() => {
+      publications += 1
+    })
+
+    await host.tick()
+
+    unsubscribe()
+    expect(writer.current().revision).toBe(revision)
+    expect(publications).toBe(0)
+  })
+
+  test("a passing edit stands ready until explicit reload swaps the running version", async () => {
     const { contextsRoot, writer, host } = await openWorld()
     const directory = await writeContextDirectory(
       contextsRoot,
@@ -125,11 +321,903 @@ describe("the walking skeleton", () => {
       contextSource("pr-babysitters", "The Babysitters", "v2"),
     )
     await host.tick()
+    expect(contextsOf(writer)[0].title).toBe("PR Babysitters")
+    expect(contextsOf(writer)[0].draw).toEqual({ mark: "v1" })
+    expect(contextsOf(writer)[0].pendingVersion).not.toBeNull()
+    const pendingFingerprint = contextsOf(writer)[0].pendingVersion!.fingerprint
+
+    const receipt = await host.reload("pr-babysitters", pendingFingerprint)
+    expect(receipt).toEqual({
+      fingerprint: pendingFingerprint,
+      revision: writer.current().revision,
+    })
     expect(contextsOf(writer)[0].title).toBe("The Babysitters")
+    expect(contextsOf(writer)[0].pendingVersion).toBeNull()
     await eventually(() => {
       expect(contextsOf(writer)[0].draw).toEqual({ mark: "v2" })
     })
   })
+
+  test("a replay for the active fingerprint leaves a newer ready pair pending", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      staticContextSource("workers", "Workers one"),
+    )
+    await host.tick()
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      staticContextSource("workers", "Workers two"),
+    )
+    await host.tick()
+    const acceptedFingerprint = contextsOf(writer)[0].pendingVersion!.fingerprint
+    const accepted = await host.reload("workers", acceptedFingerprint)
+    expect(accepted.fingerprint).toBe(acceptedFingerprint)
+
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      staticContextSource("workers", "Workers three"),
+    )
+    await host.tick()
+    const newerFingerprint = contextsOf(writer)[0].pendingVersion!.fingerprint
+    const revision = writer.current().revision
+
+    expect(await host.reload("workers", acceptedFingerprint)).toEqual({
+      fingerprint: acceptedFingerprint,
+      revision,
+    })
+    expect(writer.current().revision).toBe(revision)
+    expect(contextsOf(writer)[0]).toMatchObject({
+      title: "Workers two",
+      pendingVersion: { fingerprint: newerFingerprint },
+    })
+
+    const retained = await host.reload(
+      "workers",
+      acceptedFingerprint,
+      "already-active",
+    )
+    expect(retained).toEqual({
+      fingerprint: acceptedFingerprint,
+      revision: revision + 1,
+    })
+    expect(writer.current().invocations["already-active"]).toEqual({
+      outcome: "result",
+      result: retained,
+    })
+    expect(writer.current().retainedInvocations).toContain("already-active")
+    expect(contextsOf(writer)[0]).toMatchObject({
+      title: "Workers two",
+      pendingVersion: { fingerprint: newerFingerprint },
+    })
+  })
+
+  test("reload refuses when neither active nor ready matches the expected fingerprint", async () => {
+    const { contextsRoot, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      staticContextSource("workers", "Workers one"),
+    )
+    await host.tick()
+
+    expect(
+      await host
+        .reload("workers", "not-the-active-fingerprint")
+        .catch((error) => error.message),
+    ).toBe('The context "workers" has no update ready to reload.')
+  })
+
+  test("concurrent per-context reloads preserve every accepted pair", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const workers = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      contextSource("workers", "Workers one", "workers-one"),
+    )
+    const planners = await writeContextDirectory(
+      contextsRoot,
+      "planners",
+      contextSource("planners", "Planners one", "planners-one"),
+    )
+    await host.tick()
+
+    await Promise.all([
+      writeFile(
+        join(workers, "tend.context.ts"),
+        contextSource("workers", "Workers two", "workers-two"),
+      ),
+      writeFile(
+        join(planners, "tend.context.ts"),
+        contextSource("planners", "Planners two", "planners-two"),
+      ),
+    ])
+    await host.tick()
+    expect(contextsOf(writer).every((context) => context.pendingVersion)).toBe(
+      true,
+    )
+
+    const pending = new Map(
+      contextsOf(writer).map((context) => [
+        context.id,
+        context.pendingVersion!.fingerprint,
+      ]),
+    )
+    const [workersReceipt, plannersReceipt] = await Promise.all([
+      host.reload("workers", pending.get("workers"), "concurrent-workers"),
+      host.reload("planners", pending.get("planners"), "concurrent-planners"),
+    ])
+
+    expect(
+      contextsOf(writer).map(({ id, title, pendingVersion }) => ({
+        id,
+        title,
+        pendingVersion,
+      })),
+    ).toEqual([
+      { id: "planners", title: "Planners two", pendingVersion: null },
+      { id: "workers", title: "Workers two", pendingVersion: null },
+    ])
+    expect(writer.current().invocations["concurrent-workers"]).toEqual({
+      outcome: "result",
+      result: workersReceipt,
+    })
+    expect(writer.current().invocations["concurrent-planners"]).toEqual({
+      outcome: "result",
+      result: plannersReceipt,
+    })
+    expect(writer.current().retainedInvocations).toEqual([
+      "concurrent-workers",
+      "concurrent-planners",
+    ])
+  })
+
+  test("a persistence failure commits neither a retained receipt nor its activation", async () => {
+    const { contextsRoot, stateDirectory, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      staticContextSource("workers", "Workers one"),
+    )
+    await host.tick()
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      staticContextSource("workers", "Workers two"),
+    )
+    await host.tick()
+    const pendingFingerprint = contextsOf(writer)[0].pendingVersion!.fingerprint
+    const standingRevision = writer.current().revision
+    await mkdir(join(stateDirectory, `${STATE_DOCUMENT_FILENAME}.tmp`))
+
+    await expect(
+      host.reload("workers", pendingFingerprint, "failed-persistence"),
+    ).rejects.toThrow()
+
+    expect(writer.current().revision).toBe(standingRevision)
+    expect(contextsOf(writer)[0]).toMatchObject({
+      title: "Workers one",
+      pendingVersion: { fingerprint: pendingFingerprint },
+    })
+    expect(
+      Object.hasOwn(writer.current().invocations, "failed-persistence"),
+    ).toBe(false)
+    expect(writer.current().retainedInvocations).not.toContain(
+      "failed-persistence",
+    )
+  })
+
+  test("stop drains a reload publication already queued behind the writer", async () => {
+    const { contextsRoot, writer, host, holdNextWrite } =
+      await openGatedWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      staticContextSource("workers", "Workers one"),
+    )
+    await host.tick()
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      staticContextSource("workers", "Workers two"),
+    )
+    await host.tick()
+
+    const held = holdNextWrite()
+    const reload = host.reload("workers")
+    await held.entered
+    let stopped = false
+    const firstStop = host.stop()
+    const secondStop = host.stop()
+    const stopping = firstStop.then(() => {
+      stopped = true
+    })
+    await Bun.sleep(0)
+
+    expect(stopped).toBe(false)
+    held.release()
+    await reload
+    await Promise.all([stopping, secondStop])
+    expect(secondStop).toBe(firstStop)
+    expect(contextsOf(writer)[0].title).toBe("Workers two")
+  })
+
+  test("stop drains a retained receipt publication for an already-active pair", async () => {
+    const { contextsRoot, writer, host, holdNextWrite } =
+      await openGatedWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      staticContextSource("workers", "Workers one"),
+    )
+    await host.tick()
+    const activeFingerprint = (await makeDirectoryFingerprinter()(directory))
+      .whole
+
+    const held = holdNextWrite()
+    const replay = host.reload(
+      "workers",
+      activeFingerprint,
+      "active-during-stop",
+    )
+    await held.entered
+    let stopped = false
+    const stopping = host.stop().then(() => {
+      stopped = true
+    })
+    await Bun.sleep(0)
+
+    expect(stopped).toBe(false)
+    held.release()
+    const receipt = await replay
+    await stopping
+    expect(writer.current().invocations["active-during-stop"]).toEqual({
+      outcome: "result",
+      result: receipt,
+    })
+  })
+
+  test("stop closes new admission while admitted work drains", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      commandContextSource("workers", "Workers one", "one"),
+    )
+    await host.tick()
+    await host.stop()
+    const revision = writer.current().revision
+
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      commandContextSource("workers", "Workers two", "two"),
+    )
+    await host.tick()
+    expect(writer.current().revision).toBe(revision)
+    await expect(
+      host.reload("workers", "any-fingerprint"),
+    ).rejects.toThrow('The context "workers" is not running.')
+    await expect(
+      host.invokeCommand("workers", "version", {}),
+    ).rejects.toThrow('The context "workers" is not running.')
+    await expect(
+      host.runArrival("workers", {
+        id: "sess-1",
+        displayName: "Session",
+        alive: true,
+      }),
+    ).rejects.toThrow('The context "workers" is not running.')
+  })
+
+  test("a queued reload promotes its exact captured pair and leaves a newer passing pair pending", async () => {
+    const { contextsRoot, writer, host, holdNextWrite } =
+      await openGatedWorld()
+    const alpha = await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      staticContextSource("alpha", "Alpha one"),
+    )
+    const blocker = await writeContextDirectory(
+      contextsRoot,
+      "blocker",
+      staticContextSource("blocker", "Blocker one"),
+    )
+    await writeFile(
+      join(alpha, "tend.view.tsx"),
+      `export default function View() { return <p>alpha</p> }`,
+    )
+    await writeFile(
+      join(blocker, "tend.view.tsx"),
+      `export default function View() { return <p>blocker</p> }`,
+    )
+    await host.tick()
+    await writeFile(
+      join(alpha, "tend.context.ts"),
+      staticContextSource("alpha", "Alpha two"),
+    )
+    await writeFile(
+      join(blocker, "tend.context.ts"),
+      staticContextSource("blocker", "Blocker two"),
+    )
+    await host.tick()
+    const alphaTwo = contextsOf(writer).find(
+      (context) => context.id === "alpha",
+    )!.pendingVersion!.fingerprint
+
+    const held = holdNextWrite()
+    const blockingReload = host.reload("blocker")
+    await held.entered
+    const alphaReload = host.reload("alpha", alphaTwo, "queued-alpha-two")
+
+    await writeFile(
+      join(alpha, "tend.context.ts"),
+      staticContextSource("alpha", "Alpha three"),
+    )
+    const alphaThree = (
+      await makeDirectoryFingerprinter()(alpha)
+    ).whole
+    const discovering = host.tick()
+    await eventually(() => {
+      expect(host.views.get("alpha", alphaThree)).toBeDefined()
+    })
+
+    held.release()
+    await blockingReload
+    const receipt = await alphaReload
+    await discovering
+
+    const current = contextsOf(writer).find((context) => context.id === "alpha")!
+    expect(receipt.fingerprint).toBe(alphaTwo)
+    expect(writer.current().invocations["queued-alpha-two"]).toEqual({
+      outcome: "result",
+      result: receipt,
+    })
+    expect(current.title).toBe("Alpha two")
+    expect(current.pendingVersion).toEqual({ fingerprint: alphaThree })
+  })
+
+  test("duplicate queued reloads cannot both acknowledge the same pending pair", async () => {
+    const { contextsRoot, writer, host, holdNextWrite } =
+      await openGatedWorld()
+    const alpha = await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      staticContextSource("alpha", "Alpha one"),
+    )
+    const blocker = await writeContextDirectory(
+      contextsRoot,
+      "blocker",
+      staticContextSource("blocker", "Blocker one"),
+    )
+    await host.tick()
+    await writeFile(
+      join(alpha, "tend.context.ts"),
+      staticContextSource("alpha", "Alpha two"),
+    )
+    await writeFile(
+      join(blocker, "tend.context.ts"),
+      staticContextSource("blocker", "Blocker two"),
+    )
+    await host.tick()
+
+    const held = holdNextWrite()
+    const blockingReload = host.reload("blocker")
+    await held.entered
+    const first = host.reload("alpha")
+    const duplicate = host.reload("alpha")
+    held.release()
+    await blockingReload
+    const results = await Promise.allSettled([first, duplicate])
+
+    expect(results.map((result) => result.status).sort()).toEqual([
+      "fulfilled",
+      "rejected",
+    ])
+    expect(contextsOf(writer).find((context) => context.id === "alpha")!.title)
+      .toBe("Alpha two")
+  })
+
+  test("a cross-directory id claim appearing while reload is queued refuses the stale target", async () => {
+    const { contextsRoot, writer, host, holdNextWrite } =
+      await openGatedWorld()
+    const alpha = await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      staticContextSource("alpha", "Alpha one"),
+    )
+    const beta = await writeContextDirectory(
+      contextsRoot,
+      "beta",
+      staticContextSource("beta", "Beta one"),
+    )
+    const blocker = await writeContextDirectory(
+      contextsRoot,
+      "blocker",
+      staticContextSource("blocker", "Blocker one"),
+    )
+    await writeFile(
+      join(beta, "tend.view.tsx"),
+      `export default function View() { return <p>beta</p> }`,
+    )
+    await host.tick()
+    await writeFile(
+      join(alpha, "tend.context.ts"),
+      staticContextSource("shared", "Alpha shared"),
+    )
+    await writeFile(
+      join(blocker, "tend.context.ts"),
+      staticContextSource("blocker", "Blocker two"),
+    )
+    await host.tick()
+
+    const held = holdNextWrite()
+    const blockingReload = host.reload("blocker")
+    await held.entered
+    const alphaReload = host.reload("alpha")
+    await writeFile(
+      join(beta, "tend.context.ts"),
+      staticContextSource("shared", "Beta shared"),
+    )
+    const betaShared = (
+      await makeDirectoryFingerprinter()(beta)
+    ).whole
+    const discovering = host.tick()
+    await eventually(() => {
+      expect(host.views.get("beta", betaShared)).toBeDefined()
+    })
+
+    held.release()
+    await blockingReload
+    await expect(alphaReload).rejects.toThrow(
+      'Directories alpha and beta both declare "shared".',
+    )
+    await discovering
+    expect(contextsOf(writer).some((context) => context.id === "shared")).toBe(
+      false,
+    )
+    expect(contextsOf(writer).find((context) => context.id === "alpha")!.title)
+      .toBe("Alpha one")
+  })
+
+  test("removing a directory while its reload is queued cannot produce a success receipt", async () => {
+    const { contextsRoot, writer, host, holdNextWrite } =
+      await openGatedWorld()
+    const alpha = await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      staticContextSource("alpha", "Alpha one"),
+    )
+    const blocker = await writeContextDirectory(
+      contextsRoot,
+      "blocker",
+      staticContextSource("blocker", "Blocker one"),
+    )
+    await writeFile(
+      join(alpha, "tend.view.tsx"),
+      `export default function View() { return <p>alpha</p> }`,
+    )
+    await host.tick()
+    await writeFile(
+      join(alpha, "tend.context.ts"),
+      staticContextSource("alpha", "Alpha two"),
+    )
+    await writeFile(
+      join(blocker, "tend.context.ts"),
+      staticContextSource("blocker", "Blocker two"),
+    )
+    await host.tick()
+    const pending = contextsOf(writer).find(
+      (context) => context.id === "alpha",
+    )!.pendingVersion!.fingerprint
+
+    const held = holdNextWrite()
+    const blockingReload = host.reload("blocker")
+    await held.entered
+    const alphaReload = host.reload("alpha")
+    await rm(alpha, { recursive: true })
+    const discovering = host.tick()
+    /* The removal pass has an async directory read before it retires alpha.
+       Yield through that read without using early view disappearance as the
+       signal: the published href must remain serviceable until commit. */
+    await Bun.sleep(0)
+    expect(host.views.get("alpha", pending)).toBeDefined()
+
+    held.release()
+    await blockingReload
+    await expect(alphaReload).rejects.toThrow(
+      'The context "alpha" has no update ready to reload.',
+    )
+    await discovering
+    expect(host.views.get("alpha", pending)).toBeUndefined()
+  })
+
+  test("a removed directory keeps its published commands and view until removal commits", async () => {
+    const { contextsRoot, writer, host, holdNextWrite } =
+      await openGatedWorld()
+    const alpha = await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      commandContextSource("alpha", "Alpha", "one"),
+    )
+    await writeFile(
+      join(alpha, "tend.view.tsx"),
+      `export default function View() { return <p>alpha</p> }`,
+    )
+    await host.tick()
+    const fingerprint = contextsOf(writer)[0].view!.fingerprint
+
+    const held = holdNextWrite()
+    await rm(alpha, { recursive: true })
+    const removing = host.tick()
+    await held.entered
+    let command: unknown
+    let source: string | undefined
+    try {
+      command = await host
+        .invokeCommand("alpha", "version", {})
+        .catch((error) => error)
+      source = host.views.get("alpha", fingerprint)
+    } finally {
+      held.release()
+      await removing
+    }
+
+    expect(command).toEqual({ answer: "one" })
+    expect(source).toContain("alpha")
+    await expect(host.invokeCommand("alpha", "version", {})).rejects.toThrow(
+      'The context "alpha" is not running.',
+    )
+    expect(host.views.get("alpha", fingerprint)).toBeUndefined()
+  })
+
+  test("a queued id-changing reload installs that exact id and leaves a newer id change pending", async () => {
+    const { contextsRoot, writer, host, holdNextWrite } =
+      await openGatedWorld()
+    const alpha = await writeContextDirectory(
+      contextsRoot,
+      "alpha",
+      staticContextSource("alpha", "Alpha one"),
+    )
+    const blocker = await writeContextDirectory(
+      contextsRoot,
+      "blocker",
+      staticContextSource("blocker", "Blocker one"),
+    )
+    await writeFile(
+      join(alpha, "tend.view.tsx"),
+      `export default function View() { return <p>alpha</p> }`,
+    )
+    await writeFile(
+      join(blocker, "tend.view.tsx"),
+      `export default function View() { return <p>blocker</p> }`,
+    )
+    await host.tick()
+    await writeFile(
+      join(alpha, "tend.context.ts"),
+      staticContextSource("middle", "Middle"),
+    )
+    await writeFile(
+      join(blocker, "tend.context.ts"),
+      staticContextSource("blocker", "Blocker two"),
+    )
+    await host.tick()
+    const middleFingerprint = contextsOf(writer).find(
+      (context) => context.id === "alpha",
+    )!.pendingVersion!.fingerprint
+
+    const held = holdNextWrite()
+    const blockingReload = host.reload("blocker")
+    await held.entered
+    const alphaReload = host.reload("alpha")
+    await writeFile(
+      join(alpha, "tend.context.ts"),
+      staticContextSource("newest", "Newest"),
+    )
+    const newestFingerprint = (
+      await makeDirectoryFingerprinter()(alpha)
+    ).whole
+    const discovering = host.tick()
+    await eventually(() => {
+      expect(host.views.get("newest", newestFingerprint)).toBeDefined()
+    })
+
+    held.release()
+    await blockingReload
+    const receipt = await alphaReload
+    await discovering
+
+    expect(receipt.fingerprint).toBe(middleFingerprint)
+    expect(contextsOf(writer).some((context) => context.id === "alpha")).toBe(
+      false,
+    )
+    const middle = contextsOf(writer).find((context) => context.id === "middle")!
+    expect(middle.title).toBe("Middle")
+    expect(middle.pendingVersion).toEqual({ fingerprint: newestFingerprint })
+  })
+
+  test.each([
+    ["register", "workers", "Workers two", false],
+    ["unregister", "renamed", "Renamed", false],
+    ["loop-setup", "workers", "Workers two", true],
+    ["loop-start", "workers", "Workers two", true],
+  ] as const)(
+    "a %s handoff fault cannot publish state that the runtime did not install",
+    async (boundary, nextId, nextTitle, withLoop) => {
+      const {
+        contextsRoot,
+        writer,
+        host,
+        publicationFailures,
+        failAt,
+      } = await openFaultWorld()
+      const directory = await writeContextDirectory(
+        contextsRoot,
+        "workers",
+        commandContextSource("workers", "Workers one", "one"),
+      )
+      await host.tick()
+      await writeFile(
+        join(directory, "tend.context.ts"),
+        commandContextSource(
+          nextId,
+          nextTitle,
+          "two",
+          withLoop
+            ? `loop: { every: "30s", async run() {} },`
+            : undefined,
+        ),
+      )
+      await host.tick()
+      const standing = contextsOf(writer)[0]
+      expect(standing.title).toBe("Workers one")
+      expect(standing.pendingVersion).not.toBeNull()
+
+      failAt(boundary)
+      await expect(
+        host.reload(
+          "workers",
+          standing.pendingVersion!.fingerprint,
+          `preparation-${boundary}`,
+        ),
+      ).rejects.toThrow()
+
+      expect(contextsOf(writer)[0].id).toBe("workers")
+      expect(contextsOf(writer)[0].title).toBe("Workers one")
+      expect(contextsOf(writer)[0].pendingVersion).not.toBeNull()
+      expect(await host.invokeCommand("workers", "version", {})).toEqual({
+        answer: "one",
+      })
+      expect(publicationFailures).toEqual([])
+      expect(
+        Object.hasOwn(
+          writer.current().invocations,
+          `preparation-${boundary}`,
+        ),
+      ).toBe(false)
+      expect(writer.current().retainedInvocations).not.toContain(
+        `preparation-${boundary}`,
+      )
+    },
+  )
+
+  test("the accepted reload publishes before its first loop turn can enter user code", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-hosting-loop-order-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    const writer = await openStateWriter({ stateDirectory })
+    const scheduled: Array<() => void> = []
+    const host = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      pollIntervalMs: 0,
+      timers: {
+        setTimeout: (callback) => {
+          scheduled.push(callback)
+          return callback
+        },
+        clearTimeout: () => {},
+      },
+    })
+    running.push({ host, writer })
+    const events: string[] = []
+    const gateKey = `tend-loop-order-${crypto.randomUUID()}`
+    let releaseRun!: () => void
+    const runGate = new Promise<void>((resolve) => {
+      releaseRun = resolve
+    })
+    Reflect.set(globalThis, Symbol.for(gateKey), () => {
+      events.push("loop-entered")
+      return runGate
+    })
+    try {
+      const directory = await writeContextDirectory(
+        contextsRoot,
+        "workers",
+        commandContextSource("workers", "Workers one", "one"),
+      )
+      await host.tick()
+      await writeFile(
+        join(directory, "tend.context.ts"),
+        commandContextSource(
+          "workers",
+          "Workers two",
+          "two",
+          `loop: {
+            every: "30s",
+            async run() {
+              await (globalThis as any)[Symbol.for(${JSON.stringify(gateKey)})]()
+            },
+          },`,
+        ),
+      )
+      await host.tick()
+      let publishedAnswer: unknown
+      writer.subscribe((document) => {
+        if (document.contexts[0]?.title === "Workers two") {
+          events.push("subscriber")
+          publishedAnswer = document.invocations["loop-order-reload"]
+        }
+      })
+
+      const receipt = await host.reload(
+        "workers",
+        contextsOf(writer)[0].pendingVersion!.fingerprint,
+        "loop-order-reload",
+      )
+      events.push("receipt")
+
+      expect(events).toEqual(["subscriber", "receipt"])
+      expect(publishedAnswer).toEqual({ outcome: "result", result: receipt })
+      expect(scheduled).toHaveLength(1)
+      scheduled[0]!()
+      expect(events).toEqual(["subscriber", "receipt", "loop-entered"])
+      releaseRun()
+    } finally {
+      Reflect.deleteProperty(globalThis, Symbol.for(gateKey))
+      releaseRun()
+    }
+  })
+
+  test("a post-publication loop scheduler throw cannot reject an accepted reload", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-hosting-loop-schedule-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    const writer = await openStateWriter({ stateDirectory })
+    const scheduled: Array<() => void> = []
+    let scheduleAttempts = 0
+    const host = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      pollIntervalMs: 0,
+      timers: {
+        setTimeout: (callback, delayMs) => {
+          scheduleAttempts += 1
+          if (delayMs === 0 && scheduleAttempts === 1) {
+            throw new Error("timer schedule failed")
+          }
+          scheduled.push(callback)
+          return callback
+        },
+        clearTimeout: () => {},
+      },
+    })
+    running.push({ host, writer })
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      commandContextSource("workers", "Workers one", "one"),
+    )
+    await host.tick()
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      commandContextSource(
+        "workers",
+        "Workers two",
+        "two",
+        `loop: { every: "30s", async run() {} },`,
+      ),
+    )
+    await host.tick()
+
+    const events: string[] = []
+    writer.subscribe((document) => {
+      if (document.contexts[0]?.title === "Workers two") {
+        events.push("subscriber")
+      }
+    })
+    const receipt = await host.reload("workers")
+    events.push("receipt")
+
+    expect(events).toEqual(["subscriber", "receipt"])
+    expect(receipt.revision).toBe(writer.current().revision)
+    expect(contextsOf(writer)[0]!.title).toBe("Workers two")
+    expect(await host.invokeCommand("workers", "version", {})).toEqual({
+      answer: "two",
+    })
+    await eventually(() =>
+      expect(contextsOf(writer)[0]!.conditions).toContainEqual({
+        kind: "loop-failing",
+        detail: "timer schedule failed",
+      }),
+    )
+    await eventually(() => expect(scheduled).toHaveLength(1))
+  })
+
+  test("reload refuses with the approved sentence when no version is pending", async () => {
+    const { contextsRoot, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      contextSource("workers", "Workers", "v1"),
+    )
+    await host.tick()
+
+    expect(await host.reload("workers").catch((error) => error.message)).toBe(
+      'The context "workers" has no update ready to reload.',
+    )
+  })
+
+  test("old commands keep dispatching until reload, then the new command answers", async () => {
+    const { contextsRoot, host } = await openWorld()
+    const source = (answer: string) => `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+        kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers", title: "Workers", machine: local({ terminal }),
+        commands: {
+          version: {
+            description: "Answer the active version", input: {},
+            async run() { return { answer: ${JSON.stringify(answer)} } },
+          },
+        },
+      })
+    `
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      source("old"),
+    )
+    await host.tick()
+    expect(await host.invokeCommand("workers", "version", {})).toEqual({
+      answer: "old",
+    })
+
+    await writeFile(join(directory, "tend.context.ts"), source("new"))
+    await host.tick()
+    expect(await host.invokeCommand("workers", "version", {})).toEqual({
+      answer: "old",
+    })
+
+    await host.reload("workers")
+    expect(await host.invokeCommand("workers", "version", {})).toEqual({
+      answer: "new",
+    })
+  })
+
+  test.each(["toString", "constructor", "__proto__"])(
+    "prototype-named command %s is absent unless the context owns it",
+    async (commandName) => {
+      const { contextsRoot, host } = await openWorld()
+      await writeContextDirectory(
+        contextsRoot,
+        "workers",
+        commandContextSource("workers", "Workers", "one"),
+      )
+      await host.tick()
+
+      await expect(
+        host.invokeCommand("workers", commandName, {}),
+      ).rejects.toThrow(
+        `The context "workers" has no command "${commandName}".`,
+      )
+    },
+  )
 
   test("a broken edit keeps the last working version, wearing reload-failing", async () => {
     const { contextsRoot, writer, host } = await openWorld()
@@ -156,8 +1244,11 @@ describe("the walking skeleton", () => {
       contextSource("pr-babysitters", "Fixed", "v3"),
     )
     await host.tick()
-    expect(contextsOf(writer)[0].title).toBe("Fixed")
+    expect(contextsOf(writer)[0].title).toBe("PR Babysitters")
     expect(contextsOf(writer)[0].conditions).toEqual([])
+    expect(contextsOf(writer)[0].pendingVersion).not.toBeNull()
+    await host.reload("pr-babysitters")
+    expect(contextsOf(writer)[0].title).toBe("Fixed")
   })
 
   test("a failed entry-graph activation keeps the previous code and view together", async () => {
@@ -170,7 +1261,7 @@ describe("the walking skeleton", () => {
       import { title } from "./context-helper"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -217,12 +1308,129 @@ describe("the walking skeleton", () => {
       `export const title = "New"`,
     )
     await host.tick()
-    const fixed = contextsOf(writer)[0]
-    expect(fixed.title).toBe("New")
-    expect(fixed.view?.fingerprint).not.toBe(firstView.fingerprint)
-    expect(host.views.get("workers", fixed.view!.fingerprint)).toContain(
+    const ready = contextsOf(writer)[0]
+    expect(ready.title).toBe("Old")
+    expect(ready.view).toEqual(firstView)
+    expect(ready.pendingVersion).not.toBeNull()
+    expect(
+      host.views.get("workers", ready.pendingVersion!.fingerprint),
+    ).toContain(
       "new view",
     )
+
+    await host.reload("workers")
+    const fixed = contextsOf(writer)[0]
+    expect(fixed.title).toBe("New")
+    expect(fixed.view?.fingerprint).toBe(ready.pendingVersion!.fingerprint)
+    expect(fixed.pendingVersion).toBeNull()
+  })
+
+  test("a view-only edit waits for reload without evaluating the context again", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const key = `tend-view-only-${crypto.randomUUID()}`
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const bag = globalThis as Record<string, number>
+      bag[${JSON.stringify(key)}] = (bag[${JSON.stringify(key)}] ?? 0) + 1
+      const terminal: Terminal = {
+        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+        kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({ id: "workers", title: "Workers", machine: local({ terminal }) })
+      `,
+    )
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `export default function View() { return <p>view one</p> }`,
+    )
+    await host.tick()
+    const activeView = contextsOf(writer)[0].view!
+    expect((globalThis as unknown as Record<string, number>)[key]).toBe(1)
+
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `export default function View() { return <p>view two</p> }`,
+    )
+    await host.tick()
+    const ready = contextsOf(writer)[0]
+    expect(ready.view).toEqual(activeView)
+    expect(ready.pendingVersion).not.toBeNull()
+    expect((globalThis as unknown as Record<string, number>)[key]).toBe(1)
+
+    await host.reload("workers")
+    expect(contextsOf(writer)[0].view?.fingerprint).toBe(
+      ready.pendingVersion!.fingerprint,
+    )
+    expect((globalThis as unknown as Record<string, number>)[key]).toBe(1)
+  })
+
+  test("an external symlink target edit stands as the pending version", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      import { title } from "./title"
+      const terminal: Terminal = {
+        id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+        kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({ id: "workers", title, machine: local({ terminal }) })
+      `,
+    )
+    const externalTitle = join(contextsRoot, "shared-title.ts")
+    await writeFile(externalTitle, `export const title = "Before"`)
+    await symlink(externalTitle, join(directory, "title.ts"))
+    await host.tick()
+    expect(contextsOf(writer)[0].title).toBe("Before")
+
+    await writeFile(externalTitle, `export const title = "After"`)
+    await host.tick()
+    expect(contextsOf(writer)[0].title).toBe("Before")
+    expect(contextsOf(writer)[0].pendingVersion).not.toBeNull()
+
+    await host.reload("workers")
+    expect(contextsOf(writer)[0].title).toBe("After")
+  })
+
+  test("ready-then-edited keeps the newest passing build standing", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      contextSource("workers", "One", "one"),
+    )
+    await host.tick()
+
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      contextSource("workers", "Two", "two"),
+    )
+    await host.tick()
+    const passingTwo = contextsOf(writer)[0].pendingVersion
+    expect(passingTwo).not.toBeNull()
+
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `throw new Error("three is broken")\nexport default {}`,
+    )
+    await host.tick()
+    expect(contextsOf(writer)[0].pendingVersion).toEqual(passingTwo)
+    expect(contextsOf(writer)[0].conditions[0].kind).toBe("reload-failing")
+
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      contextSource("workers", "Four", "four"),
+    )
+    await host.tick()
+    expect(contextsOf(writer)[0].pendingVersion).not.toEqual(passingTwo)
+    expect(contextsOf(writer)[0].conditions).toEqual([])
+    await host.reload("workers")
+    expect(contextsOf(writer)[0].title).toBe("Four")
   })
 
   test("successful view history is bounded while the newest immutable href stays served", async () => {
@@ -239,10 +1447,14 @@ describe("the walking skeleton", () => {
         `export default function View() { return <p>view ${version}</p> }`,
       )
       await host.tick()
-      fingerprints.push(contextsOf(writer)[0].view!.fingerprint)
+      const context = contextsOf(writer)[0]
+      fingerprints.push(
+        context.pendingVersion?.fingerprint ?? context.view!.fingerprint,
+      )
     }
 
-    expect(host.views.get("workers", fingerprints[0]!)).toBeUndefined()
+    expect(host.views.get("workers", fingerprints[0]!)).toContain("view 0")
+    expect(host.views.get("workers", fingerprints[1]!)).toBeUndefined()
     expect(host.views.get("workers", fingerprints.at(-1)!)).toContain("view 17")
   })
 
@@ -397,7 +1609,7 @@ describe("the walking skeleton", () => {
       import { defineContext, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -423,6 +1635,7 @@ describe("the walking skeleton", () => {
       contextSource("pr-babysitters", "V2", "v2-live"),
     )
     await host.tick()
+    await host.reload("pr-babysitters")
     await eventually(() => {
       expect(contextsOf(writer)[0].draw).toEqual({ mark: "v2-live" })
     })
@@ -441,7 +1654,7 @@ describe("the walking skeleton", () => {
       import { defineContext, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -473,7 +1686,7 @@ describe("the walking skeleton", () => {
       import { defineContext, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -486,6 +1699,7 @@ describe("the walking skeleton", () => {
       `,
     )
     await host.tick()
+    await host.reload("pr-babysitters")
     expect(contextsOf(writer)[0].title).toBe("Loopless")
     expect(contextsOf(writer)[0].conditions).toEqual([])
   })
@@ -561,6 +1775,7 @@ describe("the walking skeleton", () => {
       contextSource("new-name", "New", "v2"),
     )
     await host.tick()
+    await host.reload("old-name")
     expect(contextsOf(writer).map((entry) => entry.id)).toEqual(["new-name"])
   })
 
@@ -573,7 +1788,7 @@ describe("the walking skeleton", () => {
       import { defineContext, ssh, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -600,7 +1815,7 @@ describe("the walking skeleton", () => {
       import { defineContext, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -645,7 +1860,7 @@ describe("the walking skeleton", () => {
       import { defineContext, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -706,7 +1921,7 @@ describe("the walking skeleton", () => {
       import { defineContext, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-9",
+        spawn: () => ({ result: Promise.resolve("t-9"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -771,7 +1986,7 @@ describe("the walking skeleton", () => {
       import { defineContext, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -802,6 +2017,7 @@ describe("the walking skeleton", () => {
         contextSource("greeting", "New greeting", "new"),
       )
       await host.tick()
+      await host.reload("greeting")
       release()
       await pending
 
@@ -831,6 +2047,7 @@ describe("the walking skeleton", () => {
             href: "/v1/views/shared/stale",
             fingerprint: "stale",
           },
+          pendingVersion: null,
           conditions: [],
           sessions: [
             {

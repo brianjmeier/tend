@@ -9,6 +9,7 @@ import {
 import type { TendCanvasSnapshot } from "../ui/src/client"
 import { startContextHosting, type ContextHost } from "./context-hosting"
 import { startDaemonServer, type DaemonServer } from "./daemon-server"
+import { buildProcedures } from "./procedures"
 import { createSessionHost } from "./session-host"
 import { openStateWriter, type StateWriter } from "./state-writer"
 
@@ -60,7 +61,11 @@ const openWorld = async (): Promise<World> => {
   const server = await startDaemonServer({
     socketPath,
     writer,
-    procedures: {},
+    procedures: buildProcedures({
+      sessions,
+      reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
+        host.reload(contextId, expectedFingerprint, retainedInvocationId),
+    }),
     views: host.views,
     resolveProcedure: (name) => {
       const segments = name.split(".")
@@ -77,7 +82,7 @@ const contextSource = (id: string, title: string, mark: string) => `
 import { defineContext, local, type Terminal } from "tend"
 const terminal: Terminal = {
   id: "fake",
-  spawn: async () => "t-1",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
   alive: async () => true,
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
@@ -152,7 +157,7 @@ describe("a command over the wire — §7's complete integration", () => {
       import { defineContext, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -213,7 +218,7 @@ describe("a command over the wire — §7's complete integration", () => {
 })
 
 describe("views over the wire — §8", () => {
-  test("a context's view bundles, serves per fingerprint, and a view-only edit never reactivates", async () => {
+  test("a context's view bundles per fingerprint and a view-only edit waits for explicit reload", async () => {
     const world = await openWorld()
     const directory = join(world.contextsRoot, "workers")
     await mkdir(directory, { recursive: true })
@@ -226,7 +231,7 @@ describe("views over the wire — §8", () => {
       bag[${JSON.stringify("KEY")}] = ((bag[${JSON.stringify("KEY")}] as number) ?? 0) + 1
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),
@@ -269,7 +274,7 @@ describe("views over the wire — §8", () => {
     expect(source).toContain("tend.view.tend/ui")
     expect(source).toContain("hand-rolled")
 
-    /* A view-only edit: new fingerprint, same activation. */
+    /* A view-only edit stands ready: old view and activation stay whole. */
     await writeFile(
       join(directory, "tend.view.tsx"),
       `
@@ -279,18 +284,38 @@ describe("views over the wire — §8", () => {
       `,
     )
     await world.host.tick()
-    const after = await decodeUntil(
+    const ready = await decodeUntil(
       world,
       (candidate) =>
-        candidate.contexts[0]?.view !== null &&
-        candidate.contexts[0].view.fingerprint !== view.fingerprint,
+        candidate.contexts[0]?.pendingVersion !== null,
     )
     expect(bag[activationKey]).toBe(1)
+    expect(ready.contexts[0].view).toEqual(view)
+    const pendingFingerprint = ready.contexts[0].pendingVersion!.fingerprint
     const rebuilt = await fetch(
-      `http://tend.local${after.contexts[0].view!.href}`,
+      `http://tend.local/v1/views/workers/${pendingFingerprint}`,
       { unix: world.socketPath },
     )
     expect(await rebuilt.text()).toContain("rewritten entirely")
+
+    const reloaded = await fetch("http://tend.local/v1/rpc/host.reload", {
+      method: "POST",
+      unix: world.socketPath,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        contextId: "workers",
+        expectedFingerprint: pendingFingerprint,
+      }),
+    })
+    expect(reloaded.status).toBe(200)
+    const after = await decodeUntil(
+      world,
+      (candidate) =>
+        candidate.contexts[0]?.view?.fingerprint === pendingFingerprint &&
+        candidate.contexts[0]?.pendingVersion === null,
+    )
+    expect(after.contexts[0].view?.fingerprint).toBe(pendingFingerprint)
+    expect(bag[activationKey]).toBe(1)
   })
 
   test("a broken view narrates reload-failing while the context keeps running", async () => {
@@ -309,7 +334,8 @@ export default nothing(`,
     await world.host.tick()
     const snapshot = await decodeUntil(
       world,
-      (candidate) => candidate.contexts[0]?.frame !== null,
+      (candidate) =>
+        candidate.contexts[0]?.frame?.kind === "reload-failing",
     )
     expect(snapshot.contexts[0].frame?.kind).toBe("reload-failing")
     expect(snapshot.contexts[0].title).toBe("Workers")
@@ -328,7 +354,7 @@ describe("cards over the wire — §9's slots", () => {
       import { defineContext, local, type Terminal } from "tend"
       const terminal: Terminal = {
         id: "fake",
-        spawn: async () => "t-1",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
         alive: async () => true,
         kill: async () => {},
         attach: () => ({ argv: ["fake"] }),

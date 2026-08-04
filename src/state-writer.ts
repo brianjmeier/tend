@@ -36,15 +36,27 @@ import {
 
 export const STATE_DOCUMENT_FILENAME = "state-document.json"
 
+export type StateUpdate = (document: StateDocument) => StateDocument
+
+export type ConditionalStateUpdate = (
+  document: StateDocument,
+) => StateDocument | undefined
+
 export type StateWriter = {
   /** The latest committed document. Immutable — hold it as long as you like. */
   current(): StateDocument
   /** Queue an update; resolves with the applied document once it is on disk. */
-  write(update: (document: StateDocument) => StateDocument): Promise<StateDocument>
+  write(
+    update: StateUpdate,
+    /** Synchronous host-state handoff after persistence/current update and
+     *  before snapshot subscribers observe the commit. Must not throw. */
+    beforePublish?: () => void,
+  ): Promise<StateDocument>
   /** Queue a conditional update. Returning undefined decides, against the
    *  serialized current document, that no commit or revision is needed. */
   writeIfChanged(
-    update: (document: StateDocument) => StateDocument | undefined,
+    update: ConditionalStateUpdate,
+    beforePublish?: () => void,
   ): Promise<StateDocument>
   /** Hear every committed document, in order. Returns the unsubscribe. */
   subscribe(listener: (document: StateDocument) => void): () => void
@@ -64,6 +76,9 @@ const deepFreeze = <T>(value: T): T => {
 
 export const openStateWriter = async (options: {
   stateDirectory: string
+  /** Test seam for a fatal in-process publication handoff defect. Production
+   *  rethrows it on the next microtask after publishing the accepted state. */
+  onPublicationFailure?: (error: unknown) => void
 }): Promise<StateWriter> => {
   const documentPath = join(options.stateDirectory, STATE_DOCUMENT_FILENAME)
   const temporaryPath = `${documentPath}.tmp`
@@ -96,13 +111,32 @@ export const openStateWriter = async (options: {
   let tail: Promise<unknown> = Promise.resolve()
   const listeners = new Set<(document: StateDocument) => void>()
 
+  const reportPublicationFailure = (failure: unknown): void => {
+    try {
+      if (options.onPublicationFailure !== undefined) {
+        options.onPublicationFailure(failure)
+      } else {
+        queueMicrotask(() => {
+          throw failure
+        })
+      }
+    } catch (reportingFailure) {
+      /* Even a broken injected fatal sink cannot turn an accepted document
+         back into a rejected write. Keep the sink failure fatal, but late. */
+      queueMicrotask(() => {
+        throw reportingFailure
+      })
+    }
+  }
+
   const persist = async (document: StateDocument) => {
     await writeFile(temporaryPath, `${JSON.stringify(document, null, 2)}\n`)
     await rename(temporaryPath, documentPath)
   }
 
   const queueUpdate = (
-    update: (document: StateDocument) => StateDocument | undefined,
+    update: ConditionalStateUpdate,
+    beforePublish?: () => void,
   ): Promise<StateDocument> => {
     if (closed) {
       return Promise.reject(
@@ -112,9 +146,16 @@ export const openStateWriter = async (options: {
     const applied = tail.then(async () => {
       const updated = update(current)
       if (updated === undefined) return current
-      const next = deepFreeze({ ...updated, revision: current.revision + 1 })
+      const nextRevision = current.revision + 1
+      const next = deepFreeze({ ...updated, revision: nextRevision })
       await persist(next)
       current = next
+      let publicationFailure: unknown
+      try {
+        beforePublish?.()
+      } catch (error) {
+        publicationFailure = error
+      }
       for (const listener of listeners) {
         try {
           listener(next)
@@ -124,6 +165,9 @@ export const openStateWriter = async (options: {
              Loud, not silent — this names a bug in whoever subscribed. */
           console.error("[tend] a state subscriber failed:", error)
         }
+      }
+      if (publicationFailure !== undefined) {
+        reportPublicationFailure(publicationFailure)
       }
       return next
     })

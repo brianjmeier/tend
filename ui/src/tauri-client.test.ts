@@ -70,6 +70,7 @@ const wireContext = (overrides: Record<string, unknown> = {}) => ({
   title: "PR Babysitters",
   draw: { anything: ["opaque"] },
   view: null,
+  pendingVersion: null,
   sessions: [
     {
       id: "sess-15",
@@ -117,7 +118,9 @@ interface HarnessOptions {
     method?: string
     path: string
     body?: number[]
-  }) => { status: number; body?: unknown; rawBody?: string }
+  }) =>
+    | { status: number; body?: unknown; rawBody?: string }
+    | Promise<{ status: number; body?: unknown; rawBody?: string }>
 }
 
 const createHarness = (options: HarnessOptions = {}) => {
@@ -176,7 +179,7 @@ const createHarness = (options: HarnessOptions = {}) => {
           request: { method?: string; path: string; body?: number[] }
         }
       ).request
-      const answered: { status: number; body?: unknown; rawBody?: string } = (
+      const answered: { status: number; body?: unknown; rawBody?: string } = await (
         options.daemonRequest ??
         (() => ({ status: 200, body: { argv: ["fake", "attach", "sess-15"] } }))
       )(request)
@@ -728,5 +731,298 @@ describe("the command dispatcher", () => {
     expect(
       world.client.dispatchCommand("pr-babysitters", "babysit-pr", {}),
     ).rejects.toThrow("The command needs its url.")
+  })
+})
+
+describe("explicit reload", () => {
+  test("abort releases a hung native reload call without starting a replay", async () => {
+    let calls = 0
+    const world = await started({
+      daemonRequest: async () => {
+        calls += 1
+        return new Promise(() => {})
+      },
+    })
+    const controller = new AbortController()
+    const reloading = world.client.reloadContext(
+      "pr-babysitters",
+      "ready456",
+      controller.signal,
+    )
+    await settle()
+
+    controller.abort()
+
+    await expect(reloading).rejects.toEqual(
+      expect.objectContaining({ name: "AbortError" }),
+    )
+    expect(calls).toBe(1)
+    expect(world.streams).toHaveLength(1)
+  })
+
+  test("an ambiguous post-write outcome reconnects and replays one stable invocation id", async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    const world = await started({
+      daemonRequest: (request) => {
+        const body = JSON.parse(
+          new TextDecoder().decode(Uint8Array.from(request.body ?? [])),
+        ) as Record<string, unknown>
+        bodies.push(body)
+        if (bodies.filter((body) => body.retainAnswer === true).length === 1) {
+          throw new Error("the committed response was lost")
+        }
+        return {
+          status: 200,
+          body: { fingerprint: "ready-replayed", revision: 5 },
+        }
+      },
+    })
+
+    const reloading = world.client.reloadContext(
+      "pr-babysitters",
+      "ready-replayed",
+    )
+    await settle()
+    expect(bodies).toHaveLength(1)
+    expect(world.statuses()).toContain("unavailable")
+    expect(world.streams).toHaveLength(2)
+
+    world.streams[1].emit(helloLine(TEND_BUILD_ID, "s-2"))
+    world.streams[1].emit(statusLine("s-2"))
+    world.streams[1].emit(snapshotLine(canvas(5), 2, "s-2"))
+
+    await expect(reloading).resolves.toEqual({
+      fingerprint: "ready-replayed",
+      revision: 5,
+    })
+    expect(bodies).toHaveLength(3)
+    expect(bodies[0]).toEqual(bodies[1])
+    expect(bodies[0]?.contextId).toBe("pr-babysitters")
+    expect(bodies[0]?.expectedFingerprint).toBe("ready-replayed")
+    expect(bodies[0]?.retainAnswer).toBe(true)
+    expect(typeof bodies[0]?.invocationId).toBe("string")
+    expect(bodies[2]).toEqual({
+      contextId: "pr-babysitters",
+      expectedFingerprint: "ready-replayed",
+      invocationId: bodies[0]?.invocationId,
+      acknowledgeAnswer: true,
+    })
+  })
+
+  test("a malformed success remains ambiguous and abort cleans up its replay wait", async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    const world = await started({
+      daemonRequest: (request) => {
+        bodies.push(
+          JSON.parse(
+            new TextDecoder().decode(Uint8Array.from(request.body ?? [])),
+          ) as Record<string, unknown>,
+        )
+        return { status: 200, rawBody: "{" }
+      },
+    })
+    const controller = new AbortController()
+    const reloading = world.client.reloadContext(
+      "pr-babysitters",
+      "ready456",
+      controller.signal,
+    )
+    await settle()
+    expect(world.streams).toHaveLength(2)
+
+    controller.abort()
+    await expect(reloading).rejects.toEqual(
+      expect.objectContaining({ name: "AbortError" }),
+    )
+    world.streams[1].emit(helloLine(TEND_BUILD_ID, "s-2"))
+    world.streams[1].emit(statusLine("s-2"))
+    world.streams[1].emit(snapshotLine(canvas(5), 2, "s-2"))
+    await settle()
+    expect(bodies).toHaveLength(1)
+  })
+
+  test("a definitive reload refusal does not reconnect or replay", async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    const world = await started({
+      daemonRequest: (request) => {
+        bodies.push(
+          JSON.parse(
+            new TextDecoder().decode(Uint8Array.from(request.body ?? [])),
+          ) as Record<string, unknown>,
+        )
+        return {
+          status: 400,
+          body: { error: { message: "There is no passing version ready." } },
+        }
+      },
+    })
+
+    await expect(
+      world.client.reloadContext("pr-babysitters", "ready456"),
+    ).rejects.toThrow("There is no passing version ready.")
+    await settle()
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1]).toEqual({
+      contextId: "pr-babysitters",
+      expectedFingerprint: "ready456",
+      invocationId: bodies[0]?.invocationId,
+      acknowledgeAnswer: true,
+    })
+    expect(world.streams).toHaveLength(1)
+  })
+
+  test("each logical reload starts with a fresh invocation id", async () => {
+    const ids: string[] = []
+    const world = await started({
+      daemonRequest: (request) => {
+        const body = JSON.parse(
+          new TextDecoder().decode(Uint8Array.from(request.body ?? [])),
+        ) as Record<string, unknown>
+        ids.push(body.invocationId as string)
+        return {
+          status: 200,
+          body: { fingerprint: "ready-current", revision: 3 },
+        }
+      },
+    })
+
+    await world.client.reloadContext("pr-babysitters", "ready-current")
+    await world.client.reloadContext("pr-babysitters", "ready-current")
+    await settle()
+
+    expect(ids).toHaveLength(4)
+    expect(ids[0]).toBe(ids[1])
+    expect(ids[2]).toBe(ids[3])
+    expect(ids[0]).not.toBe(ids[2])
+  })
+
+  test("an aborted publication wait removes its lifecycle-bound waiter", async () => {
+    const world = await started({
+      daemonRequest: () => ({
+        status: 200,
+        body: { fingerprint: "ready-abort", revision: 5 },
+      }),
+    })
+    const controller = new AbortController()
+    let failure: unknown
+    const reloading = world.client
+      .reloadContext("pr-babysitters", "ready-abort", controller.signal)
+      .catch((error) => {
+        failure = error
+      })
+    await settle()
+
+    controller.abort()
+    await settle()
+    try {
+      expect(failure).toEqual(expect.objectContaining({ name: "AbortError" }))
+    } finally {
+      world.streams[0].emit(snapshotLine(canvas(5), 3))
+      await reloading
+    }
+  })
+
+  test("terminal stream death exposes lost publication and retry resnapshots safely", async () => {
+    const world = await started({
+      daemonRequest: () => ({
+        status: 200,
+        body: { fingerprint: "ready-reconnect", revision: 5 },
+      }),
+    })
+    let resolved = false
+    const reloading = world.client.reloadContext(
+      "pr-babysitters",
+      "ready-reconnect",
+    )
+    void reloading.then(() => {
+      resolved = true
+    })
+    await settle()
+
+    world.streams[0].close()
+    await settle()
+    world.streams[1].close()
+    await settle()
+    world.streams[2].close()
+    await settle()
+
+    expect(resolved).toBe(false)
+    expect(issueOf(world.client.getState())).toEqual({
+      code: "reload-publication-lost",
+      message: "Tend lost its local service connection. Retry to reconnect.",
+    })
+
+    void world.client.retry()
+    await settle()
+    world.streams[3].emit(helloLine(TEND_BUILD_ID, "s-4"))
+    world.streams[3].emit(statusLine("s-4"))
+    world.streams[3].emit(snapshotLine(canvas(5), 2, "s-4"))
+    await expect(reloading).resolves.toEqual({
+      fingerprint: "ready-reconnect",
+      revision: 5,
+    })
+  })
+
+  test("host.reload stays in flight until the stream publishes the new pair", async () => {
+    const world = await connected({
+      daemonRequest: () => ({
+        status: 200,
+        body: { fingerprint: "ready456", revision: 5 },
+      }),
+    })
+    world.streams[0].emit(helloLine())
+    world.streams[0].emit(statusLine())
+    world.streams[0].emit(
+      snapshotLine(
+        canvas(3, [
+          wireContext({ pendingVersion: { fingerprint: "ready456" } }),
+        ]),
+      ),
+    )
+
+    let resolved = false
+    const reloading = world.client.reloadContext(
+      "pr-babysitters",
+      "ready456",
+    )
+    void reloading.then(() => {
+      resolved = true
+    })
+    await settle()
+    expect(resolved).toBe(false)
+    const request = world.calls
+      .filter((call) => call.command === "native_daemon_request")
+      .at(-2)!.args as { request: { path: string; body: number[] } }
+    expect(request.request.path).toBe("/v1/rpc/host.reload")
+    expect(
+      JSON.parse(
+        new TextDecoder().decode(Uint8Array.from(request.request.body)),
+      ),
+    ).toEqual({
+      contextId: "pr-babysitters",
+      expectedFingerprint: "ready456",
+      invocationId: expect.any(String),
+      retainAnswer: true,
+    })
+
+    /* A newer candidate can be discovered while the RPC commits. It is not
+       proof that the exact accepted reload revision reached this client. */
+    world.streams[0].emit(
+      snapshotLine(
+        canvas(4, [
+          wireContext({ pendingVersion: { fingerprint: "ready-later" } }),
+        ]),
+        3,
+      ),
+    )
+    await settle()
+    expect(resolved).toBe(false)
+
+    world.streams[0].emit(snapshotLine(canvas(5, [wireContext()]), 4))
+    await expect(reloading).resolves.toEqual({
+      fingerprint: "ready456",
+      revision: 5,
+    })
+    expect(resolved).toBe(true)
   })
 })

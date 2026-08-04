@@ -27,6 +27,7 @@ import { pathToFileURL } from "node:url"
 
 import * as tendSdk from "./tend/index"
 import * as tendTerminals from "./tend/terminals"
+import { realTimers, type Timers } from "./loop-host"
 
 const TEND_SDK_SYMBOL_KEY = "tend.sdk"
 Reflect.set(globalThis, Symbol.for(TEND_SDK_SYMBOL_KEY), tendSdk)
@@ -103,6 +104,9 @@ const describeFailure = (heading: string, reason: unknown): string => {
 }
 
 let buildCounter = 0
+const CONTEXT_EVALUATION_TIMEOUT_MS = 30_000
+const CONTEXT_EVALUATION_TIMEOUT_MESSAGE =
+  "The context did not finish loading within 30 seconds."
 
 /**
  * Build one context entry into the state directory and evaluate it — a
@@ -114,6 +118,8 @@ export const buildAndLoadContext = async (options: {
   entryPath: string
   directoryName: string
   stateDirectory: string
+  /** Hosting's real clock; tests inject the same narrow timer seam loops use. */
+  timers?: Timers
 }): Promise<tendSdk.ContextConfig> => {
   const buildsDirectory = join(options.stateDirectory, "context-builds")
   await mkdir(buildsDirectory, { recursive: true })
@@ -148,15 +154,26 @@ export const buildAndLoadContext = async (options: {
   await writeFile(bundlePath, new Uint8Array(await output.arrayBuffer()))
 
   let module: { default?: unknown }
+  const timeout = new Error(CONTEXT_EVALUATION_TIMEOUT_MESSAGE)
+  const timers = options.timers ?? realTimers
+  let timeoutHandle: unknown
   try {
-    module = (await import(pathToFileURL(bundlePath).href)) as {
-      default?: unknown
-    }
+    module = (await Promise.race([
+      import(pathToFileURL(bundlePath).href),
+      new Promise<never>((_resolve, reject) => {
+        timeoutHandle = timers.setTimeout(
+          () => reject(timeout),
+          CONTEXT_EVALUATION_TIMEOUT_MS,
+        )
+      }),
+    ])) as { default?: unknown }
   } catch (error) {
+    if (error === timeout) throw timeout
     throw new Error(
       describeFailure("The context's top level failed", error),
     )
   } finally {
+    if (timeoutHandle !== undefined) timers.clearTimeout(timeoutHandle)
     /* The module is in memory now; the file has done its one job.
        `force` already accepts "already gone"; other failures may speak. */
     await rm(bundlePath, { force: true })

@@ -12,6 +12,7 @@ const bareContext = (id: string): ContextRecord => ({
   title: id,
   draw: null,
   view: null,
+  pendingVersion: null,
   conditions: [],
   sessions: [],
 })

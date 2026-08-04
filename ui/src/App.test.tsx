@@ -72,6 +72,7 @@ const aContext = (
   title,
   draw: null,
   view: null,
+  pendingVersion: null,
   sessions,
   frame,
 })
@@ -300,6 +301,592 @@ describe("a context's own view", () => {
     expect(regionOf(view, "workers").textContent).toContain("1 session")
     /* The view-less region beside it renders the default interior as ever. */
     expect(view.getByText("Q3 roadmap")).toBeDefined()
+  })
+})
+
+describe("explicit reload", () => {
+  test("unmount aborts an in-flight reload publication wait", async () => {
+    let started = false
+    let aborted = false
+    const context: TendCanvasContext = {
+      ...aContext("workers", "Workers"),
+      pendingVersion: { fingerprint: "next" },
+    }
+    const client = createFakeTendClient(ready([context]), {
+      reloadContext: async (_contextId, _expectedFingerprint, signal) => {
+        started = true
+        await new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => {
+              aborted = true
+              const error = new Error("The reload wait was aborted.")
+              error.name = "AbortError"
+              reject(error)
+            },
+            { once: true },
+          )
+        })
+        return { fingerprint: "next", revision: 2 }
+      },
+    })
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(
+      view.getByRole("button", { name: "Reload all contexts" }),
+    )
+    await waitFor(() => expect(started).toBe(true))
+
+    view.unmount()
+    await waitFor(() => expect(aborted).toBe(true))
+  })
+
+  test("one global action names the approved words and reloads every pending context", async () => {
+    const reloaded: Array<{
+      contextId: string
+      expectedFingerprint: string
+    }> = []
+    const pending = (id: string, title: string): TendCanvasContext => ({
+      ...aContext(id, title),
+      pendingVersion: { fingerprint: `${id}-next` },
+    })
+    const client = createFakeTendClient(
+      ready([
+        pending("workers", "Workers"),
+        aContext("planner", "Planner"),
+        pending("reviews", "Reviews"),
+      ]),
+      {
+        reloadContext: async (contextId, expectedFingerprint) => {
+          reloaded.push({ contextId, expectedFingerprint })
+          return { fingerprint: `${contextId}-next`, revision: 1 }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    const action = view.getByRole("button", { name: "Reload all contexts" })
+    expect(action.textContent).toContain("Reload all contexts")
+    expect(action.getAttribute("title")).toBe("Reload all contexts")
+    fireEvent.click(action)
+
+    await waitFor(() =>
+      expect(reloaded).toEqual([
+        { contextId: "workers", expectedFingerprint: "workers-next" },
+        { contextId: "reviews", expectedFingerprint: "reviews-next" },
+      ]),
+    )
+
+    act(() => client.publish(ready([aContext("planner", "Planner")])))
+    expect(
+      view.queryByRole("button", { name: "Reload all contexts" }),
+    ).toBeNull()
+  })
+
+  test.each(["toString", "constructor", "__proto__"])(
+    "prototype-named context id %s owns its exact reload presentation fence",
+    async (contextId) => {
+      const oldContext: TendCanvasContext = {
+        ...aContext(contextId, "Prototype context"),
+        pendingVersion: { fingerprint: "prototype-next" },
+      }
+      const newContext = {
+        ...oldContext,
+        pendingVersion: null,
+      }
+      const calls: Array<{ contextId: string; expectedFingerprint: string }> = []
+      const client = createFakeTendClient(ready([oldContext]), {
+        reloadContext: async (id, expectedFingerprint) => {
+          calls.push({ contextId: id, expectedFingerprint })
+          return { fingerprint: expectedFingerprint, revision: 2 }
+        },
+      })
+      const view = render(<TendApp client={client} />)
+
+      fireEvent.click(
+        view.getByRole("button", { name: "Reload all contexts" }),
+      )
+      await waitFor(() =>
+        expect(calls).toEqual([{ contextId, expectedFingerprint: "prototype-next" }]),
+      )
+      act(() =>
+        client.publish({
+          ...ready([newContext]),
+          snapshot: { revision: 2, contexts: [newContext] },
+        }),
+      )
+
+      await waitFor(() =>
+        expect(
+          view.queryByRole("button", { name: "Reload all contexts" }),
+        ).toBeNull(),
+      )
+    },
+  )
+
+  test.each(["before click", "during RPC", "after receipt"] as const)(
+    "a target filtered %s acknowledges the committed default presentation",
+    async (phase) => {
+      const pending = (id: string, title: string): TendCanvasContext => ({
+        ...aContext(id, title),
+        pendingVersion: { fingerprint: `${id}-next` },
+      })
+      const oldContexts = [
+        pending("workers", "Workers"),
+        pending("planner", "Planner"),
+      ]
+      const newContexts = [
+        aContext("workers", "Workers next"),
+        aContext("planner", "Planner next"),
+      ]
+      const started = new Set<string>()
+      let releaseHeld!: () => void
+      const held = new Promise<void>((resolve) => {
+        releaseHeld = resolve
+      })
+      const client = createFakeTendClient(ready(oldContexts), {
+        reloadContext: async (contextId) => {
+          started.add(contextId)
+          if (phase !== "after receipt" || contextId === "planner") {
+            await held
+          }
+          return { fingerprint: `${contextId}-next`, revision: 2 }
+        },
+      })
+      const view = render(<TendApp client={client} />)
+      if (phase === "before click") search(view, "planner")
+
+      fireEvent.click(
+        view.getByRole("button", { name: "Reload all contexts" }),
+      )
+      await waitFor(() => expect(started.size).toBe(2))
+      if (phase !== "before click") search(view, "planner")
+
+      act(() =>
+        client.publish({
+          ...ready(newContexts),
+          snapshot: { revision: 2, contexts: newContexts },
+        }),
+      )
+      await act(async () => releaseHeld())
+
+      await waitFor(() =>
+        expect(
+          view.queryByRole("button", { name: "Reload all contexts" }),
+        ).toBeNull(),
+      )
+      expect(view.queryByRole("heading", { name: "Workers next" })).toBeNull()
+      expect(view.getByRole("heading", { name: "Planner next" })).toBeDefined()
+    },
+  )
+
+  test("a filtered custom target settles only on the exact fingerprint and remounts from the new href", async () => {
+    let receiptStarted!: () => void
+    let releaseReceipt!: () => void
+    const receiptCalled = new Promise<void>((resolve) => {
+      receiptStarted = resolve
+    })
+    const oldContext: TendCanvasContext = {
+      ...aContext("workers", "Workers"),
+      view: {
+        href: "/v1/views/workers/hidden-a",
+        fingerprint: "hidden-a",
+      },
+      pendingVersion: { fingerprint: "hidden-b" },
+    }
+    const newContext: TendCanvasContext = {
+      ...oldContext,
+      title: "Workers next",
+      view: {
+        href: "/v1/views/workers/hidden-b",
+        fingerprint: "hidden-b",
+      },
+      pendingVersion: null,
+    }
+    const mismatchedContext: TendCanvasContext = {
+      ...newContext,
+      title: "Workers mismatch",
+      view: {
+        href: "/v1/views/workers/hidden-c",
+        fingerprint: "hidden-c",
+      },
+    }
+    const fetched: string[] = []
+    const client = createFakeTendClient(
+      ready([oldContext, aContext("planner", "Planner")]),
+      {
+        fetchViewBundle: async (href) => {
+          fetched.push(href)
+          const words = href.endsWith("hidden-a")
+            ? "old hidden control"
+            : "new hidden control"
+          return [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export default () => runtime.createElement("button", null, ${JSON.stringify(words)})`,
+          ].join("\n")
+        },
+        reloadContext: async () => {
+          receiptStarted()
+          await new Promise<void>((resolve) => {
+            releaseReceipt = resolve
+          })
+          return { fingerprint: "hidden-b", revision: 2 }
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    await waitFor(() => expect(view.getByText("old hidden control")).toBeDefined())
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Reload all contexts" }),
+    )
+    await act(async () => {
+      await receiptCalled
+      await Bun.sleep(0)
+    })
+    search(view, "planner")
+    act(() =>
+      client.publish({
+        ...ready([mismatchedContext, aContext("planner", "Planner")]),
+        snapshot: {
+          revision: 2,
+          contexts: [mismatchedContext, aContext("planner", "Planner")],
+        },
+      }),
+    )
+    await act(async () => releaseReceipt())
+    expect(
+      view.getByRole("button", { name: "Reload all contexts" }),
+    ).toBeDefined()
+
+    await act(async () =>
+      client.publish({
+        ...ready([newContext, aContext("planner", "Planner")]),
+        snapshot: {
+          revision: 3,
+          contexts: [newContext, aContext("planner", "Planner")],
+        },
+      }),
+    )
+
+    await waitFor(() =>
+      expect(
+        view.queryByRole("button", { name: "Reload all contexts" }),
+      ).toBeNull(),
+    )
+    expect(view.queryByText("old hidden control")).toBeNull()
+    search(view, "")
+    await waitFor(() => expect(view.getByText("new hidden control")).toBeDefined())
+    expect(fetched).toEqual([
+      "/v1/views/workers/hidden-a",
+      "/v1/views/workers/hidden-b",
+    ])
+  })
+
+  test("commits inert interiors before the RPC and keeps old controls inert through the published handoff", async () => {
+    let finishRpc!: () => void
+    let finishBundle!: (source: string) => void
+    let actionWasCommittedBeforeRpc = false
+    const dispatched: string[] = []
+    const oldContext: TendCanvasContext = {
+      ...aContext("workers", "Workers"),
+      draw: { version: "A" },
+      view: { href: "/v1/views/workers/ui-gap-a", fingerprint: "ui-gap-a" },
+      pendingVersion: { fingerprint: "ui-gap-b" },
+    }
+    const newContext: TendCanvasContext = {
+      ...oldContext,
+      draw: { version: "B" },
+      view: { href: "/v1/views/workers/ui-gap-b", fingerprint: "ui-gap-b" },
+      pendingVersion: null,
+    }
+    let view: RenderResult
+    const client = createFakeTendClient(ready([oldContext]), {
+      fetchViewBundle: async (href) => {
+        const source = [
+          `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+          `export default (props) => runtime.createElement("button", {`,
+          `  onClick: () => props.dispatch(${JSON.stringify(
+            href.endsWith("ui-gap-a") ? "old-command" : "new-command",
+          )}, {}),`,
+          `}, ${JSON.stringify(href.endsWith("ui-gap-a") ? "old A" : "new B")})`,
+        ].join("\n")
+        return href.endsWith("ui-gap-a")
+          ? source
+          : new Promise<string>((resolve) => {
+              finishBundle = resolve
+            })
+      },
+      dispatchCommand: async (_contextId, command) => {
+        dispatched.push(command)
+        return {}
+      },
+      reloadContext: async () => {
+        actionWasCommittedBeforeRpc = regionOf(view, "workers")
+          .querySelector(".context-region__interior")!
+          .hasAttribute("inert")
+        await new Promise<void>((resolve) => {
+          finishRpc = resolve
+        })
+        return { fingerprint: "ui-gap-b", revision: 2 }
+      },
+    })
+    view = render(<TendApp client={client} />)
+    await waitFor(() => expect(view.getByText("old A")).toBeDefined())
+
+    fireEvent.click(view.getByText("old A"))
+    await waitFor(() => expect(dispatched).toEqual(["old-command"]))
+    fireEvent.click(
+      view.getByRole("button", { name: "Reload all contexts" }),
+    )
+
+    await waitFor(() => expect(actionWasCommittedBeforeRpc).toBe(true))
+    const oldInterior = regionOf(view, "workers").querySelector(
+      ".context-region__interior",
+    )!
+    expect(oldInterior.getAttribute("aria-busy")).toBe("true")
+    fireEvent.click(view.getByText("old A"))
+    expect(dispatched).toEqual(["old-command"])
+
+    act(() =>
+      client.publish({
+        ...ready([newContext]),
+        snapshot: { revision: 2, contexts: [newContext] },
+      }),
+    )
+    await act(async () => finishRpc())
+    expect(view.getByText("old A")).toBeDefined()
+    expect(
+      regionOf(view, "workers")
+        .querySelector(".context-region__interior")!
+        .hasAttribute("inert"),
+    ).toBe(true)
+    fireEvent.click(view.getByText("old A"))
+    expect(dispatched).toEqual(["old-command"])
+
+    await act(async () =>
+      finishBundle(
+        [
+          `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+          `export default (props) => runtime.createElement("button", {`,
+          `  onClick: () => props.dispatch("new-command", {}),`,
+          `}, "new B")`,
+        ].join("\n"),
+      ),
+    )
+    await waitFor(() => expect(view.getByText("new B")).toBeDefined())
+    await waitFor(() =>
+      expect(
+        regionOf(view, "workers")
+          .querySelector(".context-region__interior")!
+          .hasAttribute("inert"),
+      ).toBe(false),
+    )
+    fireEvent.click(view.getByText("new B"))
+    await waitFor(() =>
+      expect(dispatched).toEqual(["old-command", "new-command"]),
+    )
+  })
+
+  test("a refused reload leaves the action available and says why", async () => {
+    const context: TendCanvasContext = {
+      ...aContext("workers", "Workers"),
+      pendingVersion: { fingerprint: "next" },
+    }
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(ready([context]), {
+          reloadContext: async () => {
+            throw new Error("The context could not be reloaded.")
+          },
+        })}
+      />,
+    )
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Reload all contexts" }),
+    )
+
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toBe(
+        "The context could not be reloaded.",
+      ),
+    )
+    expect(
+      (view.getByRole("button", {
+        name: "Reload all contexts",
+      }) as HTMLButtonElement).disabled,
+    ).toBe(false)
+  })
+
+  test("a replacement bundle failure keeps the barrier and retries until that view presents", async () => {
+    let finishRpc!: () => void
+    let replacementFetches = 0
+    const oldContext: TendCanvasContext = {
+      ...aContext("retry-view", "Retry view"),
+      view: {
+        href: "/v1/views/retry-view/retry-a",
+        fingerprint: "retry-a",
+      },
+      pendingVersion: { fingerprint: "retry-b" },
+    }
+    const newContext: TendCanvasContext = {
+      ...oldContext,
+      view: {
+        href: "/v1/views/retry-view/retry-b",
+        fingerprint: "retry-b",
+      },
+      pendingVersion: null,
+    }
+    const client = createFakeTendClient(ready([oldContext]), {
+      fetchViewBundle: async (href) => {
+        if (href.endsWith("retry-a")) {
+          return [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export default () => runtime.createElement("p", null, "old retry view")`,
+          ].join("\n")
+        }
+        replacementFetches += 1
+        if (replacementFetches === 1) throw new Error("the bridge blinked")
+        return [
+          `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+          `export default () => runtime.createElement("p", null, "new retry view")`,
+        ].join("\n")
+      },
+      reloadContext: async () => {
+        await new Promise<void>((resolve) => {
+          finishRpc = resolve
+        })
+        return { fingerprint: "retry-b", revision: 2 }
+      },
+    })
+    const view = render(<TendApp client={client} />)
+    await waitFor(() => expect(view.getByText("old retry view")).toBeDefined())
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Reload all contexts" }),
+    )
+    act(() =>
+      client.publish({
+        ...ready([newContext]),
+        snapshot: { revision: 2, contexts: [newContext] },
+      }),
+    )
+    await act(async () => finishRpc())
+
+    await waitFor(() =>
+      expect(view.getByRole("alert").textContent).toBe(
+        "This context’s view failed — the bridge blinked",
+      ),
+    )
+    expect(
+      regionOf(view, "retry-view")
+        .querySelector(".context-region__interior")!
+        .hasAttribute("inert"),
+    ).toBe(true)
+    expect(
+      (view.getByRole("button", {
+        name: "Reload all contexts",
+      }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+
+    await waitFor(
+      () => expect(view.getByText("new retry view")).toBeDefined(),
+      { timeout: 1_500 },
+    )
+    expect(replacementFetches).toBe(2)
+    expect(
+      regionOf(view, "retry-view")
+        .querySelector(".context-region__interior")!
+        .hasAttribute("inert"),
+    ).toBe(false)
+    expect(
+      view.queryByRole("button", { name: "Reload all contexts" }),
+    ).toBeNull()
+  })
+
+  test.each([
+    [
+      "a permanent module failure",
+      "module" as const,
+      "This context’s view failed — The view module does not default-export a React component.",
+    ],
+    [
+      "repeated bundle fetch failure",
+      "fetch" as const,
+      "This context’s view failed — the bridge stays down",
+    ],
+  ])("%s settles into the existing fallback after bounded retries", async (_, mode, message) => {
+    let finishRpc!: () => void
+    let replacementFetches = 0
+    const oldContext: TendCanvasContext = {
+      ...aContext(`bounded-${mode}`, `Bounded ${mode}`),
+      view: {
+        href: `/v1/views/bounded-${mode}/bounded-${mode}-a`,
+        fingerprint: `bounded-${mode}-a`,
+      },
+      pendingVersion: { fingerprint: `bounded-${mode}-b` },
+    }
+    const newContext: TendCanvasContext = {
+      ...oldContext,
+      view: {
+        href: `/v1/views/bounded-${mode}/bounded-${mode}-b`,
+        fingerprint: `bounded-${mode}-b`,
+      },
+      pendingVersion: null,
+    }
+    const client = createFakeTendClient(ready([oldContext]), {
+      fetchViewBundle: async (href) => {
+        if (href.endsWith("-a")) {
+          return [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export default () => runtime.createElement("p", null, "old bounded view")`,
+          ].join("\n")
+        }
+        replacementFetches += 1
+        if (mode === "fetch") throw new Error("the bridge stays down")
+        return "export default 42"
+      },
+      reloadContext: async () => {
+        await new Promise<void>((resolve) => {
+          finishRpc = resolve
+        })
+        return { fingerprint: `bounded-${mode}-b`, revision: 2 }
+      },
+    })
+    const view = render(<TendApp client={client} />)
+    await waitFor(() => expect(view.getByText("old bounded view")).toBeDefined())
+
+    fireEvent.click(
+      view.getByRole("button", { name: "Reload all contexts" }),
+    )
+    act(() =>
+      client.publish({
+        ...ready([newContext]),
+        snapshot: { revision: 2, contexts: [newContext] },
+      }),
+    )
+    await act(async () => finishRpc())
+
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe(message))
+    expect(
+      regionOf(view, newContext.id)
+        .querySelector(".context-region__interior")!
+        .hasAttribute("inert"),
+    ).toBe(true)
+    await waitFor(
+      () =>
+        expect(
+          regionOf(view, newContext.id)
+            .querySelector(".context-region__interior")!
+            .hasAttribute("inert"),
+        ).toBe(false),
+      { timeout: 2_000 },
+    )
+    expect(replacementFetches).toBe(3)
+    expect(view.getByRole("alert").textContent).toBe(message)
+    expect(
+      view.queryByRole("button", { name: "Reload all contexts" }),
+    ).toBeNull()
   })
 })
 

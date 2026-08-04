@@ -44,6 +44,7 @@ const REACT_COMPONENT_TYPES = new Set([
   Symbol.for("react.lazy"),
   Symbol.for("react.memo"),
 ])
+const MAXIMUM_RELOAD_PRESENTATION_ATTEMPTS = 3
 
 const isViewComponent = (value: unknown): value is ViewComponent =>
   typeof value === "function" ||
@@ -151,6 +152,7 @@ export function RegionView({
   revision,
   titleId = "context-view-title",
   affordances,
+  onPresentationSettled,
 }: {
   readonly context: TendCanvasContext
   readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchCommand">
@@ -159,6 +161,10 @@ export function RegionView({
   readonly revision: number
   readonly titleId?: string
   readonly affordances?: SessionAffordances
+  /** The shell's reload barrier: fires after this exact immutable bundle has
+   *  committed, or bounded retries have committed its existing failure
+   *  fallback. */
+  readonly onPresentationSettled?: (fingerprint: string) => void
 }) {
   const href = context.view?.href ?? null
   const [loaded, setLoaded] = useState<{
@@ -175,6 +181,12 @@ export function RegionView({
     readonly href: string
     readonly revision: number
   } | null>(null)
+  const reloadRetryState = useRef({
+    href: "",
+    failures: 0,
+    nextDelayMs: 250,
+  })
+  const [reloadRetryAttempt, setReloadRetryAttempt] = useState(0)
   const lastCompatible = useRef<{
     readonly href: string
     readonly context: TendCanvasContext
@@ -191,12 +203,22 @@ export function RegionView({
       (component) => {
         if (!cancelled) {
           failedAttempt.current = null
+          reloadRetryState.current = {
+            href,
+            failures: 0,
+            nextDelayMs: 250,
+          }
           setLoaded({ href, component, context, revision })
           setFailure((current) => (current?.href === href ? null : current))
         }
       },
       (error) => {
         if (!cancelled) {
+          const retry = reloadRetryState.current
+          reloadRetryState.current =
+            retry.href === href
+              ? { ...retry, failures: retry.failures + 1 }
+              : { href, failures: 1, nextDelayMs: 250 }
           failedAttempt.current = { href, revision }
           setFailure({ href, message: speakable(error) })
         }
@@ -205,7 +227,42 @@ export function RegionView({
     return () => {
       cancelled = true
     }
-  }, [href, client, revision])
+  }, [href, client, reloadRetryAttempt, revision])
+
+  /* During an explicit reload, retry this immutable href with a short,
+     bounded backoff before settling into the existing fallback. Ordinary
+     view failures retain the existing snapshot-driven retry rule. */
+  useEffect(() => {
+    const retry = reloadRetryState.current
+    if (
+      onPresentationSettled === undefined ||
+      failure?.href !== href ||
+      retry.failures >= MAXIMUM_RELOAD_PRESENTATION_ATTEMPTS
+    ) {
+      return
+    }
+    const delayMs = retry.nextDelayMs
+    retry.nextDelayMs = Math.min(delayMs * 2, 5_000)
+    const handle = setTimeout(() => {
+      failedAttempt.current = null
+      setReloadRetryAttempt((attempt) => attempt + 1)
+    }, delayMs)
+    return () => clearTimeout(handle)
+  }, [failure, href, onPresentationSettled])
+
+  const settledFingerprint =
+    context.view !== null &&
+    (loaded?.href === href ||
+      (failure?.href === href &&
+        reloadRetryState.current.failures >=
+          MAXIMUM_RELOAD_PRESENTATION_ATTEMPTS))
+      ? context.view.fingerprint
+      : null
+  useEffect(() => {
+    if (settledFingerprint !== null) {
+      onPresentationSettled?.(settledFingerprint)
+    }
+  }, [onPresentationSettled, settledFingerprint])
 
   if (href === null) return <DefaultContextView />
   if (failure !== null && failure.href === href) {

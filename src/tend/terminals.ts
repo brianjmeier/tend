@@ -26,7 +26,13 @@
  *   named as itself instead of wearing the costume of a Tend defect.
  */
 
-import type { AttachCommand, Launch, Terminal, TerminalSessionId } from "./index"
+import type {
+  AttachCommand,
+  Launch,
+  RetirableTerminalSpawn,
+  Terminal,
+  TerminalSessionId,
+} from "./index"
 
 export interface CommandResult {
   exitCode: number
@@ -94,8 +100,73 @@ const speakably = (message: string): never => {
   throw new Error(message)
 }
 
+const retiredSpawn = (): Error =>
+  new Error("The terminal adapter did not answer within 5 seconds.")
+
+/**
+ * The shared retirement state machine for shipped adapters. The terminal
+ * identity is minted before asynchronous work, but creation begins on the
+ * next microtask so immediate retirement can prevent even the command. If
+ * retirement races creation or follows result settlement, it waits for that
+ * command and verifies the caller-known session is gone before fulfilling.
+ */
+const retirableSpawn = (
+  id: TerminalSessionId,
+  create: () => Promise<void>,
+  remove: () => Promise<void>,
+): RetirableTerminalSpawn => {
+  type CreationOutcome =
+    | { readonly kind: "prevented" }
+    | { readonly kind: "created" }
+    | { readonly kind: "failed"; readonly error: unknown }
+
+  let retirementRequested = false
+  let removal: Promise<void> | undefined
+  let retirement: Promise<void> | undefined
+
+  const creation = Promise.resolve().then(async (): Promise<CreationOutcome> => {
+    if (retirementRequested) return { kind: "prevented" }
+    try {
+      await create()
+      return { kind: "created" }
+    } catch (error) {
+      return { kind: "failed", error }
+    }
+  })
+  const removeOnce = (): Promise<void> => {
+    removal ??= remove()
+    return removal
+  }
+  const retire = (): Promise<void> => {
+    retirementRequested = true
+    retirement ??= creation.then(async (outcome) => {
+      if (outcome.kind !== "prevented") await removeOnce()
+    })
+    return retirement
+  }
+  const result = creation.then(async (outcome) => {
+    if (outcome.kind === "failed") throw outcome.error
+    if (outcome.kind === "prevented") throw retiredSpawn()
+    if (retirementRequested) {
+      await removeOnce()
+      throw retiredSpawn()
+    }
+    return id
+  })
+
+  return { result, retire }
+}
+
 const oneLine = (text: string): string =>
   text.split(/[\r\n]/, 1)[0]?.trim() ?? ""
+
+const commandFailure = (
+  command: string,
+  result: CommandResult,
+): Error =>
+  new Error(
+    `${command}: ${oneLine(result.stderr) || oneLine(result.stdout) || `exit ${result.exitCode}`}`,
+  )
 
 /** A launch's env as `NAME=value` words, sorted so a spawn is repeatable:
  *  neither zellij's KDL nor tmux's new-session carries an environment, so
@@ -173,55 +244,98 @@ export const zellij = (options: { runner?: CommandRunner } = {}): Terminal => {
   const runner =
     options.runner ?? makeCommandRunner({ ZELLIJ_SOCKET_DIR: socketDirectory })
 
-  const listAlive = async (): Promise<Set<string>> => {
+  const listSessions = async (): Promise<Map<string, boolean>> => {
     const result = await runner.run(["zellij", "list-sessions", "--no-formatting"])
     /* "No active zellij sessions found." answers on stderr with exit 1 —
        an empty universe, not a failure. */
-    if (result.exitCode !== 0) return new Set()
-    return new Set(
+    if (
+      result.exitCode === 1 &&
+      result.stdout.trim().length === 0 &&
+      result.stderr.trim() === "No active zellij sessions found."
+    ) {
+      return new Map()
+    }
+    if (result.exitCode !== 0) {
+      throw commandFailure("zellij could not list sessions", result)
+    }
+    return new Map(
       result.stdout
         .split("\n")
         .map((line) => line.trim())
         .filter((line) => line.length > 0)
-        .filter((line) => !line.includes("(EXITED - attach to resurrect)"))
-        .map((line) => line.split(/\s+/, 1)[0]!),
+        .map(
+          (line) =>
+            [
+              line.split(/\s+/, 1)[0]!,
+              !line.includes("(EXITED - attach to resurrect)"),
+            ] as const,
+        ),
     )
+  }
+
+  const listAlive = async (): Promise<Set<string>> =>
+    new Set(
+      [...(await listSessions())]
+        .filter(([, alive]) => alive)
+        .map(([id]) => id),
+    )
+
+  const removeSession = async (id: string): Promise<void> => {
+    /* Stop it, then forget it: each step tolerates "already done", and
+       the listing is the arbiter of whether the kill truly happened. */
+    let cleanupFailure: unknown
+    for (const action of ["kill-session", "delete-session"] as const) {
+      try {
+        const result = await runner.run(["zellij", action, id])
+        if (result.exitCode !== 0 && cleanupFailure === undefined) {
+          cleanupFailure = commandFailure(
+            `zellij could not ${action} "${id}"`,
+            result,
+          )
+        }
+      } catch (error) {
+        cleanupFailure ??= error
+      }
+    }
+    if ((await listSessions()).has(id)) {
+      if (cleanupFailure !== undefined) throw cleanupFailure
+      speakably(`zellij did not let go of the session "${id}".`)
+    }
   }
 
   return {
     id: "zellij",
-    spawn: async (launch) => {
+    spawn: (launch) => {
       const name = mintSessionName()
-      const created = await runner.run([
-        "zellij",
-        "--layout-string",
-        launchLayout(launch),
-        "attach",
-        "--create-background",
+      return retirableSpawn(
         name,
-      ])
-      if (created.exitCode !== 0) {
-        /* Clean up whatever half-arrived, then say what actually happened —
-           an old zellij by its version, anything else by its own words. */
-        await runner.run(["zellij", "kill-session", name]).catch(() => undefined)
-        const versionProblem = await zellijVersionProblem(runner)
-        speakably(
-          versionProblem ??
-            `zellij could not create the session: ${oneLine(created.stderr) || oneLine(created.stdout) || "no output"}`,
-        )
-      }
-      return name
+        async () => {
+          const created = await runner.run([
+            "zellij",
+            "--layout-string",
+            launchLayout(launch),
+            "attach",
+            "--create-background",
+            name,
+          ])
+          if (created.exitCode !== 0) {
+            /* Clean up whatever half-arrived, then say what actually happened —
+               an old zellij by its version, anything else by its own words. */
+            await runner
+              .run(["zellij", "kill-session", name])
+              .catch(() => undefined)
+            const versionProblem = await zellijVersionProblem(runner)
+            speakably(
+              versionProblem ??
+                `zellij could not create the session: ${oneLine(created.stderr) || oneLine(created.stdout) || "no output"}`,
+            )
+          }
+        },
+        () => removeSession(name),
+      )
     },
     alive: async (id) => (await listAlive()).has(id),
-    kill: async (id) => {
-      /* Stop it, then forget it: each step tolerates "already done", and
-         the listing is the arbiter of whether the kill truly happened. */
-      await runner.run(["zellij", "kill-session", id]).catch(() => undefined)
-      await runner.run(["zellij", "delete-session", id]).catch(() => undefined)
-      if ((await listAlive()).has(id)) {
-        speakably(`zellij did not let go of the session "${id}".`)
-      }
-    },
+    kill: removeSession,
     attach: (id): AttachCommand => ({
       argv: ["zellij", "attach", id],
       env: { ZELLIJ_SOCKET_DIR: socketDirectory },
@@ -241,45 +355,64 @@ export const tmux = (options: { runner?: CommandRunner } = {}): Terminal => {
     /* `=` pins the target to an exact name — without it tmux prefix-matches
        and a stranger session can answer for ours. */
     const result = await runner.run(tmuxArgv("has-session", "-t", `=${id}`))
-    return result.exitCode === 0
+    if (result.exitCode === 0) return true
+    if (result.exitCode === 1) return false
+    throw commandFailure("tmux could not inspect the session", result)
+  }
+
+  const removeSession = async (id: TerminalSessionId): Promise<void> => {
+    let cleanupFailure: unknown
+    try {
+      const result = await runner.run(tmuxArgv("kill-session", "-t", `=${id}`))
+      if (result.exitCode !== 0) {
+        cleanupFailure = commandFailure(
+          `tmux could not kill the session "${id}"`,
+          result,
+        )
+      }
+    } catch (error) {
+      cleanupFailure = error
+    }
+    if (await alive(id)) {
+      if (cleanupFailure !== undefined) throw cleanupFailure
+      speakably(`tmux did not let go of the session "${id}".`)
+    }
   }
 
   return {
     id: "tmux",
-    spawn: async (launch) => {
+    spawn: (launch) => {
       const name = mintSessionName()
       const environment = environmentWords(launch)
       const command =
         environment.length === 0
           ? [launch.executable, ...(launch.args ?? [])]
           : ["/usr/bin/env", ...environment, launch.executable, ...(launch.args ?? [])]
-      const created = await runner.run(
-        tmuxArgv(
-          "new-session",
-          "-d",
-          "-s",
-          name,
-          ...(launch.cwd === undefined ? [] : ["-c", launch.cwd]),
-          "--",
-          ...command,
-        ),
+      return retirableSpawn(
+        name,
+        async () => {
+          const created = await runner.run(
+            tmuxArgv(
+              "new-session",
+              "-d",
+              "-s",
+              name,
+              ...(launch.cwd === undefined ? [] : ["-c", launch.cwd]),
+              "--",
+              ...command,
+            ),
+          )
+          if (created.exitCode !== 0) {
+            speakably(
+              `tmux could not create the session: ${oneLine(created.stderr) || oneLine(created.stdout) || "no output"}`,
+            )
+          }
+        },
+        () => removeSession(name),
       )
-      if (created.exitCode !== 0) {
-        speakably(
-          `tmux could not create the session: ${oneLine(created.stderr) || oneLine(created.stdout) || "no output"}`,
-        )
-      }
-      return name
     },
     alive,
-    kill: async (id) => {
-      await runner
-        .run(tmuxArgv("kill-session", "-t", `=${id}`))
-        .catch(() => undefined)
-      if (await alive(id)) {
-        speakably(`tmux did not let go of the session "${id}".`)
-      }
-    },
+    kill: removeSession,
     attach: (id): AttachCommand => ({
       argv: ["tmux", "-L", socketName, "attach-session", "-t", `=${id}`],
     }),

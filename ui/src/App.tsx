@@ -20,6 +20,7 @@
 
 import { Archive, Leaf, RotateCcw, Search, Settings, X } from "lucide-react"
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -37,6 +38,7 @@ import type {
   TendCanvasContext,
   TendCanvasSession,
   TendClientPort,
+  TendReloadReceipt,
   TendSettings,
 } from "./client"
 import type { DirectorySuggestionsPort } from "./directory-suggestions"
@@ -125,6 +127,9 @@ function ContextRegion({
   dragVisual,
   dragTargetId,
   onDragTargetChange,
+  reloading,
+  reloadTarget,
+  onReloadPresented,
 }: {
   readonly context: TendCanvasContext
   /** Search may narrow the shell/default cards; authored views receive the
@@ -141,6 +146,12 @@ function ContextRegion({
     pointerId: number,
     contextId: string | null,
   ) => void
+  readonly reloading: boolean
+  readonly reloadTarget?: TendReloadReceipt
+  readonly onReloadPresented: (
+    contextId: string,
+    fingerprint: string,
+  ) => void
 }) {
   const runtime: TendViewRuntime = {
     context,
@@ -154,6 +165,27 @@ function ContextRegion({
      the daemon's call at commit, and its refusal prints on the card. */
   const isDropEligible =
     dragVisual !== null && context.id !== dragVisual.sourceContextId
+  const presentationSettled = useCallback(
+    (fingerprint: string) => {
+      if (
+        reloadTarget !== undefined &&
+        revision >= reloadTarget.revision &&
+        fingerprint === reloadTarget.fingerprint
+      ) {
+        onReloadPresented(context.id, fingerprint)
+      }
+    },
+    [context.id, onReloadPresented, reloadTarget, revision],
+  )
+  useEffect(() => {
+    if (
+      reloadTarget !== undefined &&
+      revision >= reloadTarget.revision &&
+      context.view === null
+    ) {
+      onReloadPresented(context.id, reloadTarget.fingerprint)
+    }
+  }, [context.id, context.view, onReloadPresented, reloadTarget, revision])
   return (
     <section
       className={`context-region${wide ? " context-region--wide" : ""}${
@@ -181,6 +213,18 @@ function ContextRegion({
           className={`context-region__interior${
             failing ? " context-region__interior--failing" : ""
           }`}
+          inert={reloading}
+          aria-busy={reloading || undefined}
+          onClickCapture={(event) => {
+            if (!reloading) return
+            event.preventDefault()
+            event.stopPropagation()
+          }}
+          onPointerDownCapture={(event) => {
+            if (!reloading) return
+            event.preventDefault()
+            event.stopPropagation()
+          }}
         >
           {/* A snapshot carrying a view renders the context's own React
               (§8); absent or broken, the interior stands exactly as it
@@ -195,6 +239,9 @@ function ContextRegion({
               revision={revision}
               titleId={runtime.titleId}
               affordances={affordances}
+              onPresentationSettled={
+                reloadTarget === undefined ? undefined : presentationSettled
+              }
             />
           )}
         </div>
@@ -207,6 +254,14 @@ type SettingsSaveState =
   | { readonly phase: "idle" }
   | { readonly phase: "pending" }
   | { readonly phase: "failed"; readonly message: string }
+
+type ReloadBatch = {
+  readonly targets: readonly {
+    readonly contextId: string
+    readonly expectedFingerprint: string
+  }[]
+  readonly restoreFocus: boolean
+}
 
 export function TendApp({
   client,
@@ -245,6 +300,19 @@ export function TendApp({
   const [settingsDraft, setSettingsDraft] = useState<TendSettings | null>(null)
   const [settingsSaveState, setSettingsSaveState] =
     useState<SettingsSaveState>({ phase: "idle" })
+  const [reloadBatch, setReloadBatch] = useState<ReloadBatch | null>(null)
+  const [reloadTargets, setReloadTargets] = useState<
+    ReadonlyMap<string, TendReloadReceipt>
+  >(() => new Map())
+  const [reloadFailure, setReloadFailure] = useState<string | null>(null)
+  const reloadWaiters = useRef(
+    new Map<
+      string,
+      { readonly receipt: TendReloadReceipt; readonly resolve: () => void }
+    >(),
+  )
+  const reloadButtonRef = useRef<HTMLButtonElement | null>(null)
+  const archiveButtonRef = useRef<HTMLButtonElement | null>(null)
   const settingsDialogRef = useRef<HTMLElement | null>(null)
   const settingsFormRef = useRef<HTMLFormElement | null>(null)
   const settingsCancelling = useRef(false)
@@ -287,6 +355,128 @@ export function TendApp({
     snapshot === undefined
       ? []
       : filterCanvasContexts(snapshot.contexts, canvasSearch)
+  const pendingContexts =
+    snapshot?.contexts.filter((context) => context.pendingVersion !== null) ?? []
+  const reloadingContextIds = new Set(
+    reloadBatch?.targets.map((target) => target.contextId) ?? [],
+  )
+
+  const completeReloadPresentation = useCallback(
+    (contextId: string, fingerprint: string) => {
+      const waiter = reloadWaiters.current.get(contextId)
+      if (
+        waiter === undefined ||
+        waiter.receipt.fingerprint !== fingerprint
+      ) {
+        return
+      }
+      reloadWaiters.current.delete(contextId)
+      setReloadTargets((current) => {
+        if (!current.has(contextId)) return current
+        const next = new Map(current)
+        next.delete(contextId)
+        return next
+      })
+      waiter.resolve()
+    },
+    [],
+  )
+
+  const waitForReloadPresentation = useCallback(
+    (contextId: string, receipt: TendReloadReceipt) =>
+      new Promise<void>((resolve) => {
+        reloadWaiters.current.set(contextId, { receipt, resolve })
+        setReloadTargets((current) => {
+          const next = new Map(current)
+          next.set(contextId, receipt)
+          return next
+        })
+      }),
+    [],
+  )
+
+  useEffect(
+    () => () => {
+      for (const waiter of reloadWaiters.current.values()) waiter.resolve()
+      reloadWaiters.current.clear()
+    },
+    [],
+  )
+
+  /* Presentation acknowledgement cannot depend on a currently mounted search
+     result. An id-changing reload removes the old region; an intentionally
+     filtered target is also safe to settle once the exact receipt revision
+     carries its default view or immutable fingerprint. A mismatched custom
+     view remains fenced so unfiltering can never expose stale controls. */
+  useEffect(() => {
+    if (snapshot === undefined) return
+    const visibleContextIds = new Set(
+      visibleContexts.map((context) => context.id),
+    )
+    for (const [contextId, target] of reloadTargets) {
+      if (snapshot.revision < target.revision) continue
+      const context = snapshot.contexts.find(
+        (candidate) => candidate.id === contextId,
+      )
+      if (context === undefined) {
+        completeReloadPresentation(contextId, target.fingerprint)
+        continue
+      }
+      if (visibleContextIds.has(contextId)) continue
+      if (
+        context.view === null ||
+        context.view.fingerprint === target.fingerprint
+      ) {
+        completeReloadPresentation(contextId, target.fingerprint)
+      }
+    }
+  }, [canvasSearch, completeReloadPresentation, reloadTargets, snapshot])
+
+  /* The click only queues the batch. React first commits every affected
+     interior as inert; this effect starts RPC work after that commit. */
+  useEffect(() => {
+    if (reloadBatch === null) return
+    let current = true
+    const publication = new AbortController()
+    void Promise.all(
+      reloadBatch.targets.map(async ({ contextId, expectedFingerprint }) => {
+        try {
+          const receipt = await client.reloadContext(
+            contextId,
+            expectedFingerprint,
+            publication.signal,
+          )
+          if (current) {
+            await waitForReloadPresentation(contextId, receipt)
+          }
+          return null
+        } catch (error) {
+          return error
+        }
+      }),
+    ).then((results) => {
+      if (!current) return
+      const error = results.find((result) => result !== null)
+      setReloadFailure(
+        error instanceof Error && error.message.length > 0
+          ? error.message
+          : typeof error === "string" && error.length > 0
+            ? error
+            : null,
+      )
+      setReloadBatch(null)
+      if (reloadBatch.restoreFocus) {
+        queueMicrotask(() => {
+          const target = reloadButtonRef.current ?? archiveButtonRef.current
+          target?.focus()
+        })
+      }
+    })
+    return () => {
+      current = false
+      publication.abort()
+    }
+  }, [client, reloadBatch, waitForReloadPresentation])
 
   const noteFailure = (sessionId: string, error: unknown) => {
     setSessionFailures((current) => ({
@@ -625,7 +815,37 @@ export function TendApp({
           />
         </label>
         <div className="app-bar__actions">
+          {pendingContexts.length === 0 && reloadBatch === null ? null : (
+            <button
+              ref={reloadButtonRef}
+              className="app-bar__reload-action app-bar__action"
+              type="button"
+              aria-label="Reload all contexts"
+              title="Reload all contexts"
+              disabled={reloadBatch !== null}
+              onClick={() => {
+                if (reloadBatch !== null) return
+                setReloadFailure(null)
+                setReloadBatch({
+                  targets: pendingContexts.map((context) => ({
+                    contextId: context.id,
+                    expectedFingerprint: context.pendingVersion!.fingerprint,
+                  })),
+                  restoreFocus: document.activeElement === reloadButtonRef.current,
+                })
+              }}
+            >
+              <RotateCcw size={15} strokeWidth={1.8} aria-hidden="true" />
+              <span>Reload all contexts</span>
+            </button>
+          )}
+          {reloadFailure === null ? null : (
+            <span className="app-bar__reload-failure" role="alert">
+              {reloadFailure}
+            </span>
+          )}
           <button
+            ref={archiveButtonRef}
             className="icon-button app-bar__action"
             type="button"
             aria-label="Archived sessions"
@@ -694,6 +914,9 @@ export function TendApp({
                 dragVisual={dragVisual}
                 dragTargetId={dragTargetId}
                 onDragTargetChange={changeDragTarget}
+                reloading={reloadingContextIds.has(context.id)}
+                reloadTarget={reloadTargets.get(context.id)}
+                onReloadPresented={completeReloadPresentation}
               />
             ))}
           </div>

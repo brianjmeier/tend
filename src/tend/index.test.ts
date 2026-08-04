@@ -7,11 +7,12 @@ import {
   ssh,
   type Terminal,
 } from "./index"
+import { fakeTerminalSpawn } from "../test-terminal"
 
 /** A Terminal-shaped value — the interface is all the SDK checks. */
 const fakeTerminal = (): Terminal => ({
   id: "fake",
-  spawn: async () => "fake-1",
+  spawn: () => fakeTerminalSpawn("fake-1"),
   alive: async () => true,
   kill: async () => {},
   attach: () => ({ argv: ["fake", "attach"] }),
@@ -175,7 +176,15 @@ describe("machines", () => {
 
   test("a terminal must hold the whole interface", () => {
     expect(() =>
-      local({ terminal: { id: "half", spawn: async () => "x" } as never }),
+      local({
+        terminal: {
+          id: "half",
+          spawn: () => ({
+            result: Promise.resolve("x"),
+            retire: async () => {},
+          }),
+        } as never,
+      }),
     ).toThrow(/terminal/)
   })
 })

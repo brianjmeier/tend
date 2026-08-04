@@ -18,6 +18,7 @@ const populatedDocument = (): StateDocument => ({
       title: "PR Babysitters",
       draw: { stacks: [["PR #15", "PR #16"]] },
       view: { href: "/v1/views/pr-babysitters/abc123", fingerprint: "abc123" },
+      pendingVersion: { fingerprint: "ready456" },
       conditions: [{ kind: "loop-failing", detail: "poll: gh timeout" }],
       sessions: [
         {
@@ -62,6 +63,7 @@ const populatedDocument = (): StateDocument => ({
     "inv-1": { outcome: "result", result: { sessionId: "sess-a1" } },
     "inv-2": { outcome: "error", message: "The PR does not exist." },
   },
+  retainedInvocations: ["inv-1", "inv-2"],
 })
 
 describe("emptyStateDocument", () => {
@@ -71,7 +73,12 @@ describe("emptyStateDocument", () => {
       contexts: [],
       archived: [],
       invocations: {},
+      retainedInvocations: [],
     })
+  })
+
+  test("dynamic invocation storage has no object prototype", () => {
+    expect(Object.getPrototypeOf(emptyStateDocument().invocations)).toBeNull()
   })
 })
 
@@ -133,6 +140,7 @@ describe("projectSnapshot", () => {
             href: "/v1/views/pr-babysitters/abc123",
             fingerprint: "abc123",
           },
+          pendingVersion: { fingerprint: "ready456" },
           sessions: [
             {
               id: "sess-a1",
@@ -178,6 +186,7 @@ describe("decodeStateDocument", () => {
           title: "C",
           draw: { anything: [{ nested: true }], type: "not-interpreted" },
           view: null,
+          pendingVersion: null,
           conditions: [],
           sessions: [],
         },
@@ -211,6 +220,7 @@ describe("decodeStateDocument", () => {
         ],
         archived: [],
         invocations: {},
+        retainedInvocations: [],
       }),
     ).toThrow(/extra/)
   })
@@ -232,25 +242,37 @@ describe("decodeStateDocument", () => {
             title: "C",
             draw: null,
             view: null,
+            pendingVersion: null,
             conditions: [{ kind: "vibes-off", detail: "no" }],
             sessions: [],
           },
         ],
         archived: [],
         invocations: {},
+        retainedInvocations: [],
       }),
     ).toThrow(/vibes-off/)
   })
 
+  test("pendingVersion is required and carries only its fingerprint", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    delete raw.contexts[0].pendingVersion
+    expect(() => decodeStateDocument(raw)).toThrow(/pendingVersion/)
+
+    const extra = JSON.parse(JSON.stringify(populatedDocument()))
+    extra.contexts[0].pendingVersion.extra = true
+    expect(() => decodeStateDocument(extra)).toThrow(/extra/)
+  })
+
   test("a non-integer revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: 1.5, contexts: [], archived: [], invocations: {} }),
+      decodeStateDocument({ revision: 1.5, contexts: [], archived: [], invocations: {}, retainedInvocations: [] }),
     ).toThrow(/revision/)
   })
 
   test("a negative revision is refused", () => {
     expect(() =>
-      decodeStateDocument({ revision: -1, contexts: [], archived: [], invocations: {} }),
+      decodeStateDocument({ revision: -1, contexts: [], archived: [], invocations: {}, retainedInvocations: [] }),
     ).toThrow(/revision/)
   })
 
@@ -261,8 +283,41 @@ describe("decodeStateDocument", () => {
         contexts: [],
         archived: [],
         invocations: { "inv-1": { outcome: "pending" } },
+        retainedInvocations: [],
       }),
     ).toThrow(/outcome/)
+  })
+
+  test("retained invocation ids are unique and name stored answers", () => {
+    const missing = JSON.parse(JSON.stringify(populatedDocument()))
+    missing.retainedInvocations = ["missing"]
+    expect(() => decodeStateDocument(missing)).toThrow(/missing/)
+
+    const duplicate = JSON.parse(JSON.stringify(populatedDocument()))
+    duplicate.retainedInvocations = ["inv-1", "inv-1"]
+    expect(() => decodeStateDocument(duplicate)).toThrow(/inv-1/)
+  })
+
+  test("prototype-named invocation ids and env keys round-trip as data", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    raw.invocations = JSON.parse(
+      '{"toString":{"outcome":"result","result":1},"constructor":{"outcome":"result","result":2},"__proto__":{"outcome":"result","result":3}}',
+    )
+    raw.retainedInvocations = ["toString", "constructor", "__proto__"]
+    raw.contexts[0].sessions[0].launch.env = JSON.parse(
+      '{"toString":"one","constructor":"two","__proto__":"three"}',
+    )
+
+    const decoded = decodeStateDocument(raw)
+
+    expect(Object.getPrototypeOf(decoded.invocations)).toBeNull()
+    expect(Object.getPrototypeOf(decoded.contexts[0].sessions[0].launch.env)).toBeNull()
+    expect(JSON.parse(JSON.stringify(decoded.invocations))).toEqual(
+      raw.invocations,
+    )
+    expect(JSON.parse(JSON.stringify(decoded.contexts[0].sessions[0].launch.env))).toEqual(
+      raw.contexts[0].sessions[0].launch.env,
+    )
   })
 
   test("something that is not an object at all is refused speakably", () => {

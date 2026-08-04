@@ -18,22 +18,34 @@
  * an edge; Bun's own graph is the authority, the same resolver activation
  * builds with.
  *
- * Reading every byte several times a second for an answer that is almost
- * always "no" would be rude, so each file is stamped with `mtimeNs` + size
- * and its content hash cached against that stamp — nanoseconds, not
- * milliseconds, because a formatter can write twice inside a millisecond
- * and the filesystem stores the nanoseconds anyway (salvaged from the
- * archive, which measured it).
+ * Content identity comes only from bytes. Metadata can be restored or
+ * preserved across a real rewrite, so every discovery pass reads every
+ * participating file rather than treating size/mtime as proof.
  */
 
 import { readdir, readFile, realpath, stat } from "node:fs/promises"
 import { join, relative } from "node:path"
+
+import { CONTEXT_VIEW_MODULES } from "./context-view-surface"
 
 export const CONTEXT_ENTRY_FILENAME = "tend.context.ts"
 export const CONTEXT_VIEW_FILENAME = "tend.view.tsx"
 
 const sitsOut = (name: string): boolean =>
   name.startsWith(".") || name.toLowerCase().endsWith(".bak")
+
+const isMissingOrLinkCycle = (error: unknown): boolean => {
+  const code = (error as NodeJS.ErrnoException)?.code
+  return code === "ENOENT" || code === "ELOOP"
+}
+
+/** Fingerprints cross machines and platforms, so path identity always wears
+ * POSIX separators even when Bun reports a native Windows path. */
+const stablePath = (path: string): string => path.replaceAll("\\", "/")
+
+/** The logical identity stored in the whole-tree fingerprint. Exported only
+ * for the platform-independent separator contract test. */
+export const wholeTreePathIdentity = (path: string): string => stablePath(path)
 
 export type DiscoveredContextDirectory = {
   /** The directory's own name — never an identity, sometimes a title. */
@@ -88,105 +100,312 @@ export type DirectoryFingerprinter = (
 ) => Promise<DirectoryFingerprint>
 
 export const makeDirectoryFingerprinter = (): DirectoryFingerprinter => {
-  /** file path → its stamp and the content hash that stamp vouches for */
-  const cache = new Map<string, { stamp: string; hash: string }>()
-  const graphCache = new Map<string, { whole: string; activation: string }>()
-
   return async (directory) => {
-    const files: string[] = []
-    const visit = async (current: string): Promise<void> => {
+    const files: Array<{ logicalPath: string; realPath: string }> = []
+    const visit = async (
+      current: string,
+      ancestors: ReadonlySet<string>,
+    ): Promise<void> => {
+      let canonicalCurrent: string
+      try {
+        canonicalCurrent = await realpath(current)
+      } catch (error) {
+        if (isMissingOrLinkCycle(error)) return
+        throw error
+      }
+      /* Symbolic-link cycles end on their current ancestry. Distinct sibling
+         aliases still expand independently: each logical directory path is
+         whole-version input even when both select the same physical bytes. */
+      if (ancestors.has(canonicalCurrent)) return
+      const nextAncestors = new Set(ancestors)
+      nextAncestors.add(canonicalCurrent)
       const entries = await readdir(current, { withFileTypes: true })
       entries.sort((left, right) => left.name.localeCompare(right.name))
       for (const entry of entries) {
         if (sitsOut(entry.name)) continue
         const path = join(current, entry.name)
-        if (entry.isDirectory()) {
-          await visit(path)
-        } else if (entry.isFile()) {
-          files.push(path)
+        let stats
+        try {
+          /* `stat`, deliberately: a symlink is judged by its target. */
+          stats = await stat(path)
+        } catch (error) {
+          /* A dangling link is absent input. If source imports it, Bun's
+             build owns the speakable failure on the ordinary build path. */
+          if (isMissingOrLinkCycle(error)) continue
+          throw error
+        }
+        if (stats.isDirectory()) {
+          await visit(path, nextAncestors)
+        } else if (stats.isFile()) {
+          try {
+            files.push({ logicalPath: path, realPath: await realpath(path) })
+          } catch (error) {
+            if (isMissingOrLinkCycle(error)) continue
+            throw error
+          }
         }
       }
     }
-    await visit(directory)
+    await visit(directory, new Set())
 
-    const hashes: Array<readonly [string, string]> = []
-    for (const path of files) {
+    const hashes: Array<readonly [string, string, string]> = []
+    for (const file of files) {
       /* A file that vanishes between the readdir and here is an editor
          mid-save, not an error: the walk answers what it saw, and the next
          pass sees the settled directory. Only "vanished" gets that grace —
          an unreadable file is a real failure and speaks. */
-      let stamp: string
-      try {
-        const { mtimeNs, size } = await stat(path, { bigint: true })
-        stamp = `${mtimeNs}:${size}`
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException)?.code === "ENOENT") continue
-        throw error
-      }
-      const cached = cache.get(path)
-      if (cached?.stamp === stamp) {
-        hashes.push([relative(directory, path), cached.hash])
-        continue
-      }
       let bytes: Uint8Array
       try {
-        bytes = await readFile(path)
+        bytes = await readFile(file.realPath)
       } catch (error) {
         if ((error as NodeJS.ErrnoException)?.code === "ENOENT") continue
         throw error
       }
       const hash = String(Bun.hash(bytes))
-      cache.set(path, { stamp, hash })
-      hashes.push([relative(directory, path), hash])
+      hashes.push([
+        wholeTreePathIdentity(relative(directory, file.logicalPath)),
+        hash,
+        file.realPath,
+      ])
     }
 
-    const whole = String(Bun.hash(JSON.stringify(hashes)))
-    const cachedGraph = graphCache.get(directory)
-    if (cachedGraph?.whole === whole) {
-      return { whole, activation: cachedGraph.activation }
+    type CollectedGraph = {
+      readonly loadedPaths: ReadonlySet<string>
+      readonly edges: ReadonlyArray<{
+        readonly importer: string
+        readonly specifier: string
+        readonly kind: Bun.ImportKind
+      }>
+    }
+    const collectGraph = async (
+      entryPath: string,
+      externalSpecifiers: ReadonlySet<string>,
+      name: string,
+      target: "bun" | "browser",
+    ): Promise<CollectedGraph> => {
+      const loadedPaths = new Set<string>()
+      const edges: Array<{
+        readonly importer: string
+        readonly specifier: string
+        readonly kind: Bun.ImportKind
+      }> = []
+      /* `onLoad` names the physical modules Bun loaded; `onResolve` preserves
+         the logical edges that reached them. Both are required: physical paths
+         alone collapse two aliases of one target, while syntactic imports alone
+         cannot prove which bytes Bun actually selected. */
+      const graphPlugin: Bun.BunPlugin = {
+        name,
+        setup(build) {
+          build.onResolve({ filter: /.*/ }, (args) => {
+            if (args.importer.length > 0) {
+              edges.push({
+                importer: args.importer,
+                specifier: args.path,
+                kind: args.kind,
+              })
+            }
+            /* Runtime-provided modules are synthesized by the actual build.
+               Keeping them external here lets Bun follow every file edge
+               without inventing a second resolver contract. */
+            if (externalSpecifiers.has(args.path)) {
+              return { path: args.path, external: true }
+            }
+            return undefined
+          })
+          build.onLoad({ filter: /.*/ }, ({ path }) => {
+            loadedPaths.add(path)
+          })
+        },
+      }
+      /* A broken graph is still a graph worth fingerprinting: Bun calls
+         onLoad for every file it reached before naming the build failure.
+         The hosting evaluator or view builder owns the speakable failure. */
+      await Bun.build({
+        entrypoints: [entryPath],
+        format: "esm",
+        packages: "bundle",
+        plugins: [graphPlugin],
+        splitting: false,
+        sourcemap: "none",
+        target,
+        throw: false,
+      }).catch(() => undefined)
+      return { loadedPaths, edges }
     }
 
-    const entryGraph = new Set<string>()
-    /* Bun canonicalizes symlinked temp roots (`/var` → `/private/var`) before
-       plugin callbacks. Compare canonical paths so the entry cannot look as
-       though it lives outside its own directory. */
-    const canonicalDirectory = await realpath(directory)
-    const graphPlugin: Bun.BunPlugin = {
-      name: "tend-context-entry-graph",
-      setup(build) {
-        /* These are synthesized by the real context build. Keeping them
-           external here lets Bun continue through every relative edge. */
-        build.onResolve({ filter: /^tend(?:\/terminals)?$/ }, ({ path }) => ({
-          path,
-          external: true,
-        }))
-        build.onLoad({ filter: /.*/ }, ({ path }) => {
-          const name = relative(canonicalDirectory, path)
-          if (name !== "" && name !== ".." && !name.startsWith("../")) {
-            entryGraph.add(name)
-          }
-        })
-      },
-    }
-    /* A broken graph is still a graph worth fingerprinting: Bun calls
-       onLoad for every file it reached before naming the build failure.
-       The hosting evaluator owns the speakable failure itself. */
-    await Bun.build({
-      entrypoints: [join(directory, CONTEXT_ENTRY_FILENAME)],
-      format: "esm",
-      packages: "bundle",
-      plugins: [graphPlugin],
-      splitting: false,
-      sourcemap: "none",
-      target: "bun",
-      throw: false,
-    }).catch(() => undefined)
-    const activation = String(
-      Bun.hash(
-        JSON.stringify(hashes.filter(([name]) => entryGraph.has(name))),
-      ),
+    const entryPath = join(directory, CONTEXT_ENTRY_FILENAME)
+    const entryGraph = await collectGraph(
+      entryPath,
+      new Set(["tend", "tend/terminals"]),
+      "tend-context-entry-graph",
+      "bun",
     )
-    graphCache.set(directory, { whole, activation })
+    const viewPath = join(directory, CONTEXT_VIEW_FILENAME)
+    let viewGraph: CollectedGraph | undefined
+    try {
+      if ((await stat(viewPath)).isFile()) {
+        viewGraph = await collectGraph(
+          viewPath,
+          new Set(Object.keys(CONTEXT_VIEW_MODULES)),
+          "tend-context-view-graph",
+          "browser",
+        )
+      }
+    } catch (error) {
+      if (!isMissingOrLinkCycle(error)) throw error
+    }
+
+    const canonicalDirectory = await realpath(directory)
+    const canonicalEntry = await realpath(entryPath)
+    const hashByRealPath = new Map<string, string>()
+    for (const [, hash, realPath] of hashes) hashByRealPath.set(realPath, hash)
+    const hashRealPath = async (path: string): Promise<string | undefined> => {
+      const cached = hashByRealPath.get(path)
+      if (cached !== undefined) return cached
+      try {
+        const hash = String(Bun.hash(await readFile(path)))
+        hashByRealPath.set(path, hash)
+        return hash
+      } catch (error) {
+        if (isMissingOrLinkCycle(error)) return undefined
+        throw error
+      }
+    }
+    const targetIdentity = (path: string): string =>
+      stablePath(relative(canonicalDirectory, path))
+    const edgeIdentity = (edge: {
+      readonly importer: string
+      readonly specifier: string
+      readonly kind: Bun.ImportKind
+    }): string =>
+      `${targetIdentity(edge.importer)}\u0000${edge.kind}:${stablePath(edge.specifier)}`
+
+    type ResolvedGraph = {
+      readonly loadedRealPaths: ReadonlySet<string>
+      readonly edges: ReadonlyArray<{
+        readonly importer: string
+        readonly specifier: string
+        readonly kind: Bun.ImportKind
+      }>
+    }
+    const resolveGraph = async (graph: CollectedGraph): Promise<ResolvedGraph> => {
+      const loadedRealPaths = new Set<string>()
+      for (const graphPath of graph.loadedPaths) {
+        try {
+          loadedRealPaths.add(await realpath(graphPath))
+        } catch (error) {
+          if (!isMissingOrLinkCycle(error)) throw error
+        }
+      }
+      const edgeByIdentity = new Map<
+        string,
+        {
+          readonly importer: string
+          readonly specifier: string
+          readonly kind: Bun.ImportKind
+        }
+      >()
+      for (const edge of graph.edges) {
+        let importer: string
+        try {
+          importer = await realpath(edge.importer)
+        } catch (error) {
+          if (isMissingOrLinkCycle(error)) continue
+          throw error
+        }
+        /* An edge belongs only when its importer was part of this exact
+           target build. Its target bytes come from onLoad's actual paths;
+           never ask the runtime-default resolver to second-guess a browser
+           conditional export or browser-field replacement. */
+        if (!loadedRealPaths.has(importer)) continue
+        const resolved = {
+          importer,
+          specifier: edge.specifier,
+          kind: edge.kind,
+        }
+        edgeByIdentity.set(JSON.stringify(resolved), resolved)
+      }
+      const edges = [...edgeByIdentity.values()]
+      edges.sort((left, right) =>
+        JSON.stringify(left).localeCompare(JSON.stringify(right)),
+      )
+      return { loadedRealPaths, edges }
+    }
+
+    const resolvedEntryGraph = await resolveGraph(entryGraph)
+    const resolvedViewGraph =
+      viewGraph === undefined ? undefined : await resolveGraph(viewGraph)
+    const activationHashes: Array<readonly [string, string, string]> = []
+    const entryWholeHashes: Array<readonly [string, string]> = []
+    const viewWholeHashes: Array<readonly [string, string]> = []
+    const recordGraph = async (
+      graph: ResolvedGraph,
+      prefix: "entry" | "view",
+      record: (
+        logicalIdentity: string,
+        physicalIdentity: string,
+        hash: string,
+      ) => void,
+    ): Promise<void> => {
+      for (const path of [...graph.loadedRealPaths].sort((left, right) =>
+        left.localeCompare(right),
+      )) {
+        const hash = await hashRealPath(path)
+        if (hash === undefined) continue
+        const physicalIdentity = targetIdentity(path)
+        record(`${prefix}\u0000module\u0000${physicalIdentity}`, physicalIdentity, hash)
+      }
+      for (const edge of graph.edges) {
+        const identity = `${prefix}\u0000edge\u0000${edgeIdentity(edge)}`
+        /* Edge identity carries no file bytes of its own. Its empty hash is
+           deliberate: onLoad's module records above are the exact target's
+           bytes, while this preserves aliases, import kinds, and cycles. */
+        record(identity, "", "")
+      }
+    }
+    if (resolvedEntryGraph.loadedRealPaths.has(canonicalEntry)) {
+      await recordGraph(
+        resolvedEntryGraph,
+        "entry",
+        (logicalIdentity, physicalIdentity, hash) => {
+          activationHashes.push([logicalIdentity, physicalIdentity, hash])
+          entryWholeHashes.push([
+            `entry\u0000${logicalIdentity}\u0000${physicalIdentity}`,
+            hash,
+          ])
+        },
+      )
+    }
+    if (resolvedViewGraph !== undefined) {
+      const canonicalView = await realpath(viewPath)
+      if (resolvedViewGraph.loadedRealPaths.has(canonicalView)) {
+        await recordGraph(
+          resolvedViewGraph,
+          "view",
+          (logicalIdentity, physicalIdentity, hash) => {
+            viewWholeHashes.push([
+              `view\u0000${logicalIdentity}\u0000${physicalIdentity}`,
+              hash,
+            ])
+          },
+        )
+      }
+    }
+    activationHashes.sort((left, right) =>
+      JSON.stringify(left).localeCompare(JSON.stringify(right)),
+    )
+    entryWholeHashes.sort(([left], [right]) => left.localeCompare(right))
+    viewWholeHashes.sort(([left], [right]) => left.localeCompare(right))
+    const wholeHashes: Array<readonly [string, string]> = [
+      ...hashes.map(([name, hash]) => [name, hash] as const),
+      ...entryWholeHashes,
+      ...viewWholeHashes,
+    ]
+    wholeHashes.sort(([left], [right]) => left.localeCompare(right))
+    const whole = String(Bun.hash(JSON.stringify(wholeHashes)))
+    const activation = String(
+      Bun.hash(JSON.stringify(activationHashes)),
+    )
     return { whole, activation }
   }
 }

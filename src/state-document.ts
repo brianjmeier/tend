@@ -69,6 +69,8 @@ export type ContextRecord = {
   /** The context's region draw — opaque. */
   draw: unknown
   view: { href: string; fingerprint: string } | null
+  /** A passing whole code/view version waiting for explicit reload. */
+  pendingVersion: { fingerprint: string } | null
   /** The hosting conditions currently active; the frame derives from these. */
   conditions: FrameCondition[]
   sessions: SessionRecord[]
@@ -91,13 +93,19 @@ export type StateDocument = {
   archived: ArchivedSessionRecord[]
   /** Stored command answers by invocation id — retries are safe everywhere (§6). */
   invocations: Record<string, StoredInvocationAnswer>
+  /** Answers held past the ordinary replay window until their owner acks. */
+  retainedInvocations: string[]
 }
+
+const emptyRecord = <Value>(): Record<string, Value> =>
+  Object.create(null) as Record<string, Value>
 
 export const emptyStateDocument = (): StateDocument => ({
   revision: 0,
   contexts: [],
   archived: [],
-  invocations: {},
+  invocations: emptyRecord(),
+  retainedInvocations: [],
 })
 
 // ---------------------------------------------------------------------------
@@ -141,6 +149,7 @@ export type WireContext = {
   title: string
   draw: unknown
   view: { href: string; fingerprint: string } | null
+  pendingVersion: { fingerprint: string } | null
   sessions: WireSession[]
   frame: FrameCondition | null
 }
@@ -158,6 +167,8 @@ export const projectSnapshot = (document: StateDocument): WireSnapshot => ({
     title: context.title,
     draw: context.draw,
     view: context.view === null ? null : { ...context.view },
+    pendingVersion:
+      context.pendingVersion === null ? null : { ...context.pendingVersion },
     sessions: context.sessions.map((session) => ({
       id: session.id,
       displayName: session.displayName,
@@ -237,7 +248,7 @@ const decodeLaunch = (value: unknown, where: string): LaunchRecord => {
   }
   if (Object.hasOwn(record, "env")) {
     if (!isRecord(record.env)) refuse(`${where}.env must be an object`)
-    const env: Record<string, string> = {}
+    const env = emptyRecord<string>()
     for (const [name, entry] of Object.entries(record.env)) {
       env[name] = expectString(entry, `${where}.env.${name}`)
     }
@@ -316,12 +327,32 @@ const decodeView = (
   }
 }
 
+const decodePendingVersion = (
+  value: unknown,
+  where: string,
+): { fingerprint: string } | null => {
+  if (value === null) return null
+  if (!isRecord(value)) refuse(`${where} must be null or an object`)
+  expectExactKeys(value, ["fingerprint"], where)
+  return {
+    fingerprint: expectString(value.fingerprint, `${where}.fingerprint`),
+  }
+}
+
 const decodeContext = (value: unknown, where: string): ContextRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   expectExactKeys(
     record,
-    ["id", "title", "draw", "view", "conditions", "sessions"],
+    [
+      "id",
+      "title",
+      "draw",
+      "view",
+      "pendingVersion",
+      "conditions",
+      "sessions",
+    ],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -335,6 +366,10 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
     title: expectString(record.title, `${where}.title`),
     draw: record.draw,
     view: decodeView(record.view, `${where}.view`),
+    pendingVersion: decodePendingVersion(
+      record.pendingVersion,
+      `${where}.pendingVersion`,
+    ),
     conditions: record.conditions.map((condition: unknown, index: number) =>
       decodeCondition(condition, `${where}.conditions[${index}]`),
     ),
@@ -371,7 +406,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   const record = value
   expectExactKeys(
     record,
-    ["revision", "contexts", "archived", "invocations"],
+    ["revision", "contexts", "archived", "invocations", "retainedInvocations"],
     "the state document",
   )
   if (
@@ -386,9 +421,26 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   if (!isRecord(record.invocations)) {
     refuse("invocations must be an object")
   }
-  const invocations: Record<string, StoredInvocationAnswer> = {}
+  const invocations = emptyRecord<StoredInvocationAnswer>()
   for (const [id, answer] of Object.entries(record.invocations)) {
     invocations[id] = decodeInvocation(answer, `invocations["${id}"]`)
+  }
+  if (
+    !Array.isArray(record.retainedInvocations) ||
+    record.retainedInvocations.some((id) => typeof id !== "string")
+  ) {
+    refuse("retainedInvocations must be an array of strings")
+  }
+  const retainedInvocations = [...record.retainedInvocations] as string[]
+  const retained = new Set<string>()
+  for (const id of retainedInvocations) {
+    if (retained.has(id)) {
+      refuse(`retainedInvocations repeats "${id}"`)
+    }
+    if (!Object.hasOwn(invocations, id)) {
+      refuse(`retainedInvocations names missing answer "${id}"`)
+    }
+    retained.add(id)
   }
   return {
     revision: record.revision,
@@ -404,5 +456,6 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
       }
     }),
     invocations,
+    retainedInvocations,
   }
 }
