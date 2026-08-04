@@ -117,6 +117,195 @@ describe("validateCommandInput", () => {
       validateCommandInput(schema, { url: "u", priority: 1, labels: ["ok", 3] }),
     ).toThrow(/labels\[1\]/)
   })
+
+  test("prototype-named fields decode as inert own data at every depth", () => {
+    const schema = JSON.parse(`{
+      "__proto__":"string",
+      "constructor":"string",
+      "toString":"string",
+      "nested":{"type":"object","properties":{
+        "__proto__":"string",
+        "constructor":"string",
+        "toString":"string"
+      }}
+    }`)
+    const input = JSON.parse(`{
+      "__proto__":"top proto",
+      "constructor":"top constructor",
+      "toString":"top string",
+      "nested":{
+        "__proto__":"nested proto",
+        "constructor":"nested constructor",
+        "toString":"nested string"
+      }
+    }`)
+    const expanded = expandToJsonSchema(schema)
+    const decoded = validateCommandInput(schema, input)
+    const nested = decoded.nested as Record<string, unknown>
+
+    expect(Object.keys(expanded.properties!)).toContain("__proto__")
+    expect(
+      Object.keys(expanded.properties!.nested!.properties!),
+    ).toContain("__proto__")
+    expect(Object.getPrototypeOf(expanded.properties!)).toBeNull()
+    expect(
+      Object.getPrototypeOf(expanded.properties!.nested!.properties!),
+    ).toBeNull()
+    expect(Object.getPrototypeOf(decoded)).toBeNull()
+    expect(Object.getPrototypeOf(nested)).toBeNull()
+    expect(decoded).toEqual(input)
+    expect(Object.keys(decoded)).toEqual(Object.keys(input))
+    expect(Object.keys(nested)).toEqual(Object.keys(input.nested))
+  })
+
+  test("its established refusal copy stays exact at root and depth", () => {
+    const messageFrom = (run: () => unknown): string => {
+      try {
+        run()
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error)
+      }
+      throw new Error("the command input unexpectedly passed")
+    }
+    const nested = {
+      reviewer: {
+        type: "object",
+        properties: { login: "string" },
+      },
+      labels: { type: "array", items: "string" },
+      priority: { type: "number", enum: [1, 2] },
+    } as const
+
+    expect(messageFrom(() => validateCommandInput(nested, null))).toBe(
+      "The command input must be a JSON object.",
+    )
+    expect(
+      messageFrom(() =>
+        validateCommandInput(nested, {
+          reviewer: { login: "x" },
+          labels: [],
+          priority: 1,
+          extra: true,
+        }),
+      ),
+    ).toBe('The input carries an unknown key "extra".')
+    expect(
+      messageFrom(() =>
+        validateCommandInput(nested, { labels: [], priority: 1 }),
+      ),
+    ).toBe('The input is missing "reviewer".')
+    expect(
+      messageFrom(() =>
+        validateCommandInput(nested, {
+          reviewer: null,
+          labels: [],
+          priority: 1,
+        }),
+      ),
+    ).toBe("reviewer must be an object.")
+    expect(
+      messageFrom(() =>
+        validateCommandInput(nested, {
+          reviewer: { login: "x", extra: true },
+          labels: [],
+          priority: 1,
+        }),
+      ),
+    ).toBe('reviewer carries an unknown key "extra".')
+    expect(
+      messageFrom(() =>
+        validateCommandInput(nested, {
+          reviewer: {},
+          labels: [],
+          priority: 1,
+        }),
+      ),
+    ).toBe('The input is missing "reviewer.login".')
+    expect(
+      messageFrom(() =>
+        validateCommandInput(nested, {
+          reviewer: { login: "x" },
+          labels: null,
+          priority: 1,
+        }),
+      ),
+    ).toBe("labels must be an array.")
+    expect(
+      messageFrom(() =>
+        validateCommandInput(nested, {
+          reviewer: { login: 1 },
+          labels: [],
+          priority: 1,
+        }),
+      ),
+    ).toBe("reviewer.login must be a string.")
+    expect(
+      messageFrom(() =>
+        validateCommandInput(nested, {
+          reviewer: { login: "x" },
+          labels: [],
+          priority: 3,
+        }),
+      ),
+    ).toBe("priority must be one of 1, 2.")
+  })
+
+  test("unknown keys win before value decoding and output follows schema order", () => {
+    const orderedSchema = {
+      first: "string",
+      nested: {
+        type: "object",
+        properties: { left: "string", right: "number" },
+      },
+      last: "boolean",
+    } as const
+    const input = {
+      last: true,
+      nested: { right: 2, left: "one" },
+      first: "start",
+    }
+    const decoded = validateCommandInput(orderedSchema, input)
+
+    expect(Object.keys(decoded)).toEqual(["first", "nested", "last"])
+    expect(Object.keys(decoded.nested as Record<string, unknown>)).toEqual([
+      "left",
+      "right",
+    ])
+    expect(() =>
+      validateCommandInput(orderedSchema, {
+        first: 1,
+        surprise: true,
+        nested: { left: "one", right: 2 },
+        last: true,
+      }),
+    ).toThrow('The input carries an unknown key "surprise".')
+    expect(() =>
+      validateCommandInput(orderedSchema, {
+        first: "start",
+        nested: { left: 1, surprise: true, right: 2 },
+        last: true,
+      }),
+    ).toThrow('nested carries an unknown key "surprise".')
+  })
+
+  test("array nodes decode indexes without public hooks or sparse omissions", () => {
+    const schema = {
+      labels: { type: "array", items: "string" },
+    } as const
+    const labels = ["ready"]
+    Object.defineProperty(labels, "map", {
+      get() {
+        throw new Error("command array map was read")
+      },
+    })
+
+    expect(validateCommandInput(schema, { labels })).toEqual({
+      labels: ["ready"],
+    })
+    expect(() =>
+      validateCommandInput(schema, { labels: new Array<string>(1) }),
+    ).toThrow("labels[0] must be a string.")
+  })
 })
 
 describe("expandToJsonSchema", () => {

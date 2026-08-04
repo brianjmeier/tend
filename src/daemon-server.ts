@@ -19,6 +19,7 @@
  * this middleware wraps every procedure alike.
  */
 
+import { createHash } from "node:crypto"
 import { unlink } from "node:fs/promises"
 
 import {
@@ -28,6 +29,7 @@ import {
 } from "./state-document"
 import type { StateWriter } from "./state-writer"
 import { CONTEXT_VIEW_ROUTE_PATTERN } from "./context-view-surface"
+import { TEND_TOOL_DEFINITIONS } from "./tend/index"
 import { isRecord, TEND_BUILD_ID } from "./wire-vocabulary"
 
 const WIRE_PROTOCOL_VERSION = 1
@@ -41,12 +43,39 @@ const WIRE_PROTOCOL_VERSION = 1
  */
 const MAX_STORED_INVOCATIONS = 512
 const contextViewRoutePattern = new RegExp(CONTEXT_VIEW_ROUTE_PATTERN)
+const globallyOpenReadProcedures = new Set([
+  "sessions.archived",
+  "sessions.attach",
+])
 
 /** Invocation metadata validated and removed from procedure input by the
  * generic RPC envelope. It is daemon-internal, never SDK input. */
 export type ProcedureExecutionContext = {
   readonly retainedInvocationId?: string
+  readonly caller?: ProcedureCaller
 }
+
+type ProcedureAuthorization =
+  | { readonly kind: "user" }
+  | {
+      readonly kind: "agent"
+      /** Internal commit authority. Never serialized or interpolated. */
+      readonly token: string
+      /** A one-way credential epoch, prepared only for replay-capable calls. */
+      readonly credentialEpoch?: string
+    }
+
+export type ProcedureCaller =
+  | { readonly kind: "user" }
+  | {
+      readonly kind: "agent"
+      readonly sessionId: string
+      readonly contextId: string
+      /** Internal commit authority. Never serialized or interpolated. */
+      readonly token: string
+      /** The prepared epoch is present on replay-capable calls. */
+      readonly credentialEpoch?: string
+    }
 
 export type Procedure = (
   input: unknown,
@@ -91,12 +120,78 @@ export const startDaemonServer = async (options: {
   /** Consulted when the static table misses — commands live and die with
    *  their contexts, so their arms resolve at call time. */
   resolveProcedure?: (name: string) => Procedure | undefined
+  /** Resolve only against the durable current document. A supplied but
+   *  invalid credential never falls back to user identity. */
+  resolveAgent?: (
+    token: string,
+  ) => { sessionId: string; contextId: string } | undefined
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
   const daemonInstanceId = crypto.randomUUID()
   const inFlightInvocations = new Map<string, Promise<StoredInvocationAnswer>>()
   /* A completed procedure owns its answer even when persistence fails. */
   const completedInvocations = new Map<string, StoredInvocationAnswer>()
+  const agentDirectProcedures = new Set<string>(
+    TEND_TOOL_DEFINITIONS.filter((definition) => "agent" in definition).map(
+      ({ name }) => name,
+    ),
+  )
+
+  const authorizationFor = (
+    name: string,
+    request: Request,
+    needsCredentialEpoch: boolean,
+  ): ProcedureAuthorization => {
+    /* §7: these reads belong to the private socket, not to a caller. Their
+       route is classified before looking at an irrelevant bearer, and their
+       retries therefore share the open/user invocation namespace too. */
+    if (globallyOpenReadProcedures.has(name)) return { kind: "user" }
+    const authorization = request.headers.get("authorization")
+    if (authorization === null) return { kind: "user" }
+    const match = /^Bearer ([0-9a-f]{32})$/.exec(authorization)
+    if (match === null) {
+      throw new Error("The Tend session credential is invalid.")
+    }
+    const token = match[1]!
+    /* The one-way epoch is needed only for an invocation namespace. Finish
+       that work before the durable identity read, then return synchronously
+       into dispatch so ownership cannot change in an await gap. */
+    const credentialEpoch = needsCredentialEpoch
+      ? createHash("sha256").update(token).digest("hex")
+      : undefined
+    return {
+      kind: "agent",
+      token,
+      ...(credentialEpoch === undefined ? {} : { credentialEpoch }),
+    }
+  }
+
+  const activeCallerFor = (
+    authorization: ProcedureAuthorization,
+  ): ProcedureCaller | undefined => {
+    if (authorization.kind === "user") return authorization
+    const identity = options.resolveAgent?.(authorization.token)
+    if (identity === undefined) {
+      return undefined
+    }
+    return {
+      ...authorization,
+      ...identity,
+    }
+  }
+
+  const agentMayCall = (name: string, caller: ProcedureCaller): boolean => {
+    if (caller.kind === "user") return true
+    if (name === "tools" || agentDirectProcedures.has(name)) {
+      return true
+    }
+    const segments = name.split(".")
+    return (
+      segments.length === 3 &&
+      segments[0] === "commands" &&
+      segments[1] === caller.contextId
+    )
+  }
 
   /* A dead socket file from a daemon that never got to clean up would make
      this one fail to bind. Only "already gone" is the outcome asked for —
@@ -249,9 +344,44 @@ export const startDaemonServer = async (options: {
     }
   }
 
+  const executionFor = (
+    caller: ProcedureCaller,
+    retainedInvocationId?: string,
+  ): ProcedureExecutionContext | undefined => {
+    if (caller.kind === "user") {
+      return retainedInvocationId === undefined
+        ? undefined
+        : { retainedInvocationId }
+    }
+    return {
+      caller,
+      ...(retainedInvocationId === undefined ? {} : { retainedInvocationId }),
+    }
+  }
+
+  const invocationKeyFor = (
+    authorization: ProcedureAuthorization,
+    name: string,
+    invocationId: string,
+  ): string => {
+    if (authorization.kind === "user") {
+      return JSON.stringify(["user", invocationId])
+    }
+    if (authorization.credentialEpoch === undefined) {
+      throw new Error("The agent credential epoch is unavailable.")
+    }
+    return JSON.stringify([
+      "agent",
+      authorization.credentialEpoch,
+      name,
+      invocationId,
+    ])
+  }
+
   const callProcedure = async (
     name: string,
     body: Record<string, unknown>,
+    authorization: ProcedureAuthorization,
   ): Promise<Response> => {
     const { invocationId, retainAnswer, acknowledgeAnswer, ...input } = body
     const hasRetainAnswer = Object.hasOwn(body, "retainAnswer")
@@ -267,36 +397,83 @@ export const startDaemonServer = async (options: {
       if (hasRetainAnswer || hasAcknowledgeAnswer) {
         return errorResponse("The invocationId must be a non-empty string.")
       }
+      const caller = activeCallerFor(authorization)
+      if (caller === undefined) {
+        return errorResponse("The Tend session credential is invalid.")
+      }
+      if (!agentMayCall(name, caller)) {
+        return errorResponse(
+          "The Tend session credential cannot reach that procedure.",
+        )
+      }
       const procedure = Object.hasOwn(procedures, name)
         ? procedures[name]
         : options.resolveProcedure?.(name)
       if (procedure === undefined) {
         return errorResponse(`The procedure "${name}" does not exist.`)
       }
-      return answerResponse(await runProcedure(procedure, input))
+      return answerResponse(
+        await runProcedure(procedure, input, executionFor(caller)),
+      )
     }
     if (typeof invocationId !== "string" || invocationId.length === 0) {
       return errorResponse("The invocationId must be a non-empty string.")
     }
+    const storedInvocationId = invocationKeyFor(
+      authorization,
+      name,
+      invocationId,
+    )
     if (hasAcknowledgeAnswer) {
-      const acknowledged = await acknowledgeStoredAnswer(invocationId)
-      return acknowledged === undefined
+      const acknowledged = await acknowledgeStoredAnswer(storedInvocationId)
+      if (acknowledged !== undefined) return answerResponse(acknowledged)
+      const caller = activeCallerFor(authorization)
+      if (caller === undefined) {
+        return errorResponse("The Tend session credential is invalid.")
+      }
+      return agentMayCall(name, caller)
         ? Response.json({})
-        : answerResponse(acknowledged)
+        : errorResponse(
+            "The Tend session credential cannot reach that procedure.",
+          )
     }
     const document = writer.current()
-    const stored = Object.hasOwn(document.invocations, invocationId)
-      ? document.invocations[invocationId]
+    const stored = Object.hasOwn(document.invocations, storedInvocationId)
+      ? document.invocations[storedInvocationId]
       : undefined
     if (stored !== undefined) {
-      if (hasRetainAnswer) await storeAnswer(invocationId, stored, true)
+      if (hasRetainAnswer) await storeAnswer(storedInvocationId, stored, true)
       return answerResponse(stored)
     }
-    const inFlight = inFlightInvocations.get(invocationId)
+    const inFlight = inFlightInvocations.get(storedInvocationId)
     if (inFlight !== undefined) {
       const answer = await inFlight
-      if (hasRetainAnswer) await storeAnswer(invocationId, answer, true)
+      if (hasRetainAnswer) await storeAnswer(storedInvocationId, answer, true)
       return answerResponse(answer)
+    }
+    const completed = completedInvocations.get(storedInvocationId)
+    if (completed !== undefined) {
+      const recovering = (async () => {
+        await storeAnswer(storedInvocationId, completed, hasRetainAnswer)
+        completedInvocations.delete(storedInvocationId)
+        return completed
+      })().finally(() => {
+        inFlightInvocations.delete(storedInvocationId)
+      })
+      inFlightInvocations.set(storedInvocationId, recovering)
+      return answerResponse(await recovering)
+    }
+    /* An exact replay is safe from its credential epoch + procedure + id.
+       A miss must resolve current durable identity and scope immediately
+       before any new procedure lookup or execution. */
+    const caller = activeCallerFor(authorization)
+    if (caller === undefined) {
+      return errorResponse("The Tend session credential is invalid.")
+    }
+    if (!agentMayCall(name, caller)) {
+      return errorResponse(
+        "The Tend session credential cannot reach that procedure.",
+      )
     }
     const procedure = Object.hasOwn(procedures, name)
       ? procedures[name]
@@ -305,36 +482,36 @@ export const startDaemonServer = async (options: {
       return errorResponse(`The procedure "${name}" does not exist.`)
     }
     const running = (async () => {
-      let answer = completedInvocations.get(invocationId)
-      if (answer === undefined) {
-        answer = await runProcedure(
-          procedure,
-          input,
-          hasRetainAnswer ? { retainedInvocationId: invocationId } : undefined,
-        )
-        if (hasRetainAnswer) {
-          const current = writer.current()
-          if (
-            current.retainedInvocations.includes(invocationId) &&
-            Object.hasOwn(current.invocations, invocationId)
-          ) {
-            /* A retained answer that appeared while this invocation was the
-               sole in-flight owner is the procedure's atomic commit. Make
-               that persisted answer authoritative; no second writer call or
-               payload-identity convention is needed. */
-            answer = current.invocations[invocationId]!
-          }
+      let answer = await runProcedure(
+        procedure,
+        input,
+        executionFor(
+          caller,
+          hasRetainAnswer ? storedInvocationId : undefined,
+        ),
+      )
+      if (hasRetainAnswer) {
+        const current = writer.current()
+        if (
+          current.retainedInvocations.includes(storedInvocationId) &&
+          Object.hasOwn(current.invocations, storedInvocationId)
+        ) {
+          /* A retained answer that appeared while this invocation was the
+             sole in-flight owner is the procedure's atomic commit. Make
+             that persisted answer authoritative; no second writer call or
+             payload-identity convention is needed. */
+          answer = current.invocations[storedInvocationId]!
         }
-        completedInvocations.set(invocationId, answer)
       }
-      await storeAnswer(invocationId, answer, hasRetainAnswer)
-      completedInvocations.delete(invocationId)
+      completedInvocations.set(storedInvocationId, answer)
+      await storeAnswer(storedInvocationId, answer, hasRetainAnswer)
+      completedInvocations.delete(storedInvocationId)
       return answer
     })()
       .finally(() => {
-        inFlightInvocations.delete(invocationId)
+        inFlightInvocations.delete(storedInvocationId)
       })
-    inFlightInvocations.set(invocationId, running)
+    inFlightInvocations.set(storedInvocationId, running)
     return answerResponse(await running)
   }
 
@@ -387,9 +564,21 @@ export const startDaemonServer = async (options: {
         if (!isRecord(body)) {
           return errorResponse("The request body must be a JSON object.")
         }
+        let authorization: ProcedureAuthorization
+        try {
+          /* Parse the body and prepare the one-way replay namespace before
+             exact-answer recovery or the final durable identity read. */
+          const hasInvocationId =
+            typeof body.invocationId === "string" && body.invocationId.length > 0
+          authorization = authorizationFor(name, request, hasInvocationId)
+        } catch {
+          return errorResponse("The Tend session credential is invalid.")
+        }
         /* Procedure refusals are exact stored answers. Infrastructure that
            prevents storing one stays transport-ambiguous. */
-        return callProcedure(name, body).catch(infrastructureResponse)
+        return callProcedure(name, body, authorization).catch(
+          infrastructureResponse,
+        )
       }
       return new Response(null, { status: 404 })
     },

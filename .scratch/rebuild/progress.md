@@ -1068,3 +1068,801 @@ Arc C are **RESOLVED**. No push, live `~/.config/tend/` access, cutover, or Arc-
 work occurred. Concurrent unrelated `HANDOFF.md` remains untouched and outside
 the explicit Arc-C path set. The next authorized step is the explicit-path Arc
 C commit, followed by ticket 14 only after custody is rechecked.
+
+## Arc D ticket 14 — tool-contract tracer (2026-08-04, uncommitted)
+
+Arc D custody is with the ticket-14 builder on the exact Arc-C base
+`2de86005e39d139810372458b2cf83f609d89d81`. The public `Tend` interface now
+has one adjacent data list for the nine verb schemas. Its name type is derived
+from the nested interface methods, compile-time coverage refuses a missing or
+extra verb, and the runtime pin refuses duplicates or order drift. Draw values
+remain opaque (`{}`); launch and target envelopes are explicit and strict.
+
+RED: `bun test src/tend/index.test.ts` failed before tests ran because
+`TEND_TOOL_DEFINITIONS` did not exist. GREEN: the focused file passes **22 / 0
+(39 expectations)**. No procedure or tools route consumes the list yet; that
+is the next tracer. No commit, staging, push, dependency install, config
+access, cutover, Arc-E work, or UI/copy change occurred. Unrelated
+`HANDOFF.md` remains unread and untouched.
+
+## Arc D ticket 14 — user tools tracer (2026-08-04, uncommitted)
+
+The tokenless `tools` read now returns the nine public verb descriptors in
+their interface order plus every command on every live context, in canvas and
+declaration order. A command descriptor expands the command's declared
+`input`; there is no second schema. The procedure namespace itself is built by
+walking the same public verb list over a compile-time exhaustive
+implementation map. This also completed the tokenless user's previously
+missing root `draw` procedure through the existing `makeTendHandle` write.
+
+RED: the elevated real-UDS tracer reached `POST /v1/rpc/tools` and received the
+unknown-procedure 400. GREEN: it passes **1 / 0**, proving all nine names plus
+`commands.workers.plan` and its exact expanded schema over the real hosting,
+daemon, socket, and HTTP framing. Adjacent procedure/hosting/interface tests
+pass **77 / 0 (358 expectations)** and core TypeScript is clean. Credential
+scope is not implemented yet; tokenless remains the user. No commit, staging,
+push, dependency install, config access, cutover, Arc-E work, or UI/copy
+change occurred; `HANDOFF.md` remains unread and untouched.
+
+## Arc D ticket 14 — scoped tools tracer (2026-08-04, uncommitted)
+
+`Authorization: Bearer <credential>` is now parsed strictly on RPC framing.
+An absent header remains exactly the user; a supplied malformed or unknown
+credential refuses instead of falling back. Identity is resolved from the
+durable current session before any stored, completed, or in-flight invocation
+lookup. Agent invocation keys use session id plus a one-way SHA-256 credential
+epoch, never the raw token; the raw credential is absent from keys, errors,
+logs, tools, snapshots, and response metadata.
+
+The authenticated `tools` read filters the one public list to direct reach,
+projects away the self id implied by the credential, and appends only the
+current owner's commands. The command descriptors are still expanded from
+their declarations. Agent authorization is checked before replay and permits
+only direct verbs, open reads, and the current owner's command namespace.
+
+RED: the real-UDS authenticated read returned all nine verbs and both
+contexts' commands. GREEN: the tracer passes **1 / 0 (6 expectations)**,
+showing only `sessions.kill`, `sessions.draw`, and `commands.workers.work`,
+then moving the session as the user and observing the same credential surface
+change to `commands.reviewers.review`. Core TypeScript is clean. Authenticated
+write behavior and stale-token replay pins are next. No commit, staging, push,
+dependency install, config access, cutover, Arc-E work, or UI/copy change
+occurred; `HANDOFF.md` remains unread and untouched.
+
+## Arc D ticket 14 — authenticated writes tracer (2026-08-04, uncommitted)
+
+Agent direct writes now use a token-bound `SessionHost` facade over the same
+kill/card-draw implementation as every caller. `sessions.draw` accepts only
+the card because identity supplies the session id and stamps the agent slot;
+`sessions.kill` accepts no target and can remove only itself. Both recheck the
+same token and ownership inside the serialized commit. Every other verb is
+user-only, and command execution re-resolves the durable token at the hosting
+boundary; a move between initial identity and command dispatch cannot run the
+old owner's command. Token resolution now occurs after the one asynchronous
+credential hash, leaving no await between the identity read and initial
+dispatch authorization.
+
+Real-UDS focused evidence: authenticated draw → agent wire slot **1 / 0 (4
+expectations)**; self-kill with another id refused, then targetless self-kill
+accepted **1 / 0 (4)**; absent-header user draw plus malformed/unknown tokens
+and out-of-reach region draw **1 / 0 (11)**; revive invalidates the old token
+before replay, the same caller invocation id executes under the new epoch,
+raw tokens appear in no invocation key or snapshot **1 / 0 (11)**; commands
+follow a move, including a direct stale-identity-at-execution race pin **1 / 0
+(5)**. Cleanup then exposed and closed one deeper replay edge: an agent
+reusing the same invocation id under the new owner's different procedure name
+can no longer recover the old command answer because agent keys include the
+credential epoch *and* exact procedure. The regression was RED with the old
+owner's result and GREEN with the new owner's execution. Body parsing also
+now completes before the last durable identity resolution, so no await sits
+between identity and dispatch. The default-card hand join, pi adapter, and
+raw-byte UDS proof remain.
+No commit, staging, push, dependency install, config access, cutover, Arc-E
+work, or UI/copy change occurred; `HANDOFF.md` remains unread and untouched.
+
+## Arc D ticket 14 — pi adapter tracer (2026-08-04, uncommitted)
+
+The archived Pi-extension pattern is recut against the new one-list wire as a
+self-contained internal source file. It reads only `TEND_SOCKET` and
+`TEND_SESSION_TOKEN`, discovers the credential-scoped `tools` response,
+registers every returned schema, sends the exact dotted procedure name with
+Pi's tool-call id as the invocation id, and watches the open canvas stream.
+Every snapshot rechecks the scoped surface. A move re-registers the new
+surface and uses Pi's `setActiveTools` to deactivate the old owner's command
+while preserving non-Tend active tools; Pi has no unregister operation.
+Procedure names are mapped to bounded lowercase Pi names with a readable stem
+and SHA-256 suffix, while the exact RPC name stays private in the execution
+closure. Adapter errors are generic and never include the token.
+
+RED: the two focused files failed to load because neither adapter nor source
+accessor existed (**0 / 2**). GREEN: adapter/source tests pass **5 / 0 (27
+expectations)**, pinning credential parsing, schema registration, exact calls,
+move re-registration, old-tool deactivation, secret-free metadata/errors,
+exact macro byte identity, standalone transpilation/loading, and compiled
+accessor execution. A real daemon/socket/stream move test additionally passes
+**1 / 0 (6 expectations)** and calls the newly owned command through the
+registered Pi tool. Core TypeScript is clean.
+
+Arc D ships these exact tested bytes embedded inside the compiled daemon via
+the existing `read-source` macro and a live daemon-start assertion. There is
+deliberately no public `tend/*` specifier, RPC route, droppable catalog entry,
+installer, profile mutation, or UI/config change. This Arc D source-custody
+change does not install or mutate a launchable Pi profile and does not claim
+that separate placement work complete. No commit, staging, push, dependency
+install, config access, cutover, or Arc-E work occurred;
+`HANDOFF.md` remains unread and untouched.
+
+## Arc D ticket 14 — raw wire and hand join (2026-08-04, uncommitted)
+
+The final acceptance speaks literal HTTP request bytes through `node:net` and
+the Unix-domain socket — no fetch client, private host object, or privileged
+adapter hook. With only socket path plus the injected credential it discovers
+the scoped tools, invokes `sessions.draw`, reads the ordinary canvas stream
+through the renderer's production decoder, and renders the resulting session
+with the actual shipped `SessionCard`. The context slot stays null; the agent
+title and chip both land under `.session-card__slot--hand`, and the title wears
+`session-card__agent-status`.
+
+The first sandboxed run hit the expected UDS-listen EPERM; the authorized
+rerun exposed that a raw client cannot wait for Bun to close a keep-alive
+connection, so the test now completes from HTTP content-length/chunk framing
+exactly as curl does. GREEN: the raw-wire/default-face join passes **1 / 0 (9
+expectations)**. The Pi real-move proof and raw hand join together close the
+adapter, wire, ownership-following, and rendering acceptance without changing
+the 0.1.7 component source or copy. No commit, staging, push, dependency
+install, config access, cutover, Arc-E work, or UI/copy change occurred;
+`HANDOFF.md` remains unread and untouched.
+
+## Arc D ticket 14 — builder final gate (2026-08-04, uncommitted)
+
+The cleanup pass removed duplicate identity lookup and redundant router scope,
+kept scope at the daemon boundary plus durable execution recheck, and pinned
+Pi's lowercase/underscore 64-character name law. It also found the cross-owner
+replay defect recorded above before the gate. No public route, module
+specifier, droppable entry, installer, UI/copy, settings, or native bridge
+change was needed.
+
+Final builder evidence: the focused seven-file regression is **156 / 0 (1,027
+expectations before the final two Pi-name pins)**; the complete suite is **605
+Bun / 0 fail (2,529 expectations across 36 files)**; core and UI TypeScript
+are clean; the daemon sidecar compiled to `/tmp/tend-arc-d-daemon` with the
+embedded adapter source; the production renderer build transformed 1,803
+modules with only the existing >500 kB advisory; and **63 Cargo / 0 fail**
+passed with a temporary target. The first sandboxed Vite and Cargo attempts
+hit their expected transient-cache / UDS-bind EPERMs and passed on authorized
+reruns. `git diff --check` is clean.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact Arc-C base
+`2de86005e39d139810372458b2cf83f609d89d81`. No stage, commit, push, dependency
+install, config access, cutover, Arc-E work, or unrelated-file action occurred.
+The concurrently present untracked `HANDOFF.md` remains unread and untouched;
+custody stays with root for its independent simplify/review and explicit-path
+commit.
+
+## Arc D ticket 14 — mandatory simplifier checkpoint (2026-08-04, uncommitted)
+
+The complete builder diff was reviewed through reuse, quality, and efficiency
+lenses against the Arc D plan, spec, ticket, and acceptance surface. Accepted
+simplifications keep the public verb projection static, expand each immutable
+command schema once at activation, route authenticated direct verbs through a
+token-bound `SessionHost` facade, and consolidate the walking-skeleton setup
+without collapsing distinct wire, identity, commit-race, adapter, or renderer
+proofs. The Pi adapter now reuses unchanged registrations, coalesces refresh
+bursts to current plus one trailing refresh, makes post-shutdown settlements
+inert, detects name collisions, preserves non-Tend active tools, backs stream
+reconnect off from 250 ms through 5 s, and uses a 128-bit lowercase name
+suffix. Focused Pi failures pinned the old 40-bit suffix, redundant
+registration, 22-refresh burst, and stale post-shutdown registration before
+the corrected adapter/source suite passed **7 / 0 (32 expectations)**.
+
+The authorization review found a more important retry-law correction. A
+credential-scoped namespace — one-way credential epoch, exact procedure, and
+invocation id, with no raw token or session id — may recover an exact stored,
+completed, or in-flight answer before active identity resolution. Only a miss
+may start new work, and it synchronously resolves durable current identity and
+scope immediately before dispatch. This preserves safe retry after a
+successful self-kill while preventing a stale credential from changing
+procedure, entering with a new invocation, or causing a new write. It also
+leaves Arc C's user invocation ids and retained reload/acknowledgement/atomic
+activation paths unchanged. The corrected RED was **0 / 3**: replay lookup
+followed identity, revived exact old replay refused, and a lost self-kill
+response could not be recovered. GREEN is **3 / 0 (26 expectations)**,
+including literal abandoned UDS bytes, exact old replay after revive, and
+stale/unknown no-new-work pins. This checkpoint supersedes the earlier tracer
+wording that required identity before every replay lookup and treated every
+old-token replay as invalid; §7 now records the precise law.
+
+Final verification: the full daemon suite is **36 / 0 (644 expectations)**,
+including retained answer, acknowledgement, restart, pruning, store-failure,
+and atomic `host.reload` coverage; all directly adjacent Arc D suites total
+**225 / 0**; the complete repository suite is **609 / 0 (2,556 expectations
+across 36 files)**. Core and UI TypeScript are clean. The sidecar build embeds
+the exact tested adapter source, the renderer build transforms 1,803 modules
+with only the existing >500 kB advisory, and Cargo is **63 / 0** using a
+temporary target. `git diff --check` is clean. Ticket 14 is resolved with its
+answer recorded.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact Arc-C base
+`2de86005e39d139810372458b2cf83f609d89d81`; the index is empty. There was no
+commit, push, dependency install, config/profile access, cutover, Arc E,
+UI/copy, settings, native bridge, public adapter module, or unrelated-file
+action. The untracked `HANDOFF.md` remains unread, untouched, and excluded.
+
+## Arc D ticket 14 — independent adversarial final review (2026-08-04, uncommitted)
+
+**NO-GO: 5 MUST, 0 SHOULD.** The exact simplified uncommitted diff was
+reviewed independently against the plan, spec, ticket, replay/retention law,
+SDK/procedure/schema agreement, credential and ownership boundaries, embedded
+Pi lifecycle, raw UDS joins, and 0.1.7 visual face. The authoritative report
+is `/private/tmp/tend-arc-d-final-go-review.md`.
+
+The five blockers are: (1) raw user invocation ids share a colliding durable
+namespace with computed agent replay keys, allowing a tokenless retained
+`host.reload` receipt to be replayed and acknowledged as authenticated
+`sessions.kill` without running kill; (2) the public strict SDK schemas are
+not the runtime validator — notably `launch.env` advertises an object but an
+array is accepted and recorded with numeric keys, while schema-valid empty
+display names are refused later; (3) a legal computed `__proto__` command
+field is advertised as required but mutates the decoded object's prototype
+and disappears from own keys; (4) Pi discovery calls receive no abort signal,
+so shutdown leaves a stalled `session_start` pending; and (5) one transient
+move-refresh failure is swallowed without retry, leaving old-owner tools
+active and new-owner tools absent indefinitely while the stream remains open.
+
+Required gates are otherwise green after authorized reruns of sandbox-only
+UDS/build EPERMs: focused Bun **241 / 0 (1,411 expectations)**; complete Bun
+**609 / 0 (2,556 expectations)**; core and UI typecheck; sidecar and production
+renderer builds; Cargo **63 / 0**; embedded-source identity; static
+token/public-surface/scope audit; and `git diff --check`. Agent-browser smoke
+of `cards` light 1440×900, `cards-dark` 1440×900, and responsive 720×900
+found the context print plus agent hand intact, all semantic controls present,
+no horizontal overflow, no page errors, and no visible light/dark regression.
+Screenshots are under
+`/tmp/agent-browser-smoke/tend-arc-d-review/screenshots/`.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact Arc-C base
+`2de86005e39d139810372458b2cf83f609d89d81`; the index remains empty. No
+production/test code, commit, push, dependency, Tend/user config, cutover,
+Arc E, or unrelated file was touched. The unrelated untracked `HANDOFF.md`
+remained unread, untouched, untracked, and excluded. Ticket 14 must not be
+marked GO until all five MUST findings are corrected and the adversarial
+reproductions and full gates are rerun.
+
+## Arc D final-review repair — M1 replay namespaces (2026-08-04, uncommitted)
+
+MUST-01 is repaired test-first. The invariant is that every stored, in-flight,
+completed, retained, and acknowledged invocation identity is disjoint by
+caller kind; agent identities are additionally disjoint by one-way credential
+epoch and exact procedure, for every non-empty caller id including delimiters
+and prototype names.
+
+RED: the review's real-UDS collision was made permanent. A tokenless retained
+`host.reload` used the old computed agent-kill key as its raw id; the
+authenticated `sessions.kill` acknowledgement returned that reload receipt
+instead of `{}` and consumed its lease. GREEN: user and agent identities are
+now injective JSON tuples with distinct first elements. The user tuple carries
+the raw id; the agent tuple carries only the one-way epoch, exact procedure,
+and raw id, never the credential. The same regression now proves the agent
+cannot see or acknowledge the user receipt, the kill executes exactly once,
+and the user still replays the retained reload exactly.
+
+The full daemon suite passes **40 / 0 (671 expectations)** over real temporary
+Unix sockets. It also pins identical user/agent raw ids for `toString`,
+`constructor`, and `__proto__`, while the existing cross-procedure, lost
+self-kill, revive-epoch, restart, pruning, store-failure, and atomic retained
+reload matrices remain green. No migration is added: cutover remains the
+plan's fresh start. No commit, staging, push, config access, cutover, Arc E,
+UI/copy, or unrelated-file action occurred; `HANDOFF.md` remains unread and
+untouched.
+
+## Arc D final-review repair — M2 executable tool schemas (2026-08-04, uncommitted)
+
+MUST-02 is repaired test-first. The invariant is one executable built-in input
+contract: the adjacent nine-entry `TEND_TOOL_DEFINITIONS` data is both the
+standard JSON Schema served to programs and the decoder used before verb
+implementation, including context-side SDK calls that do not traverse RPC.
+
+RED 1: `sessions.spawn` accepted `launch.env: ["array-value"]`, recorded a
+numeric environment key, and resolved. GREEN 1: a small deep decoder for the
+existing `ToolJsonSchema` subset now distinguishes arrays from plain records,
+recurses through properties/items/typed additional properties, rejects unknown
+keys, returns null-prototype records, and leaves only opaque draw/card values
+unread. RED 2: the advertised display-name node lacked its non-empty, 80-
+character, trimmed-one-line constraints and executable lacked non-empty.
+GREEN 2: standard `minLength`, `maxLength`, and `pattern` constraints now state
+and enforce those existing laws. RED 3: all seven nested launch failures used
+new generic decoder messages. GREEN 3: the one decoder reuses the established
+launch/display refusal sentences exactly.
+
+All nine implementations are constructed by walking that same list and are
+pinned against missing/extra/duplicate/prototype names. Verb arms receive
+decoded input and retain only authority/business work; the former manual key
+and type lists are gone. `SessionHost` projects only credential/context-implied
+targets from the same spawn schema, so in-process context code cannot pass an
+env array that the wire refuses. Hostile parity coverage includes empty,
+padded, multi-line and 81-character names; empty executable; array launch/env;
+record/bad-item args; bad cwd/env values; unknown root/nested keys; and inert
+prototype-named environment keys. The combined SessionHost/procedure/interface
+matrix passed **117 / 0 (314 expectations)** before the final exact-copy pins;
+those pins pass **7 / 0**. No product behavior or copy was added.
+
+## Arc D final-review repair — M3 inert command fields (2026-08-04, uncommitted)
+
+MUST-03 is repaired test-first. The invariant is that every legally declared
+command field name remains inert own data at every depth: expansion and
+decoding must agree for `__proto__`, `constructor`, and `toString`, without
+prototype mutation or inherited lookup.
+
+RED: a schema and input with all three names at the root and in a nested
+object were advertised, but the decoded root had `Object.prototype`; assigning
+`__proto__` into `{}` discarded the own value. GREEN: command decoding and
+schema-property expansion now use null-prototype accumulators recursively.
+The direct grammar regression proves both expanded property maps and both
+decoded records have null prototypes, identical own keys, and identical JSON
+data. A hosted context regression proves the exact schema is advertised from a
+real activation and the command's `run` closure receives both records intact.
+The focused prototype matrix passes **5 / 0 (14 expectations)**, including
+the existing inherited-command refusal pins. No command language, route, copy,
+or public module was added.
+
+## Arc D final-review repair — M4/M5 Pi ownership refresh (2026-08-04, uncommitted)
+
+MUST-04 and MUST-05 are repaired test-first. The lifecycle invariant is that
+one Pi session/connection owns one discovery request and at most one retry
+timer; shutdown or restart aborts and invalidates both. The ownership invariant
+is that a canvas snapshot may represent a move, so the old Tend surface fails
+closed immediately while non-Tend tools remain active, then bounded retry must
+converge without another snapshot.
+
+M4 RED: a never-settling injected `listTools` observed no signal; after
+shutdown its `session_start` remained pending. GREEN: each connection owns a
+real `AbortController`, every initial and refresh discovery receives its
+signal, shutdown/restart abort it, stop the watcher, clear its timer, and make
+late settlements inert. An abort-aware pending startup settles without a
+registration. The default HTTP UDS POST path also removes its abort listener,
+destroys response/request resources, and exposes only the existing generic,
+token-free unavailable outcome.
+
+M5 RED: after a move snapshot, one failed refresh left the Workers tool active
+and never made the Reviewers tool available. GREEN: a snapshot immediately
+removes Tend-owned active names while preserving non-Tend names. Failure
+retries at 250 ms, 500 ms, 1 s, 2 s, 4 s, then a 5 s cap; success resets the
+delay. Bursts coalesce into the current request plus at most one trailing
+refresh, or the one already-owned retry timer. Deterministic tests pin the cap,
+one-request/one-timer bound, failure→retry→new surface, success reset, burst
+coalescing, shutdown request/timer cancellation, restart invalidation, and
+stale settlement. The real daemon/stream move and embedded-source seam remain
+green. Focused Pi/adapter/real-move evidence is **15 / 0 (96 expectations)**;
+core and UI typechecks are clean. No dependency, profile/installer, route,
+public module, UI/copy, or config change was made.
+
+## Arc D final-review repair — resolved gate (2026-08-04, uncommitted)
+
+All five independent-review MUST findings are repaired and permanently pinned.
+The final nine-suite Arc C/D adjacency matrix is **257 / 0 (1,503
+expectations)**: daemon replay/retention, strict built-in schemas and all nine
+implementation arms, context-side SDK parity, null-prototype command fields,
+Pi abort ownership, fail-closed retry convergence, exact embedded source, real
+move refresh, and the raw agent/default-card join all remain green. The full
+repository suite is **642 / 0 (2,682 expectations across 36 files)**. Core and
+UI TypeScript checks pass. The exact tested adapter source builds into the
+sidecar; the production renderer build transforms 1,803 modules with only the
+existing >500 kB advisory; Cargo passes **63 / 0** with a temporary target;
+and `git diff --check 2de86005e39d139810372458b2cf83f609d89d81` is clean.
+
+The final static audit is clean. The approved 30-second and five-second
+sentences, `Reload all contexts` visible/ARIA/tooltip text, empty-pending
+reload refusal, draw/view/session refusals, and both retired-adapter console
+prefixes remain exact; both retired product sentences are absent from
+production. The raw credential lives only as the plan-required durable internal
+session identity and at its process-environment and Bearer-header boundaries;
+replay keys carry only its one-way epoch, and public snapshots and logs carry
+neither. The adapter remains internal-only and byte-identical to the embedded
+source. No package/dependency/lockfile, renderer source, native bridge,
+public route/module/specifier, installer/profile, settings, UI/copy, cutover,
+or Arc E scope changed.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact base
+`2de86005e39d139810372458b2cf83f609d89d81`; the index is empty. No commit,
+push, dependency install, config access, cutover, Arc E, or unrelated-file
+action occurred. The unrelated untracked `HANDOFF.md` remains unread,
+untouched, untracked, and excluded. Ticket 14 is resolved with the corrected
+architecture and exact final evidence recorded.
+
+## Arc D mandatory simplification and repair-quality gate (2026-08-04, uncommitted)
+
+A fresh full-diff reuse/quality/efficiency review leaves zero known MUST or
+SHOULD findings. It found two additional runtime boundary defects test-first:
+a hosted command correctly received null-prototype `__proto__` data, but its
+returned JSON lost those own fields because `toJsonPaint` copied objects into
+`{}`. The hosted regression went red at both root and nested depth; the JSON
+normalizer now copies into a null-prototype record and the exact echoed shape
+stays intact recursively. Separately, a cyclic command result entered the
+shared JSON copy without draw's preflight and overflowed the stack. The shared
+copy now detects recursive ancestry and answers the same root-named cycle
+sentence; direct BigInt/function paths, thrown `toJSON` errors, and draw's
+existing preflight semantics are pinned unchanged. JSON-faithfulness pins also
+prove each encountered value invokes `toJSON` at most once: a self-return or a
+replacement object carrying its own hook serializes that replacement's body,
+while nested values still receive their own hook normally.
+
+Three behavior-preserving simplifications landed. The three-segment dynamic
+command route and agent-token forwarding now have one resolver shared by the
+daemon entry and real-wire fixture, with the grammar pinned directly. The two
+raw HTTP fixtures share one exact request-byte builder. The unused
+`isSessionDisplayName` implementation left after executable JSON Schema took
+over that law was removed. The command decoder remains deliberately separate
+from the generic built-in schema decoder: the attempted unification changed
+the established root/nested refusal sentences, unknown-key precedence, and
+schema-defined decoded key order. Those laws are now exact regression pins.
+Likewise, the atomic reload-receipt transform remains local to hosting because
+it must join activation publication inside one writer callback, while the
+ordinary daemon store owns asynchronous no-op detection, bounded pruning, and
+retention recovery. Sharing those functions would merge distinct transaction
+laws rather than remove duplication.
+
+Two apparent authority/efficiency opportunities were also rejected after
+checking the plan's laws. Authenticated `sessions.attach` and
+`sessions.archived` remain reads because §7 makes every read open to any socket
+holder; refusing only the authenticated spelling would not narrow access. A Pi
+snapshot continues to fail closed for every Tend-owned tool because the
+snapshot may carry a move, deletion, or credential invalidation; retaining a
+previously stable direct tool would advertise a surface that is no longer
+known current. Non-Tend tools stay active and bounded retry converges the new
+surface.
+
+Final evidence: the nine-suite Arc C/D adjacency matrix passes **260 / 0
+(1,527 expectations)** and the complete Bun suite passes **649 / 0 (2,712
+expectations across 36 files)**. Core and UI TypeScript checks pass. The
+sidecar build embeds the exact tested adapter bytes; the production renderer
+build transforms 1,803 modules with only the existing >500 kB advisory; Cargo
+passes **63 / 0** from a temporary target. `git diff --check
+2de86005e39d139810372458b2cf83f609d89d81` and the approved/retired-copy,
+credential, adapter-source, public-surface, and scope audits are clean.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact base
+`2de86005e39d139810372458b2cf83f609d89d81`; the index is empty. No commit,
+push, dependency install, config access, cutover, Arc E, or unrelated-file
+action occurred. The unrelated untracked `HANDOFF.md` remains unread,
+untouched, untracked, and excluded.
+
+## Arc D repair final independent adversarial review — NO-GO (2026-08-04, uncommitted)
+
+The authoritative independent verdict is **NO-GO: 2 MUST, 0 SHOULD**. First,
+global Bearer parsing rejects malformed/unknown credentials before dispatching
+`sessions.archived` and `sessions.attach`, so an irrelevant header gates reads
+that §7 explicitly makes open to every socket holder. Second, production
+command-result normalization calls `toJSON` without JSON's property-key
+argument; valid root, nested, and array results that serialize natively with
+keys `""`, `"nested"`, and `"0"` instead refuse because the hook receives
+`undefined`. Ticket 14 is therefore reopened to `ready-for-agent`; its prior
+Answer/history is retained.
+
+All five prior MUST repairs independently pass. The focused matrix is **260 / 0
+(1,527 expectations)**; the full Bun suite is **649 / 0 (2,716 expectations
+across 36 files)**; core/UI typechecks, sidecar and renderer builds, Cargo
+**63 / 0**, diff/copy/credential/public-surface/scope audits, and required
+light/dark/responsive browser smoke all pass. Branch/HEAD remain
+`claude/fresh-canvas` at `2de86005e39d139810372458b2cf83f609d89d81`; the
+index is empty. No implementation, commit, push, config/profile access,
+cutover, Arc E, or unrelated-file action occurred. The authoritative report is
+`/private/tmp/tend-arc-d-repair-final-go-review.md`.
+
+## Arc D second independent-review repair — resolved (2026-08-04, uncommitted)
+
+Both MUST findings in the authoritative report
+`/private/tmp/tend-arc-d-repair-final-go-review.md` (SHA-256
+`3ccf2b4a16194a0b6362ebd45ac6184b29a00cfa3e8a7c6ba36f481560fa20bd`)
+are repaired test-first. Ticket 14 is resolved again with both defects and all
+previous Arc D laws green.
+
+- **MUST-01 — globally open reads:** the real temporary-UDS regression was
+  RED because malformed, unknown, and stale bearer values returned the
+  credential refusal on `sessions.archived`. The daemon now classifies the
+  exact `sessions.archived` and `sessions.attach` routes before reading an
+  irrelevant Authorization header and always uses the open/user replay
+  namespace. GREEN proves identical success and procedure-refusal behavior
+  for absent, valid, malformed, wrong-scheme, unknown, and stale bearers; both
+  reads replay through one header-independent invocation namespace. `tools`
+  plus representative direct, command, and host writes remain fail-closed,
+  and neither read responses nor invocation keys disclose either credential.
+- **MUST-02 — JSON `toJSON` keys:** direct and hosted REDs threw
+  `the command result.rootKey is a undefined, which JSON cannot carry.`; the
+  real-wire RED returned 400 for the same otherwise-valid result. The existing
+  single JSON walk now passes `""` at its root, the object property name, and
+  `String(index)` for arrays. GREEN is exact at direct, real-hosted, and
+  real-UDS command boundaries. Self-return, distinct hook-bearing replacement,
+  Date, prototype-named fields, true cycles versus shared references,
+  BigInt/function path errors, thrown hooks, and draw's blanket
+  `JSON.stringify` preflight/refusal copy all remain pinned. A replacement
+  hook is not re-entered at its replacement root; nested and repeated shared
+  encounters each receive their own key exactly once.
+
+Final evidence: the focused ten-file Arc C/D adjacency matrix passes **278 / 0
+(1,592 expectations)**; the complete Bun suite passes **654 / 0 (2,755
+expectations across 36 files)**. Core and UI TypeScript checks pass. The
+sidecar build embeds the exact tested adapter source; the production renderer
+build transforms 1,803 modules with only the existing 612.01 kB advisory;
+Cargo passes **63 / 0** with clean zero-test main/doc targets from a temporary
+target. `git diff --check 2de86005e39d139810372458b2cf83f609d89d81`
+and the approved/retired-copy, credential/log, adapter-source, public-surface,
+and scope audits are clean.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact base
+`2de86005e39d139810372458b2cf83f609d89d81`; the index is empty. No commit,
+push, dependency install, config/profile access, cutover, Arc E, UI/copy,
+settings, native bridge, public adapter module/specifier, or unrelated-file
+action occurred. The unrelated untracked `HANDOFF.md` remains unread,
+untouched, untracked, and excluded.
+
+## Arc D second-repair mandatory simplification and repair-quality gate — resolved (2026-08-04, uncommitted)
+
+The required fresh reuse / quality / efficiency review is complete over the
+entire repaired Arc D diff. One additional JSON-faithfulness defect family was
+reproduced RED and repaired surgically. `toJsonPaint` first collected every
+property value and only then serialized them, so a later getter could observe
+state from before an earlier property's `toJSON` hook; the focused RED saw `0`
+where native JSON and the required walk saw `1`. A distinct replacement also
+had its hidden `toJSON` getter read even though replacement-root hook
+suppression required zero reads; that RED threw the getter's sentinel error.
+
+GREEN keeps ancestry and the root refusal path in one local recursion closure,
+snapshots only `Object.keys`, and reads each property immediately before its
+recursive serialization. When a hook returns a distinct replacement, the walk
+does not inspect that replacement's hidden or inherited hook; an enumerable
+`toJSON` key is still reached in ordinary key order, with a function omitted
+and data preserved. This both restores JSON's observable order and removes the
+intermediate entries allocation. The two new pins pass alongside exact root /
+property / array-index keys, one hook call per encounter, self-return,
+distinct replacement, nested and shared hooks, arrays, Date, prototype fields,
+true ancestry cycles, BigInt/function path refusals, thrown hooks, and draw's
+unchanged blanket `JSON.stringify` preflight and refusal copy.
+
+The separate auth audit remains clean: only exact `sessions.archived` and
+`sessions.attach` classify as globally open before bearer parsing, and all
+absent, valid, malformed, wrong-scheme, unknown, and stale headers share their
+open/user replay namespace. `tools`, direct writes, commands, and host writes
+remain strict. Exact three-segment command routing cannot be reached through a
+name or prefix lookalike, and `agentMayCall` has no dead read branch. The nine
+write definitions remain the single built-in procedure/schema taxonomy;
+command declarations remain their own live schema source. No public read
+registry or speculative abstraction was added.
+
+The original five repairs, the second review's two repairs, dynamic routing,
+atomic reload publication and durable replay, schema/runtime parity, inert
+prototype fields, Pi abort ownership and bounded retry convergence, exact
+embedded-source custody, and the raw agent/default-card join all remain green.
+The command decoder and atomic reload transform remain deliberately separate
+from helpers whose error-order and transaction/pruning laws differ. The plan
+and existing Arc D placement need no new law or Arc-G entry.
+
+Final evidence: the focused ten-file Arc C/D adjacency matrix is **280 / 0
+(1,594 expectations)**; the full suite is **656 Bun / 0 fail (2,758
+expectations across 36 files)**. Core and UI TypeScript checks pass. The
+sidecar build embeds the exact tested Pi source; the production renderer build
+transforms 1,803 modules with only the existing 612.01 kB advisory. Cargo is
+**63 / 0** with clean zero-test main/doc targets from a temporary target.
+`git diff --check 2de86005e39d139810372458b2cf83f609d89d81` and the
+approved/retired-copy, credential/log, embedded-source, public-surface, scope,
+Arc-placement, and custody audits are clean.
+
+Ticket 14 remains resolved with zero known MUST or SHOULD findings. Branch and
+HEAD remain `claude/fresh-canvas` at exact base
+`2de86005e39d139810372458b2cf83f609d89d81`; the index is empty. No commit,
+push, dependency install, config/profile access, cutover, Arc E, UI/copy,
+settings, native bridge, public adapter module/specifier, or unrelated-file
+action occurred. The unrelated untracked `HANDOFF.md` remains unread,
+untouched, untracked, and excluded.
+
+## Arc D second-repair final independent adversarial review — NO-GO (2026-08-04, uncommitted)
+
+The authoritative verdict is **NO-GO: 2 MUST, 0 SHOULD**. First, direct agent
+self draw and kill retain the context captured at pre-dispatch identity
+resolution as an ownership wall. If the same session/token moves before the
+serialized commit, a queued draw refuses at the destination and a held kill
+kills the external process but refuses removal, leaving the moved record dead.
+Agent self authority must follow its unchanged session/token/incarnation;
+only command reach follows the durable current owner. Second, command-result
+normalization still diverges from JSON: boxed Number/Boolean/String results
+lose their primitive values, boxed BigInt silently becomes `{}` instead of
+refusing, and an array's user-overridable `.map` can replace the serialized
+answer. Ticket 14 is reopened to `ready-for-agent`; its Answer/history is
+retained.
+
+All original and intervening repair findings remain green. The focused
+ten-file matrix is **280 / 0 (1,595 expectations)**; the full Bun suite is
+**656 / 0 (2,758 expectations across 36 files)**. Core/UI typechecks, sidecar
+and 1,803-module renderer builds, Cargo **63 / 0**, diff/copy/credential/log/
+embedded-source/public-surface/scope/placement audits, and required
+light/dark/responsive browser smoke all pass. The visual artifacts are under
+`/private/tmp/agent-browser-smoke/tend-arc-d-second-repair-final/screenshots/`
+and were inspected.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact base
+`2de86005e39d139810372458b2cf83f609d89d81`; the index is empty. No
+implementation or test code, commit, push, dependency install, Tend
+config/profile, cutover, Arc E, UI/copy, settings, native bridge, public
+adapter module/specifier, or unrelated file was changed. The unrelated
+untracked `HANDOFF.md` remains unread, untouched, untracked, and excluded.
+The authoritative report is
+`/private/tmp/tend-arc-d-second-repair-final-go-review.md`.
+
+## Arc D third independent-review repair — resolved (2026-08-04, uncommitted)
+
+Both MUST findings in the authoritative report
+`/private/tmp/tend-arc-d-second-repair-final-go-review.md` (SHA-256
+`44797dc922967cdaf1c8134f0d62d77e7fd179da28c428c5c904d60d4f3e90d7`)
+are repaired test-first. Ticket 14 is resolved again with zero known MUST or
+SHOULD findings and every prior Arc D law still green.
+
+- **MUST-01 — direct self authority follows a move:** deterministic RED
+  enqueued a user move before an authenticated self draw. The move fulfilled,
+  but the draw rejected because the agent facade reused its pre-dispatch
+  `workers` context as an ownership wall. A second RED held the terminal
+  adapter's kill, moved the session, then released it: external kill succeeded
+  but record removal rejected and compensation left the destination record
+  dead. GREEN removes only that captured context wall from `agentVerbs`.
+  Session id plus the token rechecked against the current record, and kill's
+  existing terminal-incarnation CAS, remain the self authority. The queued
+  draw now writes the destination record's agent slot and the held kill removes
+  the moved record. Context `verbsFor` still supplies and rechecks its owner
+  wall; hosted commands still resolve the durable current owner. Mismatched
+  tokens and revived credential/incarnation epochs remain closed.
+- **MUST-02 — native boxed values and intrinsic array walking:** direct RED
+  returned `{}` for boxed Number/Boolean/String, silently accepted boxed
+  BigInt, and threw a hostile array's `map` getter. The real hosted command
+  threw `array map was read`; the unrestricted real-UDS command returned 400
+  instead of the valid result's 200. GREEN applies the original value's
+  `toJSON` once and then uses captured Number/Boolean/String/BigInt
+  `prototype.valueOf` intrinsics to read genuine internal slots. Cross-realm
+  wrappers work, spoofed `valueOf` is irrelevant, replacement-root hook
+  suppression remains exact, and boxed BigInt reaches the existing path-named
+  refusal. Arrays snapshot `length` once and walk indices with a plain loop;
+  they never read public `map`, iterators, or species, while sparse holes and
+  inherited indices keep their prior behavior. A final focused RED used an
+  actual-array proxy whose second length read changed the bound; the
+  single-snapshot walk is GREEN.
+
+Final evidence: the focused ten-file Arc C/D adjacency matrix is **289 / 0
+(1,631 expectations)**; the full suite is **665 Bun / 0 fail (2,793
+expectations across 36 files)**. Core and UI TypeScript checks pass. The exact
+tested Pi source builds into the sidecar; the production renderer build
+transforms 1,803 modules with only the existing 612.01 kB advisory. Cargo is
+**63 / 0** with clean zero-test main/doc targets from the temporary target
+`/private/tmp/tend-arc-d-third-cargo.dETeRz`. Sandboxed real-UDS, renderer,
+and Cargo attempts encountered only the expected Unix-socket or generated-file
+EPERM; each was rerun unrestricted against the same source and passed.
+
+`git diff --check 2de86005e39d139810372458b2cf83f609d89d81` and the
+approved/retired-copy, credential/log, exact embedded-source, public-surface,
+scope, Arc-placement, and custody audits are clean. The repair changes no
+plan law and needs no new ADR: it implements §5's existing direct-reach and
+current-owner command rules and §7's JSON answer contract. No package,
+dependency, lockfile, renderer source, native bridge, public route/module/
+specifier, installer/profile, settings, UI/copy, cutover, or Arc E change was
+made.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact base
+`2de86005e39d139810372458b2cf83f609d89d81`; the index is empty. No commit,
+push, dependency install, config/profile access, cutover, Arc E, or unrelated-
+file action occurred. The unrelated untracked `HANDOFF.md` remains unread,
+untouched, untracked, and excluded.
+
+## Arc D third-repair mandatory fresh simplification gate — resolved (2026-08-04, uncommitted)
+
+A mandatory fresh simplification/repair-quality pass re-read the authoritative
+Arc D plan and exact baseline-to-working-tree implementation, including all
+untracked adapter source and tests. Ticket 14 remains resolved with **0 MUST,
+0 SHOULD**. The pass found two concrete parity edges test-first and repaired
+both without changing an Arc law or adding a public surface.
+
+- **RED — array paint observed a non-native public hook:** an actual-array
+  proxy with valid numeric values and a throwing `has` trap serialized under
+  native JSON but failed in `toJsonPaint`, because presence was tested before
+  each indexed read. **GREEN:** the walk reads the value first and consults
+  presence only when the read yields `undefined`. Ordinary present entries no
+  longer touch `has`; sparse holes still remain holes, while Tend's deliberate
+  refusal of explicit `undefined` stays intact.
+- **RED — schema/runtime arrays still trusted `map`:** a context-side spawn
+  could run a hostile launch-args `map` getter, and the command decoder did the
+  same. Sparse typed command input also skipped the hole instead of refusing
+  its `undefined` value. **GREEN:** one private `decodeArrayItems` primitive
+  snapshots length, reads every index, and feeds both built-in-tool and command
+  decoders. It invokes no public `map`, iterator, or species hook and reports a
+  sparse typed hole at the exact indexed path.
+- **Simplification — brand selection and direct authority:**
+  `boxedPrimitiveOf` now uses Node's cross-realm, spoof-resistant
+  boxed-primitive predicates before calling the one captured intrinsic it
+  needs, instead of catching four expected brand errors for every ordinary
+  object. Boxed non-finite Number, BigInt, and Symbol behavior is pinned.
+  `SessionHost.agentVerbs` now accepts only session id plus credential; context
+  id remains routing data for context verbs, scoped tool discovery, and hosted
+  commands, not direct self-write authority.
+
+The three focused REDs failed as intended (**116 pass, 3 fail, 330
+expectations**) and turned GREEN at **119 / 0 (337 expectations)**. The final
+ten-file Arc C/D adjacency matrix is **292 / 0 (1,642 expectations)** and the
+complete suite is **668 Bun / 0 fail (2,804 expectations across 36 files)**.
+Core and UI TypeScript checks pass. The exact tested Pi source builds into the
+sidecar; the production renderer transforms 1,803 modules with only the
+existing 612.01 kB advisory. Cargo is **63 / 0** with clean zero-test main/doc
+targets from `/private/tmp/tend-arc-d-third-repair-simplify-cargo`.
+
+Sandboxed real-UDS, renderer, and Cargo attempts encountered only Unix-socket
+or generated-file EPERM and were rerun unrestricted against the same source.
+`git diff --check 2de86005e39d139810372458b2cf83f609d89d81` and the
+approved/retired-copy, credential/log, exact embedded-source, public-surface,
+scope, Arc-placement, and custody audits are clean. The required prior report
+still hashes to
+`44797dc922967cdaf1c8134f0d62d77e7fd179da28c428c5c904d60d4f3e90d7`.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact base
+`2de86005e39d139810372458b2cf83f609d89d81`; the index is empty. No commit,
+push, dependency install, config/profile access, UI/copy, settings, native
+bridge, public adapter module/specifier, cutover, Arc E, or unrelated-file
+action occurred. The unrelated untracked `HANDOFF.md` remains unread,
+untouched, untracked, and excluded.
+
+## Arc D third-repair final independent GO review (2026-08-04, uncommitted)
+
+The mandatory brand-new adversarial review is complete with **GO: 0 MUST,
+0 SHOULD**. Intent reconstruction was confirmed before the audit continued.
+The exact base-to-working-tree implementation, all untracked adapter source,
+the complete prior report chain, and every historical defect family were
+reviewed independently. No new correctness, security, architecture,
+lifecycle, or quality defect was reproduced.
+
+Fresh evidence is green: the ten-file Arc C/D matrix passed **292 / 0** in two
+confirmation runs; the full suite passed **668 / 0** across 36 files; core and
+UI TypeScript checks passed; the exact tested Pi source built into the
+sidecar; the renderer built 1,803 modules with only the existing 612.01 kB
+advisory; Cargo passed **63 / 0** with clean main/doc targets; and
+`git diff --check 2de86005e39d139810372458b2cf83f609d89d81` is clean.
+Sandboxed Unix-socket attempts encountered only EPERM and passed against the
+same source once local-socket permission was granted.
+
+A fresh compiled-sidecar probe joined the production executable, hosted
+context bundle, and raw UDS route. Root `toJSON` replacement,
+null-prototype data, cross-realm boxed Number/Boolean/String, and an array with
+a throwing public `map` getter produced the exact expected JSON; nested boxed
+BigInt was refused at `command result.nested[0]`. The approved/retired-copy,
+credential/log, exact embedded-source, public-surface, scope, placement, and
+custody audits are clean.
+
+Required browser smoke passed and was visually inspected at light 1440×900,
+dark 1440×900, and light 720×900. The labelled Tend canvas, both labelled
+regions/headings, search, and all 19 buttons remain exposed; no horizontal or
+out-of-bounds overflow, page error, or unexpected console error was present.
+
+The authoritative report is
+`/private/tmp/tend-arc-d-third-repair-final-go-review.md`. Branch/HEAD remain
+`claude/fresh-canvas` at exact base
+`2de86005e39d139810372458b2cf83f609d89d81`; the index is empty. No
+implementation, commit, push, dependency install, config/profile access,
+cutover, Arc E, UI/copy, settings, native bridge, public module/specifier, or
+unrelated-file action occurred. The unrelated untracked `HANDOFF.md` remains
+unread, untouched, untracked, and excluded.
+
+## Arc D root gate and commit readiness (2026-08-04)
+
+Root independently accepted the fresh adversarial **GO: 0 MUST, 0 SHOULD**
+report at SHA-256
+`21316c04c0d4083ea0ea38f799c2cd5cf1ebd762af84918e3b827b99e5e28343`.
+The complete suite passed **668 / 0** across 36 files; focused embedded Pi
+adapter/source identity passed **12 / 0**; core and UI TypeScript checks,
+sidecar and renderer production builds, Cargo **63 / 0**, and base-relative
+`git diff --check` all passed.
+
+Root browser smoke and visual inspection passed for `cards` light and dark at
+1440x900 and light at 720x900. The labelled canvas, two regions/headings,
+search, all 19 buttons, three context-print slots, and three agent-hand slots
+remain present with no clipping, horizontal overflow, page errors, or
+unexpected console errors. Evidence is under
+`/private/tmp/agent-browser-smoke/tend-arc-d-root/screenshots/`; the complete
+gate is `.scratch/rebuild/gate-arc-d.md`.
+
+Arc D is ready for an explicit-path commit. Branch and HEAD remained
+`claude/fresh-canvas` / `2de86005e39d139810372458b2cf83f609d89d81` and the
+index remained empty through the gate. No push, cutover, dependency install,
+Tend/user configuration access, or Arc E implementation occurred. The
+unrelated untracked `HANDOFF.md` remained unread, untouched, and excluded.

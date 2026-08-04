@@ -1,7 +1,12 @@
+import "../ui/src/test-dom"
+
 import { afterEach, describe, expect, test } from "bun:test"
+import { cleanup, render } from "@testing-library/react"
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
+import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createElement } from "react"
 
 import {
   createCanvasStreamConsumer,
@@ -9,8 +14,14 @@ import {
 import type { TendCanvasSnapshot } from "../ui/src/client"
 import { startContextHosting, type ContextHost } from "./context-hosting"
 import { startDaemonServer, type DaemonServer } from "./daemon-server"
-import { buildProcedures } from "./procedures"
+import { buildProcedures, makeCommandProcedureResolver } from "./procedures"
+import {
+  createTendPiExtension,
+  piToolNameFor,
+  type PiToolDefinition,
+} from "./program-adapters/pi-extension"
 import { createSessionHost } from "./session-host"
+import { projectSnapshot } from "./state-document"
 import { openStateWriter, type StateWriter } from "./state-writer"
 
 /**
@@ -32,12 +43,151 @@ type World = {
 const running: World[] = []
 
 afterEach(async () => {
+  cleanup()
   for (const world of running.splice(0)) {
     await world.server.stop()
     await world.host.stop()
     await world.writer.close()
   }
 })
+
+type RawHttpResponse = {
+  readonly status: number
+  readonly body: unknown
+}
+
+const rawRpcRequest = (
+  token: string,
+  name: string,
+  input: Record<string, unknown>,
+): Buffer => {
+  const body = Buffer.from(JSON.stringify(input))
+  return Buffer.concat([
+    Buffer.from(
+      [
+        `POST /v1/rpc/${name} HTTP/1.1`,
+        "Host: tend.local",
+        `Authorization: Bearer ${token}`,
+        "Content-Type: application/json",
+        `Content-Length: ${body.length}`,
+        "Connection: close",
+        "",
+        "",
+      ].join("\r\n"),
+    ),
+    body,
+  ])
+}
+
+const decodeChunkedBody = (source: Buffer): Buffer => {
+  const chunks: Buffer[] = []
+  let cursor = 0
+  while (cursor < source.length) {
+    const lineEnd = source.indexOf("\r\n", cursor)
+    if (lineEnd === -1) throw new Error("the raw response lost a chunk size")
+    const size = Number.parseInt(source.subarray(cursor, lineEnd).toString(), 16)
+    if (!Number.isSafeInteger(size) || size < 0) {
+      throw new Error("the raw response carried a malformed chunk size")
+    }
+    cursor = lineEnd + 2
+    if (size === 0) return Buffer.concat(chunks)
+    const end = cursor + size
+    if (end + 2 > source.length) {
+      throw new Error("the raw response ended inside a chunk")
+    }
+    chunks.push(source.subarray(cursor, end))
+    if (source.subarray(end, end + 2).toString() !== "\r\n") {
+      throw new Error("the raw response lost a chunk boundary")
+    }
+    cursor = end + 2
+  }
+  throw new Error("the raw response never ended its chunks")
+}
+
+/** A curl-equivalent proof written as the exact HTTP bytes over the UDS. */
+const rawRpc = async (
+  socketPath: string,
+  token: string,
+  name: string,
+  input: Record<string, unknown>,
+): Promise<RawHttpResponse> => {
+  const request = rawRpcRequest(token, name, input)
+  const response = await new Promise<Buffer>((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let finished = false
+    const socket = createConnection({ path: socketPath }, () =>
+      socket.write(request),
+    )
+    const finish = () => {
+      if (finished) return
+      finished = true
+      const received = Buffer.concat(chunks)
+      socket.destroy()
+      resolve(received)
+    }
+    socket.on("data", (chunk: Buffer) => {
+      chunks.push(chunk)
+      const received = Buffer.concat(chunks)
+      const boundary = received.indexOf("\r\n\r\n")
+      if (boundary === -1) return
+      const header = received.subarray(0, boundary).toString()
+      const contentLength = header.match(/\r\ncontent-length:\s*(\d+)/i)?.[1]
+      if (
+        contentLength !== undefined &&
+        received.length >= boundary + 4 + Number(contentLength)
+      ) {
+        finish()
+      } else if (
+        /\r\ntransfer-encoding:\s*chunked/i.test(header) &&
+        received.subarray(boundary + 4).includes("\r\n0\r\n\r\n")
+      ) {
+        finish()
+      }
+    })
+    socket.on("error", reject)
+    socket.on("end", finish)
+  })
+  const headerEnd = response.indexOf("\r\n\r\n")
+  if (headerEnd === -1) {
+    throw new Error("the raw response has no header boundary")
+  }
+  const headerLines = response.subarray(0, headerEnd).toString().split("\r\n")
+  const status = Number(headerLines[0]?.split(" ")[1])
+  const headers = new Map(
+    headerLines.slice(1).map((line) => {
+      const colon = line.indexOf(":")
+      return [line.slice(0, colon).toLowerCase(), line.slice(colon + 1).trim()]
+    }),
+  )
+  const framedBody = response.subarray(headerEnd + 4)
+  const decoded =
+    headers.get("transfer-encoding")?.toLowerCase() === "chunked"
+      ? decodeChunkedBody(framedBody)
+      : framedBody.subarray(
+          0,
+          Number(headers.get("content-length") ?? framedBody.length),
+        )
+  return { status, body: JSON.parse(decoded.toString()) }
+}
+
+/** Send a complete curl-equivalent request, then lose the response bytes. */
+const abandonRawRpc = async (
+  socketPath: string,
+  token: string,
+  name: string,
+  input: Record<string, unknown>,
+): Promise<void> => {
+  const request = rawRpcRequest(token, name, input)
+  await new Promise<void>((resolve, reject) => {
+    const socket = createConnection({ path: socketPath }, () => {
+      socket.write(request, () => {
+        socket.destroy()
+        resolve()
+      })
+    })
+    socket.on("error", reject)
+  })
+}
 
 const openWorld = async (): Promise<World> => {
   const root = await mkdtemp(join(tmpdir(), "tend-skeleton-"))
@@ -63,15 +213,14 @@ const openWorld = async (): Promise<World> => {
     writer,
     procedures: buildProcedures({
       sessions,
+      drawContext: (contextId, view) => host.drawContext(contextId, view),
+      commandTools: (contextId) => host.commandTools(contextId),
       reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
         host.reload(contextId, expectedFingerprint, retainedInvocationId),
     }),
     views: host.views,
-    resolveProcedure: (name) => {
-      const segments = name.split(".")
-      if (segments.length !== 3 || segments[0] !== "commands") return undefined
-      return (input) => host.invokeCommand(segments[1]!, segments[2]!, input)
-    },
+    resolveAgent: (token) => sessions.resolveAgent(token),
+    resolveProcedure: makeCommandProcedureResolver(host.invokeCommand),
   })
   const world = { contextsRoot, writer, host, server, socketPath }
   running.push(world)
@@ -99,6 +248,81 @@ export default defineContext({
   },
 })
 `
+
+const installContext = async (
+  world: World,
+  id = "workers",
+  title = "Workers",
+) => {
+  const directory = join(world.contextsRoot, id)
+  await mkdir(directory, { recursive: true })
+  await writeFile(
+    join(directory, "tend.context.ts"),
+    contextSource(id, title, "ready"),
+  )
+  await world.host.tick()
+}
+
+const installMovePair = async (world: World) => {
+  for (const [id, command] of [
+    ["workers", "work"],
+    ["reviewers", "review"],
+  ] as const) {
+    const directory = join(world.contextsRoot, id)
+    await mkdir(directory, { recursive: true })
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("terminal-session"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: ${JSON.stringify(id)},
+        title: ${JSON.stringify(id)},
+        machine: local({ terminal }),
+        commands: {
+          ${JSON.stringify(command)}: {
+            description: ${JSON.stringify(`${command} here.`)},
+            input: { note: "string" },
+            async run(_tend, input: { note: string }, ctx) {
+              return { contextId: ctx.id, note: input.note }
+            },
+          },
+        },
+      })
+      `,
+    )
+  }
+  await world.host.tick()
+}
+
+const spawnAgent = async (
+  world: World,
+  displayName: string,
+  contextId = "workers",
+): Promise<{ id: string; token: string }> => {
+  const response = await fetch("http://tend.local/v1/rpc/sessions.spawn", {
+    method: "POST",
+    unix: world.socketPath,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      contextId,
+      displayName,
+      launch: { executable: "pi" },
+    }),
+  })
+  expect(response.status).toBe(200)
+  const { id } = (await response.json()) as { id: string }
+  const token = world.writer.current().contexts
+    .flatMap((context) => context.sessions)
+    .find((session) => session.id === id)!.token
+  return { id, token }
+}
 
 /** Read the stream through the RENDERER's decoder until `accept` says done. */
 const decodeUntil = async (
@@ -214,6 +438,787 @@ describe("a command over the wire — §7's complete integration", () => {
     )
     expect(refused.status).toBe(400)
     expect((await refused.json()).error.message).toContain("name")
+  })
+
+  test("a real hosted command carries key-sensitive toJSON results exactly", async () => {
+    const world = await openWorld()
+    const directory = join(world.contextsRoot, "workers")
+    await mkdir(directory, { recursive: true })
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        commands: {
+          keys: {
+            description: "Return key-sensitive JSON.",
+            input: {},
+            run() {
+              const calls: string[][] = []
+              return {
+                toJSON(rootKey: string) {
+                  calls.push(["root", rootKey])
+                  return {
+                    rootKey,
+                    nested: {
+                      toJSON(propertyKey: string) {
+                        calls.push(["nested", propertyKey])
+                        return { key: propertyKey }
+                      },
+                    },
+                    list: [{
+                      toJSON(indexKey: string) {
+                        calls.push(["array", indexKey])
+                        return { key: indexKey }
+                      },
+                    }],
+                    calls,
+                    toJSON(replacementKey: string) {
+                      calls.push(["replacement", replacementKey])
+                      return { wrong: replacementKey }
+                    },
+                  }
+                },
+              }
+            },
+          },
+        },
+      })
+      `,
+    )
+    await world.host.tick()
+
+    const response = await fetch(
+      "http://tend.local/v1/rpc/commands.workers.keys",
+      {
+        method: "POST",
+        unix: world.socketPath,
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      },
+    )
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({
+      rootKey: "",
+      nested: { key: "nested" },
+      list: [{ key: "0" }],
+      calls: [
+        ["root", ""],
+        ["nested", "nested"],
+        ["array", "0"],
+      ],
+    })
+  })
+
+  test("a real UDS command carries boxed primitives without array hooks", async () => {
+    const world = await openWorld()
+    const directory = join(world.contextsRoot, "workers")
+    await mkdir(directory, { recursive: true })
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        commands: {
+          boxed: {
+            description: "Return boxed JSON.",
+            input: {},
+            run() {
+              const list = [new Number(3), new Boolean(true), new String("x")]
+              Object.defineProperty(list, "map", {
+                get() { throw new Error("array map was read") },
+              })
+              return {
+                number: new Number(7),
+                boolean: new Boolean(false),
+                string: new String("ab"),
+                list,
+              }
+            },
+          },
+          "boxed-bigint": {
+            description: "Refuse boxed BigInt.",
+            input: {},
+            run() { return { value: Object(1n) } },
+          },
+        },
+      })
+      `,
+    )
+    await world.host.tick()
+
+    const boxed = await fetch(
+      "http://tend.local/v1/rpc/commands.workers.boxed",
+      {
+        method: "POST",
+        unix: world.socketPath,
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      },
+    )
+    expect(boxed.status).toBe(200)
+    expect(await boxed.json()).toEqual({
+      number: 7,
+      boolean: false,
+      string: "ab",
+      list: [3, true, "x"],
+    })
+
+    const boxedBigInt = await fetch(
+      "http://tend.local/v1/rpc/commands.workers.boxed-bigint",
+      {
+        method: "POST",
+        unix: world.socketPath,
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      },
+    )
+    expect(boxedBigInt.status).toBe(400)
+    expect(await boxedBigInt.json()).toEqual({
+      error: {
+        message:
+          "the command result.value is a bigint, which JSON cannot carry.",
+      },
+    })
+  })
+
+  test("tools serves the nine verbs and each active context command from its declared input", async () => {
+    const world = await openWorld()
+    const directory = join(world.contextsRoot, "workers")
+    await mkdir(directory, { recursive: true })
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        commands: {
+          plan: {
+            description: "Plan the named work.",
+            input: { title: "string", urgency: { type: "number", optional: true } },
+            async run() { return {} },
+          },
+        },
+      })
+      `,
+    )
+    await world.host.tick()
+
+    const response = await fetch("http://tend.local/v1/rpc/tools", {
+      method: "POST",
+      unix: world.socketPath,
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    })
+
+    expect(response.status).toBe(200)
+    const answer = (await response.json()) as {
+      tools: Array<{ name: string; description: string; input: unknown }>
+    }
+    expect(answer.tools.map(({ name }) => name)).toEqual([
+      "draw",
+      "sessions.spawn",
+      "sessions.kill",
+      "sessions.revive",
+      "sessions.move",
+      "sessions.draw",
+      "sessions.archive",
+      "sessions.restore",
+      "sessions.rename",
+      "commands.workers.plan",
+    ])
+    expect(answer.tools.at(-1)).toEqual({
+      name: "commands.workers.plan",
+      description: "Plan the named work.",
+      input: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title"],
+        properties: {
+          title: { type: "string" },
+          urgency: { type: "number" },
+        },
+      },
+    })
+  })
+
+  test("an authenticated session sees only its direct reach and its tools follow a move", async () => {
+    const world = await openWorld()
+    await installMovePair(world)
+    const { id, token } = await spawnAgent(world, "Agent")
+    const readTools = async () => {
+      const response = await fetch("http://tend.local/v1/rpc/tools", {
+        method: "POST",
+        unix: world.socketPath,
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: "{}",
+      })
+      expect(response.status).toBe(200)
+      return (await response.json()) as {
+        tools: Array<{ name: string; input: unknown }>
+      }
+    }
+
+    const before = await readTools()
+    expect(before.tools.map(({ name }) => name)).toEqual([
+      "sessions.kill",
+      "sessions.draw",
+      "commands.workers.work",
+    ])
+    expect(before.tools[0]!.input).toEqual({
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {},
+    })
+
+    const moved = await fetch("http://tend.local/v1/rpc/sessions.move", {
+      method: "POST",
+      unix: world.socketPath,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, contextId: "reviewers" }),
+    })
+    expect(moved.status).toBe(200)
+    expect((await readTools()).tools.map(({ name }) => name)).toEqual([
+      "sessions.kill",
+      "sessions.draw",
+      "commands.reviewers.review",
+    ])
+  })
+
+  test("raw credential bytes draw the agent slot and the default card wears the hand", async () => {
+    const world = await openWorld()
+    await installContext(world)
+    const { id, token } = await spawnAgent(world, "Agent")
+
+    const tools = await rawRpc(world.socketPath, token, "tools", {})
+    expect(tools.status).toBe(200)
+    expect(
+      (tools.body as { tools: Array<{ name: string }> }).tools.map(
+        ({ name }) => name,
+      ),
+    ).toEqual(["sessions.kill", "sessions.draw"])
+    const draw = await rawRpc(world.socketPath, token, "sessions.draw", {
+      card: { title: "agent wrote", chips: ["authenticated"] },
+    })
+
+    expect(draw).toEqual({ status: 200, body: {} })
+    const snapshot = await decodeUntil(
+      world,
+      (candidate) =>
+        candidate.contexts[0]?.sessions[0]?.card.agent !== null,
+    )
+    const session = snapshot.contexts[0]!.sessions[0]!
+    expect(session.id).toBe(id)
+    expect(session.card.context).toBeNull()
+    expect(session.card.agent).toEqual({
+      title: "agent wrote",
+      chips: ["authenticated"],
+    })
+    const context = snapshot.contexts[0]!
+    /* This core integration is a .ts file, while the shipped default face is
+       TSX under the renderer's own typecheck. A computed import lets Bun load
+       the real component without asking core tsc to compile the UI project. */
+    const ui = await import(`../ui/src/${"tend-ui"}.tsx`)
+    const view = render(
+      createElement(
+        ui.TendViewProvider,
+        { runtime: { context, titleId: "workers-title" } },
+        createElement(ui.SessionCard, { session }),
+      ),
+    )
+    const title = view.getByText("agent wrote")
+    const chip = view.getByText("authenticated")
+    expect(title.className).toContain("session-card__agent-status")
+    expect(title.closest(".session-card__slot--hand")).not.toBeNull()
+    expect(chip.closest(".session-card__slot--hand")).not.toBeNull()
+  })
+
+  test("credential framing fails closed while an absent header remains the user", async () => {
+    const world = await openWorld()
+    await installContext(world)
+
+    const userDraw = await fetch("http://tend.local/v1/rpc/draw", {
+      method: "POST",
+      unix: world.socketPath,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ contextId: "workers", view: { from: "user" } }),
+    })
+    expect(userDraw.status).toBe(200)
+    expect(world.writer.current().contexts[0]!.draw).toEqual({ from: "user" })
+
+    const invalidHeaders = [
+      "Bearer",
+      "Basic not-a-token",
+      `Bearer ${"0".repeat(32)}`,
+    ]
+    for (const authorization of invalidHeaders) {
+      const response = await fetch("http://tend.local/v1/rpc/tools", {
+        method: "POST",
+        unix: world.socketPath,
+        headers: { authorization, "content-type": "application/json" },
+        body: "{}",
+      })
+      expect(response.status).toBe(400)
+      expect(await response.json()).toEqual({
+        error: { message: "The Tend session credential is invalid." },
+      })
+    }
+
+    const { token } = await spawnAgent(world, "Agent")
+    const outsideReach = await fetch("http://tend.local/v1/rpc/draw", {
+      method: "POST",
+      unix: world.socketPath,
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ contextId: "workers", view: { stolen: true } }),
+    })
+    expect(outsideReach.status).toBe(400)
+    const refusal = JSON.stringify(await outsideReach.json())
+    expect(refusal).toContain("cannot reach")
+    expect(refusal).not.toContain(token)
+  })
+
+  test("globally open reads ignore bearer validity while scoped reads and writes fail closed", async () => {
+    const world = await openWorld()
+    await installMovePair(world)
+    const attachable = await spawnAgent(world, "Attachable")
+    const archived = await spawnAgent(world, "Archived")
+    const archivedResponse = await fetch(
+      "http://tend.local/v1/rpc/sessions.archive",
+      {
+        method: "POST",
+        unix: world.socketPath,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: archived.id }),
+      },
+    )
+    expect(archivedResponse.status).toBe(200)
+
+    const knownTokens = new Set([attachable.token, archived.token])
+    const unknownToken = ["0", "1", "2"]
+      .map((digit) => digit.repeat(32))
+      .find((candidate) => !knownTokens.has(candidate))!
+
+    const bearerCases = [
+      ["absent", undefined],
+      ["valid", `Bearer ${attachable.token}`],
+      ["malformed", "Bearer"],
+      ["wrong scheme", "Basic not-a-token"],
+      ["unknown", `Bearer ${unknownToken}`],
+      ["stale", `Bearer ${archived.token}`],
+    ] as const
+    const post = async (
+      name: string,
+      input: Record<string, unknown>,
+      authorization: string | undefined,
+    ): Promise<RawHttpResponse> => {
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+      }
+      if (authorization !== undefined) headers.authorization = authorization
+      const response = await fetch(`http://tend.local/v1/rpc/${name}`, {
+        method: "POST",
+        unix: world.socketPath,
+        headers,
+        body: JSON.stringify(input),
+      })
+      return { status: response.status, body: await response.json() }
+    }
+
+    const archivedAnswers: RawHttpResponse[] = []
+    const attachAnswers: RawHttpResponse[] = []
+    const attachRefusals: RawHttpResponse[] = []
+    for (const [, authorization] of bearerCases) {
+      archivedAnswers.push(await post("sessions.archived", {}, authorization))
+      attachAnswers.push(
+        await post(
+          "sessions.attach",
+          { id: attachable.id },
+          authorization,
+        ),
+      )
+      attachRefusals.push(
+        await post("sessions.attach", { id: "missing" }, authorization),
+      )
+    }
+    expect(archivedAnswers).toEqual(
+      bearerCases.map(() => ({
+        status: 200,
+        body: {
+          sessions: [
+            {
+              contextId: "workers",
+              id: archived.id,
+              displayName: "Archived",
+            },
+          ],
+        },
+      })),
+    )
+    expect(attachAnswers).toEqual(
+      bearerCases.map(() => ({ status: 200, body: { argv: ["fake"] } })),
+    )
+    expect(attachRefusals).toEqual(
+      bearerCases.map(() => attachRefusals[0]),
+    )
+    expect(attachRefusals[0]!.status).toBe(400)
+    expect(JSON.stringify(attachRefusals[0]!.body)).toContain("missing")
+
+    for (const name of ["sessions.archived", "sessions.attach"] as const) {
+      const input =
+        name === "sessions.archived" ? {} : { id: attachable.id }
+      const invocationId = `open-read-${name}`
+      const replays: RawHttpResponse[] = []
+      for (const [, authorization] of bearerCases) {
+        replays.push(
+          await post(name, { ...input, invocationId }, authorization),
+        )
+      }
+      expect(replays).toEqual(bearerCases.map(() => replays[0]))
+      expect(
+        Object.hasOwn(
+          world.writer.current().invocations,
+          JSON.stringify(["user", invocationId]),
+        ),
+      ).toBe(true)
+    }
+    expect(Object.keys(world.writer.current().invocations)).toEqual([
+      JSON.stringify(["user", "open-read-sessions.archived"]),
+      JSON.stringify(["user", "open-read-sessions.attach"]),
+    ])
+
+    const invalidBearers = bearerCases.slice(2)
+    for (const [, authorization] of invalidBearers) {
+      for (const [name, input] of [
+        ["tools", {}],
+        ["sessions.draw", { card: { refused: true } }],
+        ["commands.workers.work", { note: "refused" }],
+        [
+          "host.reload",
+          { contextId: "workers", expectedFingerprint: "refused" },
+        ],
+      ] as const) {
+        expect(await post(name, input, authorization)).toEqual({
+          status: 400,
+          body: {
+            error: { message: "The Tend session credential is invalid." },
+          },
+        })
+      }
+    }
+    const evidence = JSON.stringify({
+      archivedAnswers,
+      attachAnswers,
+      attachRefusals,
+      invocationKeys: Object.keys(world.writer.current().invocations),
+    })
+    expect(evidence).not.toContain(attachable.token)
+    expect(evidence).not.toContain(archived.token)
+  })
+
+  test("revive isolates credential epochs while preserving exact old replay", async () => {
+    const world = await openWorld()
+    await installContext(world)
+    const { id, token: oldToken } = await spawnAgent(world, "Agent")
+    const drawAs = (
+      token: string,
+      title: string,
+      invocationId = "same-call",
+    ) =>
+      fetch("http://tend.local/v1/rpc/sessions.draw", {
+        method: "POST",
+        unix: world.socketPath,
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ card: { title }, invocationId }),
+      })
+
+    expect((await drawAs(oldToken, "old epoch")).status).toBe(200)
+    await world.writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) =>
+          session.id === id ? { ...session, alive: false } : session,
+        ),
+      })),
+    }))
+    const revive = await fetch("http://tend.local/v1/rpc/sessions.revive", {
+      method: "POST",
+      unix: world.socketPath,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id }),
+    })
+    expect(revive.status).toBe(200)
+    const newToken = world.writer.current().contexts[0]!.sessions[0]!.token
+    expect(newToken).not.toBe(oldToken)
+
+    const staleReplay = await drawAs(oldToken, "stale replay")
+    expect(staleReplay.status).toBe(200)
+    expect(await staleReplay.json()).toEqual({})
+    expect(
+      world.writer.current().contexts[0]!.sessions[0]!.card.agent,
+    ).toEqual({ title: "old epoch" })
+    const staleNewWork = await drawAs(oldToken, "must not run", "new-call")
+    expect(staleNewWork.status).toBe(400)
+    expect(JSON.stringify(await staleNewWork.json())).not.toContain(oldToken)
+    expect((await drawAs(newToken, "new epoch")).status).toBe(200)
+    expect(
+      world.writer.current().contexts[0]!.sessions[0]!.card.agent,
+    ).toEqual({ title: "new epoch" })
+    const invocationKeys = Object.keys(world.writer.current().invocations)
+    expect(invocationKeys).toHaveLength(2)
+    expect(invocationKeys.join("\n")).not.toContain(oldToken)
+    expect(invocationKeys.join("\n")).not.toContain(newToken)
+    expect(
+      JSON.stringify(projectSnapshot(world.writer.current())),
+    ).not.toContain("token")
+  })
+
+  test("an authenticated sessions.kill can remove only its own session", async () => {
+    const world = await openWorld()
+    await installContext(world)
+    const own = await spawnAgent(world, "Own")
+    const other = await spawnAgent(world, "Other")
+    const token = own.token
+    const callKill = (body: Record<string, unknown>) =>
+      fetch("http://tend.local/v1/rpc/sessions.kill", {
+        method: "POST",
+        unix: world.socketPath,
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      })
+
+    const stolen = await callKill({ id: other.id })
+    expect(stolen.status).toBe(400)
+    expect(
+      world.writer.current().contexts[0]!.sessions.map(({ id }) => id),
+    ).toEqual([own.id, other.id])
+    expect((await callKill({})).status).toBe(200)
+    expect(
+      world.writer.current().contexts[0]!.sessions.map(({ id }) => id),
+    ).toEqual([other.id])
+  })
+
+  test("a lost authenticated self-kill response replays exactly without reviving stale authority", async () => {
+    const world = await openWorld()
+    await installContext(world)
+    const { id, token } = await spawnAgent(world, "Ephemeral")
+    const invocationId = "lost-self-kill"
+
+    await abandonRawRpc(
+      world.socketPath,
+      token,
+      "sessions.kill",
+      { invocationId },
+    )
+    const deadline = Date.now() + 2_000
+    while (
+      world.writer.current().contexts[0]!.sessions.some(
+        (session) => session.id === id,
+      ) &&
+      Date.now() < deadline
+    ) {
+      await Bun.sleep(5)
+    }
+    expect(
+      world.writer.current().contexts[0]!.sessions.some(
+        (session) => session.id === id,
+      ),
+    ).toBe(false)
+    expect(Object.keys(world.writer.current().invocations)).toHaveLength(1)
+
+    const callAs = (
+      credential: string,
+      procedure: string,
+      body: Record<string, unknown>,
+    ) =>
+      fetch(`http://tend.local/v1/rpc/${procedure}`, {
+        method: "POST",
+        unix: world.socketPath,
+        headers: {
+          authorization: `Bearer ${credential}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      })
+    const replay = await callAs(token, "sessions.kill", { invocationId })
+    expect(replay.status).toBe(200)
+    expect(await replay.json()).toEqual({})
+
+    const beforeRefusals = world.writer.current()
+    const staleNew = await callAs(token, "sessions.kill", {
+      invocationId: "new-kill",
+    })
+    const staleOtherProcedure = await callAs(token, "sessions.draw", {
+      card: { title: "must not draw" },
+      invocationId,
+    })
+    const unknown = await callAs(
+      "f".repeat(32),
+      "sessions.kill",
+      { invocationId },
+    )
+    expect([
+      staleNew.status,
+      staleOtherProcedure.status,
+      unknown.status,
+    ]).toEqual([400, 400, 400])
+    expect(world.writer.current()).toBe(beforeRefusals)
+    expect(Object.keys(world.writer.current().invocations)[0]).not.toContain(
+      token,
+    )
+  })
+
+  test("authenticated command reach follows the session's current owner", async () => {
+    const world = await openWorld()
+    await installMovePair(world)
+    const { id, token } = await spawnAgent(world, "Agent")
+    const command = (name: string, note: string, invocationId?: string) =>
+      fetch(`http://tend.local/v1/rpc/${name}`, {
+        method: "POST",
+        unix: world.socketPath,
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          note,
+          ...(invocationId === undefined ? {} : { invocationId }),
+        }),
+      })
+
+    expect(
+      await (
+        await command("commands.workers.work", "first", "same-call")
+      ).json(),
+    ).toEqual({ contextId: "workers", note: "first" })
+    await fetch("http://tend.local/v1/rpc/sessions.move", {
+      method: "POST",
+      unix: world.socketPath,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, contextId: "reviewers" }),
+    })
+    /* Simulate a request whose identity was workers before the move but whose
+       command reaches hosting after it. Execution re-resolves the token. */
+    await expect(
+      world.host.invokeCommand("workers", "work", { note: "raced" }, token),
+    ).rejects.toThrow("cannot reach")
+    const oldOwner = await command("commands.workers.work", "stale")
+    expect(oldOwner.status).toBe(400)
+    expect(JSON.stringify(await oldOwner.json())).toContain("cannot reach")
+    expect(
+      await (
+        await command("commands.reviewers.review", "second", "same-call")
+      ).json(),
+    ).toEqual({ contextId: "reviewers", note: "second" })
+  })
+
+  test("the Pi adapter follows a real move through the canvas stream", async () => {
+    const world = await openWorld()
+    await installMovePair(world)
+    const { id, token } = await spawnAgent(world, "Pi")
+    const registered = new Map<string, PiToolDefinition>()
+    let active = ["read", "bash"]
+    let start: (() => void | Promise<void>) | undefined
+    let stop: (() => void | Promise<void>) | undefined
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: world.socketPath,
+        TEND_SESSION_TOKEN: token,
+      },
+    })({
+      registerTool: (tool) => registered.set(tool.name, tool),
+      getAllTools: () => [
+        { name: "read" },
+        { name: "bash" },
+        ...[...registered].map(([name]) => ({ name })),
+      ],
+      getActiveTools: () => active,
+      setActiveTools: (names) => {
+        active = names
+      },
+      on: (event, handler) => {
+        if (event === "session_start") start = handler
+        else stop = handler
+      },
+    })
+    await start?.()
+    expect(active).toContain(piToolNameFor("commands.workers.work"))
+
+    const moved = await fetch("http://tend.local/v1/rpc/sessions.move", {
+      method: "POST",
+      unix: world.socketPath,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, contextId: "reviewers" }),
+    })
+    expect(moved.status).toBe(200)
+    const reviewName = piToolNameFor("commands.reviewers.review")
+    const deadline = Date.now() + 2_000
+    while (!active.includes(reviewName) && Date.now() < deadline) {
+      await Bun.sleep(10)
+    }
+    expect(active).not.toContain(piToolNameFor("commands.workers.work"))
+    expect(active).toContain(reviewName)
+    expect(JSON.stringify({ active, tools: [...registered] })).not.toContain(
+      token,
+    )
+    expect(
+      await registered.get(reviewName)!.execute(
+        "pi-review-1",
+        { note: "looked" },
+        undefined,
+      ),
+    ).toEqual({
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({ contextId: "reviewers", note: "looked" }),
+        },
+      ],
+      details: { contextId: "reviewers", note: "looked" },
+    })
+    await stop?.()
   })
 })
 

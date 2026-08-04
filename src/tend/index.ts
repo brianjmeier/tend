@@ -21,14 +21,17 @@
  */
 
 import {
+  decodeToolInput,
   validateInputSchema,
   type CommandInputSchema,
+  type ToolJsonSchema,
 } from "./command-schema"
 
 export type {
   CommandInputSchema,
   InferCommandInput,
   SchemaNode,
+  ToolJsonSchema,
 } from "./command-schema"
 
 // ---------------------------------------------------------------------------
@@ -80,6 +83,211 @@ export interface Tend<Region = unknown, Card = unknown> {
     rename(id: string, displayName: string): Promise<void>
   }
 }
+
+/** JSON Schema carried by the wire's derived tool descriptions. Draw values
+ *  deliberately use `{}`: Tend transports them and never reads their shape. */
+type MethodName<Value, Prefix extends string = ""> = {
+  [Key in keyof Value & string]: Value[Key] extends (
+    ...args: never[]
+  ) => Promise<unknown>
+    ? `${Prefix}${Key}`
+    : Value[Key] extends object
+      ? MethodName<Value[Key], `${Prefix}${Key}.`>
+      : never
+}[keyof Value & string]
+
+/** The nine public verb paths, derived from the interface rather than copied. */
+export type TendVerbName = MethodName<Tend>
+
+export type TendToolDefinition = {
+  readonly name: TendVerbName
+  readonly description: string
+  readonly input: ToolJsonSchema & {
+    readonly type: "object"
+    readonly additionalProperties: false
+  }
+  /** A session credential implies its own id. Only verbs carrying this
+   *  projection are in an agent's direct reach. */
+  readonly agent?: { readonly omit: readonly string[] }
+}
+
+const launchToolSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["executable"],
+  properties: {
+    executable: { type: "string", minLength: 1 },
+    args: { type: "array", items: { type: "string" } },
+    cwd: { type: "string" },
+    env: {
+      type: "object",
+      additionalProperties: { type: "string" },
+    },
+  },
+} as const satisfies ToolJsonSchema
+
+const nonEmptyStringToolSchema = {
+  type: "string",
+  minLength: 1,
+} as const satisfies ToolJsonSchema
+
+const displayNameToolSchema = {
+  type: "string",
+  minLength: 1,
+  maxLength: 80,
+  pattern:
+    "^(?![\\s\\S]*[\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029])\\S(?:[\\s\\S]*\\S)?$",
+} as const satisfies ToolJsonSchema
+
+/**
+ * The SDK's verb schemas, written once beside its interface (§5). The
+ * procedure table and `tools` read both consume this list; agent scope only
+ * filters it and removes targets already implied by the credential.
+ */
+export const TEND_TOOL_DEFINITIONS = [
+  {
+    name: "draw",
+    description: "Draw to a context's region.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["contextId", "view"],
+      properties: { contextId: nonEmptyStringToolSchema, view: {} },
+    },
+  },
+  {
+    name: "sessions.spawn",
+    description: "Spawn a session in a context.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["contextId", "displayName", "launch"],
+      properties: {
+        contextId: nonEmptyStringToolSchema,
+        displayName: displayNameToolSchema,
+        launch: launchToolSchema,
+      },
+    },
+  },
+  {
+    name: "sessions.kill",
+    description: "Kill a session and remove it from the canvas.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
+    agent: { omit: ["id"] },
+  },
+  {
+    name: "sessions.revive",
+    description: "Revive a dead session from its recorded launch.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
+  },
+  {
+    name: "sessions.move",
+    description: "Move a session to another context.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "contextId"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        contextId: nonEmptyStringToolSchema,
+      },
+    },
+  },
+  {
+    name: "sessions.draw",
+    description: "Draw to a session's card.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "card"],
+      properties: { id: nonEmptyStringToolSchema, card: {} },
+    },
+    agent: { omit: ["id"] },
+  },
+  {
+    name: "sessions.archive",
+    description: "Archive a session off the canvas.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
+  },
+  {
+    name: "sessions.restore",
+    description: "Restore an archived session to the canvas.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
+  },
+  {
+    name: "sessions.rename",
+    description: "Rename a session.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "displayName"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        displayName: displayNameToolSchema,
+      },
+    },
+  },
+] as const satisfies readonly TendToolDefinition[]
+
+type DefinedTendVerbName = (typeof TEND_TOOL_DEFINITIONS)[number]["name"]
+const toolDefinitionsCoverEveryTendVerb: Exclude<
+  TendVerbName,
+  DefinedTendVerbName
+> extends never
+  ? true
+  : never = true
+void toolDefinitionsCoverEveryTendVerb
+
+/** Project targets implied by the caller without maintaining another shape. */
+export const tendToolInputSchema = (
+  name: TendVerbName,
+  omit: readonly string[] = [],
+): TendToolDefinition["input"] => {
+  const definition = TEND_TOOL_DEFINITIONS.find(
+    (candidate) => candidate.name === name,
+  )!
+  if (omit.length === 0) return definition.input
+  const omitted = new Set(omit)
+  return {
+    ...definition.input,
+    required: (definition.input.required ?? []).filter(
+      (key) => !omitted.has(key),
+    ),
+    properties: Object.fromEntries(
+      Object.entries(definition.input.properties ?? {}).filter(
+        ([key]) => !omitted.has(key),
+      ),
+    ),
+  }
+}
+
+/** Decode any built-in call from the adjacent advertised contract. */
+export const decodeTendToolInput = (
+  name: TendVerbName,
+  input: unknown,
+  omit: readonly string[] = [],
+): Record<string, unknown> =>
+  decodeToolInput(tendToolInputSchema(name, omit), input, name)
 
 /** Reads are props (§5): what a closure needs to know arrives as this. */
 export type ContextProps = {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { createHash } from "node:crypto"
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -57,6 +58,21 @@ const rpc = (
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   })
+
+const userInvocationKey = (invocationId: string): string =>
+  JSON.stringify(["user", invocationId])
+
+const agentInvocationKey = (
+  token: string,
+  procedure: string,
+  invocationId: string,
+): string =>
+  JSON.stringify([
+    "agent",
+    createHash("sha256").update(token).digest("hex"),
+    procedure,
+    invocationId,
+  ])
 
 /** Read NDJSON lines off the canvas stream until `count` arrived. */
 const readStreamLines = async (
@@ -272,6 +288,132 @@ describe("POST /v1/rpc/<name>", () => {
 })
 
 describe("invocation ids", () => {
+  test("user retention cannot alias an agent acknowledgement or procedure call", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-daemon-caller-key-"))
+    const socketPath = join(directory, "tend.sock")
+    const writer = await openStateWriter({ stateDirectory: directory })
+    const token = "0123456789abcdef0123456789abcdef"
+    const invocationId = "pi-call"
+    const oldAgentKey = `agent:${createHash("sha256").update(token).digest("hex")}:sessions.kill:${invocationId}`
+    let reloads = 0
+    let kills = 0
+    const server = await startDaemonServer({
+      socketPath,
+      writer,
+      procedures: {
+        "host.reload": async () => ({
+          fingerprint: "ready",
+          revision: ++reloads,
+        }),
+        "sessions.kill": async () => ({ killed: ++kills }),
+      },
+      resolveAgent: (candidate) =>
+        candidate === token
+          ? { sessionId: "sess-agent", contextId: "workers" }
+          : undefined,
+    })
+    running.push({ server, writer })
+    const agentRpc = (body: Record<string, unknown>) =>
+      call(socketPath, "/v1/rpc/sessions.kill", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      })
+
+    const retained = await rpc(socketPath, "host.reload", {
+      invocationId: oldAgentKey,
+      retainAnswer: true,
+    })
+    const acknowledged = await agentRpc({
+      invocationId,
+      acknowledgeAnswer: true,
+    })
+    const called = await agentRpc({ invocationId })
+    const userReplay = await rpc(socketPath, "host.reload", {
+      invocationId: oldAgentKey,
+      retainAnswer: true,
+    })
+
+    expect(await retained.json()).toEqual({
+      fingerprint: "ready",
+      revision: 1,
+    })
+    expect(await acknowledged.json()).toEqual({})
+    expect(await called.json()).toEqual({ killed: 1 })
+    expect(await userReplay.json()).toEqual({
+      fingerprint: "ready",
+      revision: 1,
+    })
+    expect(reloads).toBe(1)
+    expect(kills).toBe(1)
+    expect(writer.current().retainedInvocations).toEqual([
+      userInvocationKey(oldAgentKey),
+    ])
+    expect(Object.keys(writer.current().invocations)).toEqual([
+      userInvocationKey(oldAgentKey),
+      agentInvocationKey(token, "sessions.kill", invocationId),
+    ])
+    expect(Object.keys(writer.current().invocations).join("\n")).not.toContain(token)
+  })
+
+  test("an agent replay miss resolves identity immediately before new dispatch", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-daemon-agent-order-"))
+    const socketPath = join(directory, "tend.sock")
+    const backingWriter = await openStateWriter({ stateDirectory: directory })
+    const events: string[] = []
+    const writer: StateWriter = {
+      ...backingWriter,
+      current: () => {
+        events.push("replay lookup")
+        return backingWriter.current()
+      },
+    }
+    const token = "0123456789abcdef0123456789abcdef"
+    const server = await startDaemonServer({
+      socketPath,
+      writer,
+      procedures: {},
+      resolveAgent: (candidate) => {
+        if (candidate !== token) return undefined
+        events.push("identity read")
+        queueMicrotask(() => events.push("queued ownership change"))
+        return { sessionId: "sess-agent", contextId: "workers" }
+      },
+      resolveProcedure: (name) =>
+        name === "commands.workers.work"
+          ? (events.push("procedure dispatch"),
+            async () => ({ accepted: true }))
+          : undefined,
+    })
+    running.push({ server, writer })
+    events.length = 0
+
+    const response = await call(
+      socketPath,
+      "/v1/rpc/commands.workers.work",
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ invocationId: "agent-order" }),
+      },
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ accepted: true })
+    expect(events.slice(0, 4)).toEqual([
+      "replay lookup",
+      "identity read",
+      "procedure dispatch",
+      "queued ownership change",
+    ])
+  })
+
   test("host.reload replays its exact stored receipt without activating again", async () => {
     let activations = 0
     const { socketPath } = await startTestDaemon({
@@ -327,11 +469,15 @@ describe("invocation ids", () => {
       "There is no passing version ready.",
     )
     expect(activations).toBe(1)
-    expect(writer.current().invocations["reload-refused"]).toEqual({
+    expect(
+      writer.current().invocations[userInvocationKey("reload-refused")],
+    ).toEqual({
       outcome: "error",
       message: "There is no passing version ready.",
     })
-    expect(writer.current().retainedInvocations).toEqual(["reload-refused"])
+    expect(writer.current().retainedInvocations).toEqual([
+      userInvocationKey("reload-refused"),
+    ])
 
     const acknowledged = await rpc(socketPath, "host.reload", {
       invocationId: "reload-refused",
@@ -433,7 +579,9 @@ describe("invocation ids", () => {
     expect(await (await first).json()).toEqual({ done: true })
     expect(await (await retained).json()).toEqual({ done: true })
     expect(runs).toBe(1)
-    expect(writer.current().retainedInvocations).toEqual(["in-flight-retain"])
+    expect(writer.current().retainedInvocations).toEqual([
+      userInvocationKey("in-flight-retain"),
+    ])
   })
 
   test("retaining a stored answer restores that exact answer if pruning wins the queue", async () => {
@@ -444,7 +592,7 @@ describe("invocation ids", () => {
     let current: StateDocument = {
       ...emptyStateDocument(),
       invocations: Object.assign(Object.create(null), {
-        "retain-race": answer,
+        [userInvocationKey("retain-race")]: answer,
       }) as Record<string, StoredInvocationAnswer>,
     }
     let pruneBeforeNextConditionalWrite = true
@@ -492,8 +640,10 @@ describe("invocation ids", () => {
     })
 
     expect(await response.json()).toEqual(answer.result)
-    expect(current.invocations["retain-race"]).toEqual(answer)
-    expect(current.retainedInvocations).toEqual(["retain-race"])
+    expect(current.invocations[userInvocationKey("retain-race")]).toEqual(answer)
+    expect(current.retainedInvocations).toEqual([
+      userInvocationKey("retain-race"),
+    ])
   })
 
   test("stored answers survive into the state document", async () => {
@@ -501,7 +651,7 @@ describe("invocation ids", () => {
       remembered: async () => ({ ok: true }),
     })
     await rpc(socketPath, "remembered", { invocationId: "inv-4" })
-    expect(writer.current().invocations["inv-4"]).toEqual({
+    expect(writer.current().invocations[userInvocationKey("inv-4")]).toEqual({
       outcome: "result",
       result: { ok: true },
     })
@@ -521,7 +671,51 @@ describe("invocation ids", () => {
       expect(await first.json()).toEqual({ run: 1 })
       expect(await replay.json()).toEqual({ run: 1 })
       expect(runs).toBe(1)
-      expect(Object.hasOwn(writer.current().invocations, invocationId)).toBe(true)
+      expect(
+        Object.hasOwn(writer.current().invocations, userInvocationKey(invocationId)),
+      ).toBe(true)
+      expect(Object.getPrototypeOf(writer.current().invocations)).toBeNull()
+    },
+  )
+
+  test.each(["toString", "constructor", "__proto__"])(
+    "user and agent callers keep the same prototype-named id %s disjoint",
+    async (invocationId) => {
+      const directory = await mkdtemp(join(tmpdir(), "tend-daemon-prototype-agent-"))
+      const socketPath = join(directory, "tend.sock")
+      const writer = await openStateWriter({ stateDirectory: directory })
+      const token = "abcdef0123456789abcdef0123456789"
+      let runs = 0
+      const server = await startDaemonServer({
+        socketPath,
+        writer,
+        procedures: {
+          "sessions.kill": async () => ({ run: ++runs }),
+        },
+        resolveAgent: (candidate) =>
+          candidate === token
+            ? { sessionId: "sess-agent", contextId: "workers" }
+            : undefined,
+      })
+      running.push({ server, writer })
+      const asAgent = () =>
+        call(socketPath, "/v1/rpc/sessions.kill", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ invocationId }),
+        })
+
+      expect(await (await rpc(socketPath, "sessions.kill", { invocationId })).json()).toEqual({ run: 1 })
+      expect(await (await asAgent()).json()).toEqual({ run: 2 })
+      expect(await (await asAgent()).json()).toEqual({ run: 2 })
+      expect(runs).toBe(2)
+      expect(Object.keys(writer.current().invocations)).toEqual([
+        userInvocationKey(invocationId),
+        agentInvocationKey(token, "sessions.kill", invocationId),
+      ])
       expect(Object.getPrototypeOf(writer.current().invocations)).toBeNull()
     },
   )
@@ -558,7 +752,7 @@ describe("invocation ids", () => {
     })
     expect(seen).toEqual({ url: "u" })
     expect(execution).toEqual({
-      retainedInvocationId: "retained-input",
+      retainedInvocationId: userInvocationKey("retained-input"),
     })
   })
 
@@ -630,7 +824,7 @@ describe("when the answer cannot be stored", () => {
     expect(writer.current().contexts[0]?.id).toBe("committed-reload")
     expect(await replay.json()).toEqual({ ok: true })
     expect(runs).toBe(1)
-    expect(writer.current().invocations["inv-9"]).toEqual({
+    expect(writer.current().invocations[userInvocationKey("inv-9")]).toEqual({
       outcome: "result",
       result: { ok: true },
     })
@@ -687,6 +881,8 @@ describe("when the answer cannot be stored", () => {
       await host.tick()
       const procedures = buildProcedures({
         sessions,
+        drawContext: (contextId, view) => host.drawContext(contextId, view),
+        commandTools: (contextId) => host.commandTools(contextId),
         reloadContext: async (
           contextId,
           expectedFingerprint,
@@ -817,21 +1013,25 @@ describe("when the answer cannot be stored", () => {
       expect(firstBody).toEqual(expectedReceipt)
       expect(committed.revision).toBe(expectedReceipt.revision)
       expect(publishedRevisions).toEqual([expectedReceipt.revision])
-      expect(committed.invocations[invocationId]).toEqual({
+      expect(committed.invocations[userInvocationKey(invocationId)]).toEqual({
         outcome: "result",
         result: expectedReceipt,
       })
-      expect(committed.retainedInvocations).toContain(invocationId)
+      expect(committed.retainedInvocations).toContain(
+        userInvocationKey(invocationId),
+      )
       expect(reloadCommitted).toBe(true)
       expect(postCommitStoreAttempts).toBe(0)
       expect(replay.status).toBe(200)
       expect(replayBody).toEqual(expectedReceipt)
-      expect(replacementWriter.current().invocations[invocationId]).toEqual({
+      expect(
+        replacementWriter.current().invocations[userInvocationKey(invocationId)],
+      ).toEqual({
         outcome: "result",
         result: expectedReceipt,
       })
       expect(replacementWriter.current().retainedInvocations).toContain(
-        invocationId,
+        userInvocationKey(invocationId),
       )
       expect(procedureEntries).toBe(1)
       expect(successfulReloads).toBe(1)
@@ -858,8 +1058,8 @@ describe("the invocation store's bound", () => {
     }
     const stored = Object.keys(writer.current().invocations)
     expect(stored.length).toBe(512)
-    expect(stored).not.toContain("inv-0")
-    expect(stored).toContain("inv-519")
+    expect(stored).not.toContain(userInvocationKey("inv-0"))
+    expect(stored).toContain(userInvocationKey("inv-519"))
     /* Within the window, the stored answer still replays. */
     const replay = await rpc(socketPath, "echo", {
       invocationId: "inv-519",
@@ -886,8 +1086,12 @@ describe("the invocation store's bound", () => {
       await rpc(socketPath, "echo", { invocationId: `noise-${index}`, index })
     }
 
-    expect(writer.current().retainedInvocations).toEqual(["reload-retained"])
-    expect(writer.current().invocations["reload-retained"]).toEqual({
+    expect(writer.current().retainedInvocations).toEqual([
+      userInvocationKey("reload-retained"),
+    ])
+    expect(
+      writer.current().invocations[userInvocationKey("reload-retained")],
+    ).toEqual({
       outcome: "result",
       result: { fingerprint: "ready-v1" },
     })
@@ -947,7 +1151,7 @@ describe("the invocation store's bound", () => {
     expect(await replay.json()).toEqual({ fingerprint: "ready-v1", revision: 4 })
     expect(runs).toBe(1)
     expect(secondWriter.current().retainedInvocations).toEqual([
-      "reload-restart",
+      userInvocationKey("reload-restart"),
     ])
   })
 })

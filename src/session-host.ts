@@ -39,12 +39,12 @@ import {
   type MutationLease,
   type SessionVerbs,
 } from "./tend-handle"
-import { isSessionDisplayName } from "./wire-vocabulary"
 import type {
   Launch,
   RetirableTerminalSpawn,
   Terminal,
 } from "./tend/index"
+import { decodeTendToolInput } from "./tend/index"
 
 /** §10: Machine.id is "local" on the user's computer; 17 threads the rest. */
 const LOCAL_MACHINE_ID = "local"
@@ -90,61 +90,16 @@ const mapConcurrent = async <Item, Result>(
   return results
 }
 
-/** The §5 spawn input, strictly: exactly these keys, exactly these shapes. */
+/** The context-side SDK uses the same advertised contract as the wire. */
 const validateSpawnInput = (input: {
   displayName: string
   launch: Launch
 }): { displayName: string; launch: Launch } => {
-  if (typeof input !== "object" || input === null) {
-    speakably("spawn needs { displayName, launch }.")
+  const decoded = decodeTendToolInput("sessions.spawn", input, ["contextId"])
+  return {
+    displayName: decoded.displayName as string,
+    launch: decoded.launch as Launch,
   }
-  for (const key of Object.keys(input)) {
-    if (key !== "displayName" && key !== "launch") {
-      speakably(`spawn does not know the key "${key}".`)
-    }
-  }
-  if (!isSessionDisplayName(input.displayName)) {
-    speakably(
-      "The display name must be one trimmed line, at most 80 characters.",
-    )
-  }
-  const launch = input.launch as Launch | undefined
-  if (typeof launch !== "object" || launch === null) {
-    speakably("spawn needs its launch: { executable, args?, cwd?, env? }.")
-  }
-  for (const key of Object.keys(launch)) {
-    if (!["executable", "args", "cwd", "env"].includes(key)) {
-      speakably(`The launch does not know the key "${key}".`)
-    }
-  }
-  if (typeof launch.executable !== "string" || launch.executable.length === 0) {
-    speakably("The launch needs a non-empty executable.")
-  }
-  if (
-    launch.args !== undefined &&
-    (!Array.isArray(launch.args) ||
-      launch.args.some((argument) => typeof argument !== "string"))
-  ) {
-    speakably("The launch args must be an array of strings.")
-  }
-  if (launch.cwd !== undefined && typeof launch.cwd !== "string") {
-    speakably("The launch cwd must be a string.")
-  }
-  if (launch.env !== undefined) {
-    if (typeof launch.env !== "object" || launch.env === null) {
-      speakably("The launch env must be an object of strings.")
-    }
-    for (const [name, value] of Object.entries(launch.env)) {
-      if (typeof value !== "string") {
-        speakably(`The launch env value for "${name}" must be a string.`)
-      }
-    }
-  }
-  const copy: Launch = { executable: launch.executable }
-  if (launch.args !== undefined) copy.args = [...launch.args]
-  if (launch.cwd !== undefined) copy.cwd = launch.cwd
-  if (launch.env !== undefined) copy.env = { ...launch.env }
-  return { displayName: input.displayName, launch: copy }
 }
 
 export type UserSessionVerbs = {
@@ -162,6 +117,16 @@ export type UserSessionVerbs = {
   draw(id: string, card: unknown): Promise<void>
   /** The Session-history drawer's read: the archived records. */
   archived(): Array<{ contextId: string; id: string; displayName: string }>
+}
+
+export type AgentIdentity = {
+  sessionId: string
+  contextId: string
+}
+
+export type AgentSessionVerbs = {
+  kill(): Promise<void>
+  draw(card: unknown): Promise<void>
 }
 
 /** What move and arrival need from hosting — wired by the daemon entry. */
@@ -200,6 +165,13 @@ export type SessionHost = {
   verbsFor(contextId: string, lease?: MutationLease): SessionVerbs
   /** The user's reach: every verb on every context (§5). */
   userVerbs(): UserSessionVerbs
+  /** Resolve a credential from the durable current document. Archived and
+   *  superseded tokens have no identity. */
+  resolveAgent(token: string): AgentIdentity | undefined
+  /** The direct reach routed from the daemon's final identity read. Each
+   *  write rechecks the token against the current record. Current context is
+   *  routing data for tools and commands, never self-write authority. */
+  agentVerbs(sessionId: string, token: string): AgentSessionVerbs
   /** Hosting calls this at activation; the instance is remembered by
    *  Terminal.id too, so sessions outlive their context's code. */
   registerAdapter(contextId: string, terminal: Terminal): void
@@ -982,8 +954,15 @@ export const createSessionHost = (options: {
     id: string,
     withinContextId?: string,
     lease?: MutationLease,
+    credentialToken?: string,
   ) => {
     const found = requireSession(id)
+    if (
+      credentialToken !== undefined &&
+      found.session.token !== credentialToken
+    ) {
+      speakably("The Tend session credential is invalid.")
+    }
     requireOwnership(
       id,
       found.contextId,
@@ -1022,6 +1001,12 @@ export const createSessionHost = (options: {
           `The session "${id}" left the canvas mid-kill.`,
           isIncarnationOrItsDeath,
         )
+        if (
+          credentialToken !== undefined &&
+          current.session.token !== credentialToken
+        ) {
+          speakably("The Tend session credential is invalid.")
+        }
         requireOwnership(
           id,
           current.contextId,
@@ -1423,11 +1408,7 @@ export const createSessionHost = (options: {
     withinContextId?: string,
     lease?: MutationLease,
   ) => {
-    if (!isSessionDisplayName(displayName)) {
-      speakably(
-        "The display name must be one trimmed line, at most 80 characters.",
-      )
-    }
+    decodeTendToolInput("sessions.rename", { id, displayName })
     const found = requireSession(id)
     requireOwnership(
       id,
@@ -1469,8 +1450,15 @@ export const createSessionHost = (options: {
     slot: "context" | "agent",
     withinContextId?: string,
     lease?: MutationLease,
+    credentialToken?: string,
   ): Promise<void> => {
     const found = requireSession(id)
+    if (
+      credentialToken !== undefined &&
+      found.session.token !== credentialToken
+    ) {
+      speakably("The Tend session credential is invalid.")
+    }
     requireOwnership(
       id,
       found.contextId,
@@ -1486,6 +1474,12 @@ export const createSessionHost = (options: {
         id,
         `The session "${id}" left the canvas mid-draw.`,
       )
+      if (
+        credentialToken !== undefined &&
+        current.session.token !== credentialToken
+      ) {
+        speakably("The Tend session credential is invalid.")
+      }
       requireOwnership(
         id,
         current.contextId,
@@ -1626,6 +1620,18 @@ export const createSessionHost = (options: {
     }, ALIVE_POLL_MS)
   }
 
+  const resolveAgent = (token: string): AgentIdentity | undefined => {
+    for (const context of writer.current().contexts) {
+      const session = context.sessions.find(
+        (candidate) => candidate.token === token,
+      )
+      if (session !== undefined) {
+        return { sessionId: session.id, contextId: context.id }
+      }
+    }
+    return undefined
+  }
+
   return {
     verbsFor: (contextId, lease): SessionVerbs => ({
       spawn: (input) => spawnInto(contextId, input, lease),
@@ -1655,6 +1661,25 @@ export const createSessionHost = (options: {
           id: entry.session.id,
           displayName: entry.session.displayName,
         })),
+    }),
+    resolveAgent,
+    agentVerbs: (sessionId, token): AgentSessionVerbs => ({
+      kill: () =>
+        killSession(
+          sessionId,
+          undefined,
+          undefined,
+          token,
+        ),
+      draw: (card) =>
+        drawCard(
+          sessionId,
+          card,
+          "agent",
+          undefined,
+          undefined,
+          token,
+        ),
     }),
     wireHosting: (port) => {
       hostingPort = port

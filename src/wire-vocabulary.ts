@@ -52,21 +52,6 @@ export const hasExactKeys = (
   Object.keys(value).length === keys.length &&
   keys.every((key) => Object.hasOwn(value, key))
 
-/**
- * Anything that would let one line of text pretend to be two. Written as
- * escapes on purpose — a raw control byte in a source file is a byte nobody
- * reviewing that file can see.
- */
-const lineBreakingCharacter = /[\u0000-\u001f\u007f\u0085\u2028\u2029]/
-
-/** The name a person gave a session. Bounded, trimmed, one line. */
-export const isSessionDisplayName = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.length > 0 &&
-  value.length <= 80 &&
-  value.trim() === value &&
-  !lineBreakingCharacter.test(value)
-
 // ---------------------------------------------------------------------------
 // The frame
 //

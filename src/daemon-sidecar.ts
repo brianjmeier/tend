@@ -15,9 +15,14 @@ import { dirname } from "node:path"
 
 import { startContextHosting } from "./context-hosting"
 import { startDaemonServer } from "./daemon-server"
-import { buildProcedures } from "./procedures"
+import { buildProcedures, makeCommandProcedureResolver } from "./procedures"
+import { assertEmbeddedProgramAdapterSources } from "./program-adapters/source"
 import { createSessionHost } from "./session-host"
 import { openStateWriter } from "./state-writer"
+
+/* Arc D ships the exact tested Pi-extension bytes inside this executable;
+   it does not mutate or place files into an installed program profile. */
+assertEmbeddedProgramAdapterSources()
 
 const argumentValue = (flag: string): string | undefined => {
   const at = Bun.argv.indexOf(flag)
@@ -82,17 +87,14 @@ const server = await startDaemonServer({
   writer,
   procedures: buildProcedures({
     sessions,
+    drawContext: (contextId, view) => hosting.drawContext(contextId, view),
+    commandTools: (contextId) => hosting.commandTools(contextId),
     reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
       hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
   }),
   views: hosting.views,
-  /* commands.<contextId>.<command> — both names are dot-free by the §6
-     rules, so three segments are the whole grammar. */
-  resolveProcedure: (name) => {
-    const segments = name.split(".")
-    if (segments.length !== 3 || segments[0] !== "commands") return undefined
-    return (input) => hosting.invokeCommand(segments[1]!, segments[2]!, input)
-  },
+  resolveAgent: (token) => sessions.resolveAgent(token),
+  resolveProcedure: makeCommandProcedureResolver(hosting.invokeCommand),
 })
 
 /* The pid the shell signals when it finds a daemon of another build holding

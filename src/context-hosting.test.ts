@@ -1907,6 +1907,228 @@ describe("the walking skeleton", () => {
     )
   })
 
+  test("a hosted command advertises and receives nested prototype fields as inert own data", async () => {
+    const { contextsRoot, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      const prototypeFields = {
+        ["__proto__"]: "string",
+        constructor: "string",
+        toString: "string",
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        commands: {
+          inspect: {
+            description: "Inspect inert input.",
+            input: {
+              ...prototypeFields,
+              nested: { type: "object", properties: prototypeFields },
+            },
+            run(_tend, input) {
+              return {
+                rootPrototypeIsNull: Object.getPrototypeOf(input) === null,
+                nestedPrototypeIsNull:
+                  Object.getPrototypeOf(input.nested) === null,
+                rootKeys: Object.keys(input),
+                nestedKeys: Object.keys(input.nested),
+                echoed: input,
+              }
+            },
+          },
+          cycle: {
+            description: "Return an impossible JSON result.",
+            input: {},
+            run() {
+              const result: Record<string, unknown> = {}
+              result.self = result
+              return result
+            },
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+    const input = JSON.parse(`{
+      "__proto__":"top proto",
+      "constructor":"top constructor",
+      "toString":"top string",
+      "nested":{
+        "__proto__":"nested proto",
+        "constructor":"nested constructor",
+        "toString":"nested string"
+      }
+    }`)
+    const [tool] = host.commandTools("workers")
+
+    expect(Object.keys(tool!.input.properties!)).toEqual([
+      "__proto__",
+      "constructor",
+      "toString",
+      "nested",
+    ])
+    const result = await host.invokeCommand("workers", "inspect", input) as {
+      rootPrototypeIsNull: boolean
+      nestedPrototypeIsNull: boolean
+      rootKeys: string[]
+      nestedKeys: string[]
+      echoed: Record<string, unknown> & { nested: Record<string, unknown> }
+    }
+    expect(result).toEqual({
+      rootPrototypeIsNull: true,
+      nestedPrototypeIsNull: true,
+      rootKeys: ["__proto__", "constructor", "toString", "nested"],
+      nestedKeys: ["__proto__", "constructor", "toString"],
+      echoed: input,
+    })
+    expect(Object.keys(result.echoed)).toEqual(Object.keys(input))
+    expect(Object.keys(result.echoed.nested)).toEqual(Object.keys(input.nested))
+    await expect(host.invokeCommand("workers", "cycle", {})).rejects.toThrow(
+      "the command result cannot be carried as JSON — it contains a cycle.",
+    )
+  })
+
+  test("a hosted command result receives JSON's toJSON property keys", async () => {
+    const { contextsRoot, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        commands: {
+          keys: {
+            description: "Return key-sensitive JSON.",
+            input: {},
+            run() {
+              const calls: string[][] = []
+              return {
+                toJSON(rootKey: string) {
+                  calls.push(["root", rootKey])
+                  return {
+                    rootKey,
+                    nested: {
+                      toJSON(propertyKey: string) {
+                        calls.push(["nested", propertyKey])
+                        return { key: propertyKey }
+                      },
+                    },
+                    list: [{
+                      toJSON(indexKey: string) {
+                        calls.push(["array", indexKey])
+                        return { key: indexKey }
+                      },
+                    }],
+                    calls,
+                    toJSON(replacementKey: string) {
+                      calls.push(["replacement", replacementKey])
+                      return { wrong: replacementKey }
+                    },
+                  }
+                },
+              }
+            },
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+
+    expect(await host.invokeCommand("workers", "keys", {})).toEqual({
+      rootKey: "",
+      nested: { key: "nested" },
+      list: [{ key: "0" }],
+      calls: [
+        ["root", ""],
+        ["nested", "nested"],
+        ["array", "0"],
+      ],
+    })
+  })
+
+  test("a hosted command carries boxed primitives and ignores array hooks", async () => {
+    const { contextsRoot, host } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        commands: {
+          boxed: {
+            description: "Return boxed JSON.",
+            input: {},
+            run() {
+              const list = [new Number(3), new Boolean(true), new String("x")]
+              Object.defineProperty(list, "map", {
+                get() { throw new Error("array map was read") },
+              })
+              return {
+                number: new Number(7),
+                boolean: new Boolean(false),
+                string: new String("ab"),
+                list,
+              }
+            },
+          },
+          "boxed-bigint": {
+            description: "Refuse boxed BigInt.",
+            input: {},
+            run() { return { value: Object(1n) } },
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+
+    expect(await host.invokeCommand("workers", "boxed", {})).toEqual({
+      number: 7,
+      boolean: false,
+      string: "ab",
+      list: [3, true, "x"],
+    })
+    await expect(
+      host.invokeCommand("workers", "boxed-bigint", {}),
+    ).rejects.toThrow(
+      "the command result.value is a bigint, which JSON cannot carry.",
+    )
+  })
+
   test("a real move greets its arrival; a throwing arrival wears the frame", async () => {
     const { contextsRoot, writer, host, sessions } = await openWorld()
     await writeContextDirectory(

@@ -162,7 +162,40 @@ describe("spawn", () => {
         launch: { executable: "sh", env: { OK: 1 as never } },
       }),
     ).rejects.toThrow(/env/)
+    await expect(
+      verbs.spawn({
+        displayName: "Fine",
+        launch: { executable: "sh", env: ["array-value"] as never },
+      }),
+    ).rejects.toThrow(/env/)
     expect(fake.spawns.length).toBe(0)
+    await writer.close()
+  })
+
+  test("spawn decodes array items without public hooks or sparse omissions", async () => {
+    const { writer, host, fake } = await openWorld()
+    const verbs = host.verbsFor("workers")
+    const args = ["-lc", "echo ready"]
+    Object.defineProperty(args, "map", {
+      get() {
+        throw new Error("launch args map was read")
+      },
+    })
+
+    await verbs.spawn({
+      displayName: "Plain indexed args",
+      launch: { executable: "sh", args },
+    })
+    const sparse = new Array<string>(1)
+    await expect(
+      verbs.spawn({
+        displayName: "Sparse args",
+        launch: { executable: "sh", args: sparse },
+      }),
+    ).rejects.toThrow("The launch args must be an array of strings.")
+
+    expect(fake.spawns).toHaveLength(1)
+    expect(fake.spawns[0]!.args).toEqual(["-lc", "echo ready"])
     await writer.close()
   })
 
@@ -816,6 +849,126 @@ describe("move", () => {
     })
     await expect(host.verbsFor("workers").move(id, "ghost")).rejects.toThrow(
       /ghost/,
+    )
+    await writer.close()
+  })
+})
+
+describe("the agent's direct self reach", () => {
+  const movableWorld = async () => {
+    const world = await openWorld()
+    world.host.wireHosting({
+      declaredFacts: (contextId) =>
+        contextId === "workers" || contextId === "planner"
+          ? { machine: "local", terminal: "fake" }
+          : undefined,
+      runArrival: async () => {},
+    })
+    return world
+  }
+
+  test("a queued self draw follows the same credential across a move", async () => {
+    const { writer, host } = await movableWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Moving hand",
+      launch: { executable: "sh" },
+    })
+    const token = sessionsOf(writer, "workers")[0]!.token
+    const identity = host.resolveAgent(token)
+    if (identity === undefined) throw new Error("the agent did not resolve")
+
+    const move = host.userVerbs().move(id, "planner")
+    const draw = host.agentVerbs(identity.sessionId, token).draw({ hand: "follow me" })
+    const outcomes = await Promise.allSettled([move, draw])
+    const destination = sessionsOf(writer, "planner")
+    await writer.close()
+
+    expect(outcomes.map(({ status }) => status)).toEqual([
+      "fulfilled",
+      "fulfilled",
+    ])
+    expect(destination).toHaveLength(1)
+    expect(destination[0]!.card).toEqual({
+      context: null,
+      agent: { hand: "follow me" },
+    })
+  })
+
+  test("a held self kill removes the same incarnation after it moves", async () => {
+    const { writer, host, fake } = await movableWorld()
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Moving process",
+      launch: { executable: "sh" },
+    })
+    const token = sessionsOf(writer, "workers")[0]!.token
+    const identity = host.resolveAgent(token)
+    if (identity === undefined) throw new Error("the agent did not resolve")
+    let release!: () => void
+    let entered!: () => void
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const originalKill = fake.terminal.kill.bind(fake.terminal)
+    ;(fake.terminal as { kill: (id: string) => Promise<void> }).kill = async (
+      terminalId,
+    ) => {
+      entered()
+      await gate
+      await originalKill(terminalId)
+    }
+
+    const kill = host.agentVerbs(identity.sessionId, token).kill()
+    await started
+    await host.userVerbs().move(id, "planner")
+    release()
+    const [outcome] = await Promise.allSettled([kill])
+    const remaining = writer.current().contexts.flatMap(
+      (context) => context.sessions,
+    )
+    await writer.close()
+
+    expect(outcome!.status).toBe("fulfilled")
+    expect(fake.kills).toEqual(["fake-1"])
+    expect(remaining).toEqual([])
+  })
+
+  test("another token and a superseded incarnation cannot borrow a self facade", async () => {
+    const { writer, host, fake } = await movableWorld()
+    await host.verbsFor("workers").spawn({
+      displayName: "Other",
+      launch: { executable: "sh" },
+    })
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Revived",
+      launch: { executable: "sh" },
+    })
+    const [other, original] = sessionsOf(writer, "workers")
+    const identity = host.resolveAgent(original!.token)
+    if (identity === undefined) throw new Error("the agent did not resolve")
+
+    await expect(
+      host.agentVerbs(identity.sessionId, other!.token).draw({ stolen: true }),
+    ).rejects.toThrow("credential is invalid")
+    fake.living.delete(original!.terminalSessionId!)
+    await host.pollOnce()
+    await host.verbsFor("workers").revive(id)
+    const revived = sessionsOf(writer, "workers").find(
+      (session) => session.id === id,
+    )!
+    await expect(
+      host.agentVerbs(identity.sessionId, original!.token).draw({ stale: true }),
+    ).rejects.toThrow("credential is invalid")
+    await expect(
+      host.agentVerbs(identity.sessionId, original!.token).kill(),
+    ).rejects.toThrow("credential is invalid")
+
+    expect(revived.token).not.toBe(original!.token)
+    expect(revived.card.agent).toBeNull()
+    expect(sessionsOf(writer, "workers").some((session) => session.id === id)).toBe(
+      true,
     )
     await writer.close()
   })

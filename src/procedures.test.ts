@@ -3,12 +3,12 @@ import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { buildProcedures } from "./procedures"
+import { buildProcedures, makeCommandProcedureResolver } from "./procedures"
 import { createSessionHost } from "./session-host"
 import type { ContextRecord } from "./state-document"
 import { openStateWriter } from "./state-writer"
 import { fakeTerminalSpawn } from "./test-terminal"
-import type { Terminal } from "./tend/index"
+import { TEND_TOOL_DEFINITIONS, type Terminal } from "./tend/index"
 
 const bareContext = (id: string): ContextRecord => ({
   id,
@@ -47,6 +47,15 @@ const openWorld = async () => {
     reloads,
     procedures: buildProcedures({
       sessions,
+      drawContext: async (contextId, view) => {
+        await writer.write((document) => ({
+          ...document,
+          contexts: document.contexts.map((context) =>
+            context.id === contextId ? { ...context, draw: view } : context,
+          ),
+        }))
+      },
+      commandTools: () => [],
       reloadContext: async (
         contextId: string,
         expectedFingerprint: string,
@@ -59,7 +68,70 @@ const openWorld = async () => {
   }
 }
 
+describe("the hosted command procedure namespace", () => {
+  test("one resolver owns the three-segment grammar and agent token forwarding", async () => {
+    const calls: unknown[][] = []
+    const resolve = makeCommandProcedureResolver(
+      async (contextId, commandName, input, agentToken) => {
+        calls.push([contextId, commandName, input, agentToken])
+        return "ran"
+      },
+    )
+
+    for (const name of [
+      "commands",
+      "commands.workers",
+      "commands.workers.run.extra",
+      "command.workers.run",
+    ]) {
+      expect(resolve(name)).toBeUndefined()
+    }
+
+    const procedure = resolve("commands.workers.run")
+    expect(procedure).toBeDefined()
+    expect(
+      await procedure?.(
+        { value: 3 },
+        {
+          caller: {
+            kind: "agent",
+            sessionId: "sess-1",
+            contextId: "workers",
+            token: "0123456789abcdef0123456789abcdef",
+          },
+        },
+      ),
+    ).toBe("ran")
+    expect(calls).toEqual([
+      [
+        "workers",
+        "run",
+        { value: 3 },
+        "0123456789abcdef0123456789abcdef",
+      ],
+    ])
+  })
+})
+
 describe("the user's session procedures", () => {
+  test("all nine advertised definitions own one implementation arm", async () => {
+    const { writer, procedures } = await openWorld()
+    expect(Object.getPrototypeOf(procedures)).toBeNull()
+    expect(
+      TEND_TOOL_DEFINITIONS.map(({ name }) => [
+        name,
+        Object.hasOwn(procedures, name),
+        typeof procedures[name],
+      ]),
+    ).toEqual(
+      TEND_TOOL_DEFINITIONS.map(({ name }) => [name, true, "function"]),
+    )
+    for (const inherited of ["__proto__", "constructor", "toString"]) {
+      expect(Object.hasOwn(procedures, inherited)).toBe(false)
+    }
+    await writer.close()
+  })
+
   test("spawn, kill, revive round-trip through the table", async () => {
     const { writer, procedures } = await openWorld()
     const spawned = (await procedures["sessions.spawn"]({
@@ -87,6 +159,75 @@ describe("the user's session procedures", () => {
     await expect(
       procedures["sessions.revive"]({ id: "sess-nope" }),
     ).rejects.toThrow(/sess-nope/)
+    await writer.close()
+  })
+
+  test("sessions.spawn refuses an env array advertised as an object", async () => {
+    const { writer, procedures } = await openWorld()
+
+    await expect(
+      procedures["sessions.spawn"]({
+        contextId: "workers",
+        displayName: "Array env",
+        launch: { executable: "sh", env: ["array-value"] },
+      }),
+    ).rejects.toThrow(/env/)
+    expect(writer.current().contexts[0]!.sessions).toEqual([])
+    await writer.close()
+  })
+
+  test.each([
+    ["empty display name", { displayName: "", launch: { executable: "sh" } }, /display name/i],
+    ["padded display name", { displayName: " padded", launch: { executable: "sh" } }, /display name/i],
+    ["multi-line display name", { displayName: "two\nlines", launch: { executable: "sh" } }, /display name/i],
+    ["long display name", { displayName: "x".repeat(81), launch: { executable: "sh" } }, /display name/i],
+    ["empty executable", { displayName: "Fine", launch: { executable: "" } }, /executable/i],
+    ["array launch", { displayName: "Fine", launch: [] }, /launch/i],
+    ["record args", { displayName: "Fine", launch: { executable: "sh", args: {} } }, /args/i],
+    ["non-string arg", { displayName: "Fine", launch: { executable: "sh", args: [1] } }, /args/i],
+    ["non-string cwd", { displayName: "Fine", launch: { executable: "sh", cwd: 1 } }, /cwd/i],
+    ["non-string env value", { displayName: "Fine", launch: { executable: "sh", env: { BAD: 1 } } }, /env/i],
+    ["unknown launch key", { displayName: "Fine", launch: { executable: "sh", surprise: true } }, /surprise/i],
+  ] as const)("sessions.spawn rejects %s from its advertised schema", async (_label, spawn, message) => {
+    const { writer, procedures } = await openWorld()
+    await expect(
+      procedures["sessions.spawn"]({ contextId: "workers", ...spawn }),
+    ).rejects.toThrow(message)
+    expect(writer.current().contexts[0]!.sessions).toEqual([])
+    await writer.close()
+  })
+
+  test("sessions.spawn keeps prototype-named env keys as inert string data", async () => {
+    const { writer, procedures } = await openWorld()
+    const env = JSON.parse(
+      '{"__proto__":"proto","constructor":"ctor","toString":"string"}',
+    )
+    await procedures["sessions.spawn"]({
+      contextId: "workers",
+      displayName: "Prototype env",
+      launch: { executable: "sh", env },
+    })
+
+    const stored = writer.current().contexts[0]!.sessions[0]!.launch.env!
+    expect(Object.keys(stored)).toEqual(["__proto__", "constructor", "toString"])
+    expect(Object.getPrototypeOf(stored)).toBeNull()
+    expect({}.constructor).toBe(Object)
+    await writer.close()
+  })
+
+  test.each([
+    [{ displayName: "Fine", launch: [] }, "spawn needs its launch: { executable, args?, cwd?, env? }."],
+    [{ displayName: "Fine", launch: { executable: "sh", args: {} } }, "The launch args must be an array of strings."],
+    [{ displayName: "Fine", launch: { executable: "sh", args: [1] } }, "The launch args must be an array of strings."],
+    [{ displayName: "Fine", launch: { executable: "sh", cwd: 1 } }, "The launch cwd must be a string."],
+    [{ displayName: "Fine", launch: { executable: "sh", env: [] } }, "The launch env must be an object of strings."],
+    [{ displayName: "Fine", launch: { executable: "sh", env: { BAD: 1 } } }, 'The launch env value for "BAD" must be a string.'],
+    [{ displayName: "Fine", launch: { executable: "sh", surprise: true } }, 'The launch does not know the key "surprise".'],
+  ] as const)("sessions.spawn preserves its established nested refusal copy %#", async (spawn, message) => {
+    const { writer, procedures } = await openWorld()
+    await expect(
+      procedures["sessions.spawn"]({ contextId: "workers", ...spawn }),
+    ).rejects.toThrow(message)
     await writer.close()
   })
 

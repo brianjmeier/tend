@@ -7,12 +7,11 @@
  * unknown keys refused like the wire envelope's. Absent `optional` means
  * required, at every depth. `enum` fits strings and numbers.
  *
- * Three readers, one grammar: `validateInputSchema` gates a context's
- * declaration at activation, `validateCommandInput` gates every invocation
- * before `run` is called, and `expandToJsonSchema` serves adapters the
- * mechanical JSON Schema expansion (§5: the declared schema IS the tool
- * schema). `InferCommandInput` derives the TypeScript shape the same
- * declaration promises.
+ * One declaration drives every consumer: `validateInputSchema` gates a
+ * context at activation, `expandToJsonSchema` produces the exact schema
+ * adapters receive, and `validateCommandInput` enforces it before `run`.
+ * `InferCommandInput` derives the TypeScript shape the same declaration
+ * promises; `decodeToolInput` executes the built-in tool schemas.
  */
 
 type ScalarType = "string" | "number" | "boolean"
@@ -182,24 +181,59 @@ type NormalizedNode = Exclude<SchemaNode, string>
 const normalize = (node: SchemaNode): NormalizedNode =>
   typeof node === "string" ? { type: node } : node
 
-const decodeNode = (node: SchemaNode, value: unknown, path: string): unknown => {
+export type ToolJsonSchema = {
+  readonly type?: "object" | "array" | "string" | "number" | "boolean"
+  readonly description?: string
+  readonly enum?: readonly (string | number)[]
+  readonly minLength?: number
+  readonly maxLength?: number
+  readonly pattern?: string
+  readonly items?: ToolJsonSchema
+  readonly properties?: Readonly<Record<string, ToolJsonSchema>>
+  readonly required?: readonly string[]
+  readonly additionalProperties?: boolean | ToolJsonSchema
+}
+
+const isPlainRecord = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false
+  }
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+const decodeArrayItems = (
+  value: unknown[],
+  decode: (entry: unknown, index: number) => unknown,
+): unknown[] => {
+  const length = value.length
+  const decoded: unknown[] = []
+  decoded.length = length
+  for (let index = 0; index < length; index += 1) {
+    decoded[index] = decode(value[index], index)
+  }
+  return decoded
+}
+
+const decodeCommandNode = (
+  node: SchemaNode,
+  value: unknown,
+  path: string,
+): unknown => {
   const shape = normalize(node)
   if (shape.type === "array") {
     if (!Array.isArray(value)) speakably(`${path} must be an array.`)
-    return value.map((entry, index) =>
-      decodeNode(shape.items, entry, `${path}[${index}]`),
+    return decodeArrayItems(value, (entry, index) =>
+      decodeCommandNode(shape.items, entry, `${path}[${index}]`),
     )
   }
   if (shape.type === "object") {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) {
-      speakably(`${path} must be an object.`)
-    }
-    return decodeProperties(shape.properties, value as Record<string, unknown>, path)
+    return decodeCommandProperties(shape.properties, value, path)
   }
   if (typeof value !== shape.type) {
     speakably(`${path} must be a ${shape.type}.`)
   }
-  if (shape.enum !== undefined && !shape.enum.includes(value as string | number)) {
+  if (shape.enum !== undefined && !shape.enum.includes(value as never)) {
     speakably(
       `${path} must be one of ${shape.enum.map((member) => JSON.stringify(member)).join(", ")}.`,
     )
@@ -207,50 +241,188 @@ const decodeNode = (node: SchemaNode, value: unknown, path: string): unknown => 
   return value
 }
 
-const decodeProperties = (
-  properties: Record<string, SchemaNode>,
-  value: Record<string, unknown>,
-  path: string,
+const decodeCommandProperties = (
+  schema: CommandInputSchema,
+  value: unknown,
+  path?: string,
 ): Record<string, unknown> => {
+  if (!isPlainRecord(value)) {
+    if (path === undefined) {
+      speakably("The command input must be a JSON object.")
+    }
+    speakably(`${path} must be an object.`)
+  }
+  const decoded = Object.create(null) as Record<string, unknown>
   for (const key of Object.keys(value)) {
-    if (!Object.hasOwn(properties, key)) {
-      speakably(`${path === "input" ? "The input" : path} carries an unknown key "${key}".`)
+    if (!Object.hasOwn(schema, key)) {
+      speakably(
+        path === undefined
+          ? `The input carries an unknown key "${key}".`
+          : `${path} carries an unknown key "${key}".`,
+      )
     }
   }
-  const decoded: Record<string, unknown> = {}
-  for (const [name, node] of Object.entries(properties)) {
-    const childPath = path === "input" ? name : `${path}.${name}`
-    if (!Object.hasOwn(value, name)) {
-      if (normalize(node).optional === true) continue
-      speakably(`The input is missing "${childPath}".`)
+  for (const [key, node] of Object.entries(schema)) {
+    const propertyPath = path === undefined ? key : `${path}.${key}`
+    if (!Object.hasOwn(value, key)) {
+      if (normalize(node).optional !== true) {
+        speakably(`The input is missing "${propertyPath}".`)
+      }
+      continue
     }
-    decoded[name] = decodeNode(node, value[name], childPath)
+    decoded[key] = decodeCommandNode(node, value[key], propertyPath)
   }
   return decoded
 }
 
-/** Gate an invocation: the speakable error answers before `run` is called. */
-export const validateCommandInput = (
-  schema: CommandInputSchema,
+const decodeToolNode = (
+  schema: ToolJsonSchema,
   value: unknown,
-): Record<string, unknown> => {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    speakably("The command input must be a JSON object.")
+  path: string,
+  propertyName?: string,
+): unknown => {
+  if (schema.type === undefined) return value
+  if (schema.type === "array") {
+    if (!Array.isArray(value)) {
+      if (path === "sessions.spawn.launch.args") {
+        speakably("The launch args must be an array of strings.")
+      }
+      speakably(`${path} must be an array.`)
+    }
+    return decodeArrayItems(value, (entry, index) =>
+      schema.items === undefined
+        ? entry
+        : decodeToolNode(schema.items, entry, `${path}[${index}]`),
+    )
   }
-  return decodeProperties(schema, value as Record<string, unknown>, "input")
+  if (schema.type === "object") {
+    if (!isPlainRecord(value)) {
+      if (path === "sessions.spawn") {
+        speakably("spawn needs { displayName, launch }.")
+      }
+      if (path === "sessions.spawn.launch") {
+        speakably("spawn needs its launch: { executable, args?, cwd?, env? }.")
+      }
+      if (path === "sessions.spawn.launch.env") {
+        speakably("The launch env must be an object of strings.")
+      }
+      speakably(`${path} must be a JSON object.`)
+    }
+    const properties = schema.properties ?? {}
+    const decoded = Object.create(null) as Record<string, unknown>
+    for (const key of Object.keys(value)) {
+      const property = Object.hasOwn(properties, key) ? properties[key] : undefined
+      if (property !== undefined) {
+        decoded[key] = decodeToolNode(
+          property,
+          value[key],
+          `${path}.${key}`,
+          key,
+        )
+        continue
+      }
+      if (schema.additionalProperties === false) {
+        if (path === "sessions.spawn.launch") {
+          speakably(`The launch does not know the key "${key}".`)
+        }
+        speakably(`${path} does not know the key "${key}".`)
+      }
+      decoded[key] =
+        typeof schema.additionalProperties === "object"
+          ? decodeToolNode(
+              schema.additionalProperties,
+              value[key],
+              `${path}.${key}`,
+              key,
+            )
+          : value[key]
+    }
+    for (const required of schema.required ?? []) {
+      if (!Object.hasOwn(value, required)) {
+        if (path === "draw" && required === "view") {
+          speakably("draw needs its view (use null to clear it).")
+        }
+        if (path === "sessions.draw" && required === "card") {
+          speakably("sessions.draw needs its card (use null to clear it).")
+        }
+        const property = Object.hasOwn(properties, required)
+          ? properties[required]
+          : undefined
+        if (property !== undefined) {
+          decodeToolNode(property, undefined, `${path}.${required}`, required)
+        }
+        speakably(`The input is missing "${required}".`)
+      }
+    }
+    return decoded
+  }
+  if (typeof value !== schema.type) {
+    if (path.startsWith("sessions.spawn.launch.args[")) {
+      speakably("The launch args must be an array of strings.")
+    }
+    if (path === "sessions.spawn.launch.cwd") {
+      speakably("The launch cwd must be a string.")
+    }
+    if (path.startsWith("sessions.spawn.launch.env.")) {
+      speakably(
+        `The launch env value for "${propertyName ?? ""}" must be a string.`,
+      )
+    }
+    if (path.endsWith(".displayName")) {
+      speakably(
+        "The display name must be one trimmed line, at most 80 characters.",
+      )
+    }
+    if (path.endsWith(".launch.executable")) {
+      speakably("The launch needs a non-empty executable.")
+    }
+    if (schema.type === "string" && schema.minLength === 1) {
+      speakably(`${propertyName ?? path} must be a non-empty string.`)
+    }
+    speakably(`${path} must be a ${schema.type}.`)
+  }
+  if (schema.type === "string") {
+    const length = [...(value as string)].length
+    const violatesLength =
+      (schema.minLength !== undefined && length < schema.minLength) ||
+      (schema.maxLength !== undefined && length > schema.maxLength)
+    const violatesPattern =
+      schema.pattern !== undefined &&
+      !new RegExp(schema.pattern, "u").test(value as string)
+    if (violatesLength || violatesPattern) {
+      if (path.endsWith(".displayName")) {
+        speakably(
+          "The display name must be one trimmed line, at most 80 characters.",
+        )
+      }
+      if (path.endsWith(".launch.executable")) {
+        speakably("The launch needs a non-empty executable.")
+      }
+      speakably(`${propertyName ?? path} must be a non-empty string.`)
+    }
+  }
+  if (schema.enum !== undefined && !schema.enum.includes(value as never)) {
+    speakably(
+      `${path} must be one of ${schema.enum.map((member) => JSON.stringify(member)).join(", ")}.`,
+    )
+  }
+  return value
 }
 
-type JsonSchema = {
-  type: string
-  description?: string
-  enum?: readonly (string | number)[]
-  items?: JsonSchema
-  properties?: Record<string, JsonSchema>
-  required?: string[]
-  additionalProperties?: false
+/** Decode one built-in tool input from the same JSON Schema adapters see. */
+export const decodeToolInput = (
+  schema: ToolJsonSchema,
+  value: unknown,
+  procedure: string,
+): Record<string, unknown> => {
+  const decoded = decodeToolNode(schema, value, procedure)
+  if (!isPlainRecord(decoded)) {
+    speakably(`${procedure} must be a JSON object.`)
+  }
+  return decoded
 }
 
-const expandNode = (node: SchemaNode): JsonSchema => {
+const expandNode = (node: SchemaNode): ToolJsonSchema => {
   const shape = normalize(node)
   const description =
     shape.description === undefined ? {} : { description: shape.description }
@@ -269,17 +441,27 @@ const expandNode = (node: SchemaNode): JsonSchema => {
 
 const expandProperties = (
   properties: Record<string, SchemaNode>,
-): JsonSchema => ({
-  type: "object",
-  additionalProperties: false,
-  required: Object.entries(properties)
-    .filter(([, node]) => normalize(node).optional !== true)
-    .map(([name]) => name),
-  properties: Object.fromEntries(
-    Object.entries(properties).map(([name, node]) => [name, expandNode(node)]),
-  ),
-})
+): ToolJsonSchema => {
+  const expanded = Object.create(null) as Record<string, ToolJsonSchema>
+  for (const [name, node] of Object.entries(properties)) {
+    expanded[name] = expandNode(node)
+  }
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: Object.entries(properties)
+      .filter(([, node]) => normalize(node).optional !== true)
+      .map(([name]) => name),
+    properties: expanded,
+  }
+}
 
 /** The mechanical JSON Schema expansion adapters serve (§5, §6). */
-export const expandToJsonSchema = (schema: CommandInputSchema): JsonSchema =>
+export const expandToJsonSchema = (schema: CommandInputSchema): ToolJsonSchema =>
   expandProperties(schema)
+
+/** Execute the same command schema adapters receive. */
+export const validateCommandInput = (
+  schema: CommandInputSchema,
+  value: unknown,
+): Record<string, unknown> => decodeCommandProperties(schema, value)

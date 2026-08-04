@@ -53,7 +53,10 @@ import {
   type Timers,
   realTimers,
 } from "./loop-host"
-import { validateCommandInput } from "./tend/command-schema"
+import {
+  expandToJsonSchema,
+  validateCommandInput,
+} from "./tend/command-schema"
 import { toJsonPaint } from "./tend-handle"
 import type {
   ContextRecord,
@@ -82,6 +85,7 @@ type Activation = {
   /** The whole code/view pair currently published on the snapshot. */
   versionFingerprint: string
   config: ContextConfig
+  commandTools: readonly CommandTool[]
   loop: LoopHost | null
   /** The activation's own handle — commands and arrivals run with it. */
   handle: import("./tend/index").Tend
@@ -102,6 +106,12 @@ export type ContextReloadReceipt = {
   fingerprint: string
   /** The committed snapshot revision carrying that active pair. */
   revision: number
+}
+
+export type CommandTool = {
+  readonly name: string
+  readonly description: string
+  readonly input: ReturnType<typeof expandToJsonSchema>
 }
 
 type DirectoryState = {
@@ -146,6 +156,9 @@ export type SessionWiring = {
     update: AdapterRegistryUpdate,
     document: StateDocument,
   ): PreparedAdapterRegistry
+  resolveAgent?(
+    token: string,
+  ): { sessionId: string; contextId: string } | undefined
 }
 
 export type ContextHost = {
@@ -166,7 +179,14 @@ export type ContextHost = {
     contextId: string,
     commandName: string,
     input: unknown,
+    agentToken?: string,
   ): Promise<unknown>
+  /** The user's region draw — the same handle implementation without an
+   *  activation lease, because app identity survives context reloads. */
+  drawContext(contextId: string, view: unknown): Promise<void>
+  /** Live commands as tool data. Omit `contextId` for the user's view of all
+   *  contexts; pass one for an agent's current owner. */
+  commandTools(contextId?: string): CommandTool[]
   /** A running context's declared facts, for move legality (§5). */
   declaredFacts(
     contextId: string,
@@ -300,10 +320,18 @@ export const startContextHosting = (options: {
        host cannot become an accepted activation merely because construction
        happened to succeed. */
     const startLoop = preparedLoop?.prepareStart()
+    const commandTools = Object.entries(config.commands ?? {}).map(
+      ([name, command]) => ({
+        name: `commands.${config.id}.${name}`,
+        description: command.description,
+        input: expandToJsonSchema(command.input),
+      }),
+    )
     const next: Activation = {
       activationFingerprint: ready.activationFingerprint,
       versionFingerprint: ready.versionFingerprint,
       config,
+      commandTools,
       loop: preparedLoop?.host ?? null,
       handle,
       revoke: () => {
@@ -399,7 +427,16 @@ export const startContextHosting = (options: {
     contextId: string,
     commandName: string,
     input: unknown,
+    agentToken?: string,
   ): Promise<unknown> => {
+    if (agentToken !== undefined) {
+      const identity = options.sessions?.resolveAgent?.(agentToken)
+      if (identity === undefined || identity.contextId !== contextId) {
+        throw new Error(
+          "The Tend session credential cannot reach that procedure.",
+        )
+      }
+    }
     if (stopped) {
       throw new Error(`The context "${contextId}" is not running.`)
     }
@@ -426,6 +463,18 @@ export const startContextHosting = (options: {
     /* A JSON result (§6): normalized by the same walk a draw takes, so a
        value JSON cannot carry refuses with its path named. */
     return result === undefined ? {} : toJsonPaint(result, "the command result")
+  }
+
+  const commandTools = (onlyContextId?: string) => {
+    const tools: CommandTool[] = []
+    for (const context of writer.current().contexts) {
+      if (onlyContextId !== undefined && context.id !== onlyContextId) continue
+      const activation = activationOf(context.id)
+      if (activation !== undefined) {
+        tools.push(...activation.commandTools)
+      }
+    }
+    return tools
   }
 
   const evaluate = async (state: DirectoryState, fingerprint: string) => {
@@ -1166,6 +1215,9 @@ export const startContextHosting = (options: {
     },
     views,
     invokeCommand,
+    drawContext: (contextId, view) =>
+      makeTendHandle({ contextId, writer }).draw(view),
+    commandTools,
     declaredFacts,
     runArrival,
     stop: () => {

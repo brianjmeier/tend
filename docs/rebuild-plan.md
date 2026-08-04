@@ -463,8 +463,20 @@ from the app names its `contextId`; `move` is `{id, contextId}` — and
 answers are the SDK return values as JSON. Every call may carry a
 caller-generated `invocationId`; the daemon answers a repeated id with
 its stored result — retries are safe everywhere, `spawn` included. An
-ambiguous `host.reload` transport outcome reuses that same id until its exact
-stored receipt or refusal is recovered. Reload requests also carry the
+authenticated retry may recover only the exact answer already stored,
+completed, or in flight for its one-way credential epoch, exact procedure,
+and invocation id, even when that procedure removed the active session. An
+internal stored identity is a structurally tagged tuple: user and agent
+namespaces are disjoint for every caller-chosen id, and the agent tuple carries
+only its one-way credential epoch, exact procedure, and id — never the raw
+credential. Retention, atomic reload publication, replay, and acknowledgement
+all use that internal identity; callers continue to send and acknowledge only
+their own raw id. An
+exact miss resolves the durable current identity and scope immediately before
+new execution: a stale or unknown credential cannot enter another procedure,
+change input, or do new work. An ambiguous `host.reload` transport outcome
+reuses that same id until its exact stored receipt or refusal is recovered.
+Reload requests also carry the
 fingerprint captured from `pendingVersion` and retain that invocation answer
 past the ordinary bounded replay window. The client acknowledges the same id
 only after it decodes the exact receipt or refusal; a lost acknowledgement

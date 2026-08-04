@@ -16,9 +16,38 @@
  * repair, the same posture as the wire's decoders.
  */
 
+import {
+  isBigIntObject,
+  isBooleanObject,
+  isBoxedPrimitive,
+  isNumberObject,
+  isStringObject,
+} from "node:util/types"
+
 import type { StateDocument } from "./state-document"
 import type { StateWriter } from "./state-writer"
 import type { Launch, Tend } from "./tend/index"
+
+const notBoxedPrimitive = Symbol("not a boxed JSON primitive")
+const numberValueOf = Number.prototype.valueOf
+const booleanValueOf = Boolean.prototype.valueOf
+const stringValueOf = String.prototype.valueOf
+const bigintValueOf = BigInt.prototype.valueOf
+
+/** JSON unwraps genuine primitive wrapper internal slots after `toJSON`.
+ *  Calling the intrinsics directly works across realms and ignores a
+ *  wrapper's user-overridable `valueOf` property. */
+const boxedPrimitiveOf = (
+  value: object,
+): string | number | boolean | bigint | typeof notBoxedPrimitive => {
+  if (!isBoxedPrimitive(value)) return notBoxedPrimitive
+  if (isNumberObject(value)) return numberValueOf.call(value)
+  if (isBooleanObject(value)) return booleanValueOf.call(value)
+  if (isStringObject(value)) return stringValueOf.call(value)
+  if (isBigIntObject(value)) return bigintValueOf.call(value)
+  /* Boxed Symbol values are ordinary empty records to JSON. */
+  return notBoxedPrimitive
+}
 
 /**
  * Copy `value` as the JSON it will travel as, or refuse naming the path.
@@ -29,33 +58,95 @@ import type { Launch, Tend } from "./tend/index"
    the wire as JSON too, and hosting refuses what JSON cannot carry with the
    same walk and the same path-naming voice. */
 export const toJsonPaint = (value: unknown, path: string): unknown => {
-  if (value === null) return null
-  switch (typeof value) {
-    case "string":
-    case "boolean":
-      return value
-    case "number":
-      if (!Number.isFinite(value)) {
-        throw new Error(`${path} is ${value}, which JSON cannot carry.`)
+  const ancestors = new Set<object>()
+  const copy = (
+    current: unknown,
+    currentPath: string,
+    propertyKey: string,
+    invokeToJson = true,
+  ): unknown => {
+    if (current === null) return null
+    switch (typeof current) {
+      case "string":
+      case "boolean":
+        return current
+      case "number":
+        if (!Number.isFinite(current)) {
+          throw new Error(
+            `${currentPath} is ${current}, which JSON cannot carry.`,
+          )
+        }
+        return current
+      case "object":
+        break
+      default:
+        throw new Error(
+          `${currentPath} is a ${typeof current}, which JSON cannot carry.`,
+        )
+    }
+    if (ancestors.has(current)) {
+      throw new Error(
+        `${path} cannot be carried as JSON — it contains a cycle.`,
+      )
+    }
+    ancestors.add(current)
+    try {
+      let serializedItself = false
+      if (invokeToJson) {
+        const asJson = (current as { toJSON?: (key: string) => unknown })
+          .toJSON
+        if (typeof asJson === "function") {
+          const replacement = asJson.call(current, propertyKey)
+          if (replacement !== current) {
+            return copy(replacement, currentPath, propertyKey, false)
+          }
+          serializedItself = true
+        }
       }
-      return value
-    case "object":
-      break
-    default:
-      throw new Error(`${path} is a ${typeof value}, which JSON cannot carry.`)
+      const boxedPrimitive = boxedPrimitiveOf(current)
+      if (boxedPrimitive !== notBoxedPrimitive) {
+        return copy(boxedPrimitive, currentPath, propertyKey, false)
+      }
+      if (Array.isArray(current)) {
+        const length = current.length
+        const copied: unknown[] = []
+        copied.length = length
+        for (let index = 0; index < length; index += 1) {
+          const entry = current[index]
+          /* A hole must remain a hole so the eventual JSON write carries
+             `null`, while an explicit unsupported value is still refused.
+             Reading first matches JSON and avoids a non-native `has` trap for
+             every ordinary present value. */
+          if (entry !== undefined || index in current) {
+            copied[index] = copy(
+              entry,
+              `${currentPath}[${index}]`,
+              String(index),
+            )
+          }
+        }
+        return copied
+      }
+      const copied = Object.create(null) as Record<string, unknown>
+      const record = current as Record<string, unknown>
+      for (const key of Object.keys(record)) {
+        const entry = record[key]
+        if (
+          key === "toJSON" &&
+          typeof entry === "function" &&
+          (serializedItself || !invokeToJson)
+        ) {
+          continue
+        }
+        copied[key] = copy(entry, `${currentPath}.${key}`, key)
+      }
+      return copied
+    } finally {
+      ancestors.delete(current)
+    }
   }
-  const asJson = (value as { toJSON?: () => unknown }).toJSON
-  if (typeof asJson === "function") {
-    return toJsonPaint(asJson.call(value), path)
-  }
-  if (Array.isArray(value)) {
-    return value.map((entry, index) => toJsonPaint(entry, `${path}[${index}]`))
-  }
-  const copy: Record<string, unknown> = {}
-  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    copy[key] = toJsonPaint(entry, `${path}.${key}`)
-  }
-  return copy
+
+  return copy(value, path, "")
 }
 
 /** Refuse cycles before the walk would recurse into them forever. */

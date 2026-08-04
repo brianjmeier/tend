@@ -11,10 +11,16 @@
  */
 
 import type { Procedure } from "./daemon-server"
-import type { ContextReloadReceipt } from "./context-hosting"
+import type { CommandTool, ContextReloadReceipt } from "./context-hosting"
 import type { SessionHost } from "./session-host"
 import { isRecord } from "./wire-vocabulary"
-import type { Launch } from "./tend/index"
+import {
+  decodeTendToolInput,
+  tendToolInputSchema,
+  TEND_TOOL_DEFINITIONS,
+  type Launch,
+  type TendVerbName,
+} from "./tend/index"
 
 const speakably: (message: string) => never = (message) => {
   throw new Error(message)
@@ -50,8 +56,37 @@ const expectOnly = (
   return body
 }
 
+/** Resolve the live command namespace without teaching wire callers how
+ * command authority is forwarded into hosting. Context and command names are
+ * dot-free by the declaration grammar, so exactly three segments is the
+ * complete route grammar. */
+export const makeCommandProcedureResolver = (
+  invokeCommand: (
+    contextId: string,
+    commandName: string,
+    input: unknown,
+    agentToken?: string,
+  ) => Promise<unknown>,
+): ((name: string) => Procedure | undefined) => {
+  return (name) => {
+    const segments = name.split(".")
+    if (segments.length !== 3 || segments[0] !== "commands") return undefined
+    return (input, execution) =>
+      invokeCommand(
+        segments[1]!,
+        segments[2]!,
+        input,
+        execution?.caller?.kind === "agent"
+          ? execution.caller.token
+          : undefined,
+      )
+  }
+}
+
 export const buildProcedures = (options: {
   sessions: SessionHost
+  drawContext(contextId: string, view: unknown): Promise<void>
+  commandTools(contextId?: string): CommandTool[]
   reloadContext(
     contextId: string,
     expectedFingerprint: string,
@@ -59,55 +94,118 @@ export const buildProcedures = (options: {
   ): Promise<ContextReloadReceipt>
 }): Record<string, Procedure> => {
   const user = options.sessions.userVerbs()
-  return {
-    "sessions.spawn": async (input) => {
-      const body = expectOnly(input, "sessions.spawn", [
-        "contextId",
-        "displayName",
-        "launch",
-      ])
-      return user.spawnInto(expectString(body.contextId, "contextId"), {
+  const userTools = TEND_TOOL_DEFINITIONS.map(
+    ({ name, description, input }) => ({ name, description, input }),
+  )
+  const agentTools = TEND_TOOL_DEFINITIONS.flatMap((definition) => {
+    if (!("agent" in definition)) return []
+    const { name, description, agent } = definition
+    return [
+      {
+        name,
+        description,
+        input: tendToolInputSchema(name, agent.omit),
+      },
+    ]
+  })
+  const requireUser = (execution: Parameters<Procedure>[1]): void => {
+    if (execution?.caller?.kind === "agent") {
+      speakably("The Tend session credential cannot reach that procedure.")
+    }
+  }
+  const verbs = {
+    draw: async (input, execution) => {
+      requireUser(execution)
+      const body = input as Record<string, unknown>
+      await options.drawContext(body.contextId as string, body.view)
+    },
+    "sessions.spawn": async (input, execution) => {
+      requireUser(execution)
+      const body = input as Record<string, unknown>
+      return user.spawnInto(body.contextId as string, {
         displayName: body.displayName as string,
         launch: body.launch as Launch,
       })
     },
-    "sessions.kill": async (input) => {
-      const body = expectOnly(input, "sessions.kill", ["id"])
-      await user.kill(expectString(body.id, "id"))
-    },
-    "sessions.revive": async (input) => {
-      const body = expectOnly(input, "sessions.revive", ["id"])
-      await user.revive(expectString(body.id, "id"))
-    },
-    "sessions.move": async (input) => {
-      const body = expectOnly(input, "sessions.move", ["id", "contextId"])
-      await user.move(
-        expectString(body.id, "id"),
-        expectString(body.contextId, "contextId"),
-      )
-    },
-    "sessions.draw": async (input) => {
-      const body = expectOnly(input, "sessions.draw", ["id", "card"])
-      if (!Object.hasOwn(body, "card")) {
-        speakably("sessions.draw needs its card (use null to clear it).")
+    "sessions.kill": async (input, execution) => {
+      if (execution?.caller?.kind === "agent") {
+        await options.sessions
+          .agentVerbs(execution.caller.sessionId, execution.caller.token)
+          .kill()
+        return
       }
-      await user.draw(expectString(body.id, "id"), body.card)
+      await user.kill((input as Record<string, unknown>).id as string)
     },
-    "sessions.archive": async (input) => {
-      const body = expectOnly(input, "sessions.archive", ["id"])
-      await user.archive(expectString(body.id, "id"))
+    "sessions.revive": async (input, execution) => {
+      requireUser(execution)
+      await user.revive((input as Record<string, unknown>).id as string)
     },
-    "sessions.restore": async (input) => {
-      const body = expectOnly(input, "sessions.restore", ["id"])
-      await user.restore(expectString(body.id, "id"))
+    "sessions.move": async (input, execution) => {
+      requireUser(execution)
+      const body = input as Record<string, unknown>
+      await user.move(body.id as string, body.contextId as string)
     },
-    "sessions.rename": async (input) => {
-      const body = expectOnly(input, "sessions.rename", ["id", "displayName"])
+    "sessions.draw": async (input, execution) => {
+      const isAgent = execution?.caller?.kind === "agent"
+      const body = input as Record<string, unknown>
+      if (isAgent) {
+        await options.sessions
+          .agentVerbs(execution.caller.sessionId, execution.caller.token)
+          .draw(body.card)
+      } else {
+        await user.draw(body.id as string, body.card)
+      }
+    },
+    "sessions.archive": async (input, execution) => {
+      requireUser(execution)
+      await user.archive((input as Record<string, unknown>).id as string)
+    },
+    "sessions.restore": async (input, execution) => {
+      requireUser(execution)
+      await user.restore((input as Record<string, unknown>).id as string)
+    },
+    "sessions.rename": async (input, execution) => {
+      requireUser(execution)
+      const body = input as Record<string, unknown>
       await user.rename(
-        expectString(body.id, "id"),
-        expectString(body.displayName, "displayName"),
+        body.id as string,
+        body.displayName as string,
       )
     },
+  } satisfies Record<TendVerbName, Procedure>
+
+  const procedures = Object.create(null) as Record<string, Procedure>
+  /* The verb namespace is read from the same public list as `tools`; the
+     implementations are compile-time exhaustive over that list's interface-
+     derived names. */
+  for (const definition of TEND_TOOL_DEFINITIONS) {
+    const implementation = verbs[definition.name]
+    procedures[definition.name] = async (input, execution) =>
+      implementation(
+        decodeTendToolInput(
+          definition.name,
+          input,
+          execution?.caller?.kind === "agent" && "agent" in definition
+            ? definition.agent.omit
+            : [],
+        ),
+        execution,
+      )
+  }
+  procedures.tools = async (input, execution) => {
+    const body = expectRecord(input, "tools")
+    if (Object.keys(body).length > 0) speakably("tools takes no input.")
+    const caller = execution?.caller
+    if (caller?.kind === "agent") {
+      return {
+        tools: [...agentTools, ...options.commandTools(caller.contextId)],
+      }
+    }
+    return {
+      tools: [...userTools, ...options.commandTools()],
+    }
+  }
+  Object.assign(procedures, {
     "sessions.archived": async (input) => {
       const body = expectRecord(input, "sessions.archived")
       if (Object.keys(body).length > 0) {
@@ -120,6 +218,7 @@ export const buildProcedures = (options: {
       return options.sessions.attachCommandFor(expectString(body.id, "id"))
     },
     "host.reload": async (input, execution) => {
+      requireUser(execution)
       const body = expectOnly(input, "host.reload", [
         "contextId",
         "expectedFingerprint",
@@ -130,5 +229,6 @@ export const buildProcedures = (options: {
         execution?.retainedInvocationId,
       )
     },
-  }
+  } satisfies Record<string, Procedure>)
+  return procedures
 }

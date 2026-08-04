@@ -5,6 +5,7 @@ import {
   local,
   parseEvery,
   ssh,
+  TEND_TOOL_DEFINITIONS,
   type Terminal,
 } from "./index"
 import { fakeTerminalSpawn } from "../test-terminal"
@@ -22,6 +23,46 @@ const minimalConfig = () => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
   machine: local({ terminal: fakeTerminal() }),
+})
+
+test("the public tool data names every Tend verb exactly once", () => {
+  const names = TEND_TOOL_DEFINITIONS.map(({ name }) => name)
+
+  expect(names).toEqual([
+    "draw",
+    "sessions.spawn",
+    "sessions.kill",
+    "sessions.revive",
+    "sessions.move",
+    "sessions.draw",
+    "sessions.archive",
+    "sessions.restore",
+    "sessions.rename",
+  ])
+  expect(new Set(names).size).toBe(names.length)
+  expect(
+    TEND_TOOL_DEFINITIONS.every(
+      ({ input }) =>
+        input.type === "object" && input.additionalProperties === false,
+    ),
+  ).toBe(true)
+})
+
+test("the advertised spawn schema expresses the runtime string laws", () => {
+  const spawn = TEND_TOOL_DEFINITIONS[1]
+  expect(spawn.name).toBe("sessions.spawn")
+  const properties = spawn.input.properties!
+  const displayName = properties.displayName
+  const launch = properties.launch
+  const executable = launch.properties!.executable
+
+  expect(displayName).toMatchObject({
+    type: "string",
+    minLength: 1,
+    maxLength: 80,
+  })
+  expect(displayName.pattern).toBeString()
+  expect(executable).toEqual({ type: "string", minLength: 1 })
 })
 
 describe("defineContext", () => {
