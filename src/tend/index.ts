@@ -46,6 +46,12 @@ export type Launch = {
   env?: Record<string, string>
 }
 
+/** One author-owned asynchronous operation hosted by a context activation. */
+export type ManagedWork<T> = {
+  readonly result: Promise<T>
+  teardown(): void | Promise<void>
+}
+
 /**
  * The one handle, generic over YOUR draw shapes. Declare the region and
  * card types once in your context dir; both the context and the view
@@ -55,6 +61,9 @@ export type Launch = {
  * default to `unknown` so untyped quick starts still work.
  */
 export interface Tend<Region = unknown, Card = unknown> {
+  /** Host asynchronous work for exactly this context activation. This is
+   *  lifecycle machinery, not a Tend verb. */
+  manage<T>(start: () => ManagedWork<T>): Promise<T>
   /** Verb: draw to the context — the region's interior. */
   draw(view: Region): Promise<void>
 
@@ -96,8 +105,13 @@ type MethodName<Value, Prefix extends string = ""> = {
       : never
 }[keyof Value & string]
 
-/** The nine public verb paths, derived from the interface rather than copied. */
-export type TendVerbName = MethodName<Tend>
+/** Public lifecycle machinery is explicit and excluded from the verb paths. */
+type TendLifecycleOnlyKey = "manage"
+
+/** The nine public verb paths, derived from the whole interface rather than copied. */
+export type TendVerbName<Handle = Tend> = MethodName<
+  Omit<Handle, TendLifecycleOnlyKey>
+>
 
 export type TendToolDefinition = {
   readonly name: TendVerbName

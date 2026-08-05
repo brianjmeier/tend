@@ -27,6 +27,10 @@ import {
 import type { StateDocument } from "./state-document"
 import type { StateWriter } from "./state-writer"
 import type { Launch, Tend } from "./tend/index"
+import {
+  createManagedWorkScope,
+  type ManagedWorkScope,
+} from "./managed-work"
 
 const notBoxedPrimitive = Symbol("not a boxed JSON primitive")
 const numberValueOf = Number.prototype.valueOf
@@ -180,6 +184,11 @@ export type MutationLease = {
   assertLive(): void
 }
 
+export const retiredActivationError = (contextId: string): Error =>
+  new Error(
+    `The context "${contextId}" was reloaded; this handle belongs to a retired activation.`,
+  )
+
 const notBuilt = (verb: string): Promise<never> =>
   Promise.reject(new Error(`The verb sessions.${verb} is not built yet.`))
 
@@ -202,14 +211,14 @@ export const makeTendHandle = (options: {
    *  reloaded context's old closure may wake mid-await, and its writes must
    *  refuse rather than paint over the version that replaced it. */
   revoked?: () => boolean
+  managedWork?: ManagedWorkScope
 }): Tend => {
   const { contextId, writer } = options
+  const managedWork = options.managedWork ?? createManagedWorkScope()
 
   const assertLive = () => {
     if (options.revoked?.() === true) {
-      throw new Error(
-        `The context "${contextId}" was reloaded; this handle belongs to a retired activation.`,
-      )
+      throw retiredActivationError(contextId)
     }
   }
   const lease: MutationLease = { assertLive }
@@ -236,6 +245,7 @@ export const makeTendHandle = (options: {
   }
 
   return {
+    manage: managedWork.manage,
     draw: drawRegion,
     /* Guarded wrappers, not a bare copy: every verb checks the activation
        is still the living one before it delegates. */

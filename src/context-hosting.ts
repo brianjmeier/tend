@@ -57,7 +57,8 @@ import {
   expandToJsonSchema,
   validateCommandInput,
 } from "./tend/command-schema"
-import { toJsonPaint } from "./tend-handle"
+import { createManagedWorkScope } from "./managed-work"
+import { retiredActivationError, toJsonPaint } from "./tend-handle"
 import type {
   ContextRecord,
   StateDocument,
@@ -89,8 +90,8 @@ type Activation = {
   loop: LoopHost | null
   /** The activation's own handle — commands and arrivals run with it. */
   handle: import("./tend/index").Tend
-  /** Retires this activation's handle: a straggler write is refused. */
-  revoke: () => void
+  /** Retires this activation's handle and drains its bounded managed work. */
+  retire: () => Promise<void>
 }
 
 type ReadyVersion = {
@@ -224,6 +225,10 @@ export const startContextHosting = (options: {
   /** Removed directories remain callable until their document removal and
    *  registry retirement commit as one publication handoff. */
   const retirements = new Set<DirectoryState>()
+  /** Retired activations leave the directory map before their bounded managed
+   *  cleanup necessarily finishes. Keep those drains reachable so shutdown
+   *  can still wait for every activation it owned. */
+  const managedRetirements = new Set<Promise<void>>()
   let stopped = false
   let stopPromise: Promise<void> | undefined
   let inFlight: Promise<void> | null = null
@@ -294,10 +299,13 @@ export const startContextHosting = (options: {
       config.loop === undefined ? undefined : parseEvery(config.loop.every)
     let installed = false
     let revoked = false
+    let retirement: Promise<void> | undefined
+    const managedWork = createManagedWorkScope()
     const handle = makeTendHandle({
       contextId: config.id,
       writer,
       revoked: () => !installed || revoked,
+      managedWork,
       sessionVerbs:
         options.sessions === undefined
           ? undefined
@@ -334,8 +342,18 @@ export const startContextHosting = (options: {
       commandTools,
       loop: preparedLoop?.host ?? null,
       handle,
-      revoke: () => {
+      retire: () => {
         revoked = true
+        if (retirement === undefined) {
+          const drain = managedWork.retire(retiredActivationError(config.id))
+          retirement = drain
+          managedRetirements.add(drain)
+          void drain.then(
+            () => managedRetirements.delete(drain),
+            () => managedRetirements.delete(drain),
+          )
+        }
+        return retirement
       },
     }
     return {
@@ -343,7 +361,7 @@ export const startContextHosting = (options: {
         /* Revoke before swapping the pointer: a straggler from the old loop
            cannot paint over the new pair. Registry methods are concrete Map
            updates in SessionHost; all user input was validated above. */
-        current?.revoke()
+        void current?.retire()
         installed = true
         state.activation = next
       },
@@ -356,11 +374,21 @@ export const startContextHosting = (options: {
           ? current.config.id
           : undefined,
       startNext: () => {
+        if (stopped) {
+          void next.retire()
+          void next.loop?.stop()
+          return
+        }
         startLoop?.()
       },
       drainPrevious: () => {
         /* A hung old run cannot block reload; revocation is the write fence. */
-        void current?.loop?.stop()
+        if (current !== undefined) {
+          void Promise.all([
+            current.retire(),
+            current.loop?.stop() ?? Promise.resolve(),
+          ])
+        }
       },
     }
   }
@@ -932,7 +960,7 @@ export const startContextHosting = (options: {
            arrival, adapter and loop lookup in this synchronous handoff. */
         registry?.commit()
         for (const state of retiring) {
-          state.activation?.revoke()
+          void state.activation?.retire()
           retirements.delete(state)
         }
         for (const activation of prepared) activation.commit()
@@ -940,7 +968,15 @@ export const startContextHosting = (options: {
     )
     for (const activation of prepared) activation.startNext()
     for (const activation of prepared) activation.drainPrevious()
-    for (const state of retiring) void state.activation?.loop?.stop()
+    for (const state of retiring) {
+      const activation = state.activation
+      if (activation !== undefined) {
+        void Promise.all([
+          activation.retire(),
+          activation.loop?.stop() ?? Promise.resolve(),
+        ])
+      }
+    }
     return { document: published, receipt }
   }
 
@@ -1224,16 +1260,32 @@ export const startContextHosting = (options: {
       if (stopPromise !== undefined) return stopPromise
       stopped = true
       timers.clearTimeout(pollTimer)
+      const beginRetirement = () =>
+        [...hostedStates()].flatMap((state) => {
+          const activation = state.activation
+          return activation === undefined
+            ? []
+            : [
+                activation.retire(),
+                activation.loop?.stop() ?? Promise.resolve(),
+              ]
+        })
+      /* Both calls synchronously close admission before returning their
+         promises. Nothing already active can start managed work after stop()
+         has been called. */
+      const initiallyRetiring = beginRetirement()
       stopPromise = (async () => {
         await (inFlight ?? Promise.resolve())
         await publicationTail
-        /* Drain every loop before answering: after stop() resolves, hosting
-           writes nothing — which is what lets the caller close the writer. */
-        await Promise.all(
-          [...hostedStates()].map(
-            (state) => state.activation?.loop?.stop() ?? Promise.resolve(),
-          ),
-        )
+        /* An already-admitted publication may have installed a replacement
+           while stop drained its queue. Retire that final set before waiting
+           for the complete bounded drain. */
+        const finallyRetiring = beginRetirement()
+        await Promise.all([
+          ...initiallyRetiring,
+          ...finallyRetiring,
+          ...managedRetirements,
+        ])
       })()
       return stopPromise
     },

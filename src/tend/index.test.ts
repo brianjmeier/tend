@@ -6,6 +6,9 @@ import {
   parseEvery,
   ssh,
   TEND_TOOL_DEFINITIONS,
+  type ManagedWork,
+  type Tend,
+  type TendVerbName,
   type Terminal,
 } from "./index"
 import { fakeTerminalSpawn } from "../test-terminal"
@@ -25,6 +28,24 @@ const minimalConfig = () => ({
   machine: local({ terminal: fakeTerminal() }),
 })
 
+const managedWork: ManagedWork<number> = {
+  result: Promise.resolve(1),
+  teardown: () => {},
+}
+const managedStart: Parameters<Tend["manage"]>[0] = () => managedWork
+void managedStart
+const verb: TendVerbName = "draw"
+void verb
+type TendWithFutureTopLevelVerb = Tend & {
+  futureTopLevelVerb(): Promise<void>
+}
+const futureTopLevelVerb: TendVerbName<TendWithFutureTopLevelVerb> =
+  "futureTopLevelVerb"
+void futureTopLevelVerb
+// @ts-expect-error Lifecycle hosting is public, but it is not a Tend verb.
+const lifecycleIsNotAVerb: TendVerbName = "manage"
+void lifecycleIsNotAVerb
+
 test("the public tool data names every Tend verb exactly once", () => {
   const names = TEND_TOOL_DEFINITIONS.map(({ name }) => name)
 
@@ -40,6 +61,7 @@ test("the public tool data names every Tend verb exactly once", () => {
     "sessions.rename",
   ])
   expect(new Set(names).size).toBe(names.length)
+  expect(names).not.toContain("manage")
   expect(
     TEND_TOOL_DEFINITIONS.every(
       ({ input }) =>

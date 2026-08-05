@@ -946,6 +946,10 @@ select:focus-visible {
   pointer-events: none;
 }
 
+.session-card__trailing {
+  display: contents;
+}
+
 .session-card__open:hover .session-card__title {
   color: var(--accent);
 }
@@ -2287,6 +2291,35 @@ select:focus-visible {
 
   .context-region--wide {
     grid-column: auto;
+  }
+
+  .context-region--wide .session-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .session-card {
+    flex-wrap: wrap;
+  }
+
+  .session-card__open {
+    flex-basis: 100%;
+  }
+
+  .session-card__trailing {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+  }
+
+  .session-card__trailing > * {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .session-card__archive {
+    margin-right: 0;
   }
 
   .context-load-error {

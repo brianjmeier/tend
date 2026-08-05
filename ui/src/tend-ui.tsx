@@ -546,14 +546,17 @@ export function SessionActions({
 
 /**
  * A session's tile in 0.1.7's shape: the body is the take-over button —
- * clicking the title attaches — with the icon affordances beside it and
- * the last refusal printed under. The two card slots render in the body,
- * each in its own voice; the drag rides the article's pointer.
+ * clicking the title attaches — with the author's trailing slot followed by
+ * Tend's icon affordances and the last refusal printed under. The two card
+ * slots render in the body, each in its own voice; the drag rides the
+ * article's pointer.
  */
 export function SessionCard({
   session,
+  trailing,
 }: {
   readonly session: TendCanvasSession
+  readonly trailing?: ReactNode
 }) {
   const { affordances } = useRuntime()
   const [renaming, setRenaming] = useState(false)
@@ -605,6 +608,9 @@ export function SessionCard({
           </span>
           <SessionState session={session} />
         </button>
+        {trailing === undefined ? null : (
+          <div className="session-card__trailing">{trailing}</div>
+        )}
         <SessionActions session={session} />
         {failure === undefined ? null : (
           <div className="session-card__mutation-error" role="alert">

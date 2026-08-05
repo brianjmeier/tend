@@ -1866,3 +1866,613 @@ Arc D is ready for an explicit-path commit. Branch and HEAD remained
 index remained empty through the gate. No push, cutover, dependency install,
 Tend/user configuration access, or Arc E implementation occurred. The
 unrelated untracked `HANDOFF.md` remained unread, untouched, and excluded.
+
+## Arc E builder start — tickets 15–16 (2026-08-04)
+
+The dedicated Arc E builder started from exact committed HEAD `798c8f5b` on
+`claude/fresh-canvas`. Ticket 15 is claimed; ticket 16 remains
+`ready-for-agent` and blocked by 15. Repository law, the two tickets, the
+base-developer / TDD / test-writing / testing-strategy / frontend-design
+guidance, and the React guidance have been read. The first active tranche is
+analysis only: inventory every visible string and consequential template
+behavior, inspect archive donors with `git show`, and ask Brian for one compact
+approval before any wording lands. No template source, UI copy, dependency,
+config, install, cutover, commit, stage, or push has changed.
+
+The exact Arc E visible-copy and consequential-behavior proposal has now been
+sent to Brian through the root agent. Implementation is holding at the
+required approval boundary with the goal active; shipped source and tests
+remain unchanged while awaiting Brian's decision.
+
+Brian approved one proposal change: the former `starter` template is now
+directory/context id `shells` with visible title `Shells`. Its proposed
+`Open shell` button, `Shell` session name, and `No shell sessions.` empty
+state remain unchanged. No other Arc E copy or product choice is approved
+yet, so implementation remains paused.
+
+Brian approved the complete proposal with that rename. The archive-proven
+`SessionCard.trailing` seam went RED at **37 / 38** and GREEN at **38 / 38**.
+Shells went RED on its absent owned source/view and GREEN at **3 / 3**;
+Workers went RED on its absent Linear/context/view modules and GREEN at
+**7 / 7**. The examples TypeScript project is clean. Ticket 15 is resolved:
+both directories contain full source, living behavior tests, and rendered
+visual assertions. Ticket 16 is now claimed. No install, config access,
+cutover, commit, stage, push, or unrelated-file action occurred.
+
+Planner, PR Babysitters, and PR Reviewers are complete. Their focused REDs
+named the absent source/view modules; the first GREEN passes were **8 / 8**,
+**7 / 7**, and **10 / 10**. A fresh regression exposed the review-requested
+feed's post-review drop: the existing reviewer session was killed before its
+PR merged. That regression went RED with two failures and GREEN after the loop
+began resolving already-known PRs by number, retaining open/closed work and
+cleaning up only `MERGED` work. The final Arc E focused matrix is **80 / 0**
+with 208 expectations across 17 files.
+
+The complete Bun suite is **711 / 0** with 2,944 expectations across 52 files.
+Core, UI, and examples TypeScript checks pass; the sidecar build passes; the
+production renderer builds 1,803 modules with only its existing 612.02 kB
+advisory; Cargo is **63 / 0** with clean zero-test main/doc targets; and
+`git diff --check` is clean. Initial full-suite, sidecar, and Cargo attempts
+hit only sandbox Unix-socket or atomic-rename EPERM; the identical commands
+passed unchanged once granted the required local permission.
+
+Browser smoke and visual inspection passed against the actual five example
+views in the production Tend CSS at light 1440x900, dark 1440x900, and empty
+light 720x900. A dedicated dense PR Reviewers viewport also passed: the
+failing-CI card stays contained, Review transitions to disabled/reviewing,
+document width equals viewport width, and there are no page errors or
+unexpected console errors. Evidence is under
+`/tmp/agent-browser-smoke/tend-arc-e-builder/`.
+
+Tickets 15 and 16 are resolved. No install, Tend/user configuration access,
+cutover, commit, stage, push, or unrelated-file action occurred. The unrelated
+untracked `HANDOFF.md` remains unread, untouched, untracked, and excluded.
+
+## Arc E simplifier pass — tickets 15–16 (2026-08-04, uncommitted)
+
+The mandatory fresh simplifier reviewed the complete uncommitted Arc E diff,
+preserving Brian's approved copy, the five template behaviors, the 0.1.7 face,
+and the intentional §9 full-source boundary between independently copyable
+templates. A separate read-only reuse/quality lens also inspected the complete
+scope before implementation changes began.
+
+Test-first regressions reproduced and fixed the following concrete defects:
+concurrent Planner commands could spawn duplicate sessions; PR sessions could
+be discarded when GitHub's list feeds briefly omitted an open PR; failed review
+checkout cleanup killed its only retry handle; checkout symlinks could escape
+the state root; partial `gh pr checkout` failures could leave a false-ready
+workspace; PR-controlled files could collide with review control markers;
+GitHub decoders accepted mismatched or fractional PR identities, unsafe URLs,
+and unknown states; Linear decoders accepted unsafe URLs; a real project named
+`No project` collided with the null-project lane; and a fork head could be
+mistaken for a same-repository stack parent. CTA pending/failure recovery now
+has living view coverage for Shells, Planner, and PR Reviewers.
+
+The Arc E focused matrix is now **102 / 0** with 257 expectations across 17
+files. The complete Bun suite passed **733 / 0** with 2,990 expectations across
+52 files; core, UI, and examples TypeScript checks passed; the sidecar and
+production renderer builds passed with only the existing 612.02 kB chunk-size
+advisory; Cargo passed **63 / 0** with clean main/doc targets; and
+`git diff --check` is clean. Initial sandboxed full-suite, sidecar, and Cargo
+attempts hit only Unix-socket, tmux, generated-file, or Cargo-lock EPERM; the
+same commands passed unchanged with the required local permission.
+
+Targeted browser smoke passed at the actual template harness for populated,
+empty, and dark states. Planner's project/no-project lanes, both PR stack
+lanes, approved empty states, HTTPS links, and control availability were
+present with no page or console error. Evidence is under
+`/tmp/agent-browser-smoke/tend-arc-e-simplifier/`; the exact fork-collision
+edge is covered by both PR view regressions.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact base
+`798c8f5bbcbd1f09e05a67e76b81aa1d20bfa8dc`; the index is empty. No commit,
+push, dependency install, Tend/user configuration access, cutover, or
+unrelated-file action occurred. The unrelated untracked `HANDOFF.md` remains
+unread, untouched, untracked, and excluded.
+
+## Arc E final independent GO/NO-GO review (2026-08-04, uncommitted)
+
+Decision: **NO-GO — 9 MUST, 0 SHOULD, 0 COULD**. The exact review target was
+branch `claude/fresh-canvas` at base
+`798c8f5bbcbd1f09e05a67e76b81aa1d20bfa8dc`, with an empty index and the
+simplified Arc E worktree diff. The authoritative report is
+`/private/tmp/tend-arc-e-final-go-review.md`, SHA-256
+`8856e06586c6d634a7d0c37c488b4455a152a618ba318241246c7a664c573f7a`.
+
+Fresh adversarial probes found: reviewer control/root symlinks can truncate or
+recursively delete outside data; forgeable ready markers trust stale or foreign
+checkouts; Workers immediately archives a live worker after a successful
+omitting feed; all Linear/GitHub children are unbounded and can wedge loop
+shutdown; external identities/URLs lack repository/workspace provenance;
+unbounded external titles violate Tend's 80-character display-name contract;
+unknown CI enum values fail open as passing; copied living view tests retain a
+private `ui/src/test-dom` dependency; and the populated PR Reviewers card has
+severe action/content overlap at Tend's 780 px minimum width. The Workers
+omission residual is explicitly **MUST and not acceptable**: the unpaginated
+`first: 100` feed plus immediate negative reconciliation can kill a 101st or
+temporarily omitted live worker before its ticket is done.
+
+Fresh verification otherwise passed: the focused matrix is **110 / 0** with
+380 expectations across 18 files; the complete Bun suite is **733 / 0** with
+2,993 expectations across 52 files; core/UI/examples type checks, sidecar
+build, renderer build, Cargo **63 / 0**, and `git diff --check` pass. Browser
+smoke verified all five regions, exact approved copy, Plan/Review pending
+states, links, stacks, CI chips, empty states, desktop light/dark, and console
+cleanliness. The minimum-width failure is captured at
+`/tmp/agent-browser-smoke/tend-arc-e-final/screenshots/populated-responsive-bottom-780x900.png`;
+the complete browser evidence is in that screenshots directory.
+
+This review changed no production code or tests. It wrote only this factual
+progress entry and the report. No stage, commit, push, dependency install,
+configuration access, cutover, or Arc F work occurred. The unrelated untracked
+`HANDOFF.md` remained unread, untouched, untracked, and excluded.
+
+## Arc E final-review repair active (2026-08-04, uncommitted)
+
+Repair is active against the authoritative nine-MUST report at
+`/private/tmp/tend-arc-e-final-go-review.md` (SHA-256
+`8856e06586c6d634a7d0c37c488b4455a152a618ba318241246c7a664c573f7a`).
+Tickets 15 and 16 have been returned from resolved to claimed while the
+adversarial regressions and fixes are in progress. The branch remains
+`claude/fresh-canvas` at base
+`798c8f5bbcbd1f09e05a67e76b81aa1d20bfa8dc`; the index remains empty.
+No production implementation has changed yet. No stage, commit, push,
+dependency install, Tend/user configuration access, cutover, Arc F work, or
+unrelated-file action has occurred. The unrelated untracked `HANDOFF.md`
+remains unread and untouched.
+
+## Arc E final-review repair complete — tickets 15–16 (2026-08-04, uncommitted)
+
+All nine MUST findings in the authoritative final review are repaired and
+covered by focused regressions. Reviewer workspaces now use a private
+repository-namespaced root, reject symlink/control-file substitution, pin and
+revalidate filesystem identity around external commands and mutation points,
+quarantine before bounded contained deletion, and trust only fresh atomic
+readiness metadata after exact origin and PR-head verification. Workers exhaust
+Linear pagination and archive an omitted session only after a point read
+positively proves unassignment or completion. Every copied external-command
+path now uses the same bounded, draining, TERM-then-KILL, always-reaped runner.
+
+Linear and GitHub feeds now decode bounded hostile input fail closed, enforce
+the configured Tend/TEN and GitHub repository provenance, reject duplicates,
+and classify the complete allow-listed CI state matrix without treating future
+states as passing. All external-work display names retain the full stable
+ticket/PR identity and deterministically fit Tend's 80-code-unit contract,
+including Unicode boundaries and title changes. Each of the five template
+directories carries its own living DOM-test helper; the template proof copies
+every directory outside the source tree, builds and loads the copied context,
+bundles its view and living tests, and rejects imports back into the Tend
+repository. At the 780 px minimum width, wide session grids collapse to one
+column and authored/Tend actions wrap without covering content.
+
+Test-first evidence includes the original adversarial failures for symlink and
+mutation swaps, stale/foreign/wrong-head checkout reuse, paginated omission and
+ambiguous disposition, hung/noisy/TERM-ignoring children, hostile external
+records and unknown CI enums, 80/81+/Unicode names, independently copied test
+imports, and the crowded reviewer layout. The repaired focused Arc E/runtime
+matrix passes **241 / 0** with 999 expectations across 25 files. The complete
+Bun suite passes **767 / 0** with 3,391 expectations across 55 files; aggregate
+core/UI/examples TypeScript checks pass; Cargo passes **63 / 0** with clean
+main/doc targets; sidecar and production renderer builds pass (the existing
+612.10 kB chunk advisory remains); and `git diff --check` is clean. Initial
+sandboxed attempts hit only tmux/socket, Cargo-lock, Bun temporary-rename, or
+Vite temporary-file EPERM; each unchanged command passed with the required
+local permission.
+
+Real-browser verification at 780 px changed the populated wide grid from two
+298 px columns with visible collisions to one 650 px column. The crowded #42
+reviewer card has zero independent-control overlaps, zero overflow, every
+control inside its card, and actual keyboard order `Open`, `Review`, `GitHub`,
+`Rename`, `Archive`, `Kill`. Review pending is disabled with
+`aria-busy="true"` and remains collision-free. Populated and empty states pass
+at 1440 and 780 px in light and dark; clean reload has no page errors or
+unexpected console errors. RED/GREEN and state-matrix evidence is under
+`/tmp/agent-browser-smoke/tend-arc-e-m9/`.
+
+Tickets 15 and 16 are resolved. Branch/HEAD remain `claude/fresh-canvas` at
+exact base `798c8f5bbcbd1f09e05a67e76b81aa1d20bfa8dc`; the authoritative report
+still hashes to
+`8856e06586c6d634a7d0c37c488b4455a152a618ba318241246c7a664c573f7a`; the
+index is empty. No commit, stage, push, dependency install, Tend/user
+configuration access, cutover, Arc F work, or unrelated-file action occurred.
+The unrelated untracked `HANDOFF.md` remains unread, untouched, untracked, and
+excluded.
+
+## Arc E managed-work and remaining review repair checkpoint (2026-08-04, uncommitted)
+
+The public context SDK now has activation-owned `tend.manage`: `start` runs
+synchronously, each admitted result has exactly one teardown, reload/removal/
+shutdown close admission synchronously, and teardown drains within a fixed
+five-second bound. Fulfilled work reports a generic teardown failure; rejected
+or retired work preserves its primary outcome and emits only a sanitized
+secondary diagnostic. The nine existing verbs and procedure/tool projection
+remain unchanged.
+
+All four copied command runners are bound to `tend.manage`; they drain stdout
+and stderr, reap descendants, and escalate TERM to KILL without exposing a
+public `AbortSignal`. Both GitHub list feeds now use explicit GraphQL cursor
+pagination to exhaustion, cover 101-item snapshots, and reject later-page
+failures, GraphQL errors, malformed/repeated cursors, incomplete nodes, and
+partial check-rollup pages. Reviewer state roots canonicalize ancestor aliases
+but require the final configured root and every Tend-owned repository namespace
+component to be private, owner-held, actual directories; symlinked namespace
+and outside-victim regressions pass.
+
+The current focused lifecycle/runner/data/root matrix is **149 / 0** with 614
+expectations across 9 files. The dedicated pagination matrix is **24 / 0**, the
+workspace matrix is **17 / 0**, the copied process-lifecycle matrix is **6 / 0**,
+and aggregate core/UI/examples TypeScript checks pass. Documentation/type-copy
+ratchets and the final full gate/browser pass remain in the active final slice.
+No commit, stage, push, dependency install, Tend/user configuration access,
+cutover, Arc F work, or unrelated-file action occurred. The unrelated untracked
+`HANDOFF.md` remains unread and untouched.
+
+## Arc E managed-work final builder checkpoint (2026-08-04, uncommitted)
+
+The approved activation-owned lifecycle is now implemented and documented as
+public `tend.manage` without adding a tenth verb, tool, or procedure. Starts are
+synchronous; cross-realm promises are assimilated; async starts are rejected;
+and multiple, nested, reentrant, fulfilled, rejected, retired, and racing work
+items each receive exactly one teardown. Reload, removal, and shutdown close
+admission synchronously. Teardown is bounded at five seconds: fulfilled work
+rejects with the generic speakable teardown failure, while rejected or retired
+work preserves its primary outcome and emits only a sanitized secondary
+diagnostic. A failing diagnostic sink cannot replace or stall that outcome.
+
+All four copied external-command runners use that lifecycle and remain
+byte-identical. They bound normal execution, drain both output streams with
+caps, send TERM to the process group, escalate to KILL, and await drain and
+reaping without exposing a public `AbortSignal`. Both GitHub list feeds use
+explicit GraphQL cursor pagination to exhaustion and fail closed on later-page
+failures, GraphQL errors, missing, malformed, empty, or repeated continuation
+cursors, duplicate or incomplete nodes, non-open list results, and incomplete
+status-rollup connections. Point reads remain `gh pr view`. Reviewer state-root
+handling canonicalizes aliases above the configured boundary while requiring
+the final configured root and every Tend-owned namespace component to be
+private, owner-held, actual directories, with identity revalidation around
+external commands and mutations.
+
+The final unchanged full Bun command passes **799 / 0** with 3,498 expectations
+across 56 files. Aggregate core/UI/examples TypeScript checks pass; the sidecar
+and production renderer builds pass (with the existing 612.10 kB advisory);
+Cargo passes **63 / 0** with clean main/doc targets; and `git diff --check` is
+clean. Initial sandboxed runs encountered only the expected Unix-socket/tmux,
+Cargo-lock, Bun atomic-rename, and Vite temporary-file permission boundaries;
+the same commands passed unchanged with the required local permission. No
+product failure was hidden or waived. The final targeted regression rerun
+passes **168 / 0** with 824 expectations across 11 lifecycle, hosting, SDK,
+documentation, copied-template, GitHub-pagination, process-runner, and
+workspace-root files.
+
+Real-browser verification covers all five context IDs, populated and approved
+empty states, light and dark themes, and 1440 x 900 and 780 x 900 viewports.
+At 780 px, the crowded PR #42 card has document, canvas, and viewport widths of
+exactly 780 px; all six controls remain inside the card with zero overlap and
+keyboard order `Open`, `Review`, `GitHub`, `Rename`, `Archive`, `Kill`. Pending
+review is disabled with `aria-busy="true"` while retaining its label. Browser
+errors are empty; the console contains only expected Vite/React development
+messages. Evidence is under
+`/tmp/agent-browser-smoke/tend-arc-e-managed-work/`.
+
+A final reuse, quality, and efficiency audit found no additional repair: the
+only production `Bun.spawn` calls are the four identical managed runners; no
+template production path retains `processRunner`, a public `AbortSignal`, or
+the old bounded `gh pr list` snapshot; and the independent full-source template
+copies intentionally retain their local implementations. Tickets 15 and 16
+carry the resolved answers and this result is ready for fresh independent
+review.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact base
+`798c8f5bbcbd1f09e05a67e76b81aa1d20bfa8dc`. The authoritative report still
+hashes to
+`8856e06586c6d634a7d0c37c488b4455a152a618ba318241246c7a664c573f7a`; all four
+managed command runners hash to
+`74fc7dc83034077f3c55c14690f15e46a1a60713f6cebe1a59cca5fadc57b9d2`; and the
+index remains empty. No commit, stage, push, dependency install, Tend/user
+configuration access, cutover, Arc F work, or unrelated-file action occurred.
+The unrelated untracked `HANDOFF.md` remains unread, untouched, untracked, and
+excluded.
+
+## Arc E post-managed-work fresh simplification checkpoint (2026-08-04, uncommitted)
+
+The mandatory brand-new simplifier reviewed the complete uncommitted Arc E
+diff through separate reuse, quality, and efficiency/correctness lenses. The
+five independently copyable contexts, optional `SessionCard.trailing` seam,
+managed-work lifecycle and hosting integration, four copied command runners,
+external decoders and pagination, reviewer workspace ownership, public type /
+tool ratchets, documentation, responsive repair, and visual harness were all
+included. Two concrete defects were reproduced RED and repaired surgically:
+
+- A completed reload discarded the superseded activation's still-pending
+  managed-work drain. A shutdown beginning in that window could therefore
+  resolve before the old teardown, despite the public law that shutdown drains
+  every admitted teardown. Hosting now keeps every retired managed drain
+  reachable until settlement and includes that set in the final shutdown
+  barrier. The deterministic reload-then-stop regression failed when stop won
+  the next event-loop turn, then passed only after the old teardown was
+  released.
+- Both GitHub cursor loops rejected repeated cursors but admitted an unbounded
+  sequence of unique continuation cursors. A faulty or hostile feed could keep
+  one activation spawning bounded children forever. Both copied PR feeds now
+  exhaust normal results within the same fixed 1,000-page safety bound already
+  used by the Linear feeds, reject an over-bound traversal with the established
+  invalid-response error, and check duplicate PR identities as pages arrive.
+  Each regression previously reached a forbidden 1,001st runner call and now
+  fails closed after exactly 1,000 calls. The plan and ticket 16 record the
+  bound.
+
+The pass deliberately retained the activation-local managed-work state
+machine, five-second teardown/error-precedence boundary, copied runner state
+machine, independent full-source template implementations, strict external
+decoders, workspace identity/revalidation machinery, stack rendering, and the
+responsive trailing-action layout. Those structures encode approved lifecycle,
+copy-ownership, hostile-data, filesystem-safety, or visible-product behavior;
+collapsing them would remove correctness facts rather than simplify the diff.
+The four command runners remain byte-identical at SHA-256
+`74fc7dc83034077f3c55c14690f15e46a1a60713f6cebe1a59cca5fadc57b9d2`.
+No visible, title, ARIA, tooltip, action, or product copy changed, and no UI
+source changed in this pass, so the builder's complete browser matrix remains
+applicable without a redundant browser rerun.
+
+Fresh evidence: the 11-file lifecycle/hosting/SDK/docs/template/runner/feed/
+workspace matrix passes **171 / 0** with **837 expectations**; the unchanged
+full command passes **802 / 0** with **3,514 expectations across 56 files**
+after the expected sandbox-only Unix-socket/tmux rerun; aggregate core/UI/
+examples TypeScript checks pass; sidecar and production renderer builds pass
+with only the existing 612.10 kB chunk advisory; Cargo passes **63 / 0** with
+clean main/doc targets; and `git diff --check` is clean. The initial sandboxed
+full-suite, sidecar, renderer, and Cargo attempts failed only at their known
+Unix-socket/tmux, atomic-rename, Vite temporary-file, or Cargo-lock permission
+boundaries; every unchanged command passed with the required local permission.
+
+Tickets 15 and 16 remain resolved. Branch/HEAD remain `claude/fresh-canvas` at
+exact base `798c8f5bbcbd1f09e05a67e76b81aa1d20bfa8dc`; the index remains empty.
+No commit, stage, push, dependency install, Tend/user configuration access,
+cutover, Arc F work, or unrelated-file action occurred. The unrelated untracked
+`HANDOFF.md` remains unread, untouched, untracked, and excluded.
+
+## Arc E managed-work fresh independent final review (2026-08-04, uncommitted)
+
+The mandatory brand-new independent reviewer completed the complete
+base-relative Arc E review after the managed-work simplification and issued
+**NO-GO: 2 MUST / 2 SHOULD**. The two reproduced MUST findings are: (1) an
+async-rejecting managed-work diagnostic sink escapes as an unhandled rejection
+and can terminate the process, contrary to the law that secondary diagnostics
+cannot alter the primary outcome; and (2) both Workers and Planner accept a
+control-bearing Linear continuation cursor and send it into a second page call,
+contrary to ticket 16's malformed-cursor fail-closed answer. The two SHOULD
+findings are: (1) `TendVerbName` projects only a manual `Pick<Tend, "draw" |
+"sessions">`, so a future top-level SDK verb can evade the type/tool/procedure
+coverage ratchet; and (2) Workers treats any session named `prefix · suffix` as
+a Linear-owned worker, so an unrelated manual or moved session can trigger a
+point read, wedge reconciliation, or be archived.
+
+The reviewer independently confirmed that all nine findings from the previous
+authoritative review are closed at their intended level: workspace symlink
+safety, repository provenance/marker binding, worker omission point reads,
+bounded/reaping runners, strict provenance decoders, deterministic bounded
+names, fail-closed CI enums, physical full-source copy independence, and the
+responsive trailing-action layout. Exploratory layout, narrower checkout-race,
+runner-edge, GraphQL number-width, and duplicate-scan-complexity candidates
+were dismissed because they did not establish a concrete approved-contract
+violation.
+
+Fresh evidence is green: `bun test` passes **802 / 0** with **3,514
+expectations across 56 files**; the lifecycle/hosting/runner subset passes **71
+/ 0** with **370 expectations**; the template/data/workspace/UI subset passes
+**153 / 0** with **715 expectations**; aggregate core/UI/examples TypeScript
+checks pass; the sidecar and production renderer builds pass with only the
+existing 612.10 kB advisory; Cargo passes **63 / 0** with clean main/doc
+targets; and the base-relative `git diff --check` is clean. The builder's
+retained browser matrix under
+`/tmp/agent-browser-smoke/tend-arc-e-managed-work/` was visually inspected and
+remains applicable because the simplification did not change UI source. The
+four managed command runners remain byte-identical at SHA-256
+`74fc7dc83034077f3c55c14690f15e46a1a60713f6cebe1a59cca5fadc57b9d2`.
+
+The authoritative report is
+`/private/tmp/tend-arc-e-managed-work-final-review.md`, SHA-256
+`c51e22138c24a3a4c1e7df61c0bcb3e07750fbae753a64b9945ee1cb26ef7272`.
+Branch/HEAD remained `claude/fresh-canvas` at exact base
+`798c8f5bbcbd1f09e05a67e76b81aa1d20bfa8dc`; the final pre-report inventory
+was 18 modified tracked paths and 66 in-scope untracked paths, and the index
+remained empty. No production/test repair, commit, stage, push, dependency
+installation, Tend/user configuration access, cutover, Arc F work, or
+unrelated-file action occurred. The unrelated untracked `HANDOFF.md` remained
+unread, untouched, untracked, and excluded. Arc E remains blocked until a fresh
+review finds exactly **0 MUST / 0 SHOULD**.
+
+## Arc E managed-work review repair checkpoint (2026-08-04, uncommitted)
+
+All four findings in the authoritative independent report at
+`/private/tmp/tend-arc-e-managed-work-final-review.md`, SHA-256
+`c51e22138c24a3a4c1e7df61c0bcb3e07750fbae753a64b9945ee1cb26ef7272`,
+are repaired test-first without changing visible product copy or UI source.
+This is a repair checkpoint, not Arc E GO; the complete diff is ready for a
+brand-new simplifier and then a brand-new independent review.
+
+The initial four-file RED run was **35 pass / 18 fail** with 137 expectations.
+One child-process probe handled the primary managed-work rejection but exited 1
+after the async diagnostic sink became an unhandled `arbitrary sink failure`.
+Sixteen copied Linear cases — NUL, C0 boundary, DEL, U+0085, C1 boundary,
+U+2028, U+2029, and whitespace-only in both Planner and Workers — incorrectly
+requested a second page and resolved. Workers point-read `server` from the
+manual session name `server · logs`. The independent core type RED failed with
+TS2315 because `TendVerbName` could not project a synthetic future top-level
+verb. The already-correct non-stalling diagnostic behavior and 1,024/1,025
+cursor length boundaries remained pinned during RED.
+
+GREEN keeps each fix local. Managed-work diagnostics now observe a returned
+thenable rejection without awaiting it, retain synchronous-throw containment,
+and cannot leak arbitrary sink or teardown errors into the primary outcome.
+Both Linear copies use the same trimmed, control-free, 1,024-code-unit cursor
+predicate before reuse; their living suites cover every hostile class above,
+both length boundaries, normal exhaustion, repeated cursors, and refusal after
+exactly 1,000 unexhausted pages. `TendVerbName<Handle = Tend>` derives paths
+from the full handle after omitting the explicit lifecycle-only key `manage`;
+the synthetic future-method assignment and existing exact-nine runtime check
+ratchet the projection while `manage` remains excluded. Workers accepts a
+display-name identity only when the existing `isLinearIdentifier` grammar
+accepts it, so manual or moved separator names receive no point read or archive
+while genuine workers still spawn, draw, rename, revive, and reconcile.
+Tickets 15 and 16 now state those proven ownership and cursor laws precisely.
+
+The final focused lifecycle/hosting/SDK/docs/copy/Linear/Workers matrix is
+**178 pass / 0 fail** with **912 expectations across 12 files**. The unchanged
+full Bun command passes **829 / 0** with **3,574 expectations across 56
+files**. Its first
+sandboxed attempt failed only because Unix-socket listen and real-tmux access
+were denied; the exact command passed with local permission. Aggregate core,
+UI, and examples TypeScript checks pass. The sidecar and production renderer
+builds pass after unchanged reruns across their known Bun atomic-rename and Vite
+temporary-file permission boundaries; the existing 612.10 kB chunk advisory
+remains. Cargo passes **63 / 0** with clean main and doc targets after the same
+known target-lock permission rerun. Base-relative `git diff --check` is clean.
+No browser rerun was required because this repair changes no UI source or
+visible copy.
+
+All four copied command runners remain byte-identical at SHA-256
+`74fc7dc83034077f3c55c14690f15e46a1a60713f6cebe1a59cca5fadc57b9d2`;
+the two Linear decoder copies remain byte-identical at SHA-256
+`0d34999b2a411778888f8098aac00ed7decfaed75b38b2b03b2b7701ea7ee1e3`,
+the two locally owned cursor predicates are text-identical, and the full-source
+copy/build tests pass. Branch/HEAD remain `claude/fresh-canvas` at exact base
+`798c8f5bbcbd1f09e05a67e76b81aa1d20bfa8dc`; the scoped inventory is 18
+modified tracked paths and 66 in-scope untracked paths, and the index is empty.
+No commit, stage, push, dependency installation, Tend/user configuration
+access, cutover, Arc F work, or unrelated-file action occurred. The unrelated
+untracked `HANDOFF.md` remains unread, untouched, untracked, and excluded from
+every operation.
+
+## Arc E post-review-repair fresh simplification (2026-08-04, uncommitted)
+
+A brand-new simplification pass independently inspected the complete repaired
+Arc E diff through separate reuse, quality, and efficiency/correctness lenses.
+The audit covered managed-work settlement and hosting drain, the four copied
+process runners, both Linear and both GitHub pagination/provenance paths, all
+five copy-owned templates and living tests, reviewer workspace custody, the
+nine-verb type/tool/procedure ratchets, documentation/tickets, and the existing
+responsive trailing-action UI. The authoritative report at
+`/private/tmp/tend-arc-e-managed-work-final-review.md` still hashes to
+`c51e22138c24a3a4c1e7df61c0bcb3e07750fbae753a64b9945ee1cb26ef7272`.
+
+No surviving defect or worthwhile simplification was reproduced, so this pass
+changed no production code or tests. In particular, an additional process
+probe covered a cross-realm rejecting diagnostic thenable, a throwing `then`
+getter, and a throwing `then` method: all three preserved the primary managed
+failure, emitted no secondary detail, and exited 0. The repaired async and
+never-settling diagnostic tests remain green. Planner and Workers retain the
+same trimmed, control-free 1,024-code-unit cursor law before reuse, including
+repeat and 1,000-page refusal. `TendVerbName` derives recursively from the full
+handle minus explicit lifecycle-only `manage`, with exact current-nine and
+future-top-level coverage pins. Workers admits a parsed display-name identity
+only through the existing canonical Linear grammar, leaving unrelated
+separator names outside point reads and archival.
+
+Fresh verification is green: the 12-file lifecycle/hosting/SDK/docs/copy/
+Linear/Workers matrix passes **180 / 0** with **868 expectations**; the full Bun
+suite passes **829 / 0** with **3,574 expectations across 56 files**; aggregate
+core/UI/examples TypeScript checks pass; sidecar and production renderer builds
+pass with only the existing 612.10 kB chunk advisory; and Cargo passes
+**63 / 0** with clean main and doc targets. Initial full-suite, sidecar,
+renderer, and Cargo attempts failed only at the known sandbox Unix-socket/tmux,
+Bun atomic-rename, Vite temporary-file, and Cargo-lock boundaries; every
+unchanged command passed with the required local permission. No browser rerun
+was required because this pass changed no UI source or visible copy.
+
+The intentional independent full-source template copies and the lifecycle,
+hostile-data, filesystem-ownership, and responsive state machines were left
+intact because they encode approved behavior rather than accidental
+complexity. The four command runners remain byte-identical at SHA-256
+`74fc7dc83034077f3c55c14690f15e46a1a60713f6cebe1a59cca5fadc57b9d2`.
+Tickets 15 and 16 remain resolved. Branch/HEAD remain `claude/fresh-canvas` at
+exact base `798c8f5bbcbd1f09e05a67e76b81aa1d20bfa8dc`, and the index remains empty.
+This checkpoint is ready for a second independent final review; it is not an
+Arc E GO. No commit, stage, push, dependency installation, Tend/user
+configuration access, cutover, Arc F work, or unrelated-file action occurred.
+The unrelated untracked `HANDOFF.md` remained unread, untouched, and excluded
+from every operation.
+
+## Arc E managed-work second-final independent review — GO (2026-08-04, uncommitted)
+
+A fresh independent second-final review of the complete base-relative Arc E
+diff and every in-scope untracked file finds exactly **0 MUST / 0 SHOULD**.
+The signed authoritative report is
+`/private/tmp/tend-arc-e-managed-work-second-final-review.md`, SHA-256
+`6e096636d6490ac237830fac30dc790d7c7a1a7bebffb72c7465b393ed64cef1`.
+**Arc E is GO.**
+
+The review independently verified all four repaired findings: async diagnostic
+thenables and synchronous throws cannot escape or stall managed-work settlement;
+both Linear feeds validate trimmed, control-free, maximum-1,024-code-unit
+cursors before reuse; `TendVerbName` projects the full public handle minus only
+the lifecycle-only `manage` key and is pinned by exact-nine plus future-method
+tests; and Workers performs point reads only for canonical Linear identifiers,
+never arbitrary separator names. It also rechecked the prior nine MUST classes,
+including lifecycle drain, process reaping, hostile provenance, bounded names,
+fail-closed CI, physical copy independence, reviewer-workspace containment,
+and responsive trailing actions. No new defect was reproduced.
+
+Fresh verification is green: the 26-file focused matrix passes **303 / 0**
+with 1,260 expectations; two exact full-suite runs each pass **829 / 0** across
+56 files with 3,571 `expect()` calls; aggregate core/UI/examples TypeScript
+checks pass; sidecar and production renderer builds pass with only the existing
+612.10 kB advisory; Cargo passes **63 / 0** with clean main/doc targets; the
+hostile diagnostic process probe exits 0 with the primary failure preserved and
+no secondary stderr; and base-relative `git diff --check` is clean. The earlier
+3,574-versus-fresh-3,571 aggregate expectation count is non-semantic: Bun counts
+assertions inside retrying `waitFor`/`eventually` polling callbacks, whose failed
+attempt count varies with scheduling, while all 829 test cases and both fresh
+verdicts are stable.
+
+The four process runners remain byte-identical at SHA-256
+`74fc7dc83034077f3c55c14690f15e46a1a60713f6cebe1a59cca5fadc57b9d2`;
+the two Linear decoder copies remain byte-identical at SHA-256
+`0d34999b2a411778888f8098aac00ed7decfaed75b38b2b03b2b7701ea7ee1e3`;
+and the prior review report remains byte-stable at SHA-256
+`c51e22138c24a3a4c1e7df61c0bcb3e07750fbae753a64b9945ee1cb26ef7272`.
+Pre-report custody recorded tracked-diff SHA-256
+`288dbf2b06d411a2643db0e7ab3d5e848b0de2c36dc1e14550b6dffec7c9f2ac`
+and sorted in-scope untracked-content manifest SHA-256
+`9dd2a55ecd6b5638a92ea3536f8f81e9e51c56b507a49c5107cdf9fe37df431d`.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact base
+`798c8f5bbcbd1f09e05a67e76b81aa1d20bfa8dc`; the scoped inventory remains 18
+modified tracked paths and 66 in-scope untracked paths, and the index remains
+empty. This review changed only this factual progress entry and its external
+report—no production/test edits, stage, commit, push, dependency installation,
+Tend/user configuration access, cutover, Arc F work, or unrelated-file action
+occurred. The unrelated untracked `HANDOFF.md` remained unread, untouched, and
+excluded from every operation.
+
+## Arc E root gate and commit readiness (2026-08-04)
+
+Root independently accepts the second-final signed review at exactly **0 MUST /
+0 SHOULD**. The authoritative report is
+`/private/tmp/tend-arc-e-managed-work-second-final-review.md`, SHA-256
+`6e096636d6490ac237830fac30dc790d7c7a1a7bebffb72c7465b393ed64cef1`.
+The complete root gate is recorded in `.scratch/rebuild/gate-arc-e.md`.
+
+Root verification passes: full Bun **829 / 0** with 3,574 expectations across
+56 files; aggregate core/UI/examples TypeScript; sidecar; renderer after 1,803
+modules with only the existing 612.10 kB advisory; Cargo **63 / 0** with clean
+main/doc targets; and `git diff --check`. The four copied managed command
+runners remain byte-identical at SHA-256
+`74fc7dc83034077f3c55c14690f15e46a1a60713f6cebe1a59cca5fadc57b9d2`, and the
+two Linear decoder copies remain byte-identical at SHA-256
+`0d34999b2a411778888f8098aac00ed7decfaed75b38b2b03b2b7701ea7ee1e3`.
+
+Root browser verification covers all five templates in populated and approved
+empty states, light and dark, at 1440x900 and 780x900. Every state has document
+width equal to viewport width, no page error, and no unexpected console
+message. The crowded #42 reviewer card keeps Open, Review, GitHub, Rename,
+Archive, Kill in DOM/keyboard order; all six controls are inside the card with
+zero pairwise overlap. Pending Review retains its label, is disabled with
+`aria-busy="true"`, and remains collision-free. Representative captures were
+visually inspected under `/tmp/agent-browser-smoke/tend-arc-e-root/`.
+
+Branch/HEAD remain `claude/fresh-canvas` at exact base
+`798c8f5bbcbd1f09e05a67e76b81aa1d20bfa8dc`; the index is empty before
+explicit-path staging. No push, dependency install, Tend/user configuration
+access, cutover, Arc F work, or unrelated-file action occurred. The unrelated
+untracked `HANDOFF.md` remains unread, untouched, untracked, and excluded.

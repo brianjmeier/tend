@@ -239,6 +239,35 @@ export default defineContext({
 })
 `
 
+const managedLoopContextSource = (
+  id: string,
+  title: string,
+  symbol: string,
+) => `
+import { defineContext, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineContext({
+  id: ${JSON.stringify(id)},
+  title: ${JSON.stringify(title)},
+  machine: local({ terminal }),
+  loop: {
+    every: "30s",
+    async run(tend) {
+      try {
+        await tend.manage(() => (globalThis as any)[Symbol.for(${JSON.stringify(symbol)})]())
+      } catch {}
+      await tend.draw({ stale: true })
+    },
+  },
+})
+`
+
 const writeContextDirectory = async (
   contextsRoot: string,
   name: string,
@@ -606,6 +635,197 @@ describe("the walking skeleton", () => {
         alive: true,
       }),
     ).rejects.toThrow('The context "workers" is not running.')
+  })
+
+  test("removal retires managed work so a hung loop drains without a stale write", async () => {
+    const { contextsRoot, writer, host } = await openWorld()
+    const symbol = "tend.test.managed-removal"
+    let started!: () => void
+    const entered = new Promise<void>((resolve) => {
+      started = resolve
+    })
+    let releaseResult!: () => void
+    const result = new Promise<void>((resolve) => {
+      releaseResult = resolve
+    })
+    let teardowns = 0
+    Reflect.set(globalThis, Symbol.for(symbol), () => {
+      started()
+      return {
+        result,
+        teardown: () => {
+          teardowns += 1
+        },
+      }
+    })
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      managedLoopContextSource("workers", "Workers", symbol),
+    )
+
+    try {
+      await host.tick()
+      await entered
+      await rm(directory, { recursive: true })
+      await host.tick()
+      await eventually(() => expect(teardowns).toBe(1))
+      await host.stop()
+      expect(contextsOf(writer).some(({ id }) => id === "workers")).toBe(false)
+    } finally {
+      releaseResult()
+      Reflect.deleteProperty(globalThis, Symbol.for(symbol))
+    }
+  })
+
+  test("reload retires the old managed scope and gives the replacement a fresh one", async () => {
+    const { contextsRoot, host } = await openWorld()
+    const symbol = "tend.test.managed-reload"
+    let starts = 0
+    let teardowns = 0
+    let releaseFirstTeardown!: () => void
+    const firstTeardown = new Promise<void>((resolve) => {
+      releaseFirstTeardown = resolve
+    })
+    Reflect.set(globalThis, Symbol.for(symbol), () => {
+      starts += 1
+      const sequence = starts
+      return {
+        result: new Promise<never>(() => {}),
+        teardown: () => {
+          teardowns += 1
+          return sequence === 1 ? firstTeardown : undefined
+        },
+      }
+    })
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      managedLoopContextSource("workers", "Workers one", symbol),
+    )
+
+    try {
+      await host.tick()
+      await eventually(() => expect(starts).toBe(1))
+      await writeFile(
+        join(directory, "tend.context.ts"),
+        managedLoopContextSource("workers", "Workers two", symbol),
+      )
+      await host.tick()
+      let published = false
+      const reloading = host.reload("workers").then(() => {
+        published = true
+      })
+      await eventually(() => expect(published).toBe(true))
+
+      await eventually(() => {
+        expect(starts).toBe(2)
+        expect(teardowns).toBe(1)
+      })
+      releaseFirstTeardown()
+      await reloading
+      await host.stop()
+      expect(teardowns).toBe(2)
+    } finally {
+      releaseFirstTeardown()
+      Reflect.deleteProperty(globalThis, Symbol.for(symbol))
+    }
+  })
+
+  test("shutdown drains managed cleanup already retired by a completed reload", async () => {
+    const { contextsRoot, host } = await openWorld()
+    const symbol = "tend.test.managed-reload-shutdown"
+    let starts = 0
+    let teardowns = 0
+    let releaseOldTeardown!: () => void
+    const oldTeardown = new Promise<void>((resolve) => {
+      releaseOldTeardown = resolve
+    })
+    Reflect.set(globalThis, Symbol.for(symbol), () => {
+      starts += 1
+      const sequence = starts
+      return {
+        result: new Promise<never>(() => {}),
+        teardown: () => {
+          teardowns += 1
+          return sequence === 1 ? oldTeardown : undefined
+        },
+      }
+    })
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      managedLoopContextSource("workers", "Workers one", symbol),
+    )
+
+    try {
+      await host.tick()
+      await eventually(() => expect(starts).toBe(1))
+      await writeFile(
+        join(directory, "tend.context.ts"),
+        managedLoopContextSource("workers", "Workers two", symbol),
+      )
+      await host.tick()
+      await host.reload("workers")
+      await eventually(() => {
+        expect(starts).toBe(2)
+        expect(teardowns).toBe(1)
+      })
+
+      let stopped = false
+      const stopping = host.stop().then(() => {
+        stopped = true
+      })
+      await expect(
+        Promise.race([
+          stopping.then(() => "stopped" as const),
+          new Promise<"waiting">((resolve) =>
+            setTimeout(() => resolve("waiting"), 0),
+          ),
+        ]),
+      ).resolves.toBe("waiting")
+      expect(teardowns).toBe(2)
+      expect(stopped).toBe(false)
+
+      releaseOldTeardown()
+      await stopping
+      expect(stopped).toBe(true)
+    } finally {
+      releaseOldTeardown()
+      Reflect.deleteProperty(globalThis, Symbol.for(symbol))
+    }
+  })
+
+  test("shutdown triggers managed teardown before yielding and drains a hung result", async () => {
+    const { contextsRoot, host } = await openWorld()
+    const symbol = "tend.test.managed-shutdown"
+    let started = false
+    let teardowns = 0
+    Reflect.set(globalThis, Symbol.for(symbol), () => {
+      started = true
+      return {
+        result: new Promise<never>(() => {}),
+        teardown: () => {
+          teardowns += 1
+        },
+      }
+    })
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      managedLoopContextSource("workers", "Workers", symbol),
+    )
+
+    try {
+      await host.tick()
+      await eventually(() => expect(started).toBe(true))
+      const stopping = host.stop()
+      expect(teardowns).toBe(1)
+      await stopping
+      expect(teardowns).toBe(1)
+    } finally {
+      Reflect.deleteProperty(globalThis, Symbol.for(symbol))
+    }
   })
 
   test("a queued reload promotes its exact captured pair and leaves a newer passing pair pending", async () => {

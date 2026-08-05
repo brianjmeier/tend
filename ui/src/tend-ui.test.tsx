@@ -335,6 +335,40 @@ describe("the default card's slots", () => {
   })
 })
 
+describe("a session card's authored trailing action", () => {
+  test("renders after the open body and before Tend's icon actions", () => {
+    const reached: string[] = []
+    const view = inRegion(
+      <SessionCard
+        session={aSession("sess-15", "PR #15")}
+        trailing={
+          <button
+            type="button"
+            onClick={() => {
+              reached.push("plan")
+            }}
+          >
+            Plan
+          </button>
+        }
+      />,
+      aContext(),
+      "context-title-0",
+      someAffordances({
+        takeOver: () => {
+          reached.push("open")
+        },
+      }),
+    )
+
+    expect(
+      view.getAllByRole("button").map((button) => button.textContent),
+    ).toEqual(["PR #15running", "Plan", "", "", ""])
+    fireEvent.click(view.getByRole("button", { name: "Plan" }))
+    expect(reached).toEqual(["plan"])
+  })
+})
+
 describe("a session's affordance icons", () => {
   test("an alive card offers rename, archive and kill — no revive", () => {
     const view = inRegion(

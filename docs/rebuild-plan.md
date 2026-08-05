@@ -46,9 +46,10 @@ exactly.
   the compiler checks the contract Tend refuses to know (§5).
 - **Verb** — one of the nine SDK operations (§4). The only things Tend
   can do.
-- **SDK / the `tend` handle** — the object holding the verbs, passed
-  into every closure Tend calls, and the surface agents' tools and the
-  app's affordances are derived from.
+- **SDK / the `tend` handle** — the object passed into every closure
+  Tend calls. It holds the nine verbs plus `manage`, the public lifecycle
+  boundary for activation-owned asynchronous work. Agents' tools and the
+  app's affordances are derived only from the nine-verb projection.
 - **Command** — a named closure a context defines under `commands`: a
   declared `input` schema, a `run(tend, input, ctx)` body, a JSON
   result. It is how an agent or the user asks a context to do something
@@ -57,6 +58,10 @@ exactly.
   command the context chooses to provide.
 - **Loop** — the closure Tend schedules on its `every`: looks at the
   world, restates the context's UI with verbs.
+- **Managed work** — asynchronous userland work registered synchronously
+  through `tend.manage`. It belongs to exactly one context activation and
+  receives exactly one bounded teardown when its result settles or that
+  activation is replaced, removed, or shut down.
 - **Arrival** — the closure invoked after a session is moved into the
   context (a spawn is not an arrival).
 - **Machine** — where a context runs: `local({...})` or
@@ -150,11 +155,14 @@ There are no magic export names and no implicit contracts:
 `defineContext`'s parameter type is the whole authoring surface. Authors
 write plain `async`/`await` TypeScript; Effect stays inside the daemon.
 
-*One SDK.* The `tend` handle is passed into every closure Tend calls. It
-is the same SDK for the user's context code, for agents, and for the app:
-an agent's toolset and the app's affordances are mechanically derived
-from it — one list read twice — and callers differ only in scope,
-enforced by identity (§5). Every write carries its author on the wire;
+*One SDK.* The `tend` handle is passed into every closure Tend calls. Its
+nine verbs are the same SDK for the user's context code, for agents, and
+for the app: an agent's toolset and the app's affordances are mechanically
+derived from the verb projection — one list read twice — and callers differ
+only in scope, enforced by identity (§5). The handle also exposes
+activation-local lifecycle hosting through `manage`; it performs no write and
+never becomes an agent tool or app affordance. Every write carries its author
+on the wire;
 the default components render the agent's slot in the hand while
 everything else prints — a convention that travels with the component
 files (§9), while authorship itself is wire truth.
@@ -171,6 +179,11 @@ files (§9), while authorship itself is wire truth.
 - archive a session
 - restore an archived session
 - rename a session
+
+`tend.manage` is public lifecycle machinery, not a tenth verb, tool, or wire
+procedure. It lets context code register an operation synchronously so hosting
+owns the operation before it can race a reload. It does not add a capability to
+the canvas or cross the wire.
 
 **A draw is yours end to end.** Rendering is user code: your
 `tend.view.tsx` is plain React with full liberty over the region — any
@@ -204,6 +217,8 @@ elsewhere (a command, an arrival) uses the same verbs.
  *  is JSON-serializable, enforced with a speakable error. The type
  *  parameters default to `unknown` so untyped quick starts still work. */
 export interface Tend<Region = unknown, Card = unknown> {
+  /** Host asynchronous work for exactly this context activation. */
+  manage<T>(start: () => ManagedWork<T>): Promise<T>
   /** Verb: draw to the context — the region's interior. */
   draw(view: Region): Promise<void>
 
@@ -236,6 +251,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     rename(id: string, displayName: string): Promise<void>
   }
 }
+
+export type ManagedWork<T> = {
+  readonly result: Promise<T>
+  teardown(): void | Promise<void>
+}
 ```
 
 - **Reads are props.** The nine verbs are all writes. What a closure
@@ -244,6 +264,16 @@ export interface Tend<Region = unknown, Card = unknown> {
   context's own identity and its sessions as
   `{id, displayName, alive}[]`. State comes in as props, effects go out
   as verbs.
+- **Managed work belongs to an activation.** `start` is called synchronously
+  and must synchronously return `{ result: Promise<T>, teardown }`; an async
+  `start` is refused. Result settlement or activation retirement claims the
+  operation once and invokes teardown exactly once. Reload and removal publish
+  the replacement state without waiting for old cleanup, while shutdown drains
+  every admitted teardown. Cleanup has a fixed five-second bound. If a fulfilled
+  result's teardown fails or exceeds the bound, `manage` rejects with a generic,
+  speakable teardown error. If the result already rejected or the activation was
+  retired, that primary error is preserved and cleanup is reported only through
+  a sanitized secondary diagnostic.
 - **Move is ownership only, between like homes.** A session's machine
   and terminal are its own recorded facts; `move` changes whose region
   it sits on, and is legal only when source and destination contexts
@@ -403,6 +433,12 @@ Hosting behavior — Tend's, never authored:
   success resets it. The labeled failure prints on the frame,
   and the region's interior grays from the chrome outside it — custom
   views included — while the loop is failing.
+- **Activation ownership.** Every activation receives a fresh managed-work
+  scope. Reload, removal, and daemon shutdown close that scope's admission
+  synchronously and trigger all registered teardowns exactly once; stale work
+  keeps the standard retired-activation error and cannot write through its old
+  handle. Replacement publication does not wait for old cleanup, but shutdown
+  waits for the bounded drain.
 - **Closures run concurrently.** The loop never overlaps itself;
   commands and arrivals run when called, mid-loop included — verbs
   serialize at the writer (§5), and userland state shared between
@@ -642,6 +678,12 @@ the public `Terminal` interface — import them, or copy and edit them into
 whatever terminal you actually use. Tend's own code holds no privileged
 implementation of anything a user could implement.
 
+The copied context templates use `tend.manage` for subprocesses and other
+long-lived asynchronous work, so reload/removal/shutdown can drain them. This is
+a safe default in Tend's shipped source, not a hidden runtime restriction:
+after copying, the source is the user's, and an author may deliberately run raw
+unmanaged work when they choose to own its lifetime outside the activation.
+
 ## 10. Machines and terminals
 
 A context writes where it runs and how its sessions live there:
@@ -840,6 +882,11 @@ possible.
   renders it. One context file on disk renders on the canvas. Edit the
   context → hot reload; kill its loop → labeled frame; a second dir
   claiming the id → the labeled frame.
+- **Managed userland work.** The installed `tend` declarations expose
+  `ManagedWork` and `tend.manage`; activation replacement, removal, and shutdown
+  prove synchronous ownership, exact-once cleanup, the fixed five-second bound,
+  and primary-error preservation. The derived tools/procedures remain exactly
+  the nine verbs.
 - **Sessions.** `spawn` / `kill` / `move` over the `Terminal` seam,
   the daemon knowing only the interface; the two free default adapters
   land in `tend/terminals` — zellij salvaged from the archive, tmux
@@ -856,8 +903,11 @@ possible.
 - **The template contexts.** Contexts ship under the same deal as
   components (§9): full source, copied, owned. Five ship free — each a
   working example, a living test, and the proof of a visual claim the
-  SDK must be able to express:
-  - **starter** — the smallest context: one command, one button, one
+  SDK must be able to express. Every external list is paginated to exhaustion
+  within a fixed 1,000-page safety bound and fails the complete snapshot closed
+  on partial or over-bound traversal; every copied process runner is
+  activation-managed, drains its pipes, and reaps its process tree:
+  - **shells** — the smallest context: one command, one button, one
     plain shell session. The copy-first quick start.
   - **planner** — the region lists the Linear tickets assigned to you,
     grouped by Linear project — Linear's own grouping, visible on the
@@ -867,7 +917,7 @@ possible.
     trigger. This template proves view dispatch alongside grouping.
   - **pr-babysitters** — a session per watched PR; stacked PRs read as
     stacks in the region, and a PR with CI trouble wears it on its
-    card.
+    card. Its authored-PR GraphQL feed follows cursors to exhaustion.
   - **pr-reviewers** — a session stands ready for every incoming PR:
     spawned on arrival, holding the PR, waiting. The review starts on
     the card's **Review** CTA; a second CTA links out to the PR. Stacks
@@ -877,6 +927,10 @@ possible.
     checkout behind. This template proves the middle ground: sessions
     spawn on their own, work starts on the human's word, and the
     context cleans up after the world moves on.
+    Its review-request GraphQL feed follows cursors to exhaustion. Checkout
+    state lives under a private repository-namespaced root: configured ancestor
+    aliases are canonicalized, while the final root and every Tend-owned
+    namespace component must be actual owner-held directories, never symlinks.
   - **workers** — a session per assigned ticket, driven to done; the
     cards-and-views proof.
 - **Agents hold the SDK.** Credential injection at spawn, the tool

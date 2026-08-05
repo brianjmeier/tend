@@ -128,6 +128,30 @@ describe("tend.draw", () => {
   })
 })
 
+describe("tend.manage", () => {
+  test("starts synchronously and tears fulfilled work down exactly once", async () => {
+    const writer = await openSeededWriter()
+    const tend = makeTendHandle({ contextId: "pr-babysitters", writer })
+    let started = false
+    let teardowns = 0
+
+    const managed = tend.manage(() => {
+      started = true
+      return {
+        result: Promise.resolve("finished"),
+        teardown: () => {
+          teardowns += 1
+        },
+      }
+    })
+
+    expect(started).toBe(true)
+    await expect(managed).resolves.toBe("finished")
+    expect(teardowns).toBe(1)
+    await writer.close()
+  })
+})
+
 describe("the shared JSON carrying boundary", () => {
   test("boxed primitives serialize like native JSON at every depth", () => {
     const crossRealm = runInNewContext(`({

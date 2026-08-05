@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "..",
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "paths": {
+      "tend": ["src/tend/index.ts"],
+      "tend/terminals": ["src/tend/terminals.ts"],
+      "tend/ui": ["ui/src/tend-ui.tsx"]
+    }
+  },
+  "include": ["**/*.ts", "**/*.tsx"]
+}
