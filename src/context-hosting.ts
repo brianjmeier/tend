@@ -18,8 +18,8 @@
  *   session can attach to — wearing the same frame.
  * - Two directories declaring one id: neither activates; a running
  *   claimant keeps running, frozen at its version; the labeled frame names
- *   both directories. When neither runs, the id appears once, the id for a
- *   title.
+ *   the duplicate context. When neither runs, the id appears once, the id for
+ *   a title.
  * - A removed directory (or a changed id — removal and addition in one
  *   edit) stops its code; sessions keep the record alive under
  *   `context-unavailable`, and a record with nothing to keep leaves.
@@ -58,6 +58,7 @@ import {
   validateCommandInput,
 } from "./tend/command-schema"
 import { createManagedWorkScope } from "./managed-work"
+import { duplicateContextMessage } from "./product-copy"
 import { retiredActivationError, toJsonPaint } from "./tend-handle"
 import type {
   ContextRecord,
@@ -136,6 +137,38 @@ type DirectoryState = {
     source: string | null
   }>
   viewFailed?: { fingerprint: string; message: string }
+  /** On the reading daemon this directory is discovered here and activated
+   *  by its machine daemon; it must never become a local activation. */
+  remote?: boolean
+  delegatedContextId?: string
+}
+
+export type RemoteContextDelegate = {
+  ready(): Promise<void>
+  ownershipForSource(directoryName: string):
+    | { readonly contextId: string }
+    | undefined
+  ownershipClaims(): readonly {
+    readonly contextId: string
+    readonly sourceName: string
+  }[]
+  syncContext(input: {
+    readonly directoryName: string
+    readonly directory: string
+    readonly contextId: string
+    readonly title: string
+    readonly host: string
+    readonly terminalId: string
+    readonly fingerprint: string
+  }): Promise<void>
+  removeContext(contextId: string): Promise<boolean>
+  setReloadFailure(contextId: string, detail: string | null): void
+  setCollision(
+    contextId: string,
+    detail: string | null,
+    frozenOwner?: "local" | "remote",
+  ): void
+  reconcileSources(directoryNames: readonly string[]): Promise<void>
 }
 
 type ReloadTarget = {
@@ -205,11 +238,17 @@ export const startContextHosting = (options: {
   contextsRoot: string
   stateDirectory: string
   writer: StateWriter
+  /** `local` for discovery on the user's computer; a canonical user@hostname
+   *  when this daemon is hosting directories synced to that machine. */
+  machineId?: string
   timers?: Timers
   /** 0 disables the poll — the caller drives tick() itself. */
   pollIntervalMs?: number
   /** The session host's surface; absent, session verbs answer not-built. */
   sessions?: SessionWiring
+  /** Present only on the reading daemon. Remote daemons host their already
+   *  synced ssh declarations through the ordinary activation path. */
+  remoteContexts?: RemoteContextDelegate
   /** Fault-injection seam for proving loop construction and start
    *  preparation happen before persistence. */
   prepareLoopHost?: (options: LoopHostOptions) => {
@@ -218,6 +257,7 @@ export const startContextHosting = (options: {
   }
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
+  const machineId = options.machineId ?? "local"
   const timers = options.timers ?? realTimers
   const pollIntervalMs = options.pollIntervalMs ?? 500
   const fingerprintDirectory = makeDirectoryFingerprinter()
@@ -229,6 +269,11 @@ export const startContextHosting = (options: {
    *  cleanup necessarily finishes. Keep those drains reachable so shutdown
    *  can still wait for every activation it owned. */
   const managedRetirements = new Set<Promise<void>>()
+  /** Loop hosts retire independently from their activation's managed-work
+   *  scope. Memoize each stop and retain pending or rejected drains so a later
+   *  host shutdown cannot lose an old loop after its directory pointer moves. */
+  const loopRetirements = new Set<Promise<void>>()
+  const loopRetirementByHost = new WeakMap<LoopHost, Promise<void>>()
   let stopped = false
   let stopPromise: Promise<void> | undefined
   let inFlight: Promise<void> | null = null
@@ -239,6 +284,24 @@ export const startContextHosting = (options: {
       const host = startLoopHost(loopOptions)
       return { host, prepareStart: () => host.start }
     })
+  const retireLoop = (loop: LoopHost | null): Promise<void> => {
+    if (loop === null) return Promise.resolve()
+    const existing = loopRetirementByHost.get(loop)
+    if (existing !== undefined) return existing
+    let drain: Promise<void>
+    try {
+      drain = Promise.resolve(loop.stop())
+    } catch (error) {
+      drain = Promise.reject(error)
+    }
+    loopRetirementByHost.set(loop, drain)
+    loopRetirements.add(drain)
+    void drain.then(
+      () => loopRetirements.delete(drain),
+      () => undefined,
+    )
+    return drain
+  }
 
   const contextProps = (config: ContextConfig) => (): ContextProps => {
     const record = writer
@@ -375,8 +438,10 @@ export const startContextHosting = (options: {
           : undefined,
       startNext: () => {
         if (stopped) {
-          void next.retire()
-          void next.loop?.stop()
+          void Promise.allSettled([
+            next.retire(),
+            retireLoop(next.loop),
+          ])
           return
         }
         startLoop?.()
@@ -384,9 +449,9 @@ export const startContextHosting = (options: {
       drainPrevious: () => {
         /* A hung old run cannot block reload; revocation is the write fence. */
         if (current !== undefined) {
-          void Promise.all([
+          void Promise.allSettled([
             current.retire(),
-            current.loop?.stop() ?? Promise.resolve(),
+            retireLoop(current.loop),
           ])
         }
       },
@@ -421,8 +486,7 @@ export const startContextHosting = (options: {
     const activation = activationOf(contextId)
     if (activation === undefined) return undefined
     return {
-      /* "local" until machines land (§10) — hosting refuses ssh contexts. */
-      machine: "local",
+      machine: machineId,
       terminal: activation.config.machine.terminal.id,
     }
   }
@@ -512,15 +576,23 @@ export const startContextHosting = (options: {
         directoryName: state.name,
         stateDirectory,
       })
-      /* Scaffolding until machines land (§13): only local machines are
-         hosted. An ssh context fails its reload with the reason named,
-         rather than quietly running on the wrong computer. */
-      if (config.machine.transport !== "local") {
+      if (
+        machineId === "local" &&
+        config.machine.transport !== "local" &&
+        options.remoteContexts === undefined
+      ) {
         throw new Error(
           "The context declares an ssh machine; only local({...}) is hosted until machines land.",
         )
       }
+      if (machineId !== "local" && config.machine.transport !== "ssh") {
+        throw new Error(
+          "The synced context does not declare the remote machine that received it.",
+        )
+      }
       state.evaluated = { fingerprint, config }
+      state.remote =
+        machineId === "local" && config.machine.transport === "ssh"
       state.failed = undefined
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -592,6 +664,11 @@ export const startContextHosting = (options: {
     state.views = versions.filter((version) => retained.has(version))
   }
 
+  let durableOwnershipClaims: readonly {
+    readonly contextId: string
+    readonly sourceName: string
+  }[] = []
+
   /**
    * The §6/§11 world, computed without side effects: what the canvas should
    * say, and which activations must change to make it true. The document is
@@ -615,11 +692,26 @@ export const startContextHosting = (options: {
           : undefined
     const willRunOf = (state: DirectoryState): ContextConfig | undefined =>
       readyToRun(state)?.config ?? state.activation?.config
+    const claimIdOf = (state: DirectoryState): string | undefined =>
+      state.remote === true
+        ? state.evaluated?.config.id ?? state.delegatedContextId
+        : willRunOf(state)?.id
     const claims = new Map<string, string[]>()
     for (const state of ordered) {
-      const config = willRunOf(state)
-      if (config !== undefined) {
-        claims.set(config.id, [...(claims.get(config.id) ?? []), state.name])
+      const contextId = claimIdOf(state)
+      if (contextId !== undefined) {
+        claims.set(contextId, [...(claims.get(contextId) ?? []), state.name])
+      }
+    }
+    for (const claim of durableOwnershipClaims) {
+      const sourceNames = claims.get(claim.contextId) ?? []
+      if (!sourceNames.includes(claim.sourceName)) {
+        claims.set(
+          claim.contextId,
+          [...sourceNames, claim.sourceName].sort((left, right) =>
+            left.localeCompare(right),
+          ),
+        )
       }
     }
     /* Which ids already have a running claimant — wherever it sorts. A
@@ -629,6 +721,12 @@ export const startContextHosting = (options: {
     for (const state of ordered) {
       const runningId = state.activation?.config.id
       if (runningId !== undefined) runningIds.add(runningId)
+      if (state.delegatedContextId !== undefined) {
+        runningIds.add(state.delegatedContextId)
+      }
+    }
+    for (const claim of durableOwnershipClaims) {
+      runningIds.add(claim.contextId)
     }
 
     const desired: Desired[] = []
@@ -643,6 +741,35 @@ export const startContextHosting = (options: {
           ? state.failed
           : undefined
       const willRun = willRunOf(state)
+      const claimId = claimIdOf(state)
+      const claimants = claimId === undefined ? [] : (claims.get(claimId) ?? [])
+      const colliding = claimants.length > 1
+      if (state.remote === true) {
+        if (
+          colliding &&
+          claimId !== undefined &&
+          !runningIds.has(claimId) &&
+          !seenIds.has(claimId)
+        ) {
+          seenIds.add(claimId)
+          desired.push({
+            id: claimId,
+            title: claimId,
+            conditions: [
+              {
+                kind: "duplicate-id",
+                detail: duplicateContextMessage(claimId),
+              },
+            ],
+            real: false,
+            hasLoop: false,
+            hasArrival: false,
+            view: null,
+            pendingVersion: null,
+          })
+        }
+        continue
+      }
 
       if (willRun === undefined) {
         /* Nothing has ever evaluated here: the directory-titled region. */
@@ -667,13 +794,11 @@ export const startContextHosting = (options: {
         continue
       }
 
-      const claimants = claims.get(willRun.id) ?? []
-      const colliding = claimants.length > 1
       const conditions: Array<{ kind: FrameKind; detail: string }> = []
       if (colliding) {
         conditions.push({
           kind: "duplicate-id",
-          detail: `Directories ${claimants.join(" and ")} both declare "${willRun.id}".`,
+          detail: duplicateContextMessage(willRun.id),
         })
       }
       if (failedCurrent !== undefined && state.activation !== undefined) {
@@ -831,14 +956,13 @@ export const startContextHosting = (options: {
       .map((candidate) => candidate.name)
       .sort((left, right) => left.localeCompare(right))
     if (claimants.length > 1) {
-      throw new Error(
-        `Directories ${claimants.join(" and ")} both declare "${ready.config.id}".`,
-      )
+      throw new Error(duplicateContextMessage(ready.config.id))
     }
   }
 
   const publishWorld = async (
     reloadTarget?: ReloadTarget,
+    remoteHandoff?: DirectoryState,
   ): Promise<{
     document: StateDocument
     receipt?: ContextReloadReceipt
@@ -849,11 +973,16 @@ export const startContextHosting = (options: {
       prepareActivationCommit(action.state, action.ready),
     )
     const retiring = [...retirements]
+    const remoteRetiring =
+      remoteHandoff?.activation === undefined
+        ? []
+        : [{ state: remoteHandoff, activation: remoteHandoff.activation }]
     const registryUpdate: AdapterRegistryUpdate = {
       removeContextIds: [
         ...retiring.flatMap((state) =>
           state.activation === undefined ? [] : [state.activation.config.id],
         ),
+        ...remoteRetiring.map(({ activation }) => activation.config.id),
         ...prepared.flatMap((activation) =>
           activation.removeContextId === undefined
             ? []
@@ -927,7 +1056,12 @@ export const startContextHosting = (options: {
         }
         const unchanged =
           JSON.stringify(next) === JSON.stringify(document.contexts)
-        if (unchanged && prepared.length === 0 && retiring.length === 0) {
+        if (
+          unchanged &&
+          prepared.length === 0 &&
+          retiring.length === 0 &&
+          remoteRetiring.length === 0
+        ) {
           return undefined
         }
         let nextDocument = unchanged
@@ -963,6 +1097,11 @@ export const startContextHosting = (options: {
           void state.activation?.retire()
           retirements.delete(state)
         }
+        for (const { state, activation } of remoteRetiring) {
+          if (state.activation !== activation) continue
+          void activation.retire()
+          state.activation = undefined
+        }
         for (const activation of prepared) activation.commit()
       },
     )
@@ -971,11 +1110,17 @@ export const startContextHosting = (options: {
     for (const state of retiring) {
       const activation = state.activation
       if (activation !== undefined) {
-        void Promise.all([
+        void Promise.allSettled([
           activation.retire(),
-          activation.loop?.stop() ?? Promise.resolve(),
+          retireLoop(activation.loop),
         ])
       }
+    }
+    for (const { activation } of remoteRetiring) {
+      void Promise.allSettled([
+        activation.retire(),
+        retireLoop(activation.loop),
+      ])
     }
     return { document: published, receipt }
   }
@@ -997,22 +1142,32 @@ export const startContextHosting = (options: {
   }
   const syncDocument = (
     reloadTarget?: ReloadTarget,
+    remoteHandoff?: DirectoryState,
   ): Promise<{ document: StateDocument; receipt?: ContextReloadReceipt }> => {
-    return serializePublication(() => publishWorld(reloadTarget))
+    return serializePublication(() => publishWorld(reloadTarget, remoteHandoff))
   }
 
+  const activeCollisions = new Set<string>()
+
   const pass = async () => {
+    await options.remoteContexts?.ready()
     const found = await discoverContextDirectories(contextsRoot)
     const present = new Set(found.map((entry) => entry.name))
+    durableOwnershipClaims = options.remoteContexts?.ownershipClaims() ?? []
+    const durableClaims = durableOwnershipClaims
 
-    /* Directories that left take their code with them. */
+    /* Local removal can be admitted immediately (and must invalidate a
+       queued reload promptly). Remote removal waits for the full discovery
+       snapshot below so a directory rename is reconciled by identity. */
     for (const [name, state] of directories) {
-      if (!present.has(name)) {
+      if (!present.has(name) && state.delegatedContextId === undefined) {
         directories.delete(name)
         retirements.add(state)
       }
     }
 
+    /* Establish every declaration before any activation/sync side effect.
+       Global duplicate arbitration must see local and SSH sources together. */
     for (const entry of found) {
       const state = directories.get(entry.name) ?? {
         name: entry.name,
@@ -1020,6 +1175,11 @@ export const startContextHosting = (options: {
         entryPath: entry.entryPath,
       }
       directories.set(entry.name, state)
+      const owned = options.remoteContexts?.ownershipForSource(entry.name)
+      if (owned !== undefined && state.delegatedContextId === undefined) {
+        state.delegatedContextId = owned.contextId
+        state.remote = true
+      }
       state.fingerprint = await fingerprintDirectory(entry.directory)
       const target = state.fingerprint.activation
       const alreadyKnown =
@@ -1029,11 +1189,127 @@ export const startContextHosting = (options: {
       if (!alreadyKnown) {
         await evaluate(state, target)
       }
+    }
+
+    const claims = new Map<string, Set<string>>()
+    const addClaim = (contextId: string, sourceName: string): void => {
+      const sources = claims.get(contextId) ?? new Set<string>()
+      sources.add(sourceName)
+      claims.set(contextId, sources)
+    }
+    for (const state of directories.values()) {
+      if (!present.has(state.name)) continue
+      const target = state.fingerprint?.activation
+      const contextId =
+        target !== undefined && state.evaluated?.fingerprint === target
+          ? state.evaluated.config.id
+          : state.activation?.config.id ?? state.delegatedContextId
+      if (contextId !== undefined) {
+        addClaim(contextId, state.name)
+      }
+    }
+    for (const claim of durableClaims) {
+      addClaim(claim.contextId, claim.sourceName)
+    }
+    const collisions = new Map(
+      [...claims]
+        .filter(([, names]) => names.size > 1)
+        .map(([contextId]) => [
+          contextId,
+          duplicateContextMessage(contextId),
+        ]),
+    )
+    const durableContextIds = new Set(
+      durableClaims.map(({ contextId }) => contextId),
+    )
+    for (const contextId of new Set([
+      ...activeCollisions,
+      ...collisions.keys(),
+    ])) {
+      const runningClaimants = new Set<"local" | "remote">()
+      for (const state of directories.values()) {
+        if (state.activation?.config.id === contextId) {
+          runningClaimants.add("local")
+        }
+        if (state.delegatedContextId === contextId) {
+          runningClaimants.add("remote")
+        }
+      }
+      if (durableContextIds.has(contextId)) runningClaimants.add("remote")
+      options.remoteContexts?.setCollision(
+        contextId,
+        collisions.get(contextId) ?? null,
+        runningClaimants.size === 1 ? [...runningClaimants][0] : undefined,
+      )
+    }
+    activeCollisions.clear()
+    for (const contextId of collisions.keys()) activeCollisions.add(contextId)
+
+    for (const entry of found) {
+      const state = directories.get(entry.name)!
+      const fingerprint = state.fingerprint!
+      const target = fingerprint.activation
+      const evaluatedConfig =
+        state.evaluated?.fingerprint === target
+          ? state.evaluated.config
+          : undefined
+      if (
+        state.delegatedContextId !== undefined &&
+        state.failed?.fingerprint === target &&
+        options.remoteContexts !== undefined
+      ) {
+        options.remoteContexts.setReloadFailure(
+          state.delegatedContextId,
+          state.failed.message,
+        )
+      }
+      if (
+        state.delegatedContextId !== undefined &&
+        evaluatedConfig !== undefined &&
+        (evaluatedConfig.machine.transport !== "ssh" ||
+          evaluatedConfig.id !== state.delegatedContextId) &&
+        options.remoteContexts !== undefined
+      ) {
+        if (
+          !(await options.remoteContexts.removeContext(
+            state.delegatedContextId,
+          ))
+        ) {
+          continue
+        }
+        state.delegatedContextId = undefined
+      }
+      if (
+        evaluatedConfig?.machine.transport === "ssh" &&
+        state.remote === true &&
+        options.remoteContexts !== undefined
+      ) {
+        options.remoteContexts.setReloadFailure(evaluatedConfig.id, null)
+        if (collisions.has(evaluatedConfig.id)) {
+          state.ready = undefined
+          continue
+        }
+        if (state.activation !== undefined) {
+          await syncDocument(undefined, state)
+        }
+        await options.remoteContexts.syncContext({
+          directoryName: state.name,
+          directory: state.directory,
+          contextId: evaluatedConfig.id,
+          title: evaluatedConfig.title,
+          host: evaluatedConfig.machine.host,
+          terminalId: evaluatedConfig.machine.terminal.id,
+          fingerprint: fingerprint.whole,
+        })
+        state.delegatedContextId = evaluatedConfig.id
+        state.ready = undefined
+        continue
+      }
       /* The view rides the WHOLE fingerprint only beside a valid entry
          graph. A view-only edit rebundles without reevaluating code, then
          stands ready with that code; a failed entry or view build keeps the
          previous active pair whole. */
-      const activationFingerprint = state.fingerprint.activation
+      const activationFingerprint = fingerprint.activation
       const entryIsValid =
         state.evaluated?.fingerprint === activationFingerprint ||
         state.activation?.activationFingerprint === activationFingerprint
@@ -1051,7 +1327,7 @@ export const startContextHosting = (options: {
             holdsView = false
           } else {
             state.viewFailed = {
-              fingerprint: state.fingerprint.whole,
+              fingerprint: fingerprint.whole,
               message: clampDetail(
                 error instanceof Error ? error.message : String(error),
                 "The view could not be inspected.",
@@ -1061,13 +1337,13 @@ export const startContextHosting = (options: {
           }
         }
         const alreadyBuilt = state.views?.some(
-          (view) => view.fingerprint === state.fingerprint!.whole,
+          (view) => view.fingerprint === fingerprint.whole,
         )
         if (!holdsView) {
           if (!alreadyBuilt) {
             const views = (state.views ??= [])
             views.push({
-              fingerprint: state.fingerprint.whole,
+              fingerprint: fingerprint.whole,
               activationFingerprint,
               source: null,
             })
@@ -1075,20 +1351,20 @@ export const startContextHosting = (options: {
           state.viewFailed = undefined
         } else if (
           !alreadyBuilt &&
-          state.viewFailed?.fingerprint !== state.fingerprint.whole
+          state.viewFailed?.fingerprint !== fingerprint.whole
         ) {
           try {
             const source = await buildContextViewModule(viewPath)
             const views = (state.views ??= [])
             views.push({
-              fingerprint: state.fingerprint.whole,
+              fingerprint: fingerprint.whole,
               activationFingerprint,
               source,
             })
             state.viewFailed = undefined
           } catch (error) {
             state.viewFailed = {
-              fingerprint: state.fingerprint.whole,
+              fingerprint: fingerprint.whole,
               message: clampDetail(
                 error instanceof Error ? error.message : String(error),
                 "The view could not be built.",
@@ -1102,7 +1378,7 @@ export const startContextHosting = (options: {
             if (state.activation === undefined) {
               const views = (state.views ??= [])
               views.push({
-                fingerprint: state.fingerprint.whole,
+                fingerprint: fingerprint.whole,
                 activationFingerprint,
                 source: null,
               })
@@ -1118,12 +1394,12 @@ export const startContextHosting = (options: {
             : undefined
       const readyView = state.views?.find(
         (view) =>
-          view.fingerprint === state.fingerprint!.whole &&
+          view.fingerprint === fingerprint.whole &&
           view.activationFingerprint === activationFingerprint,
       )
       if (readyConfig !== undefined && readyView !== undefined) {
         state.ready = Object.freeze({
-          versionFingerprint: state.fingerprint.whole,
+          versionFingerprint: fingerprint.whole,
           activationFingerprint,
           config: readyConfig,
         })
@@ -1132,6 +1408,42 @@ export const startContextHosting = (options: {
          a stale id is handled there too — removal and addition in one pass. */
     }
 
+    /* Reconcile the complete discovery snapshot before retiring anything.
+       A directory rename can otherwise look like deletion followed by an
+       unrelated addition and briefly tombstone the same declared identity. */
+    for (const [name, state] of directories) {
+      if (present.has(name)) continue
+      const renamed =
+        state.delegatedContextId !== undefined &&
+        [...directories.entries()].some(
+          ([candidateName, candidate]) =>
+            present.has(candidateName) &&
+            candidate.delegatedContextId === state.delegatedContextId,
+        )
+      if (
+        !renamed &&
+        state.delegatedContextId !== undefined &&
+        options.remoteContexts !== undefined &&
+        !(await options.remoteContexts.removeContext(state.delegatedContextId))
+      ) {
+        continue
+      }
+      directories.delete(name)
+      retirements.add(state)
+    }
+
+    const reconciledSources = found.map(({ name }) => name)
+    const reconciledSourceSet = new Set(reconciledSources)
+    for (const claim of durableClaims) {
+      if (
+        collisions.has(claim.contextId) &&
+        !reconciledSourceSet.has(claim.sourceName)
+      ) {
+        reconciledSources.push(claim.sourceName)
+        reconciledSourceSet.add(claim.sourceName)
+      }
+    }
+    await options.remoteContexts?.reconcileSources(reconciledSources)
     await syncDocument()
     for (const state of directories.values()) pruneViewHistory(state)
   }
@@ -1267,7 +1579,7 @@ export const startContextHosting = (options: {
             ? []
             : [
                 activation.retire(),
-                activation.loop?.stop() ?? Promise.resolve(),
+                retireLoop(activation.loop),
               ]
         })
       /* Both calls synchronously close admission before returning their
@@ -1281,11 +1593,17 @@ export const startContextHosting = (options: {
            while stop drained its queue. Retire that final set before waiting
            for the complete bounded drain. */
         const finallyRetiring = beginRetirement()
-        await Promise.all([
+        const results = await Promise.allSettled([
           ...initiallyRetiring,
           ...finallyRetiring,
+          ...loopRetirements,
           ...managedRetirements,
         ])
+        const failure = results.find(
+          (result): result is PromiseRejectedResult =>
+            result.status === "rejected",
+        )
+        if (failure !== undefined) throw failure.reason
       })()
       return stopPromise
     },

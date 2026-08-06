@@ -23,13 +23,37 @@
  * participating file rather than treating size/mtime as proof.
  */
 
-import { readdir, readFile, realpath, stat } from "node:fs/promises"
-import { join, relative } from "node:path"
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises"
+import { tmpdir } from "node:os"
+import {
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  posix,
+  relative,
+  resolve,
+} from "node:path"
 
 import { CONTEXT_VIEW_MODULES } from "./context-view-surface"
+import { digestEncodedContextTransferFiles } from "./context-transfer"
 
 export const CONTEXT_ENTRY_FILENAME = "tend.context.ts"
 export const CONTEXT_VIEW_FILENAME = "tend.view.tsx"
+const CONTEXT_ENTRY_EXTERNAL_SPECIFIERS = new Set(["tend", "tend/terminals"])
+const CONTEXT_VIEW_EXTERNAL_SPECIFIERS = new Set(
+  Object.keys(CONTEXT_VIEW_MODULES),
+)
 
 const sitsOut = (name: string): boolean =>
   name.startsWith(".") || name.toLowerCase().endsWith(".bak")
@@ -99,246 +123,874 @@ export type DirectoryFingerprinter = (
   directory: string,
 ) => Promise<DirectoryFingerprint>
 
-export const makeDirectoryFingerprinter = (): DirectoryFingerprinter => {
-  return async (directory) => {
-    const files: Array<{ logicalPath: string; realPath: string }> = []
-    const visit = async (
-      current: string,
-      ancestors: ReadonlySet<string>,
-    ): Promise<void> => {
-      let canonicalCurrent: string
-      try {
-        canonicalCurrent = await realpath(current)
-      } catch (error) {
-        if (isMissingOrLinkCycle(error)) return
-        throw error
-      }
-      /* Symbolic-link cycles end on their current ancestry. Distinct sibling
-         aliases still expand independently: each logical directory path is
-         whole-version input even when both select the same physical bytes. */
-      if (ancestors.has(canonicalCurrent)) return
-      const nextAncestors = new Set(ancestors)
-      nextAncestors.add(canonicalCurrent)
-      const entries = await readdir(current, { withFileTypes: true })
-      entries.sort((left, right) => left.name.localeCompare(right.name))
-      for (const entry of entries) {
-        if (sitsOut(entry.name)) continue
-        const path = join(current, entry.name)
-        let stats
+export type ContextTransferFile = {
+  readonly path: string
+  readonly contents: string
+}
+
+export type ContextTransferSnapshot = {
+  readonly files: readonly ContextTransferFile[]
+  readonly fingerprint: DirectoryFingerprint
+  readonly transferDigest: string
+}
+
+const maximumTransferFiles = 4_096
+const maximumTransferBytes = 64 * 1024 * 1024
+const transferBudgetExceeded = (): Error =>
+  new Error("The context transfer exceeds its 4,096-file or 64 MiB limit.")
+const transferChanged = (): Error =>
+  new Error("The context changed during transfer collection.")
+
+const readStableTransferFile = async (
+  path: string,
+  remainingBytes: number,
+): Promise<Uint8Array> => {
+  const handle = await open(path, "r")
+  try {
+    const before = await handle.stat()
+    if (!before.isFile()) throw transferChanged()
+    if (before.size > remainingBytes) throw transferBudgetExceeded()
+    const bytes = Buffer.alloc(before.size)
+    let offset = 0
+    while (offset < bytes.byteLength) {
+      const read = await handle.read(
+        bytes,
+        offset,
+        bytes.byteLength - offset,
+        offset,
+      )
+      if (read.bytesRead === 0) throw transferChanged()
+      offset += read.bytesRead
+    }
+    const overflow = Buffer.alloc(1)
+    const extra = await handle.read(overflow, 0, 1, bytes.byteLength)
+    const after = await handle.stat()
+    const standing = await lstat(path)
+    if (
+      extra.bytesRead !== 0 ||
+      !after.isFile() ||
+      after.dev !== before.dev ||
+      after.ino !== before.ino ||
+      after.size !== before.size ||
+      after.mtimeMs !== before.mtimeMs ||
+      after.ctimeMs !== before.ctimeMs ||
+      standing.isSymbolicLink() ||
+      !standing.isFile() ||
+      standing.dev !== after.dev ||
+      standing.ino !== after.ino ||
+      standing.size !== after.size ||
+      standing.mtimeMs !== after.mtimeMs ||
+      standing.ctimeMs !== after.ctimeMs
+    ) {
+      throw transferChanged()
+    }
+    return bytes
+  } finally {
+    await handle.close()
+  }
+}
+
+type ResolvedGraph = {
+  readonly success: boolean
+  readonly loadedRealPaths: ReadonlySet<string>
+  readonly loadedModules: ReadonlyArray<{
+    readonly path: string
+    readonly realPath: string
+  }>
+  readonly edges: ReadonlyArray<{
+    readonly importer: string
+    readonly importerPath: string
+    readonly resolveDir: string
+    readonly specifier: string
+    readonly kind: Bun.ImportKind
+  }>
+}
+
+/** Ask the same Bun resolver used by activation/view builds which physical
+ * modules and logical edges belong to an entry. Fingerprinting and transfer
+ * consume this one graph so neither can accept bytes the other omits. */
+const collectResolvedGraph = async (
+  entryPath: string,
+  externalSpecifiers: ReadonlySet<string>,
+  name: string,
+  target: "bun" | "browser",
+  readModule: (
+    path: string,
+  ) => Promise<{ readonly realPath: string; readonly bytes: Uint8Array }>,
+): Promise<ResolvedGraph> => {
+  const loadedPaths = new Map<string, string>()
+  let captureFailure: unknown
+  const collectedEdges: Array<{
+    readonly importer: string
+    readonly resolveDir: string
+    readonly specifier: string
+    readonly kind: Bun.ImportKind
+  }> = []
+  /* `onLoad` names the physical modules Bun loaded; `onResolve` preserves
+     the logical edges that reached them. Both are required: physical paths
+     alone collapse aliases while syntactic imports cannot prove selected
+     bytes. */
+  const graphPlugin: Bun.BunPlugin = {
+    name,
+    setup(build) {
+      build.onResolve({ filter: /.*/ }, (args) => {
+        if (args.importer.length > 0) {
+          collectedEdges.push({
+            importer: args.importer,
+            resolveDir: args.resolveDir,
+            specifier: args.path,
+            kind: args.kind,
+          })
+        }
+        /* Runtime-provided modules are synthesized by the actual build. */
+        if (externalSpecifiers.has(args.path)) {
+          return { path: args.path, external: true }
+        }
+        return undefined
+      })
+      build.onLoad({ filter: /.*/ }, async ({ path }) => {
         try {
-          /* `stat`, deliberately: a symlink is judged by its target. */
-          stats = await stat(path)
+          const captured = await readModule(path)
+          loadedPaths.set(path, captured.realPath)
+          return { contents: captured.bytes }
         } catch (error) {
-          /* A dangling link is absent input. If source imports it, Bun's
-             build owns the speakable failure on the ordinary build path. */
-          if (isMissingOrLinkCycle(error)) continue
+          captureFailure ??= error
           throw error
         }
-        if (stats.isDirectory()) {
-          await visit(path, nextAncestors)
-        } else if (stats.isFile()) {
-          try {
-            files.push({ logicalPath: path, realPath: await realpath(path) })
-          } catch (error) {
-            if (isMissingOrLinkCycle(error)) continue
-            throw error
+      })
+    },
+  }
+  /* A broken graph still records every file Bun reached before the failure;
+     the hosting evaluator or view builder owns the speakable build error. */
+  const buildResult = await Bun.build({
+    entrypoints: [entryPath],
+    format: "esm",
+    packages: "bundle",
+    plugins: [graphPlugin],
+    splitting: false,
+    sourcemap: "none",
+    target,
+    throw: false,
+  }).catch(() => undefined)
+  if (captureFailure !== undefined) throw captureFailure
+
+  const loadedRealPaths = new Set<string>()
+  const loadedModules: Array<{ path: string; realPath: string }> = []
+  for (const [graphPath, realPath] of loadedPaths) {
+    loadedRealPaths.add(realPath)
+    loadedModules.push({ path: graphPath, realPath })
+  }
+  loadedModules.sort((left, right) =>
+    left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+  )
+  const edgeByIdentity = new Map<
+    string,
+    {
+      readonly importer: string
+      readonly importerPath: string
+      readonly resolveDir: string
+      readonly specifier: string
+      readonly kind: Bun.ImportKind
+    }
+  >()
+  for (const edge of collectedEdges) {
+    const importer = loadedPaths.get(edge.importer)
+    if (importer === undefined) continue
+    if (!loadedRealPaths.has(importer)) continue
+    const resolved = {
+      importer,
+      importerPath: edge.importer,
+      resolveDir: edge.resolveDir,
+      specifier: edge.specifier,
+      kind: edge.kind,
+    }
+    edgeByIdentity.set(JSON.stringify(resolved), resolved)
+  }
+  const edges = [...edgeByIdentity.values()]
+  edges.sort((left, right) =>
+    JSON.stringify(left).localeCompare(JSON.stringify(right)),
+  )
+  return {
+    success: buildResult?.success === true,
+    loadedRealPaths,
+    loadedModules,
+    edges,
+  }
+}
+
+/** The bytes `host.sync` carries. Logical paths are preserved while links are
+ *  flattened to their current target bytes, so the remote tree is complete
+ *  and self-contained. The same skip/cycle laws as fingerprinting apply. */
+export const collectContextTransferSnapshot = async (
+  directory: string,
+): Promise<ContextTransferSnapshot> => {
+  const canonicalDirectory = await realpath(directory)
+  const files = new Map<
+    string,
+    ContextTransferFile & { readonly realPath: string }
+  >()
+  const bytesByRealPath = new Map<string, Uint8Array>()
+  let capturedBytes = 0
+  let totalBytes = 0
+  const capture = async (
+    source: string,
+  ): Promise<{ readonly realPath: string; readonly bytes: Uint8Array }> => {
+    const physicalPath = await realpath(source)
+    const existing = bytesByRealPath.get(physicalPath)
+    if (existing !== undefined) return { realPath: physicalPath, bytes: existing }
+    if (bytesByRealPath.size >= maximumTransferFiles) {
+      throw transferBudgetExceeded()
+    }
+    const sourceStat = await stat(physicalPath)
+    if (!sourceStat.isFile()) throw transferChanged()
+    if (sourceStat.size > maximumTransferBytes - capturedBytes) {
+      throw transferBudgetExceeded()
+    }
+    const bytes = await readStableTransferFile(
+      physicalPath,
+      maximumTransferBytes - capturedBytes,
+    )
+    capturedBytes += bytes.byteLength
+    if (capturedBytes > maximumTransferBytes) throw transferBudgetExceeded()
+    bytesByRealPath.set(physicalPath, bytes)
+    return { realPath: physicalPath, bytes }
+  }
+  const addFile = async (path: string, source: string): Promise<void> => {
+    const logicalPath = stablePath(path)
+    const captured = await capture(source)
+    const existing = files.get(logicalPath)
+    if (existing !== undefined) {
+      if (existing.realPath !== captured.realPath) {
+        throw new Error("The context transfer layout is ambiguous.")
+      }
+      return
+    }
+    if (files.size >= maximumTransferFiles) throw transferBudgetExceeded()
+    if (captured.bytes.byteLength > maximumTransferBytes - totalBytes) {
+      throw transferBudgetExceeded()
+    }
+    totalBytes += captured.bytes.byteLength
+    if (totalBytes > maximumTransferBytes) throw transferBudgetExceeded()
+    files.set(logicalPath, {
+      path: logicalPath,
+      realPath: captured.realPath,
+      contents: Buffer.from(captured.bytes).toString("base64"),
+    })
+  }
+  const visit = async (
+    current: string,
+    logicalPrefix: string,
+    ancestors: ReadonlySet<string>,
+  ): Promise<void> => {
+    let canonical: string
+    try {
+      canonical = await realpath(current)
+    } catch (error) {
+      if (isMissingOrLinkCycle(error)) return
+      throw error
+    }
+    if (ancestors.has(canonical)) return
+    const nextAncestors = new Set(ancestors)
+    nextAncestors.add(canonical)
+    const entries = await readdir(current, { withFileTypes: true })
+    entries.sort((left, right) => left.name.localeCompare(right.name))
+    for (const entry of entries) {
+      if (sitsOut(entry.name)) continue
+      const source = join(current, entry.name)
+      const logicalPath =
+        logicalPrefix.length === 0
+          ? entry.name
+          : `${logicalPrefix}/${entry.name}`
+      let stats
+      try {
+        stats = await stat(source)
+      } catch (error) {
+        if (isMissingOrLinkCycle(error)) continue
+        throw error
+      }
+      if (stats.isDirectory()) {
+        if (entry.name === "node_modules") continue
+        await visit(source, logicalPath, nextAncestors)
+      } else if (stats.isFile()) {
+        try {
+          await addFile(logicalPath, source)
+        } catch (error) {
+          if (!isMissingOrLinkCycle(error)) throw error
+        }
+      }
+    }
+  }
+  await visit(directory, "", new Set())
+
+  const entryGraph = await collectResolvedGraph(
+    join(directory, CONTEXT_ENTRY_FILENAME),
+    CONTEXT_ENTRY_EXTERNAL_SPECIFIERS,
+    "tend-context-transfer-entry-graph",
+    "bun",
+    capture,
+  )
+  const viewPath = join(directory, CONTEXT_VIEW_FILENAME)
+  let viewGraph: ResolvedGraph | undefined
+  try {
+    if ((await stat(viewPath)).isFile()) {
+      viewGraph = await collectResolvedGraph(
+        viewPath,
+        CONTEXT_VIEW_EXTERNAL_SPECIFIERS,
+        "tend-context-transfer-view-graph",
+        "browser",
+        capture,
+      )
+    }
+  } catch (error) {
+    if (!isMissingOrLinkCycle(error)) throw error
+  }
+
+  const outsideContext = (path: string): boolean => {
+    const identity = stablePath(relative(canonicalDirectory, path))
+    return (
+      identity === ".." ||
+      identity.startsWith("../") ||
+      posix.isAbsolute(identity)
+    )
+  }
+  const projectPackageBoundaries = async (
+    loadedPath: string,
+    projectedPaths: ReadonlySet<string>,
+    logicalBase: string,
+  ): Promise<void> => {
+    for (const projectedPath of projectedPaths) {
+      let current = dirname(loadedPath)
+      let logicalCurrent = posix.dirname(projectedPath)
+      while (true) {
+        const identity = posix.relative(logicalBase, logicalCurrent)
+        if (
+          identity === ".." ||
+          identity.startsWith("../") ||
+          posix.isAbsolute(identity)
+        ) {
+          throw new Error("The context transfer layout is ambiguous.")
+        }
+        const manifest = join(current, "package.json")
+        try {
+          if ((await stat(manifest)).isFile()) {
+            await addFile(
+              posix.join(logicalCurrent, "package.json"),
+              manifest,
+            )
+          }
+        } catch (error) {
+          if (!isMissingOrLinkCycle(error)) throw error
+        }
+        if (logicalCurrent === logicalBase) break
+        const parent = dirname(current)
+        const logicalParent = posix.dirname(logicalCurrent)
+        if (parent === current || logicalParent === logicalCurrent) {
+          throw new Error("The context transfer layout is ambiguous.")
+        }
+        current = parent
+        logicalCurrent = logicalParent
+      }
+    }
+  }
+  for (const graph of [
+    entryGraph,
+    ...(viewGraph === undefined ? [] : [viewGraph]),
+  ]) {
+    for (const edge of graph.edges) {
+      if (
+        (edge.specifier.startsWith("./") ||
+          edge.specifier.startsWith("../") ||
+          isAbsolute(edge.specifier)) &&
+        !outsideContext(edge.importer) &&
+        outsideContext(resolve(edge.resolveDir, edge.specifier))
+      ) {
+        throw new Error("The context transfer layout is ambiguous.")
+      }
+    }
+    for (const module of graph.loadedModules) {
+      let projected: string
+      let logicalBase: string
+      if (outsideContext(module.path)) {
+        const physicalPath = stablePath(module.path)
+        const marker = "/node_modules/"
+        const markerIndex = physicalPath.lastIndexOf(marker)
+        if (markerIndex < 0) continue
+        const packageParent = physicalPath.slice(0, markerIndex) || "/"
+        const contextFromPackageParent = posix.relative(
+          packageParent,
+          stablePath(canonicalDirectory),
+        )
+        if (
+          contextFromPackageParent === ".." ||
+          contextFromPackageParent.startsWith("../") ||
+          posix.isAbsolute(contextFromPackageParent)
+        ) {
+          continue
+        }
+        projected = posix.join(
+          "node_modules",
+          physicalPath.slice(markerIndex + marker.length),
+        )
+        const parts = projected.split("/")
+        logicalBase = parts[1]?.startsWith("@")
+          ? parts.slice(0, 3).join("/")
+          : parts.slice(0, 2).join("/")
+      } else {
+        projected = posix.normalize(
+          stablePath(relative(canonicalDirectory, module.path)),
+        )
+        logicalBase = "."
+      }
+      if (
+        projected === ".." ||
+        projected.startsWith("../") ||
+        posix.isAbsolute(projected)
+      ) {
+        throw new Error("The context transfer layout is ambiguous.")
+      }
+      await addFile(projected, module.realPath)
+      await projectPackageBoundaries(
+        module.path,
+        new Set([projected]),
+        logicalBase,
+      )
+    }
+  }
+  const anchors = [...files.values()].filter((file) =>
+    outsideContext(file.realPath),
+  )
+  for (const anchor of anchors.sort((left, right) =>
+    left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+  )) {
+    const components: ResolvedGraph[] = []
+    if (entryGraph.loadedRealPaths.has(anchor.realPath)) {
+      components.push(
+        await collectResolvedGraph(
+          anchor.realPath,
+          CONTEXT_ENTRY_EXTERNAL_SPECIFIERS,
+          "tend-context-transfer-entry-component",
+          "bun",
+          capture,
+        ),
+      )
+    }
+    if (viewGraph?.loadedRealPaths.has(anchor.realPath)) {
+      components.push(
+        await collectResolvedGraph(
+          anchor.realPath,
+          CONTEXT_VIEW_EXTERNAL_SPECIFIERS,
+          "tend-context-transfer-view-component",
+          "browser",
+          capture,
+        ),
+      )
+    }
+
+    const projectionFor = (loadedPath: string): string => {
+      const projected = posix.normalize(
+        posix.join(
+          posix.dirname(anchor.path),
+          stablePath(relative(dirname(anchor.realPath), loadedPath)),
+        ),
+      )
+      if (
+        projected === ".." ||
+        projected.startsWith("../") ||
+        posix.isAbsolute(projected)
+      ) {
+        throw new Error("The context transfer layout is ambiguous.")
+      }
+      return projected
+    }
+    const project = async (
+      loadedPath: string,
+      loadedRealPath: string,
+    ): Promise<void> => {
+      await addFile(projectionFor(loadedPath), loadedRealPath)
+    }
+    for (const component of components) {
+      const projections = new Map<string, Set<string>>([
+        [anchor.realPath, new Set([anchor.path])],
+      ])
+      const extensions = [
+        ...new Set(component.loadedModules.map(({ path }) => extname(path))),
+      ]
+      let changed = true
+      while (changed) {
+        changed = false
+        for (const edge of component.edges) {
+          const importerPaths = projections.get(edge.importer)
+          if (
+            importerPaths === undefined ||
+            (!edge.specifier.startsWith("./") &&
+              !edge.specifier.startsWith("../"))
+          ) {
+            continue
+          }
+          const unresolved = resolve(edge.resolveDir, edge.specifier)
+          const unresolvedExtension = extname(unresolved)
+          const bases =
+            unresolvedExtension.length === 0
+              ? [unresolved]
+              : [unresolved, unresolved.slice(0, -unresolvedExtension.length)]
+          const candidates = new Set<string>()
+          for (const base of bases) {
+            candidates.add(base)
+            for (const extension of extensions) {
+              candidates.add(base + extension)
+              candidates.add(join(base, "index" + extension))
+            }
+          }
+          const targets = new Map<string, string>()
+          for (const candidate of candidates) {
+            try {
+              const realPath = await realpath(candidate)
+              if (component.loadedRealPaths.has(realPath)) {
+                targets.set(realPath, candidate)
+              }
+            } catch (error) {
+              if (!isMissingOrLinkCycle(error)) throw error
+            }
+          }
+          if (targets.size !== 1) continue
+          const [targetRealPath, targetPath] = targets.entries().next().value!
+          const relativeTarget = stablePath(relative(edge.resolveDir, targetPath))
+          const targetProjections = projections.get(targetRealPath) ?? new Set()
+          for (const importerPath of importerPaths) {
+            const projected = posix.normalize(
+              posix.join(posix.dirname(importerPath), relativeTarget),
+            )
+            if (
+              projected === ".." ||
+              projected.startsWith("../") ||
+              posix.isAbsolute(projected)
+            ) {
+              throw new Error("The context transfer layout is ambiguous.")
+            }
+            if (targetProjections.has(projected)) continue
+            await addFile(projected, targetRealPath)
+            targetProjections.add(projected)
+            changed = true
+          }
+          projections.set(targetRealPath, targetProjections)
+        }
+      }
+
+      for (const module of component.loadedModules) {
+        let moduleProjections: ReadonlySet<string>
+        if (
+          module.realPath !== anchor.realPath &&
+          !projections.has(module.realPath)
+        ) {
+          await project(module.path, module.realPath)
+          moduleProjections = new Set([projectionFor(module.path)])
+        } else {
+          moduleProjections =
+            projections.get(module.realPath) ?? new Set([anchor.path])
+        }
+        await projectPackageBoundaries(
+          module.path,
+          moduleProjections,
+          posix.dirname(anchor.path),
+        )
+      }
+    }
+  }
+
+  const collected = [...files.values()].sort((left, right) =>
+    left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+  )
+  const hashByLogicalPath = new Map<string, string>()
+  for (const file of collected) {
+    hashByLogicalPath.set(
+      file.path,
+      String(Bun.hash(Buffer.from(file.contents, "base64"))),
+    )
+  }
+  const targetIdentity = (path: string): string =>
+    stablePath(relative(canonicalDirectory, path))
+  const encoded = collected.map(({ path, contents }) =>
+    Object.freeze({ path, contents }),
+  )
+  const fileByPath = new Map(collected.map((file) => [file.path, file]))
+  const logicalPathsByRealPath = new Map<string, string[]>()
+  for (const file of collected) {
+    const paths = logicalPathsByRealPath.get(file.realPath) ?? []
+    paths.push(file.path)
+    logicalPathsByRealPath.set(file.realPath, paths)
+  }
+  const sourceGraphIdentities = async (
+    graph: ResolvedGraph,
+    entryLogicalPath: string,
+  ): Promise<
+    (
+      graphPath: string,
+      realPath: string,
+    ) => ReadonlyArray<{ readonly logical: string; readonly physical: string }>
+  > => {
+    const selected = new Map<string, Set<string>>()
+    const select = (realPath: string, logicalPath: string): boolean => {
+      const logical = posix.normalize(logicalPath)
+      if (
+        logical === ".." ||
+        logical.startsWith("../") ||
+        posix.isAbsolute(logical) ||
+        fileByPath.get(logical)?.realPath !== realPath
+      ) {
+        return false
+      }
+      const paths = selected.get(realPath) ?? new Set<string>()
+      if (paths.has(logical)) return false
+      paths.add(logical)
+      selected.set(realPath, paths)
+      return true
+    }
+    const entryRealPath = fileByPath.get(entryLogicalPath)?.realPath
+    if (entryRealPath === undefined) throw transferChanged()
+    select(entryRealPath, entryLogicalPath)
+    const extensions = [
+      ...new Set(graph.loadedModules.map(({ path }) => extname(path))),
+    ]
+    let changed = true
+    while (changed) {
+      changed = false
+      for (const edge of graph.edges) {
+        const importerPaths = selected.get(edge.importer)
+        if (
+          importerPaths === undefined ||
+          (!edge.specifier.startsWith("./") &&
+            !edge.specifier.startsWith("../") &&
+            !isAbsolute(edge.specifier))
+        ) {
+          continue
+        }
+        const unresolved = resolve(edge.resolveDir, edge.specifier)
+        const unresolvedExtension = extname(unresolved)
+        const bases =
+          unresolvedExtension.length === 0
+            ? [unresolved]
+            : [unresolved, unresolved.slice(0, -unresolvedExtension.length)]
+        const targets = new Map<string, string>()
+        for (const base of bases) {
+          for (const candidate of [
+            base,
+            ...extensions.flatMap((extension) => [
+              base + extension,
+              join(base, "index" + extension),
+            ]),
+          ]) {
+            try {
+              const realPath = await realpath(candidate)
+              if (graph.loadedRealPaths.has(realPath)) {
+                targets.set(realPath, candidate)
+              }
+            } catch (error) {
+              if (
+                !isMissingOrLinkCycle(error) &&
+                (error as NodeJS.ErrnoException)?.code !== "ENOTDIR"
+              ) {
+                throw error
+              }
+            }
+          }
+        }
+        if (targets.size !== 1) continue
+        const [targetRealPath, targetPath] = targets.entries().next().value!
+        const relativeTarget = stablePath(relative(edge.resolveDir, targetPath))
+        for (const importerPath of importerPaths) {
+          if (
+            select(
+              targetRealPath,
+              posix.join(posix.dirname(importerPath), relativeTarget),
+            )
+          ) {
+            changed = true
           }
         }
       }
-    }
-    await visit(directory, new Set())
-
-    const hashes: Array<readonly [string, string, string]> = []
-    for (const file of files) {
-      /* A file that vanishes between the readdir and here is an editor
-         mid-save, not an error: the walk answers what it saw, and the next
-         pass sees the settled directory. Only "vanished" gets that grace —
-         an unreadable file is a real failure and speaks. */
-      let bytes: Uint8Array
-      try {
-        bytes = await readFile(file.realPath)
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException)?.code === "ENOENT") continue
-        throw error
+      for (const module of graph.loadedModules) {
+        if (selected.has(module.realPath)) continue
+        const direct = stablePath(relative(canonicalDirectory, module.path))
+        if (fileByPath.get(direct)?.realPath === module.realPath) {
+          changed = select(module.realPath, direct) || changed
+          continue
+        }
+        const candidates = logicalPathsByRealPath.get(module.realPath) ?? []
+        if (candidates.length === 1) {
+          changed = select(module.realPath, candidates[0]!) || changed
+        }
       }
-      const hash = String(Bun.hash(bytes))
-      hashes.push([
-        wholeTreePathIdentity(relative(directory, file.logicalPath)),
-        hash,
-        file.realPath,
-      ])
+    }
+    return (_graphPath, realPath) => {
+      const logicalPaths = [...(selected.get(realPath) ?? [])].sort()
+      if (logicalPaths.length === 0) throw transferChanged()
+      return logicalPaths.map((logical) => ({
+        logical,
+        physical: targetIdentity(realPath),
+      }))
+    }
+  }
+  const snapshotRoot = await mkdtemp(join(tmpdir(), "tend-context-snapshot-"))
+  try {
+    for (const file of collected) {
+      const destination = join(snapshotRoot, ...file.path.split("/"))
+      await mkdir(dirname(destination), { recursive: true, mode: 0o700 })
+      await writeFile(destination, bytesByRealPath.get(file.realPath)!, {
+        flag: "wx",
+        mode: 0o600,
+      })
+    }
+    const canonicalSnapshotRoot = await realpath(snapshotRoot)
+    const snapshotIdentity = (path: string): string => {
+      const identity = stablePath(relative(canonicalSnapshotRoot, path))
+      if (
+        identity === ".." ||
+        identity.startsWith("../") ||
+        posix.isAbsolute(identity) ||
+        !fileByPath.has(identity)
+      ) {
+        throw transferChanged()
+      }
+      return identity
+    }
+    const readSnapshotModule = async (
+      path: string,
+    ): Promise<{ readonly realPath: string; readonly bytes: Uint8Array }> => {
+      const realPath = await realpath(path)
+      const identity = snapshotIdentity(realPath)
+      const source = fileByPath.get(identity)!
+      return { realPath, bytes: bytesByRealPath.get(source.realPath)! }
     }
 
-    type CollectedGraph = {
-      readonly loadedPaths: ReadonlySet<string>
-      readonly edges: ReadonlyArray<{
-        readonly importer: string
-        readonly specifier: string
-        readonly kind: Bun.ImportKind
-      }>
+    type ResolverIdentity = {
+      readonly logical: string
+      readonly physical: string
     }
-    const collectGraph = async (
-      entryPath: string,
-      externalSpecifiers: ReadonlySet<string>,
-      name: string,
+    const resolverTranscript = (
+      graph: ResolvedGraph,
       target: "bun" | "browser",
-    ): Promise<CollectedGraph> => {
-      const loadedPaths = new Set<string>()
-      const edges: Array<{
-        readonly importer: string
-        readonly specifier: string
-        readonly kind: Bun.ImportKind
-      }> = []
-      /* `onLoad` names the physical modules Bun loaded; `onResolve` preserves
-         the logical edges that reached them. Both are required: physical paths
-         alone collapse two aliases of one target, while syntactic imports alone
-         cannot prove which bytes Bun actually selected. */
-      const graphPlugin: Bun.BunPlugin = {
-        name,
-        setup(build) {
-          build.onResolve({ filter: /.*/ }, (args) => {
-            if (args.importer.length > 0) {
-              edges.push({
-                importer: args.importer,
-                specifier: args.path,
-                kind: args.kind,
-              })
-            }
-            /* Runtime-provided modules are synthesized by the actual build.
-               Keeping them external here lets Bun follow every file edge
-               without inventing a second resolver contract. */
-            if (externalSpecifiers.has(args.path)) {
-              return { path: args.path, external: true }
-            }
-            return undefined
-          })
-          build.onLoad({ filter: /.*/ }, ({ path }) => {
-            loadedPaths.add(path)
-          })
-        },
-      }
-      /* A broken graph is still a graph worth fingerprinting: Bun calls
-         onLoad for every file it reached before naming the build failure.
-         The hosting evaluator or view builder owns the speakable failure. */
-      await Bun.build({
-        entrypoints: [entryPath],
-        format: "esm",
-        packages: "bundle",
-        plugins: [graphPlugin],
-        splitting: false,
-        sourcemap: "none",
-        target,
-        throw: false,
-      }).catch(() => undefined)
-      return { loadedPaths, edges }
-    }
-
-    const entryPath = join(directory, CONTEXT_ENTRY_FILENAME)
-    const entryGraph = await collectGraph(
-      entryPath,
-      new Set(["tend", "tend/terminals"]),
-      "tend-context-entry-graph",
-      "bun",
-    )
-    const viewPath = join(directory, CONTEXT_VIEW_FILENAME)
-    let viewGraph: CollectedGraph | undefined
-    try {
-      if ((await stat(viewPath)).isFile()) {
-        viewGraph = await collectGraph(
-          viewPath,
-          new Set(Object.keys(CONTEXT_VIEW_MODULES)),
-          "tend-context-view-graph",
-          "browser",
-        )
-      }
-    } catch (error) {
-      if (!isMissingOrLinkCycle(error)) throw error
-    }
-
-    const canonicalDirectory = await realpath(directory)
-    const canonicalEntry = await realpath(entryPath)
-    const hashByRealPath = new Map<string, string>()
-    for (const [, hash, realPath] of hashes) hashByRealPath.set(realPath, hash)
-    const hashRealPath = async (path: string): Promise<string | undefined> => {
-      const cached = hashByRealPath.get(path)
-      if (cached !== undefined) return cached
-      try {
-        const hash = String(Bun.hash(await readFile(path)))
-        hashByRealPath.set(path, hash)
-        return hash
-      } catch (error) {
-        if (isMissingOrLinkCycle(error)) return undefined
-        throw error
-      }
-    }
-    const targetIdentity = (path: string): string =>
-      stablePath(relative(canonicalDirectory, path))
-    const edgeIdentity = (edge: {
-      readonly importer: string
-      readonly specifier: string
-      readonly kind: Bun.ImportKind
-    }): string =>
-      `${targetIdentity(edge.importer)}\u0000${edge.kind}:${stablePath(edge.specifier)}`
-
-    type ResolvedGraph = {
-      readonly loadedRealPaths: ReadonlySet<string>
-      readonly edges: ReadonlyArray<{
-        readonly importer: string
-        readonly specifier: string
-        readonly kind: Bun.ImportKind
-      }>
-    }
-    const resolveGraph = async (graph: CollectedGraph): Promise<ResolvedGraph> => {
-      const loadedRealPaths = new Set<string>()
-      for (const graphPath of graph.loadedPaths) {
-        try {
-          loadedRealPaths.add(await realpath(graphPath))
-        } catch (error) {
-          if (!isMissingOrLinkCycle(error)) throw error
+      externalSpecifiers: ReadonlySet<string>,
+      identities: (
+        graphPath: string,
+        realPath: string,
+      ) => ReadonlyArray<ResolverIdentity>,
+    ): string => {
+      const moduleByIdentity = new Map<string, ResolverIdentity>()
+      for (const module of graph.loadedModules) {
+        for (const identity of identities(module.path, module.realPath)) {
+          moduleByIdentity.set(JSON.stringify(identity), identity)
         }
       }
       const edgeByIdentity = new Map<
         string,
         {
-          readonly importer: string
+          readonly importerLogical: string
+          readonly importerPhysical: string
+          readonly resolveDirectory: string
           readonly specifier: string
           readonly kind: Bun.ImportKind
         }
       >()
       for (const edge of graph.edges) {
-        let importer: string
-        try {
-          importer = await realpath(edge.importer)
-        } catch (error) {
-          if (isMissingOrLinkCycle(error)) continue
-          throw error
+        const resolveOffset = stablePath(
+          relative(dirname(edge.importerPath), edge.resolveDir),
+        )
+        for (const importer of identities(edge.importerPath, edge.importer)) {
+          const identity = {
+            importerLogical: importer.logical,
+            importerPhysical: importer.physical,
+            resolveDirectory: posix.normalize(
+              posix.join(posix.dirname(importer.logical), resolveOffset),
+            ),
+            specifier: stablePath(edge.specifier),
+            kind: edge.kind,
+          }
+          edgeByIdentity.set(JSON.stringify(identity), identity)
         }
-        /* An edge belongs only when its importer was part of this exact
-           target build. Its target bytes come from onLoad's actual paths;
-           never ask the runtime-default resolver to second-guess a browser
-           conditional export or browser-field replacement. */
-        if (!loadedRealPaths.has(importer)) continue
-        const resolved = {
-          importer,
-          specifier: edge.specifier,
-          kind: edge.kind,
-        }
-        edgeByIdentity.set(JSON.stringify(resolved), resolved)
       }
-      const edges = [...edgeByIdentity.values()]
-      edges.sort((left, right) =>
-        JSON.stringify(left).localeCompare(JSON.stringify(right)),
+      return JSON.stringify({
+        success: graph.success,
+        conditions: {
+          target,
+          externalSpecifiers: [...externalSpecifiers].sort(),
+        },
+        modules: [...moduleByIdentity.values()].sort((left, right) =>
+          JSON.stringify(left).localeCompare(JSON.stringify(right)),
+        ),
+        edges: [...edgeByIdentity.values()].sort((left, right) =>
+          JSON.stringify(left).localeCompare(JSON.stringify(right)),
+        ),
+      })
+    }
+    const snapshotModuleIdentities = (
+      _graphPath: string,
+      realPath: string,
+    ): readonly [ResolverIdentity] => {
+      const logical = snapshotIdentity(realPath)
+      const source = fileByPath.get(logical)!
+      return [{ logical, physical: targetIdentity(source.realPath) }]
+    }
+    const sourceEntryIdentities = await sourceGraphIdentities(
+      entryGraph,
+      CONTEXT_ENTRY_FILENAME,
+    )
+    const sourceViewIdentities =
+      viewGraph === undefined
+        ? undefined
+        : await sourceGraphIdentities(viewGraph, CONTEXT_VIEW_FILENAME)
+    const snapshotEntryGraph = await collectResolvedGraph(
+      join(snapshotRoot, CONTEXT_ENTRY_FILENAME),
+      CONTEXT_ENTRY_EXTERNAL_SPECIFIERS,
+      "tend-context-snapshot-entry-graph",
+      "bun",
+      readSnapshotModule,
+    )
+    let snapshotViewGraph: ResolvedGraph | undefined
+    if (fileByPath.has(CONTEXT_VIEW_FILENAME)) {
+      snapshotViewGraph = await collectResolvedGraph(
+        join(snapshotRoot, CONTEXT_VIEW_FILENAME),
+        CONTEXT_VIEW_EXTERNAL_SPECIFIERS,
+        "tend-context-snapshot-view-graph",
+        "browser",
+        readSnapshotModule,
       )
-      return { loadedRealPaths, edges }
+    }
+    if (
+      resolverTranscript(
+        snapshotEntryGraph,
+        "bun",
+        CONTEXT_ENTRY_EXTERNAL_SPECIFIERS,
+        snapshotModuleIdentities,
+      ) !==
+        resolverTranscript(
+          entryGraph,
+          "bun",
+          CONTEXT_ENTRY_EXTERNAL_SPECIFIERS,
+          sourceEntryIdentities,
+        ) ||
+      (snapshotViewGraph === undefined) !== (viewGraph === undefined) ||
+      (snapshotViewGraph !== undefined &&
+        viewGraph !== undefined &&
+        resolverTranscript(
+          snapshotViewGraph,
+          "browser",
+          CONTEXT_VIEW_EXTERNAL_SPECIFIERS,
+          snapshotModuleIdentities,
+        ) !==
+          resolverTranscript(
+            viewGraph,
+            "browser",
+            CONTEXT_VIEW_EXTERNAL_SPECIFIERS,
+            sourceViewIdentities!,
+          ))
+    ) {
+      throw transferChanged()
     }
 
-    const resolvedEntryGraph = await resolveGraph(entryGraph)
-    const resolvedViewGraph =
-      viewGraph === undefined ? undefined : await resolveGraph(viewGraph)
     const activationHashes: Array<readonly [string, string, string]> = []
     const entryWholeHashes: Array<readonly [string, string]> = []
     const viewWholeHashes: Array<readonly [string, string]> = []
-    const recordGraph = async (
+    const recordGraph = (
       graph: ResolvedGraph,
       prefix: "entry" | "view",
       record: (
@@ -346,66 +998,79 @@ export const makeDirectoryFingerprinter = (): DirectoryFingerprinter => {
         physicalIdentity: string,
         hash: string,
       ) => void,
-    ): Promise<void> => {
-      for (const path of [...graph.loadedRealPaths].sort((left, right) =>
-        left.localeCompare(right),
-      )) {
-        const hash = await hashRealPath(path)
-        if (hash === undefined) continue
-        const physicalIdentity = targetIdentity(path)
-        record(`${prefix}\u0000module\u0000${physicalIdentity}`, physicalIdentity, hash)
+    ): void => {
+      for (const module of graph.loadedModules) {
+        const logicalPath = snapshotIdentity(module.realPath)
+        const source = fileByPath.get(logicalPath)!
+        const physicalIdentity = targetIdentity(source.realPath)
+        record(
+          `${prefix}\u0000module\u0000${logicalPath}\u0000${physicalIdentity}`,
+          physicalIdentity,
+          hashByLogicalPath.get(logicalPath)!,
+        )
       }
       for (const edge of graph.edges) {
-        const identity = `${prefix}\u0000edge\u0000${edgeIdentity(edge)}`
-        /* Edge identity carries no file bytes of its own. Its empty hash is
-           deliberate: onLoad's module records above are the exact target's
-           bytes, while this preserves aliases, import kinds, and cycles. */
-        record(identity, "", "")
+        record(
+          `${prefix}\u0000edge\u0000${snapshotIdentity(edge.importer)}\u0000${edge.kind}:${stablePath(edge.specifier)}`,
+          "",
+          "",
+        )
       }
     }
-    if (resolvedEntryGraph.loadedRealPaths.has(canonicalEntry)) {
-      await recordGraph(
-        resolvedEntryGraph,
-        "entry",
+    recordGraph(
+      snapshotEntryGraph,
+      "entry",
+      (logicalIdentity, physicalIdentity, hash) => {
+        activationHashes.push([logicalIdentity, physicalIdentity, hash])
+        entryWholeHashes.push([
+          `entry\u0000${logicalIdentity}\u0000${physicalIdentity}`,
+          hash,
+        ])
+      },
+    )
+    if (snapshotViewGraph !== undefined) {
+      recordGraph(
+        snapshotViewGraph,
+        "view",
         (logicalIdentity, physicalIdentity, hash) => {
-          activationHashes.push([logicalIdentity, physicalIdentity, hash])
-          entryWholeHashes.push([
-            `entry\u0000${logicalIdentity}\u0000${physicalIdentity}`,
+          viewWholeHashes.push([
+            `view\u0000${logicalIdentity}\u0000${physicalIdentity}`,
             hash,
           ])
         },
       )
     }
-    if (resolvedViewGraph !== undefined) {
-      const canonicalView = await realpath(viewPath)
-      if (resolvedViewGraph.loadedRealPaths.has(canonicalView)) {
-        await recordGraph(
-          resolvedViewGraph,
-          "view",
-          (logicalIdentity, physicalIdentity, hash) => {
-            viewWholeHashes.push([
-              `view\u0000${logicalIdentity}\u0000${physicalIdentity}`,
-              hash,
-            ])
-          },
-        )
-      }
-    }
     activationHashes.sort((left, right) =>
       JSON.stringify(left).localeCompare(JSON.stringify(right)),
     )
-    entryWholeHashes.sort(([left], [right]) => left.localeCompare(right))
-    viewWholeHashes.sort(([left], [right]) => left.localeCompare(right))
-    const wholeHashes: Array<readonly [string, string]> = [
-      ...hashes.map(([name, hash]) => [name, hash] as const),
-      ...entryWholeHashes,
-      ...viewWholeHashes,
-    ]
-    wholeHashes.sort(([left], [right]) => left.localeCompare(right))
-    const whole = String(Bun.hash(JSON.stringify(wholeHashes)))
-    const activation = String(
-      Bun.hash(JSON.stringify(activationHashes)),
+    const wholeHashes: Array<readonly [string, string]> = collected.map(
+      (file) => [
+        `tree\u0000${file.path}\u0000${targetIdentity(file.realPath)}`,
+        hashByLogicalPath.get(file.path)!,
+      ],
     )
-    return { whole, activation }
+    wholeHashes.push(...entryWholeHashes, ...viewWholeHashes)
+    wholeHashes.sort(([left], [right]) => left.localeCompare(right))
+    const fingerprint = Object.freeze({
+      whole: String(Bun.hash(JSON.stringify(wholeHashes))),
+      activation: String(Bun.hash(JSON.stringify(activationHashes))),
+    })
+    return Object.freeze({
+      files: Object.freeze(encoded),
+      fingerprint,
+      transferDigest: digestEncodedContextTransferFiles(encoded),
+    })
+  } finally {
+    await rm(snapshotRoot, { recursive: true, force: true })
   }
 }
+
+export const collectContextTransferFiles = async (
+  directory: string,
+): Promise<ContextTransferFile[]> => [
+  ...(await collectContextTransferSnapshot(directory)).files,
+]
+
+export const makeDirectoryFingerprinter = (): DirectoryFingerprinter =>
+  async (directory) =>
+    (await collectContextTransferSnapshot(directory)).fingerprint

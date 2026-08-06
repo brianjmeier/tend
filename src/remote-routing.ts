@@ -1,0 +1,573 @@
+/** User-call routing at the reading daemon; hosting daemons remain authoritative. */
+
+import type { DaemonChannelClient } from "./daemon-channel-client"
+import {
+  ProcedureInfrastructureFailure,
+  type Procedure,
+  type ProcedureExecutionContext,
+} from "./daemon-server"
+import {
+  duplicateContextMessage,
+  duplicateSessionMessage,
+  machineUnreachableMessage,
+} from "./product-copy"
+import type { SnapshotMerger } from "./snapshot-merge"
+import type { AttachCommand } from "./tend/index"
+import { hasExactKeys, isRecord } from "./wire-vocabulary"
+
+export type RemoteRoutingPort = {
+  activate(
+    contextId: string,
+    expectedFingerprint: string,
+    invocationId?: string,
+  ): Promise<{ fingerprint: string; revision: number }>
+  clientForContext(contextId: string): DaemonChannelClient | undefined
+  clientForMachine(machineId: string): DaemonChannelClient | undefined
+  machineForContext(contextId: string): string | undefined
+  terminalForContext(contextId: string): string | undefined
+  machineIds(): string[]
+  wrapAttach(machineId: string, command: AttachCommand): AttachCommand
+}
+
+const invocationIdOf = (
+  execution?: ProcedureExecutionContext,
+): string | undefined =>
+  execution?.invocationId ?? execution?.retainedInvocationId
+
+const remoteInput = (
+  input: unknown,
+  execution?: ProcedureExecutionContext,
+): Record<string, unknown> => {
+  const body = isRecord(input) ? input : Object.create(null)
+  const invocationId = invocationIdOf(execution)
+  return invocationId === undefined
+    ? { ...body }
+    : { ...body, invocationId }
+}
+
+const contextIdOf = (input: unknown): string | undefined =>
+  isRecord(input) && typeof input.contextId === "string"
+    ? input.contextId
+    : undefined
+
+const sessionIdOf = (input: unknown): string | undefined =>
+  isRecord(input) && typeof input.id === "string" ? input.id : undefined
+
+const ambiguousContext = (contextId: string): Error =>
+  new Error(duplicateContextMessage(contextId))
+
+const ambiguousSession = (sessionId: string): Error =>
+  new Error(duplicateSessionMessage(sessionId))
+
+type ArchiveOwner = {
+  readonly machineId: string
+  readonly identity: string
+}
+
+const archiveOwnerIdentity = (
+  machineId: string,
+  session: Record<string, unknown>,
+): string =>
+  JSON.stringify([
+    machineId,
+    typeof session.contextId === "string" ? session.contextId : null,
+    typeof session.sourceName === "string" ? session.sourceName : null,
+  ])
+
+const archiveRepresentativeIdentity = (
+  machineId: string,
+  session: Record<string, unknown>,
+): string =>
+  JSON.stringify([
+    machineId === "local" ? 0 : 1,
+    machineId,
+    typeof session.contextId === "string" ? session.contextId : null,
+    typeof session.sourceName === "string" ? session.sourceName : null,
+    typeof session.displayName === "string" ? session.displayName : null,
+  ])
+
+const decodeAttach = (value: unknown): AttachCommand => {
+  if (!isRecord(value)) throw new Error("The remote attach command was refused.")
+  const keys = value.env === undefined ? ["argv"] : ["argv", "env"]
+  if (
+    !hasExactKeys(value, keys) ||
+    !Array.isArray(value.argv) ||
+    value.argv.length === 0 ||
+    value.argv.some(
+      (word) =>
+        typeof word !== "string" || word.length === 0 || word.includes("\0"),
+    ) ||
+    (value.env !== undefined &&
+      (!isRecord(value.env) ||
+        Object.entries(value.env).some(
+          ([name, entry]) =>
+            !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ||
+            typeof entry !== "string" ||
+            entry.includes("\0"),
+        )))
+  ) {
+    throw new Error("The remote attach command was refused.")
+  }
+  return {
+    argv: [...value.argv] as string[],
+    ...(value.env === undefined
+      ? {}
+      : { env: { ...(value.env as Record<string, string>) } }),
+  }
+}
+
+const decodeList = (
+  value: unknown,
+  key: "sessions" | "tools",
+): unknown[] => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, [key]) ||
+    !Array.isArray(value[key])
+  ) {
+    throw new Error(`The remote ${key} response was refused.`)
+  }
+  return value[key]
+}
+
+/** Start independent machine reads together, join every admitted read, then
+ * preserve declaration order or report its first failure. */
+const settleInOrder = async <Value>(
+  operations: readonly Promise<Value>[],
+): Promise<Value[]> => {
+  const outcomes = await Promise.allSettled(operations)
+  const values: Value[] = []
+  for (const outcome of outcomes) {
+    if (outcome.status === "rejected") throw outcome.reason
+    values.push(outcome.value)
+  }
+  return values
+}
+
+export const createRemoteProcedureRouter = (options: {
+  readonly local: Record<string, Procedure>
+  readonly localCommand: (name: string) => Procedure | undefined
+  readonly merger: SnapshotMerger
+  readonly remote: RemoteRoutingPort
+  readonly localFacts: (
+    contextId: string,
+  ) => { machine: string; terminal: string } | undefined
+}): {
+  procedures: Record<string, Procedure>
+  resolveProcedure(name: string): Procedure | undefined
+} => {
+  const archivedOwners = new Map<string, readonly ArchiveOwner[]>()
+  let collectArchived:
+    | ((
+        input: unknown,
+        execution?: ProcedureExecutionContext,
+      ) => Promise<unknown[]>)
+    | undefined
+
+  const remoteContext = (
+    input: unknown,
+  ):
+    | { machineId: string; client: DaemonChannelClient | undefined }
+    | undefined => {
+    const contextId = contextIdOf(input)
+    if (contextId === undefined) return undefined
+    if (options.merger.contextIsAmbiguous(contextId)) {
+      throw ambiguousContext(contextId)
+    }
+    const machineId = options.remote.machineForContext(contextId)
+    return machineId === undefined || machineId === "local"
+      ? undefined
+      : { machineId, client: options.remote.clientForContext(contextId) }
+  }
+
+  const clientForSession = async (
+    input: unknown,
+  ): Promise<
+    | { machineId: string; client: DaemonChannelClient | undefined }
+    | undefined
+  > => {
+    const sessionId = sessionIdOf(input)
+    if (sessionId === undefined) return undefined
+    if (options.merger.sessionIsAmbiguous(sessionId)) {
+      throw ambiguousSession(sessionId)
+    }
+    if (collectArchived !== undefined) await collectArchived({})
+    if (options.merger.sessionIsAmbiguous(sessionId)) {
+      throw ambiguousSession(sessionId)
+    }
+    const archivedClaims = archivedOwners.get(sessionId)
+    const liveOwner = options.merger.machineForSession(sessionId)
+    if (
+      (liveOwner !== undefined && archivedClaims !== undefined) ||
+      (archivedClaims !== undefined && archivedClaims.length > 1)
+    ) {
+      throw ambiguousSession(sessionId)
+    }
+    const machineId = liveOwner ?? archivedClaims?.[0]?.machineId
+    if (machineId === undefined || machineId === "local") return undefined
+    return { machineId, client: options.remote.clientForMachine(machineId) }
+  }
+
+  const requireClient = (target: {
+    machineId: string
+    client: DaemonChannelClient | undefined
+  }): DaemonChannelClient => {
+    if (target.client === undefined) {
+      throw new Error(machineUnreachableMessage(target.machineId))
+    }
+    return target.client
+  }
+
+  const callRemote = async (
+    target: { machineId: string; client: DaemonChannelClient | undefined },
+    name: string,
+    input: unknown,
+    execution?: ProcedureExecutionContext,
+  ): Promise<unknown> => {
+    const client = requireClient(target)
+    try {
+      return await client.rpc(name, remoteInput(input, execution))
+    } catch (error) {
+      if (
+        invocationIdOf(execution) !== undefined &&
+        error instanceof Error &&
+        error.message === machineUnreachableMessage(target.machineId)
+      ) {
+        throw new ProcedureInfrastructureFailure()
+      }
+      throw error
+    }
+  }
+
+  const forwardContext = (name: string, local: Procedure): Procedure =>
+    async (input, execution) => {
+      if (execution?.caller?.kind === "agent") return local(input, execution)
+      const target = remoteContext(input)
+      if (target === undefined) return local(input, execution)
+      return callRemote(target, name, input, execution)
+    }
+
+  const forwardSession = (name: string, local: Procedure): Procedure =>
+    async (input, execution) => {
+      if (execution?.caller?.kind === "agent") return local(input, execution)
+      const target = await clientForSession(input)
+      return target === undefined
+        ? local(input, execution)
+        : callRemote(target, name, input, execution)
+    }
+
+  const procedures = { ...options.local }
+  for (const name of ["draw", "sessions.spawn"] as const) {
+    const local = options.local[name]
+    if (local !== undefined) procedures[name] = forwardContext(name, local)
+  }
+  for (const name of [
+    "sessions.kill",
+    "sessions.revive",
+    "sessions.draw",
+    "sessions.archive",
+    "sessions.rename",
+  ] as const) {
+    const local = options.local[name]
+    if (local !== undefined) procedures[name] = forwardSession(name, local)
+  }
+
+  const localMove = options.local["sessions.move"]
+  if (localMove !== undefined) {
+    procedures["sessions.move"] = async (input, execution) => {
+      if (execution?.caller?.kind === "agent") return localMove(input, execution)
+      const source = await clientForSession(input)
+      const destinationId = contextIdOf(input)
+      if (
+        destinationId !== undefined &&
+        options.merger.contextIsAmbiguous(destinationId)
+      ) {
+        throw ambiguousContext(destinationId)
+      }
+      const destinationMachine =
+        destinationId === undefined
+          ? undefined
+          : options.remote.machineForContext(destinationId) ??
+            options.localFacts(destinationId)?.machine
+      if (source === undefined) {
+        if (destinationMachine !== undefined && destinationMachine !== "local") {
+          const sessionId = sessionIdOf(input) ?? ""
+          const session = options.merger
+            .current()
+            .contexts.flatMap((context) => context.sessions)
+            .find((candidate) => candidate.id === sessionId)
+          const destinationTerminal =
+            destinationId === undefined
+              ? undefined
+              : options.remote.terminalForContext(destinationId)
+          if (session !== undefined && destinationTerminal !== undefined) {
+            throw new Error(
+              `The session "${sessionId}" lives on ${session.machine}/${session.terminal}; ` +
+                `"${destinationId}" declares ${destinationMachine}/${destinationTerminal} — ` +
+                "a move is legal only between contexts declaring the same machine and terminal.",
+            )
+          }
+        }
+        return localMove(input, execution)
+      }
+      if (destinationMachine !== source.machineId) {
+        const sessionId = sessionIdOf(input) ?? ""
+        const session = options.merger
+          .current()
+          .contexts.flatMap((context) => context.sessions)
+          .find((candidate) => candidate.id === sessionId)
+        const destinationTerminal =
+          destinationId === undefined
+            ? undefined
+            : options.localFacts(destinationId)?.terminal ??
+              options.remote.terminalForContext(destinationId)
+        throw new Error(
+          `The session "${sessionId}" lives on ${source.machineId}/${session?.terminal ?? "unknown"}; ` +
+            `"${destinationId ?? ""}" declares ${destinationMachine ?? "unknown"}/${destinationTerminal ?? "unknown"} — ` +
+            "a move is legal only between contexts declaring the same machine and terminal.",
+        )
+      }
+      return callRemote(source, "sessions.move", input, execution)
+    }
+  }
+
+  const localArchived = options.local["sessions.archived"]
+  collectArchived =
+    localArchived === undefined
+      ? undefined
+      : async (
+          input: unknown,
+          execution?: ProcedureExecutionContext,
+        ): Promise<unknown[]> => {
+          const representatives = new Map<string, unknown>()
+          const representativeIdentities = new Map<string, string>()
+          const unidentified: unknown[] = []
+          const owners = new Map<string, Map<string, ArchiveOwner>>()
+          const collect = (machineId: string, sessions: unknown[]): void => {
+            for (const session of sessions) {
+              if (!isRecord(session) || typeof session.id !== "string") {
+                unidentified.push(session)
+                continue
+              }
+              const representativeIdentity = archiveRepresentativeIdentity(
+                machineId,
+                session,
+              )
+              const existingRepresentative = representativeIdentities.get(
+                session.id,
+              )
+              if (
+                existingRepresentative === undefined ||
+                representativeIdentity < existingRepresentative
+              ) {
+                representatives.set(session.id, session)
+                representativeIdentities.set(
+                  session.id,
+                  representativeIdentity,
+                )
+              }
+              const claims =
+                owners.get(session.id) ?? new Map<string, ArchiveOwner>()
+              const identity = archiveOwnerIdentity(machineId, session)
+              claims.set(identity, { machineId, identity })
+              owners.set(session.id, claims)
+            }
+          }
+
+          collect(
+            "local",
+            decodeList(await localArchived(input, execution), "sessions"),
+          )
+          const machineIds = options.remote
+            .machineIds()
+            .sort((left, right) => left.localeCompare(right))
+          const remoteArchives = await settleInOrder(
+            machineIds.map(async (machineId) => {
+              const client = options.remote.clientForMachine(machineId)
+              if (client === undefined) {
+                throw new Error(machineUnreachableMessage(machineId))
+              }
+              return decodeList(
+                await callRemote(
+                  { machineId, client },
+                  "sessions.archived",
+                  input,
+                  execution,
+                ),
+                "sessions",
+              )
+            }),
+          )
+          for (let index = 0; index < machineIds.length; index += 1) {
+            collect(machineIds[index]!, remoteArchives[index]!)
+          }
+
+          archivedOwners.clear()
+          for (const [sessionId, claims] of owners) {
+            archivedOwners.set(
+              sessionId,
+              [...claims.values()].sort((left, right) =>
+                left.identity < right.identity
+                  ? -1
+                  : left.identity > right.identity
+                    ? 1
+                    : 0,
+              ),
+            )
+          }
+          return [...representatives.values(), ...unidentified]
+        }
+  if (localArchived !== undefined) {
+    procedures["sessions.archived"] = async (input, execution) => {
+      return { sessions: await collectArchived!(input, execution) }
+    }
+  }
+
+  const localRestore = options.local["sessions.restore"]
+  if (localRestore !== undefined) {
+    procedures["sessions.restore"] = async (input, execution) => {
+      const sessionId = sessionIdOf(input)
+      if (sessionId !== undefined && collectArchived !== undefined) {
+        await collectArchived({})
+      }
+      const owners =
+        sessionId === undefined ? undefined : archivedOwners.get(sessionId)
+      const liveOwner =
+        sessionId === undefined
+          ? undefined
+          : options.merger.machineForSession(sessionId)
+      if (
+        (sessionId !== undefined &&
+          options.merger.sessionIsAmbiguous(sessionId)) ||
+        (liveOwner !== undefined && owners !== undefined) ||
+        (owners !== undefined && owners.length > 1)
+      ) {
+        throw ambiguousSession(sessionId!)
+      }
+      const machineId = liveOwner ?? owners?.[0]?.machineId
+      const target =
+        machineId === undefined || machineId === "local"
+          ? undefined
+          : {
+              machineId,
+              client: options.remote.clientForMachine(machineId),
+            }
+      return target === undefined
+        ? localRestore(input, execution)
+        : callRemote(target, "sessions.restore", input, execution)
+    }
+  }
+
+  const localAttach = options.local["sessions.attach"]
+  if (localAttach !== undefined) {
+    procedures["sessions.attach"] = async (input, execution) => {
+      const target = await clientForSession(input)
+      if (target === undefined) return localAttach(input, execution)
+      const command = decodeAttach(
+        await callRemote(target, "sessions.attach", input, execution),
+      )
+      return options.remote.wrapAttach(target.machineId, command)
+    }
+  }
+
+  const localTools = options.local.tools
+  if (localTools !== undefined) {
+    procedures.tools = async (input, execution) => {
+      if (execution?.caller?.kind === "agent") return localTools(input, execution)
+      const tools = decodeList(await localTools(input, execution), "tools")
+      const remoteTools = await settleInOrder(
+        options.remote.machineIds().map(async (machineId) => {
+          const client = options.remote.clientForMachine(machineId)
+          return client === undefined
+            ? []
+            : decodeList(
+                await callRemote(
+                  { machineId, client },
+                  "tools",
+                  input,
+                  execution,
+                ),
+                "tools",
+              )
+        }),
+      )
+      for (const discovered of remoteTools) {
+        tools.push(...discovered)
+      }
+      return { tools }
+    }
+  }
+
+  const localReload = options.local["host.reload"]
+  if (localReload !== undefined) {
+    procedures["host.reload"] = async (input, execution) => {
+      const contextId = contextIdOf(input)
+      const fingerprint =
+        isRecord(input) && typeof input.expectedFingerprint === "string"
+          ? input.expectedFingerprint
+          : undefined
+      if (
+        contextId !== undefined &&
+        options.merger.contextIsAmbiguous(contextId)
+      ) {
+        throw ambiguousContext(contextId)
+      }
+      const machineId =
+        contextId === undefined
+          ? undefined
+          : options.remote.machineForContext(contextId)
+      if (
+        contextId === undefined ||
+        fingerprint === undefined ||
+        machineId === undefined
+      ) {
+        return localReload(input, execution)
+      }
+      try {
+        const invocationId = invocationIdOf(execution)
+        return await options.remote.activate(
+          contextId,
+          fingerprint,
+          invocationId,
+        )
+      } catch (error) {
+        if (
+          invocationIdOf(execution) !== undefined &&
+          error instanceof Error &&
+          error.message === machineUnreachableMessage(machineId)
+        ) {
+          throw new ProcedureInfrastructureFailure()
+        }
+        throw error
+      }
+    }
+  }
+
+  return {
+    procedures,
+    resolveProcedure: (name) => {
+      const segments = name.split(".")
+      if (segments.length !== 3 || segments[0] !== "commands") {
+        return options.localCommand(name)
+      }
+      const contextId = segments[1]!
+      if (options.merger.contextIsAmbiguous(contextId)) {
+        return async () => {
+          throw ambiguousContext(contextId)
+        }
+      }
+      const machineId = options.remote.machineForContext(contextId)
+      if (machineId === undefined || machineId === "local") {
+        return options.localCommand(name)
+      }
+      const client = options.remote.clientForContext(contextId)
+      if (client === undefined) {
+        return async () => {
+          throw new Error(machineUnreachableMessage(machineId))
+        }
+      }
+      return (input, execution) =>
+        callRemote({ machineId, client }, name, input, execution)
+    },
+  }
+}

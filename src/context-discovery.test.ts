@@ -1,18 +1,23 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
+import * as fsPromises from "node:fs/promises"
 import {
   chmod,
   mkdir,
   mkdtemp,
+  rename,
   rm,
   symlink,
+  truncate,
   unlink,
   utimes,
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import {
+  collectContextTransferSnapshot,
+  collectContextTransferFiles,
   discoverContextDirectories,
   makeDirectoryFingerprinter,
   wholeTreePathIdentity,
@@ -745,5 +750,747 @@ describe("makeDirectoryFingerprinter", () => {
     await rm(join(directory, "extra.ts"))
     const after = await fingerprint(directory)
     expect(after.whole).not.toBe(before.whole)
+  })
+})
+
+describe("collectContextTransferFiles", () => {
+  test("collects the complete logical tree, flattening external links and cutting cycles", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    const external = join(root, "external")
+    await mkdir(external)
+    await writeFile(join(external, "helper.ts"), "export const value = 7\n")
+    await symlink(external, join(directory, "lib"))
+    await symlink(directory, join(external, "cycle"))
+    await writeFile(join(directory, "notes.md"), "notes\n")
+    await writeFile(join(directory, ".secret"), "skip\n")
+
+    const files = await collectContextTransferFiles(directory)
+
+    expect(files.map((file) => file.path)).toEqual([
+      "lib/helper.ts",
+      "notes.md",
+      "tend.context.ts",
+    ])
+    expect(
+      Buffer.from(files[0]!.contents, "base64").toString("utf8"),
+    ).toBe("export const value = 7\n")
+  })
+
+  test("refuses a direct out-of-tree relative dependency instead of emitting an incomplete transfer", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(join(root, "contexts"), "workers")
+    const shared = join(root, "contexts", "shared")
+    await mkdir(shared)
+    await writeFile(join(shared, "helper.ts"), `export const title = "shared"`)
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import { title } from "../shared/helper"\nexport default title\n`,
+    )
+
+    const localBuild = await Bun.build({
+      entrypoints: [join(directory, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(localBuild.success).toBe(true)
+
+    await expect(collectContextTransferFiles(directory)).rejects.toThrow(
+      "The context transfer layout is ambiguous.",
+    )
+  })
+
+  test("refuses a direct absolute out-of-tree dependency accepted by the local build", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(join(root, "contexts"), "workers")
+    const shared = join(root, "shared.ts")
+    await writeFile(shared, `export const title = "shared"`)
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import { title } from ${JSON.stringify(shared)}\nexport default title\n`,
+    )
+
+    const localBuild = await Bun.build({
+      entrypoints: [join(directory, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(localBuild.success).toBe(true)
+
+    await expect(collectContextTransferFiles(directory)).rejects.toThrow(
+      "The context transfer layout is ambiguous.",
+    )
+  })
+
+  test("refuses a dynamic absolute out-of-tree dependency accepted by the local build", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(join(root, "contexts"), "workers")
+    const shared = join(root, "shared.ts")
+    await writeFile(shared, `export const title = "shared"`)
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `const { title } = await import(${JSON.stringify(shared)})\nexport default title\n`,
+    )
+
+    const localBuild = await Bun.build({
+      entrypoints: [join(directory, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(localBuild.success).toBe(true)
+
+    await expect(collectContextTransferFiles(directory)).rejects.toThrow(
+      "The context transfer layout is ambiguous.",
+    )
+  })
+
+  test("rebuilds package exports using only the emitted transfer tree", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(join(root, "contexts"), "workers")
+    const shared = join(root, "shared")
+    const packageDirectory = join(shared, "node_modules", "fixture-pkg")
+    await mkdir(join(packageDirectory, "src"), { recursive: true })
+    await writeFile(
+      join(packageDirectory, "package.json"),
+      JSON.stringify({
+        name: "fixture-pkg",
+        type: "module",
+        exports: { ".": "./src/value.ts" },
+      }),
+    )
+    await writeFile(
+      join(packageDirectory, "src", "value.ts"),
+      `export const title = "from exports"`,
+    )
+    await writeFile(
+      join(shared, "helper.ts"),
+      `export { title } from "fixture-pkg"`,
+    )
+    await symlink(join(shared, "helper.ts"), join(directory, "helper.ts"))
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import { title } from "./helper"\nexport default title\n`,
+    )
+
+    const localBuild = await Bun.build({
+      entrypoints: [join(directory, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(localBuild.success).toBe(true)
+
+    const files = await collectContextTransferFiles(directory)
+    const reconstructed = join(root, "reconstructed-package-exports")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      const target = join(reconstructed, file.path)
+      await mkdir(dirname(target), { recursive: true })
+      await writeFile(target, Buffer.from(file.contents, "base64"))
+    }
+    const transferredBuild = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+
+    expect(files.map((file) => file.path)).toContain(
+      "node_modules/fixture-pkg/package.json",
+    )
+    expect(transferredBuild.success).toBe(true)
+  })
+
+  test("rebuilds a package entry field without transferring unrelated node_modules", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(join(root, "contexts"), "workers")
+    const packageDirectory = join(directory, "node_modules", "entry-pkg")
+    await mkdir(join(packageDirectory, "lib"), { recursive: true })
+    await writeFile(
+      join(packageDirectory, "package.json"),
+      JSON.stringify({ name: "entry-pkg", main: "./lib/value.ts" }),
+    )
+    await writeFile(
+      join(packageDirectory, "lib", "value.ts"),
+      `export const title = "from main"`,
+    )
+    const unrelated = join(directory, "node_modules", "unrelated-pkg")
+    await mkdir(unrelated)
+    await writeFile(
+      join(unrelated, "package.json"),
+      JSON.stringify({ name: "unrelated-pkg", main: "./index.ts" }),
+    )
+    await writeFile(join(unrelated, "index.ts"), `export default "unused"`)
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import { title } from "entry-pkg"\nexport default title\n`,
+    )
+
+    const localBuild = await Bun.build({
+      entrypoints: [join(directory, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(localBuild.success).toBe(true)
+
+    const files = await collectContextTransferFiles(directory)
+    const paths = files.map((file) => file.path)
+    const reconstructed = join(root, "reconstructed-package-main")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      const target = join(reconstructed, file.path)
+      await mkdir(dirname(target), { recursive: true })
+      await writeFile(target, Buffer.from(file.contents, "base64"))
+    }
+    const transferredBuild = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+
+    expect(paths).toContain("node_modules/entry-pkg/package.json")
+    expect(paths).toContain("node_modules/entry-pkg/lib/value.ts")
+    expect(paths.some((path) => path.includes("unrelated-pkg"))).toBe(false)
+    expect(transferredBuild.success).toBe(true)
+  })
+
+  test("refuses a package manifest changed between live resolution and captured bytes", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    const packageDirectory = join(directory, "node_modules", "swap-pkg")
+    await mkdir(packageDirectory, { recursive: true })
+    const manifest = join(packageDirectory, "package.json")
+    const replacement = join(root, "swap-pkg.next.json")
+    await writeFile(
+      manifest,
+      JSON.stringify({ name: "swap-pkg", main: "./a.ts" }),
+    )
+    await writeFile(join(packageDirectory, "a.ts"), `export default "A"`)
+    await writeFile(join(packageDirectory, "b.ts"), `export default "B"`)
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import value from "swap-pkg"\nexport default value\n`,
+    )
+    await writeFile(
+      replacement,
+      JSON.stringify({ name: "swap-pkg", main: "./b.ts" }),
+    )
+    const realOpen = fsPromises.open.bind(fsPromises)
+    let swapped = false
+    const openSpy = spyOn(fsPromises, "open").mockImplementation(
+      async (path, flags, mode) => {
+        const handle = await realOpen(path, flags, mode)
+        if (!String(path).endsWith("/swap-pkg/a.ts") || swapped) return handle
+        return new Proxy(handle, {
+          get(target, property, receiver) {
+            if (property === "close") {
+              return async () => {
+                await target.close()
+                await rename(replacement, manifest)
+                swapped = true
+              }
+            }
+            const value = Reflect.get(target, property, receiver)
+            return typeof value === "function" ? value.bind(target) : value
+          },
+        })
+      },
+    )
+
+    try {
+      await expect(
+        collectContextTransferSnapshot(directory),
+      ).rejects.toThrow("The context changed during transfer collection.")
+      expect(swapped).toBe(true)
+    } finally {
+      openSpy.mockRestore()
+    }
+  })
+
+  test("refuses an emitted tree whose successful resolver transcript selects a different captured module", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    const packageDirectory = join(directory, "node_modules", "transcript-pkg")
+    await mkdir(packageDirectory, { recursive: true })
+    const manifest = join(packageDirectory, "package.json")
+    const replacement = join(root, "transcript-pkg.next.json")
+    await writeFile(
+      manifest,
+      JSON.stringify({ name: "transcript-pkg", main: "./a.ts" }),
+    )
+    await writeFile(join(packageDirectory, "a.ts"), `export default "A"`)
+    await writeFile(join(packageDirectory, "b.ts"), `export default "B"`)
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      [
+        `import selected from "transcript-pkg"`,
+        `import captured from "./node_modules/transcript-pkg/b.ts"`,
+        `export default selected + captured`,
+      ].join("\n"),
+    )
+    await writeFile(
+      replacement,
+      JSON.stringify({ name: "transcript-pkg", main: "./b.ts" }),
+    )
+    const realOpen = fsPromises.open.bind(fsPromises)
+    let swapped = false
+    const openSpy = spyOn(fsPromises, "open").mockImplementation(
+      async (path, flags, mode) => {
+        const handle = await realOpen(path, flags, mode)
+        if (!String(path).endsWith("/transcript-pkg/a.ts") || swapped) {
+          return handle
+        }
+        return new Proxy(handle, {
+          get(target, property, receiver) {
+            if (property === "close") {
+              return async () => {
+                await target.close()
+                await rename(replacement, manifest)
+                swapped = true
+              }
+            }
+            const value = Reflect.get(target, property, receiver)
+            return typeof value === "function" ? value.bind(target) : value
+          },
+        })
+      },
+    )
+
+    try {
+      await expect(
+        collectContextTransferSnapshot(directory),
+      ).rejects.toThrow("The context changed during transfer collection.")
+      expect(swapped).toBe(true)
+    } finally {
+      openSpy.mockRestore()
+    }
+  })
+
+  test("rebuilds a bare package resolved from an ancestor using only the emitted transfer tree", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(join(root, "contexts"), "workers")
+    const packageDirectory = join(root, "node_modules", "ancestor-pkg")
+    await mkdir(join(packageDirectory, "src"), { recursive: true })
+    await writeFile(
+      join(packageDirectory, "package.json"),
+      JSON.stringify({
+        name: "ancestor-pkg",
+        exports: "./src/value.ts",
+      }),
+    )
+    await writeFile(
+      join(packageDirectory, "src", "value.ts"),
+      `export const title = "ancestor package"`,
+    )
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import { title } from "ancestor-pkg"\nexport default title\n`,
+    )
+
+    const localBuild = await Bun.build({
+      entrypoints: [join(directory, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(localBuild.success).toBe(true)
+
+    const files = await collectContextTransferFiles(directory)
+    const reconstructed = join(root, "reconstructed-ancestor-package")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      const target = join(reconstructed, file.path)
+      await mkdir(dirname(target), { recursive: true })
+      await writeFile(target, Buffer.from(file.contents, "base64"))
+    }
+    const transferredBuild = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+
+    expect(files.map((file) => file.path)).toContain(
+      "node_modules/ancestor-pkg/package.json",
+    )
+    expect(transferredBuild.success).toBe(true)
+  })
+
+  test("rebuilds through nested package boundaries using only the emitted transfer tree", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(join(root, "contexts"), "workers")
+    const shared = join(root, "shared-nested-boundary")
+    const packageDirectory = join(shared, "node_modules", "boundary-pkg")
+    await mkdir(join(packageDirectory, "nested"), { recursive: true })
+    await writeFile(
+      join(packageDirectory, "package.json"),
+      JSON.stringify({
+        name: "boundary-pkg",
+        type: "module",
+        exports: "./entry.js",
+      }),
+    )
+    await writeFile(
+      join(packageDirectory, "entry.js"),
+      `export { title } from "./nested"`,
+    )
+    await writeFile(
+      join(packageDirectory, "nested", "package.json"),
+      JSON.stringify({ main: "./value.js" }),
+    )
+    await writeFile(
+      join(packageDirectory, "nested", "value.js"),
+      `export const title = "nested boundary"`,
+    )
+    await writeFile(
+      join(shared, "helper.ts"),
+      `export { title } from "boundary-pkg"`,
+    )
+    await symlink(join(shared, "helper.ts"), join(directory, "helper.ts"))
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import { title } from "./helper"\nexport default title\n`,
+    )
+
+    const localBuild = await Bun.build({
+      entrypoints: [join(directory, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(localBuild.success).toBe(true)
+
+    const files = await collectContextTransferFiles(directory)
+    const paths = files.map((file) => file.path)
+    const reconstructed = join(root, "reconstructed-package-boundaries")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      const target = join(reconstructed, file.path)
+      await mkdir(dirname(target), { recursive: true })
+      await writeFile(target, Buffer.from(file.contents, "base64"))
+    }
+    const transferredBuild = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+
+    expect(paths).toContain("node_modules/boundary-pkg/package.json")
+    expect(paths).toContain(
+      "node_modules/boundary-pkg/nested/package.json",
+    )
+    expect(transferredBuild.success).toBe(true)
+  })
+
+  test("preserves a linked external entry's transitive import graph", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    const shared = join(root, "shared")
+    await mkdir(shared)
+    await writeFile(
+      join(shared, "helper.ts"),
+      `export { title } from "./nested"`,
+    )
+    await writeFile(join(shared, "nested.ts"), `export const title = "shared"`)
+    await symlink(join(shared, "helper.ts"), join(directory, "helper.ts"))
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import { title } from "./helper"\nexport default title\n`,
+    )
+
+    const files = await collectContextTransferFiles(directory)
+
+    expect(files.map((file) => file.path)).toEqual([
+      "helper.ts",
+      "nested.ts",
+      "tend.context.ts",
+    ])
+    const reconstructed = join(root, "reconstructed")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      await writeFile(
+        join(reconstructed, file.path),
+        Buffer.from(file.contents, "base64"),
+      )
+    }
+    const built = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(built.success).toBe(true)
+  })
+
+  test("refuses an external graph that collides with an in-tree logical path", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    const shared = join(root, "shared-collision")
+    await mkdir(shared)
+    await writeFile(
+      join(shared, "helper.ts"),
+      `export { title } from "./nested"`,
+    )
+    await writeFile(join(shared, "nested.ts"), `export const title = "external"`)
+    await writeFile(join(directory, "nested.ts"), `export const title = "local"`)
+    await symlink(join(shared, "helper.ts"), join(directory, "helper.ts"))
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import { title } from "./helper"\nexport default title\n`,
+    )
+
+    const localBuild = await Bun.build({
+      entrypoints: [join(directory, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(localBuild.success).toBe(true)
+    await expect(collectContextTransferFiles(directory)).rejects.toThrow(
+      "The context transfer layout is ambiguous.",
+    )
+  })
+
+  test("keeps independent external linked graphs with their own anchors", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    const left = join(root, "left-graph")
+    const right = join(root, "right-graph")
+    await mkdir(left)
+    await mkdir(right)
+    await writeFile(
+      join(left, "helper.ts"),
+      `export { left } from "./left-value"`,
+    )
+    await writeFile(join(left, "left-value.ts"), `export const left = "left"`)
+    await writeFile(
+      join(right, "helper.ts"),
+      `export { right } from "./right-value"`,
+    )
+    await writeFile(
+      join(right, "right-value.ts"),
+      `export const right = "right"`,
+    )
+    await symlink(join(left, "helper.ts"), join(directory, "left.ts"))
+    await symlink(join(right, "helper.ts"), join(directory, "right.ts"))
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      [
+        `import { left } from "./left"`,
+        `import { right } from "./right"`,
+        `export default left + right`,
+      ].join("\n"),
+    )
+
+    const files = await collectContextTransferFiles(directory)
+
+    expect(files.map((file) => file.path)).toEqual([
+      "left-value.ts",
+      "left.ts",
+      "right-value.ts",
+      "right.ts",
+      "tend.context.ts",
+    ])
+    const reconstructed = join(root, "reconstructed-independent")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      await writeFile(
+        join(reconstructed, file.path),
+        Buffer.from(file.contents, "base64"),
+      )
+    }
+    const remoteBuild = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(remoteBuild.success).toBe(true)
+  })
+
+  test("preserves a linked external graph whose sibling is itself linked", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    const graph = join(root, "linked-graph")
+    const dependency = join(root, "linked-dependency")
+    await mkdir(graph)
+    await mkdir(dependency)
+    await writeFile(
+      join(graph, "helper.ts"),
+      `export { title } from "./nested"`,
+    )
+    await writeFile(
+      join(dependency, "nested.ts"),
+      `export const title = "linked"`,
+    )
+    await symlink(join(dependency, "nested.ts"), join(graph, "nested.ts"))
+    await symlink(join(graph, "helper.ts"), join(directory, "helper.ts"))
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import { title } from "./helper"\nexport default title\n`,
+    )
+
+    const files = await collectContextTransferFiles(directory)
+
+    expect(files.map((file) => file.path)).toEqual([
+      "helper.ts",
+      "nested.ts",
+      "tend.context.ts",
+    ])
+    const reconstructed = join(root, "reconstructed-linked-sibling")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      await writeFile(
+        join(reconstructed, file.path),
+        Buffer.from(file.contents, "base64"),
+      )
+    }
+    const remoteBuild = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(remoteBuild.success).toBe(true)
+  })
+
+  test("refuses an external graph whose relative layout escapes its anchor", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    const shared = join(root, "shared-escape")
+    const deep = join(shared, "deep")
+    await mkdir(deep, { recursive: true })
+    await writeFile(
+      join(deep, "helper.ts"),
+      `export { title } from "../outside"`,
+    )
+    await writeFile(join(shared, "outside.ts"), `export const title = "safe"`)
+    await symlink(join(deep, "helper.ts"), join(directory, "helper.ts"))
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import { title } from "./helper"\nexport default title\n`,
+    )
+
+    const localBuild = await Bun.build({
+      entrypoints: [join(directory, "tend.context.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(localBuild.success).toBe(true)
+    await expect(collectContextTransferFiles(directory)).rejects.toThrow(
+      "The context transfer layout is ambiguous.",
+    )
+  })
+
+  test("shares the inclusive 4,096-file budget with package graph additions", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    const ordinary = Array.from({ length: 4_095 }, (_, index) =>
+      join(directory, `fixture-${index.toString().padStart(4, "0")}.txt`),
+    )
+    for (let offset = 0; offset < ordinary.length; offset += 128) {
+      await Promise.all(
+        ordinary.slice(offset, offset + 128).map((path) => writeFile(path, "")),
+      )
+    }
+    const packageDirectory = join(directory, "node_modules", "budget-pkg")
+    await mkdir(packageDirectory, { recursive: true })
+    await writeFile(
+      join(packageDirectory, "package.json"),
+      JSON.stringify({ name: "budget-pkg", main: "./index.ts" }),
+    )
+    await writeFile(join(packageDirectory, "index.ts"), "export default 1\n")
+
+    await expect(collectContextTransferFiles(directory)).resolves.toHaveLength(
+      4_096,
+    )
+
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `import value from "budget-pkg"\nexport default value\n`,
+    )
+    await expect(collectContextTransferFiles(directory)).rejects.toThrow(
+      "The context transfer exceeds its 4,096-file or 64 MiB limit.",
+    )
+  }, 30_000)
+
+  test("refuses the 64 MiB aggregate budget before retaining oversized bytes", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    const oversized = join(directory, "oversized.bin")
+    await writeFile(oversized, "")
+    await truncate(oversized, 64 * 1024 * 1024)
+
+    await expect(collectContextTransferFiles(directory)).rejects.toThrow(
+      "The context transfer exceeds its 4,096-file or 64 MiB limit.",
+    )
+  })
+
+  test("never fingerprints mixed generations from two aliases to one source", async () => {
+    const root = await temporaryRoot()
+    const directory = await contextDirectory(root, "workers")
+    const shared = join(root, "shared-alias.ts")
+    const replacement = join(root, "shared-alias.next.ts")
+    const generation = (value: string) =>
+      `export const value = ${JSON.stringify(value)}\n`
+    await writeFile(shared, generation("B"))
+    await symlink(shared, join(directory, "alias-a.ts"))
+    await symlink(shared, join(directory, "alias-b.ts"))
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      [
+        `import { value as left } from "./alias-a"`,
+        `import { value as right } from "./alias-b"`,
+        `export default left + right`,
+      ].join("\n"),
+    )
+    const authored = await collectContextTransferSnapshot(directory)
+
+    await writeFile(shared, generation("A"))
+    const expected = await collectContextTransferSnapshot(directory)
+    await writeFile(replacement, generation("B"))
+    const realOpen = fsPromises.open.bind(fsPromises)
+    let swapped = false
+    const openSpy = spyOn(fsPromises, "open").mockImplementation(
+      async (path, flags, mode) => {
+        const handle = await realOpen(path, flags, mode)
+        if (!String(path).endsWith("/shared-alias.ts") || swapped) return handle
+        return new Proxy(handle, {
+          get(target, property, receiver) {
+            if (property === "close") {
+              return async () => {
+                await target.close()
+                await rename(replacement, shared)
+                swapped = true
+              }
+            }
+            const value = Reflect.get(target, property, receiver)
+            return typeof value === "function" ? value.bind(target) : value
+          },
+        })
+      },
+    )
+
+    try {
+      const hybrid = await collectContextTransferSnapshot(directory)
+      expect(swapped).toBe(true)
+      expect(hybrid.fingerprint).toEqual(expected.fingerprint)
+      expect(hybrid.transferDigest).toBe(expected.transferDigest)
+      expect(hybrid.fingerprint).not.toEqual(authored.fingerprint)
+      expect(
+        hybrid.files
+          .filter((file) => file.path.startsWith("alias-"))
+          .map((file) => Buffer.from(file.contents, "base64").toString()),
+      ).toEqual([generation("A"), generation("A")])
+    } finally {
+      openSpy.mockRestore()
+    }
   })
 })

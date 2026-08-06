@@ -2476,3 +2476,3219 @@ Branch/HEAD remain `claude/fresh-canvas` at exact base
 explicit-path staging. No push, dependency install, Tend/user configuration
 access, cutover, Arc F work, or unrelated-file action occurred. The unrelated
 untracked `HANDOFF.md` remains unread, untouched, untracked, and excluded.
+
+## Arc F builder start — ticket 17 (2026-08-04)
+
+The dedicated Arc F builder claimed ticket 17 from exact committed HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e` on branch
+`claude/fresh-canvas`. The starting tree is clean in tracked paths; the known
+unrelated untracked `HANDOFF.md` remains unread, untouched, and excluded from
+every operation.
+
+The architecture at claim time has the public `ssh({ host, terminal })`
+declaration but deliberately refuses it during context hosting. SessionHost
+records every new session as machine `local`; the daemon server already owns
+the reusable strict Unix-socket health/stream/RPC framing and invocation store;
+explicit reload already owns atomic fingerprint activation receipts; and the
+shipped tmux/zellij adapters still transport the injected session credential
+through `/usr/bin/env` argv, the inherited security debt this ticket must
+remove before remote hosting ships.
+
+Work will proceed in vertical RED-to-GREEN slices: secure shipped-adapter
+credential transport; strict SSH identity and shared-master/channel lifecycle;
+strict remote sync/activate hosting; merged snapshots and routed RPC/view/attach;
+carried linux-x64 provisioning and reconnect supervision; then full local gates
+and a bounded `dev-brian` smoke. No user-visible copy is added by this start
+checkpoint, and no stage, commit, push, install, cutover, or Tend/user
+configuration access occurred.
+
+## Arc F secure terminal-environment slice (2026-08-04, uncommitted)
+
+The inherited ticket-07 credential debt is removed test-first. tmux now uses
+its required >=3.2 `new-session -e NAME=value` surface and launches the authored
+executable directly; `/usr/bin/env NAME=value ...` is absent from the launched
+process argv. zellij now creates one deterministic session-owned private
+wrapper under an actual uid-owned mode-0700 directory, writes it exclusively
+with no symlink following, and serializes only that wrapper path plus the
+authored executable/arguments into KDL. The credential is absent from zellij's
+argv and resurrection layout. The wrapper persists with an accepted session
+across daemon retirement and is removed only after kill/revive/retirement has
+proved the zellij identity absent; failed creation removes it too.
+
+Adversarial coverage pins quote/newline fidelity, private file permissions,
+post-kill cleanup, no secret in KDL/argv, and refusal of a symlink-substituted
+wrapper directory without touching its target. The full terminal suite passes
+**35 / 0** (including the real tmux lifecycle when allowed its private socket),
+the copied-source/context-build/type-install adjacency passes **27 / 0**, and
+core TypeScript is clean. No product copy, UI, route, install, config access,
+stage, commit, push, or external machine action occurred.
+
+## Arc F SSH identity and shared-channel slice (2026-08-04, uncommitted)
+
+Strict SSH identity resolution now accepts only a bounded host alias and the
+exact `ssh -G -- <host>` result shape needed to derive canonical
+`user@hostname`; option, whitespace, control-character, and path-shaped input,
+ambiguous output, and hostile stderr are refused without reflection. Aliases
+that resolve to one canonical identity share one supervised ControlMaster,
+one actual uid-owned mode-0700 short ControlPath directory, and one
+single-flight Unix-socket forward. Master exit drives bounded reconnect with
+backoff and reinstalls the forward; shutdown closes admission before draining.
+Remote argv and takeover attach argv are shell-quoted by the transport rather
+than interpolated by callers.
+
+The exact approved failure sentences are pinned as
+`The SSH host could not be resolved.` and
+`The machine "<canonical user@hostname>" is unreachable.`. The focused
+SSH suite passes **18 / 0** with 45 expectations, including hostile config and
+output, alias collapse, shared-master/shared-forward laws, path substitution,
+automatic reconnect, shutdown ordering, and hostile command/attach arguments;
+core TypeScript is clean. Public authoring types now expose `Machine` and
+`DaemonChannel`, and assigned hosting/session snapshots carry the canonical
+machine identity. No stage, commit, push, install, config access, or external
+machine action occurred.
+
+## Arc F carried Linux daemon and provisioning slice (2026-08-04, uncommitted)
+
+The sidecar build plan now emits both the native macOS Tauri external binary
+and the second daemon Tend carries as `bun-linux-x64`. Tauri bundles that ELF
+as the stable `tend-daemon-linux-x64` resource; the native shell resolves the
+packaged resource directory and passes its absolute path to the local daemon.
+The real build succeeds and `file` identifies the carried output as an x86-64
+Linux ELF; this build's SHA-256 is
+`64fc35365c101415d22cc1ff838fa55dfce017aeb72ee509095e0a0ab60c297c`.
+The focused Rust launch-argument contract passes **1 / 0**.
+
+Remote provisioning is one single-flight transaction per canonical machine:
+join the shared master; require Linux x86-64 and a strict numeric remote uid;
+probe exact protocol/build health; upload the carried bytes through stdin into
+an exclusive mode-0700 incoming file; atomically activate and detach the
+daemon; wait for this build's health; then install the one Unix-socket tunnel.
+A matching daemon never reads the artifact. A present but malformed socket is
+never overwritten or signalled. Build mismatch retirement accepts only the
+daemon's exact compact lock JSON and requires the lock uid, `/proc` owner uid,
+and `/proc/<pid>/exe` to agree with the expected account and daemon path before
+TERM and bounded KILL escalation. The provisioning suite passes **6 / 0** and
+the artifact/package suite passes **3 / 0**; their combined focused run with
+sidecar argument coverage is **11 / 0**, and core TypeScript is clean.
+
+The initial sandboxed build could not replace the already generated native
+binary (`EPERM`); the approved build command outside that filesystem boundary
+succeeded immediately, so there is no toolchain blocker. No remote command or
+devbox access occurred; all lifecycle behavior so far used a fake SSH
+transport. No stage, commit, push, install, cutover, or Tend/user configuration
+access occurred.
+
+## Arc F remote hosting and reading-daemon merge slice (2026-08-04, uncommitted)
+
+`host.sync` now returns the requested fingerprint together with the currently
+active fingerprint (or null). That makes the two-procedure protocol sufficient
+across reading-daemon restarts: null means first activation, equality means an
+idempotent join, and a different active fingerprint means the uploaded edit
+must remain staged until explicit `host.activate`. The remote controller keeps
+complete bounded transfers inside actual uid-owned mode-0700 roots, atomically
+swaps active/staged directories with rollback, reloads the exact accepted
+fingerprint, and replays an already activated receipt without advancing the
+remote revision. Controller coverage passes **4 / 0** and the strict procedure
+arm passes **1 / 0**.
+
+The reading-daemon snapshot source now owns its own monotonic revision while it
+deterministically combines the local source with remote machine sources. It
+ignores duplicate/out-of-order revisions and publications from a retired
+stream generation. A disconnected machine retains its last accepted contexts
+and sessions under `reconnecting` with the approved unreachable sentence; a
+new stream may begin at a lower remote revision and atomically replaces that
+last-good state. Staged remote fingerprints overlay `pendingVersion` until
+activation. Merger laws pass **3 / 0** and the daemon's merged-source stream
+contract passes **1 / 0**; core TypeScript remains clean. Tunneled client,
+declaration delegation, call/view/attach routing, and real-machine smoke remain
+open.
+
+## Arc F tunneled client, declaration delegation, and routed calls (2026-08-04, uncommitted)
+
+The forwarded Unix socket is now the one daemon channel for RPC, immutable
+views, and the remote canvas stream. Its client strictly verifies content
+types, stream/build/daemon identity, sequence, exact snapshot envelopes, and
+monotonic remote revisions; malformed or transport failures expose only the
+approved `The machine "<canonical user@hostname>" is unreachable.` sentence.
+The tunneled-client suite passes **4 / 0**.
+
+Local ContextHosting now evaluates and fingerprints `ssh()` declarations but,
+when its remote delegate is present, never activates their code or terminal in
+the local writer. It sends the complete logical directory tree discovered on
+the user's computer to the canonical machine; first sync explicitly activates,
+an unchanged active fingerprint joins idempotently, and an edit remains a
+reading-daemon `pendingVersion` until exact activation. Remote immutable view
+source is fetched and cached through the tunnel before its referencing snapshot
+is published. Coordinator/delegate coverage passes **4 / 0**.
+
+User verbs and authored commands route by context or durable session machine;
+local calls stay local. A retained invocation id is propagated to the hosting
+daemon so its generic invocation store accepts/replays the same remote call as
+the reading daemon. Remote history is merged and a restore routes back to the
+archive's machine. Take-over fetches the hosting daemon's strict AttachCommand,
+then wraps it in the already authenticated ControlMaster argv, so it opens a
+new channel without a connection or authentication. Route coverage passes
+**4 / 0**. The exact unreachable sentence is separately pinned by client and
+connection tests; remote view/attach/replay semantics are all green, and core
+TypeScript is clean. Cross-machine move hardening, lifecycle races, full gates,
+and real devbox smoke remain open.
+
+## Arc F adversarial lifecycle hardening (2026-08-04, uncommitted)
+
+An exit-255 channel failure now retires the stale shared master before bounded
+reconnect creates its replacement. Provisioning no longer treats a cached
+channel as permanent proof of daemon liveness: every later ensure re-probes
+health and restores the exact build when needed, and the remote stream loop
+re-enters that path on reconnect. Global restore discovers a remote archive by
+querying the hosting daemons even when no prior archived draw populated the
+route cache. The established same-machine move behavior remains intact and a
+local-to-remote or remote-to-local move is refused with the existing labeled
+machine-boundary sentence.
+
+The focused procedure correction passes **27 / 0**. The consolidated Arc F
+matrix passes **335 / 0** with **1,628** expectations across 15 files, including
+strict SSH identity/master transport, provisioning, hosted sync/activation,
+merged streams, tunneled RPC/view/stream decoding, declaration delegation,
+routing/attach/history, terminal credential transport, daemon integration, and
+the real tmux lifecycle. No remote machine action has occurred yet. Full
+type/build/Rust/diff gates are next; only a completely green local tree will be
+used for the bounded `dev-brian` smoke.
+
+## Arc F full local gate and devbox boundary (2026-08-04, uncommitted)
+
+The repository-wide Bun gate passes **887 / 0** with **3,746** expectations
+across 64 files. Core, UI, and example TypeScript checks pass; the native
+macOS and carried Linux-x64 daemon artifacts build; the production UI bundles;
+Rust passes **63 / 0**; and `git diff --check` is clean. The first sandboxed UI
+build could not create Vite's ordinary `node_modules/.vite-temp` file, while
+the approved rerun outside that filesystem boundary passed immediately. This
+was a sandbox boundary, not a source failure.
+
+The bounded read-only devbox preflight resolved the canonical identity as
+`brian_theoai_ai@dev-brian` and confirmed Linux x86-64, uid 2077308452, with
+the normal Tend daemon root absent. An optional, strictly validated
+`/tmp/tend-*` provision root is now pinned **11 / 0** across the provisioner
+and coordinator suites; the production default is unchanged. It exists so the
+real smoke can own a unique `/tmp/tend-arc-f-smoke-<nonce>` root and clean up
+without touching any existing Tend state. The execution approval was rejected
+before launch because the exact smoke uploads and executes the 100 MiB carried
+sidecar, syncs a synthetic context, exercises routed draw/fake
+spawn/attach/kill, then validates lock uid plus `/proc` executable before TERM
+and targeted recursive cleanup. No remote mutation occurred. Direct approval
+for that disclosed operation is pending; no workaround or indirect retry will
+be attempted.
+
+## Arc F completion-audit hardening and fresh gate (2026-08-05, uncommitted)
+
+The requirement-by-requirement audit reproduced four more concrete failures
+before changing production code. The complete context transfer rejected an
+empty ordinary file; a malformed remote 400 envelope leaked the internal word
+`refused`; a first `machine.daemon()` outage rejected the hosting pass instead
+of preserving its declared context under `reconnecting`; and an activation
+whose response was lost could be cached as synced before it was known active.
+All four are now fixed. Empty files cross as exact zero bytes, malformed remote
+responses use only the approved machine-unreachable sentence, initial outages
+retain a last-known declaration and retry, and ambiguous activation is
+re-synced so the hosting daemon's active fingerprint settles the result. The
+focused client/hosting/coordinator matrix passes **14 / 0** with 45
+expectations.
+
+The post-audit full gate passes **891 / 0** Bun tests with **3,757**
+expectations across 64 files. Core, UI, and example TypeScript checks pass;
+both the arm64 macOS daemon and carried Linux-x64 daemon rebuild; the latter is
+confirmed as an x86-64 ELF with SHA-256
+`64fc35365c101415d22cc1ff838fa55dfce017aeb72ee509095e0a0ab60c297c`;
+the production UI bundles with only the existing chunk-size warning; Rust
+passes **63 / 0**; and diff hygiene is clean. The real `dev-brian` write smoke
+is still the sole unverified acceptance step. Its approval has not been
+inferred from automatic goal continuation, and no remote mutation occurred.
+
+## Arc F authorization blocker after three goal turns (2026-08-05)
+
+The same external blocker has now repeated in the original Arc F builder turn
+and two automatic continuations: the approval reviewer rejected the exact
+`dev-brian` write smoke before execution, and Brian's explicit approval has not
+been relayed. No remote mutation occurred. Every safe local action is complete:
+the completion audit fixes are green, the post-audit full gate is green, the
+current Linux artifact is built and identified, ticket/progress evidence is
+current, the index is untouched, and the committed Arc-E base remains the
+branch HEAD. The remaining smoke cannot be weakened, simulated, retried, or
+performed indirectly because the objective explicitly requires real-machine
+evidence and the reviewer prohibited circumvention. The Arc F goal and ticket
+are therefore blocked solely on explicit authorization for the previously
+disclosed unique-root upload, execution, routed exercise, verified TERM, and
+targeted cleanup. Resume from `/tmp/tend-arc-f-smoke.ts` after that approval.
+
+## Arc F cached-runtime replan (2026-08-05, uncommitted)
+
+Brian rejected the 104,401,795-byte monolithic Linux daemon and approved the
+smaller package boundary: a compressed content-addressed Bun Linux/x64
+launcher/runtime cached across Tend builds, plus a separately versioned and
+minified daemon bundle. The measured daemon bundle is 133,382 bytes; the Bun
+runtime, not Tend code, accounts for almost all of the rejected artifact.
+Native macOS packaging remains compiled in this arc.
+
+Builder custody resumed under goal
+`019fd1d6-b87a-7f02-bb39-c543af1fdd44`. Work is again vertical TDD. The first
+artifact-plan test is RED and observably requires the native daemon, compressed
+Linux runtime, and Linux daemon bundle while forbidding the old monolithic
+Tauri resource. Provisioning will then pin first install, repeat join,
+same-runtime Tend upgrade, corruption/symlink/owner ambiguity, exact-pair
+activation, and exact runtime-plus-bundle retirement identity one behavior at
+a time. No remote command or write smoke will run during builder custody.
+
+## Arc F cached-runtime package and provisioner (2026-08-05, uncommitted)
+
+The approved split is implemented locally. `build:sidecar` now produces the
+native macOS daemon plus a deterministic gzip Linux/x64 Bun launcher/runtime
+and a minified external daemon bundle. Real output sizes are **40,227,794
+bytes** compressed from **104,272,771 bytes** (61.4% smaller) and **133,382
+bytes** for Tend's daemon bundle. Tauri carries only those two Linux payloads;
+the obsolete generated **104,401,795-byte** monolithic daemon was removed.
+The launcher test proves an externally loaded bundle still has `Bun.build`,
+which remote context compilation requires. Rust and the local daemon now pass
+and require stable absolute paths for both resources.
+
+Remote provisioning keeps only a content-addressed expanded runtime executable,
+keyed by its exact raw SHA-256 and Bun version. The deterministic gzip is
+verified, expanded in a private incoming directory, checked against the
+expected raw digest, deleted, and only then atomically moved into the cache; no
+compressed duplicate remains remotely. The build-specific daemon bundle has
+its own content-addressed cache directory. A stable active directory hard-links
+the exact pair before launch. First install transfers both payloads, a healthy
+repeat transfers neither, and a same-runtime Tend upgrade transfers only the
+small bundle. Any symlink, wrong owner, corruption, or digest mismatch in an
+existing cache entry fails closed before upload or signal.
+
+Mismatch retirement now requires the compact lock and uid laws plus the exact
+active runtime executable, owned regular bundle, and byte-exact full
+`/proc/<pid>/cmdline`; another same-user Bun process cannot be mistaken for the
+daemon merely because `/proc/<pid>/exe` names Bun. Artifact, launcher, and
+daemon-argument coverage passes **8 / 0**; provisioning passes **11 / 0** with
+49 expectations; the focused native resource-path contract passes **1 / 0**;
+and core TypeScript is clean. The real split build succeeds. No remote command,
+configuration access, stage, commit, push, install, cutover, or smoke occurred.
+
+## Arc F cached-runtime builder closure (2026-08-05, uncommitted)
+
+Builder custody for the approved split package is complete. The final focused
+Arc F matrix passes **345 / 0** with **1,672** expectations across 16 files,
+including the real tmux lifecycle; the full Bun suite passes **897 / 0** with
+**3,790** expectations across 65 files. Core, UI, and example TypeScript
+checks, `build:sidecar`, the production UI build, **63 / 0** Rust tests, and
+`git diff --check` are green. The focused post-simplification rerun passes
+**19 / 0** with 67 expectations, plus the exact native resource-path test at
+**1 / 0**.
+
+The final deterministic runtime gzip is **40,227,794 bytes**, restores exactly
+to the **104,272,771-byte** Linux x86-64 ELF, and has SHA-256
+`e9f5e49966963a3d14be59b6f215f06ecbbb90f69e0fd43151e4c388ce02fb4a`.
+The **133,382-byte** daemon bundle has SHA-256
+`6a894ef71b1180ac24034190bd4ab139b9ec73d09a38a502132ddff67aa889d6`.
+The rejected monolithic resource is absent and is not recreated by the build.
+No remote mutation, configuration access, stage, commit, push, install,
+cutover, or smoke occurred during custody. The ticket is `ready-for-agent` for
+fresh simplification/review; a revised split-artifact `dev-brian` smoke still
+requires its own explicit approval afterward.
+
+## Arc F fresh simplification (2026-08-05, uncommitted)
+
+Fresh simplifier custody ran under goal
+`019fd1f5-649f-7d23-b56e-b957a03dac65`. The reuse pass removed duplicate
+daemon-server imports and centralized zellij wrapper cleanup. The quality pass
+reproduced and fixed four lifecycle failures: failed forward setup leaked its
+new SSH master; failed wrapper persistence left a private credential file;
+provisioning trusted a matching socket before validating its `/tmp/tend-*`
+root; and remote context deletion or relocation forgot the declaration without
+retiring the old hosting activation. The latter now uses an internal tombstone
+shape on the existing strict `host.sync`/`host.activate` protocol, retries
+while the old host is unreachable, and preserves retained remote sessions until
+they disappear. Declared remote calls also fail with the approved unreachable
+sentence instead of executing locally.
+
+The efficiency pass reduced remote pending context storage to one validated
+stage per machine/context and removes an obsolete staged edit when the active
+fingerprint wins. It deliberately kept the content-addressed split artifact
+boundary: the 40 MiB runtime archive is read and expanded locally only when its
+exact remote cache entry is missing, while normal Tend upgrades transfer only
+the small bundle.
+
+The focused Arc F matrix passes **355 / 0** with **1,698** expectations across
+16 files, including the real tmux lifecycle, and the full Bun suite passes
+**907 / 0** with **3,817** expectations across 65 files. A first sandboxed
+focused matrix produced only 42 expected Unix-socket and tmux `EPERM` failures;
+the identical approved rerun outside the sandbox was fully green. Core, UI, and
+example TypeScript checks, `build:sidecar`, the production UI build, **63 / 0**
+Rust tests, and `git diff --check` are green.
+
+The rebuilt deterministic runtime gzip remains **40,227,794 bytes** with
+SHA-256 `e9f5e49966963a3d14be59b6f215f06ecbbb90f69e0fd43151e4c388ce02fb4a`
+and expands to the same **104,272,771-byte** Linux x86-64 ELF. The simplified
+daemon bundle is **135,766 bytes** with SHA-256
+`b1bc49dfbd11cf0d33c3a5d172e74e4c2b775b3815d362b77e66b06f5872e5fe`;
+the obsolete monolith remains absent. No remote mutation, configuration access,
+stage, commit, push, install, cutover, or smoke occurred during simplifier
+custody. The ticket is ready for a fresh independent deep review.
+
+## Arc F cached-runtime independent deep review (2026-08-05, uncommitted)
+
+Independent reviewer goal `019fd21a-0c53-7842-8341-70b1e81f879a` completed
+with a strict **NO-GO: 7 MUST / 4 SHOULD**. The blockers are the missing
+production-order SSH forward; failed-edit tombstoning of the last-good remote
+activation; non-durable ownership across reading-daemon restart/offline
+deletion or rename; transferred bytes not bound to their fingerprint; absent
+global duplicate-id arbitration; absent cross-process provisioning lock; and
+absent interrupted-transaction recovery/GC. The SHOULD set covers unbounded
+RPC/view shutdown, retained-session reconnect narration, unprobed GNU/Linux
+tool prerequisites, and the regenerated 40 MiB runtime gzip being unignored.
+The focused read-only review matrix passed **123 / 0** with **534** expectations,
+confirming that current tests omit these production-order, restart, race, and
+global-world cases. Signed report:
+`/private/tmp/tend-arc-f-cached-runtime-final-review.md`, SHA-256
+`32ee8ab8ec01176f6a6d96309da239b96fefbb5e76697e3fab263da74b4c8bcb`.
+No implementation/test edit, remote access or mutation, configuration access,
+stage, commit, push, install, cutover, or smoke occurred; `HANDOFF.md` was not
+read or touched. Arc F must repair and re-review all 11 findings before the
+separately approved real-machine smoke.
+
+## Arc F independent-review repairs — first RED/GREEN tranche (2026-08-05, uncommitted)
+
+Repair-builder custody is active under goal
+`019fd22c-b989-7211-9741-dcd3062cb0d9`, with explicit Sol/xhigh subgoals
+`019fd22d-febf-7a42-8f51-4fc3f0ca3cb1` for transport and
+`019fd22e-2993-7f42-a0bc-398a5e7a188a` for transfer/remote-host recovery.
+The first behavior-level REDs reproduced the missing ready-master forward,
+unbounded daemon request/body waits, missing retained-session reconnect frame,
+mutation before Linux capability proof, and unignored generated runtime
+archive. The transport slice is GREEN at **32 / 0**, plus **1 / 0** for the
+real provisioner/pool composition with a reachable fake Unix-socket channel.
+The capability/lock slice is GREEN at **4 / 0**, including two independent
+provisioners serializing different builds and re-probing under their shared
+remote owner/liveness lock. Sidecar artifact custody is GREEN at **6 / 0**.
+
+The isolated unsupported-target copy is
+`The machine "<canonical user@hostname>" does not support Tend's Linux/x64 runtime.`;
+Brian's explicit copy approval is pending, so it remains centralized for a
+surgical change. Remote ownership, global duplicate arbitration,
+provisioning/hosting recovery and GC, and final integrated gates remain in
+progress. No remote access or mutation, Tend configuration access, staging,
+commit, push, install, cutover, or smoke occurred.
+
+### Provisioning crash-recovery hardening
+
+The provisioning repair goal now also has a passing restart regression for the
+case where a healthy daemon socket outlives its missing or invalid durable
+`active` pair. Locked recovery reports active-pair validity independently of
+health; Tend retires the old process only after exact private-lock, uid,
+`/proc/<pid>/exe`, and complete-argv identity checks, discards only the
+validated owner-held broken shape, restores a valid prior generation when one
+exists, and otherwise rebuilds the pair before restarting. Both the invalid
+and absent-active cases are GREEN. A real local shell test also proves the
+foreground lock holder handles `SIGTERM` within its portable one-second wait
+quantum and removes both hard-link names; release has bounded process waiting
+and a three-second exact-ownership poll, with no lease or time-based theft. The
+focused provisioning invariant suite is
+**8 / 0** with **92** expectations; the broader provisioning suite is
+**18 / 18** outside the one production Unix-socket composition test that the
+workspace sandbox rejects with the already-known `EPERM` and that remains for
+the approved unsandboxed final gate.
+
+Ownership/arbitration builder custody is active under explicit goal
+`019fd24e-a920-7730-9c5b-f6e6cbb6d679`. Its completed tranche covers the
+last-good reload-failure overlay, durable ownership restart/retirement, and
+canonical-machine-id restoration; direct bounded/atomic-ledger custody tests,
+rename metadata persistence, and global duplicate-id arbitration are still
+being completed. No remote access or mutation, Tend configuration access,
+staging, commit, push, install, cutover, or smoke occurred.
+
+## Arc F independent-review repair closure (2026-08-05, uncommitted)
+
+Repair goal `019fd22c-b989-7211-9741-dcd3062cb0d9` completed every finding
+from the signed **7 MUST / 4 SHOULD** review test-first. Explicit Sol/xhigh
+builder goals were `019fd22d-febf-7a42-8f51-4fc3f0ca3cb1` for transport,
+`019fd22e-2993-7f42-a0bc-398a5e7a188a` for transfer/remote-host recovery,
+and `019fd24e-a920-7730-9c5b-f6e6cbb6d679` for ownership/arbitration.
+
+- Ready-master publication now includes every registered SSH forward, even
+  registration racing the startup install check. RPC/view work is bounded
+  through response bodies, composes caller cancellation, and coordinator stop
+  aborts pending view work before stream drainage. Unregistered records with
+  retained sessions keep their machine reconnect narration.
+- A failed edit no longer tombstones working remote code: the exact last-good
+  record stays published under `reload-failing` until a valid edit clears it.
+  Remote ownership survives reading-daemon restart in a strict bounded
+  mode-0600 ledger with synced atomic replacement; canonical machine identity,
+  offline deletion/retirement, alias drift, live/offline directory rename, and
+  pending-edit restart/resync are pinned.
+- Context transfers carry a canonical digest over exact ordered paths,
+  lengths, and bytes, and the remote recomputes it before staging. Global
+  local/remote and remote/remote duplicate-id arbitration runs before side
+  effects, freezes the exact running claimant including the zero-session case,
+  closes context/session/view/command routes, and resumes after removal.
+- Provisioning is serialized across app processes by a foreground, no-lease
+  hard-link owner with exact `/proc` stale recovery. A real local shell test
+  proves bounded signal-to-cleanup behavior. Six separately acknowledged
+  activation boundaries, durable manifests, active-pair validity independent
+  of daemon health, exact interrupted-stage/owner cleanup, and two-generation
+  inactive cache GC make restart converge after every injected loss.
+- Linux x86-64, uid, `/proc`, and the exact GNU/Linux command/option surface are
+  proved before mutation; unused `head`/`date` requirements were removed and
+  `sync -f` is actually exercised. Every generated sidecar, including the
+  runtime gzip, is ignored.
+
+Focused ownership/arbitration passes **128 / 0** with **559** expectations;
+activation/provisioning/SSH invariants pass **38 / 0** with **191**
+expectations; transfer/hosting recovery passes **58 / 0**; split-artifact
+checks pass **7 / 0**. The integrated unsandboxed Bun suite passes **960 / 0**
+with **4,082** expectations across 70 files. Core, UI, and example TypeScript,
+`build:sidecar`, the production UI build, **63 / 0** Rust tests, and
+`git diff --check` are green. The Vite build retains only its established
+greater-than-500-KiB chunk advisory.
+
+The deterministic runtime gzip is **40,227,794 bytes**, SHA-256
+`e9f5e49966963a3d14be59b6f215f06ecbbb90f69e0fd43151e4c388ce02fb4a`,
+and expands to the **104,272,771-byte** Linux x86-64 ELF with SHA-256
+`964b819f1cc6d7a9514741b8b66090b9d21ce328f963224cdd2f2ecdaf113133`.
+The daemon bundle is **166,915 bytes**, SHA-256
+`81c4f801d529f4c8384a47d13f7770e5e222a00e22d99fdfbf88bcf7decb9f49`.
+The rejected monolith is absent.
+
+Product copy remains explicitly pending Brian's approval: the proposed
+unsupported-target sentence and the recommended duplicate context/session
+refusals are centralized for surgical replacement but are not final. Repair
+closure is therefore a handoff to a fresh simplification pass and then a fresh
+independent **0 MUST / 0 SHOULD** review, not permission for real-machine
+smoke. No remote access or mutation, Tend configuration or `HANDOFF.md` access,
+stage, commit, push, install, cutover, or smoke occurred during repair custody.
+
+## Arc F fresh simplification closure (2026-08-05, uncommitted)
+
+Fresh simplifier goal `019fd27a-7fce-7052-8ae7-3b6404b96b05` reviewed the
+entire uncommitted Arc F diff against the approved plan in three passes: reuse,
+quality/correctness, and efficiency. Seven behavior-level regressions were
+pinned RED before their surgical fixes:
+
+- SSH-pool shutdown now closes admission across the asynchronous path-setup
+  yield, so an admitted master cannot spawn after `stop()`.
+- A provisioning holder that never publishes its exact hard-link ownership is
+  terminated, escalated through a bounded `SIGKILL` fallback when needed, and
+  fails closed without spawning a second holder under the same token.
+- Duplicate-context arbitration owns an immutable clone of the exact running
+  claimant, so title, draw, sessions, and version remain frozen until the
+  collision clears.
+- A retained remote session whose machine channel is absent refuses with the
+  existing unreachable sentence instead of falling through to local execution.
+- Active hosted generations and their manifests are revalidated as private,
+  owner-held non-links before replay; a symlink substitution cannot redirect
+  reads or cleanup into its victim.
+- A session route is ambiguous when its owning context is ambiguous, including
+  duplicate claims on one machine; session verbs therefore execute on neither
+  claimant.
+- A retained remote reload whose activation response is transport-ambiguous
+  now returns an unretained 500 instead of storing a definitive 400. The exact
+  invocation id may re-enter recovery; pending ownership and durable
+  `confirmed: false` remain unchanged until a decoded matching activation
+  receipt clears pending, writes `confirmed: true`, and retains the success.
+
+The simplification pass also removed a duplicated remote-client presence
+branch through the existing fail-closed helper and normalized the repaired SSH
+forward path for direct readability. A proposed manifest-validator reuse was
+rejected by its focused tests because missing generations deliberately mean
+“not present” while the shared validator means “refused”; the final code keeps
+that semantic boundary explicit. No further clear reuse, quality, or efficiency
+finding remains in the Arc F diff. The pending centralized product-copy strings
+remain unchanged.
+
+The focused Arc F matrix passes **124 / 0** with **461** expectations, and the
+strengthened real-coordinator retained-reload integration passes **1 / 0** with
+**10** assertions over HTTP status, retry count, pending state, durable
+confirmation, and retained-answer custody. The final unsandboxed Bun gate
+passes **967 / 0** with **4,108** expectations across 70 files. Core, UI, and
+example TypeScript checks are green; `build:sidecar` and the production UI
+build are green; Rust passes **63 / 0**; split-artifact custody passes **7 / 0**;
+and `git diff --check` is clean. The production build retains only the existing
+greater-than-500-KiB Vite advisory.
+
+Artifact custody is unchanged for the deterministic runtime: the gzip is
+**40,227,794 bytes**, SHA-256
+`e9f5e49966963a3d14be59b6f215f06ecbbb90f69e0fd43151e4c388ce02fb4a`,
+and expands to the **104,272,771-byte** Linux x86-64 ELF with SHA-256
+`964b819f1cc6d7a9514741b8b66090b9d21ce328f963224cdd2f2ecdaf113133`.
+The repaired daemon bundle is **167,878 bytes**, SHA-256
+`72f2362a668d19f9ca08364035db78a89dddc7c6d9df12be11a3acdd1d77d595`.
+Only the native macOS daemon and the two split Linux artifacts exist; the
+rejected monolith remains absent.
+
+No remote access or mutation, Tend configuration or `HANDOFF.md` read/write,
+stage, commit, push, install, cutover, or smoke occurred during simplifier
+custody.
+
+## Arc F cached-runtime second final deep-review custody (2026-08-05, uncommitted)
+
+Independent review goal `019fd299-4984-7381-9c53-9ff450ce4b04` completed with
+a signed **NO-GO: 7 MUST / 1 SHOULD** verdict. The seven reproduced correctness
+gaps are: SSH startup can install/publish a forward after pool shutdown;
+durable ownership accepts duplicate source names that reconciliation cannot
+address independently; hosted activation promotes staged bytes without
+revalidating their transfer digest; transfer collection omits transitive
+siblings behind a supported external linked entry; a lost activation response
+becomes an unrecoverable “no update” after reading-daemon restart; retained
+remote contexts with sessions are omitted from global context arbitration; and
+duplicate archived session IDs restore by iteration order rather than failing
+closed. Remote immutable-view caching is the one SHOULD because its
+process-lifetime map has no history or byte bound.
+
+The focused Arc F suite passed **325 / 0** with **1,822** expectations. The
+complete unsandboxed Bun suite passed **967 / 0** with **4,107** expectations
+across 70 files. Core, UI, and example TypeScript checks, the production UI
+build, **63 / 0** Rust tests, and `git diff --check` passed. Repository-wide
+`cargo fmt --check` remains non-green on existing formatting debt spanning
+unchanged Rust files and changed daemon-shell files; no formatting rewrite was
+performed. The Vite build retained only its existing greater-than-500-KiB
+advisory.
+
+Two fresh `build:sidecar` runs produced identical artifacts. The runtime gzip
+is **40,227,794 bytes**, SHA-256
+`e9f5e49966963a3d14be59b6f215f06ecbbb90f69e0fd43151e4c388ce02fb4a`,
+and expands to **104,272,771 bytes**, SHA-256
+`964b819f1cc6d7a9514741b8b66090b9d21ce328f963224cdd2f2ecdaf113133`.
+The daemon bundle is **167,878 bytes**, SHA-256
+`72f2362a668d19f9ca08364035db78a89dddc7c6d9df12be11a3acdd1d77d595`;
+the native macOS daemon is **60,050,544 bytes**, SHA-256
+`5b42960153f7732e98ea795574527739034f9000079eaf1491d70840c62ec579`.
+Only the native daemon and the two split Linux artifacts exist, generated
+artifacts remain ignored, and the rejected monolith remains absent.
+
+The signed report is
+`/private/tmp/tend-arc-f-cached-runtime-second-final-review.md`, SHA-256
+`529beec8fcd380bf0d893a9a1f4f4d5f3b6fe2ad5ba6232564df66123cd06b4f`.
+No `ui/` or `examples/` file changed. The unsupported-target and duplicate
+context/session sentences remain centralized but explicitly pending Brian's
+approval; this review does not approve them. No remote/configuration access,
+dependency installation, smoke, stage, commit, push, or implementation/test/
+architecture-doc/product-copy mutation occurred. Untracked `HANDOFF.md` was
+not opened, modified, or included. The only repository mutation in this review
+was this required final custody/result append, performed after the report was
+signed and hashed.
+
+## Arc F second-final review repairs — integrated closure (2026-08-05, uncommitted)
+
+Repair lead goal `019fd2b5-fa8b-7a53-b730-15341464c341` verified the complete
+signed report at
+`/private/tmp/tend-arc-f-cached-runtime-second-final-review.md`, SHA-256
+`529beec8fcd380bf0d893a9a1f4f4d5f3b6fe2ad5ba6232564df66123cd06b4f`,
+and coordinated exactly two fresh Sol xhigh builders in the shared worktree.
+Builder goal `019fd2b7-0801-7962-aad5-425ccb0c0208` owned SSH, hosting, and
+transfer boundaries and completed with **226,178 tokens / 1,158 seconds**.
+Builder goal `019fd2b7-41b6-79b1-85e7-237a0e32b131` owned durable ownership,
+coordinator recovery, merge/routing arbitration, and view-cache custody and
+completed with **224,375 tokens / 1,191 seconds**.
+
+Every review finding and integration seam was repaired through behavior-level
+RED → GREEN:
+
+- **M1 SSH lifecycle:** the admitted-startup RED resolved after shutdown and
+  the late-forward RED launched `ssh -O forward` after admission closed.
+  Lifecycle/master-generation revalidation plus joined start/forward drains
+  made both green. Integration then pinned a third RED: a concurrent second
+  `stop()` returned before the first drain. The pool now memoizes one shutdown
+  promise for every caller; targeted GREEN is **1 / 0** with 3 expectations and
+  the complete SSH suite is **27 / 0** with 71 expectations.
+- **M2 durable source identity:** duplicate `sourceName` replacement resolved
+  instead of rejecting. The durable decoder now makes both context id and
+  source name unique. A coordinator RED then proved a distinct-directory
+  duplicate still resolved the gateway before rejection; preflight plus a
+  post-resolution guard now leave no merger/RPC/ownership ghost, while a real
+  same-directory declared-id migration retires then registers safely.
+- **M3 staged-byte custody:** mutating staged `tend.context.ts` after sync still
+  activated. `host.activate` now re-inspects the exact staged generation for
+  owner, private mode, no links, file/byte bounds, manifest identity, and the
+  canonical transfer digest immediately before promotion.
+- **M4 complete linked graphs:** transfer omitted `nested.ts` behind an external
+  linked helper. Fingerprinting and transfer now consume one Bun-resolved graph
+  implementation and project each external component beside its own logical
+  anchor. The primary reconstructed-tree build, logical collision, independent
+  multi-root, and `..` escape cases each went RED → GREEN; collision/escape
+  refuse deterministically without narrowing local build acceptance.
+- **M5 lost activation acknowledgement:** restart exposed
+  `pendingVersion: null` after a lost success response. Sync-reported active
+  equality no longer confirms durable ownership. Wrong receipts preserve pending/unconfirmed;
+  only an exact decoded idempotent activation receipt clears pending and marks
+  ownership confirmed.
+- **M6 retained claim arbitration:** a retained remote session plus a new local
+  same-id context reported non-ambiguous and cross-merged. Retained session-owning
+  contexts now remain machine claims until their last session and never donate
+  sessions across machines.
+- **M7 archived arbitration:** local plus two remote records with one archived
+  id returned all three and restore selected by iteration order. Global
+  collection now queries local and sorted known remotes, returns one stable
+  representative, keeps complete owner sets, refreshes stale ownership, and
+  refuses restore unless exactly one owner can be proved. Restore's archive
+  probes stay `{}`; its retained invocation id reaches only the actual restore.
+- **S1 immutable-view bounds:** unreferenced `view-10` remained readable.
+  Machine/context/fingerprint cache entries now retain only current, active,
+  pending, collision-frozen last-good, and retained-session semantic slots.
+  Superseded snapshots, collision release, retirement/relocation, redeclaration,
+  and shutdown prune everything else without an arbitrary LRU.
+
+The post-integration focused Arc F matrix passes **364 / 0** with **1,683**
+expectations across 20 files. The complete unsandboxed Bun gate passes
+**981 / 0** with **4,176** expectations across 70 files. Core, UI, and example
+TypeScript checks pass. `build:sidecar` passes; the production Vite build passes
+with only the existing greater-than-500-KiB advisory; Rust passes **63 / 0**;
+split-artifact custody passes **9 / 0**; `git diff --check` is clean. Initial
+sandboxed attempts at the Unix-socket focused test, sidecar rename, Vite temp
+write, and Cargo target lock failed only with local `EPERM`; their exact
+approved reruns outside that restriction passed.
+
+The deterministic runtime gzip remains **40,227,794 bytes**, SHA-256
+`e9f5e49966963a3d14be59b6f215f06ecbbb90f69e0fd43151e4c388ce02fb4a`,
+and expands to **104,272,771 bytes**, SHA-256
+`964b819f1cc6d7a9514741b8b66090b9d21ce328f963224cdd2f2ecdaf113133`.
+The repaired daemon bundle is **171,377 bytes**, SHA-256
+`f01abc2e554d35cfd091f8ed1dc7c541b0f52e3dc1bfeed3c08927ec3812e97b`;
+the rebuilt native daemon is **60,050,544 bytes**, SHA-256
+`e1432aeef7e8f715a4e4cc0655d63d864cd42e1139da24c38268d9fd2e586952`.
+The artifact directory contains exactly the ignored native daemon, runtime
+gzip, and Linux daemon bundle; the rejected monolith is absent.
+
+No `ui/` or `examples/` source changed, and the 0.1.7 face is preserved. The
+unsupported-target and duplicate-context/session draft strings remain
+centralized and byte-for-byte unchanged; Brian's product-copy decision is
+still pending. No remote access/mutation, Tend configuration access, dependency
+installation, staging, commit, push, cutover, smoke, or `HANDOFF.md` read/write
+occurred. A new full-diff simplification and a fresh independent **0 MUST / 0
+SHOULD** review are owed before the separately approved real-machine smoke.
+
+## Arc F second-repair fresh simplification closure (2026-08-05, uncommitted)
+
+Fresh simplifier goal `019fd2d3-c587-7bf1-9cce-222211219cbc` reviewed the
+complete Arc F diff from base `7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e` in
+the required reuse, quality/correctness, and efficiency passes. Five additional
+behavioral defects were pinned RED before surgical fixes:
+
+- A provisioning lock-holder survived when ownership inspection threw before
+  returning a state. Every unretained holder now crosses one `finally` cleanup
+  path; only exact `mine` ownership transfers its lifecycle to the caller.
+- A durable declaration on an unreachable machine disappeared from the
+  coordinator's known-machine set, so archived-session arbitration omitted it.
+  Known machine ids are now the stable union of live channels and durable
+  declarations; the existing missing-client path refuses unreachable custody.
+- A supported linked external helper whose relative sibling was itself linked
+  was falsely rejected as an ambiguous transfer layout. The shared Bun graph
+  now keeps physical modules plus logical resolver edges and projects each
+  uniquely resolved sibling beside its logical importer, preserving exact
+  selected bytes, cycles, aliases, and escape/collision refusals.
+- Hosted activation validated a pathname before reading it, allowing its inode
+  to be swapped in the gap. Manifest and source reads now use `O_NOFOLLOW`
+  descriptor custody and prove the same private owner-held inode and metadata
+  before, after, and at the final pathname check.
+- A second concurrent coordinator `stop()` returned before the first gateway
+  drain. All callers now share one memoized abort, stream join, gateway stop,
+  and view-cache clear promise.
+
+No further clear reuse, quality/correctness, or efficiency finding remains in
+the full Arc F diff. The final focused Arc F matrix passes **433 / 0** with
+**2,070** expectations across 21 files. After the last metadata-consistency
+tightening, its targeted activation test passes **1 / 0** with 6 expectations
+and the final complete unsandboxed Bun gate passes **985 / 0** with **4,189**
+expectations across 70 files. Core, UI, and example TypeScript checks pass;
+`build:sidecar` and the production UI build pass; Rust passes **63 / 0**;
+split-artifact custody passes **6 / 0**; and `git diff --check` is clean. The
+production build retains only the existing greater-than-500-KiB Vite advisory.
+
+The deterministic runtime gzip remains **40,227,794 bytes**, SHA-256
+`e9f5e49966963a3d14be59b6f215f06ecbbb90f69e0fd43151e4c388ce02fb4a`,
+and expands to **104,272,771 bytes**, SHA-256
+`964b819f1cc6d7a9514741b8b66090b9d21ce328f963224cdd2f2ecdaf113133`.
+The final daemon bundle is **173,137 bytes**, SHA-256
+`f9eba21587d38b9a763082c43d331d8bef967834c6fbb6f9be1227f09d5d13a8`;
+the rebuilt native daemon is **60,050,544 bytes**, SHA-256
+`93338dd627f14a27115120f00998ffa5dbb4c6a7066d6213768606506eccb800`.
+The artifact directory contains exactly the ignored native daemon, runtime
+gzip, and Linux daemon bundle; the rejected monolith remains absent.
+
+No `ui/` or `examples/` source changed, and the 0.1.7 face is preserved. The
+unsupported-target and duplicate context/session draft strings remain
+centralized and unchanged; Brian's product-copy decision remains pending. No
+remote access or mutation, Tend configuration access, dependency installation,
+staging, commit, push, cutover, smoke, or `HANDOFF.md` read/write occurred. A
+fresh independent **0 MUST / 0 SHOULD** review remains owed before the
+separately approved real-machine smoke.
+
+## Arc F cached-runtime third final deep review (2026-08-05, uncommitted)
+
+Independent reviewer goal `019fd2f1-006f-76f3-8699-3c23647f41c6` completed a
+fresh review of the complete accumulated Arc F surface from base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`: 23 modified tracked files and 28
+Arc-F-scoped untracked files. The signed result is **NO-GO — 9 MUST / 0
+SHOULD**:
+
+- the fixed `bun-linux-x64` artifact's AVX2/loader/glibc prerequisites are not
+  proved by the read-only preflight before remote mutation;
+- release rejects a legitimate validated successor transaction lock after a
+  successful provision;
+- a locally accepted direct out-of-tree relative dependency is omitted from
+  the remote transfer;
+- required package resolver metadata such as `package.json` exports is omitted
+  from the remote transfer;
+- the staged root pathname can be swapped after exact reinspection and before
+  promotion/hosting;
+- live and archived session owners are never unioned into one global
+  arbitration set;
+- durable remote context owners keyed by a missing/renamed source are absent
+  from the pre-activation collision set;
+- admitted SSH commands/channels are not bounded/abortable/joined, and daemon
+  shutdown awaits hosting before triggering the remote abort owner;
+- an orphan socket inode is classified unreachable before transaction-locked
+  dead-daemon recovery can run.
+
+Focused Arc F tests pass **433 / 0** across 21 files; the complete Bun gate
+passes **985 / 0** with **4,189** expectations across 70 files; core, UI, and
+examples type checks pass; the production Vite build passes with only the
+existing size advisory; Rust tests pass **63 / 0**; and `git diff --check` is
+clean. `cargo fmt --check` remains non-green from long-standing baseline
+formatting debt, with no Arc-F-added changed hunk in its rustfmt diff.
+
+Exact temporary artifact reproduction byte-matched the package: native daemon
+**60,050,544 bytes**, SHA-256
+`93338dd627f14a27115120f00998ffa5dbb4c6a7066d6213768606506eccb800`;
+Linux runtime gzip **40,227,794 bytes**, SHA-256
+`e9f5e49966963a3d14be59b6f215f06ecbbb90f69e0fd43151e4c388ce02fb4a`;
+Linux daemon bundle **173,137 bytes**, SHA-256
+`f9eba21587d38b9a763082c43d331d8bef967834c6fbb6f9be1227f09d5d13a8`.
+The artifact directory contains exactly those three files and no obsolete
+monolith. Temporary evidence files were removed. UI/Cargo remain 0.1.7 with no
+UI source diff; Brian's three centralized strings remain a separate pending
+copy decision.
+
+The signed report is
+`/private/tmp/tend-arc-f-cached-runtime-third-final-review.md`, SHA-256
+`1b9f23ff1579a84b1a66c1305646ec1c884b329fcd64732c31406e01b3b85e13`.
+No remote host or user configuration was accessed or mutated; no dependency
+installation, smoke/cutover, staging, commit, push, or deployment action was
+performed. The unrelated expressly excluded untracked file was not read,
+modified, or included. Arc F remains blocked until all nine MUST findings are
+corrected and a fresh independent review reaches exactly **0 MUST / 0 SHOULD**.
+
+## Arc F third-final review repair closure (2026-08-05, uncommitted)
+
+Lead goal `019fd323-cdd4-7f90-b980-2a755e231485` integrated exactly two fresh
+Sol/xhigh builder goals: runtime/lifecycle goal
+`019fd324-55c0-7761-bdec-93b74b516e97` completed in 247,962 tokens / 1,240s,
+and graph/hosting goal `019fd324-a62e-7f71-a81c-8058c84d9dca` completed in
+251,596 tokens / 1,223s. Inputs were the signed third-final review SHA-256
+`1b9f23ff1579a84b1a66c1305646ec1c884b329fcd64732c31406e01b3b85e13`
+and measured baseline-runtime feasibility SHA-256
+`862c7222475e246c91dd791ff89784464aa9501162646bb6cf3d2ceeee26b502`.
+
+All nine MUST findings were pinned RED and repaired GREEN:
+
+- M1: split-artifact target coverage moved **5 / 1 → 6 / 0** and exact
+  preflight coverage **0 / 1 → 1 / 0**. The carried launcher is the measured
+  baseline-glibc build, and read-only Linux/x64, kernel >= 3.10, SSE4.2, exact
+  loader, and glibc >= 2.25 checks precede preparation.
+- M2: validated successor release moved **0 / 1 → 1 / 0**; malformed ownership
+  remains fail-closed at **1 / 0**.
+- M3: direct relative graph escape refusal moved **0 / 1 → 1 / 0**, and the
+  caller-side no-gateway/no-owner/no-machine-effects barrier moved **0 / 1 →
+  1 / 0**.
+- M4: package exports, main/unrelated-module exclusion, and bounded ancestor
+  manifests each moved **0 / 1 → 1 / 0**; nested package boundaries remain
+  **1 / 0**. Discovery finished **48 / 0** and carries only Bun-loaded modules
+  plus required resolver manifests.
+- M5: promotion pathname-swap coverage moved **0 / 1 → 1 / 0**. The hosted
+  tree now binds exact promoted digest, generation, and device/inode identity
+  before activation begins.
+- M6: local-live/remote-archive restore arbitration moved **0 / 1 → 1 / 0**;
+  remote-live/local-archive user-route refusal moved **0 / 1 → 1 / 0**. The
+  complete restore matrix and unavailable-owner cases are green, and every
+  session-addressed route refreshes the global live-plus-archive claim set.
+- M7: restarted unreachable durable owner versus differently named local
+  claimant moved **0 / 1 → 1 / 0**. Durable context-id claims now join complete
+  discovery before activation and defer collided-owner retirement.
+- M8: admitted short-command shutdown moved **0 / 1 → 1 / 0**, admitted spawned
+  channel shutdown moved **0 / 1 → 1 / 0**, and the daemon shutdown-order
+  lifecycle test was added GREEN at **1 / 0**. All admitted SSH work is bounded
+  or abortable, registered, and joined.
+- M9: transaction-locked proved orphan-socket recovery moved **0 / 1 → 1 / 0**;
+  live and unprovable socket occupants remain untouched at **1 / 0**.
+
+The integrated unsandboxed Arc F adversarial matrix passes **435 / 0** with
+**2,105** expectations across 21 files. The complete unsandboxed Bun gate
+passes **1,007 / 0** with **4,279** expectations across 70 files. Core, UI, and
+example TypeScript checks pass. The production UI build passes with 1,803
+modules and only the existing greater-than-500-KiB advisory. Rust tests pass
+**63 / 0**. `cargo fmt --check` remains non-green only from documented baseline
+formatting debt in unchanged Rust files. Diff hygiene is clean.
+
+Two complete sidecar builds produced byte-identical outputs. The native daemon
+is **60,050,544 bytes**, SHA-256
+`8db2159933530d560af20531d4e4674e5c4fee7b9171e68f082e663d5c2ad2fd`; the
+baseline runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`, and
+expands to **103,699,331 bytes**, SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`; the
+daemon bundle is **179,506 bytes**, SHA-256
+`a8eccb781b4e7cfbd0f65df248011a47f04d4f4404307013f6260776f2e80884`.
+Artifact custody contains exactly those three ignored split resources, no
+symlinks or extras, and no rejected monolith.
+
+Custody remained on branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`; the index stayed empty. There was
+no remote or user-configuration access, dependency installation, staging,
+commit, push, cutover, or smoke, and the expressly excluded untracked file was
+not read, modified, or included. No `ui/` or `examples/` source changed; the
+0.1.7 face and all three centralized product-copy drafts remain byte-unchanged.
+
+Remaining obligations are explicit: Brian's decision on the three copy drafts,
+a brand-new full-diff simplifier, and a brand-new independent review returning
+exactly **0 MUST / 0 SHOULD**. Only then may the separately approved real-machine
+smoke run; no smoke authorization was inferred here.
+
+## Arc F third-repair fresh simplification closure (2026-08-05, uncommitted)
+
+Fresh simplifier goal `019fd342-1603-74c2-bf28-06445c9eca63` audited the
+complete accumulated Arc F surface from base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e` through the required reuse,
+quality/correctness, and efficiency lenses. Five additional hardening changes
+were made:
+
+- SSH master check/forward/exit commands now use the same bounded, abortable,
+  joined command owner as remote execution. RED check and forward cases proved
+  shutdown had previously left admitted short commands outside lifecycle
+  custody; GREEN cases prove abort propagation and underlying-runner drain.
+- Canonical `ssh -G` identity resolution is now bounded before pool ownership
+  and is aborted and joined by pool shutdown. Its RED case observed no signal;
+  GREEN observes the abort and keeps shutdown pending until the underlying
+  runner actually settles.
+- Production subprocess output overflow now escalates from TERM to a bounded
+  KILL and joins the real child exit. A real TERM-ignoring subprocess pinned the
+  prior shutdown hang before the fix and now settles after escalation.
+- The remote glibc loader-version preflight now parses a streamed, C-locale,
+  4,096-byte-bounded first line with exact version grammar, control-byte,
+  component-length, leading-zero, and >= 2.25 checks. Ten adversarial parser
+  cases cover accepted and rejected boundaries. This was audit hardening rather
+  than a locally executable Linux RED.
+- Global archive refresh now starts sorted-machine reads concurrently, then
+  consumes their results in the same canonical order. A barrier test proves all
+  reads are admitted before any is released without using wall-clock timing;
+  fail-closed unavailable-owner behavior is unchanged.
+
+The remaining graph/package transfer, stage-to-promote identity/digest and
+rollback, transaction-successor and stale-socket recovery, durable source
+claims/reconciliation/rename, live-plus-archive arbitration, unavailable-owner,
+and remote-view-cache surfaces were re-audited without another confirmed
+correctness finding.
+
+The final focused Arc F matrix passes **442 / 0** with **2,112** expectations
+across 20 files. The complete unsandboxed Bun gate passes **1,021 / 0** with
+**4,296** expectations across 70 files. Core, UI, and example TypeScript checks
+pass. The production Vite build passes after transforming 1,803 modules, with
+only the existing greater-than-500-KiB advisory. Rust behavior tests pass
+**63 / 0**. Post-rebuild launcher/artifact custody passes **7 / 0** with 15
+expectations, and `git diff --check` is clean. `cargo fmt --check` remains
+non-green from the documented repository baseline formatting debt visible in
+untouched Rust files; no unrelated mass-formatting rewrite was made. Initial
+sandboxed sidecar, Vite, and Cargo writes failed only with local `EPERM`; their
+exact approved reruns outside that restriction passed.
+
+Two complete sidecar builds produced byte-identical outputs. The native daemon
+is **60,050,544 bytes**, SHA-256
+`40eba0d12464ea7531c79a3d0523506f30b5a95c8b2a1f30bcbf9e576e9fd4b3`;
+the baseline runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`,
+and expands to a **103,699,331-byte** ELF x86-64 executable with interpreter
+`/lib64/ld-linux-x86-64.so.2`, maximum referenced glibc symbol **GLIBC_2.25**,
+and SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`;
+the daemon bundle is **180,096 bytes**, SHA-256
+`edebc410ad4d53c9a0c6c6c3a42e1e2f709d06a2a6973ccb2824e59af333d9da`.
+Artifact custody contains exactly those three ignored regular files, with no
+symlinks, tracked generated binaries, extras, or rejected monolith.
+
+Custody remains on branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`: 23 modified tracked files, 28
+Arc-F-scoped untracked files, and an empty index. No `ui/` or `examples/` source
+changed; the 0.1.7 face and all three centralized product-copy drafts remain
+byte-unchanged. There was no remote or user-configuration access, dependency
+installation, staging, commit, push, cutover, or smoke, and the expressly
+excluded untracked file was not read, modified, or included.
+
+Remaining obligations are Brian's decision on the three copy drafts and a
+brand-new independent full-diff review returning exactly **0 MUST / 0 SHOULD**.
+Only then may the separately approved real-machine smoke run; no smoke
+authorization was inferred here.
+
+## Arc F cached-runtime fourth-final independent review (2026-08-05, uncommitted)
+
+Independent reviewer `/root/arc_f_cached_runtime_fourth_final_review` completed
+goal `019fd35f-f90e-7e03-8dbb-1ba863e4b40a` against branch
+`claude/fresh-canvas`, base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`. The signed result is
+**NO-GO — 5 MUST / 0 SHOULD**. The report is
+`/private/tmp/tend-arc-f-cached-runtime-fourth-final-review.md`, SHA-256
+`c892e69f7832c1f0d25d1b84a44082a4599a4f9c712bf58eebf45f9ce4a43532`.
+
+The five confirmed MUST findings are:
+
+1. SSH shutdown has a shared lifecycle-custody defect: spawned channels may
+   survive TERM/KILL while `close()` returns, the master can hang forever after
+   TERM without escalation, and startup failure terminates without joining.
+2. A direct absolute out-of-root import can build locally but is silently
+   omitted from context transfer, leaving the transferred context unbuildable.
+3. Distinct archived context/source ownership claims on the same machine
+   collapse into one machine claim, so an ambiguous `sessions.restore` is
+   routed instead of rejected.
+4. The glibc loader-version preflight applies `LC_ALL=C` only to `awk`; the
+   loader itself inherits the ambient locale despite the exact English parser.
+5. A rejected zellij runner promise leaves the private credential wrapper and
+   its session token on disk.
+
+The complete Bun suite initially produced 958 pass / 63 sandbox `EPERM`
+failures; the exact approved unsandboxed rerun passed **1,021 / 0** with 4,295
+expectations across 70 files. Core, UI, and example type checks passed. The
+isolated production Vite build passed after transforming 1,803 modules, with
+only the existing >500 KiB advisory. An isolated full sidecar rebuild passed
+and reproduced byte-identical outputs. Rust initially produced 58 pass / 5
+Unix-socket sandbox `EPERM` failures; the exact approved unsandboxed rerun
+passed **63 / 0**. `git diff --check` passed. `cargo fmt --check` remains
+non-green only for the documented repository baseline formatting debt and was
+not counted as a new finding.
+
+Artifact custody still contains exactly the three ignored regular files: the
+60,050,544-byte native daemon (SHA-256
+`40eba0d12464ea7531c79a3d0523506f30b5a95c8b2a1f30bcbf9e576e9fd4b3`),
+the 40,044,453-byte runtime gzip (SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`),
+and the 180,096-byte daemon bundle (SHA-256
+`edebc410ad4d53c9a0c6c6c3a42e1e2f709d06a2a6973ccb2824e59af333d9da`).
+The runtime expands to a 103,699,331-byte ELF x86-64 executable, SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`,
+interpreter `/lib64/ld-linux-x86-64.so.2`, maximum referenced glibc symbol
+`GLIBC_2.25`. The obsolete monolith remains absent.
+
+Version `0.1.7` remains aligned, no UI face source changed, and the unsupported
+target, ambiguous-context, and ambiguous-session copy drafts remain unchanged
+and pending Brian's decision. The approved canonical reconnect rule was
+honored and was not treated as a finding.
+
+This review made no implementation, test, copy, or architecture-document
+change. Its only repository write was this required custody/result append. It
+did not access remote or user configuration, install dependencies, stage,
+commit, push, cut over, or smoke-test. The expressly excluded untracked
+`HANDOFF.md` was not read, touched, or included. The five MUST findings require
+repair and another brand-new independent full-diff review; there is no GO or
+smoke authorization.
+
+## Arc F fourth-final review repair closure (2026-08-05, uncommitted)
+
+Lead goal `019fd37d-acbb-7383-8b7f-333547d01224` integrated exactly two fresh
+Sol/xhigh builder goals. M1/M4 goal
+`019fd37e-571a-76f0-8af1-e45e4027e742` completed in 228,834 tokens / 952s;
+M2/M3 goal `019fd37e-8170-7be3-943e-a41c94c6d823` completed in 271,210 tokens /
+646s. The signed input was fourth-final review SHA-256
+`c892e69f7832c1f0d25d1b84a44082a4599a4f9c712bf58eebf45f9ce4a43532`.
+
+All five MUST findings were repaired through vertical RED to GREEN slices:
+
+- M1 master-shutdown RED was blocked after TERM; GREEN escalates TERM to KILL
+  and joins actual exit. A remote surviving KILL changed resolved to bounded
+  rejected retirement; failed startup changed TERM-only to TERM/KILL plus join;
+  a retirement failure now waits for every registered drain before reaching
+  every repeated/concurrent stop caller. The production runner's real
+  TERM-ignoring child proves KILL and actual exit.
+- M2 an absolute out-of-root import built locally while transfer unexpectedly
+  resolved; GREEN rejects through the centralized ambiguous-layout law. Its
+  caller records zero gateway resolves, daemon starts, remote RPCs, or ownership
+  claims.
+- M3 distinct same-machine archive context claims initially routed; GREEN makes
+  all session-addressed routes and restore ambiguous. Same-identity duplicates
+  initially selected an input-order representative; GREEN selects the same
+  complete wire-row representative across reversed input and restores once.
+- M4 a localized loader producer initially observed no C locale and made the
+  pipeline fail; GREEN observes `LC_ALL=C` in the producer while the streamed,
+  exact, 4,096-byte-bounded parser remains intact.
+- M5 a rejected zellij runner initially left a wrapper containing the session
+  token; GREEN propagates the identical rejection object and leaves no wrapper,
+  preserving established cleanup-error precedence.
+
+The integrated 21-file Arc F adversarial matrix passes **479 / 0** with
+**2,212** expectations. The complete Bun gate passes **1,031 / 0** with
+**4,331** expectations across 70 files. Core, UI, and example TypeScript are
+clean. The production Vite build passes after 1,803 modules with only the
+existing >500 KiB advisory. Rust passes **63 / 0**; `cargo fmt --check` remains
+non-green only for documented formatting debt in Rust files outside this
+repair. Initial restricted test/socket, sidecar-write, and Vite-temp failures
+were local `EPERM`; each exact approved rerun outside that restriction passed.
+
+Two complete sidecar builds are byte-identical. The native daemon is
+**60,067,056 bytes**, SHA-256
+`a4c815c84cbd5354e4e2a22f282b543016f21e0c0faa594a235876c44ea9912e`;
+the unchanged baseline runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`,
+and expands to the **103,699,331-byte** ELF x86-64 runtime with interpreter
+`/lib64/ld-linux-x86-64.so.2`, maximum symbol `GLIBC_2.25`, and SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`;
+the daemon bundle is **180,979 bytes**, SHA-256
+`b3b07d4b91f340c21608888d179821fe5ce74bd717a21466d695f3b7679950de`.
+Artifact custody contains exactly those three ignored regular files with no
+symlinks, extras, or obsolete monolith.
+
+Custody remains on branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`; the index stayed empty. Version
+0.1.7, the UI face, and the unsupported-target, ambiguous-context, and
+ambiguous-session draft strings remain unchanged. No remote or user
+configuration was accessed, no dependency installed, and no stage, commit,
+push, cutover, or smoke action occurred.
+
+Remaining obligations are Brian's decision on the three centralized copy
+drafts, a brand-new full-diff simplifier, and a brand-new independent review
+returning exactly **0 MUST / 0 SHOULD**. Only then may the separately approved
+real-machine smoke run; no smoke authorization was inferred here.
+
+## Arc F fourth-repair fresh simplification closure (2026-08-05, uncommitted)
+
+Fresh simplifier goal `019fd394-e24d-71e1-91ed-b461ba8d9fe7` audited the
+complete accumulated Arc F diff against rebuild-plan custody, ownership,
+activation, routing, transfer, receipt, cache, process-retirement, and shutdown
+laws. Seven additional lifecycle/resource defects were pinned RED and repaired
+GREEN with surgical reuse:
+
+- SSH pool shutdown now joins every connection even when an earlier retirement
+  rejects, and provisioning reuses the same truthful TERM/KILL/actual-exit
+  process retirer as the SSH pool. A lock holder that survives KILL is never
+  reported stopped.
+- Zellij removes its credential wrapper before awaiting rejected terminal
+  cleanup, so a hung cleanup cannot retain the token-bearing file.
+- Daemon shutdown observes every owner, preserves the server/hosting/session/
+  remote/snapshot/writer drain order, and reports the first failure only after
+  all owners have settled.
+- Remote-coordinator stop joins an admitted durable-ownership restore before
+  clearing sources; context-host stop likewise joins every activation drain
+  before reporting a loop-stop failure. Non-blocking post-publication
+  retirements use settled aggregation so one rejection cannot become
+  unhandled or abandon observation of its paired drain.
+- A refused or handler-failed remote snapshot stream now cancels its accepted
+  response body, preventing unread forwarded channels from accumulating across
+  reconnects.
+
+The graph-escape and hosting-bound audits also added retained adversarial pins:
+a locally buildable dynamic absolute dependency outside the context root is
+refused before delegation, and exactly 4,096 hosted files remain accepted while
+4,097 are refused by the shared sync/activation bound. Archive identities and
+routing, glibc producer locale/banner bounds, active-pair recovery, durable
+ownership, receipt/cache laws, and the remaining nested owners required no
+semantic change. No further clear reuse, quality, or efficiency finding remains
+in the reviewed Arc F diff.
+
+The final focused 21-file Arc F matrix passes **488 / 0** with **2,236**
+expectations. The complete unsandboxed Bun gate passes **1,040 / 0** with
+**4,354** expectations across 70 files. Core, UI, and example TypeScript checks
+pass. The production Vite build passes after 1,803 modules with only the
+existing >500 KiB advisory. Rust behavior passes **63 / 0**; the known
+repository-wide `cargo fmt --check` debt remains outside this surgical repair.
+Post-build launcher/artifact custody passes **7 / 0** with 15 expectations, and
+diff hygiene is clean. Restricted socket/tmux, Vite-temp, and Cargo-target
+writes initially failed only with local `EPERM`; their exact approved reruns
+outside that restriction passed.
+
+Two complete sidecar builds produced byte-identical artifacts. The native
+daemon is **60,067,056 bytes**, SHA-256
+`f356310783ac8a2a1de8a833cd349d324570d97302e34503f58eacf048a542bb`;
+the unchanged baseline runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`,
+and expands to the **103,699,331-byte** ELF x86-64 runtime with interpreter
+`/lib64/ld-linux-x86-64.so.2`, maximum referenced symbol `GLIBC_2.25`, and
+SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`;
+the daemon bundle is **181,611 bytes**, SHA-256
+`f0f6ab7f21870b5c1e6e6bb0e700496521a89b1aa3023e49004388aa9e0d0f22`.
+Artifact custody contains exactly those three ignored regular files, with no
+symlinks, tracked generated outputs, extras, or obsolete monolith.
+
+Custody remains on branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`; the index remains empty. Version
+0.1.7, the UI face, and the unsupported-target, ambiguous-context, and
+ambiguous-session draft strings are unchanged. No remote or user-configuration
+access, dependency installation, staging, commit, push, cutover, smoke, or
+`HANDOFF.md` read/write occurred.
+
+Remaining obligations are Brian's decision on the three centralized copy
+drafts and a brand-new independent full-diff review returning exactly **0 MUST
+/ 0 SHOULD**. Only then may the separately approved real-machine smoke run; no
+smoke authorization was inferred here.
+
+## Arc F cached-runtime fifth-final independent review (2026-08-05, uncommitted)
+
+Fresh independent reviewer goal `019fd3b5-59f8-75b3-a76a-4d42335fbf89`
+audited the complete 51-path accumulated Arc F diff against the fixed rebuild
+plan and returned **NO-GO — 13 MUST / 0 SHOULD**. This is not a GO signature.
+
+The blockers are: the production short-command SSH runner can wait forever
+after SIGKILL; remote response-body cancellation is detached; one remote
+retirement failure starves later removed sources; global archive collection
+returns while sibling reads remain live; retained remote reload drops its
+invocation id at the activation hop; the remote retirement shell promotes
+after SIGKILL without proving actual exit; a hosted-generation cleanup fsync
+failure can make rollback delete both old and new generations; retired old
+loop stops are absent from shutdown custody; recovery inventories omit
+Tend-pattern entries of the wrong filesystem type; transfer's later
+fingerprint comparison admits ABA/hybrid bytes; transfer collection lacks the
+host's pre-gateway file/byte bounds; provisioning reads or hashes unbounded
+records/manifests/cache candidates before size validation; and SIGTERM/SIGINT
+sidecar cleanup has neither one memoized owner nor an all-settled unlink drain.
+
+Adversarial evidence reproduced the SSH never-exit wedge, detached stream
+cancel, retirement starvation, archive early return, repeated retained remote
+activation, dual-generation hosting loss, and old-loop shutdown escape. An
+actual local Bun Unix-socket fixture showed `server.stop(true)` does wait for
+an admitted handler, so that provisional concern was dismissed. The
+accepted-session zellij wrapper concern was also dismissed because the fixed
+contract retains it until terminal absence is proved.
+
+The focused Arc F matrix passes **488 / 0** with **2,235** expectations across
+21 files. The complete Bun suite passes **1,040 / 0** with **4,354**
+expectations across 70 files. Core, UI, and example TypeScript checks pass.
+Rust passes **63 / 0** on the exact approved unsandboxed rerun after five
+sandbox-only Unix-socket `EPERM` failures. `cargo fmt --check` remains
+non-green only for documented baseline formatting debt in unchanged Rust
+files. Diff hygiene is clean. Isolated sidecar and Vite builds pass; Vite
+transforms 1,803 modules with only the existing >500-KiB advisory.
+
+The isolated sidecar build is byte-identical to custody. Exactly three ignored
+artifacts stand: the **60,067,056-byte** native daemon SHA-256
+`f356310783ac8a2a1de8a833cd349d324570d97302e34503f58eacf048a542bb`,
+the **40,044,453-byte** runtime gzip SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`,
+and the **181,611-byte** Linux daemon bundle SHA-256
+`f0f6ab7f21870b5c1e6e6bb0e700496521a89b1aa3023e49004388aa9e0d0f22`.
+The gzip integrity check passes and expands to 103,699,331 bytes, SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`.
+
+The signed report is
+`/private/tmp/tend-arc-f-cached-runtime-fifth-final-review.md`, SHA-256
+`ef6dfbfc049a3a20509f41196c782d702fff951903f0ab2a20e2e084350ae533`.
+Version 0.1.7, the UI face, and the three centralized Brian-owned copy drafts
+remain unchanged; copy approval stays external to the review counts. Branch
+`claude/fresh-canvas`, base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`, and the empty index are
+unchanged. The review made no implementation, test, copy, or architecture-doc
+edit. No remote/user-configuration access, dependency installation, stage,
+commit, push, cutover, smoke, or `HANDOFF.md` read/write occurred. This final
+custody append was the review's only repository write.
+
+## Arc F fifth-final review repair closure (2026-08-05, uncommitted)
+
+Lead repair goal `019fd3df-47e7-7180-ad25-cb8a4ddbed21` verified signed review
+`/private/tmp/tend-arc-f-cached-runtime-fifth-final-review.md`, SHA-256
+`ef6dfbfc049a3a20509f41196c782d702fff951903f0ab2a20e2e084350ae533`,
+and integrated exactly two fresh Sol/xhigh builders. Machine/process/provision
+goal `019fd3e0-1d58-7b41-a5c5-b8d1ba87fe18` completed in **254,412 tokens /
+1,189 seconds**. Data/remote-transaction goal
+`019fd3e0-6109-7fa0-ad96-67b11faf4472` completed in **244,675 tokens / 1,228
+seconds**. Ownership stayed disjoint; the only coordinated seams were the
+retained activation-id parameter and the sidecar's production use of the one
+immutable transfer snapshot.
+
+All **13 MUST / 0 SHOULD** findings were repaired through vertical RED→GREEN
+behavior tests:
+
+- **M1:** the never-exiting short SSH runner moved **0 / 1 → 1 / 0**; TERM,
+  KILL, and the bounded post-KILL custody refusal now remain inside every
+  registered drain.
+- **M2:** detached response cancellation moved **0 / 1 → 1 / 0**; the expanded
+  remote-stream matrix passes **4 / 0** and proves cancellation joins before
+  return while a primary protocol/handler failure stays primary.
+- **M3:** a failed `alpha` retirement previously left the file at **22 / 1**
+  plus an unhandled rejection and never contacted `beta`; the complete
+  retirement file passes **23 / 0**, removes successes, retains refusals, and
+  reports only after every source settles.
+- **M4:** fail-fast archive collection moved **0 / 1 → 1 / 0**; the archive
+  subset passes **3 / 0**, keeping the invocation pending on its slow sibling
+  before selecting the first stable machine-order failure.
+- **M5:** retained reload replay moved **0 / 1 → 1 / 0** (synthetic revision 3
+  becomes exact revision 2). The unsandboxed reader/coordinator/remote fixture
+  also passes **1 / 0** with 12 expectations: two transport attempts carry the
+  same retained id and the remote activation executes once.
+- **M6:** daemon retirement without post-KILL identity polling moved **0 / 1 →
+  3 / 0** across ordinary replacement and recovery. Promotion/start now waits
+  for exact `/proc` uid/executable/argv disappearance or fails.
+- **M7:** the injected prior-cleanup fsync that deleted both generations moved
+  **0 / 1 → 1 / 0**. Parent fsyncs and rollback operations settle; promoted
+  active stays until previous restoration succeeds, and hosting reconciles to
+  the durable survivor while rollback failure remains visible.
+- **M8:** replaced-loop shutdown escape moved **0 / 1 → 1 / 0**; the broader
+  stop/shutdown subset passes **8 / 0**. Every loop has one memoized stop owner
+  retained in the shutdown-visible ledger through pending/rejected settlement.
+- **M9:** type-filtered crash inventory moved **0 / 1 → 1 / 0** with 18
+  expectations. Exact Tend generation/stage/owner names are inventoried
+  independent of type and fully validated before mutation.
+- **M10:** the later-pass ABA/hybrid acceptance moved **0 / 1 → 1 / 0**; a
+  separate changed→restored ABA test passes **1 / 0**. One producer-computed,
+  recursively frozen snapshot now owns the resolved graph, exact bytes,
+  whole/activation fingerprints, and transfer digest; no caller brand or later
+  live fingerprint pass exists, and collection retries at most once.
+- **M11:** package/shared count overflow and aggregate byte overflow each moved
+  **0 / 1 → 1 / 0**. The inclusive 4,096-file/64-MiB budget is checked through
+  per-file stat and running totals before retained reads, shared across ordinary
+  files, package boundaries, and linked external graphs.
+- **M12:** unbounded private manifest/lock/cache inspection moved **0 / 1 → 1 /
+  0** with 20 expectations; the install/replacement/recovery subset passes **3
+  / 0**. Every content read/hash is preceded by exact type/link/owner/mode/size
+  proof, using locally carried runtime/bundle byte sizes where known.
+- **M13:** the dual-signal shutdown fixture moved from missing export and **0 /
+  1** to the full sidecar file at **6 / 0** with 28 expectations. SIGTERM and
+  SIGINT share one memoized owner; component drains and both unlink outcomes
+  settle before stable first-error selection and process exit.
+
+The final unsandboxed 21-file Arc F adversarial matrix passes **501 / 0** with
+**2,297** expectations. The complete unsandboxed Bun gate passes **1,053 / 0**
+with **4,415** expectations across 70 files. Core, UI, and example TypeScript
+checks pass. The explicit UI suite passes **227 / 0** with **856** expectations;
+the production Vite build transforms 1,803 modules and has only the established
+>500-KiB advisory. Rust behavior passes **63 / 0**. Post-build launcher/artifact
+custody passes **7 / 0** with 15 expectations, and diff hygiene is clean.
+
+Two complete sidecar builds are byte-identical. The native daemon is
+**60,067,056 bytes**, SHA-256
+`de046015ae96f102f5f5c34426ca79287b726aec8b6d07edfa64c1fb519c8a3f`;
+the unchanged baseline runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the daemon bundle is **189,528 bytes**, SHA-256
+`c334f56c03bc60913ec8fd96df1410951c6f6c31fd71089eb9e925a578027038`.
+The gzip integrity check passes and expands to the **103,699,331-byte** Linux
+x86-64 ELF with interpreter `/lib64/ld-linux-x86-64.so.2`, maximum referenced
+symbol `GLIBC_2.25`, and SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`.
+Exactly those three ignored regular artifacts exist; no symlink, tracked
+generated artifact, extra, or obsolete monolith exists.
+
+Custody remains on branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`; the index remains empty. Version
+0.1.7 agrees across Rust, Tauri, and wire vocabulary. No `ui/` or `examples/`
+source changed. The unsupported-target, ambiguous-context, and
+ambiguous-session centralized drafts remain byte-unchanged and await Brian's
+decision. No remote or user-configuration access, dependency installation,
+stage, commit, push, install, cutover, or smoke occurred.
+
+Remaining obligations are explicit: Brian's decision on the three copy drafts,
+a brand-new full-diff simplifier over this fifth-repair surface, and a brand-new
+independent review returning exactly **0 MUST / 0 SHOULD**. Only then may the
+separately approved real-machine smoke run; no smoke authorization was inferred
+from repair custody.
+
+### 2026-08-05 — sixth independent cached-runtime final review: NO-GO
+
+The signed sixth review is `/private/tmp/tend-arc-f-cached-runtime-sixth-final-review.md`,
+SHA-256 `326be101c8b8cfc91f07f071f85d469644d37bba27afd92c78fd3ca1d14be7e6`.
+Its final independent result is **NO-GO — 9 MUST / 0 SHOULD** across all 23
+tracked modifications and 28 Arc-F untracked files (51 files total), excluding
+`HANDOFF.md` by path. The blockers are: rejected SSH exit observation accepted
+as process retirement; packaged-artifact pathname custody plus unbounded gzip
+expansion; malformed reserved transaction/cache names omitted from inventory;
+signal ownership installed only after slow boot; emitted snapshot trees checked
+for build success rather than exact resolver/fingerprint equivalence;
+provision-lock cleanup replacing the primary error; failed-boot rollback
+unlinking successor-owned endpoints; remote-context stop not draining admitted
+operations/ownership writes; and retained activation acknowledgement preceding
+durable local ownership confirmation.
+
+The approved unsandboxed focused matrix passes **512 / 0** with **2,354**
+expectations across 21 files, and the complete suite passes **1,064 / 0** with
+**4,473** expectations across 70 files. Core/UI/example type checks, the **227 /
+0** UI suite, isolated 1,803-module production build, isolated sidecar build,
+`cargo check --locked`, **63 / 0** Rust tests, artifact byte-equivalence and
+gzip integrity, and diff hygiene pass. `cargo fmt --check` remains non-green on
+both base and current trees for the same broad baseline debt and is not a new
+Arc-F finding. No implementation, test, product-copy, architecture-document,
+remote/configuration, dependency, index, commit, push, install, cutover, or
+smoke mutation occurred; this custody/result append is the review's only
+repository write.
+
+## Arc F sixth-final review repair closure (2026-08-05, uncommitted)
+
+Lead repair goal `019fd44a-006f-77a3-8e48-d01364648f40` verified signed review
+`/private/tmp/tend-arc-f-cached-runtime-sixth-final-review.md`, SHA-256
+`326be101c8b8cfc91f07f071f85d469644d37bba27afd92c78fd3ca1d14be7e6`,
+and integrated exactly two fresh Sol/xhigh builders. SSH/artifact/recovery goal
+`019fd44a-f49b-70a3-b4cc-de7ce30399e1` completed in **323,482 tokens / 1,258
+seconds**. Boot/resolver/endpoint goal
+`019fd44b-1b9d-7d81-bf88-4a9bb002830e` completed in **304,112 tokens / 1,243
+seconds**. Ownership stayed disjoint; the first builder explicitly handed
+`remote-contexts` custody back before the lead repaired coordinator shutdown and
+durable acknowledgement order.
+
+All **9 MUST / 0 SHOULD** findings were repaired through vertical RED→GREEN
+behavior tests:
+
+- **M1 process retirement:** a rejected `exited` observation no longer counts as
+  exit proof. TERM/KILL still run, then the rejection remains a joined custody
+  failure.
+- **M2 packaged artifacts:** pathname substitution and oversize/bomb fixtures now
+  fail closed. Runtime and bundle reads are descriptor-first `O_NOFOLLOW`,
+  stable-path, exact-read operations capped at 64 MiB and 1 MiB; gzip expands
+  incrementally under a 256-MiB ceiling.
+- **M3 recovery inventory:** malformed reserved transaction, owner, active, and
+  cache names are discovered name-first independent of type and refused before
+  mutation or GC.
+- **M4 signal custody:** SIGTERM/SIGINT ownership is installed before asynchronous
+  boot. A held boot is aborted, its already-created and late owners join the
+  same rollback drain, and signal handling stays memoized.
+- **M5 resolver equivalence:** source and emitted snapshot builds now compare a
+  canonical transcript covering success, loaded logical/physical module
+  identity, importer identity, resolve directory, specifier, and edge kind. A
+  manifest swap that preserves build success is refused.
+- **M6 error precedence:** transaction and provision-lock release are observed
+  independently; dual failure is an aggregate ordered primary then cleanup, so
+  release cannot replace the transaction error.
+- **M7 endpoint ownership:** boot captures the published socket/lock device and
+  inode. Rollback and final shutdown use the same compare-unlink owner and leave
+  successor-published endpoints standing.
+- **M8 coordinator stop:** every sync/reconcile/remove/activate operation is
+  synchronously admitted under one abort signal, and stop joins those operations,
+  the serialized ownership write, snapshot streams, and gateway. Awaited
+  boundaries block post-stop RPC and publication.
+- **M9 durable confirmation:** the exact activation receipt is persisted as
+  confirmed before retained-answer acknowledgement or in-memory publication.
+  A ledger-write failure keeps the answer retained and ownership pending; retry
+  reuses the invocation and the remote activation still executes once.
+
+The restricted focused run reached **483 / 45**, with every failure attributable
+to the sandbox's Unix-socket/tmux `EPERM`. The exact approved 21-file rerun passes
+**528 / 0** with **2,427** expectations. The complete Bun gate passes **1,080 /
+0** with **4,546** expectations across 70 files. Core, UI, and example
+TypeScript checks pass. The explicit UI suite passes **227 / 0** with **856**
+expectations; the production Vite build transforms 1,803 modules and reports
+only the established >500-KiB advisory. Post-build launcher/artifact custody
+passes **7 / 0** with 15 expectations. Rust passes **63 / 0** and `cargo check
+--locked`.
+
+`cargo fmt --check` remains non-green baseline debt in the same five files on
+base and current. Base has 41 reported hunks (attachment 21, daemon 11, lib 5,
+settings 2, uds 2); current has 40 (attachment 21, daemon 11, lib 4, settings 2,
+uds 2), so this repair adds no formatting debt.
+
+Two complete sidecar builds are byte-identical. The native daemon is
+**60,083,568 bytes**, SHA-256
+`170daabde1b335d827e7bea0b5bf27198e4e6c7b0fd6444a2dfa682cabea2a0c`;
+the unchanged baseline runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the daemon bundle is **205,198 bytes**, SHA-256
+`84af1176f27ca33476c8ea96b47ec57d30edc233de90a096cc088f5975701fda`.
+Gzip integrity passes and expands to the unchanged **103,699,331-byte** Linux
+x86-64 runtime SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`.
+Exactly those three ignored regular artifacts exist; no symlink, tracked
+generated artifact, extra, or obsolete monolith exists.
+
+Custody remains branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`: 23 modified tracked paths, 28
+Arc-F-scoped untracked paths, and an empty index. Diff hygiene is clean. Version
+0.1.7 agrees across Rust, Tauri, and wire vocabulary. No `ui/` or `examples/`
+source changed. The unsupported-target, ambiguous-context, and
+ambiguous-session centralized drafts remain byte-unchanged and await Brian's
+decision. No remote or user-configuration access, dependency installation,
+stage, commit, push, install, cutover, smoke, or `HANDOFF.md` read/write occurred.
+
+Remaining obligations are Brian's copy decision, a brand-new full-diff
+simplifier over this sixth-repair surface, and a brand-new independent review
+returning exactly **0 MUST / 0 SHOULD**. Only then may the separately approved
+real-machine smoke run; no smoke authorization was inferred from repair custody.
+
+## Arc F sixth-repair fresh simplification closure (2026-08-05, uncommitted)
+
+Fresh Sol/xhigh simplifier goal `019fd46c-569c-7f90-bf76-5cb33c26edef`
+reviewed the complete 51-path Arc F sixth-repair surface (23 modified tracked
+paths and 28 Arc-F-scoped untracked paths), excluding unrelated `HANDOFF.md` by
+path. The reuse, quality, and efficiency passes retained the explicit
+security-boundary validation in provisioning, SSH, transfer, recovery, and
+hosting code; consolidating those unlike checks would have hidden custody rather
+than simplified it.
+
+Five concrete simplifications landed without changing public API, product copy,
+version, UI, or architecture:
+
+- remote archive and tool discovery now share one ordered `Promise.allSettled`
+  join; independent remote tool reads begin together, every admitted read
+  settles, results retain machine order, and the first stable machine-order
+  failure remains authoritative;
+- a new tool-discovery concurrency test moved **0 / 1** with 2 expectations to
+  green; the combined archive/tool ordering subset passes **3 / 0** with 6
+  expectations;
+- daemon boot no longer retains dead terminal state or destructures nine unused
+  owners after the boot promise has already established custody;
+- provisioner `ensure` uses one `finally` owner to clear its exact memoized
+  transaction after either outcome; and
+- terminal launch code removes a duplicated wrapper path expression and an
+  unnecessary environment non-null assertion.
+
+The affected five-file suite passes **115 / 0** with **477** expectations. The
+approved unsandboxed 21-file Arc F adversarial matrix passes **529 / 0** with
+**2,430** expectations. The complete Bun gate passes **1,081 / 0** with
+**4,546** expectations across 70 files. Core, UI, and example TypeScript checks
+pass. The explicit UI suite passes **227 / 0** with **856** expectations; the
+production Vite build transforms 1,803 modules and reports only the established
+>500-KiB advisory. Rust behavior passes **63 / 0**, and `cargo check --locked`
+passes. `git diff --check` is clean.
+
+`cargo fmt --check` remains broad baseline debt rather than an Arc F regression:
+base reports 41 hunks and current reports 40. This TypeScript-only simplification
+adds no Rust formatting debt.
+
+Two complete post-simplification sidecar builds are byte-identical. The native
+daemon is **60,083,568 bytes**, SHA-256
+`395cca613d622ab33bf8713cbd51dc7bd8bd18d8bf1b4f65ffb4df14182d63d2`;
+the baseline Linux runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the independently replaceable Linux daemon bundle is **205,224 bytes**,
+SHA-256
+`c5aa4220bfaf3a14dddd0c694eb465c45c499c4331a1b1b349ae050bd3a1a359`.
+Gzip integrity passes and expands to the unchanged **103,699,331-byte** runtime,
+SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`.
+Exactly those three ignored regular artifacts exist; no generated artifact is a
+symlink or tracked, and no extra or obsolete monolith exists.
+
+Custody remains branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`, with an empty index. Version 0.1.7
+agrees across Rust, Tauri, and wire vocabulary. No `ui/` or `examples/` source
+changed. The unsupported-target, ambiguous-context, and ambiguous-session
+centralized drafts remain byte-unchanged and await Brian's decision. No remote
+or user-configuration access, dependency installation, stage, commit, push,
+install, cutover, smoke, or unrelated-file read/write occurred.
+
+The fresh simplifier obligation is complete. Remaining obligations are Brian's
+copy decision and a brand-new independent full-diff review returning exactly
+**0 MUST / 0 SHOULD**; only then may the separately approved real-machine smoke
+run.
+
+## Arc F seventh-final review repair closure (2026-08-05, uncommitted)
+
+Lead repair goal `019fd49b-4f9d-7822-9b2a-44e3e9bf7bd8` verified the signed
+seventh review at
+`/private/tmp/tend-arc-f-cached-runtime-seventh-final-review.md`, SHA-256
+`96d8edc007037c3c6ae0fdf7830efc30fd0ca1dc6377853b080ddfc562e385b3`,
+and integrated exactly two disjoint Sol/xhigh builders. SSH-custody goal
+`019fd49b-ee5f-7c80-a8f4-b776360eec11` completed in **157,658 tokens / 496
+seconds**; invocation/drain goal
+`019fd49c-16b1-73f2-8bd9-5e4a1cd35d2c` completed in **179,676 tokens / 1,231
+seconds**. No additional builders or overlapping file ownership were used.
+
+All **6 MUST / 0 SHOULD** findings were repaired through behavior-level
+vertical RED→GREEN cycles:
+
+- **M1 caller cancellation:** the concrete SSH pool now composes the caller
+  signal with its deadline/shutdown signal and joins the actual runner drain
+  before reporting lock loss. The direct caller-cancellation test moved **0 / 1
+  → 1 / 0**, and a concrete pool→provisioner fixture proves a held
+  `tend-recover` mutation cannot escape foreground lock loss. The focused
+  SSH/provisioner matrix passes **85 / 0** with 342 expectations.
+- **M2 monotonic durable confirmation:** every ownership snapshot is derived
+  inside one serialized state machine. Exact-generation confirmation mutates
+  there, rolls memory back on persistence failure, and cannot be overwritten by
+  a queued same-generation false snapshot after retained acknowledgement. The
+  stale-write tracer moved **0 / 1 → 1 / 0**.
+- **M3 first-generation rollback:** if the activation receipt cannot be made
+  durable after first promotion, the exact unreceipted generation moves back to
+  its staged slot and ordinary hosting reconciles to the pre-activation world.
+  The live-but-unretryable reproduction moved **0 / 1 → 1 / 0**; an immediate
+  activation retry converges without restart.
+- **M4 remote invocation replay:** every replay-capable invocation carries one
+  stable daemon-namespaced downstream identity. Post-request tunnel loss stays
+  infrastructure-ambiguous instead of becoming a stored definitive error.
+  Stable execution identity, downstream forwarding, and ambiguity each moved
+  **0 / 1 → 1 / 0**; real two-daemon lost-response cases for spawn, session
+  verb, and command in ordinary and retained forms all return 500 first, replay
+  200, and execute the remote mutation once.
+- **M5 shutdown ownership:** `DaemonServer.stop()` closes RPC admission,
+  force-closes long-lived streams, and joins its admitted handler set.
+  `RemoteHostingController.stop()` is memoized, closes admission synchronously,
+  and drains the serialized sync/activate tail. Server and remote-hosting stop
+  begin together; only after remote-hosting drains do hosting and sessions
+  stop, and the writer remains last. Controller and lifecycle tracers each
+  moved **0 / 1 → 1 / 0**; startup rollback uses the same dependency order.
+- **M6 generation CAS:** activation captures context, canonical machine,
+  source identity, fingerprint, and transfer digest. An obsolete retained F1
+  receipt may be acknowledged as its own completed remote operation, but it
+  cannot confirm F2, clear F2 pending state, or publish through the current
+  generation. The held F1 versus completed F2 reproduction moved **0 / 1 → 1 /
+  0** and restart still converges F2.
+
+The exact approved nine-file repair matrix passes **261 / 0** with **1,504**
+expectations. A retained full-run log at
+`/private/tmp/tend-arc-f-seventh-repair-full.log` contains exactly **1,097 pass
+/ 0 fail** records across **70** test files; Bun 1.3.5 emitted no aggregate
+footer in plain, quiet, dots, JUnit, redirected, or PTY modes, so the record was
+counted directly rather than inventing an expectation total. Core, UI, and
+example TypeScript checks pass. The explicit UI suite passes **227 / 0** with
+**856** expectations; the production Vite build transforms 1,803 modules and
+reports only the established >500-KiB advisory. Rust passes **63 / 0** and
+`cargo check --locked` passes. Post-build launcher/artifact custody passes **7
+/ 0** with 15 expectations, and `git diff --check` is clean.
+
+`cargo fmt --check` remains broad baseline debt rather than a regression. The
+base has **41** reported hunks (attachment 21, daemon 11, lib 5, settings 2,
+uds 2); current has **40** (attachment 21, daemon 11, lib 4, settings 2, uds 2).
+This seventh repair changes no Rust source and adds no formatting debt.
+
+Two complete sidecar builds are byte-identical. The native daemon is
+**60,083,568 bytes**, SHA-256
+`6fba3ba42113a91d15366a0dfa51b46d0d0273e7584fac8f6fb4c5bdb460db52`;
+the unchanged baseline Linux runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the independently replaceable daemon bundle is **207,404 bytes**, SHA-256
+`ab75d82339b7d23f82dfa6321149b76fa6495d0a16efe80379b5c61c9a721a2e`.
+Gzip integrity passes and expands to the unchanged **103,699,331-byte** Linux
+x86-64 ELF, SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`,
+with interpreter `/lib64/ld-linux-x86-64.so.2` and maximum referenced symbol
+`GLIBC_2.25`. Exactly those three ignored regular artifacts exist; none is a
+symlink or tracked, and no obsolete monolith exists.
+
+Custody remains branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`: 23 modified tracked paths, 28
+Arc-F-scoped untracked paths, and an empty index. Version 0.1.7 agrees across
+Rust, Tauri, and wire vocabulary; no `ui/` or `examples/` source changed. The
+approved SSH sentences and unsupported-target draft remain byte-exact. The
+duplicate-context/session proposals remain deliberately absent and pending
+Brian's decision; existing collision copy is unchanged. No remote or
+user-configuration access, dependency installation, stage, commit, push,
+install, cutover, smoke, or unrelated `HANDOFF.md` read/write occurred.
+
+This repair tranche is complete. Remaining obligations are a brand-new
+full-diff simplifier over the seventh-repair surface, then a brand-new
+independent review returning exactly **0 MUST / 0 SHOULD**. Brian's three copy
+decisions and any separately approved real-machine smoke remain later explicit
+gates.
+
+## Arc F seventh-repair fresh simplification closure (2026-08-05, uncommitted)
+
+Fresh Sol/xhigh simplifier goal `019fd4c5-792c-7aa1-b09d-6d0b3325d06f`
+reviewed the complete 51-path Arc F surface after all seventh-review repairs: 23
+modified tracked paths and 28 Arc-F-scoped untracked paths. Unrelated
+`HANDOFF.md` was excluded by path and was not read or changed.
+
+The reuse, quality, and efficiency passes accepted one non-semantic production
+simplification: `startDaemonSidecar` no longer returns dead
+`localProcedures`, `localCommandResolver`, or `routedProcedures` fields after
+using those owners to construct the server and routing graph. The returned
+lifecycle still owns exactly the components needed for shutdown. Descriptor
+reads, promise-tail admission, shell recovery validation, and rollback state
+machines were deliberately left explicit because their trust and custody laws
+differ; merging them would obscure rather than reduce the security surface.
+
+The simplification introduced no public behavior and required no semantic
+RED→GREEN test. Its focused daemon-sidecar suite passes **12 / 0** with **69**
+expectations. During the complete gate, the adversarial provisioning fixture
+failed **1** test under 70-file runner contention after its real shell holder
+created the candidate owner but before it published the hard-link lock. The
+fixed 150-iteration startup budget was test-harness scheduling debt, not a
+production lock failure. The fixture now uses a bounded 10-second readiness
+deadline and stops immediately if the child exits; production code and the
+no-lease/no-clock-theft invariant are unchanged. The focused adversarial suite
+then passes **27 / 0** with **163** expectations. The same-load repository gate
+moved from **1,096 / 1** with 4,610 expectations to **1,097 / 0** with **4,613**
+expectations across 70 files.
+
+The final approved 21-file Arc F matrix passes **545 / 0** with **2,495**
+expectations. Its retained JUnit record is **123,861 bytes**, SHA-256
+`67e6f5b4a749e19b4f2b04e731b3b7cca696454f9dfb3532102c95524eaa31ea`.
+The complete Bun JUnit record is **263,061 bytes**, SHA-256
+`0f45df16006e7811f49f2e9034e84aba16af797967edc35ae1e3821276ff972d`,
+and contains 1,097 cases with zero failures or errors. Core, UI, and example
+TypeScript checks pass. The explicit UI suite passes **227 / 0** with **856**
+expectations; the production Vite build transforms 1,803 modules and reports
+only the established >500-KiB advisory. Rust passes **63 / 0**, and
+`cargo check --locked` passes.
+
+`cargo fmt --check` remains documented baseline debt in the same five files.
+Base has 41 reported hunks (attachment 21, daemon 11, lib 5, settings 2, uds 2)
+and current has 40 (attachment 21, daemon 11, lib 4, settings 2, uds 2), so this
+closure adds no Rust formatting debt.
+
+Two complete sidecar builds are byte-identical. The native daemon is
+**60,083,568 bytes**, SHA-256
+`7e88f721ee243c3bef8ed9f0d8e884a96f1605e668cac03fdca2704bdcc41ab4`;
+the unchanged baseline runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the independently replaceable daemon bundle is **207,344 bytes**, SHA-256
+`832a26dbfe214d6d377a5555b70acb58179be036d1b600d3cbb48e43f1cbdbd2`.
+Gzip integrity passes and expands to the unchanged **103,699,331-byte** Linux
+x86-64 ELF, SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`,
+with interpreter `/lib64/ld-linux-x86-64.so.2` and maximum referenced symbol
+`GLIBC_2.25`. Exactly those three ignored regular artifacts exist; none is a
+symlink or tracked, and the obsolete monolith is absent.
+
+Custody remains branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`: 23 modified tracked paths, 28
+Arc-F-scoped untracked paths, and an empty index. `git diff --check` is clean.
+Version 0.1.7 agrees across Rust, Tauri, and wire vocabulary, with no `ui/` or
+`examples/` source change. The approved SSH sentences and unsupported-target
+draft remain byte-exact; existing ambiguous-context/session copy is unchanged,
+and the proposed duplicate-context/session sentences remain deliberately
+absent pending Brian's decision.
+
+The seventh-repair fresh simplifier obligation is complete. A brand-new
+independent full-diff review must still return exactly **0 MUST / 0 SHOULD**.
+Brian's three copy decisions and any separately approved real-machine smoke
+remain explicit later gates. No remote or user-configuration access, dependency
+installation, stage, commit, push, install, cutover, smoke, or unrelated-file
+read/write occurred.
+
+## Arc F eighth-final review repair closure (2026-08-05, uncommitted)
+
+Signed eighth-final review SHA-256
+`72f23d2ee9639ad17aeef557f2e35155a766f0f5474d18fdf7e8b7f1aba1c9d2`
+reported **5 MUST / 0 SHOULD** findings. Lead goal
+`019fd4f6-214a-7152-9c78-4e399baf4c52` assigned two disjoint Sol/xhigh
+builders and integrated their work without commits: provisioner goal
+`019fd4f6-7b56-7b40-a164-ba4e250ed545` used 164,623 tokens over 812 seconds;
+remote-hosting goal `019fd4f6-a01d-7071-bc33-b9990f6b5e76` used 105,506
+tokens over 576 seconds.
+
+All five findings were repaired through explicit RED→GREEN cycles:
+
+- **M1 local artifacts before target mutation.** A damaged target paired with
+  an unreadable carried artifact first observed target mutations
+  `[tend-recover, tend-retire-recovery, tend-discard-invalid-active,
+  tend-recover]` before failing (**0 / 1**). Local runtime and bundle proof is
+  now memoized once per provision. Every prepare or mutation-capable recovery,
+  orphan retirement, discard, and replacement requires that proof before its
+  first target mutation, while a healthy exact daemon remains artifact-read
+  free. The reproduction is **1 / 0** with 10 expectations; the provisioner
+  pair passes **43 / 0** with 242 expectations.
+- **M2 replacement receipt rollback.** A replacement whose post-receipt
+  directory sync failed incorrectly left Version two active instead of Version
+  one (**0 / 1**), and restart recovery left staged `activatedRevision: 42`
+  (**0 / 1**). Rollback now restores, syncs, and reloads the last-good active
+  generation while returning the replacement to receipt-free staging; recovery
+  strips the same stranded receipt. First-generation post-rename failure remains
+  idempotently acknowledged because it has no prior active to restore. Each
+  reproduction is **1 / 0** and the remote-hosting suite passes **30 / 0** with
+  97 expectations.
+- **M3 retirement persistence ordering.** Injecting failure into the ownership
+  removal write previously emptied the live claim set after a successful remote
+  tombstone (**0 / 1**). The exact declaration generation now retains its
+  tombstone receipt; its declaration, context snapshot, and ownership claim
+  stay authoritative until ledger removal commits. Retry is persistence-only,
+  and a different-directory competitor remains refused. The reproduction is
+  **1 / 0** with 11 expectations and issues no second remote retirement.
+- **M4 confirmed-owner liveness.** Removing the remote hosted root while the
+  local ledger remained confirmed previously produced no remote proof or
+  resync (**0 / 1**). An initial full-sync repair was rejected during quality
+  review because it would transfer up to 64 MiB every 500 ms; its healthy-path
+  test observed `[host.sync]` instead of the required minimal
+  `[host.activate]` (**0 / 1**). The final design sends one exact idempotent
+  activation proof. Only the exact unsynced-fingerprint refusal falls through
+  to sync plus activation. Healthy unchanged ownership observes
+  `[host.activate]`; a lost remote root observes
+  `[host.activate, host.sync, host.activate]`. The reproduction is **1 / 0**
+  with 6 expectations; remote contexts pass **39 / 0** with 164 expectations.
+- **M5 local-to-SSH handoff ordering.** At the first remote delegate call, the
+  local document, activation, and adapter all remained live (**0 / 1** with 4
+  expectations). Publication now durably removes the local context record,
+  commits adapter removal, and retires the captured activation before remote
+  sync can publish. Once committed, an ambiguous remote failure leaves local
+  ownership retired and the next tick retries remotely, avoiding split brain.
+  The reproduction is **1 / 0** with 8 expectations.
+
+The first repaired 21-file integration run found one stale concrete SSH test
+fixture: the new read-only `tend-root-inspect` probe was not recognized, so the
+matrix reported **551 / 1** with 2,545 expectations. Extending that fixture to
+model `tend-root-inspect` and `tend-recovery-mutation-check` moved its focused
+case to **1 / 0** with 3 expectations; no production workaround was added.
+
+The final exact 21-file Arc F matrix passes **552 / 0** with **2,549**
+expectations. Its retained JUnit record
+`/private/tmp/tend-arc-f-eighth-repair-focused.xml` is **125,456 bytes**,
+SHA-256 `79bebf08dd8badd580b55ceec5a07afccdaa5940cc6542108421e05cccc6dd17`.
+The complete 70-file Bun gate passes **1,104 / 0** with **4,667** expectations.
+Its retained JUnit record `/private/tmp/tend-arc-f-eighth-repair-full.xml` is
+**264,608 bytes**, SHA-256
+`309678cc6eb4b64e5746b88ad35e02f46175df2596d67da3ce332ca20cc3eccd`.
+
+Core, UI, and example TypeScript checks pass. The explicit UI suite passes
+**227 / 0** with **856** expectations. The production Vite build transforms
+1,803 modules and reports only its established >500-KiB advisory. Post-build
+launcher/artifact custody passes **7 / 0** with 15 expectations. Rust passes
+**63 / 0** and `cargo check --locked` passes. `cargo fmt --check` remains
+documented baseline debt: the base has 41 reported hunks and current has 40,
+so this repair adds no Rust formatting debt.
+
+Two complete sidecar builds are byte-identical. The native daemon
+`src-tauri/binaries/tend-daemon-aarch64-apple-darwin` is **60,083,568 bytes**,
+SHA-256 `88006b51f622072aa0b74024d8de8122007ded805d48e5098b7509bd0452f712`;
+the baseline runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the independently replaceable daemon bundle is **210,991 bytes**, SHA-256
+`bf5a7972ee33af8546c4d60c7f9fa7a0e2568a0f9f9bcaaacc8ce21af6909730`.
+Gzip integrity passes and expands to the unchanged **103,699,331-byte** Linux
+x86-64 ELF, SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`.
+Exactly those three ignored regular artifacts exist; none is tracked.
+
+Custody remains branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`: 23 modified tracked paths, 28
+Arc-F-scoped untracked paths, and an empty index. `git diff --check` is clean.
+Version 0.1.7 agrees across Rust, Tauri, and wire vocabulary, and no `ui/` or
+`examples/` source changed. The approved host-resolution and unreachable copy
+plus the unsupported-target draft remain byte-exact. The proposed duplicate
+context/session copy remains deliberately absent; existing collision copy is
+unchanged.
+
+This repair tranche is complete. A brand-new full-diff simplifier, Brian's copy
+approval, and a brand-new independent review returning exactly **0 MUST / 0
+SHOULD** remain required before any separately approved real-machine smoke. No
+remote or user-configuration access, dependency installation, stage, commit,
+push, install, cutover, smoke, or unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F eighth-repair fresh simplification closure (2026-08-06, uncommitted)
+
+Fresh Sol/xhigh simplifier goal `019fd515-d01a-7a32-a7db-a89e089f9db6`
+reviewed the complete 51-path Arc F surface after the eighth-final review
+repairs and completed in **404,863 tokens / 1,100 seconds**. The surface remains
+23 modified tracked paths plus 28 Arc-F-scoped untracked paths. Unrelated
+`HANDOFF.md` was excluded by exact path and was neither read nor changed.
+
+The reuse, quality, and efficiency passes accepted two mechanical production
+simplifications. `createSnapshotMerger().machine()` binds the already-narrowed
+machine state once, removing 23 non-null assertions without changing the
+generation or publication boundary. Daemon RPC admission now defines its
+tracked deferred continuation with `const`, removing an unnecessary definite-
+assignment escape; the `finally` callback still removes that exact promise
+only after the response settles. Descriptor validators, rollback steps,
+serialized lifecycle drains, protocol decoders, and shell quoting remain
+explicit because their error ordering, trust, durability, and custody laws are
+not interchangeable.
+
+One semantic custody defect surfaced during the pass. A ready SSH master used a
+fulfillment-only `spawned.exited` observer. If exit observation rejected, the
+derived continuation became unhandled while `ready` stayed true, so callers
+could reuse a master whose custody Tend could no longer prove. The new test
+first failed at **43 / 1** with one unhandled `exit observation failed` error
+and showed `ensureMaster()` resolving. The repaired connection records the
+custody failure, clears ready/forward readiness, publishes the existing
+unreachable state, refuses later control work, and retains the child for
+shutdown retirement. Crucially, it neither clears the child nor schedules a
+replacement because observer failure is not evidence that the process exited.
+`stop()` still sends TERM then KILL and surfaces the retained custody failure.
+The machine suite is now **44 / 0** with 117 expectations; the focused
+machine/server/merger matrix is **95 / 0** with **836** expectations; all three
+TypeScript projects pass.
+
+The final exact 21-file Arc F JUnit matrix passes **553 / 0** with **2,554**
+expectations. Its retained record
+`/private/tmp/tend-arc-f-eighth-simplify-focused.xml` is **125,670 bytes**,
+SHA-256 `6712440ce7b37f966794a2b669065301c2af59c9fb7bfe615c4f45bab020fd51`.
+The complete 70-file Bun JUnit gate passes **1,105 / 0** with **4,671**
+expectations. Its retained record
+`/private/tmp/tend-arc-f-eighth-simplify-full.xml` is **264,870 bytes**,
+SHA-256 `91d2a76167f6f1f279e0abd0d1de962572a1e79d5051aa653f5f7ccd397a351a`.
+Neither XML contains a failure or error element.
+
+Core, UI, and example TypeScript checks pass. The explicit UI suite passes
+**227 / 0** with **856** expectations. The production Vite build transforms
+1,803 modules and reports only its established >500-KiB advisory. Rust passes
+**63 / 0**, and `cargo check --locked` passes. Post-build launcher/artifact
+custody passes **7 / 0** with 15 expectations. `git diff --check` is clean.
+The initial sandboxed daemon tests, Vite build, sidecar build, and Cargo test
+could not bind or write their declared temporary/target paths due to `EPERM`;
+the identical approved elevated reruns passed. `cargo fmt --check` remains
+documented baseline debt and adds none: base reports 41 hunks, current 40.
+
+Two complete sidecar builds are byte-identical by `cmp` for every artifact.
+The native daemon is **60,083,568 bytes**, SHA-256
+`1a04369bc8f4aa03698631228bab8e5bdd0cb0872fe041c3adcc4303c5d64ca6`;
+the unchanged baseline runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the independently replaceable daemon bundle is **211,090 bytes**, SHA-256
+`db31b5a079db098ce1bce6d67a709803ab0fec0e391914fc46bbc5f936af507e`.
+Gzip integrity passes and expands to the unchanged **103,699,331-byte** Linux
+x86-64 ELF, SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`,
+with interpreter `/lib64/ld-linux-x86-64.so.2`, embedded Bun 1.3.5 baseline
+provenance, and maximum referenced symbol `GLIBC_2.25`. Exactly those three
+ignored regular artifacts exist; none is a symlink or tracked, and the obsolete
+monolith is absent.
+
+Custody remains branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`: 23 modified tracked paths, 28
+Arc-F-scoped untracked paths, and an empty index. Version 0.1.7 agrees across
+Rust, Tauri, and wire vocabulary; no `ui/` or `examples/` source changed. The
+approved host-resolution and unreachable sentences plus the unsupported-target
+draft remain byte-exact. Existing ambiguous context/session copy is unchanged;
+the proposed duplicate-context/session sentences remain absent pending Brian's
+decision.
+
+The eighth-repair fresh simplifier obligation is complete. A brand-new
+independent full-diff review must still return exactly **0 MUST / 0 SHOULD**.
+Brian's product-copy decision and any separately approved real-machine smoke
+remain explicit later gates. No remote or user-configuration access,
+dependency installation, stage, commit, push, install, cutover, smoke, or
+unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F stored-AbortError shutdown final review (2026-08-06, uncommitted)
+
+Independent Sol/xhigh deep-review goal
+`019fd80a-a8d2-71b0-8530-39658e562339` reconstructed the stored-error repair
+before execution, then stopped at the mandatory Phase 1 boundary. The lead
+explicitly confirmed the narrow temporal classification: if a body
+independently produces the same `AbortError` object while the caller aborts in
+the tiny interval, that stream is already errored and released, while without
+the aborted caller signal the same stored error remains a failure. The lead
+also confirmed Bun 1.3.5 as the relevant runtime and the intentional
+fail-closed boundary for a cross-realm or non-Bun `DOMException` that is not an
+`Error`.
+
+Phase 2 verified that the client awaits cancellation of every accepted body
+and normalizes only the complete proof: caller signal aborted, primary failure
+exists, primary and cancellation errors are the identical object, that object
+is an `Error`, and its name is `AbortError`. The shared error travels through
+the existing intentional-abort branch. Distinct cancellation objects,
+including another `AbortError`, remain `DaemonStreamCleanupError`; the same
+object with any other name also remains a cleanup failure. Primary selection,
+`onClosed`, retry behavior, coordinator stop ordering, public interfaces,
+product copy, UI, and version are unchanged.
+
+Fresh adjacent proof passes **53 / 0** with **229** expectations. The explicit
+eleven-file Arc F union passes **384 / 0** with **1,634** expectations. Core,
+UI, and example TypeScript pass. `git diff --check`, task-owned untracked
+whitespace, empty-index custody, product-copy centralization, and the three-way
+0.1.7 version agreement pass. Artifact-name custody finds exactly the three
+ignored split sidecar outputs and no stale monolithic Linux artifact; no
+generated artifact contents were read.
+
+Final verdict: **GO — exactly 0 MUST and 0 SHOULD findings**. No smoke,
+SSH/remote action, configuration access, dependency installation,
+generated-artifact content read/write, stage, commit, push, install, cutover,
+production/test/interface/copy/UI/version edit, or unrelated `HANDOFF.md`
+read/write occurred during review.
+
+## Arc F ninth-final review repair closure (2026-08-06, uncommitted)
+
+The signed ninth independent review
+`/private/tmp/tend-arc-f-ninth-final-review.md`, SHA-256
+`56bca2ac1c135fe3cfe69da3b436a6d8ddb0110b97748554bcd7c462ad9597c1`,
+reported **2 MUST / 0 SHOULD** findings. Lead goal
+`019fd540-1fb9-7331-92dc-fdb6d7fcced2` integrated exactly two disjoint
+Sol/xhigh builders. SSH-custody goal
+`019fd540-667e-7440-b465-e672d1eb34de` used 110,573 tokens over 252 seconds;
+session-handoff goal `019fd540-9374-7be1-8db2-19288a92c090` used 146,183
+tokens over 678 seconds.
+
+Both findings were repaired through vertical RED→GREEN evidence:
+
+- **R1 rejected remote-channel exit observation.** The first focused test was
+  **0 / 1** because later connection admission still succeeded after the
+  child's `exited` observer rejected. The repaired connection retains the
+  unproven child in `remoteProcesses`, records a custody poison for later
+  admission, and neither mutates the healthy master nor schedules a
+  replacement. Shared shutdown owns the child through TERM and KILL and
+  rejects with the original observation failure. The tracer is **1 / 0** with
+  7 expectations; the SSH suite is **45 / 0** with 124 expectations.
+- **R2 session-bearing local-to-SSH handoff.** The first merger tracer was
+  **0 / 1** because the durable local session-history record displaced the
+  remote frame and made context ownership duplicate. A session-bearing local
+  `context-unavailable` record is now non-owning only while an SSH declaration
+  owns that id. The remote context, content, and commands project once;
+  retained local sessions merge once by id and their verbs remain local. An
+  active-local regression proves real duplicate claimants remain ambiguous and
+  route nowhere. Those merger regressions are **2 / 0** with 7 expectations.
+
+The existing walking-skeleton handoff regression carries one retained session
+across StateWriter, SessionHost, ContextHost, `projectSnapshot`, the real
+SnapshotMerger, and the real RemoteProcedureRouter. Its **1 / 0** run has 19
+assertions: activation and adapter retirement precede the remote delegate; the
+first unavailable attempt and retry each expose one local history record and
+no duplicate frame; successful retry publishes one remote context with one
+retained session; context spawn and command route remotely, while kill of the
+pre-handoff session routes locally. The three-file hosting/merger/routing gate
+passes **111 / 0** with 588 expectations. No product-visible provenance tag,
+wire field, or new copy landed.
+
+The final exact 21-file Arc F JUnit matrix passes **556 / 0** with **2,578**
+expectations. `/private/tmp/tend-arc-f-ninth-repair-focused.xml` is **126,262
+bytes**, SHA-256
+`cfede8a984ea3844d193632901028c774bb74cea543ab089147a4bdec8c37ca5`.
+The complete 70-file Bun JUnit gate passes **1,108 / 0** with **4,696**
+expectations. `/private/tmp/tend-arc-f-ninth-repair-full.xml` is **265,456
+bytes**, SHA-256
+`773f7450dd0d29a65d3152c86b531c940575ec388f09941d5220878ffcac7bb4`.
+Neither record contains a failure or error element. Initial restricted runs
+failed only where Unix-socket fixtures were denied with `EPERM`; the identical
+approved local reruns passed.
+
+Core, UI, and example TypeScript checks pass. Explicit UI passes **227 / 0**
+with **856** expectations. Vite transforms 1,803 modules and emits only its
+established >500-KiB advisory. Post-build artifact custody passes **7 / 0**
+with 15 expectations. Rust passes **63 / 0** and locked Cargo check passes.
+The restricted Rust run's five socket fixtures failed only with `EPERM`; its
+identical approved rerun passed. `cargo fmt --check` remains baseline debt and
+adds none: base has 41 reported hunks and current has 40.
+
+Two sidecar builds are byte-identical. The native daemon is **60,083,568
+bytes**, SHA-256
+`f2737a3206df051d921c6024056f5408c82c06021a3134babc298b99bed5e5c4`;
+the unchanged runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the daemon bundle is **211,289 bytes**, SHA-256
+`ca4282e90ce2d499de4fa70951affb40d9d2410a45b308d90b4c7a663762576b`.
+Gzip integrity passes and expands to the unchanged **103,699,331-byte** Linux
+x86-64 ELF, SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`.
+Exactly those three ignored regular artifacts exist, none is a symlink or
+tracked, and the obsolete monolith is absent.
+
+Custody remains branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`: 23 modified tracked paths, 28
+Arc-F-scoped untracked paths, and an empty index. `git diff --check` is clean.
+Version 0.1.7 agrees across Rust, Tauri, and wire vocabulary; no `ui/` or
+`examples/` source changed. Approved host-resolution and unreachable copy plus
+the unsupported-target draft remain byte-exact. Proposed duplicate context and
+session copy remains absent; existing collision copy is unchanged.
+
+This ninth-review repair tranche is complete. A brand-new full-diff
+simplification pass and then a brand-new independent review returning exactly
+**0 MUST / 0 SHOULD** remain required. Brian's three copy decisions and any
+separately approved real-machine smoke remain later gates. No remote or
+user-configuration access, dependency installation, stage, commit, push,
+install, cutover, smoke, or unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F ninth-repair fresh simplification closure (2026-08-06, uncommitted)
+
+Sol/xhigh goal `019fd556-01a3-78b3-b347-db4ba44369e8` re-read the exact
+51-path Arc F surface after the ninth-review repairs through separate reuse,
+quality, and efficiency lenses. No semantic defect was found. One mechanical
+reuse improvement remains: `machine-provisioner.ts` now centralizes raw
+transaction-lock inspection and stale-lock recovery, removing duplicated
+remote argv, decoding, and recovery code without moving those operations onto
+the lock-scoped runner or changing fail-closed custody. Focused provisioner and
+SSH proof passes **88 / 0** with 366 expectations.
+
+The exact 21-file Arc F JUnit gate passes **556 / 0** with **2,578**
+expectations. `/private/tmp/tend-arc-f-ninth-simplify-focused.xml` is **126,271
+bytes**, SHA-256
+`0b7720835fe34497b9d79835f1993bc133912d308d028e45e60c2344d76626d5`.
+The complete 70-file Bun JUnit gate passes **1,108 / 0** with **4,697**
+expectations. `/private/tmp/tend-arc-f-ninth-simplify-full.xml` is **265,428
+bytes**, SHA-256
+`2379f155c601792be397549ddaebd46232129e4fbce41e57aa654092962a983d`.
+Neither record contains a failure or error element.
+
+Core, UI, and example TypeScript checks pass. Explicit UI passes **227 / 0**
+with 856 expectations. Vite transforms 1,803 modules and emits only its known
+>500-KiB advisory. Post-build artifact custody passes **7 / 0** with 15
+expectations. Rust passes **63 / 0** after the restricted run's five private
+Unix-socket fixtures were rerun outside the sandbox; locked Cargo check passes.
+`cargo fmt --check` remains inherited debt and improves from 41 reported base
+hunks to 40 current hunks. `git diff --check` is clean.
+
+Two fresh sidecar builds are byte-identical. The native daemon is **60,083,568
+bytes**, SHA-256
+`e8776d563960c58e9ae6a345f6cb789be6f2073937c8c2dbdfc5d638e6475a1e`;
+the Linux runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the independently replaceable daemon bundle is **211,243 bytes**, SHA-256
+`20bd3673aad8f1247c6ec608c5b0bcd45eeba7874fa94fc674fc77f2944fa3e9`.
+Gzip integrity passes and expands to the unchanged **103,699,331-byte** Linux
+x86-64 runtime, SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`.
+Exactly those three ignored regular artifacts exist; none is tracked, and the
+obsolete monolithic Linux sidecar is absent.
+
+Custody remains branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`: 23 modified tracked paths, 28
+Arc-F-scoped untracked paths, and an empty index. Version 0.1.7 agrees across
+Rust, Tauri, and wire vocabulary; no `ui/` or `examples/` source changed.
+Approved host-resolution and unreachable copy plus the unsupported-target
+draft remain byte-exact. Proposed duplicate context/session copy remains
+absent and established collision copy is unchanged. A brand-new independent
+review returning **0 MUST / 0 SHOULD**, Brian's remaining copy decisions, and
+any separately approved real-machine smoke remain later gates. No remote or
+user-configuration access, dependency installation, stage, commit, push,
+install, cutover, smoke, or unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F tenth-final review repair closure (2026-08-06, uncommitted)
+
+The signed tenth review `/private/tmp/tend-arc-f-tenth-final-review.md`,
+SHA-256
+`a4cf0f8a58e7c9ab7b55642836847f9faf00bfe6c6b639c91b63642e2a2944f0`,
+reported **2 required / 0 recommended**. Sol/xhigh goal
+`019fd56e-1147-76e2-81ca-e3713cde57aa` repaired both findings through vertical
+TDD. The initial-claim RED was **0 / 1** with 3 expectations reached: a rejected
+`ownershipLedger.replace` left `workers` in `ownershipClaims`. The replacement
+mutation-check RED was **0 / 1** with 3 expectations reached: rejected
+persistence changed the live source from `workers-home` to `workers-renamed`.
+Restored repair code passes both regressions **2 / 0** with 38 expectations;
+the complete `remote-contexts` suite passes **41 / 0** with 202 expectations.
+
+Declaration replacement is now one durable-first observer transaction inside
+the existing `ownershipWrite` serializer. It revalidates source uniqueness and
+derives confirmation from the exact current generation under that owner, builds
+the stable replacement ledger image without touching live state, awaits the
+durable replace, then synchronously publishes the declaration and merger
+registration before yielding. Rejection exposes either no initial claim or the
+exact prior durable declaration, source, terminal, machine, route, and snapshot
+projection. Retry converges to the candidate generation. Existing obsolete
+activation, confirmation-before-acknowledgement, queued ownership, retirement,
+and shutdown proofs remain green, so the transaction does not weaken the
+tombstone or confirmation queues. No architecture-plan change was necessary;
+this enforces the durable ownership law already recorded by Arc F.
+
+Focused coordinator/merger/routing/local-to-SSH handoff proof passes **152 /
+0** with **791** expectations. The exact 21-file Arc F JUnit gate passes **558
+/ 0** with **2,619** expectations. Retained report
+`/private/tmp/tend-arc-f-tenth-repair-focused.xml` is **126,699 bytes** with
+SHA-256
+`5f8dae14f29ff2097516d3f911445d987f5732ef76f1cdccc53c5c76b077fa61`.
+The complete 70-file Bun JUnit gate passes **1,110 / 0** with **4,734**
+expectations. `/private/tmp/tend-arc-f-tenth-repair-full.xml` is **265,884
+bytes** with SHA-256
+`486397fde865f06bb13672afb10403eb51096c999a1cccc9620ef090b1c686ac`.
+Neither report contains a failure or error element. Initial restricted routing
+and Vite runs failed only at sandbox-denied private socket/temp writes; their
+identical approved reruns passed.
+
+Core, UI, and example TypeScript checks pass. Explicit UI passes **227 / 0**
+with **856** expectations. Vite transforms 1,803 modules and emits only the
+established >500-KiB advisory. Post-build launcher/artifact custody passes **7
+/ 0** with 15 expectations. Rust passes **63 / 0** and `cargo check --locked`
+passes. `cargo fmt --check` remains inherited debt in the same five files and
+improves from 41 base hunks to 40 current hunks.
+
+Two fresh sidecar builds are byte-identical. The native daemon is **60,083,568
+bytes**, SHA-256
+`b9956d4d7563bc26831630bb7d1764940ed6fd1e71a24c9acf668d41a5658a2e`;
+the Linux runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the independently replaceable daemon bundle is **211,508 bytes**, SHA-256
+`51b0a965d7a71081fb04f52d18874829448f62d83e67bbe35d8fb6317a2ce05d`.
+Gzip integrity passes and expands to the unchanged **103,699,331-byte** Linux
+x86-64 ELF, SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`,
+with interpreter `/lib64/ld-linux-x86-64.so.2`, Bun 1.3.5 baseline provenance,
+and maximum referenced `GLIBC_2.25`. Exactly those three ignored regular
+artifacts exist, none is a symlink or tracked, and the obsolete monolith is
+absent.
+
+Custody remains branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`: 23 modified tracked paths, 28
+Arc-F-scoped untracked paths, and an empty index. `git diff --check` is clean.
+Version 0.1.7 agrees across Rust, Tauri, and wire vocabulary; no `ui/` or
+`examples/` source changed. Approved host-resolution and unreachable copy plus
+the unsupported-target draft remain byte-exact. Proposed duplicate
+context/session copy remains absent and established collision copy is
+unchanged.
+
+This tenth-review repair tranche is complete. A brand-new full-diff
+simplification pass and then a brand-new independent review returning exactly
+**0 MUST / 0 SHOULD** remain required. Brian's three copy decisions and any
+separately approved real-machine smoke remain later gates. No remote or
+user-configuration access, dependency installation, stage, commit, push,
+install, cutover, smoke, or unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F tenth-repair fresh simplification closure (2026-08-06, uncommitted)
+
+Sol/xhigh goal `019fd580-14ad-75f1-b0d1-ae73cd54459c` re-read all 51 Arc F
+paths through separate reuse, quality, and efficiency lenses. It retained the
+existing distinct persistence, confirmation, tombstone, transport, routing,
+and stream-cleanup owners because merging them would erase lifecycle laws. The
+only mechanical reuse change centralizes repeated directory-sync fault
+injection in the ownership tests. No architecture-plan, UI, copy, or version
+change was necessary.
+
+The quality pass reproduced one durability defect test-first at **5 / 1**. A
+ledger replacement renamed its candidate into the stable pathname before the
+parent-directory sync; a rejected sync therefore left the candidate visible to
+a restart even though the coordinator correctly retained the prior live
+declaration. `openRemoteOwnershipLedger` now retains its last fully durable
+generation and rolls the stable pathname back before rejecting. A rejected
+first generation removes the uncommitted ledger, and a failed rollback answers
+an `AggregateError` with the primary sync failure first. The expanded
+ownership/context proof passes **49 / 0** with **228** expectations, covering
+replacement restart state, first-write cleanup, no temporary residue, and
+double failure.
+
+The exact 21-file Arc F JUnit gate passes **561 / 0** with **2,631**
+expectations. `/private/tmp/tend-arc-f-tenth-simplify-focused.xml` is **127,240
+bytes**, SHA-256
+`55c06bc549d344e71438b11c0d678f2361481f16ff6d069062fd20375902746a`.
+The complete 70-file Bun JUnit gate passes **1,113 / 0** with **4,748**
+expectations. `/private/tmp/tend-arc-f-tenth-simplify-full.xml` is **266,416
+bytes**, SHA-256
+`563a03476e20c3a17dd7cce3b7bdddea83da254896a0689f7e4da8c46716359f`.
+Neither report contains a failure or error element. Core, UI, and example
+TypeScript checks pass. Explicit UI passes **227 / 0** with **856**
+expectations. Vite transforms 1,803 modules and emits only the established
+>500-KiB advisory. Post-build launcher/artifact custody passes **7 / 0** with
+15 expectations. Rust passes **63 / 0** and `cargo check --locked` passes.
+`cargo fmt --check` remains inherited debt at 40 current versus 41 base hunks
+in the same five files. Restricted test and Vite attempts failed only on
+sandbox-denied Unix-socket/temp writes; identical approved reruns passed.
+
+Two complete sidecar builds are byte-identical. The native daemon is
+**60,083,568 bytes**, SHA-256
+`f638e1b2d90407874de4189d9d1754f95d83be504144c3d27d78e8addbee938b`;
+the unchanged baseline Linux runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the independently replaceable daemon bundle is **212,024 bytes**, SHA-256
+`26dabc174509e3638e29f13d113c9720e45570956f7f641b84a1ad4e5b864945`.
+Gzip integrity passes and expands to the unchanged **103,699,331-byte** Linux
+x86-64 ELF, SHA-256
+`e800ee4ae97f361ec0872b9ef7361df6cabeae2486b02a57187bcaf4ebfbce2a`,
+with interpreter `/lib64/ld-linux-x86-64.so.2` and maximum `GLIBC_2.25`.
+Exactly those three ignored regular artifacts exist; none is a symlink or
+tracked, and the obsolete monolith is absent.
+
+Custody remains branch `claude/fresh-canvas` at base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`: 23 modified tracked paths, 28
+Arc-F-scoped untracked paths, and an empty index. `git diff --check` is clean.
+Version 0.1.7 agrees across Rust, Tauri, and wire vocabulary; no `ui/` or
+`examples/` source changed. Approved host-resolution and unreachable copy plus
+the unsupported-target draft remain byte-exact. Proposed duplicate
+context/session copy remains absent and established collision copy is
+unchanged.
+
+This tenth-repair simplification tranche is complete. A brand-new independent
+review returning exactly **0 MUST / 0 SHOULD**, Brian's remaining copy
+decisions, and any separately approved real-machine smoke remain later gates.
+No remote or user-configuration access, dependency installation, stage,
+commit, push, install, cutover, smoke, or unrelated `HANDOFF.md` read/write
+occurred.
+
+## Arc F eleventh independent final review: GO (2026-08-06, uncommitted)
+
+Fresh Sol/xhigh reviewer goal `019fd58f-76f0-7f41-97f6-d151c8ffb9a1`
+independently reconstructed the Arc F intent, reviewed the complete 51-path
+worktree, and signed **GO with exactly 0 MUST / 0 SHOULD**. The signed report is
+`/private/tmp/tend-arc-f-eleventh-final-review.md`, SHA-256
+`4e57e7a2d1fe12b8244654a7bcf3f82d034e6c87c308aada48539b5d3b197c9c`.
+Its deterministic 51-path reviewed-worktree manifest has SHA-256
+`0ab366fe6c7df279ce1405d95d4c36d23d7b0f619eeca266eeb44201c36238e5`
+against base/HEAD `7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e` and an empty index.
+
+Fresh review evidence is green: full Bun **1,113 / 0** with 4,748
+expectations across 70 files; core, UI, and example TypeScript; the
+1,803-module Vite build; Rust **63 / 0** plus `cargo check`; diff hygiene;
+version 0.1.7; copy and scope custody; and the exact split-artifact/runtime
+contract. `cargo fmt --check` remains inherited debt at 40 current versus 41
+base hunks. The reviewer reproduced the exact native/runtime/bundle hashes and
+found no required or recommended code, test, documentation, architecture, or
+quality change.
+
+This GO approves the reviewed local Arc F software only. Brian's three product
+copy decisions and a separately approved real-machine write smoke remain
+external gates. No remote or user-configuration access, stage, commit, push,
+install, cutover, or smoke was authorized or performed. This administrative
+ledger/status append follows the signed manifest and must be included in the
+next focused copy/documentation review before Arc F is committed.
+
+## Arc F approved product-copy closure (2026-08-06, uncommitted)
+
+Brian approved the three pending product sentences byte-exactly:
+
+- `The machine "<canonical user@hostname>" does not support Tend's Linux/x64 runtime.`
+- `The context "<id>" has duplicate declarations.`
+- `More than one machine claims the session "<id>".`
+
+The unsupported-target behavior was already exact and passed its existing
+public provisioner proof **1 / 0** with 3 expectations, so its behavior was not
+changed. Duplicate-context routing, duplicate-session routing, the standing
+`duplicate-id` frame, explicit queued reload refusal, and the merger's fallback
+frame were each driven through an observable RED→GREEN slice. Production now
+centralizes those three sentences together with the already approved
+`The SSH host could not be resolved.` and
+`The machine "<canonical user@hostname>" is unreachable.` in one byte-exact
+copy seam; tests continue to assert rendered public behavior rather than the
+helper.
+
+The focused unsandboxed SSH/provisioning/routing/context/session matrix passes
+**331 / 0** with **1,425** expectations across 9 files. The hosting and merger
+subset independently passes **80 / 0** with 469 expectations, routing passes
+**31 / 0** with 123 expectations, and core TypeScript passes. Restricted
+routing first encountered only the known sandbox `EPERM` on temporary Unix
+sockets; the identical approved unsandboxed run is green. Copy documentation
+is aligned in the plan and Ticket 17. Version 0.1.7 and the UI face remain
+untouched. Only a separately authorized real-machine smoke remains before Arc
+F final gates and commit. No remote machine/configuration access, dependency
+installation, stage, commit, push, install, cutover, or smoke occurred;
+unrelated `HANDOFF.md` was not read or touched.
+
+## Arc F approved product-copy simplification (2026-08-06, uncommitted)
+
+Goal `019fd701-690b-75c2-bdde-ce34e9915a9e` completed a fresh simplification
+pass over the approved product-copy implementation, its production emitters and
+comparisons, observable behavior tests, and aligned documentation. The reuse
+lens found one exact production owner for all five approved sentences and no
+duplicated production literal or missed existing utility. The quality lens
+found the interpolation helpers cohesive and the local SSH, provisioning, and
+routing error factories useful domain seams; tests pin public errors and frames
+without importing the copy helper. The efficiency lens found no recurring or
+material work to remove. No code, interface, behavior, test, or approved wording
+change was warranted; the existing implementation was intentionally retained.
+
+The exact focused SSH/provisioning/routing/context/session matrix passes
+**331 / 0** with **1,429** expectations across 9 files. Its first restricted
+run passed 322 tests and failed only the 9 cases whose temporary Unix sockets
+were denied with `EPERM`; the identical approved unsandboxed rerun is wholly
+green. Core TypeScript and `git diff --check` pass. The index remains empty on
+branch `claude/fresh-canvas` at HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`; version 0.1.7, UI/example source,
+and all five exact product sentences remain unchanged. Ticket 17 remains
+truthfully at product copy approved with the separately approved real-machine
+smoke pending. No remote/configuration access, dependency installation, stage,
+commit, push, install, cutover, smoke, or unrelated `HANDOFF.md` read/write
+occurred.
+
+## Arc F approved product-copy final independent review closure (2026-08-06, uncommitted)
+
+Fresh Sol/xhigh reviewer goal `019fd704-e47c-7370-8ad0-f3f0a937b3d9`
+completed deep-review Phase 1, stopped, and received explicit confirmation of
+the reconstructed intent before Phase 2. The approved duplicate-session
+sentence applies to every global owner ambiguity, including distinct claims on
+one canonical machine. The rebuild plan remains the timeless law and exact-copy
+record; Ticket 17 and this ledger own temporal gate status.
+
+Phase 2/3 provisionally found exactly **0 MUST / 0 SHOULD**. All five production
+literals occur only in `src/product-copy.ts`; every scoped emitter and
+comparison imports that seam; tests assert public thrown errors and projected
+frames without importing the helper. The identical unsandboxed nine-file
+focused matrix passes **331 / 0** with **1,429** expectations. Core TypeScript,
+diff hygiene, empty-index custody, branch/HEAD, version 0.1.7, exact-copy
+ownership, and unchanged UI/example source all pass. The restricted first run
+reproduced only its known temporary Unix-socket boundary at **322 / 9**; no
+product failure was hidden.
+
+The definitive signed report is
+`/private/tmp/tend-arc-f-approved-copy-final-review.md`. Its reviewer will
+re-read this exact administrative append and include it in the deterministic
+reviewed-worktree manifest before signing, so no post-review ledger edit is
+needed. Only a separately authorized real-machine smoke remains before Arc F's
+final local gates and commit. No remote or user-configuration access,
+dependency installation, stage, commit, push, install, cutover, smoke, UI,
+version, or unrelated `HANDOFF.md` action occurred.
+
+## Arc F approved smoke stopped; SSH directive-case builder repair (2026-08-06, uncommitted)
+
+The approved `dev-brian` smoke stopped at its local, pre-mutation identity
+resolution step. OpenSSH 10.2 legitimately emitted
+`canonicalizePermittedcnames`; Tend's fail-closed parser admitted only
+lowercase directive names. No artifact upload, remote daemon start, context
+sync/activation, routed operation, or smoke cleanup was attempted.
+
+Sol/xhigh builder goal `019fd71e-81dd-7ab0-82e0-35bd82373768` repaired the
+compatibility boundary through public `resolveSshIdentity` behavior. The
+legitimate unrelated mixed-case directive tracer moved **0 / 1 → 1 / 0**.
+The recognized `User`/`HostName` tracer separately moved **0 / 1 → 1 / 0**.
+Production now admits OpenSSH's ASCII case-insensitive directive-name grammar
+and normalizes each matched name before recognizing `user` or `hostname`.
+Case-variant duplicates of either recognized field are still rejected, and
+the existing hostile alias, malformed line, control byte, duplicate,
+missing-field, output-bound, and sanitized-failure contract remains intact.
+
+The complete SSH transport file passes **49 / 0** with **128** expectations.
+The exact nine-file SSH/provisioning/routing/context/session matrix passes
+**335 / 0** with **1,430** expectations in the approved local unsandboxed
+environment. Its restricted run was **326 / 9**; every failure was the known
+`EPERM` refusal to bind a temporary Unix socket. Core TypeScript and all five
+byte-exact approved product strings pass. Diff hygiene, empty-index custody,
+branch `claude/fresh-canvas`, base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`, version 0.1.7, and unchanged
+UI/example source also pass.
+
+This is a builder checkpoint, not final review or smoke success. Fresh
+simplification, a fresh independent **0 MUST / 0 SHOULD** review, and the
+approved smoke rerun remain required. The repair itself performed no remote
+action or configuration access and did not stage, commit, push, install, cut
+over, or read/write unrelated `HANDOFF.md`.
+
+## Arc F SSH directive-case repair simplification (2026-08-06, uncommitted)
+
+Fresh Sol/xhigh goal `019fd72a-edab-7210-9952-2023cd18c833` reviewed the
+complete builder delta through separate reuse, quality, and efficiency lenses.
+The repair already reuses the resolver's existing ASCII directive validation,
+canonicalization, sanitized-error, and public runner seams. Lowercasing the
+validated directive name once before recognizing `user` and `hostname` is the
+smallest readable implementation; values remain case-sensitive except for the
+established canonical hostname lowercase. No duplicated production logic,
+unnecessary abstraction, recurring work, or worthwhile code/test change was
+found, so the builder implementation was intentionally retained.
+
+Fresh focused proof passes **49 / 0** with **128** expectations. The exact
+nine-file SSH/provisioning/routing/context/session matrix passes **335 / 0**
+with **1,432** expectations outside the socket-restricted sandbox. Its
+restricted run was **326 / 9**; all failures were the established `EPERM`
+refusal to bind temporary Unix sockets. Core TypeScript, all five byte-exact
+approved product strings, diff hygiene, empty-index custody, branch/base,
+version 0.1.7, and unchanged UI/example source pass.
+
+This checkpoint does not claim final review or smoke success. A fresh
+independent **0 MUST / 0 SHOULD** review and the approved smoke rerun remain
+required. No remote action, configuration access, dependency installation,
+stage, commit, push, install, cutover, or unrelated `HANDOFF.md` read/write
+occurred.
+
+## Arc F SSH directive-case final independent review: GO (2026-08-06, uncommitted)
+
+Fresh Sol/xhigh reviewer goal `019fd72f-e51e-71b2-a9dc-649954b579dc`
+completed deep-review Phase 1, stopped, and received explicit confirmation
+before Phase 2. The authoritative OpenSSH `ssh_config(5)` contract is that
+directive keywords are case-insensitive while arguments are case-sensitive.
+The exact non-Unicode `/i` validation remains ASCII-only; the validated key is
+lowercased once before recognized-field handling, and case-variant duplicates
+of both `user` and `hostname` reject after normalization. Values remain
+unchanged except for established canonical-hostname lowercase. Direct public
+tracers also preserved mixed-case user values and rejected non-ASCII
+lookalike setting names. All prior hostile alias, malformed line, control,
+missing/duplicate field, output-bound, sanitized-error, exact-copy, and
+pre-mutation custody behavior remains intact.
+
+Phase 2/3 found exactly **0 MUST / 0 SHOULD**. Fresh SSH proof passes **49 /
+0** with **128** expectations and core TypeScript passes. The exact nine-file
+matrix passes **335 / 0** outside the socket-restricted sandbox. The final
+serialized (`--max-concurrency=1`) run recorded **1,433** expectations; a
+prior serialized run and the sum of fresh per-file runs recorded **1,432**.
+This reconciles the builder's **1,430** and simplifier's **1,432** telemetry:
+`context-hosting.test.ts`'s awaited `eventually` helper deliberately retries
+synchronous `expect` callbacks, and Bun counts every caught transient
+assertion. Every call site awaits the helper, it cannot accept an async
+callback, and it either succeeds or rethrows at its three-second deadline.
+The stable behavioral result is therefore **335 / 0**, with no unawaited or
+leaked assertion.
+
+Diff hygiene, empty index, branch `claude/fresh-canvas`, base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`, version 0.1.7, all five exact
+product strings, and unchanged UI/example source pass. The approved smoke
+stopped in local identity resolution before artifact upload or any other
+remote mutation. Its approved `dev-brian` rerun is the only remaining Arc F
+gate before final local gates and commit. The definitive signed report will
+cover this exact append in its deterministic worktree manifest. No remote
+action, configuration access, dependency installation, stage, commit, push,
+install, cutover, or unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F approved smoke blocked on gcloud reauthentication (2026-08-06, uncommitted)
+
+The first post-review smoke rerun passed the repaired OpenSSH identity parser
+and then stopped locally because the smoke harness had placed its SSH runtime
+under macOS's long per-user temporary directory, making the derived
+ControlPath exceed OpenSSH's Unix-socket bound. This was harness-only:
+production already uses `/tmp/tend-ssh-<uid>`. The harness now uses its own
+short unique `/tmp` SSH root. No remote command or write had begun.
+
+The next approved rerun again stopped before its first remote preflight command
+when the SSH master could not become ready. A direct read-only reachability
+check reported that gcloud's IAP proxy could not refresh the current token in
+non-interactive execution and requires `gcloud auth login`. The harness had
+not marked either generated remote root as owned, so neither attempt uploaded
+an artifact, created a remote directory, started or signalled a daemon, synced
+or activated a context, exercised a routed call, or ran remote cleanup. Arc F's
+approved real-machine smoke is now blocked solely on Brian reauthenticating
+gcloud. No Tend/user configuration, index, commit, push, install, cutover, UI,
+version, or unrelated `HANDOFF.md` action occurred.
+
+## Arc F authenticated smoke stopped at ControlMaster readiness (2026-08-06, uncommitted)
+
+Brian reauthenticated gcloud. A direct BatchMode/ConnectTimeout diagnostic then
+reached `dev-brian` successfully in about 7.9 seconds, proving the external auth
+blocker was gone. The Tend smoke itself stopped locally before its first remote
+command or write: the ControlMaster became ready after the old eight-check
+exponential window, which covered only a few seconds.
+
+Sol/xhigh builder goal `019fd747-c283-7be2-a5db-0dc4cccd564f` repaired this
+startup boundary through strict vertical TDD. The public `ensureMaster`
+tracer for readiness after eight virtual seconds moved **0 / 1 -> 1 / 0**.
+Production now uses a named 15,000ms readiness-wait budget with capped
+exponential delays and no pointless final sleep. The existing never-ready
+custody proof was strengthened to show more than the former eight checks,
+14,575ms of bounded readiness waiting, one spawned master, TERM then KILL,
+observed exit, no automatic reconnect after a microtask turn, and closed
+admission after pool shutdown.
+
+The complete SSH transport file passes **50 / 0** with **137** expectations;
+core TypeScript passes. The approved smoke has **not** been rerun. Fresh
+simplification and an independent review remain required before the next smoke
+attempt. The repair performed no remote command or write, configuration access,
+dependency installation, stage, commit, push, install, cutover, UI/version
+change, or unrelated `HANDOFF.md` read/write.
+
+Lead verification passes the exact serialized nine-file SSH/provisioning/
+routing/context/session matrix at **336 / 0** with **1,442** expectations
+outside the socket-restricted sandbox. The restricted first run was **327 / 9**;
+all nine failures were the established `EPERM` refusal to bind temporary Unix
+sockets, and the identical outside-sandbox run is wholly green. Core
+TypeScript, diff hygiene, empty-index custody, branch/base/HEAD, version 0.1.7,
+all five exact product strings, and unchanged UI/example source pass. This is
+still a local repair checkpoint, not smoke success or final review.
+
+## Arc F ControlMaster startup-budget repair simplification (2026-08-06, uncommitted)
+
+Fresh Sol/xhigh goal `019fd750-6373-7440-88d8-19349684d1c2` reviewed only the
+new ControlMaster readiness budget and its custody proof through separate
+reuse, quality, and efficiency lenses. No shared retry helper matches this
+policy without coupling independent backoffs. The named 15,000ms budget,
+immediate first check, capped exponential delay, and pre-sleep budget guard are
+already the smallest cohesive production implementation. The test deliberately
+keeps the public approximately-15-second behavioral bound instead of pinning
+the current 14,575ms schedule sum, so a behavior-preserving backoff refactor
+will not fail an implementation-detail assertion. No production or test change
+was warranted and the builder implementation was intentionally retained.
+
+Fresh SSH proof passes **50 / 0** with **137** expectations. The exact
+serialized nine-file matrix passes **336 / 0** with **1,441** expectations
+outside the socket-restricted sandbox. Its restricted first run was **327 / 9**
+with **1,391** expectations; every failure was the established `EPERM` refusal
+to bind a temporary Unix socket. Core TypeScript, diff hygiene, the empty
+index, branch `claude/fresh-canvas`, base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`, version 0.1.7, all five exact
+product strings, and unchanged UI/example source pass. A fresh independent
+**0 MUST / 0 SHOULD** review and the already approved smoke rerun remain
+required. No remote action, configuration access, dependency installation,
+stage, commit, push, install, cutover, UI/version change, or unrelated
+`HANDOFF.md` read/write occurred.
+
+## Arc F ControlMaster startup-budget final independent review: GO (2026-08-06, uncommitted)
+
+Fresh Sol/xhigh reviewer goal `019fd755-c025-7803-b428-e9d4144404d3`
+completed deep-review Phase 1, stopped, and received explicit confirmation that
+15,000ms is a bounded readiness-sleep policy rather than a strict wall-clock
+deadline inclusive of separately bounded `ssh -O check` calls. Phase 2/3 found
+exactly **0 MUST / 0 SHOULD**. The immediate probe, capped exponential waits,
+pre-sleep budget guard, and last legal probe admit the observed approximately
+7.9-second IAP startup while keeping never-ready startup bounded. Exact
+generation/shutdown checks still surround every awaited boundary; failed
+startup owns one child through TERM/KILL/observed exit, installs no automatic
+reconnect, and shutdown refuses later admission. Established-master reconnect
+and forward-registration laws remain unchanged.
+
+Fresh SSH proof passes **50 / 0** with **137** expectations. The restricted
+serialized nine-file matrix was **327 / 9** with **1,389** expectations; all
+nine failures were the established temporary Unix-socket `EPERM` boundary. The
+identical approved outside-sandbox matrix passes **336 / 0** with **1,439**
+expectations. Core TypeScript, all five exact centralized product strings,
+diff hygiene, the empty index, branch/base/HEAD, version 0.1.7, and unchanged
+UI/example source pass. The definitive report will be
+`/private/tmp/tend-arc-f-startup-budget-final-review.md`; the same reviewer will
+re-read this exact append and include it in the deterministic excluding-
+`HANDOFF.md` worktree manifest before signing. The approved smoke has not been
+rerun. No remote/configuration action, dependency installation, stage, commit,
+push, install, cutover, UI/version change, or unrelated `HANDOFF.md` read/write
+occurred.
+
+## Arc F ControlMaster second diagnostic and 30-second local calibration (2026-08-06, uncommitted)
+
+After the fully reviewed 15-second repair, the approved smoke again stopped
+locally before any remote command or write. Root then launched the exact
+verbose production-shape `ssh -M -N ...` master with a unique local control
+socket. The master became healthy only after Tend's 15-second gate had expired;
+`ssh -S <unique socket> -O check` returned `Master running`. Root sent
+`-O exit`, observed the child exit, and removed the empty unique local
+diagnostic directory. No remote command or write occurred.
+
+Sol/xhigh builder goal `019fd764-34d2-7b81-90ec-2c983c674a0d` used strict
+vertical TDD. The existing public late-readiness tracer now becomes ready after
+20,000 virtual milliseconds and requires observable admission below 30,000ms
+of scheduled readiness waiting. Under the reviewed 15,000ms policy it proved
+RED at **49 / 1** with **134** expectations. The minimal production change
+raises only the named readiness-wait budget to 30,000ms, retaining the
+immediate check, capped exponential delay, pre-sleep guard, and no final
+oversleep. The never-ready public proof asserts a behavioral **>29,000ms** and
+**<30,000ms** scheduled-wait window without pinning the exact delay vector or
+sum, plus exactly one spawn, TERM then KILL, actual observed exit, no automatic
+reconnect after a turn, and post-stop admission refusal.
+
+The focused SSH transport suite passes **50 / 0** with **137** expectations;
+core, UI, and example TypeScript checks pass. The approved smoke has **not**
+rerun after this local calibration. Fresh simplification and independent review
+remain required before that rerun. No remote action or write, configuration
+access, dependency installation, stage, commit, push, install, cutover,
+interface, copy, UI, version 0.1.7, or unrelated `HANDOFF.md` change occurred.
+
+Lead verification passes the exact serialized nine-file SSH/provisioning/
+routing/context/session matrix at **336 / 0** with **1,442** expectations
+outside the socket-restricted sandbox. The restricted first run was **327 / 9**
+with **1,391** expectations; all nine failures were the established `EPERM`
+refusal to bind temporary Unix sockets. Focused SSH remains **50 / 0** with
+**137** expectations. Core/UI/example TypeScript, all five exact product-copy
+owners, diff hygiene, the empty index, branch/base/HEAD, version 0.1.7, and
+unchanged UI/example source pass. This remains a local calibration checkpoint,
+not smoke success or final review.
+
+## Arc F ControlMaster 30-second calibration simplification (2026-08-06, uncommitted)
+
+Fresh Sol/xhigh goal `019fd76b-0093-7ed3-9660-59eb04d2e297` reviewed only the
+15-to-30-second readiness calibration delta through separate reuse, quality,
+and efficiency lenses. No existing retry helper has the same lifecycle and
+budget policy. The one named 30,000ms budget, immediate first check, capped
+exponential sleeps, and pre-sleep guard remain the smallest cohesive
+implementation. The late-ready tracer admits at twenty virtual seconds and the
+never-ready custody proof uses broad **>29,000ms / <30,000ms** behavioral bounds,
+so neither test pins the current delay vector or its exact sum. No production
+abstraction or test change was warranted, and the builder implementation was
+intentionally retained.
+
+Fresh SSH proof passes **50 / 0** with **137** expectations and all core, UI,
+and example TypeScript checks pass. The restricted serialized nine-file matrix
+was **327 / 9** with **1,392** expectations; every failure was the established
+temporary Unix-socket `EPERM` boundary. The identical approved outside-sandbox
+matrix passes **336 / 0** with **1,444** observed expectations. Its stable
+behavioral count remains 336; the already-documented awaited `eventually`
+retries can vary only the caught transient expectation telemetry. Diff hygiene,
+the empty index, branch `claude/fresh-canvas`, base/HEAD
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`, version 0.1.7, all five exact
+centralized product-copy owners, unchanged UI/example source, and chronological
+documentation placement pass. A fresh independent **0 MUST / 0 SHOULD** review
+and the already approved smoke rerun remain required. No remote/configuration
+action, dependency installation, stage, commit, push, install, cutover,
+interface/copy/UI/version change, or unrelated `HANDOFF.md` read/write
+occurred.
+
+## Arc F ControlMaster 30-second calibration final independent review: GO (2026-08-06, uncommitted)
+
+Fresh Sol/xhigh reviewer goal `019fd76e-ab13-7f71-b2e8-2cfa688ea56a`
+completed deep-review Phase 1, stopped, and received explicit confirmation of
+the intended policy. The 30,000ms limit is accumulated scheduled readiness
+sleep, excluding separately bounded and cancellable `ssh -O check` latency. A
+successful last legal probe admits only after the exact generation and
+shutdown checks plus forward validation; a failed last legal probe fails
+closed. Failed startup still owns one child through TERM, KILL, and observed
+exit, schedules no automatic reconnect, and shutdown refuses later admission.
+An explicit later open-pool call may retry, while established-master reconnect,
+forward-registration, retirement, concurrency, and shutdown laws remain
+unchanged.
+
+Phase 2/3 found exactly **0 MUST / 0 SHOULD**. The public late-readiness tracer
+proves success after 20,000 virtual milliseconds and below the 30,000ms sleep
+budget. The never-ready proof remains behavior-first at **>29,000ms** and
+**<30,000ms**, without pinning an exact delay schedule or probe count, while
+retaining one spawn and complete failure custody. Fresh SSH proof passes
+**50 / 0** with **137** expectations. The restricted serialized nine-file
+matrix was **327 / 9** with **1,392** expectations; all nine failures were the
+established temporary Unix-socket `EPERM` boundary. The identical approved
+outside-sandbox matrix passes **336 / 0** with **1,441** observed expectations;
+the stable behavioral count is 336 and awaited `eventually` retries account
+for expectation-count variance. Core/UI/example TypeScript, all five exact
+centralized product-copy owners, diff hygiene, empty-index custody,
+branch/base/HEAD, version 0.1.7, unchanged UI/example source, and chronological
+documentation placement pass.
+
+The reviewer will re-read these exact final bytes, record
+`/private/tmp/tend-arc-f-readiness-30s-final-review.md`, and sign the
+deterministic excluding-`HANDOFF.md` worktree manifest at
+`/private/tmp/tend-arc-f-readiness-30s-reviewed-manifest.txt`. The approved
+smoke has not rerun. No remote/configuration action, dependency installation,
+stage, commit, push, install, cutover, interface/copy/UI/version change, or
+unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F approved smoke root-cause diagnosis (2026-08-06, uncommitted)
+
+The approved infrastructure smoke remains deliberately model-free and
+repository-free: it launches the synthetic executable `true` through a fake
+terminal and verifies Tend transport, routing, attach, kill, and cleanup. It
+spends no model tokens. A later Arc G real-agent smoke will target
+`/Users/brianmeier/dev/michiadas` and select the cheapest model actually
+advertised by the installed Pi CLI.
+
+The first retained smoke rerun failed in guard preflight at unique remote root
+`/tmp/tend-arc-f-smoke-524bb49ab732`; an exact literal-path lookup proved that
+root absent. Five separately owned exact-master timing probes then became ready
+in 2,585--3,101ms and retired their unique local sockets. A second instrumented
+smoke reproduced the failure and proved the master exited 255 after 4,045ms,
+while Tend masked that exit until its 30-second readiness budget expired. A
+final bounded diagnostic captured the cause: the smoke's 88-byte control path
+was accepted by Tend's `<100` guard, but OpenSSH appended the temporary suffix
+`.9qTJNsV78LgA3z3Q`; the resulting 106-byte bind path failed with
+`unix_listener: path ... too long for Unix domain socket`. The unique root
+`/tmp/tend-arc-f-smoke-5e252ca05539` was never created because failure preceded
+the first remote command or write.
+
+This falsifies another timeout increase as a repair. Two separate local gaps
+are now explicit: the smoke harness still needs a genuinely short SSH runtime
+directory, and production must not accept a control path that OpenSSH cannot
+bind or mask a pre-readiness master exit for the remainder of the wait budget.
+No product source/test change, remote write, model invocation, configuration
+access, dependency installation, stage, commit, push, install, cutover,
+UI/version change, or unrelated `HANDOFF.md` action occurred during diagnosis.
+
+## Arc F ControlMaster path/exit repair checkpoint (2026-08-06, uncommitted)
+
+Brian approved robust option A. Sol/xhigh builder goal
+`019fd78d-e4dc-7870-91ed-9fd92060978f` used strict RED/GREEN TDD. The initial
+focused RED was **50 pass / 3 fail** with **146** expectations: ASCII and
+multibyte paths at 87 encoded bytes were both admitted to spawn, and a master
+that exited during the first readiness check was polled 35 times. A root
+custody audit strengthened the test to hold that readiness check open until it
+observed abort; the first draft then proved RED at **52 pass / 1 fail** with
+**154** expectations because startup rejected before the admitted check drain
+settled.
+
+The minimal production repair measures ControlPath UTF-8 bytes and refuses
+more than **86** before mkdir/spawn: 104 bytes of macOS
+`sockaddr_un.sun_path`, less OpenSSH's 17-byte temporary bind suffix and one
+NUL. The default 32-hex digest is unchanged. One normalized exit observer per
+master generation aborts readiness checks and startup forward installation;
+the existing short-command seam joins their process drains before startup can
+reject, while only pure sleeps are raced. The same observer handles a later
+ready-master exit exactly once and preserves automatic reconnect. The
+canonical sanitized unreachable sentence, 30-second scheduled-wait policy,
+interfaces, product copy, and retry semantics are unchanged.
+
+Focused GREEN is **53 / 0** with **157** expectations. All core/UI/example
+TypeScript checks pass. The exact supplied serialized nine-file matrix is
+**338 / 0** with **1,396** observed expectations outside the socket sandbox;
+the restricted result is **330 / 8**, all at the established temporary
+Unix-socket `EPERM` boundary. The supplied paths contain 53 SSH tests plus 285
+existing tests, so the exact total is 338; this differs from the historical
+336 ledger count and was reported to the lead without hiding or skipping work.
+
+Two unrelated fixtures whose intent lies after SSH startup now use unique
+short `/tmp` runtime roots. The approved smoke harness likewise uses unique
+`/tmp/tf-<nonce>-XXXXXX/{g,m,c}` roots, producing a worst-case 66-byte
+ControlPath, and its temporary DEBUG stderr/timing runner is gone. A no-run
+parser check passes; the harness SHA-256 is
+`115e5f3f4063839d1c63bd6d4ca34c41855aa246f1458307db91f99d9459e595`.
+The smoke itself did not run. No SSH/remote action, configuration access,
+dependency installation, stage, commit, push, install, cutover,
+interface/copy/UI/version change, or unrelated `HANDOFF.md` read/write
+occurred. Fresh simplification and independent review remain before the
+approved smoke rerun.
+
+## Arc F ControlMaster path/exit repair simplification (2026-08-06, uncommitted)
+
+Fresh Sol/xhigh goal `019fd7a2-e42c-7cf0-8a04-22b2eb72a484` reviewed only the
+approved socket-byte and early-exit repair through separate reuse, quality, and
+efficiency passes. Reuse found no shared helper with this generation, abort,
+forward-registration, and reconnect lifecycle; extracting the observer or
+retry policy would add coupling without removing behavior. Quality confirmed
+that the **86-byte UTF-8** ControlPath guard is the exact inclusive portable
+bound and runs before directory creation or process spawn. The ASCII and
+multibyte 87-byte refusals prove public behavior rather than an internal
+constant. One normalized non-rejecting master-exit observer aborts and joins
+admitted readiness/forward commands, transitions a published master only once,
+and retains established reconnect and shutdown semantics. Efficiency confirmed
+that only pure sleep is raced while command drains remain joined; there is no
+duplicate process observation, spawn, reconnect, or cleanup work worth
+removing. No production, test, or smoke-harness change was warranted.
+
+Fresh focused SSH proof passes **53 / 0** with **157** expectations and core
+TypeScript passes. Provisioning composition first produced the established
+sandbox-only Unix-socket `EPERM` result at **14 / 1** with **64** expectations;
+the identical approved outside-sandbox run passes **15 / 0** with **67**
+expectations. Scoped diff hygiene passes. The unique smoke runtime remains at
+most 66 ControlPath bytes and its unchanged SHA-256 is
+`115e5f3f4063839d1c63bd6d4ca34c41855aa246f1458307db91f99d9459e595`.
+Independent review and the approved smoke rerun remain. This pass performed no
+SSH/remote action, smoke, configuration access, dependency installation,
+stage, commit, push, install, cutover, interface/copy/UI/version change, or
+unrelated `HANDOFF.md` read/write.
+
+## Arc F ControlMaster path/exit final independent review: GO (2026-08-06, uncommitted)
+
+Fresh Sol/xhigh reviewer goal `019fd7a7-e404-7c80-8d94-0d551d734cfe`
+completed deep-review Phase 1, stopped, and received explicit confirmation of
+the intended boundary and lifecycle. The **86 encoded-byte** ceiling is
+inclusive: Apple's current XNU and the installed macOS SDK declare a 104-byte
+`sockaddr_un.sun_path`, while current upstream and locally observed OpenSSH
+uses a one-dot plus 16-character temporary bind suffix. The final byte is
+reserved for NUL. The 30,000ms policy remains accumulated scheduled readiness
+sleep rather than total wall clock. Injected SSH runners are required to honor
+their supplied abort signal; the production runner is authoritative.
+
+Phase 2/3 found exactly **0 MUST / 0 SHOULD**. The byte check occurs before
+directory creation or spawn and uses UTF-8 rather than UTF-16 length. Both
+ASCII and multibyte 87-byte public refusals are pinned; ordinary valid-path
+admission remains covered, and the inclusive arithmetic is direct enough that
+another fixture at the exact implementation constant would not add a distinct
+failure mode. Each master generation has one normalized lifecycle observer.
+A pre-ready normal exit aborts and joins the admitted check or startup forward,
+then joins master retirement and returns only the approved sanitized sentence,
+without automatic reconnect. A post-ready normal exit retains the established
+bounded reconnect. Rejected observation fails closed and remains shutdown-
+owned. Child identity and closed-state checks prevent stale generations,
+duplicate ready publication, or duplicate reconnect; shutdown shares the same
+registered drains.
+
+Fresh focused SSH proof passes **53 / 0** with **157** expectations. The
+adjacent provisioning pair first reproduced only the established sandbox Unix-
+socket `EPERM`, then passed identically outside that restriction at **43 / 0**
+with **242** expectations. The exact nine-file SSH/provisioning/routing/
+context/session matrix passes **339 / 0** with **1,458** observed expectations
+outside the socket sandbox. This executable total supersedes the earlier
+checkpoint's 338 transcription; no test was skipped. Core, UI, and example
+TypeScript all pass. Diff hygiene, empty-index custody, branch
+`claude/fresh-canvas`, HEAD/base
+`7d87d9b3620213f9fb08feafaabaeaa85d7c1e5e`, version 0.1.7, exact centralized
+product copy, and unchanged UI/example source pass.
+
+The approved smoke harness parses without execution, contains no temporary
+debug runner, and remains SHA-256
+`115e5f3f4063839d1c63bd6d4ca34c41855aa246f1458307db91f99d9459e595`.
+Its maximum ControlPath is 66 bytes, and its local and remote cleanup targets
+remain unique, owner/type/symlink/process validated, and exact. Arc F's smoke
+remains synthetic, model-free, and repository-free; Arc G later owns the
+`/Users/brianmeier/dev/michiadas` real-agent smoke with the cheapest model
+advertised by the installed Pi CLI. The final reviewer will hash these exact
+appended bytes before signing the report. No smoke, SSH/remote action,
+configuration access, dependency installation, stage, commit, push, install,
+cutover, interface/copy/UI/version change, generated-artifact read, or
+unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F approved smoke missing-client diagnosis (2026-08-06, uncommitted)
+
+The reviewed model-free smoke reached canonical machine
+`brian_theoai_ai@dev-brian`, published `reconnecting` then `ready`, and entered
+provision/sync/activate under unique root
+`/tmp/tend-arc-f-smoke-8695edd630bf`. It then observed a merged
+`arc-f-smoke` declaration but failed before routed work because
+`clientForContext("arc-f-smoke")` was undefined. The harness entered its
+validated targeted cleanup; exact local and remote literal-path checks proved
+the unique root and both local temporary roots absent. No routed call, model,
+repository checkout, configuration access, stage, commit, push, install, or
+cutover occurred.
+
+Fresh read-only Sol/xhigh diagnosis goal
+`019fd7b7-1a1e-7d00-a34e-bef0b7cdab2f` reproduced the state three times and
+identified a harness error rather than a product liveness defect.
+`syncContext` intentionally publishes durable ownership and a blank
+reconnecting card before daemon admission; an exact transient machine-
+unreachable result therefore resolves with the declaration visible and no
+client. Production context hosting owns recovery through its default 500ms
+poll, which re-enters the same sync until the machine daemon succeeds. The
+smoke bypassed that owner by calling the coordinator once, and its passive
+context-id predicate could not drive recovery. A second explicit sync after a
+one-shot fake failure converged to the exact client and completed sync/
+activation in all three reproductions.
+
+No production or harness change has been made at this checkpoint. The
+recommended repair is a behavior-level real Context Hosting plus coordinator
+retry test and a bounded active smoke sync loop that waits for the routed
+client, with production code, interfaces, copy, and retry ownership unchanged.
+
+## Arc F hosting-owned smoke readiness repair (2026-08-06, uncommitted)
+
+Goal `019fd7c1-d6e1-7f33-9ca3-05e207835ad6` implemented the approved
+harness-only repair while locking down the production retry owner. The new
+behavior-level characterization uses real `startContextHosting` and real
+`createRemoteContextCoordinator`: its fake gateway refuses the first daemon
+admission with the exact canonical unreachable sentence, so the first manual
+hosting tick leaves the declaration reconnecting and unroutable. A second tick
+over the unchanged directory re-enters the same sync, obtains a valid client,
+completes `host.sync` and `host.activate`, and converges the merged context to
+`frame: null`. Production source and interfaces did not change.
+
+Before the harness edit, a throwaway tracer using the real coordinator
+reproduced the old predicate and exited 1 at the exact assertion
+`RED: the old merged-id readiness predicate admitted routed work without a
+client`; the tracer was deleted afterward. `/private/tmp/tend-arc-f-smoke.ts`
+now creates one immutable sync input and performs at most three completed sync
+attempts, sleeping 500ms only between attempts. It never abandons an in-flight
+sync, requires `clientForContext` before routing, and then requires the merged
+`arc-f-smoke` context to have `frame: null`. The harness still launches only
+synthetic `true`, uses no model or repository, and retains the unique validated
+`/tmp` roots and exact cleanup. Its new SHA-256 is
+`9db0223c25e95dce2b4c1d2604ac309d42c5327010a26621aa3cc03e6ff5d7d9`.
+
+Focused recovery proof passes **1 / 0** with **6** expectations; the complete
+Context Hosting file passes **70 / 0** with **430** expectations. The adjacent
+remote-contexts, SSH, provisioner, and adversarial provisioner matrix passes
+**137 / 0** with **601** expectations outside the socket-restricted sandbox.
+The sandbox's sole earlier failure was its expected Unix-socket `EPERM`; the
+isolated provisioner rerun also passed **15 / 0** with **67** expectations.
+Core, UI, and example TypeScript pass, the smoke parser passes without
+execution, and scoped diff hygiene passes. No smoke, SSH/remote action,
+configuration access, dependency installation, stage, commit, push, install,
+cutover, generated-artifact access, or unrelated `HANDOFF.md` read/write
+occurred.
+
+
+## Arc F hosting-owned smoke readiness simplification (2026-08-06, uncommitted)
+
+Goal `019fd7c8-d615-72f3-8a47-3a6f2fa38a5b` completed separate reuse,
+quality, and efficiency passes over only the new hosting-owned recovery test
+and approved smoke harness. Reuse found that the existing
+`sshContextSource`, `eventually`, real Context Hosting, and real remote
+coordinator seams already form the smallest honest behavior proof; no helper
+or abstraction was added. Quality removed the redundant
+`machineForContext` map assertion: the characterization now stays centered
+on first-tick unroutable/reconnecting state, a second unchanged hosting tick,
+the exact `host.sync` then `host.activate` calls, and final `frame: null`.
+Production source and interfaces remain unchanged.
+
+Efficiency retained the direct three-attempt loop and 500ms inter-attempt
+sleep. Each sync finishes before the next begins, the final attempt does not
+sleep, routed work remains gated first on a concrete client and then on the
+ready merged frame, and constants or a retry abstraction would add ceremony
+without reuse. The one concrete lifecycle gap was in the harness: its merger
+is now retained and explicitly stopped after the coordinator drains. The test
+cleanup order remains host, coordinator, merger, writer, then its unique root.
+The harness still launches only synthetic `true`, uses no model or repository,
+and preserves its exact validated local and remote cleanup.
+
+Focused recovery proof passes **1 / 0** with **5** expectations; the complete
+Context Hosting file passes **70 / 0** with **428** expectations. The exact
+remote-contexts, SSH, provisioner, and adversarial provisioner matrix passes
+**137 / 0** with **601** expectations outside the socket-restricted sandbox;
+the restricted run reproduced only its known temporary Unix-socket `EPERM`.
+Core TypeScript, smoke parsing without execution, scoped diff hygiene, and
+empty-index custody pass. The simplified harness SHA-256 is
+`c4027efd419c892a0140016f1260ec56fd48646ee19454258ee3ced7a0431a04`.
+No smoke, SSH/remote action, configuration access, dependency installation,
+stage, commit, push, install, cutover, production/interface/copy/UI/version
+change, generated-artifact access, or unrelated `HANDOFF.md` read/write
+occurred.
+
+## Arc F hosting-owned smoke readiness final review (2026-08-06, uncommitted)
+
+Independent Sol/xhigh deep-review goal
+`019fd7cd-5244-73b3-a283-fac5eb1cd58a` reconstructed the repair before
+execution and stopped after Phase 1. The lead explicitly confirmed that the
+smoke is bounded by at most three fully settled sync attempts rather than a
+wall-clock race, and that two deterministic calls to the exact production
+`tick` seam are the intended proof of hosting-owned retry; the default 500ms
+timer itself is not under test.
+
+Phase 2 verified the confirmed data flow without finding a second retry owner.
+The first real Context Hosting/coordinator tick durably declares the unchanged
+SSH context, swallows only the exact canonical unavailable result into a
+reconnecting frame, and exposes no routed client. The second unchanged tick
+obtains the client, performs exactly `host.sync` then `host.activate`, and the
+machine stream converges that context to `frame: null`. The harness similarly
+uses one immutable input, at most three fully awaited attempts with 500ms only
+between attempts, a concrete-client gate followed by a context-scoped
+`frame: null` gate, and coordinator-before-merger shutdown. It remains
+synthetic `true`, model-free, and repository-free; Arc G retains the separate
+`/Users/brianmeier/dev/michiadas` cheapest-Pi-model policy.
+
+Fresh independent proof passes the focused characterization at **1 / 0** with
+**5** expectations, the combined Context Hosting/coordinator matrix at
+**111 / 0** with **630** expectations, and the exact adjacent coordinator,
+SSH, provisioner, and adversarial-provisioner matrix at **137 / 0** with
+**601** expectations. The executable 630 total supersedes the supplied 628
+checkpoint transcription. Core, UI, and example TypeScript pass. Parser-only
+smoke bundling passes without execution; the harness remains SHA-256
+`c4027efd419c892a0140016f1260ec56fd48646ee19454258ee3ced7a0431a04`.
+Diff hygiene and empty-index custody pass. Artifact-name custody finds exactly
+the three ignored generated outputs and no stale monolith; no generated
+artifact contents were read.
+
+Final verdict: **GO — exactly 0 MUST and 0 SHOULD findings**. No smoke,
+SSH/remote action, configuration access, dependency installation, stage,
+commit, push, install, cutover, production/interface/copy/UI/version change,
+generated-artifact content read, or unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F transaction-lock release diagnosis (2026-08-06, uncommitted)
+
+The reviewed model-free, repository-free smoke was executed after the
+hosting-owned retry repair. Three fully awaited sync attempts each remained
+declaration-only and ended at the concrete-client assertion; targeted cleanup
+removed the exact unique remote and local roots. Read-only Sol/xhigh diagnosis
+goal `019fd7d9-83c7-7be0-abd1-873a8b361fc0` traced every collapsed failure
+path and ranked the runtime upload deadline, install, lock custody, and daemon
+health as falsifiable candidates.
+
+One approved single-attempt diagnostic temporarily wrapped the existing
+reviewed runner with safe stage names, elapsed time, and exit status only; it
+logged neither argv nor stdin. The 40,044,453-byte runtime upload completed in
+4,969ms, runtime installation in 1,334ms, and the bundle, activation, daemon
+health, and other provisioning commands all succeeded. This falsified the
+60-second upload/install hypothesis. Failure occurred only while releasing the
+transaction lock: after Tend retired the local multiplexed SSH slave, all 150
+ownership polls still reported `mine` at roughly 440–530ms each, so the
+release failed closed and the coordinator correctly exposed no routed client.
+
+The exact defect is a false custody assumption at the `spawnRemote` seam:
+killing a multiplexed slave process does not close the ControlMaster-owned
+remote session, so the remote holder survives until the entire connection
+pool stops. Pool shutdown did retire it; a subsequent read-only `/proc` scan
+found no exact `tend-lock-holder` process for any `/tmp/tend-arc-f-smoke-*`
+root. Targeted cleanup succeeded, and the temporary diagnostic changes were
+reversed byte-for-byte. The reviewed harness SHA-256 is again
+`c4027efd419c892a0140016f1260ec56fd48646ee19454258ee3ced7a0431a04`.
+No model, repository, configuration, dependency installation, stage, commit,
+push, install, or cutover was involved.
+
+## Arc F exact remote transaction-lock stop repair (2026-08-06, uncommitted)
+
+Builder goal `019fd7ee-07ea-7151-ac91-532caaf1d5f0` implemented Brian's
+approved exact-stop option. The strict provisioner-level RED first completed a
+healthy daemon join while making local `SshProcess.kill` settle without
+retiring the remote lock owner. The old 150-inspection release loop rejected
+instead of issuing `tend-lock-stop`, so the new test failed for the diagnosed
+ControlMaster custody defect before production code changed.
+
+Release now retires the local child, but attempts exact remote cleanup even
+when that local retirement fails. If the first lock inspection still proves
+`mine`, one bounded on-host stop re-proves the regular non-symlink lock, owner,
+mode, size, wanted token, recorded uid, exact candidate inode, `/proc` uid,
+and byte-exact full holder argv immediately before TERM and again immediately
+before KILL. TERM waits up to 2 seconds and KILL up to 1 second on-host. The
+holder trap may clean its names; otherwise final inspection accepts only
+missing or a validated busy successor, recovers only the exact stale old
+owner, and rejects remaining mine or ambiguity. The latency-amplified 150 SSH
+polls are gone; the existing 60-second command deadline, no-lease policy,
+primary/release aggregate ordering, and forward-after-release boundary remain.
+
+Executable adversarial coverage proves no signal for wrong token, pathname
+owner uid, recorded uid, mode, symlink, candidate inode, `/proc` uid, or full
+cmdline; TERM success; full identity reproof before KILL; fail-closed survival
+after KILL; exact stale recovery when names remain; and no forwarding on local
+custody, remote-stop transport, or live-owner failures. It also pins the race
+where a validated successor wins after the initial mine inspection: a
+non-zero exact stop plus final busy succeeds without signalling, unlinking, or
+recovering the successor. Unexpected holder exit still aborts later mutation,
+then recovers only its exact stale names. A shell-test subtlety found during
+GREEN was fixed explicitly: every identity predicate returns on failure rather
+than relying on `set -e` inside an `&&` function context.
+
+The final focused provisioner pair passes **51 / 0** with **296** expectations
+outside the local Unix-socket sandbox. The exact ten-file SSH, provisioning,
+ownership, routing, context, and session union passes **372 / 0** with **1,463**
+expectations. Core, UI, and example TypeScript pass; scoped whitespace/diff and
+empty-index custody pass. `docs/rebuild-plan.md` now describes explicit exact
+remote retirement instead of the disproved channel-close assumption. No
+smoke, SSH/remote action, model, repository, configuration access, dependency
+installation, generated-artifact read/write, stage, commit, push, install,
+cutover, public SDK/product copy/UI/version change, or unrelated `HANDOFF.md`
+read/write occurred. Fresh simplification and independent review remain.
+
+## Arc F exact remote transaction-lock stop simplification (2026-08-06, uncommitted)
+
+Fresh simplification goal `019fd801-f4a0-73e2-993f-b8b77242b33e` completed
+separate reuse, quality, and efficiency passes over the exact-stop repair.
+Reuse retained the private `/proc` and signal-command injection seam because it
+executes the production shell against controlled process identity; no existing
+helper carries the same token, inode, uid, and complete-argv proof. Extracting
+the repeated predicates across separate remote invocations would add coupling
+without removing target work. Efficiency retained one release inspection and
+the bounded on-host TERM/KILL waits; the old SSH round-trip poll loop remains
+absent.
+
+Quality corrected the holder comment that still claimed closing a local
+multiplexed slave necessarily ends its remote process. Four shell-source shape
+assertions were replaced with behavior: after TERM the fake holder changes its
+NUL-delimited `/proc` cmdline, and the real stop script re-reads that identity,
+issues no KILL, leaves the lock untouched, and exits for the final inspection
+to classify. Existing executable cases still prove exact refusal for every
+ambiguous identity, TERM success, bounded KILL, survival failure, and successor
+preservation. The production stop and release behavior, error ordering,
+60-second command deadline, no-lease rule, public interface, and forward-only-
+after-release boundary are unchanged.
+
+Fresh focused proof passes **51 / 0** with **293** behavior-focused
+expectations. The explicit ten-file union — `machine-ssh`, both
+`machine-provisioner` files, `provision-activation`, `remote-ownership`,
+`remote-hosting`, `remote-routing`, `remote-contexts`, `context-hosting`, and
+`session-host` tests — passes **372 / 0** with **1,607** observed expectations
+outside the local Unix-socket sandbox. This also corrects the builder ledger's
+“nine-file” label; its 372 behavioral total already described these ten paths.
+Core, UI, and example TypeScript pass. Scoped whitespace/diff hygiene and the
+empty-index custody check pass. No smoke, SSH/remote action, model, repository,
+configuration access, dependency installation, generated-artifact access,
+stage, commit, push, install, cutover, interface/copy/UI/version change, or
+unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F exact remote transaction-lock stop final review (2026-08-06, uncommitted)
+
+Independent Sol/xhigh deep-review goal
+`019fd80a-a8d2-71b0-8530-39658e562339` reconstructed the exact-stop repair,
+its SSH custody seam, transaction cancellation, shell behavior, successor
+races, stale-name recovery, and error ordering before execution, then stopped
+at the mandatory Phase 1 boundary. The lead explicitly confirmed that the
+stop command's status is provisional: release is proved only by final missing,
+validated busy, or successfully recovered exact stale state. The lead also
+confirmed the portable same-uid threat boundary; pidfd-grade proof-to-signal
+atomicity is outside the kernel-3.10 SSH shell contract.
+
+Phase 2 verified that local holder retirement failure is retained without
+short-circuiting exact remote cleanup. `tend-lock-stop` re-proves the regular
+non-symlink lock, owner, mode, size, wanted token, recorded uid, exact candidate
+inode, `/proc` uid, and byte-exact full argv immediately before TERM and again
+before KILL. Its bounded on-host waits preserve the 60-second command policy.
+The holder trap and final exact inspection/recovery never signal or unlink a
+validated successor; remaining mine, ambiguity, recovery failure, and transport
+loss fail closed. Transaction failure remains first, release failure stays
+visible, lock loss aborts and joins admitted mutation, and forwarding occurs
+only after proved release.
+
+Fresh focused proof passes **51 / 0** with **293** expectations outside the
+local Unix-socket sandbox; the restricted run reproduced only its known
+temporary-socket `EPERM`. The explicit ten-file union passes **372 / 0** with
+**1,605** observed expectations; this executable total supersedes the prior
+1,607 checkpoint transcription. Core, UI, and example TypeScript pass.
+`git diff --check`, empty-index custody, product-copy centralization, and the
+three-way 0.1.7 version agreement pass. Artifact-name custody finds exactly
+the three ignored split outputs and no stale monolithic Linux sidecar; no
+generated artifact contents were read.
+
+Final verdict: **GO — exactly 0 MUST and 0 SHOULD findings**. No smoke,
+SSH/remote action, configuration access, dependency installation, stage,
+commit, push, install, cutover, production/interface/copy/UI/version change,
+generated-artifact content read, or unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F verified-flow shutdown diagnosis (2026-08-06, uncommitted)
+
+After the exact lock-stop repair received independent GO, root reverified its
+52-path manifest, signed report, empty index, diff hygiene, and the unchanged
+reviewed smoke harness SHA-256
+`c4027efd419c892a0140016f1260ec56fd48646ee19454258ee3ced7a0431a04`.
+The approved model-free, repository-free smoke then provisioned its unique
+remote root, released the transaction lock, installed forwarding, routed draw,
+spawned/attached/killed only synthetic `true`, and reached the `verified`
+phase at merged revision 5. No model or project repository was used.
+
+Only shutdown failed: deliberate `coordinator.stop()` abort surfaced a
+`DaemonStreamCleanupError` from the accepted snapshot response. Targeted
+cleanup still succeeded. A separate read-only SSH check proved the exact
+remote root absent and found no matching smoke lock holder; the unique local
+roots were absent as well.
+
+Read-only Sol/xhigh diagnosis goal `019fd818-1607-70f0-8400-84b947e8af58`
+reproduced the failure twenty times at the project seam and isolated Bun 1.3.5
+stream semantics. A local Unix-stream probe proved that abort makes the
+pending `reader.read()` and later `reader.cancel()` reject with the identical
+stored `DOMException AbortError`, while the server-side response body receives
+cancellation. The channel is released; Tend currently misclassifies the
+already-errored stream's stored abort as a new cleanup failure. Stop ordering
+and the remote transport are not causal.
+
+Recommended behavior-first repair A is pending approval: normalize only the
+triple proof that the caller signal is aborted, the primary read and cancel
+errors are the same object, and that object is an `AbortError`. A different
+cancel error remains `DaemonStreamCleanupError`, preserving the existing
+accepted-channel custody invariant. No production/test edit, configuration,
+dependency installation, generated artifact access, stage, commit, push,
+install, cutover, public interface/copy/UI/version change, or unrelated
+`HANDOFF.md` action occurred during this diagnosis.
+
+## Arc F stored-AbortError shutdown repair (2026-08-06, uncommitted)
+
+Builder goal `019fd838-047c-7872-82bd-846375f785f6` implemented Brian's
+approved narrow option A. The strict behavior-first test first opened a valid
+`hello` / `status` stream, attached the exact fetch signal to its body, errored
+the pending read with one stored `DOMException AbortError` on caller abort,
+and required `readSnapshots` to settle cleanly with `onClosed` exactly once.
+Before production changed, that focused test failed **0 / 1** because the
+accepted body cancellation surfaced as a cleanup rejection.
+
+The channel client now normalizes only when the caller signal is aborted, a
+primary failure exists, the primary and cancellation failures are the same
+object, and that shared object is an `Error` named `AbortError`. It routes that
+primary through the existing intentional-abort normalization. A complementary
+behavior test proves two independently created `AbortError` objects still
+produce `DaemonStreamCleanupError`; the existing plain cancellation-failure
+case remains unchanged and green. No coordinator ordering, public type or
+interface, product copy, UI, or version changed.
+
+Final adjacent proof passes **53 / 0** with **229** expectations across the
+daemon-channel and remote-context suites outside the local Unix-socket
+sandbox. The exact eleven-file Arc F union — daemon channel, `machine-ssh`,
+both provisioner files, provision activation, remote ownership, hosting,
+routing, contexts, context hosting, and session host — passes **384 / 0** with
+**1,638** expectations. Core, UI, and example TypeScript pass. Tracked and
+task-owned untracked whitespace checks, empty-index custody, product-copy
+centralization, and the three-way 0.1.7 version agreement pass. Artifact-name
+custody finds exactly the three ignored split outputs and no stale monolithic
+Linux sidecar; no generated artifact contents were read.
+
+The remaining runtime proof is the separately reviewed verified-flow smoke,
+which this narrow builder deliberately did not rerun. No smoke, SSH or remote
+action, configuration access, dependency installation, generated-artifact
+read/write, stage, commit, push, install, cutover, unrelated-worktree edit, or
+unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F stored-AbortError shutdown simplification (2026-08-06, uncommitted)
+
+Fresh simplification goal `019fd801-f4a0-73e2-993f-b8b77242b33e` completed
+separate reuse, quality, and efficiency passes over the narrow shutdown repair.
+The production predicate remains inline and unchanged: only an aborted caller
+signal plus an existing primary whose error is the identical cancellation
+object, where that shared object is an `Error` named `AbortError`, throws the
+primary through the existing outer intentional-abort normalization. Extracting
+that one-use proof or returning directly would obscure identity/precedence or
+bypass the established normalization. Distinct cancellation objects, including
+independent `AbortError` instances, remain `DaemonStreamCleanupError`.
+
+The worthwhile reuse change is test-only: one `encodeNdjson` helper now owns
+the repeated JSON-lines byte encoding used by the two repair cases and two
+adjacent cleanup cases. Explicit envelope sequences and stream lifecycle
+controls remain visible, so the tests still assert observable stream behavior
+rather than client branch shape. Core TypeScript caught and removed an
+unnecessary broad typed-array annotation during the pass; runtime behavior did
+not change.
+
+Fresh adjacent proof passes **53 / 0** with **229** expectations. The exact
+eleven-file Arc F union passes **384 / 0** with **1,635** observed expectations;
+the stable behavior count is unchanged, while the already documented awaited
+retry assertions account for expectation telemetry variation from the builder's
+1,638. Core, UI, and example TypeScript pass. Tracked and task-owned untracked
+whitespace checks and empty-index custody pass. No smoke, SSH/remote action,
+configuration access, dependency installation, generated-artifact access,
+stage, commit, push, install, cutover, interface/copy/UI/version change, or
+unrelated `HANDOFF.md` read/write occurred.
+
+## Arc F clean smoke and root-gate closure (2026-08-06, uncommitted)
+
+The unchanged reviewed smoke harness (SHA-256
+`c4027efd419c892a0140016f1260ec56fd48646ee19454258ee3ced7a0431a04`)
+completed the approved real `dev-brian` flow under unique root
+`/tmp/tend-arc-f-smoke-e7a4d5fc6317`. It provisioned and activated the split
+runtime, reached a ready merged stream, routed draw, spawned, attached, and
+killed only synthetic `true`, verified merged revision 5, stopped the
+coordinator cleanly, and completed targeted cleanup. A separate exact
+read-only SSH check proved the remote root and matching transaction-lock holder
+absent; the unique local roots were absent. This smoke was deliberately
+model-free and repository-free. Arc G retains the separately approved real
+agent smoke against `/Users/brianmeier/dev/michiadas` using the cheapest model
+offered by the installed Pi CLI.
+
+The fresh root gate passes **1,132 / 0** Bun tests across 70 files with 4,848
+expectations, **63 / 0** Rust tests, core/UI/example TypeScript, the UI
+production build, and two byte-identical consecutive split-sidecar builds.
+The final ignored artifacts are the 40,044,453-byte cached Linux runtime gzip
+(`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`),
+the 213,900-byte Linux daemon bundle
+(`72c83cf6bac7cf638418f6248d152cf052494f6d395764db811c3d69ea5ae22f`),
+and the 60,100,080-byte macOS daemon
+(`53b8371fa6ae2a4038eee5ae0381db7690d86a4bb82a7c3aa18fe371a4e45094`).
+Rust, Tauri, and wire vocabulary agree on 0.1.7. `git diff --check` and
+empty-index custody pass. The known `cargo fmt --check` baseline is unchanged
+at 40 hunks.
+
+One broad read-only version search accidentally included truncated text from
+the ignored generated Linux bundle before the check was narrowed to the three
+source version faces. No generated artifact was edited by that command, and no
+conclusion relies on its contents. The unrelated untracked `HANDOFF.md`
+remains untouched and excluded. No model call, project-repository access,
+configuration mutation, dependency installation, stage, commit, push,
+installation, or cutover occurred. A fresh independent final acceptance must
+still return exactly **0 MUST / 0 SHOULD** before Arc F closes.
+
+## Arc F final independent acceptance: GO (2026-08-06, uncommitted)
+
+Independent Sol/xhigh goal `019fd80a-a8d2-71b0-8530-39658e562339`
+completed the mandatory two-phase final review. Before execution it
+reconstructed the split-artifact, canonical SSH, supervised connection,
+transaction/recovery, remote hosting/ownership, merge/routing, and shutdown
+boundaries. The lead explicitly confirmed the recorded smoke as execution
+evidence, the `collectFiles` compatibility-seam scope, Arc G's ownership of the
+real agent smoke, the same-uid/version/no-lease limitations, the unchanged
+40-hunk rustfmt baseline, and the accidental truncated generated-bundle search
+as non-mutating operational evidence.
+
+Fresh independent execution reproduces the root gate: **1,132 / 0** Bun tests
+across 70 files with **4,848** expectations, **63 / 0** Rust tests, locked
+Cargo check, core/UI/example TypeScript, and the 1,803-module production UI
+build. The reviewed smoke harness still hashes to
+`c4027efd419c892a0140016f1260ec56fd48646ee19454258ee3ced7a0431a04`.
+Current artifact names, sizes, and hashes exactly match the lead's two
+byte-identical builds without reading generated contents. Three-way 0.1.7,
+centralized product copy, `git diff --check`, task-owned untracked whitespace,
+and empty-index custody pass; current rustfmt output is byte-identical to the
+recorded 40-hunk current baseline.
+
+Final verdict: **GO — exactly 0 MUST and 0 SHOULD findings**. The durable gate
+is `.scratch/rebuild/gate-arc-f.md`. No production/test/interface/product/UI/
+version change, final-review SSH, configuration access, dependency install,
+stage, commit, push, install, cutover, generated-content inspection, or
+unrelated `HANDOFF.md` read/write occurred.

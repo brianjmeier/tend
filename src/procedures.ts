@@ -13,6 +13,11 @@
 import type { Procedure } from "./daemon-server"
 import type { CommandTool, ContextReloadReceipt } from "./context-hosting"
 import type { SessionHost } from "./session-host"
+import type {
+  HostActivateInput,
+  HostSyncInput,
+  RemoteHostingController,
+} from "./remote-hosting"
 import { isRecord } from "./wire-vocabulary"
 import {
   decodeTendToolInput,
@@ -92,6 +97,7 @@ export const buildProcedures = (options: {
     expectedFingerprint: string,
     retainedInvocationId?: string,
   ): Promise<ContextReloadReceipt>
+  remoteHosting?: RemoteHostingController
 }): Record<string, Procedure> => {
   const user = options.sessions.userVerbs()
   const userTools = TEND_TOOL_DEFINITIONS.map(
@@ -228,6 +234,84 @@ export const buildProcedures = (options: {
         expectString(body.expectedFingerprint, "expectedFingerprint"),
         execution?.retainedInvocationId,
       )
+    },
+    "host.sync": async (input, execution) => {
+      requireUser(execution)
+      const removal = isRecord(input) && input.removed === true
+      const body = expectOnly(
+        input,
+        "host.sync",
+        removal
+          ? [
+              "machineId",
+              "contextId",
+              "fingerprint",
+              "transferDigest",
+              "removed",
+            ]
+          : [
+              "machineId",
+              "contextId",
+              "fingerprint",
+              "transferDigest",
+              "files",
+            ],
+      )
+      const identity = {
+        machineId: expectString(body.machineId, "machineId"),
+        contextId: expectString(body.contextId, "contextId"),
+        fingerprint: expectString(body.fingerprint, "fingerprint"),
+        transferDigest: expectString(body.transferDigest, "transferDigest"),
+      }
+      if (removal) {
+        if (options.remoteHosting === undefined) {
+          speakably('The procedure "host.sync" does not exist.')
+        }
+        return options.remoteHosting.sync({ ...identity, removed: true })
+      }
+      if (!Array.isArray(body.files)) {
+        speakably("host.sync files must be an array.")
+      }
+      const files = body.files.map((file, index) => {
+        const entry = expectOnly(file, `host.sync files[${index}]`, [
+          "path",
+          "contents",
+        ])
+        return {
+          path: expectString(entry.path, `host.sync files[${index}].path`),
+          contents: expectString(
+            entry.contents,
+            `host.sync files[${index}].contents`,
+          ),
+        }
+      })
+      const decoded: HostSyncInput = {
+        ...identity,
+        files,
+      }
+      if (options.remoteHosting === undefined) {
+        speakably('The procedure "host.sync" does not exist.')
+      }
+      return options.remoteHosting.sync(decoded)
+    },
+    "host.activate": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "host.activate", [
+        "machineId",
+        "contextId",
+        "fingerprint",
+        "transferDigest",
+      ])
+      const decoded: HostActivateInput = {
+        machineId: expectString(body.machineId, "machineId"),
+        contextId: expectString(body.contextId, "contextId"),
+        fingerprint: expectString(body.fingerprint, "fingerprint"),
+        transferDigest: expectString(body.transferDigest, "transferDigest"),
+      }
+      if (options.remoteHosting === undefined) {
+        speakably('The procedure "host.activate" does not exist.')
+      }
+      return options.remoteHosting.activate(decoded)
     },
   } satisfies Record<string, Procedure>)
   return procedures

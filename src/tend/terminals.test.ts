@@ -1,4 +1,18 @@
 import { describe, expect, test } from "bun:test"
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  rmdir,
+  symlink,
+  unlink,
+  writeFile,
+} from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import {
   tmux,
@@ -196,13 +210,17 @@ describe("zellij", () => {
   })
 
   test("spawn creates a detached background session from a KDL layout", async () => {
+    const environmentDirectory = await mkdtemp(
+      join(tmpdir(), "tend-zellij-env-test-"),
+    )
     const { calls, runner } = fakeRunner()
-    const terminal = zellij({ runner })
+    const terminal = zellij({ runner, environmentDirectory })
+    const secret = "credential-'line\ntwo"
     const id = await terminal.spawn({
       executable: "/bin/zsh",
       args: ["-lc", "echo hi"],
       cwd: "/tmp/work",
-      env: { GH_PAGER: "cat" },
+      env: { GH_PAGER: "cat", TEND_SESSION_TOKEN: secret },
     }).result
     expect(id.startsWith("tend-")).toBe(true)
     const [argv] = calls
@@ -212,12 +230,26 @@ describe("zellij", () => {
     expect(argv).toContain("--create-background")
     expect(argv[argv.length - 1]).toBe(id)
     const layout = argv[argv.indexOf("--layout-string") + 1]
-    /* Env rides an env-wrapper because KDL has no env attribute. */
-    expect(layout).toContain('command="/usr/bin/env"')
-    expect(layout).toContain('"GH_PAGER=cat"')
+    /* KDL persists only a private wrapper path: neither the credential nor
+       `/usr/bin/env KEY=value` enters argv/resurrection state. */
+    expect(layout).not.toContain("/usr/bin/env")
+    expect(layout).not.toContain("GH_PAGER")
+    expect(layout).not.toContain(secret)
     expect(layout).toContain('"/bin/zsh"')
     expect(layout).toContain('cwd="/tmp/work"')
     expect(layout).toContain("show_startup_tips false")
+    const wrapperPath = `${environmentDirectory}/${id}.sh`
+    const wrapperStat = await lstat(wrapperPath)
+    expect(wrapperStat.isFile()).toBe(true)
+    expect(wrapperStat.isSymbolicLink()).toBe(false)
+    expect(wrapperStat.mode & 0o077).toBe(0)
+    expect(await readFile(wrapperPath, "utf8")).toContain(
+      `TEND_SESSION_TOKEN=credential-'"'"'line\ntwo`,
+    )
+
+    await terminal.kill(id)
+    expect(await Bun.file(wrapperPath).exists()).toBe(false)
+    await rmdir(environmentDirectory)
   })
 
   test("a plain launch runs its executable directly", async () => {
@@ -226,6 +258,127 @@ describe("zellij", () => {
     const layout = calls[0][calls[0].indexOf("--layout-string") + 1]
     expect(layout).toContain('command="/bin/sh"')
     expect(layout).not.toContain("/usr/bin/env")
+  })
+
+  test("a substituted private wrapper directory is refused without touching its target", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "tend-zellij-hostile-"))
+    const target = join(parent, "outside")
+    const environmentDirectory = join(parent, "environment")
+    await mkdir(target, { mode: 0o700 })
+    const victim = join(target, "victim")
+    await writeFile(victim, "untouched", { mode: 0o600 })
+    await symlink(target, environmentDirectory)
+    const { calls, runner } = fakeRunner()
+
+    await expect(
+      zellij({ runner, environmentDirectory }).spawn({
+        executable: "/bin/sh",
+        env: { TEND_SESSION_TOKEN: "credential" },
+      }).result,
+    ).rejects.toThrow(/owner-held directory/)
+
+    expect(calls).toEqual([])
+    expect(await readFile(victim, "utf8")).toBe("untouched")
+    await unlink(environmentDirectory)
+    await unlink(victim)
+    await rmdir(target)
+    await rmdir(parent)
+  })
+
+  test("a failed private-wrapper write leaves no credential file behind", async () => {
+    const environmentDirectory = await mkdtemp(
+      join(tmpdir(), "tend-zellij-write-failure-"),
+    )
+    const fs = process.getBuiltinModule("node:fs")
+    const originalFsync = fs.fsyncSync
+    fs.fsyncSync = () => {
+      throw new Error("injected fsync failure")
+    }
+    try {
+      await expect(
+        zellij({ runner: fakeRunner().runner, environmentDirectory }).spawn({
+          executable: "/bin/sh",
+          env: { TEND_SESSION_TOKEN: "credential" },
+        }).result,
+      ).rejects.toThrow(/injected fsync failure/)
+    } finally {
+      fs.fsyncSync = originalFsync
+    }
+
+    expect(await readdir(environmentDirectory)).toEqual([])
+    await rm(environmentDirectory, { recursive: true, force: true })
+  })
+
+  test("a thrown spawn removes its credential wrapper and preserves the rejection", async () => {
+    const environmentDirectory = await mkdtemp(
+      join(tmpdir(), "tend-zellij-thrown-spawn-"),
+    )
+    const spawnFailure = new Error("spawn transport failed")
+    const secret = "credential"
+    let wrapperContainedSecret = false
+    const operation = zellij({
+      runner: {
+        run: async () => {
+          const [wrapperName] = await readdir(environmentDirectory)
+          wrapperContainedSecret = (
+            await readFile(join(environmentDirectory, wrapperName!), "utf8")
+          ).includes(secret)
+          throw spawnFailure
+        },
+      },
+      environmentDirectory,
+    }).spawn({
+      executable: "/bin/sh",
+      env: { TEND_SESSION_TOKEN: secret },
+    })
+
+    await expect(operation.result).rejects.toBe(spawnFailure)
+    expect(wrapperContainedSecret).toBe(true)
+    expect(await readdir(environmentDirectory)).toEqual([])
+    await rmdir(environmentDirectory)
+  })
+
+  test("a rejected spawn removes its credential wrapper before terminal cleanup settles", async () => {
+    const environmentDirectory = await mkdtemp(
+      join(tmpdir(), "tend-zellij-rejected-spawn-"),
+    )
+    let cleanupStarted!: () => void
+    const enteredCleanup = new Promise<void>((resolve) => {
+      cleanupStarted = resolve
+    })
+    let releaseCleanup!: () => void
+    const cleanupReleased = new Promise<void>((resolve) => {
+      releaseCleanup = resolve
+    })
+    const operation = zellij({
+      runner: {
+        run: async (argv) => {
+          if (argv.includes("--create-background")) {
+            return { exitCode: 1, stdout: "", stderr: "create rejected" }
+          }
+          if (argv.includes("kill-session")) {
+            cleanupStarted()
+            await cleanupReleased
+            return { exitCode: 0, stdout: "", stderr: "" }
+          }
+          if (argv.includes("--version")) {
+            return { exitCode: 0, stdout: "zellij 0.44.3", stderr: "" }
+          }
+          return { exitCode: 0, stdout: "", stderr: "" }
+        },
+      },
+      environmentDirectory,
+    }).spawn({
+      executable: "/bin/sh",
+      env: { TEND_SESSION_TOKEN: "credential" },
+    })
+    const result = operation.result.catch((error: unknown) => error)
+
+    await enteredCleanup
+    expect(await readdir(environmentDirectory)).toEqual([])
+    releaseCleanup()
+    await expect(result).resolves.toBeInstanceOf(Error)
+    await rmdir(environmentDirectory)
   })
 
   test("a failed spawn on an old zellij names the version, not a Tend defect", async () => {
@@ -365,10 +518,14 @@ describe("tmux", () => {
     expect(argv).toContain("-s")
     expect(argv[argv.indexOf("-s") + 1]).toBe(id)
     expect(argv[argv.indexOf("-c") + 1]).toBe("/tmp/work")
-    /* Env rides the same env-wrapper as zellij — one convention, no
-       tmux-version-dependent -e flags. */
+    /* tmux >= 3.2 carries the session environment in the session itself;
+       the launched process argv never contains `/usr/bin/env` or an
+       environment assignment. */
+    expect(argv).toContain("-e")
+    expect(argv).toContain("GH_PAGER=cat")
     const tail = argv.slice(argv.indexOf("--") + 1)
-    expect(tail).toEqual(["/usr/bin/env", "GH_PAGER=cat", "/bin/zsh", "-lc", "echo hi"])
+    expect(tail).toEqual(["/bin/zsh", "-lc", "echo hi"])
+    expect(tail.join("\0")).not.toContain("GH_PAGER=cat")
   })
 
   test("alive asks has-session with an exact-match target", async () => {

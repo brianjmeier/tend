@@ -3,6 +3,7 @@ import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { digestEncodedContextTransferFiles } from "./context-transfer"
 import { buildProcedures, makeCommandProcedureResolver } from "./procedures"
 import { createSessionHost } from "./session-host"
 import type { ContextRecord } from "./state-document"
@@ -42,9 +43,11 @@ const openWorld = async () => {
     expectedFingerprint: string
     retainedInvocationId?: string
   }> = []
+  const hosted: Array<{ name: string; input: unknown }> = []
   return {
     writer,
     reloads,
+    hosted,
     procedures: buildProcedures({
       sessions,
       drawContext: async (contextId, view) => {
@@ -63,6 +66,26 @@ const openWorld = async () => {
       ) => {
         reloads.push({ contextId, expectedFingerprint, retainedInvocationId })
         return { fingerprint: "ready-workers", revision: 7 }
+      },
+      remoteHosting: {
+        ready: async () => {},
+        stop: async () => {},
+        sync: async (input) => {
+          hosted.push({ name: "host.sync", input })
+          return {
+            fingerprint: input.fingerprint,
+            transferDigest: input.transferDigest,
+            activeFingerprint: null,
+          }
+        },
+        activate: async (input) => {
+          hosted.push({ name: "host.activate", input })
+          return {
+            fingerprint: input.fingerprint,
+            transferDigest: input.transferDigest,
+            revision: 8,
+          }
+        },
       },
     }),
   }
@@ -290,6 +313,103 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["host.reload"]({ contextId: "workers" }),
     ).rejects.toThrow(/expectedFingerprint/)
+    await writer.close()
+  })
+
+  test("host.sync and host.activate strictly carry machine identity and exact bytes", async () => {
+    const { writer, procedures, hosted } = await openWorld()
+    const files = [
+      {
+        path: "tend.context.ts",
+        contents: Buffer.from("source").toString("base64"),
+      },
+    ]
+    const transferDigest = digestEncodedContextTransferFiles(files)
+    const removedTransferDigest = digestEncodedContextTransferFiles([])
+    expect(
+      await procedures["host.sync"]({
+        machineId: "brian@dev.internal",
+        contextId: "workers",
+        fingerprint: "fp-1",
+        transferDigest,
+        files,
+      }),
+    ).toEqual({
+      fingerprint: "fp-1",
+      transferDigest,
+      activeFingerprint: null,
+    })
+    expect(
+      await procedures["host.activate"]({
+        machineId: "brian@dev.internal",
+        contextId: "workers",
+        fingerprint: "fp-1",
+        transferDigest,
+      }),
+    ).toEqual({ fingerprint: "fp-1", transferDigest, revision: 8 })
+    expect(
+      await procedures["host.sync"]({
+        machineId: "brian@dev.internal",
+        contextId: "workers",
+        fingerprint: "removed-fp-1",
+        transferDigest: removedTransferDigest,
+        removed: true,
+      }),
+    ).toEqual({
+      fingerprint: "removed-fp-1",
+      transferDigest: removedTransferDigest,
+      activeFingerprint: null,
+    })
+    expect(hosted).toEqual([
+      {
+        name: "host.sync",
+        input: {
+          machineId: "brian@dev.internal",
+          contextId: "workers",
+          fingerprint: "fp-1",
+          transferDigest,
+          files,
+        },
+      },
+      {
+        name: "host.activate",
+        input: {
+          machineId: "brian@dev.internal",
+          contextId: "workers",
+          fingerprint: "fp-1",
+          transferDigest,
+        },
+      },
+      {
+        name: "host.sync",
+        input: {
+          machineId: "brian@dev.internal",
+          contextId: "workers",
+          fingerprint: "removed-fp-1",
+          transferDigest: removedTransferDigest,
+          removed: true,
+        },
+      },
+    ])
+
+    await expect(
+      procedures["host.sync"]({
+        machineId: "brian@dev.internal",
+        contextId: "workers",
+        fingerprint: "fp-1",
+        transferDigest,
+        files: [{ path: "tend.context.ts", contents: "c291cmNl", mode: 0o777 }],
+      }),
+    ).rejects.toThrow(/mode/)
+    await expect(
+      procedures["host.activate"]({
+        machineId: "brian@dev.internal",
+        contextId: "workers",
+        fingerprint: "fp-1",
+        transferDigest,
+        newest: true,
+      }),
+    ).rejects.toThrow(/newest/)
     await writer.close()
   })
 })

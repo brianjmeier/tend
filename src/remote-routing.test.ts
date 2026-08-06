@@ -1,0 +1,1362 @@
+import { expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import {
+  createDaemonChannelClient,
+  type DaemonChannelClient,
+} from "./daemon-channel-client"
+import {
+  ProcedureInfrastructureFailure,
+  startDaemonServer,
+  type Procedure,
+} from "./daemon-server"
+import {
+  createRemoteContextCoordinator,
+  type RemoteMachineGateway,
+} from "./remote-contexts"
+import { createRemoteProcedureRouter } from "./remote-routing"
+import { createSnapshotMerger, type SnapshotSource } from "./snapshot-merge"
+import { openStateWriter } from "./state-writer"
+
+const localSource: SnapshotSource = {
+  current: () => ({
+    revision: 1,
+    contexts: [
+      {
+        id: "local",
+        title: "Local",
+        draw: null,
+        view: null,
+        pendingVersion: null,
+        sessions: [
+          {
+            id: "session-local",
+            displayName: "Local",
+            alive: true,
+            machine: "local",
+            terminal: "fake",
+            card: { context: null, agent: null },
+          },
+        ],
+        frame: null,
+      },
+    ],
+  }),
+  subscribe: () => () => {},
+}
+
+const world = (options?: {
+  readonly localArchived?: unknown[]
+  readonly remoteArchived?: unknown[]
+  readonly remoteRpc?: (
+    name: string,
+    input: Record<string, unknown>,
+  ) => Promise<unknown>
+}) => {
+  const merger = createSnapshotMerger({ local: localSource })
+  const remoteMachine = merger.machine("brian@dev.internal", "dev-brian")
+  remoteMachine.registerContext("workers", "Workers")
+  remoteMachine.beginStream("daemon", "stream").publish({
+    revision: 4,
+    contexts: [
+      {
+        id: "workers",
+        title: "Workers",
+        draw: null,
+        view: null,
+        pendingVersion: null,
+        sessions: [
+          {
+            id: "session-remote",
+            displayName: "Remote",
+            alive: true,
+            machine: "brian@dev.internal",
+            terminal: "zellij",
+            card: { context: null, agent: null },
+          },
+        ],
+        frame: null,
+      },
+    ],
+  })
+  const remoteCalls: Array<{ name: string; input: Record<string, unknown> }> = []
+  const client: DaemonChannelClient = {
+    rpc: async (name, input) => {
+      remoteCalls.push({ name, input })
+      if (options?.remoteRpc !== undefined) {
+        return options.remoteRpc(name, input)
+      }
+      if (name === "sessions.attach") {
+        return {
+          argv: ["zellij", "attach", "remote-1"],
+          env: { ZELLIJ_SOCKET_DIR: "/tmp/zellij" },
+        }
+      }
+      if (name === "sessions.archived") {
+        return {
+          sessions: options?.remoteArchived ?? [
+            { contextId: "workers", id: "archived-remote", displayName: "Old" },
+          ],
+        }
+      }
+      return { remote: name }
+    },
+    view: async () => "",
+    readSnapshots: async () => {},
+  }
+  const localCalls: Array<{ name: string; input: unknown }> = []
+  const local = Object.fromEntries(
+    [
+      "draw",
+      "sessions.spawn",
+      "sessions.kill",
+      "sessions.revive",
+      "sessions.move",
+      "sessions.draw",
+      "sessions.archive",
+      "sessions.restore",
+      "sessions.rename",
+      "sessions.archived",
+      "sessions.attach",
+      "tools",
+      "host.reload",
+    ].map((name) => [
+      name,
+      async (input: unknown) => {
+        localCalls.push({ name, input })
+        if (name === "sessions.archived") {
+          return { sessions: options?.localArchived ?? [] }
+        }
+        if (name === "tools") return { tools: [] }
+        return { local: name }
+      },
+    ]),
+  ) as Record<string, Procedure>
+  const remote = {
+    activate: async (contextId: string, fingerprint: string) => ({
+      fingerprint,
+      revision: contextId === "workers" ? 9 : 0,
+    }),
+    clientForContext: (contextId: string) =>
+      contextId === "workers" ? client : undefined,
+    clientForMachine: (machineId: string) =>
+      machineId === "brian@dev.internal" ? client : undefined,
+    machineForContext: (contextId: string) =>
+      contextId === "workers" ? "brian@dev.internal" : undefined,
+    terminalForContext: (contextId: string) =>
+      contextId === "workers" ? "zellij" : undefined,
+    machineIds: () => ["brian@dev.internal"],
+    wrapAttach: (_machineId: string, command: { argv: string[]; env?: Record<string, string> }) => ({
+      argv: ["ssh", "-S", "/tmp/master", "--", "dev-brian", ...command.argv],
+    }),
+  }
+  const routed = createRemoteProcedureRouter({
+    local,
+    localCommand: (name) =>
+      name === "commands.local.run" ? local["draw"] : undefined,
+    merger,
+    remote,
+    localFacts: (contextId) =>
+      contextId === "local" ? { machine: "local", terminal: "fake" } : undefined,
+  })
+  return { localCalls, merger, remoteCalls, routed }
+}
+
+const expectLostResponseReplay = async (options: {
+  readonly name: "sessions.spawn" | "sessions.kill" | "commands.workers.run"
+  readonly input: Record<string, unknown>
+  readonly invocationId: string
+  readonly retainAnswer?: true
+}): Promise<void> => {
+  const root = await mkdtemp(join(tmpdir(), "tend-remote-routing-replay-"))
+  const machineId = "brian@dev.internal"
+  const hostingSocket = join(root, "hosting.sock")
+  const readingSocket = join(root, "reading.sock")
+  const hostingWriter = await openStateWriter({
+    stateDirectory: join(root, "hosting"),
+  })
+  const readingWriter = await openStateWriter({
+    stateDirectory: join(root, "reading"),
+  })
+  let runs = 0
+  const mutate: Procedure = async () => ({ run: ++runs })
+  const hostingServer = await startDaemonServer({
+    socketPath: hostingSocket,
+    writer: hostingWriter,
+    procedures: {
+      "sessions.spawn": mutate,
+      "sessions.kill": mutate,
+    },
+    resolveProcedure: (name) =>
+      name === "commands.workers.run" ? mutate : undefined,
+  })
+  let loseNextResponse = true
+  const unixFetch = fetch as typeof fetch & {
+    (
+      url: string | URL | Request,
+      init: RequestInit & { readonly unix: string },
+    ): Promise<Response>
+  }
+  const client = createDaemonChannelClient({
+    socketPath: hostingSocket,
+    machineId,
+    fetch: async (url, init) => {
+      const response = await unixFetch(url, init)
+      if (loseNextResponse) {
+        loseNextResponse = false
+        await response.arrayBuffer()
+        throw new Error("the committed response was lost")
+      }
+      return response
+    },
+  })
+  const merger = createSnapshotMerger({ local: localSource })
+  const machine = merger.machine(machineId, "dev-brian")
+  machine.registerContext("workers", "Workers")
+  machine.beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [
+      {
+        id: "workers",
+        title: "Workers",
+        draw: null,
+        view: null,
+        pendingVersion: null,
+        sessions: [
+          {
+            id: "session-remote",
+            displayName: "Remote",
+            alive: true,
+            machine: machineId,
+            terminal: "zellij",
+            card: { context: null, agent: null },
+          },
+        ],
+        frame: null,
+      },
+    ],
+  })
+  const local: Record<string, Procedure> = {
+    "sessions.spawn": async () => {
+      throw new Error("local spawn must not run")
+    },
+    "sessions.kill": async () => {
+      throw new Error("local kill must not run")
+    },
+  }
+  const routed = createRemoteProcedureRouter({
+    local,
+    localCommand: () => {
+      throw new Error("local command must not run")
+    },
+    merger,
+    remote: {
+      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForContext: (contextId) =>
+        contextId === "workers" ? client : undefined,
+      clientForMachine: (candidate) =>
+        candidate === machineId ? client : undefined,
+      machineForContext: (contextId) =>
+        contextId === "workers" ? machineId : undefined,
+      terminalForContext: () => "zellij",
+      machineIds: () => [machineId],
+      wrapAttach: (_machineId, command) => command,
+    },
+    localFacts: () => undefined,
+  })
+  const readingServer = await startDaemonServer({
+    socketPath: readingSocket,
+    writer: readingWriter,
+    procedures: routed.procedures,
+    resolveProcedure: routed.resolveProcedure,
+  })
+  const invoke = () =>
+    unixFetch(`http://tend.local/v1/rpc/${options.name}`, {
+      unix: readingSocket,
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...options.input,
+        invocationId: options.invocationId,
+        ...(options.retainAnswer === true ? { retainAnswer: true } : {}),
+      }),
+    })
+
+  try {
+    expect((await invoke()).status).toBe(500)
+    const replay = await invoke()
+    expect(replay.status).toBe(200)
+    expect(await replay.json()).toEqual({ run: 1 })
+    expect(runs).toBe(1)
+    const downstreamId = JSON.stringify(["user", options.invocationId])
+    expect(
+      Object.hasOwn(
+        hostingWriter.current().invocations,
+        JSON.stringify(["user", downstreamId]),
+      ),
+    ).toBe(true)
+  } finally {
+    await readingServer.stop()
+    await hostingServer.stop()
+    merger.stop()
+    await readingWriter.close()
+    await hostingWriter.close()
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
+test("remote verbs and commands cross the tunnel with the retained invocation id", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  const execution = {
+    retainedInvocationId: "invocation-1",
+    caller: { kind: "user" as const },
+  }
+
+  await routed.procedures["sessions.spawn"]!(
+    { contextId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
+    execution,
+  )
+  await routed.resolveProcedure("commands.workers.run")!({ value: 1 }, execution)
+
+  expect(localCalls).toEqual([])
+  expect(remoteCalls).toEqual([
+    {
+      name: "sessions.spawn",
+      input: {
+        contextId: "workers",
+        displayName: "Ticket",
+        launch: { executable: "pi" },
+        invocationId: "invocation-1",
+      },
+    },
+    {
+      name: "commands.workers.run",
+      input: { value: 1, invocationId: "invocation-1" },
+    },
+  ])
+})
+
+test("ordinary replay-capable remote calls carry their stable invocation identity", async () => {
+  const { remoteCalls, routed } = world()
+  const execution = {
+    invocationId: '["user","ordinary-1"]',
+    caller: { kind: "user" as const },
+  }
+
+  await routed.procedures["sessions.spawn"]!(
+    { contextId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
+    execution,
+  )
+  await routed.resolveProcedure("commands.workers.run")!({ value: 1 }, execution)
+
+  expect(remoteCalls.map(({ input }) => input.invocationId)).toEqual([
+    '["user","ordinary-1"]',
+    '["user","ordinary-1"]',
+  ])
+})
+
+test("an ambiguous remote response stays an infrastructure failure for replay", async () => {
+  const machineId = "brian@dev.internal"
+  const { routed } = world({
+    remoteRpc: async () => {
+      throw new Error(`The machine "${machineId}" is unreachable.`)
+    },
+  })
+
+  await expect(
+    routed.procedures["sessions.spawn"]!(
+      { contextId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
+      { invocationId: '["user","lost-1"]', caller: { kind: "user" } },
+    ),
+  ).rejects.toBeInstanceOf(ProcedureInfrastructureFailure)
+})
+
+test("a lost ordinary remote spawn response replays without spawning twice", async () => {
+  await expectLostResponseReplay({
+    name: "sessions.spawn",
+    input: {
+      contextId: "workers",
+      displayName: "Ticket",
+      launch: { executable: "pi" },
+    },
+    invocationId: "spawn-ordinary",
+  })
+})
+
+test("a lost retained remote spawn response replays without spawning twice", async () => {
+  await expectLostResponseReplay({
+    name: "sessions.spawn",
+    input: {
+      contextId: "workers",
+      displayName: "Ticket",
+      launch: { executable: "pi" },
+    },
+    invocationId: "spawn-retained",
+    retainAnswer: true,
+  })
+})
+
+test("a lost ordinary remote session response replays without applying twice", async () => {
+  await expectLostResponseReplay({
+    name: "sessions.kill",
+    input: { id: "session-remote" },
+    invocationId: "kill-ordinary",
+  })
+})
+
+test("a lost retained remote session response replays without applying twice", async () => {
+  await expectLostResponseReplay({
+    name: "sessions.kill",
+    input: { id: "session-remote" },
+    invocationId: "kill-retained",
+    retainAnswer: true,
+  })
+})
+
+test("a lost ordinary remote command response replays without running twice", async () => {
+  await expectLostResponseReplay({
+    name: "commands.workers.run",
+    input: { value: 1 },
+    invocationId: "command-ordinary",
+  })
+})
+
+test("a lost retained remote command response replays without running twice", async () => {
+  await expectLostResponseReplay({
+    name: "commands.workers.run",
+    input: { value: 1 },
+    invocationId: "command-retained",
+    retainAnswer: true,
+  })
+})
+
+test("an unreachable declared remote context never falls through to local execution", async () => {
+  const machineId = "brian@dev.internal"
+  let localCalls = 0
+  const unavailable = createRemoteProcedureRouter({
+    local: {
+      "sessions.spawn": async () => {
+        localCalls += 1
+        return { local: true }
+      },
+    },
+    localCommand: () => undefined,
+    merger: createSnapshotMerger({ local: localSource }),
+    remote: {
+      activate: async () => {
+        throw new Error(`The machine "${machineId}" is unreachable.`)
+      },
+      clientForContext: () => undefined,
+      clientForMachine: () => undefined,
+      machineForContext: (contextId) =>
+        contextId === "workers" ? machineId : undefined,
+      terminalForContext: () => "zellij",
+      machineIds: () => [],
+      wrapAttach: (_machineId, command) => command,
+    },
+    localFacts: () => undefined,
+  })
+
+  await expect(
+    unavailable.procedures["sessions.spawn"]!({
+      contextId: "workers",
+      displayName: "Ticket",
+      launch: { executable: "pi" },
+    }),
+  ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
+  expect(localCalls).toBe(0)
+})
+
+test("an unreachable retained remote session never falls through to local execution", async () => {
+  const machineId = "brian@dev.internal"
+  const merger = createSnapshotMerger({ local: localSource })
+  const machine = merger.machine(machineId, "dev-brian")
+  machine.registerContext("workers", "Workers")
+  machine.beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [
+      {
+        id: "workers",
+        title: "Workers",
+        draw: null,
+        view: null,
+        pendingVersion: null,
+        sessions: [
+          {
+            id: "session-remote",
+            displayName: "Remote",
+            alive: true,
+            machine: machineId,
+            terminal: "zellij",
+            card: { context: null, agent: null },
+          },
+        ],
+        frame: null,
+      },
+    ],
+  })
+  let localCalls = 0
+  const unavailable = createRemoteProcedureRouter({
+    local: {
+      "sessions.kill": async () => {
+        localCalls += 1
+      },
+    },
+    localCommand: () => undefined,
+    merger,
+    remote: {
+      activate: async () => {
+        throw new Error(`The machine "${machineId}" is unreachable.`)
+      },
+      clientForContext: () => undefined,
+      clientForMachine: () => undefined,
+      machineForContext: (contextId) =>
+        contextId === "workers" ? machineId : undefined,
+      terminalForContext: () => "zellij",
+      machineIds: () => [machineId],
+      wrapAttach: (_machineId, command) => command,
+    },
+    localFacts: () => undefined,
+  })
+
+  await expect(
+    unavailable.procedures["sessions.kill"]!({ id: "session-remote" }),
+  ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
+  expect(localCalls).toBe(0)
+})
+
+test("session routing fails closed while an archive-owning machine is unavailable", async () => {
+  const machineId = "brian@unavailable.internal"
+  let localKills = 0
+  const routed = createRemoteProcedureRouter({
+    local: {
+      "sessions.archived": async () => ({ sessions: [] }),
+      "sessions.kill": async () => {
+        localKills += 1
+      },
+    },
+    localCommand: () => undefined,
+    merger: createSnapshotMerger({ local: localSource }),
+    remote: {
+      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForContext: () => undefined,
+      clientForMachine: () => undefined,
+      machineForContext: () => undefined,
+      terminalForContext: () => undefined,
+      machineIds: () => [machineId],
+      wrapAttach: (_machineId, command) => command,
+    },
+    localFacts: () => undefined,
+  })
+
+  await expect(
+    routed.procedures["sessions.kill"]!({ id: "session-local" }),
+  ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
+  expect(localKills).toBe(0)
+})
+
+test("a retained remote reload replays its exact remote activation after a lost committed response", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-remote-reload-"))
+  const socketPath = join(root, "reader.sock")
+  const writer = await openStateWriter({ stateDirectory: join(root, "reader") })
+  let activations = 0
+  let activeFingerprint: string | null = "fp-1"
+  const activationInputs: Record<string, unknown>[] = []
+  let retainedActivation: Record<string, unknown> | undefined
+  let retainedActivationId: string | undefined
+  const merger = createSnapshotMerger({ local: localSource })
+  const machineId = "brian@dev.internal"
+  const client: DaemonChannelClient = {
+    rpc: async (name, input) => {
+      if (name === "host.sync") {
+        return {
+          fingerprint: input.fingerprint,
+          transferDigest: input.transferDigest,
+          activeFingerprint,
+        }
+      }
+      if (name === "host.activate") {
+        activationInputs.push(input)
+        if (input.acknowledgeAnswer === true) {
+          if (
+            input.invocationId !== retainedActivationId ||
+            retainedActivation === undefined
+          ) {
+            throw new Error("unexpected retained activation acknowledgement")
+          }
+          const receipt = retainedActivation
+          retainedActivation = undefined
+          retainedActivationId = undefined
+          return receipt
+        }
+        if (
+          input.invocationId === retainedActivationId &&
+          retainedActivation !== undefined
+        ) {
+          return retainedActivation
+        }
+        activations += 1
+        activeFingerprint = input.fingerprint as string
+        const receipt = {
+          fingerprint: input.fingerprint,
+          transferDigest: input.transferDigest,
+          revision: 9,
+        }
+        if (input.retainAnswer === true) {
+          retainedActivationId = input.invocationId as string
+          retainedActivation = receipt
+        }
+        throw new Error(`The machine "${machineId}" is unreachable.`)
+      }
+      throw new Error(`unexpected ${name}`)
+    },
+    view: async () => "",
+    readSnapshots: async ({ signal }) => {
+      await new Promise<void>((resolve) =>
+        signal?.addEventListener("abort", () => resolve(), { once: true }),
+      )
+    },
+  }
+  const gateway: RemoteMachineGateway = {
+    resolve: async () => ({
+      id: machineId,
+      label: "dev-brian",
+      daemon: async () => client,
+      wrapAttach: (command) => command,
+    }),
+    stop: async () => {},
+  }
+  const ownershipDirectory = join(root, "ownership")
+  const remote = createRemoteContextCoordinator({
+    gateway,
+    merger,
+    stateDirectory: ownershipDirectory,
+    collectFiles: async () => [
+      { path: "tend.context.ts", contents: "Ynl0ZXM=" },
+    ],
+  })
+  const declaration = {
+    directoryName: "workers",
+    directory: "/contexts/workers",
+    contextId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake",
+  }
+  await remote.syncContext({ ...declaration, fingerprint: "fp-1" })
+  await remote.syncContext({ ...declaration, fingerprint: "fp-2" })
+  const routed = createRemoteProcedureRouter({
+    local: {
+      "host.reload": async () => {
+        throw new Error("local reload must not run")
+      },
+    },
+    localCommand: () => undefined,
+    merger,
+    remote,
+    localFacts: () => undefined,
+  })
+  const server = await startDaemonServer({
+    socketPath,
+    writer,
+    procedures: { "host.reload": routed.procedures["host.reload"]! },
+  })
+  const reload = () =>
+    (fetch as typeof fetch & {
+      (url: string, init: RequestInit & { unix: string }): Promise<Response>
+    })("http://tend.local/v1/rpc/host.reload", {
+      unix: socketPath,
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        contextId: "workers",
+        expectedFingerprint: "fp-2",
+        invocationId: "remote-reload-1",
+        retainAnswer: true,
+      }),
+    })
+
+  try {
+    expect(merger.current().contexts[1]?.pendingVersion).toEqual({
+      fingerprint: "fp-2",
+    })
+    expect((await reload()).status).toBe(500)
+    expect(merger.current().contexts[1]?.pendingVersion).toEqual({
+      fingerprint: "fp-2",
+    })
+    const ambiguousLedger = await Bun.file(
+      join(ownershipDirectory, "remote-context-ownership-v1.json"),
+    ).json()
+    expect(ambiguousLedger.contexts[0].confirmed).toBe(false)
+    const retried = await reload()
+    expect(retried.status).toBe(200)
+    expect(await retried.json()).toEqual({ fingerprint: "fp-2", revision: 9 })
+    expect(activations).toBe(1)
+    expect(activationInputs).toHaveLength(3)
+    expect(activationInputs.map(({ invocationId }) => invocationId)).toEqual([
+      '["user","remote-reload-1"]',
+      '["user","remote-reload-1"]',
+      '["user","remote-reload-1"]',
+    ])
+    expect(activationInputs.slice(0, 2).map(({ retainAnswer }) => retainAnswer)).toEqual([
+      true,
+      true,
+    ])
+    expect(activationInputs[2]?.acknowledgeAnswer).toBe(true)
+    expect(retainedActivation).toBeUndefined()
+    expect(merger.current().contexts[1]?.pendingVersion).toBeNull()
+    const confirmedLedger = await Bun.file(
+      join(ownershipDirectory, "remote-context-ownership-v1.json"),
+    ).json()
+    expect(confirmedLedger.contexts[0].confirmed).toBe(true)
+    expect(writer.current().retainedInvocations).toHaveLength(1)
+  } finally {
+    await server.stop()
+    await remote.stop()
+    merger.stop()
+    await writer.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("ambiguous context and command routes execute on neither claimant", async () => {
+  const { localCalls, merger, remoteCalls, routed } = world()
+  merger.setContextCollision(
+    "workers",
+    'The context "workers" has duplicate declarations.',
+  )
+
+  await expect(
+    routed.procedures["sessions.spawn"]!({
+      contextId: "workers",
+      displayName: "Ticket",
+      launch: { executable: "pi" },
+    }),
+  ).rejects.toThrow('The context "workers" has duplicate declarations.')
+  await expect(
+    routed.resolveProcedure("commands.workers.run")!({}),
+  ).rejects.toThrow('The context "workers" has duplicate declarations.')
+  await expect(
+    routed.procedures["sessions.kill"]!({ id: "session-remote" }),
+  ).rejects.toThrow(
+    'More than one machine claims the session "session-remote".',
+  )
+  expect(localCalls).toEqual([])
+  expect(remoteCalls).toEqual([])
+})
+
+test("session-id verbs route by the owning machine while local sessions stay local", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  await routed.procedures["sessions.kill"]!({ id: "session-remote" })
+  await routed.procedures["sessions.kill"]!({ id: "session-local" })
+
+  expect(
+    remoteCalls.filter(({ name }) => name !== "sessions.archived"),
+  ).toEqual([
+    {
+      name: "sessions.kill",
+      input: { id: "session-remote" },
+    },
+  ])
+  expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual(
+    [{ name: "sessions.kill", input: { id: "session-local" } }],
+  )
+})
+
+test("every session-addressed route refuses a remote live session colliding with a local archive", async () => {
+  const { localCalls, remoteCalls, routed } = world({
+    localArchived: [
+      {
+        contextId: "local",
+        id: "session-remote",
+        displayName: "Archived duplicate",
+      },
+    ],
+  })
+
+  for (const name of [
+    "sessions.kill",
+    "sessions.revive",
+    "sessions.draw",
+    "sessions.archive",
+    "sessions.rename",
+    "sessions.move",
+    "sessions.attach",
+  ]) {
+    await expect(
+      routed.procedures[name]!({
+        id: "session-remote",
+        ...(name === "sessions.move" ? { contextId: "workers" } : {}),
+      }),
+    ).rejects.toThrow(
+      'More than one machine claims the session "session-remote".',
+    )
+  }
+  expect(localCalls).toEqual(
+    Array.from({ length: 7 }, () => ({
+      name: "sessions.archived",
+      input: {},
+    })),
+  )
+  expect(remoteCalls).toEqual(
+    Array.from({ length: 7 }, () => ({
+      name: "sessions.archived",
+      input: {},
+    })),
+  )
+})
+
+test("a session id present on multiple machines executes nowhere", async () => {
+  const { localCalls, merger, remoteCalls, routed } = world()
+  const second = merger.machine("brian@two.internal", "dev-two")
+  second.registerContext("reviewers", "Reviewers")
+  second.beginStream("daemon-two", "stream-two").publish({
+    revision: 1,
+    contexts: [
+      {
+        id: "reviewers",
+        title: "Reviewers",
+        draw: null,
+        view: null,
+        pendingVersion: null,
+        sessions: [
+          {
+            id: "session-remote",
+            displayName: "Duplicate session",
+            alive: true,
+            machine: "brian@two.internal",
+            terminal: "zellij",
+            card: { context: null, agent: null },
+          },
+        ],
+        frame: null,
+      },
+    ],
+  })
+
+  await expect(
+    routed.procedures["sessions.kill"]!({ id: "session-remote" }),
+  ).rejects.toThrow(
+    'More than one machine claims the session "session-remote".',
+  )
+  expect(localCalls).toEqual([])
+  expect(remoteCalls).toEqual([])
+})
+
+test("sessions move within their machine and never cross the machine boundary", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  await routed.procedures["sessions.move"]!({
+    id: "session-remote",
+    contextId: "workers",
+  })
+  expect(remoteCalls.at(-1)).toEqual({
+    name: "sessions.move",
+    input: { id: "session-remote", contextId: "workers" },
+  })
+
+  await expect(
+    routed.procedures["sessions.move"]!({
+      id: "session-local",
+      contextId: "workers",
+    }),
+  ).rejects.toThrow("a move is legal only between contexts declaring the same machine and terminal")
+  await expect(
+    routed.procedures["sessions.move"]!({
+      id: "session-remote",
+      contextId: "local",
+    }),
+  ).rejects.toThrow("a move is legal only between contexts declaring the same machine and terminal")
+  expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual(
+    [],
+  )
+})
+
+test("take-over gets the remote attach argv and wraps it in the existing master", async () => {
+  const { routed } = world()
+  await expect(
+    routed.procedures["sessions.attach"]!({ id: "session-remote" }),
+  ).resolves.toEqual({
+    argv: [
+      "ssh",
+      "-S",
+      "/tmp/master",
+      "--",
+      "dev-brian",
+      "zellij",
+      "attach",
+      "remote-1",
+    ],
+  })
+})
+
+test("remote archives merge into the global read and restore routes back to their daemon", async () => {
+  const { remoteCalls, routed } = world()
+  await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
+    sessions: [
+      { contextId: "workers", id: "archived-remote", displayName: "Old" },
+    ],
+  })
+  await routed.procedures["sessions.restore"]!({ id: "archived-remote" })
+  expect(remoteCalls.at(-1)).toEqual({
+    name: "sessions.restore",
+    input: { id: "archived-remote" },
+  })
+})
+
+test("archive refresh starts every remote read together and collects in stable machine order", async () => {
+  const entered: string[] = []
+  let firstEntered!: () => void
+  const firstRead = new Promise<void>((resolve) => {
+    firstEntered = resolve
+  })
+  let releaseReads!: () => void
+  const released = new Promise<void>((resolve) => {
+    releaseReads = resolve
+  })
+  const clients = new Map<string, DaemonChannelClient>()
+  for (const machineId of ["brian@one.internal", "brian@two.internal"]) {
+    clients.set(machineId, {
+      rpc: async (name) => {
+        if (name !== "sessions.archived") return {}
+        entered.push(machineId)
+        firstEntered()
+        await released
+        return {
+          sessions: [
+            {
+              contextId: machineId,
+              id: `archive-${machineId}`,
+              displayName: machineId,
+            },
+          ],
+        }
+      },
+      view: async () => "",
+      readSnapshots: async () => {},
+    })
+  }
+  const merger = createSnapshotMerger({ local: localSource })
+  const routed = createRemoteProcedureRouter({
+    local: {
+      "sessions.archived": async () => ({ sessions: [] }),
+    },
+    localCommand: () => undefined,
+    merger,
+    remote: {
+      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForContext: () => undefined,
+      clientForMachine: (machineId) => clients.get(machineId),
+      machineForContext: () => undefined,
+      terminalForContext: () => undefined,
+      machineIds: () => ["brian@two.internal", "brian@one.internal"],
+      wrapAttach: (_machineId, command) => command,
+    },
+    localFacts: () => undefined,
+  })
+
+  const reading = routed.procedures["sessions.archived"]!({})
+  try {
+    await firstRead
+    expect(entered).toEqual([
+      "brian@one.internal",
+      "brian@two.internal",
+    ])
+  } finally {
+    releaseReads()
+  }
+  await expect(reading).resolves.toEqual({
+    sessions: [
+      {
+        contextId: "brian@one.internal",
+        id: "archive-brian@one.internal",
+        displayName: "brian@one.internal",
+      },
+      {
+        contextId: "brian@two.internal",
+        id: "archive-brian@two.internal",
+        displayName: "brian@two.internal",
+      },
+    ],
+  })
+  merger.stop()
+})
+
+test("tool discovery starts every remote read together and preserves machine order", async () => {
+  const machineIds = ["brian@one.internal", "brian@two.internal"]
+  const entered: string[] = []
+  let firstEntered!: () => void
+  const enteredAtLeastOne = new Promise<void>((resolve) => {
+    firstEntered = resolve
+  })
+  let releaseReads!: () => void
+  const released = new Promise<void>((resolve) => {
+    releaseReads = resolve
+  })
+  const clients = new Map<string, DaemonChannelClient>()
+  for (const machineId of machineIds) {
+    clients.set(machineId, {
+      rpc: async (name) => {
+        if (name !== "tools") return {}
+        entered.push(machineId)
+        firstEntered()
+        await released
+        return { tools: [{ name: machineId }] }
+      },
+      view: async () => "",
+      readSnapshots: async () => {},
+    })
+  }
+  const merger = createSnapshotMerger({ local: localSource })
+  const routed = createRemoteProcedureRouter({
+    local: {
+      tools: async () => ({ tools: [{ name: "local" }] }),
+    },
+    localCommand: () => undefined,
+    merger,
+    remote: {
+      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForContext: () => undefined,
+      clientForMachine: (machineId) => clients.get(machineId),
+      machineForContext: () => undefined,
+      terminalForContext: () => undefined,
+      machineIds: () => machineIds,
+      wrapAttach: (_machineId, command) => command,
+    },
+    localFacts: () => undefined,
+  })
+
+  const reading = routed.procedures.tools!({})
+  await enteredAtLeastOne
+  await Bun.sleep(0)
+  const enteredBeforeRelease = [...entered]
+  releaseReads()
+
+  await expect(reading).resolves.toEqual({
+    tools: [
+      { name: "local" },
+      { name: "brian@one.internal" },
+      { name: "brian@two.internal" },
+    ],
+  })
+  expect(enteredBeforeRelease).toEqual(machineIds)
+  merger.stop()
+})
+
+test("archive refresh drains every started machine read before reporting the first failure", async () => {
+  const firstFailure = new Error("first archive read failed")
+  let secondEntered!: () => void
+  const entered = new Promise<void>((resolve) => {
+    secondEntered = resolve
+  })
+  let releaseSecond!: () => void
+  const released = new Promise<void>((resolve) => {
+    releaseSecond = resolve
+  })
+  const clients = new Map<string, DaemonChannelClient>([
+    [
+      "brian@one.internal",
+      {
+        rpc: async () => {
+          throw firstFailure
+        },
+        view: async () => "",
+        readSnapshots: async () => {},
+      },
+    ],
+    [
+      "brian@two.internal",
+      {
+        rpc: async () => {
+          secondEntered()
+          await released
+          throw new Error("second archive read failed")
+        },
+        view: async () => "",
+        readSnapshots: async () => {},
+      },
+    ],
+  ])
+  const merger = createSnapshotMerger({ local: localSource })
+  const routed = createRemoteProcedureRouter({
+    local: {
+      "sessions.archived": async () => ({ sessions: [] }),
+    },
+    localCommand: () => undefined,
+    merger,
+    remote: {
+      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForContext: () => undefined,
+      clientForMachine: (machineId) => clients.get(machineId),
+      machineForContext: () => undefined,
+      terminalForContext: () => undefined,
+      machineIds: () => ["brian@two.internal", "brian@one.internal"],
+      wrapAttach: (_machineId, command) => command,
+    },
+    localFacts: () => undefined,
+  })
+
+  let settled = false
+  const reading = routed.procedures["sessions.archived"]!({})
+    .then(
+      () => ({ error: undefined }),
+      (error: unknown) => ({ error }),
+    )
+    .finally(() => {
+      settled = true
+    })
+  try {
+    await entered
+    await Bun.sleep(0)
+    expect(settled).toBe(false)
+
+    releaseSecond()
+    expect((await reading).error).toBe(firstFailure)
+  } finally {
+    releaseSecond()
+    merger.stop()
+  }
+})
+
+test("restore locates a remote archive even when the drawer was not read first", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+  await routed.procedures["sessions.restore"]!({ id: "archived-remote" })
+
+  expect(remoteCalls.map(({ name }) => name)).toEqual([
+    "sessions.archived",
+    "sessions.restore",
+  ])
+  expect(localCalls).toEqual([{ name: "sessions.archived", input: {} }])
+})
+
+test("distinct archive identities on one machine block every session-addressed route", async () => {
+  const { localCalls, remoteCalls, routed } = world({
+    remoteArchived: [
+      {
+        contextId: "alpha",
+        id: "shared-archive",
+        displayName: "Archived from alpha",
+      },
+      {
+        contextId: "beta",
+        id: "shared-archive",
+        displayName: "Archived from beta",
+      },
+    ],
+  })
+
+  for (const name of [
+    "sessions.kill",
+    "sessions.revive",
+    "sessions.draw",
+    "sessions.archive",
+    "sessions.rename",
+    "sessions.move",
+    "sessions.attach",
+    "sessions.restore",
+  ]) {
+    await expect(
+      routed.procedures[name]!({
+        id: "shared-archive",
+        ...(name === "sessions.move" ? { contextId: "workers" } : {}),
+      }),
+    ).rejects.toThrow(
+      'More than one machine claims the session "shared-archive".',
+    )
+  }
+  expect(
+    remoteCalls.filter(({ name }) => name !== "sessions.archived"),
+  ).toEqual([])
+  expect(
+    localCalls.filter(({ name }) => name !== "sessions.archived"),
+  ).toEqual([])
+})
+
+test("duplicate rows of one archive identity keep a stable drawer representative and one owner", async () => {
+  const remoteArchived = [
+    {
+      contextId: "workers",
+      id: "duplicate-archive",
+      displayName: "Zulu copy",
+    },
+    {
+      contextId: "workers",
+      id: "duplicate-archive",
+      displayName: "Alpha copy",
+    },
+  ]
+  const { remoteCalls, routed } = world({ remoteArchived })
+  const representative = {
+    contextId: "workers",
+    id: "duplicate-archive",
+    displayName: "Alpha copy",
+  }
+
+  await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
+    sessions: [representative],
+  })
+  remoteArchived.reverse()
+  await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
+    sessions: [representative],
+  })
+  await expect(
+    routed.procedures["sessions.restore"]!({ id: "duplicate-archive" }),
+  ).resolves.toEqual({ remote: "sessions.restore" })
+  expect(
+    remoteCalls.filter(({ name }) => name === "sessions.restore"),
+  ).toEqual([
+    {
+      name: "sessions.restore",
+      input: { id: "duplicate-archive" },
+    },
+  ])
+})
+
+for (const collision of [
+  {
+    label: "local-live/local-archive",
+    sessionId: "session-local",
+    localArchived: true,
+  },
+  {
+    label: "local-live/remote-archive",
+    sessionId: "session-local",
+    localArchived: false,
+  },
+  {
+    label: "remote-live/local-archive",
+    sessionId: "session-remote",
+    localArchived: true,
+  },
+  {
+    label: "remote-live/remote-archive",
+    sessionId: "session-remote",
+    localArchived: false,
+  },
+] as const) {
+  test(`restore refuses a ${collision.label} collision`, async () => {
+    const archived = {
+      contextId: collision.localArchived ? "local" : "workers",
+      id: collision.sessionId,
+      displayName: "Archived duplicate",
+    }
+    const { localCalls, remoteCalls, routed } = world({
+      localArchived: collision.localArchived ? [archived] : [],
+      remoteArchived: collision.localArchived ? [] : [archived],
+    })
+
+    await expect(
+      routed.procedures["sessions.restore"]!({ id: collision.sessionId }),
+    ).rejects.toThrow(
+      `More than one machine claims the session "${collision.sessionId}".`,
+    )
+    expect(
+      localCalls.filter(({ name }) => name === "sessions.restore"),
+    ).toEqual([])
+    expect(
+      remoteCalls.filter(({ name }) => name === "sessions.restore"),
+    ).toEqual([])
+  })
+}
+
+test("archived duplicate ids are deduped deterministically and restore nowhere", async () => {
+  const calls: Array<{
+    machineId: string
+    name: string
+    input: Record<string, unknown>
+  }> = []
+  const clients = new Map<string, DaemonChannelClient>()
+  let remoteClaims = true
+  for (const machineId of ["brian@one.internal", "brian@two.internal"]) {
+    clients.set(machineId, {
+      rpc: async (name, input) => {
+        calls.push({ machineId, name, input })
+        if (name === "sessions.archived") {
+          return {
+            sessions: remoteClaims
+              ? [
+                  {
+                    contextId: `${machineId}-context`,
+                    id: "duplicate-archive",
+                    displayName: `Archived on ${machineId}`,
+                  },
+                ]
+              : [],
+          }
+        }
+        return { restored: true }
+      },
+      view: async () => "",
+      readSnapshots: async () => {},
+    })
+  }
+  let localRestores = 0
+  const routed = createRemoteProcedureRouter({
+    local: {
+      "sessions.archived": async () => ({
+        sessions: [
+          {
+            contextId: "local-context",
+            id: "duplicate-archive",
+            displayName: "Archived locally",
+          },
+        ],
+      }),
+      "sessions.restore": async () => {
+        localRestores += 1
+        return { restored: true }
+      },
+    },
+    localCommand: () => undefined,
+    merger: createSnapshotMerger({ local: localSource }),
+    remote: {
+      activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
+      clientForContext: () => undefined,
+      clientForMachine: (machineId) => clients.get(machineId),
+      machineForContext: () => undefined,
+      terminalForContext: () => undefined,
+      machineIds: () => ["brian@two.internal", "brian@one.internal"],
+      wrapAttach: (_machineId, command) => command,
+    },
+    localFacts: () => undefined,
+  })
+
+  await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
+    sessions: [
+      {
+        contextId: "local-context",
+        id: "duplicate-archive",
+        displayName: "Archived locally",
+      },
+    ],
+  })
+  await expect(
+    routed.procedures["sessions.restore"]!(
+      { id: "duplicate-archive" },
+      { retainedInvocationId: "restore-duplicate" },
+    ),
+  ).rejects.toThrow(
+    'More than one machine claims the session "duplicate-archive".',
+  )
+  expect(calls.filter(({ name }) => name === "sessions.restore")).toEqual([])
+  expect(localRestores).toBe(0)
+  expect(calls.map(({ machineId }) => machineId)).toEqual([
+    "brian@one.internal",
+    "brian@two.internal",
+    "brian@one.internal",
+    "brian@two.internal",
+  ])
+  expect(
+    calls
+      .filter(({ name }) => name === "sessions.archived")
+      .map(({ input }) => input),
+  ).toEqual([{}, {}, {}, {}])
+
+  remoteClaims = false
+  await routed.procedures["sessions.archived"]!({})
+  await expect(
+    routed.procedures["sessions.restore"]!({ id: "duplicate-archive" }),
+  ).resolves.toEqual({ restored: true })
+  expect(localRestores).toBe(1)
+})

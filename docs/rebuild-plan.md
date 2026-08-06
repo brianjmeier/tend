@@ -438,7 +438,10 @@ Hosting behavior — Tend's, never authored:
   synchronously and trigger all registered teardowns exactly once; stale work
   keeps the standard retired-activation error and cannot write through its old
   handle. Replacement publication does not wait for old cleanup, but shutdown
-  waits for the bounded drain.
+  waits for the bounded drain. A replaced or removed loop's memoized `stop()`
+  drain remains in the host's retirement ledger after its activation pointer
+  moves; daemon shutdown joins those old loops and reports their failures with
+  the same settled aggregate used for current activations.
 - **Closures run concurrently.** The loop never overlaps itself;
   commands and arrivals run when called, mid-loop included — verbs
   serialize at the writer (§5), and userland state shared between
@@ -694,8 +697,11 @@ and the terminal is a user-side adapter implementing Tend's `Terminal`
 interface: use a shipped default, or implement it for any terminal. The
 author's code is identical in every combination.
 
-**One daemon binary, one wire protocol, one implementation of every
-verb.** Polymorphism lives only at two edges:
+**One daemon implementation, one wire protocol, one implementation of every
+verb.** The native app daemon remains a compiled sidecar. For Linux/x64 SSH
+homes, that same daemon is packaged as a minified bundle loaded by a carried
+Bun launcher/runtime; this packaging seam does not create another daemon kind.
+Polymorphism lives only at two edges:
 
 ```ts
 interface Machine {
@@ -729,6 +735,11 @@ reports cleanup of work already admitted. Fulfillment guarantees the operation
 can never later create or reveal a live process. A rejected or non-settling
 retirement is an adapter contract failure and is bounded and diagnosed like
 the other terminal calls.
+
+The shipped zellij adapter carries launch credentials only in its private,
+owner-held wrapper. Every unsuccessful creation path removes that wrapper,
+whether the runner returns a failure or rejects before returning; a cleanup
+failure keeps the adapter's established cleanup-error precedence.
 
 The daemon owns every spawn and revive operation until the session fact is
 durably committed. The persistence hook detaches an accepted operation before
@@ -781,18 +792,77 @@ context rides the tunnel to the daemon hosting it: that daemon's
 writer applies it and its accept resolves the promise; the hub only
 merges streams. While a machine is unreachable, its contexts stand at
 their last merged state wearing the reconnect frame, and calls to it
-answer the speakable error.
+answer `The machine "<canonical user@hostname>" is unreachable.` A host that
+OpenSSH cannot resolve answers `The SSH host could not be resolved.`
+
+Connection-pool shutdown closes admission once and gives every concurrent
+caller the same drain. Startup and forward installation revalidate shutdown
+and the exact master generation after every awaited boundary; shutdown joins
+all admitted startup/forward work before it completes, so no later check,
+forward, or ready publication can escape daemon retirement. Every admitted
+short remote command is registered under a composed abort signal and bounded
+deadline. One process-custody law covers failed master startup, live or stale
+masters, and every spawned remote channel: TERM, bounded KILL escalation, then
+the process's actual exit. The short-command production runner and both remote
+daemon replacement paths keep bounded exact-identity polling after KILL; no
+promotion, restart, or pool drain can claim success merely because KILL was
+sent. Fulfillment of the observed process exit is the only exit proof; a
+rejected exit observation is a custody failure, never permission to publish
+retirement. A child that still does not report exit after KILL makes shutdown
+reject after the bound rather than report false completion; registered command
+drains still join before that failure is propagated.
 
 `ssh()` is fully Tend-managed; the user installs nothing by hand:
 open/reuse the connection (auth from `~/.ssh/config` — Tend manages the
 connection, never the credentials) → probe the remote socket → provision
-if absent (upload the daemon binary Tend carries, start it) →
+if absent (upload the compressed Bun Linux/x64 launcher/runtime and the
+minified daemon bundle Tend carries, verify and start their exact pair) →
 retire-and-replace on build mismatch (the upgrade handshake, reused) →
 tunnel the remote socket to a local path (that path is the channel) →
 sync the fingerprinted context dir into the remote daemon's state
 directory and activate it over the wire (discovery walks only the user's
 computer; remote daemons are told — `host.sync` and `host.activate`,
 §7) → merge that machine's stream into the one snapshot the UI reads.
+The reading daemon collects one immutable context snapshot whose authored
+whole/activation fingerprints and canonical transfer digest are all derived
+from that snapshot's exact logical paths, resolution identities, and bytes.
+There is no later live-tree equality pass: a changed collection may retry once,
+and only one complete snapshot is sent. Collection enforces the inclusive
+4,096-file and 64-MiB aggregate limits before retaining each file's bytes;
+ordinary tree files, linked external graphs, and package-boundary manifests
+share that one running budget. The hosting daemon recomputes the transfer
+digest before staging; the authored fingerprint never substitutes for byte
+integrity. Fingerprinting and transfer consume the same Bun-resolved entry/view
+graph. A linked external
+file carries its own transitive graph beside its logical anchor in a stable
+layout; independent anchors stay independent, and a projected collision or
+escape is refused before delegation. A direct relative edge whose authored
+layout escapes the hosted root, or a direct absolute edge outside that root,
+is likewise refused before gateway resolution or ownership/remote side
+effects. For accepted bare packages, the transfer
+includes only Bun-loaded modules and the bounded ancestor package manifests
+needed to preserve exports, entry fields, and nested package boundaries; it
+does not copy unrelated `node_modules`. The emitted snapshot is rebuilt under
+the same target and compared with the source snapshot's canonical resolver
+transcript: success, loaded logical and physical modules, and
+importer/resolve-directory/specifier/kind edges must all match exactly. A
+package-manifest or resolution swap therefore cannot ride a merely successful
+second build. Immediately before promotion,
+`host.activate` re-inspects the exact staged tree for owner, mode, file/link
+shape, bounds, and the canonical transfer digest. After promotion and before
+hosting starts, it exact-reinspects/digests the promoted tree and compares its
+generation plus device/inode identity with the inspected staged root; mismatch
+rolls back. Rollback always preserves at least one fully inspected generation:
+the promoted active tree is not removed unless the previous tree was restored,
+and every admitted move/fsync/rollback outcome settles before the first stable
+failure is reported and hosting reconciles to the durable survivor. This final
+check does not claim to prevent later same-uid writes.
+If replacement promotion reaches its activation receipt but the following
+directory sync fails, rollback restores and reloads the last-good active tree
+and returns the attempted replacement to a receipt-free staged generation.
+Restart recovery removes the same stranded staged receipt before retry. A
+first-generation promotion has no previous active tree to restore, so its
+post-rename receipt remains the idempotent acknowledgement of that generation.
 Activation tells the remote daemon the machine identity it hosts under;
 a session's `machine` fact is its context's `Machine.id` everywhere —
 `"local"` only on the user's computer. Provisioning narrates on the
@@ -801,6 +871,199 @@ the laptop closed; reconnect reads the current snapshot. v1:
 machine-per-context — a context declares exactly one machine and its
 sessions cannot leave it; take-over rides the session's recorded
 machine and terminal.
+
+The carried launcher is Bun 1.3.5's `bun-linux-x64-baseline` glibc target. Its
+remote execution contract is checked read-only before Tend creates or changes
+its private root: Linux x86-64, kernel >= 3.10, guest-visible SSE4.2, executable
+interpreter `/lib64/ld-linux-x86-64.so.2`, and a bounded exact loader banner
+proving glibc >= 2.25. The loader producer itself runs under `LC_ALL=C`, not
+only the streamed parser consuming its banner. The target must also expose a
+numeric uid and readable
+`/proc/self/{status,cmdline}`, and provide POSIX `sh` plus the GNU/Linux command
+surface provisioning uses: `stat -c`, `sha256sum`,
+`gzip`, `mv -T`, `find -printf`, `nohup`, `sed`, `awk`, `cmp`, `readlink`,
+`curl --unix-socket`, `chmod`, `mkdir`, `rmdir`, `rm`, `cat`, `ln`, `wc`,
+`kill`, `sleep`, `sort`, `sync -f`, `grep`, `basename`, and
+`dirname`. An unsupported target is refused before remote state mutation:
+`The machine "<canonical user@hostname>" does not support Tend's Linux/x64
+runtime.` There is no partial best-effort provisioning path.
+
+The remote runtime cache is content-addressed by its exact expanded artifact
+digest and Bun version. The app transports it as deterministic gzip; install
+verifies the compressed digest, expands into a private stage, verifies the
+expected runtime digest, atomically activates the executable cache entry, and
+discards the gzip bytes. A Tend build has its own content-addressed daemon
+bundle. First provision transfers both; a healthy repeat transfers neither;
+an ordinary Tend upgrade on the same Bun runtime transfers only the small
+bundle. Symlinked, wrong-owner, corrupt, or wrong-digest cache entries are
+ambiguous and fail closed. The stable active pair is retired only after the
+lock uid, `/proc` uid, runtime executable, bundle, and complete argv all match.
+Every private owner/lock/manifest/cache candidate is type/link/owner/mode and
+size checked before its content enters a shell variable, parser, or hasher;
+runtime and bundle cache bounds come from the locally carried byte lengths.
+Carried local artifacts obey the same custody before SSH work: descriptor-first
+`O_NOFOLLOW` reads require a stable, non-group/world-writable regular pathname
+through the exact read, with hard ceilings of 64 MiB for the runtime gzip and
+1 MiB for the daemon bundle. Gzip expansion is incremental and refuses output
+above 256 MiB before allocating the final buffer. The healthy exact-daemon fast
+path may skip those artifact reads, but any target prepare, mutation-capable
+recovery, orphan retirement, damaged-generation discard, or replacement first
+validates both carried artifacts before its first target mutation.
+
+Provisioning is one cross-process transaction per canonical machine. Its lock
+owner is a foreground process on a supervised multiplexed SSH channel; the
+stable lock is an atomic hard link to a complete private owner record. After
+retiring the local SSH slave, Tend explicitly stops only a remote holder whose
+lock shape, token, recorded uid, candidate inode, `/proc` uid, and complete
+argv are re-proved immediately before each bounded TERM or KILL. There is no
+time lease and no clock-based lock theft: a contender may recover only an
+owner whose exact identity proves it is stale. Final release accepts a missing
+lock or validated busy successor, recovers only the exact stale owner, and
+fails closed while its own token or ambiguous ownership remains. An
+unresponsive socket is recoverable only while this exact transaction lock is
+held and the private root, socket, daemon lock, uid/link shape, and recorded
+dead process prove one orphan; live or ambiguous occupants remain untouched.
+Transaction and lock-release outcomes are observed separately. When both fail,
+the transaction failure remains first in an aggregate and release failure stays
+visible; cleanup can never replace the primary provisioning error.
+
+The stable active pair is a directory containing hard links to the exact
+runtime and bundle plus a two-digest manifest. Replacement has separately
+acknowledged prepare, temporary-manifest, manifest-publish, old-pair move,
+new-pair promote, and prior-pair cleanup boundaries. Every locked provision
+first inventories those crash-visible names, validates file type, ownership,
+shape, and digests, then restores the last complete generation or rebuilds.
+Inventory is exact-name-first and independent of filesystem type, so a symlink,
+file, directory, or other wrong shape carrying a Tend transaction name is
+refused before recovery mutates anything.
+Daemon health and active-pair validity are independent facts: a healthy socket
+cannot hide a missing or corrupt durable pair. Interrupted upload stages and
+orphaned owner records are removed only after exact validation; cache GC never
+unlinks the active inode and retains at most two unreferenced generations of
+each artifact kind.
+
+Remote ownership ends through the same internal hosting protocol that creates
+it. When a discovered directory disappears, changes id, or resolves to a
+different canonical machine, the reading daemon syncs and activates a
+tombstone on the old host before it forgets that declaration or activates the
+replacement. An unreachable old host keeps the retirement pending under
+`reconnecting`; calls do not fall through to the local daemon. A removed remote
+context remains visible only while its retained sessions still exist, keeps
+the owning machine's `reconnecting` frame while unreachable, then leaves the
+merged canvas. Reconciliation starts every independently removed source
+retirement, settles all of them, removes each successful declaration, retains
+each refusal, and only then reports the first failure in declaration order.
+After a remote tombstone succeeds, the declaration, context snapshot, and its
+ownership claim remain authoritative until removing the ledger entry is itself
+durable. A failed ledger replacement retains that exact claim and the tombstone
+receipt, so the next pass retries only local persistence rather than issuing a
+second remote retirement or admitting a competing source.
+
+A local-to-SSH declaration change durably retires local context ownership,
+adapter registration, and the active generation before remote sync can publish
+the new owner. With no retained sessions the local record leaves; with retained
+sessions it becomes only a `context-unavailable` historical record. Once the
+remote declaration publishes, that historical record is not an active context
+claimant: the merged canvas projects the remote context, content, and commands
+once, while attaching the historical sessions once and routing their verbs to
+the local machine that spawned them. A genuinely active local claimant still
+collides with a remote declaration and routes nowhere. Once the handoff is
+committed locally, an ambiguous remote failure does not resurrect the local
+activation: the next pass retries the remote handoff, preventing local and
+remote generations from becoming live together.
+
+Confirmed remote ownership is durable reading-daemon state, not an inference
+from the latest discovery pass. A bounded versioned ledger lives as a mode-0600
+file under the validated private state directory and is replaced through a
+synced temporary file, atomic rename, and directory sync. Entries retain the
+canonical `user@hostname` identity as authority; the authored SSH alias is only
+source metadata and may change or disappear. Boot restores confirmed ownership
+before discovery so offline deletion, relocation, and retirement cannot orphan
+a remote activation. The ledger proves ownership, not continued remote
+liveness: each unchanged confirmed pass sends the exact generation a small,
+idempotent `host.activate` proof. Only an exact refusal that its fingerprint is
+not synced falls through to a full transfer and reactivation; other failures
+remain errors or `reconnecting`. The liveness proof may also activate the exact
+staged generation, avoiding a full context transfer on every poll. A sync whose
+active fingerprint differs from the current
+declaration remains unconfirmed; restart re-sends that pending tree before
+activation rather than pretending runtime-only transfer state survived. The
+ledger makes both context id and source directory name unique. A same-directory
+declared-id change retires the old activation before registering the new id; a
+second directory claiming the durable source name is refused before gateway or
+hosting side effects. A sync report that the requested fingerprint is already
+active is not an acknowledgement: unconfirmed ownership stays pending until an
+idempotent `host.activate` returns the exact decoded fingerprint, transfer
+digest, and receipt revision. A retained public reload threads its stable
+invocation id through this remote activation hop, so a lost response after a
+remote commit replays that exact receipt or refusal without activating again.
+Exact activation confirmation is first committed to the durable local ledger;
+only then may Tend acknowledge the retained remote answer or publish confirmed
+in-memory ownership. If that ledger write fails, the answer remains retained
+and ownership pending so replay uses the same invocation without reactivation.
+
+Before each discovery pass can activate locally or sync remotely, the
+coordinator exposes every durable claim by context id independently of its
+source name. Hosting unions those claims with the complete discovered
+declaration set. A differently named competitor therefore freezes the durable
+owner—even across restart while its machine is unreachable—and the collided
+durable source is retained in reconciliation until the collision clears; no
+competitor activation, remote sync, or retirement side effect occurs first.
+
+Duplicate context ids are arbitrated once across local and every remote source
+before either side performs new activation work. A first collision contacts no
+remote machine and activates neither claimant. If a duplicate arrives after
+one claimant is running, that exact claimant's last-good title, draw, sessions,
+and version stay frozen even when it has zero sessions; upgrades wait until the
+collision disappears. One `duplicate-id` frame stands on the merged record,
+and command, view, verb, move-destination, and session routes fail closed while
+ownership is ambiguous, with `The context "<id>" has duplicate declarations.`
+as both the standing frame detail and explicit reload/routing refusal. Removal
+of the duplicate resumes the frozen claimant.
+A failed local evaluation of a delegated remote context likewise keeps its
+last-good remote record and overlays `reload-failing`; a later valid edit clears
+the overlay without first tombstoning working code. A removed remote context
+that still owns sessions remains a machine claimant until its last session is
+gone; projection never merges its sessions into a same-id claimant on another
+machine. Archived session ids are likewise arbitrated across local state and
+every known remote in stable machine order. Archive-owner identity includes the
+machine plus the archived context/source identity: repeated rows of that same
+identity dedupe, while distinct claims remain ambiguous even on one machine.
+The drawer publishes one stable representative per id. Restore and every user
+session-addressed route refresh one global claim set that unions live and
+archived ownership. Any live/archive overlap or multiple owner is ambiguous,
+and answers `More than one machine claims the session "<id>".` An unavailable
+owner keeps routing fail-closed, and execution proceeds only for one proved
+owner. Each global archive refresh starts its remote reads
+together and settles every admitted read before selecting the first failure in
+stable machine order; no archive RPC outlives the invocation that arbitrates
+ownership.
+
+Unary daemon-channel RPC and view reads have one five-second deadline spanning
+fetch and body consumption, compose caller cancellation, and remove their abort
+listeners on settlement. Snapshot streams likewise await cancellation of each
+accepted response body; cancellation failure participates in the joined
+outcome without replacing the primary protocol or handler failure. Coordinator
+shutdown closes admission synchronously, aborts the coordinator-wide operation
+signal, and joins every admitted reconcile/sync/activate/remove operation plus
+the ownership-write chain before draining streams and the gateway. Awaited
+boundaries recheck shutdown before RPC or publication, so an unreachable or
+non-settling remote cannot wedge daemon retirement or mutate state after it.
+Remote immutable view source is keyed by machine, context, and
+fingerprint and pruned to semantic references only: current, active, pending,
+collision-frozen last-good, and retained-session versions. Snapshot replacement,
+retirement/relocation, collision release, and shutdown discard every
+unreferenced source.
+
+SIGTERM and SIGINT handlers and their shared abort owner are installed before
+asynchronous boot starts. Both signals share one memoized sidecar shutdown
+owner; the first signal closes admission once, and a slow boot immediately
+hands every already-created or later-created owner into the same rollback
+drain. Published socket and lock endpoints retain their captured device/inode
+identity, and rollback/final shutdown unlink only that exact object, never a
+successor at the same pathname. All component owners and both endpoint outcomes
+settle in stable order, and the process outcome is chosen only after that
+complete aggregate finishes.
 
 ## 11. Doctrine
 
@@ -943,7 +1206,8 @@ possible.
   activates through ordinary discovery. The builder program ships under
   the §9 deal; no builder kinds, no special routes.
 - **Machines.** `ssh()` end to end against the devbox
-  (`dev-brian`, linux x64 — the second daemon binary Tend carries):
+  (`dev-brian`, linux x64 — the compressed runtime and daemon bundle Tend
+  carries):
   provision, tunnel, narrate, merge.
 - **The daily driver.** Brian's copies of the pr-babysitters /
   pr-reviewers / workers templates drive real work (their previous

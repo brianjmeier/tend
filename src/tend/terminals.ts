@@ -63,6 +63,27 @@ type TerminalRuntime = {
   readonly process: {
     readonly env: Record<string, string | undefined>
     getuid?: () => number
+    getBuiltinModule?(name: "node:fs"): {
+      readonly constants: {
+        readonly O_CREAT: number
+        readonly O_EXCL: number
+        readonly O_NOFOLLOW: number
+        readonly O_WRONLY: number
+      }
+      mkdirSync(path: string, options: { mode: number }): void
+      lstatSync(path: string): {
+        readonly uid: number
+        readonly mode: number
+        isDirectory(): boolean
+        isFile(): boolean
+        isSymbolicLink(): boolean
+      }
+      openSync(path: string, flags: number, mode: number): number
+      writeFileSync(fd: number, contents: string): void
+      fsyncSync(fd: number): void
+      closeSync(fd: number): void
+      unlinkSync(path: string): void
+    }
   }
 }
 
@@ -168,16 +189,9 @@ const commandFailure = (
     `${command}: ${oneLine(result.stderr) || oneLine(result.stdout) || `exit ${result.exitCode}`}`,
   )
 
-/** A launch's env as `NAME=value` words, sorted so a spawn is repeatable:
- *  neither zellij's KDL nor tmux's new-session carries an environment, so
- *  an env-carrying launch rides `/usr/bin/env` in both adapters.
- *
- *  KNOWN HAZARD (fix before machines ship, §13): these words — the
- *  session credential included — ride a command line, briefly visible to
- *  any local user via ps, and zellij serializes the layout into its
- *  resurrection state. Harmless on a single-user laptop; not on a shared
- *  devbox. tmux ≥ 3.2 has `new-session -e`; zellij needs another vehicle
- *  (an env file or wrapper). Tracked on ticket 17. */
+/** A launch's env as `NAME=value` entries, sorted so a spawn is repeatable.
+ *  tmux receives these through `new-session -e`; zellij writes them only to
+ *  its private wrapper file. Neither launched process uses `/usr/bin/env`. */
 const environmentWords = (launch: Launch): string[] =>
   Object.entries(launch.env ?? {})
     .sort(([left], [right]) => left.localeCompare(right))
@@ -189,14 +203,138 @@ export const MINIMUM_ZELLIJ_VERSION = "0.44.1"
 
 const kdlString = (value: string): string => JSON.stringify(value)
 
-/** One borderless pane running the launch, env riding `/usr/bin/env`. */
-const launchLayout = (launch: Launch): string => {
-  const environment = environmentWords(launch)
-  const command = environment.length === 0 ? launch.executable : "/usr/bin/env"
-  const commandArguments =
-    environment.length === 0
-      ? (launch.args ?? [])
-      : [...environment, launch.executable, ...(launch.args ?? [])]
+const environmentName = /^[A-Za-z_][A-Za-z0-9_]*$/
+
+const shellWord = (value: string): string =>
+  `'${value.replaceAll("'", `'"'"'`)}'`
+
+type PrivateWrapper = {
+  readonly path: string
+  remove(): void
+}
+
+const errorCode = (error: unknown): unknown =>
+  typeof error === "object" && error !== null
+    ? Reflect.get(error, "code")
+    : undefined
+
+const terminalFileSystem = () => {
+  const fs = terminalRuntime.process.getBuiltinModule?.("node:fs")
+  if (fs === undefined) {
+    throw new Error("zellij could not open its private environment store.")
+  }
+  return fs
+}
+
+const removePrivateWrapper = (path: string, owner: number): void => {
+  const fs = terminalFileSystem()
+  let stat: ReturnType<typeof fs.lstatSync>
+  try {
+    stat = fs.lstatSync(path)
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return
+    throw error
+  }
+  if (
+    stat.isSymbolicLink() ||
+    !stat.isFile() ||
+    stat.uid !== owner ||
+    (stat.mode & 0o077) !== 0
+  ) {
+    speakably("zellij refused a substituted private environment wrapper.")
+  }
+  fs.unlinkSync(path)
+}
+
+/** A session-owned executable carrying only its environment. The path, never
+ *  the contents, enters zellij's serialized layout. It deliberately persists
+ *  with the accepted session so daemon retirement does not strip credentials;
+ *  kill/revive/retired spawn remove it after zellij proves the session absent. */
+const createPrivateWrapper = (
+  directory: string,
+  id: string,
+  environment: Readonly<Record<string, string>>,
+): PrivateWrapper => {
+  if (!directory.startsWith("/") || directory.includes("\0")) {
+    speakably("zellij's private environment directory must be an absolute path.")
+  }
+  const fs = terminalFileSystem()
+  try {
+    fs.mkdirSync(directory, { mode: 0o700 })
+  } catch (error) {
+    if (errorCode(error) !== "EEXIST") throw error
+  }
+  const owner = userId()
+  const directoryStat = fs.lstatSync(directory)
+  if (
+    directoryStat.isSymbolicLink() ||
+    !directoryStat.isDirectory() ||
+    directoryStat.uid !== owner ||
+    (directoryStat.mode & 0o077) !== 0
+  ) {
+    speakably(
+      "zellij's private environment directory must be an owner-held directory with mode 0700.",
+    )
+  }
+
+  const assignments = Object.entries(environment)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([name, value]) => {
+      if (!environmentName.test(name) || value.includes("\0")) {
+        speakably(`zellij cannot carry the environment variable ${JSON.stringify(name)}.`)
+      }
+      return `export ${shellWord(`${name}=${value}`)}`
+    })
+  const path = `${directory}/${id}.sh`
+  const source = [
+    "#!/bin/sh",
+    "set -eu",
+    ...assignments,
+    'exec "$@"',
+    "",
+  ].join("\n")
+  const flags =
+    fs.constants.O_WRONLY |
+    fs.constants.O_CREAT |
+    fs.constants.O_EXCL |
+    fs.constants.O_NOFOLLOW
+  let fd: number | undefined
+  try {
+    fd = fs.openSync(path, flags, 0o700)
+    fs.writeFileSync(fd, source)
+    fs.fsyncSync(fd)
+    fs.closeSync(fd)
+    fd = undefined
+  } catch (error) {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // Unlinking the closed descriptor's path is still the safety boundary.
+      }
+      try {
+        removePrivateWrapper(path, owner)
+      } catch {
+        speakably(
+          "zellij could not remove its incomplete private environment wrapper.",
+        )
+      }
+    }
+    speakably(
+      `zellij could not create its private environment wrapper: ${oneLine(error instanceof Error ? error.message : String(error))}`,
+    )
+  }
+  return { path, remove: () => removePrivateWrapper(path, owner) }
+}
+
+/** One borderless pane. With env, zellij serializes only a private wrapper's
+ *  path; the credential never enters its KDL or process argv. */
+const launchLayout = (launch: Launch, wrapperPath?: string): string => {
+  const command = wrapperPath ?? launch.executable
+  const commandArguments = [
+    ...(wrapperPath === undefined ? [] : [launch.executable]),
+    ...(launch.args ?? []),
+  ]
   const attributes = [
     "borderless=true",
     `command=${kdlString(command)}`,
@@ -239,8 +377,14 @@ const zellijVersionProblem = async (
 }
 
 /** The zellij adapter — sessions live in `/tmp/tend-zellij-<uid>`. */
-export const zellij = (options: { runner?: CommandRunner } = {}): Terminal => {
+export const zellij = (options: {
+  runner?: CommandRunner
+  /** Test/copy seam; production uses its fixed private Tend directory. */
+  environmentDirectory?: string
+} = {}): Terminal => {
   const socketDirectory = `/tmp/tend-zellij-${userId()}`
+  const environmentDirectory =
+    options.environmentDirectory ?? `/tmp/tend-zellij-env-${userId()}`
   const runner =
     options.runner ?? makeCommandRunner({ ZELLIJ_SOCKET_DIR: socketDirectory })
 
@@ -301,29 +445,64 @@ export const zellij = (options: { runner?: CommandRunner } = {}): Terminal => {
       if (cleanupFailure !== undefined) throw cleanupFailure
       speakably(`zellij did not let go of the session "${id}".`)
     }
+    try {
+      createWrapperReference(id).remove()
+    } catch (error) {
+      if (cleanupFailure !== undefined) throw cleanupFailure
+      throw error
+    }
+  }
+
+  const createWrapperReference = (id: string): PrivateWrapper => {
+    const path = `${environmentDirectory}/${id}.sh`
+    return { path, remove: () => removePrivateWrapper(path, userId()) }
   }
 
   return {
     id: "zellij",
     spawn: (launch) => {
       const name = mintSessionName()
+      let wrapper: PrivateWrapper | undefined
       return retirableSpawn(
         name,
         async () => {
-          const created = await runner.run([
-            "zellij",
-            "--layout-string",
-            launchLayout(launch),
-            "attach",
-            "--create-background",
-            name,
-          ])
+          const environment = launch.env
+          if (environment !== undefined && Object.keys(environment).length > 0) {
+            wrapper = createPrivateWrapper(
+              environmentDirectory,
+              name,
+              environment,
+            )
+          }
+          let created: CommandResult
+          try {
+            created = await runner.run([
+              "zellij",
+              "--layout-string",
+              launchLayout(launch, wrapper?.path),
+              "attach",
+              "--create-background",
+              name,
+            ])
+          } catch (error) {
+            wrapper?.remove()
+            throw error
+          }
           if (created.exitCode !== 0) {
             /* Clean up whatever half-arrived, then say what actually happened —
                an old zellij by its version, anything else by its own words. */
+            let wrapperCleanupFailure: unknown
+            try {
+              wrapper?.remove()
+            } catch (error) {
+              wrapperCleanupFailure = error
+            }
             await runner
               .run(["zellij", "kill-session", name])
               .catch(() => undefined)
+            if (wrapperCleanupFailure !== undefined) {
+              throw wrapperCleanupFailure
+            }
             const versionProblem = await zellijVersionProblem(runner)
             speakably(
               versionProblem ??
@@ -384,10 +563,6 @@ export const tmux = (options: { runner?: CommandRunner } = {}): Terminal => {
     spawn: (launch) => {
       const name = mintSessionName()
       const environment = environmentWords(launch)
-      const command =
-        environment.length === 0
-          ? [launch.executable, ...(launch.args ?? [])]
-          : ["/usr/bin/env", ...environment, launch.executable, ...(launch.args ?? [])]
       return retirableSpawn(
         name,
         async () => {
@@ -398,8 +573,10 @@ export const tmux = (options: { runner?: CommandRunner } = {}): Terminal => {
               "-s",
               name,
               ...(launch.cwd === undefined ? [] : ["-c", launch.cwd]),
+              ...environment.flatMap((entry) => ["-e", entry]),
               "--",
-              ...command,
+              launch.executable,
+              ...(launch.args ?? []),
             ),
           )
           if (created.exitCode !== 0) {

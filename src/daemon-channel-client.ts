@@ -1,0 +1,426 @@
+/** Strict client for one local Unix socket, whether native or SSH-forwarded. */
+
+import { machineUnreachableMessage } from "./product-copy"
+import type { WireContext, WireSession, WireSnapshot } from "./state-document"
+import {
+  hasExactKeys,
+  isBuildIdentity,
+  isFrameKind,
+  isRecord,
+  TEND_BUILD_ID,
+} from "./wire-vocabulary"
+
+type UnixFetch = (
+  input: string | URL | Request,
+  init: RequestInit & { readonly unix: string },
+) => Promise<Response>
+
+export type DaemonChannelClient = {
+  rpc(
+    name: string,
+    input: Record<string, unknown>,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<unknown>
+  view(
+    contextId: string,
+    fingerprint: string,
+    options?: { readonly signal?: AbortSignal },
+  ): Promise<string>
+  readSnapshots(handlers: {
+    readonly onOpen: (identity: {
+      daemonInstanceId: string
+      streamId: string
+    }) => void
+    readonly onSnapshot: (snapshot: WireSnapshot) => void | Promise<void>
+    readonly onClosed: () => void
+    readonly signal?: AbortSignal
+  }): Promise<void>
+}
+
+class ProtocolRefusal extends Error {}
+
+/** Distinguishes an accepted channel that could not be released from the
+ * ordinary AbortError used to close a healthy stream during shutdown. */
+export class DaemonStreamCleanupError extends Error {}
+
+const refuse: (message?: string) => never = (message = "refused") => {
+  throw new ProtocolRefusal(message)
+}
+
+const expectString = (value: unknown): string => {
+  if (typeof value !== "string") refuse()
+  return value
+}
+
+const expectBoolean = (value: unknown): boolean => {
+  if (typeof value !== "boolean") refuse()
+  return value
+}
+
+const exact = (value: unknown, keys: readonly string[]): Record<string, unknown> => {
+  if (!isRecord(value) || !hasExactKeys(value, keys)) refuse()
+  return value
+}
+
+const decodeSession = (value: unknown): WireSession => {
+  const record = exact(value, [
+    "id",
+    "displayName",
+    "alive",
+    "machine",
+    "terminal",
+    "card",
+  ])
+  const card = exact(record.card, ["context", "agent"])
+  return {
+    id: expectString(record.id),
+    displayName: expectString(record.displayName),
+    alive: expectBoolean(record.alive),
+    machine: expectString(record.machine),
+    terminal: expectString(record.terminal),
+    card: { context: card.context, agent: card.agent },
+  }
+}
+
+const decodeContext = (value: unknown): WireContext => {
+  const record = exact(value, [
+    "id",
+    "title",
+    "draw",
+    "view",
+    "pendingVersion",
+    "sessions",
+    "frame",
+  ])
+  let view: WireContext["view"] = null
+  if (record.view !== null) {
+    const candidate = exact(record.view, ["href", "fingerprint"])
+    view = {
+      href: expectString(candidate.href),
+      fingerprint: expectString(candidate.fingerprint),
+    }
+  }
+  let pendingVersion: WireContext["pendingVersion"] = null
+  if (record.pendingVersion !== null) {
+    const candidate = exact(record.pendingVersion, ["fingerprint"])
+    pendingVersion = { fingerprint: expectString(candidate.fingerprint) }
+  }
+  let frame: WireContext["frame"] = null
+  if (record.frame !== null) {
+    const candidate = exact(record.frame, ["kind", "detail"])
+    if (!isFrameKind(candidate.kind)) refuse()
+    frame = {
+      kind: candidate.kind,
+      detail: expectString(candidate.detail),
+    }
+  }
+  if (!Array.isArray(record.sessions)) refuse()
+  return {
+    id: expectString(record.id),
+    title: expectString(record.title),
+    draw: record.draw,
+    view,
+    pendingVersion,
+    sessions: record.sessions.map(decodeSession),
+    frame,
+  }
+}
+
+const decodeSnapshot = (value: unknown): WireSnapshot => {
+  const record = exact(value, ["revision", "contexts"])
+  if (
+    !Number.isSafeInteger(record.revision) ||
+    (record.revision as number) < 0 ||
+    !Array.isArray(record.contexts)
+  ) {
+    refuse()
+  }
+  return {
+    revision: record.revision as number,
+    contexts: record.contexts.map(decodeContext),
+  }
+}
+
+const contentType = (response: Response): string =>
+  response.headers.get("content-type")?.split(";", 1)[0]?.trim() ?? ""
+
+const namePattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$/
+const contextPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
+const fingerprintPattern = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
+const DAEMON_REQUEST_TIMEOUT_MS = 5_000
+
+export const createDaemonChannelClient = (options: {
+  readonly socketPath: string
+  readonly machineId: string
+  readonly fetch?: UnixFetch
+  readonly requestTimeoutMs?: number
+}): DaemonChannelClient => {
+  const fetchUnix = options.fetch ?? (fetch as UnixFetch)
+  const requestTimeoutMs = options.requestTimeoutMs ?? DAEMON_REQUEST_TIMEOUT_MS
+  const unavailable = (): Error =>
+    new Error(machineUnreachableMessage(options.machineId))
+  const request = async (
+    path: string,
+    init: RequestInit = {},
+  ): Promise<Response> => {
+    try {
+      return await fetchUnix(`http://tend.local${path}`, {
+        ...init,
+        unix: options.socketPath,
+      })
+    } catch {
+      throw unavailable()
+    }
+  }
+  const bounded = async <T>(
+    callerSignal: AbortSignal | undefined,
+    operation: (signal: AbortSignal) => Promise<T>,
+  ): Promise<T> => {
+    const controller = new AbortController()
+    const abort = () => controller.abort()
+    if (callerSignal?.aborted) abort()
+    else callerSignal?.addEventListener("abort", abort, { once: true })
+    const timeout = setTimeout(abort, requestTimeoutMs)
+    try {
+      return await operation(controller.signal)
+    } finally {
+      clearTimeout(timeout)
+      callerSignal?.removeEventListener("abort", abort)
+    }
+  }
+
+  return {
+    rpc: async (name, input, callOptions) => {
+      if (!namePattern.test(name) || !isRecord(input)) throw unavailable()
+      return bounded(callOptions?.signal, async (signal) => {
+        const response = await request(`/v1/rpc/${name}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(input),
+          signal,
+        })
+        if (contentType(response) !== "application/json") throw unavailable()
+        let answer: unknown
+        try {
+          answer = await response.json()
+        } catch {
+          throw unavailable()
+        }
+        if (response.status === 200) return answer
+        if (response.status === 400) {
+          try {
+            const outer = exact(answer, ["error"])
+            const error = exact(outer.error, ["message"])
+            const message = expectString(error.message)
+            if (message.length === 0 || message.length > 1_024) {
+              throw unavailable()
+            }
+            throw new Error(message)
+          } catch (error) {
+            if (error instanceof ProtocolRefusal) throw unavailable()
+            throw error
+          }
+        }
+        throw unavailable()
+      })
+    },
+    view: async (contextId, fingerprint, callOptions) => {
+      if (!contextPattern.test(contextId) || !fingerprintPattern.test(fingerprint)) {
+        throw unavailable()
+      }
+      return bounded(callOptions?.signal, async (signal) => {
+        const response = await request(`/v1/views/${contextId}/${fingerprint}`, {
+          signal,
+        })
+        if (
+          response.status !== 200 ||
+          contentType(response) !== "text/javascript"
+        ) {
+          throw unavailable()
+        }
+        let source: string
+        try {
+          source = await response.text()
+        } catch {
+          throw unavailable()
+        }
+        if (source.length === 0 || source.length > 16 * 1024 * 1024) {
+          throw unavailable()
+        }
+        return source
+      })
+    },
+    readSnapshots: async (handlers) => {
+      let opened = false
+      try {
+        const response = await request("/v1/canvas/stream", {
+          signal: handlers.signal,
+        })
+        if (
+          response.status !== 200 ||
+          contentType(response) !== "application/x-ndjson" ||
+          response.body === null
+        ) {
+          throw unavailable()
+        }
+        const reader = response.body.getReader()
+        let primaryFailure: { readonly error: unknown } | undefined
+        try {
+          const decoder = new TextDecoder("utf-8", { fatal: true })
+          let buffer = ""
+          let sequence = 0
+          let daemonInstanceId: string | undefined
+          let streamId: string | undefined
+          let ready = false
+          let latestRevision = -1
+
+          const receive = async (line: string): Promise<void> => {
+            if (line.length === 0 || line.length > 4 * 1024 * 1024) refuse()
+            let value: unknown
+            try {
+              value = JSON.parse(line)
+            } catch {
+              refuse()
+            }
+            if (!isRecord(value) || value.protocolVersion !== 1) refuse()
+            const lineDaemon = expectString(value.daemonInstanceId)
+            const lineStream = expectString(value.streamId)
+            if (daemonInstanceId === undefined) {
+              daemonInstanceId = lineDaemon
+              streamId = lineStream
+            } else if (
+              lineDaemon !== daemonInstanceId ||
+              lineStream !== streamId
+            ) {
+              refuse()
+            }
+            if (value.sequence !== sequence) refuse()
+            sequence += 1
+            if (value.type === "hello") {
+              if (
+                sequence !== 1 ||
+                !hasExactKeys(value, [
+                  "protocolVersion",
+                  "daemonInstanceId",
+                  "streamId",
+                  "sequence",
+                  "type",
+                  "buildId",
+                ]) ||
+                !isBuildIdentity(value.buildId) ||
+                value.buildId !== TEND_BUILD_ID
+              ) {
+                refuse()
+              }
+              return
+            }
+            if (value.type === "status") {
+              if (
+                sequence !== 2 ||
+                !hasExactKeys(value, [
+                  "protocolVersion",
+                  "daemonInstanceId",
+                  "streamId",
+                  "sequence",
+                  "type",
+                  "status",
+                ]) ||
+                value.status !== "ready" ||
+                daemonInstanceId === undefined ||
+                streamId === undefined
+              ) {
+                refuse()
+              }
+              ready = true
+              opened = true
+              handlers.onOpen({ daemonInstanceId, streamId })
+              return
+            }
+            if (value.type === "snapshot") {
+              if (
+                !ready ||
+                !hasExactKeys(value, [
+                  "protocolVersion",
+                  "daemonInstanceId",
+                  "streamId",
+                  "sequence",
+                  "type",
+                  "snapshot",
+                ])
+              ) {
+                refuse()
+              }
+              const snapshot = decodeSnapshot(value.snapshot)
+              if (snapshot.revision <= latestRevision) return
+              latestRevision = snapshot.revision
+              await handlers.onSnapshot(snapshot)
+              return
+            }
+            refuse()
+          }
+
+          for (;;) {
+            const chunk = await reader.read()
+            if (chunk.done) break
+            buffer += decoder.decode(chunk.value, { stream: true })
+            if (buffer.length > 4 * 1024 * 1024) refuse()
+            for (;;) {
+              const newline = buffer.indexOf("\n")
+              if (newline === -1) break
+              const line = buffer.slice(0, newline)
+              buffer = buffer.slice(newline + 1)
+              await receive(line)
+            }
+          }
+          buffer += decoder.decode()
+          if (buffer.length !== 0) refuse()
+        } catch (error) {
+          primaryFailure = { error }
+        }
+        let cancellationFailure: { readonly error: unknown } | undefined
+        try {
+          /* A completed or rejected protocol/handler must release its accepted
+             channel. Awaiting cancellation keeps that body inside the stream
+             owner; stable primary selection keeps cleanup from replacing the
+             protocol or handler failure that caused retirement. */
+          await reader.cancel()
+        } catch (error) {
+          cancellationFailure = { error }
+        }
+        if (
+          cancellationFailure !== undefined &&
+          handlers.signal?.aborted
+        ) {
+          if (
+            primaryFailure !== undefined &&
+            primaryFailure.error === cancellationFailure.error &&
+            primaryFailure.error instanceof Error &&
+            primaryFailure.error.name === "AbortError"
+          ) {
+            throw primaryFailure.error
+          }
+          throw new DaemonStreamCleanupError(unavailable().message)
+        }
+        if (primaryFailure !== undefined) throw primaryFailure.error
+        if (cancellationFailure !== undefined) {
+          throw new DaemonStreamCleanupError(unavailable().message)
+        }
+      } catch (error) {
+        if (
+          handlers.signal?.aborted &&
+          !(error instanceof DaemonStreamCleanupError)
+        ) {
+          return
+        }
+        if (error instanceof DaemonStreamCleanupError) throw error
+        if (error instanceof ProtocolRefusal) throw unavailable()
+        if (error instanceof Error && error.message === unavailable().message) {
+          throw error
+        }
+        throw unavailable()
+      } finally {
+        if (opened || !handlers.signal?.aborted) handlers.onClosed()
+      }
+    },
+  }
+}

@@ -10,14 +10,35 @@
  * lands.
  */
 
-import { unlink, writeFile } from "node:fs/promises"
+import { writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 
 import { startContextHosting } from "./context-hosting"
+import { collectContextTransferSnapshot } from "./context-discovery"
+import {
+  daemonHostingPollInterval,
+  reconcileDaemonBeforeServing,
+} from "./daemon-boot"
+import {
+  bootDaemonWithRollback,
+  createDaemonShutdown,
+  createPublishedEndpointOwner,
+  isDaemonStartupInterrupted,
+  stopDaemonLifecycle,
+  stopRemoteHostingStack,
+} from "./daemon-sidecar-lifecycle"
 import { startDaemonServer } from "./daemon-server"
 import { buildProcedures, makeCommandProcedureResolver } from "./procedures"
 import { assertEmbeddedProgramAdapterSources } from "./program-adapters/source"
 import { createSessionHost } from "./session-host"
+import { startRemoteHostingController } from "./remote-hosting"
+import {
+  createRemoteContextCoordinator,
+  createSshMachineGateway,
+} from "./remote-contexts"
+import { createRemoteProcedureRouter } from "./remote-routing"
+import { createSnapshotMerger } from "./snapshot-merge"
+import { projectSnapshot } from "./state-document"
 import { openStateWriter } from "./state-writer"
 
 /* Arc D ships the exact tested Pi-extension bytes inside this executable;
@@ -45,93 +66,242 @@ const contextsRoot = (() => {
   return value
 })()
 
+const machineId = (() => {
+  const value = argumentValue("--machine-id") ?? "local"
+  if (
+    value !== "local" &&
+    !/^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}@[A-Za-z0-9][A-Za-z0-9.:%_-]{0,254}$/.test(
+      value,
+    )
+  ) {
+    throw new Error("The Tend daemon received an invalid --machine-id.")
+  }
+  return value
+})()
+
+const linuxRuntimePath = (() => {
+  const value = argumentValue("--linux-runtime-path")
+  if (machineId !== "local") return undefined
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error("The Tend daemon needs an absolute --linux-runtime-path.")
+  }
+  return value
+})()
+
+const linuxDaemonBundlePath = (() => {
+  const value = argumentValue("--linux-daemon-bundle-path")
+  if (machineId !== "local") return undefined
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error(
+      "The Tend daemon needs an absolute --linux-daemon-bundle-path.",
+    )
+  }
+  return value
+})()
+
 const lockPath = `${socketPath}.lock`
-
-const remove = async (path: string) => {
-  try {
-    await unlink(path)
-  } catch (error) {
-    /* Already gone is the outcome asked for; anything else is not. */
-    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error
-  }
-}
-
 const stateDirectory = dirname(socketPath)
+const lockEndpoint = createPublishedEndpointOwner(lockPath)
+const socketEndpoint = createPublishedEndpointOwner(socketPath)
 
-const writer = await openStateWriter({ stateDirectory })
-
-const sessions = createSessionHost({ writer, socketPath })
-
-const hosting = startContextHosting({
-  contextsRoot,
-  stateDirectory,
-  writer,
-  sessions,
+const startupShutdown = new AbortController()
+const shutdown = createDaemonShutdown({
+  stopOwners: async () => {
+    startupShutdown.abort()
+    try {
+      const booted = await boot
+      await stopDaemonLifecycle({
+        server: booted.server,
+        remoteContexts: booted.remoteContexts,
+        remoteHosting: booted.remoteHosting,
+        hosting: booted.hosting,
+        sessions: booted.sessions,
+        mergedSnapshots: booted.mergedSnapshots,
+        writer: booted.writer,
+      })
+    } catch (error) {
+      if (!isDaemonStartupInterrupted(error)) throw error
+    }
+  },
+  removeLock: lockEndpoint.removeIfOwned,
+  removeSocket: socketEndpoint.removeIfOwned,
+  report: (error) =>
+    console.error("[tend] shutdown did not finish cleanly:", error),
+  exit: (code) => process.exit(code),
 })
-
-sessions.wireHosting({
-  declaredFacts: (contextId) => hosting.declaredFacts(contextId),
-  runArrival: (contextId, session) => hosting.runArrival(contextId, session),
-})
-
-/* Boot reconciliation, before the wire opens: the first pass registers
-   adapters and the poll refreshes every restored session's alive fact, so
-   the first snapshot a client reads is the reconciled world, never the raw
-   restored document. */
-await hosting.tick()
-await sessions.pollOnce()
-sessions.startPolling()
-
-const server = await startDaemonServer({
-  socketPath,
-  writer,
-  procedures: buildProcedures({
-    sessions,
-    drawContext: (contextId, view) => hosting.drawContext(contextId, view),
-    commandTools: (contextId) => hosting.commandTools(contextId),
-    reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
-      hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
-  }),
-  views: hosting.views,
-  resolveAgent: (token) => sessions.resolveAgent(token),
-  resolveProcedure: makeCommandProcedureResolver(hosting.invokeCommand),
-})
-
-/* The pid the shell signals when it finds a daemon of another build holding
-   this socket. Written even though this daemon is never the one being
-   replaced, because the next one along will be replacing *it*. */
-await writeFile(
-  lockPath,
-  JSON.stringify({ version: 1, pid: process.pid, uid: process.getuid?.() ?? 0 }),
-)
-
-/* The shutdown order is load-bearing: hosting drains its loops before the
-   writer closes, so nothing left running can find the document gone. A
-   failure along the way must not strand the socket and the lock — SIGTERM
-   was consumed, so this is the one chance to clean up before the next
-   daemon falls back to SIGKILL. */
-const leave = async () => {
-  let failed = false
-  try {
-    await server.stop()
-    await hosting.stop()
-    await sessions.stop()
-    await writer.close()
-  } catch (error) {
-    failed = true
-    console.error("[tend] shutdown did not finish cleanly:", error)
-  }
-  try {
-    await Promise.all([remove(lockPath), remove(socketPath)])
-  } catch (error) {
-    failed = true
-    console.error("[tend] socket cleanup failed:", error)
-  }
-  process.exit(failed ? 1 : 0)
-}
 process.once("SIGTERM", () => {
-  void leave()
+  void shutdown()
 })
 process.once("SIGINT", () => {
-  void leave()
+  void shutdown()
 })
+
+const boot = bootDaemonWithRollback({
+  signal: startupShutdown.signal,
+  removeLock: lockEndpoint.removeIfOwned,
+  removeSocket: socketEndpoint.removeIfOwned,
+  start: async (custody) => {
+    custody.checkpoint()
+    const writer = await openStateWriter({ stateDirectory })
+    custody.addFinalOwner(() => writer.close())
+    custody.checkpoint()
+
+    const sessions = createSessionHost({ writer, socketPath, machineId })
+    if (machineId === "local") custody.addOwner(() => sessions.stop())
+
+    const mergedSnapshots =
+      machineId === "local"
+        ? createSnapshotMerger({
+            local: {
+              current: () => projectSnapshot(writer.current()),
+              subscribe: (subscriber) =>
+                writer.subscribe((document) =>
+                  subscriber(projectSnapshot(document)),
+                ),
+            },
+          })
+        : undefined
+    if (mergedSnapshots !== undefined) {
+      custody.addOwner(() => mergedSnapshots.stop())
+    }
+
+    const remoteContexts =
+      machineId === "local" &&
+      linuxRuntimePath !== undefined &&
+      linuxDaemonBundlePath !== undefined &&
+      mergedSnapshots !== undefined
+        ? createRemoteContextCoordinator({
+            gateway: createSshMachineGateway({
+              linuxRuntimePath,
+              linuxDaemonBundlePath,
+            }),
+            merger: mergedSnapshots,
+            stateDirectory,
+            collectSnapshot: collectContextTransferSnapshot,
+          })
+        : undefined
+    if (remoteContexts !== undefined) {
+      custody.addOwner(() => remoteContexts.stop())
+    }
+
+    const hosting = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      sessions,
+      machineId,
+      remoteContexts,
+      ...(daemonHostingPollInterval(machineId) === undefined
+        ? {}
+        : { pollIntervalMs: 0 }),
+    })
+    if (machineId === "local") custody.addOwner(() => hosting.stop())
+
+    const remoteHosting =
+      machineId === "local"
+        ? undefined
+        : startRemoteHostingController({
+            stateDirectory,
+            contextsRoot,
+            machineId,
+            hosting,
+            writer,
+          })
+    if (remoteHosting !== undefined) {
+      custody.addOwner(() =>
+        stopRemoteHostingStack({ remoteHosting, hosting, sessions }),
+      )
+    }
+
+    sessions.wireHosting({
+      declaredFacts: (contextId) => hosting.declaredFacts(contextId),
+      runArrival: (contextId, session) => hosting.runArrival(contextId, session),
+    })
+
+    /* Boot reconciliation, before the wire opens: the first pass registers
+       adapters and the poll refreshes every restored session's alive fact, so
+       the first snapshot a client reads is the reconciled world, never the raw
+       restored document. */
+    await reconcileDaemonBeforeServing({
+      remoteHosting,
+      hosting,
+      sessions,
+    })
+    custody.checkpoint()
+
+    const localProcedures = buildProcedures({
+      sessions,
+      drawContext: (contextId, view) => hosting.drawContext(contextId, view),
+      commandTools: (contextId) => hosting.commandTools(contextId),
+      reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
+        hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
+      remoteHosting,
+    })
+    const localCommandResolver = makeCommandProcedureResolver(
+      hosting.invokeCommand,
+    )
+    const routedProcedures =
+      remoteContexts !== undefined && mergedSnapshots !== undefined
+        ? createRemoteProcedureRouter({
+            local: localProcedures,
+            localCommand: localCommandResolver,
+            merger: mergedSnapshots,
+            remote: remoteContexts,
+            localFacts: hosting.declaredFacts,
+          })
+        : undefined
+
+    const server = await startDaemonServer({
+      socketPath,
+      writer,
+      snapshots: mergedSnapshots,
+      procedures: routedProcedures?.procedures ?? localProcedures,
+      views: {
+        get: (contextId, fingerprint) => {
+          if (mergedSnapshots?.contextIsAmbiguous(contextId)) return undefined
+          return (
+            hosting.views.get(contextId, fingerprint) ??
+            remoteContexts?.views.get(contextId, fingerprint)
+          )
+        },
+      },
+      resolveAgent: (token) => sessions.resolveAgent(token),
+      resolveProcedure:
+        routedProcedures?.resolveProcedure ?? localCommandResolver,
+    })
+    custody.addOwner(() => server.stop())
+    await socketEndpoint.capture()
+    custody.checkpoint()
+
+    /* The pid the shell signals when it finds a daemon of another build holding
+       this socket. Written even though this daemon is never the one being
+       replaced, because the next one along will be replacing *it*. */
+    await writeFile(
+      lockPath,
+      JSON.stringify({
+        version: 1,
+        pid: process.pid,
+        uid: process.getuid?.() ?? 0,
+      }),
+      { mode: 0o600 },
+    )
+    await lockEndpoint.capture()
+    custody.checkpoint()
+    return {
+      writer,
+      sessions,
+      mergedSnapshots,
+      remoteContexts,
+      remoteHosting,
+      hosting,
+      server,
+    }
+  },
+})
+
+try {
+  await boot
+} catch (error) {
+  if (startupShutdown.signal.aborted) await shutdown()
+  throw error
+}

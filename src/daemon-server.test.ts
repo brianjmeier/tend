@@ -20,6 +20,7 @@ import {
 } from "./state-document"
 import { openStateWriter, type StateWriter } from "./state-writer"
 import { TEND_BUILD_ID } from "./wire-vocabulary"
+import type { SnapshotSource } from "./snapshot-merge"
 
 const running: Array<{ server: DaemonServer; writer: StateWriter }> = []
 
@@ -32,13 +33,14 @@ afterEach(async () => {
 
 const startTestDaemon = async (
   procedures: Record<string, Procedure> = {},
+  snapshots?: SnapshotSource,
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const socketPath = join(directory, "tend.sock")
   const writer = await openStateWriter({ stateDirectory: directory })
-  const server = await startDaemonServer({ socketPath, writer, procedures })
+  const server = await startDaemonServer({ socketPath, writer, procedures, snapshots })
   running.push({ server, writer })
-  return { socketPath, writer }
+  return { server, socketPath, writer }
 }
 
 const call = (
@@ -112,6 +114,37 @@ describe("/v1/health", () => {
 })
 
 describe("/v1/canvas/stream", () => {
+  test("can serve the reading daemon's merged snapshot source and revisions", async () => {
+    let current = {
+      revision: 41,
+      contexts: [],
+    }
+    const subscribers = new Set<(snapshot: typeof current) => void>()
+    const snapshots: SnapshotSource = {
+      current: () => current,
+      subscribe: (subscriber) => {
+        subscribers.add(subscriber)
+        return () => subscribers.delete(subscriber)
+      },
+    }
+    const { socketPath } = await startTestDaemon({}, snapshots)
+    const response = await call(socketPath, "/v1/canvas/stream")
+    const opening = await readStreamLinesKeepOpen(response, 3)
+    expect(opening.lines[2]).toMatchObject({
+      type: "snapshot",
+      snapshot: { revision: 41 },
+    })
+
+    current = { revision: 42, contexts: [] }
+    for (const subscriber of subscribers) subscriber(current)
+    const [next] = await opening.read(1)
+    expect(next).toMatchObject({
+      type: "snapshot",
+      snapshot: { revision: 42 },
+    })
+    await opening.cancel()
+  })
+
   test("opens with hello and status, then the current snapshot", async () => {
     const { socketPath } = await startTestDaemon()
     const response = await call(socketPath, "/v1/canvas/stream")
@@ -215,11 +248,58 @@ const readStreamLinesKeepOpen = async (response: Response, count: number) => {
     }
     return lines
   }
-  await read(count)
-  return { read, cancel: () => reader.cancel() }
+  const lines = await read(count)
+  return { lines, read, cancel: () => reader.cancel() }
 }
 
 describe("POST /v1/rpc/<name>", () => {
+  test("stop closes streams and admission but drains an admitted procedure", async () => {
+    let entered!: () => void
+    let release!: () => void
+    const procedureEntered = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const procedureRelease = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let runs = 0
+    const { server, socketPath } = await startTestDaemon({
+      held: async () => {
+        runs += 1
+        entered()
+        await procedureRelease
+        return { done: true }
+      },
+    })
+    const stream = await call(socketPath, "/v1/canvas/stream")
+    const opening = await readStreamLinesKeepOpen(stream, 3)
+    const heldResponse = rpc(socketPath, "held").catch((error) => error)
+    await procedureEntered
+    const streamClosed = opening.read(1).then(
+      () => undefined,
+      () => undefined,
+    )
+    let stopped = false
+    const stopping = server.stop().then(() => {
+      stopped = true
+    })
+
+    await streamClosed
+    const refused = await rpc(socketPath, "held").then(
+      () => undefined,
+      (error) => error,
+    )
+    const stoppedBeforeRelease = stopped
+    release()
+    await stopping
+    await heldResponse
+
+    expect(stoppedBeforeRelease).toBe(false)
+    expect(refused).toBeInstanceOf(Error)
+    expect(runs).toBe(1)
+    expect(stopped).toBe(true)
+  })
+
   test("a procedure answers its JSON result", async () => {
     const { socketPath } = await startTestDaemon({
       "sessions.spawn": async (input) => ({
@@ -720,7 +800,7 @@ describe("invocation ids", () => {
     },
   )
 
-  test("the invocation id never reaches the procedure's input", async () => {
+  test("the invocation id stays out of input and reaches routing as a stable identity", async () => {
     let seen: unknown
     let execution: ProcedureExecutionContext | undefined
     const { socketPath } = await startTestDaemon({
@@ -732,7 +812,9 @@ describe("invocation ids", () => {
     })
     await rpc(socketPath, "observe", { invocationId: "inv-5", url: "u" })
     expect(seen).toEqual({ url: "u" })
-    expect(execution).toBeUndefined()
+    expect(execution).toEqual({
+      invocationId: userInvocationKey("inv-5"),
+    })
   })
 
   test("replay-control fields never reach the procedure's input", async () => {
@@ -752,6 +834,7 @@ describe("invocation ids", () => {
     })
     expect(seen).toEqual({ url: "u" })
     expect(execution).toEqual({
+      invocationId: userInvocationKey("retained-input"),
       retainedInvocationId: userInvocationKey("retained-input"),
     })
   })

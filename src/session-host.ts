@@ -46,7 +46,6 @@ import type {
 } from "./tend/index"
 import { decodeTendToolInput } from "./tend/index"
 
-/** §10: Machine.id is "local" on the user's computer; 17 threads the rest. */
 const LOCAL_MACHINE_ID = "local"
 
 const ALIVE_POLL_MS = 2_000
@@ -191,6 +190,9 @@ export type SessionHost = {
 export const createSessionHost = (options: {
   writer: StateWriter
   socketPath: string
+  /** `local` on the user's computer; canonical user@hostname on a remotely
+   *  provisioned daemon. The launcher derives and pins it. */
+  machineId?: string
   timers?: Timers
   /** Internal lifecycle seams: production uses the finite defaults; tests
    *  lower them to exercise capacity and exhaustion without spawning dozens
@@ -199,6 +201,7 @@ export const createSessionHost = (options: {
   orphanCleanupMaxAttempts?: number
 }): SessionHost => {
   const { writer, socketPath } = options
+  const machineId = options.machineId ?? LOCAL_MACHINE_ID
   const timers = options.timers ?? realTimers
   let byContext = new Map<string, Terminal>()
   let byTerminalId = new Map<string, Terminal>()
@@ -928,7 +931,7 @@ export const createSessionHost = (options: {
                         id,
                         displayName,
                         alive: true,
-                        machine: LOCAL_MACHINE_ID,
+                        machine: machineId,
                         terminal: terminal.id,
                         terminalSessionId,
                         token,

@@ -1,0 +1,458 @@
+import { expect, test } from "bun:test"
+
+import type { WireContext, WireSnapshot } from "./state-document"
+import {
+  createSnapshotMerger,
+  type SnapshotSource,
+} from "./snapshot-merge"
+
+const context = (
+  id: string,
+  title: string,
+  machine = "local",
+): WireContext => ({
+  id,
+  title,
+  draw: null,
+  view: null,
+  pendingVersion: null,
+  sessions: [
+    {
+      id: `${id}-session`,
+      displayName: `${title} session`,
+      alive: true,
+      machine,
+      terminal: "fake",
+      card: { context: null, agent: null },
+    },
+  ],
+  frame: null,
+})
+
+const mutableSource = (initial: WireSnapshot) => {
+  let current = initial
+  const subscribers = new Set<(snapshot: WireSnapshot) => void>()
+  const source: SnapshotSource = {
+    current: () => current,
+    subscribe: (subscriber) => {
+      subscribers.add(subscriber)
+      return () => subscribers.delete(subscriber)
+    },
+  }
+  return {
+    source,
+    publish(snapshot: WireSnapshot) {
+      current = snapshot
+      for (const subscriber of subscribers) subscriber(snapshot)
+    },
+  }
+}
+
+test("the reading daemon owns revisions and deterministically merges machine snapshots", () => {
+  const local = mutableSource({
+    revision: 9,
+    contexts: [context("local", "Local")],
+  })
+  const merger = createSnapshotMerger({ local: local.source })
+  const zed = merger.machine("zed@host", "zed")
+  const alpha = merger.machine("alpha@host", "alpha")
+  zed.registerContext("zed-context", "Zed")
+  alpha.registerContext("alpha-context", "Alpha")
+
+  const zedStream = zed.beginStream("daemon-z", "stream-z")
+  zedStream.publish({
+    revision: 50,
+    contexts: [context("zed-context", "Zed", "zed@host")],
+  })
+  const alphaStream = alpha.beginStream("daemon-a", "stream-a")
+  alphaStream.publish({
+    revision: 2,
+    contexts: [context("alpha-context", "Alpha", "alpha@host")],
+  })
+
+  expect(merger.current().contexts.map(({ id }) => id)).toEqual([
+    "local",
+    "alpha-context",
+    "zed-context",
+  ])
+  expect(merger.current().revision).toBeGreaterThan(0)
+  expect(merger.current().revision).not.toBe(50)
+
+  const before = merger.current().revision
+  zedStream.publish({
+    revision: 49,
+    contexts: [context("stale", "Stale", "zed@host")],
+  })
+  expect(merger.current().revision).toBe(before)
+  expect(merger.current().contexts.some(({ id }) => id === "stale")).toBe(false)
+})
+
+test("reconnect keeps the last machine snapshot, wears the approved failure, and rejects the retired stream", () => {
+  const local = mutableSource({ revision: 0, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerContext("workers", "Workers")
+  expect(merger.current().contexts[0]?.frame).toEqual({
+    kind: "provisioning",
+    detail: "Uploading the Tend daemon to dev-brian…",
+  })
+
+  const oldStream = machine.beginStream("daemon-1", "stream-1")
+  oldStream.publish({
+    revision: 3,
+    contexts: [context("workers", "Workers", "brian@dev.internal")],
+  })
+  machine.setState("reconnecting")
+  expect(merger.current().contexts[0]?.frame).toEqual({
+    kind: "reconnecting",
+    detail: 'The machine "brian@dev.internal" is unreachable.',
+  })
+  expect(merger.machineForSession("workers-session")).toBe(
+    "brian@dev.internal",
+  )
+
+  const currentStream = machine.beginStream("daemon-2", "stream-2")
+  currentStream.publish({
+    revision: 1,
+    contexts: [
+      {
+        ...context("workers", "Current", "brian@dev.internal"),
+        draw: { current: true },
+      },
+    ],
+  })
+  const acceptedRevision = merger.current().revision
+  oldStream.publish({
+    revision: 4,
+    contexts: [context("workers", "Late old", "brian@dev.internal")],
+  })
+
+  expect(merger.current().contexts[0]?.title).toBe("Current")
+  expect(merger.current().contexts[0]?.frame).toBeNull()
+  expect(merger.current().revision).toBe(acceptedRevision)
+})
+
+test("a remote pending fingerprint is overlaid until activation catches up", () => {
+  const local = mutableSource({ revision: 0, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerContext("workers", "Workers")
+  machine.beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [context("workers", "Workers", "brian@dev.internal")],
+  })
+
+  machine.setPending("workers", "fp-next")
+  expect(merger.current().contexts[0]?.pendingVersion).toEqual({
+    fingerprint: "fp-next",
+  })
+  machine.setPending("workers", null)
+  expect(merger.current().contexts[0]?.pendingVersion).toBeNull()
+})
+
+test("an unregistered remote context retains machine reconnect and recovery state with its sessions", () => {
+  const local = mutableSource({ revision: 0, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerContext("workers", "Workers")
+  const stream = machine.beginStream("daemon", "stream")
+  stream.publish({
+    revision: 1,
+    contexts: [context("workers", "Workers", "brian@dev.internal")],
+  })
+
+  machine.unregisterContext("workers")
+
+  expect(merger.machineForContext("workers")).toBe("brian@dev.internal")
+  expect(merger.machineForSession("workers-session")).toBe(
+    "brian@dev.internal",
+  )
+  expect(merger.current().contexts.map(({ id }) => id)).toEqual(["workers"])
+
+  machine.setState("reconnecting")
+  expect(merger.current().contexts[0]?.frame).toEqual({
+    kind: "reconnecting",
+    detail: 'The machine "brian@dev.internal" is unreachable.',
+  })
+  machine.setState("ready")
+  expect(merger.current().contexts[0]?.frame).toBeNull()
+
+  stream.publish({ revision: 2, contexts: [] })
+  expect(merger.current().contexts).toEqual([])
+  expect(merger.machineForContext("workers")).toBeUndefined()
+})
+
+test("a retained remote session keeps its context claim until the session leaves", () => {
+  const local = mutableSource({ revision: 0, contexts: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const remote = merger.machine("brian@dev.internal", "dev-brian")
+  remote.registerContext("workers", "Remote workers")
+  const stream = remote.beginStream("daemon", "stream")
+  stream.publish({
+    revision: 1,
+    contexts: [
+      {
+        ...context("workers", "Remote workers", "brian@dev.internal"),
+        sessions: [
+          {
+            ...context("remote", "Remote", "brian@dev.internal").sessions[0]!,
+            id: "remote-session",
+          },
+        ],
+      },
+    ],
+  })
+  remote.unregisterContext("workers")
+
+  local.publish({
+    revision: 1,
+    contexts: [
+      {
+        ...context("workers", "Local workers"),
+        sessions: [
+          {
+            ...context("local", "Local").sessions[0]!,
+            id: "local-session",
+          },
+        ],
+      },
+    ],
+  })
+
+  expect(merger.contextIsAmbiguous("workers")).toBe(true)
+  expect(merger.machineForContext("workers")).toBeUndefined()
+  expect(merger.current().contexts[0]?.sessions.map(({ id }) => id)).toEqual([
+    "local-session",
+  ])
+  expect(merger.current().contexts[0]?.frame?.kind).toBe("duplicate-id")
+  expect(merger.current().contexts[0]?.frame?.detail).toBe(
+    'The context "workers" has duplicate declarations.',
+  )
+
+  stream.publish({ revision: 2, contexts: [] })
+  expect(merger.contextIsAmbiguous("workers")).toBe(false)
+  expect(merger.machineForContext("workers")).toBe("local")
+})
+
+test("a retired local context keeps its sessions while an ssh declaration owns the context", () => {
+  const local = mutableSource({
+    revision: 1,
+    contexts: [
+      {
+        ...context("workers", "Workers local"),
+        draw: { owner: "local" },
+        sessions: [
+          {
+            ...context("local", "Local").sessions[0]!,
+            id: "local-session",
+          },
+        ],
+        frame: {
+          kind: "context-unavailable",
+          detail: 'No directory declares "workers" anymore.',
+        },
+      },
+    ],
+  })
+  const merger = createSnapshotMerger({ local: local.source })
+  const remote = merger.machine("brian@dev.internal", "dev-brian")
+  remote.registerContext("workers", "Workers remote")
+  remote.beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [
+      {
+        ...context("workers", "Workers remote", "brian@dev.internal"),
+        draw: { owner: "remote" },
+        sessions: [],
+      },
+    ],
+  })
+
+  expect(merger.current().contexts).toEqual([
+    expect.objectContaining({
+      id: "workers",
+      title: "Workers remote",
+      draw: { owner: "remote" },
+      frame: null,
+      sessions: [expect.objectContaining({ id: "local-session" })],
+    }),
+  ])
+  expect(merger.contextIsAmbiguous("workers")).toBe(false)
+  expect(merger.machineForContext("workers")).toBe("brian@dev.internal")
+  expect(merger.sessionIsAmbiguous("local-session")).toBe(false)
+  expect(merger.machineForSession("local-session")).toBe("local")
+})
+
+test("an active local context still collides with an ssh declaration", () => {
+  const local = mutableSource({
+    revision: 1,
+    contexts: [
+      {
+        ...context("workers", "Active local"),
+        frame: { kind: "loop-failing", detail: "The local loop failed." },
+      },
+    ],
+  })
+  const merger = createSnapshotMerger({ local: local.source })
+  const remote = merger.machine("brian@dev.internal", "dev-brian")
+  remote.registerContext("workers", "Remote workers")
+  remote.beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [
+      {
+        ...context("workers", "Remote workers", "brian@dev.internal"),
+        sessions: [],
+      },
+    ],
+  })
+
+  expect(merger.contextIsAmbiguous("workers")).toBe(true)
+  expect(merger.machineForContext("workers")).toBeUndefined()
+})
+
+test("global collision arbitration publishes one labeled record and routes the ambiguous id nowhere", () => {
+  const local = mutableSource({
+    revision: 1,
+    contexts: [context("shared", "Local")],
+  })
+  const merger = createSnapshotMerger({ local: local.source })
+  const remote = merger.machine("brian@dev.internal", "dev-brian")
+  remote.registerContext("shared", "Remote")
+  remote.beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [
+      {
+        ...context("shared", "Remote last-good", "brian@dev.internal"),
+        draw: { lastGood: true },
+        sessions: [],
+      },
+    ],
+  })
+
+  merger.setContextCollision(
+    "shared",
+    'The context "shared" has duplicate declarations.',
+    "brian@dev.internal",
+  )
+
+  expect(merger.current().contexts).toHaveLength(1)
+  expect(merger.current().contexts[0]?.frame).toEqual({
+    kind: "duplicate-id",
+    detail: 'The context "shared" has duplicate declarations.',
+  })
+  expect(merger.current().contexts[0]?.title).toBe("Remote last-good")
+  expect(merger.current().contexts[0]?.draw).toEqual({ lastGood: true })
+  expect(merger.contextIsAmbiguous("shared")).toBe(true)
+  expect(merger.machineForContext("shared")).toBeUndefined()
+
+  remote.unregisterContext("shared")
+  merger.setContextCollision("shared", null)
+  expect(merger.contextIsAmbiguous("shared")).toBe(false)
+  expect(merger.machineForContext("shared")).toBe("local")
+  expect(merger.current().contexts[0]?.frame).toBeNull()
+})
+
+test("a collision freezes the originally active claimant until arbitration resumes", () => {
+  const merger = createSnapshotMerger({
+    local: mutableSource({ revision: 0, contexts: [] }).source,
+  })
+  const remote = merger.machine("brian@dev.internal", "dev-brian")
+  remote.registerContext("shared", "Remote")
+  const stream = remote.beginStream("daemon", "stream")
+  stream.publish({
+    revision: 1,
+    contexts: [
+      {
+        ...context("shared", "Original", "brian@dev.internal"),
+        draw: { version: 1 },
+        sessions: [],
+      },
+    ],
+  })
+  merger.setContextCollision(
+    "shared",
+    'The context "shared" has duplicate declarations.',
+    "brian@dev.internal",
+  )
+
+  stream.publish({
+    revision: 2,
+    contexts: [
+      {
+        ...context("shared", "Later", "brian@dev.internal"),
+        draw: { version: 2 },
+      },
+    ],
+  })
+
+  expect(merger.current().contexts[0]).toEqual(
+    expect.objectContaining({
+      title: "Original",
+      draw: { version: 1 },
+      sessions: [],
+      frame: {
+        kind: "duplicate-id",
+        detail: 'The context "shared" has duplicate declarations.',
+      },
+    }),
+  )
+
+  merger.setContextCollision("shared", null)
+  expect(merger.current().contexts[0]).toEqual(
+    expect.objectContaining({ title: "Later", draw: { version: 2 } }),
+  )
+})
+
+test("a session id observed on two machines is ambiguous and routes nowhere", () => {
+  const merger = createSnapshotMerger({
+    local: mutableSource({ revision: 0, contexts: [] }).source,
+  })
+  for (const machineId of ["brian@one.internal", "brian@two.internal"]) {
+    const machine = merger.machine(machineId, machineId)
+    machine.registerContext(`${machineId}-context`, machineId)
+    machine.beginStream(`daemon-${machineId}`, "stream").publish({
+      revision: 1,
+      contexts: [
+        {
+          ...context(`${machineId}-context`, machineId, machineId),
+          sessions: [
+            {
+              id: "shared-session",
+              displayName: "Ambiguous",
+              alive: true,
+              machine: machineId,
+              terminal: "fake",
+              card: { context: null, agent: null },
+            },
+          ],
+        },
+      ],
+    })
+  }
+
+  expect(merger.sessionIsAmbiguous("shared-session")).toBe(true)
+  expect(merger.machineForSession("shared-session")).toBeUndefined()
+})
+
+test("a unique session claim is ambiguous while its owning context is ambiguous", () => {
+  const local = mutableSource({
+    revision: 1,
+    contexts: [context("shared", "Local")],
+  })
+  const merger = createSnapshotMerger({ local: local.source })
+  const remote = merger.machine("brian@dev.internal", "dev-brian")
+  remote.registerContext("shared", "Remote")
+  remote.beginStream("daemon", "stream").publish({
+    revision: 1,
+    contexts: [
+      {
+        ...context("shared", "Remote", "brian@dev.internal"),
+        sessions: [],
+      },
+    ],
+  })
+
+  expect(merger.contextIsAmbiguous("shared")).toBe(true)
+  expect(merger.sessionIsAmbiguous("shared-session")).toBe(true)
+  expect(merger.machineForSession("shared-session")).toBeUndefined()
+})

@@ -363,12 +363,21 @@ pub(crate) fn probe_tend_health(path: &Path) -> SocketProbe {
 /// are. Everything else — the state directory included — the daemon derives
 /// from the socket path itself, so there is no repository and no registry to
 /// name here.
-pub fn daemon_arguments(socket_path: &Path, settings: &TendSettings) -> Vec<String> {
+pub fn daemon_arguments(
+    socket_path: &Path,
+    settings: &TendSettings,
+    linux_runtime_path: &Path,
+    linux_daemon_bundle_path: &Path,
+) -> Vec<String> {
     vec![
         "--socket-path".into(),
         socket_path.to_string_lossy().into_owned(),
         "--contexts-directory".into(),
         settings.contexts_directory.clone(),
+        "--linux-runtime-path".into(),
+        linux_runtime_path.to_string_lossy().into_owned(),
+        "--linux-daemon-bundle-path".into(),
+        linux_daemon_bundle_path.to_string_lossy().into_owned(),
     ]
 }
 
@@ -535,7 +544,13 @@ fn spawn_daemon(arguments: Vec<String>) -> Result<(), ()> {
 }
 
 impl DaemonCoordinator {
-    pub fn ensure(&self, socket_path: &Path, settings: &TendSettings) -> DaemonBootstrap {
+    pub fn ensure(
+        &self,
+        socket_path: &Path,
+        settings: &TendSettings,
+        linux_runtime_path: &Path,
+        linux_daemon_bundle_path: &Path,
+    ) -> DaemonBootstrap {
         /* Held across the retirement too, which can take a couple of seconds.
            That is the point: two bootstraps racing here would otherwise both
            read the same mismatch and both signal the same pid, and the second
@@ -568,7 +583,12 @@ impl DaemonCoordinator {
                         return DaemonBootstrap::joined();
                     }
                 }
-                let arguments = daemon_arguments(socket_path, settings);
+                let arguments = daemon_arguments(
+                    socket_path,
+                    settings,
+                    linux_runtime_path,
+                    linux_daemon_bundle_path,
+                );
                 if spawn_daemon(arguments).is_err() {
                     return DaemonBootstrap::unavailable();
                 }
@@ -1078,13 +1098,13 @@ mod tests {
         std::fs::remove_dir_all(directory).expect("remove retirement fixture");
     }
 
-    /// Exactly two flags, and the settings' `repository_path` deliberately not
+    /// Exactly four flags, and the settings' `repository_path` deliberately not
     /// among them: the rebuilt daemon derives its state directory from the
     /// socket path and holds no repository and no registry. A flag added here
     /// is a flag the daemon has to be taught to refuse or obey — the command
     /// line is a wire contract like any other.
     #[test]
-    fn the_daemon_is_started_with_exactly_the_socket_and_contexts_flags() {
+    fn the_daemon_is_started_with_exactly_its_stable_paths() {
         let settings = TendSettings {
             appearance: Default::default(),
             contexts_directory: "/contexts".into(),
@@ -1093,12 +1113,21 @@ mod tests {
         };
 
         assert_eq!(
-            daemon_arguments(Path::new("/runtime/tend.sock"), &settings),
+            daemon_arguments(
+                Path::new("/runtime/tend.sock"),
+                &settings,
+                Path::new("/Applications/Tend.app/Contents/Resources/tend-bun-linux-x64.gz"),
+                Path::new("/Applications/Tend.app/Contents/Resources/tend-daemon-linux-x64.mjs"),
+            ),
             vec![
                 "--socket-path",
                 "/runtime/tend.sock",
                 "--contexts-directory",
                 "/contexts",
+                "--linux-runtime-path",
+                "/Applications/Tend.app/Contents/Resources/tend-bun-linux-x64.gz",
+                "--linux-daemon-bundle-path",
+                "/Applications/Tend.app/Contents/Resources/tend-daemon-linux-x64.mjs",
             ]
         );
     }

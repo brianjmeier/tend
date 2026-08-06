@@ -1,0 +1,886 @@
+/** SSH machine transport (§10).
+ *
+ * The public context surface carries an alias. This module asks OpenSSH for
+ * the effective configuration and reduces it to the only identity Tend owns:
+ * canonical `user@hostname`. No SSH configuration parser is duplicated here.
+ */
+
+import { lstat, mkdir } from "node:fs/promises"
+
+import {
+  machineUnreachableMessage,
+  sshHostResolutionMessage,
+} from "./product-copy"
+
+export type SshCommandResult = {
+  readonly exitCode: number
+  readonly stdout: string
+  readonly stderr: string
+}
+
+export type SshCommandRunner = {
+  run(
+    argv: readonly string[],
+    options?: {
+      readonly stdin?: Uint8Array | string
+      readonly signal?: AbortSignal
+    },
+  ): Promise<SshCommandResult>
+}
+
+export type SshProcess = {
+  /** Settles only after the underlying operating-system process has exited. */
+  readonly exited: Promise<number>
+  kill(signal?: "SIGTERM" | "SIGKILL"): void
+}
+
+export type SshProcessRunner = SshCommandRunner & {
+  spawn(argv: readonly string[]): SshProcess
+}
+
+/** Build one idempotent custody boundary for SSH children. Retirement is not
+ * complete until the process reports exit; surviving the final KILL window is
+ * a bounded failure, never false success. */
+export const createSshProcessRetirer = (
+  sleep: (milliseconds: number) => Promise<void> = Bun.sleep,
+): ((process: SshProcess) => Promise<void>) => {
+  const retirements = new WeakMap<SshProcess, Promise<void>>()
+  return (process) => {
+    const existing = retirements.get(process)
+    if (existing !== undefined) return existing
+    const retirement = (async () => {
+      let didExit = false
+      let exitObservationFailed = false
+      let exitObservationFailure: unknown
+      const joined = process.exited.then(
+        () => {
+          didExit = true
+        },
+        (error) => {
+          exitObservationFailed = true
+          exitObservationFailure = error
+        },
+      )
+      const waitForExit = async (milliseconds: number): Promise<boolean> => {
+        await Promise.resolve()
+        if (!didExit) await Promise.race([joined, sleep(milliseconds)])
+        if (!didExit) return false
+        await joined
+        return true
+      }
+      process.kill("SIGTERM")
+      if (await waitForExit(1_500)) return
+      process.kill("SIGKILL")
+      if (await waitForExit(500)) return
+      if (exitObservationFailed) {
+        throw new AggregateError(
+          [exitObservationFailure],
+          "An SSH process could not be stopped.",
+        )
+      }
+      throw new Error("An SSH process could not be stopped.")
+    })()
+    retirements.set(process, retirement)
+    return retirement
+  }
+}
+
+const readBoundedOutput = async (
+  stream: ReadableStream<Uint8Array>,
+  maximumBytes: number,
+): Promise<string> => {
+  const reader = stream.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { value, done } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maximumBytes) {
+      await reader.cancel()
+      throw new Error("The SSH command produced too much output.")
+    }
+    chunks.push(value)
+  }
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return new TextDecoder().decode(bytes)
+}
+
+/** Production boundary kept behind the narrow runner used by every identity,
+ * master, provisioning and retirement test. Bytes are stdin, never argv; the
+ * bounded output prevents a hostile remote from growing the daemon without
+ * limit. */
+type SshCommandProcess = SshProcess & {
+  readonly stdout: ReadableStream<Uint8Array>
+  readonly stderr: ReadableStream<Uint8Array>
+}
+
+export const createBunSshProcessRunner = (options?: {
+  readonly maximumOutputBytes?: number
+  readonly sleep?: (milliseconds: number) => Promise<void>
+  readonly spawnCommand?: (
+    argv: readonly string[],
+    stdin: Uint8Array | string | undefined,
+  ) => SshCommandProcess
+}): SshProcessRunner => {
+  const maximumOutputBytes = options?.maximumOutputBytes ?? 2 * 1024 * 1024
+  const retire = createSshProcessRetirer(options?.sleep)
+  const spawnCommand =
+    options?.spawnCommand ??
+    ((argv: readonly string[], stdin: Uint8Array | string | undefined) =>
+      Bun.spawn([...argv], {
+        stdin:
+          stdin === undefined
+            ? "ignore"
+            : typeof stdin === "string"
+              ? new Blob([stdin])
+              : stdin,
+        stdout: "pipe",
+        stderr: "pipe",
+      }))
+  return {
+    run: async (argv, runOptions) => {
+      if (runOptions?.signal?.aborted) {
+        throw new Error("The SSH command was aborted.")
+      }
+      const process = spawnCommand(argv, runOptions?.stdin)
+      let rejectAbort: ((error: Error) => void) | undefined
+      const aborted = new Promise<never>((_resolve, reject) => {
+        rejectAbort = reject
+      })
+      const abort = () => rejectAbort?.(new Error("The SSH command was aborted."))
+      runOptions?.signal?.addEventListener("abort", abort, { once: true })
+      try {
+        const execution = Promise.all([
+          readBoundedOutput(process.stdout, maximumOutputBytes),
+          readBoundedOutput(process.stderr, maximumOutputBytes),
+          process.exited,
+        ])
+        const [stdout, stderr, exitCode] = await (runOptions?.signal === undefined
+          ? execution
+          : Promise.race([execution, aborted]))
+        return { exitCode, stdout, stderr }
+      } catch (error) {
+        await retire(process)
+        throw error
+      } finally {
+        runOptions?.signal?.removeEventListener("abort", abort)
+      }
+    },
+    spawn: (argv) => {
+      const process = Bun.spawn([...argv], {
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "ignore",
+      })
+      return {
+        exited: process.exited,
+        kill: (signal = "SIGTERM") => process.kill(signal),
+      }
+    },
+  }
+}
+
+export type SshConnection = {
+  readonly id: string
+  readonly host: string
+  readonly controlPath: string
+  ensureMaster(): Promise<void>
+  runRemote(
+    argv: readonly string[],
+    options?: {
+      readonly stdin?: Uint8Array | string
+      readonly signal?: AbortSignal
+    },
+  ): Promise<SshCommandResult>
+  /** A long-lived multiplexed remote channel. Killing the returned local SSH
+   *  process closes that channel and therefore the foreground remote owner. */
+  spawnRemote(argv: readonly string[]): Promise<SshProcess>
+  forward(localSocketPath: string, remoteSocketPath: string): Promise<void>
+  wrapAttach(command: import("./tend/index").AttachCommand): import("./tend/index").AttachCommand
+}
+
+export type SshConnectionPool = {
+  connection(host: string): Promise<SshConnection>
+  stop(): Promise<void>
+}
+
+const resolutionError = (): Error =>
+  new Error(sshHostResolutionMessage)
+
+const validAlias = /^[A-Za-z0-9][A-Za-z0-9._@+-]{0,254}$/
+const validUser = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/
+const validHostname = /^[A-Za-z0-9][A-Za-z0-9.:%_-]{0,254}$/
+const validSetting = /^[a-z][a-z0-9-]*$/i
+const MASTER_READINESS_WAIT_BUDGET_MS = 30_000
+/** macOS stores 104 bytes in `sockaddr_un.sun_path`. OpenSSH appends a
+ * 17-byte temporary suffix while binding, and the path needs a trailing NUL. */
+const CONTROL_PATH_MAXIMUM_BYTES = 104 - 17 - 1
+
+/** Resolve one author-written alias through OpenSSH itself. Output is parsed
+ * fail-closed: exactly one `user` and `hostname`, no malformed lines or
+ * control bytes, and bounded values suitable for identity/path derivation. */
+export const resolveSshIdentity = async (
+  host: string,
+  runner: SshCommandRunner,
+  signal?: AbortSignal,
+): Promise<string> => {
+  if (!validAlias.test(host)) throw resolutionError()
+  const result = await runner.run(
+    ["ssh", "-G", "--", host],
+    signal === undefined ? undefined : { signal },
+  )
+  if (
+    result.exitCode !== 0 ||
+    result.stdout.length === 0 ||
+    result.stdout.length > 1024 * 1024 ||
+    /[\u0000\r\u007f\u0085\u2028\u2029]/.test(result.stdout)
+  ) {
+    throw resolutionError()
+  }
+
+  let user: string | undefined
+  let hostname: string | undefined
+  for (const line of result.stdout.split("\n")) {
+    if (line.length === 0) continue
+    if (line.length > 8_192) throw resolutionError()
+    const match = /^([^\t ]+)[\t ]+(.+)$/.exec(line)
+    if (match === null || !validSetting.test(match[1]!)) {
+      throw resolutionError()
+    }
+    const key = match[1]!.toLowerCase()
+    const value = match[2]!
+    if (key === "user") {
+      if (user !== undefined || !validUser.test(value)) throw resolutionError()
+      user = value
+    }
+    if (key === "hostname") {
+      if (hostname !== undefined || !validHostname.test(value)) {
+        throw resolutionError()
+      }
+      hostname = value.toLowerCase()
+    }
+  }
+  if (user === undefined || hostname === undefined) throw resolutionError()
+  return `${user}@${hostname}`
+}
+
+const machineUnavailable = (id: string): Error =>
+  new Error(machineUnreachableMessage(id))
+
+const abortable = <Result>(
+  promise: Promise<Result>,
+  signal: AbortSignal,
+  abortError: () => Error,
+): Promise<Result> =>
+  new Promise((resolve, reject) => {
+    const aborted = () => {
+      signal.removeEventListener("abort", aborted)
+      reject(abortError())
+    }
+    if (signal.aborted) {
+      aborted()
+      return
+    }
+    signal.addEventListener("abort", aborted, { once: true })
+    void promise.then(
+      (value) => {
+        signal.removeEventListener("abort", aborted)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", aborted)
+        reject(error)
+      },
+    )
+  })
+
+const shellWord = (value: string): string =>
+  `'${value.replaceAll("'", `'"'"'`)}'`
+
+const remoteCommand = (argv: readonly string[]): string => {
+  if (
+    argv.length === 0 ||
+    argv.some(
+      (word) =>
+        typeof word !== "string" ||
+        word.length === 0 ||
+        word.includes("\0"),
+    )
+  ) {
+    throw new Error("The remote command was refused.")
+  }
+  return argv.map(shellWord).join(" ")
+}
+
+/** One process-owning connection object per canonical identity. Aliases are
+ * resolved before this map is consulted, so contexts spelling the same host
+ * differently converge on one ControlMaster and one later daemon tunnel. */
+export const createSshConnectionPool = (options: {
+  runner: SshProcessRunner
+  uid?: number
+  runtimeDirectory?: string
+  sleep?: (milliseconds: number) => Promise<void>
+  remoteCommandTimeoutMs?: number
+  onState?: (id: string, state: "ready" | "reconnecting") => void
+}): SshConnectionPool => {
+  const uid = options.uid ?? process.getuid?.() ?? 0
+  const runtimeDirectory =
+    options.runtimeDirectory ?? `/tmp/tend-ssh-${uid}`
+  const sleep = options.sleep ?? Bun.sleep
+  const remoteCommandTimeoutMs = options.remoteCommandTimeoutMs ?? 60_000
+  const connections = new Map<
+    string,
+    SshConnection & { close(): Promise<void> }
+  >()
+  const resolutionAborts = new Set<AbortController>()
+  const resolutionRuns = new Set<Promise<void>>()
+  const retireProcess = createSshProcessRetirer(sleep)
+  let closed = false
+  let stopping: Promise<void> | undefined
+
+  const resolveIdentity = (host: string): Promise<string> => {
+    if (closed) return Promise.reject(resolutionError())
+    const controller = new AbortController()
+    resolutionAborts.add(controller)
+    const timeout = setTimeout(
+      () => controller.abort(),
+      remoteCommandTimeoutMs,
+    )
+    const underlying = resolveSshIdentity(host, options.runner, controller.signal)
+    const drain = underlying.then(
+      () => undefined,
+      () => undefined,
+    ).finally(() => {
+      clearTimeout(timeout)
+      resolutionAborts.delete(controller)
+      resolutionRuns.delete(drain)
+    })
+    resolutionRuns.add(drain)
+    return abortable(underlying, controller.signal, resolutionError)
+  }
+
+  const makeConnection = (id: string, host: string) => {
+    const digest = new Bun.CryptoHasher("sha256").update(id).digest("hex")
+    const controlPath = `${runtimeDirectory}/${digest.slice(0, 32)}.ctl`
+    let child: SshProcess | undefined
+    let ready = false
+    let masterExitObservationFailed = false
+    let start: Promise<void> | undefined
+    let reconnect: Promise<void> | undefined
+    let forwardMapping:
+      | { readonly local: string; readonly remote: string }
+      | undefined
+    let forwardReady = false
+    let forwarding: Promise<void> | undefined
+    const remoteRuns = new Set<Promise<void>>()
+    const remoteRunAborts = new Set<AbortController>()
+    const remoteProcesses = new Set<SshProcess>()
+    let remoteProcessExitObservationFailed = false
+
+    /** Every short SSH control or remote command crosses one custody seam:
+     * admission check, deadline, abort signal, and shutdown registry. */
+    const runSshCommand = async (
+      argv: readonly string[],
+      runOptions?: {
+        readonly stdin?: Uint8Array | string
+        readonly signal?: AbortSignal
+      },
+      allowDuringShutdown = false,
+    ): Promise<SshCommandResult> => {
+      if (
+        (
+          closed ||
+          masterExitObservationFailed ||
+          remoteProcessExitObservationFailed
+        ) &&
+        !allowDuringShutdown
+      ) {
+        throw machineUnavailable(id)
+      }
+      const controller = new AbortController()
+      remoteRunAborts.add(controller)
+      const timeout = setTimeout(
+        () => controller.abort(),
+        remoteCommandTimeoutMs,
+      )
+      const callerSignal = runOptions?.signal
+      const signal =
+        callerSignal === undefined
+          ? controller.signal
+          : AbortSignal.any([controller.signal, callerSignal])
+      const underlying = options.runner.run(argv, {
+        stdin: runOptions?.stdin,
+        signal,
+      })
+      const drain = underlying.then(
+        () => undefined,
+        () => undefined,
+      ).finally(() => {
+        clearTimeout(timeout)
+        remoteRunAborts.delete(controller)
+        remoteRuns.delete(drain)
+      })
+      remoteRuns.add(drain)
+      try {
+        const result = await abortable(
+          underlying,
+          controller.signal,
+          () => machineUnavailable(id),
+        )
+        if (callerSignal?.aborted) throw machineUnavailable(id)
+        return result
+      } catch (error) {
+        if (callerSignal?.aborted) {
+          await drain
+          throw machineUnavailable(id)
+        }
+        throw error
+      }
+    }
+
+    const installForward = async (signal?: AbortSignal): Promise<
+      typeof forwardMapping
+    > => {
+      const mapping = forwardMapping
+      if (mapping === undefined) return undefined
+      const result = await runSshCommand(
+        [
+          "ssh",
+          "-S",
+          controlPath,
+          "-O",
+          "forward",
+          "-L",
+          `${mapping.local}:${mapping.remote}`,
+          "--",
+          host,
+        ],
+        signal === undefined ? undefined : { signal },
+      )
+      if (result.exitCode !== 0) throw machineUnavailable(id)
+      return mapping
+    }
+
+    const preparePaths = async (): Promise<void> => {
+      if (
+        !runtimeDirectory.startsWith("/") ||
+        runtimeDirectory.includes("\0") ||
+        new TextEncoder().encode(controlPath).byteLength >
+          CONTROL_PATH_MAXIMUM_BYTES
+      ) {
+        throw machineUnavailable(id)
+      }
+      try {
+        await mkdir(runtimeDirectory, { mode: 0o700 })
+      } catch (error) {
+        if (
+          typeof error !== "object" ||
+          error === null ||
+          Reflect.get(error, "code") !== "EEXIST"
+        ) {
+          throw machineUnavailable(id)
+        }
+      }
+      const stat = await lstat(runtimeDirectory).catch(() => undefined)
+      if (
+        stat === undefined ||
+        stat.isSymbolicLink() ||
+        !stat.isDirectory() ||
+        stat.uid !== uid ||
+        (stat.mode & 0o077) !== 0
+      ) {
+        throw machineUnavailable(id)
+      }
+    }
+
+    const scheduleReconnect = (): void => {
+      if (closed || reconnect !== undefined) return
+      reconnect = (async () => {
+        for (let attempt = 0; attempt < 5 && !closed; attempt += 1) {
+          await sleep(Math.min(100 * 2 ** attempt, 2_000))
+          if (closed || ready) return
+          try {
+            start = begin().catch((error) => {
+              start = undefined
+              throw error
+            })
+            await start
+            return
+          } catch {
+            /* The bounded supervisor tries the next backoff. A foreground
+               caller may also enter through the same `start` promise. */
+          }
+        }
+      })().finally(() => {
+        reconnect = undefined
+      })
+      void reconnect.catch(() => undefined)
+    }
+
+    const begin = async (): Promise<void> => {
+      if (closed) throw machineUnavailable(id)
+      await preparePaths()
+      if (closed) throw machineUnavailable(id)
+      options.onState?.(id, "reconnecting")
+      const spawned = options.runner.spawn([
+        "ssh",
+        "-M",
+        "-N",
+        "-o",
+        "ControlMaster=yes",
+        "-o",
+        "ControlPersist=no",
+        "-o",
+        "ExitOnForwardFailure=yes",
+        "-o",
+        "StreamLocalBindUnlink=yes",
+        "-S",
+        controlPath,
+        "--",
+        host,
+      ])
+      child = spawned
+      let masterExited = false
+      let publishedReady = false
+      const startupAbort = new AbortController()
+      const exitObserved = spawned.exited.then(
+        () => {
+          masterExited = true
+          startupAbort.abort()
+          return "exited" as const
+        },
+        () => {
+          masterExited = true
+          startupAbort.abort()
+          return "observation-failed" as const
+        },
+      )
+      void exitObserved.then((outcome) => {
+        if (!publishedReady || child !== spawned) return
+        ready = false
+        forwardReady = false
+        forwarding = undefined
+        if (outcome === "observation-failed") {
+          masterExitObservationFailed = true
+        } else {
+          child = undefined
+          start = undefined
+          if (!closed) scheduleReconnect()
+        }
+        if (!closed) options.onState?.(id, "reconnecting")
+      })
+      const assertCurrent = (): void => {
+        if (closed || child !== spawned || masterExited) {
+          throw machineUnavailable(id)
+        }
+      }
+      try {
+        let waitedMilliseconds = 0
+        for (let attempt = 0; ; attempt += 1) {
+          assertCurrent()
+          const checked = await runSshCommand(
+            [
+              "ssh",
+              "-S",
+              controlPath,
+              "-O",
+              "check",
+              "--",
+              host,
+            ],
+            { signal: startupAbort.signal },
+          )
+          assertCurrent()
+          if (checked.exitCode === 0) {
+            const installed = await installForward(startupAbort.signal)
+            assertCurrent()
+            forwardReady =
+              installed !== undefined && installed === forwardMapping
+            ready = true
+            publishedReady = true
+            options.onState?.(id, "ready")
+            return
+          }
+          const delay = Math.min(25 * 2 ** attempt, 1_000)
+          if (
+            waitedMilliseconds + delay >=
+            MASTER_READINESS_WAIT_BUDGET_MS
+          ) {
+            break
+          }
+          const slept = await Promise.race([
+            sleep(delay).then(() => true),
+            exitObserved.then(() => false),
+          ])
+          if (!slept) throw machineUnavailable(id)
+          waitedMilliseconds += delay
+          assertCurrent()
+        }
+        throw machineUnavailable(id)
+      } catch (error) {
+        startupAbort.abort()
+        if (child === spawned) child = undefined
+        await retireProcess(spawned)
+        throw error
+      }
+    }
+
+    const connection: SshConnection & { close(): Promise<void> } = {
+      id,
+      host,
+      controlPath,
+      ensureMaster: () => {
+        if (
+          closed ||
+          masterExitObservationFailed ||
+          remoteProcessExitObservationFailed
+        ) {
+          return Promise.reject(machineUnavailable(id))
+        }
+        if (ready) return Promise.resolve()
+        start ??= begin().catch((error) => {
+          start = undefined
+          throw error
+        })
+        return start
+      },
+      runRemote: async (argv, runOptions) => {
+        if (closed) throw machineUnavailable(id)
+        await connection.ensureMaster()
+        if (closed) throw machineUnavailable(id)
+        const result = await runSshCommand(
+          [
+            "ssh",
+            "-S",
+            controlPath,
+            "--",
+            host,
+            remoteCommand(argv),
+          ],
+          runOptions,
+        )
+        if (closed) throw machineUnavailable(id)
+        if (result.exitCode === 255) {
+          ready = false
+          forwardReady = false
+          start = undefined
+          forwarding = undefined
+          const stale = child
+          child = undefined
+          if (stale !== undefined) await retireProcess(stale)
+          options.onState?.(id, "reconnecting")
+          scheduleReconnect()
+          throw machineUnavailable(id)
+        }
+        return result
+      },
+      spawnRemote: async (argv) => {
+        if (closed) throw machineUnavailable(id)
+        await connection.ensureMaster()
+        if (
+          closed ||
+          masterExitObservationFailed ||
+          remoteProcessExitObservationFailed
+        ) {
+          throw machineUnavailable(id)
+        }
+        const spawned = options.runner.spawn([
+          "ssh",
+          "-S",
+          controlPath,
+          "--",
+          host,
+          remoteCommand(argv),
+        ])
+        remoteProcesses.add(spawned)
+        void spawned.exited.then(
+          () => remoteProcesses.delete(spawned),
+          () => {
+            remoteProcessExitObservationFailed = true
+          },
+        )
+        return spawned
+      },
+      forward: async (localSocketPath, remoteSocketPath) => {
+        const safeSocket = (path: string, local: boolean): boolean =>
+          path.startsWith("/") &&
+          !/[\u0000-\u001f\u007f:]/.test(path) &&
+          (!local || path.length < 100)
+        if (
+          !safeSocket(localSocketPath, true) ||
+          !safeSocket(remoteSocketPath, false)
+        ) {
+          throw machineUnavailable(id)
+        }
+        if (
+          forwardMapping !== undefined &&
+          (forwardMapping.local !== localSocketPath ||
+            forwardMapping.remote !== remoteSocketPath)
+        ) {
+          throw machineUnavailable(id)
+        }
+        forwardMapping ??= {
+          local: localSocketPath,
+          remote: remoteSocketPath,
+        }
+        forwarding ??= (async () => {
+          await connection.ensureMaster()
+          const active = child
+          if (closed || !ready || active === undefined) {
+            throw machineUnavailable(id)
+          }
+          if (!forwardReady) {
+            try {
+              const installed = await installForward()
+              if (
+                closed ||
+                installed === undefined ||
+                installed !== forwardMapping ||
+                !ready ||
+                child !== active
+              ) {
+                throw machineUnavailable(id)
+              }
+              forwardReady = true
+            } catch (error) {
+              if (child === active) {
+                ready = false
+                forwardReady = false
+                start = undefined
+                child = undefined
+                await retireProcess(active)
+                if (!closed) {
+                  options.onState?.(id, "reconnecting")
+                  scheduleReconnect()
+                }
+              }
+              throw error
+            }
+          }
+        })().catch((error) => {
+          forwarding = undefined
+          throw error
+        })
+        await forwarding
+      },
+      wrapAttach: (command) => {
+        if (
+          !Array.isArray(command.argv) ||
+          command.argv.length === 0 ||
+          command.argv.some(
+            (word) =>
+              typeof word !== "string" ||
+              word.length === 0 ||
+              word.includes("\0"),
+          )
+        ) {
+          throw new Error("The remote attach command was refused.")
+        }
+        const assignments = Object.entries(command.env ?? {})
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([name, value]) => {
+            if (
+              !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ||
+              value.includes("\0")
+            ) {
+              throw new Error("The remote attach command was refused.")
+            }
+            return `${name}=${value}`
+          })
+        const remoteArgv =
+          assignments.length === 0
+            ? command.argv
+            : ["/usr/bin/env", ...assignments, ...command.argv]
+        return {
+          argv: [
+            "ssh",
+            "-S",
+            controlPath,
+            "--",
+            host,
+            remoteCommand(remoteArgv),
+          ],
+        }
+      },
+      close: async () => {
+        ready = false
+        forwardReady = false
+        for (const controller of remoteRunAborts) controller.abort()
+        const admittedStart = start
+        const admittedForwarding = forwarding
+        const admittedRemoteProcesses = [...remoteProcesses]
+        const remoteProcessDrains = admittedRemoteProcesses.map(retireProcess)
+        const active = child
+        child = undefined
+        const masterDrain =
+          active === undefined
+            ? undefined
+            : (async () => {
+                await runSshCommand(
+                  [
+                    "ssh",
+                    "-S",
+                    controlPath,
+                    "-O",
+                    "exit",
+                    "--",
+                    host,
+                  ],
+                  undefined,
+                  true,
+                ).catch(() => undefined)
+                await retireProcess(active)
+              })()
+        const processResults = await Promise.allSettled([
+          admittedStart?.catch(() => undefined),
+          admittedForwarding?.catch(() => undefined),
+          masterDrain,
+          ...remoteProcessDrains,
+        ])
+        await Promise.all([...remoteRuns])
+        await reconnect?.catch(() => undefined)
+        const failure = processResults.find(
+          (result): result is PromiseRejectedResult =>
+            result.status === "rejected",
+        )
+        if (failure !== undefined) throw failure.reason
+      },
+    }
+    return connection
+  }
+
+  return {
+    connection: async (host) => {
+      if (closed) throw resolutionError()
+      const id = await resolveIdentity(host)
+      if (closed) throw machineUnavailable(id)
+      const existing = connections.get(id)
+      if (existing !== undefined) return existing
+      const created = makeConnection(id, host)
+      connections.set(id, created)
+      return created
+    },
+    stop: () => {
+      if (stopping !== undefined) return stopping
+      closed = true
+      for (const controller of resolutionAborts) controller.abort()
+      stopping = Promise.allSettled([
+        ...[...connections.values()].map((entry) => entry.close()),
+        ...resolutionRuns,
+      ]).then((results) => {
+        const failure = results.find(
+          (result): result is PromiseRejectedResult =>
+            result.status === "rejected",
+        )
+        if (failure !== undefined) throw failure.reason
+      })
+      return stopping
+    },
+  }
+}

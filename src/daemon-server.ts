@@ -24,10 +24,11 @@ import { unlink } from "node:fs/promises"
 
 import {
   projectSnapshot,
-  type StateDocument,
   type StoredInvocationAnswer,
+  type WireSnapshot,
 } from "./state-document"
 import type { StateWriter } from "./state-writer"
+import type { SnapshotSource } from "./snapshot-merge"
 import { CONTEXT_VIEW_ROUTE_PATTERN } from "./context-view-surface"
 import { TEND_TOOL_DEFINITIONS } from "./tend/index"
 import { isRecord, TEND_BUILD_ID } from "./wire-vocabulary"
@@ -51,6 +52,8 @@ const globallyOpenReadProcedures = new Set([
 /** Invocation metadata validated and removed from procedure input by the
  * generic RPC envelope. It is daemon-internal, never SDK input. */
 export type ProcedureExecutionContext = {
+  /** Stable, daemon-namespaced identity for every replay-capable call. */
+  readonly invocationId?: string
   readonly retainedInvocationId?: string
   readonly caller?: ProcedureCaller
 }
@@ -81,6 +84,11 @@ export type Procedure = (
   input: unknown,
   execution?: ProcedureExecutionContext,
 ) => Promise<unknown>
+
+/** A procedure reached another daemon but could not know its outcome. The
+ *  generic invocation layer must answer 500 and retain nothing so the exact
+ *  invocation can safely re-enter recovery. */
+export class ProcedureInfrastructureFailure extends Error {}
 
 /** Built view bundles, served per fingerprint (§8). Hosting fills it. */
 export type ViewStore = {
@@ -115,6 +123,10 @@ const invocationRecord = (
 export const startDaemonServer = async (options: {
   socketPath: string
   writer: StateWriter
+  /** The reading daemon may project a merged multi-machine canvas. The writer
+   *  remains the invocation/durability owner; only snapshot publication is
+   *  replaceable. */
+  snapshots?: SnapshotSource
   procedures: Record<string, Procedure>
   views?: ViewStore
   /** Consulted when the static table misses — commands live and die with
@@ -127,6 +139,13 @@ export const startDaemonServer = async (options: {
   ) => { sessionId: string; contextId: string } | undefined
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
+  const snapshots: SnapshotSource =
+    options.snapshots ??
+    {
+      current: () => projectSnapshot(writer.current()),
+      subscribe: (subscriber) =>
+        writer.subscribe((document) => subscriber(projectSnapshot(document))),
+    }
   const daemonInstanceId = crypto.randomUUID()
   const inFlightInvocations = new Map<string, Promise<StoredInvocationAnswer>>()
   /* A completed procedure owns its answer even when persistence fails. */
@@ -205,7 +224,7 @@ export const startDaemonServer = async (options: {
     const streamId = crypto.randomUUID()
     const encoder = new TextEncoder()
     let sequence = 0
-    let pending: StateDocument | null = null
+    let pending: WireSnapshot | null = null
     let unsubscribe = () => {}
     /* Set by cancel() before unsubscribing, so a write landing in the same
        tick cannot enqueue into a controller the consumer already left. The
@@ -223,31 +242,31 @@ export const startDaemonServer = async (options: {
       )
     const enqueueSnapshot = (
       controller: ReadableStreamDefaultController<Uint8Array>,
-      document: StateDocument,
+      snapshot: WireSnapshot,
     ) => {
       controller.enqueue(
-        line({ type: "snapshot", snapshot: projectSnapshot(document) }),
+        line({ type: "snapshot", snapshot }),
       )
     }
     return new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(line({ type: "hello", buildId: TEND_BUILD_ID }))
         controller.enqueue(line({ type: "status", status: "ready" }))
-        enqueueSnapshot(controller, writer.current())
-        unsubscribe = writer.subscribe((document) => {
+        enqueueSnapshot(controller, snapshots.current())
+        unsubscribe = snapshots.subscribe((snapshot) => {
           if (cancelled) return
           if ((controller.desiredSize ?? 0) > 0) {
-            enqueueSnapshot(controller, document)
+            enqueueSnapshot(controller, snapshot)
           } else {
-            pending = document
+            pending = snapshot
           }
         })
       },
       pull(controller) {
         if (pending !== null && !cancelled) {
-          const document = pending
+          const snapshot = pending
           pending = null
-          enqueueSnapshot(controller, document)
+          enqueueSnapshot(controller, snapshot)
         }
       },
       cancel() {
@@ -340,22 +359,28 @@ export const startDaemonServer = async (options: {
       const result = await procedure(input, execution)
       return { outcome: "result", result: result === undefined ? {} : result }
     } catch (error) {
+      if (error instanceof ProcedureInfrastructureFailure) throw error
       return { outcome: "error", message: speakable(error) }
     }
   }
 
   const executionFor = (
     caller: ProcedureCaller,
-    retainedInvocationId?: string,
+    invocationId?: string,
+    retainAnswer = false,
   ): ProcedureExecutionContext | undefined => {
     if (caller.kind === "user") {
-      return retainedInvocationId === undefined
+      return invocationId === undefined
         ? undefined
-        : { retainedInvocationId }
+        : {
+            invocationId,
+            ...(retainAnswer ? { retainedInvocationId: invocationId } : {}),
+          }
     }
     return {
       caller,
-      ...(retainedInvocationId === undefined ? {} : { retainedInvocationId }),
+      ...(invocationId === undefined ? {} : { invocationId }),
+      ...(retainAnswer ? { retainedInvocationId: invocationId } : {}),
     }
   }
 
@@ -487,7 +512,8 @@ export const startDaemonServer = async (options: {
         input,
         executionFor(
           caller,
-          hasRetainAnswer ? storedInvocationId : undefined,
+          storedInvocationId,
+          hasRetainAnswer,
         ),
       )
       if (hasRetainAnswer) {
@@ -513,6 +539,48 @@ export const startDaemonServer = async (options: {
       })
     inFlightInvocations.set(storedInvocationId, running)
     return answerResponse(await running)
+  }
+
+  let acceptingRpc = true
+  const admittedRpcHandlers = new Set<Promise<void>>()
+  const handleRpc = async (request: Request, name: string): Promise<Response> => {
+    let body: unknown
+    try {
+      body = await request.json()
+    } catch {
+      return errorResponse("The request body is not valid JSON.")
+    }
+    if (!isRecord(body)) {
+      return errorResponse("The request body must be a JSON object.")
+    }
+    let authorization: ProcedureAuthorization
+    try {
+      /* Parse the body and prepare the one-way replay namespace before
+         exact-answer recovery or the final durable identity read. */
+      const hasInvocationId =
+        typeof body.invocationId === "string" && body.invocationId.length > 0
+      authorization = authorizationFor(name, request, hasInvocationId)
+    } catch {
+      return errorResponse("The Tend session credential is invalid.")
+    }
+    /* Procedure refusals are exact stored answers. Infrastructure that
+       prevents storing one stays transport-ambiguous. */
+    return callProcedure(name, body, authorization).catch(
+      infrastructureResponse,
+    )
+  }
+
+  const admitRpc = (request: Request, name: string): Promise<Response> => {
+    if (!acceptingRpc) return Promise.resolve(infrastructureResponse())
+    const response = handleRpc(request, name)
+    const tracked = response
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => admittedRpcHandlers.delete(tracked))
+    admittedRpcHandlers.add(tracked)
+    return response
   }
 
   const server = Bun.serve({
@@ -555,38 +623,24 @@ export const startDaemonServer = async (options: {
       }
       if (request.method === "POST" && pathname.startsWith("/v1/rpc/")) {
         const name = pathname.slice("/v1/rpc/".length)
-        let body: unknown
-        try {
-          body = await request.json()
-        } catch {
-          return errorResponse("The request body is not valid JSON.")
-        }
-        if (!isRecord(body)) {
-          return errorResponse("The request body must be a JSON object.")
-        }
-        let authorization: ProcedureAuthorization
-        try {
-          /* Parse the body and prepare the one-way replay namespace before
-             exact-answer recovery or the final durable identity read. */
-          const hasInvocationId =
-            typeof body.invocationId === "string" && body.invocationId.length > 0
-          authorization = authorizationFor(name, request, hasInvocationId)
-        } catch {
-          return errorResponse("The Tend session credential is invalid.")
-        }
-        /* Procedure refusals are exact stored answers. Infrastructure that
-           prevents storing one stays transport-ambiguous. */
-        return callProcedure(name, body, authorization).catch(
-          infrastructureResponse,
-        )
+        return admitRpc(request, name)
       }
       return new Response(null, { status: 404 })
     },
   })
 
+  let stopping: Promise<void> | undefined
   return {
-    stop: async () => {
-      await server.stop(true)
+    stop: () => {
+      if (stopping !== undefined) return stopping
+      acceptingRpc = false
+      stopping = (async () => {
+        /* Streams are intentionally long-lived, so close their connections;
+           RPC work has separate custody and must finish before stop resolves. */
+        await server.stop(true)
+        await Promise.all([...admittedRpcHandlers])
+      })()
+      return stopping
     },
   }
 }

@@ -1,17 +1,34 @@
-import { mkdir } from "node:fs/promises"
-import { dirname, resolve } from "node:path"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { dirname, join, resolve } from "node:path"
+
+import {
+  assertLinuxArtifactSizes,
+  compressLinuxRuntime,
+  sidecarArtifacts,
+  type DaemonCompileTarget,
+} from "./sidecar-artifacts"
 
 const projectRoot = resolve(import.meta.dir, "..")
 const entrypoint = resolve(projectRoot, "src", "daemon-sidecar.ts")
+const linuxRuntimeEntrypoint = resolve(
+  projectRoot,
+  "scripts",
+  "linux-runtime-launcher.ts",
+)
 
-type DaemonTarget = "bun-darwin-arm64" | "bun-darwin-x64"
-
-const buildDaemon = async (compileTarget: DaemonTarget, outfile: string) => {
+const buildDaemon = async (
+  source: string,
+  compileTarget: DaemonCompileTarget,
+  outfile: string,
+) => {
   await mkdir(dirname(outfile), { recursive: true })
   const result = await Bun.build({
-    entrypoints: [entrypoint],
+    entrypoints: [source],
     compile: {
-      target: compileTarget,
+      /* Bun 1.3.5 accepts and documents the baseline glibc spelling, while
+         its Target template literal omits that shorthand. */
+      target: compileTarget as Bun.Build.Target,
       outfile,
     },
     minify: true,
@@ -26,6 +43,23 @@ const buildDaemon = async (compileTarget: DaemonTarget, outfile: string) => {
   console.log(outfile)
 }
 
+const buildDaemonBundle = async (): Promise<Uint8Array> => {
+  const result = await Bun.build({
+    entrypoints: [entrypoint],
+    format: "esm",
+    minify: true,
+    sourcemap: "none",
+    target: "bun",
+  })
+  if (!result.success || result.outputs.length !== 1) {
+    for (const message of result.logs) {
+      console.error(message)
+    }
+    throw new Error("The Tend Linux daemon bundle could not be built.")
+  }
+  return new Uint8Array(await result.outputs[0]!.arrayBuffer())
+}
+
 const targetTripleResult = Bun.spawnSync({
   cmd: ["rustc", "--print", "host-tuple"],
   cwd: projectRoot,
@@ -38,19 +72,44 @@ if (targetTripleResult.exitCode !== 0) {
 }
 
 const targetTriple = targetTripleResult.stdout.toString().trim()
-const compileTarget =
-  process.platform === "darwin" && process.arch === "arm64"
-    ? "bun-darwin-arm64"
-    : process.platform === "darwin" && process.arch === "x64"
-      ? "bun-darwin-x64"
-      : undefined
-
-if (compileTarget === undefined) {
-  throw new Error("Tend currently builds its sidecar only on macOS.")
-}
-
-// The native daemon is an `externalBin`, resolved beside the app executable.
-await buildDaemon(
-  compileTarget,
-  resolve(projectRoot, "src-tauri", "binaries", `tend-daemon-${targetTriple}`),
+const artifacts = sidecarArtifacts(
+  projectRoot,
+  targetTriple,
+  process.platform,
+  process.arch,
 )
+
+await buildDaemon(
+  entrypoint,
+  artifacts.nativeDaemon.compileTarget,
+  artifacts.nativeDaemon.outfile,
+)
+
+const temporaryDirectory = await mkdtemp(join(tmpdir(), "tend-sidecar-build-"))
+try {
+  const runtimeOutfile = join(temporaryDirectory, "tend-bun-linux-x64")
+  await buildDaemon(
+    linuxRuntimeEntrypoint,
+    artifacts.linuxRuntime.compileTarget,
+    runtimeOutfile,
+  )
+  const runtime = new Uint8Array(await Bun.file(runtimeOutfile).arrayBuffer())
+  const runtimeArchive = compressLinuxRuntime(runtime)
+  const daemonBundle = await buildDaemonBundle()
+  assertLinuxArtifactSizes({
+    runtimeBytes: runtime.byteLength,
+    runtimeArchiveBytes: runtimeArchive.byteLength,
+    daemonBundleBytes: daemonBundle.byteLength,
+  })
+  await mkdir(dirname(artifacts.linuxRuntime.archiveOutfile), {
+    recursive: true,
+  })
+  await Promise.all([
+    writeFile(artifacts.linuxRuntime.archiveOutfile, runtimeArchive),
+    writeFile(artifacts.linuxDaemonBundle.outfile, daemonBundle),
+  ])
+  console.log(artifacts.linuxRuntime.archiveOutfile)
+  console.log(artifacts.linuxDaemonBundle.outfile)
+} finally {
+  await rm(temporaryDirectory, { recursive: true })
+}

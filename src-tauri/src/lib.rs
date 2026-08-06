@@ -76,6 +76,8 @@ fn replace_canvas_stream_cancellation(
 struct NativeState {
     settings: SettingsStore,
     socket_path: PathBuf,
+    linux_runtime_path: PathBuf,
+    linux_daemon_bundle_path: PathBuf,
     daemon: DaemonCoordinator,
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
@@ -87,12 +89,15 @@ impl NativeState {
         let home_directory = app.path().home_dir().map_err(|_| ())?;
         let config_directory = app.path().app_config_dir().map_err(|_| ())?;
         let data_directory = app.path().app_local_data_dir().map_err(|_| ())?;
+        let resource_directory = app.path().resource_dir().map_err(|_| ())?;
         Ok(Self {
             settings: SettingsStore::new(
                 config_directory.join("settings.json"),
                 TendSettings::defaults(&home_directory),
             ),
             socket_path: data_directory.join("tend.sock"),
+            linux_runtime_path: resource_directory.join("tend-bun-linux-x64.gz"),
+            linux_daemon_bundle_path: resource_directory.join("tend-daemon-linux-x64.mjs"),
             daemon: DaemonCoordinator::default(),
             launch_agent: LaunchAgent::new(&home_directory),
             attachments: AttachmentManager::new(),
@@ -116,7 +121,12 @@ impl NativeState {
         if cfg!(debug_assertions) {
             return false;
         }
-        let arguments = daemon::daemon_arguments(&self.socket_path, settings);
+        let arguments = daemon::daemon_arguments(
+            &self.socket_path,
+            settings,
+            &self.linux_runtime_path,
+            &self.linux_daemon_bundle_path,
+        );
         daemon::sidecar_path()
             .and_then(|program| self.launch_agent.install(&program, &arguments))
             .is_ok()
@@ -137,9 +147,12 @@ struct NativeBootstrap {
 fn native_bootstrap(state: State<'_, NativeState>) -> Result<NativeBootstrap, SettingsIssue> {
     let settings = state.settings.load_or_create()?;
     let login_autostart_enabled = state.refresh_launch_agent(&settings);
-    let daemon = state
-        .daemon
-        .ensure(&state.socket_path, &settings);
+    let daemon = state.daemon.ensure(
+        &state.socket_path,
+        &settings,
+        &state.linux_runtime_path,
+        &state.linux_daemon_bundle_path,
+    );
     Ok(NativeBootstrap {
         protocol_version: NATIVE_PROTOCOL_VERSION,
         socket_path: state.socket_path.to_string_lossy().into_owned(),

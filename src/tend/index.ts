@@ -361,6 +361,20 @@ export interface Terminal {
 // Machines (§10) — where a context runs, written explicitly in every context.
 // ---------------------------------------------------------------------------
 
+/** One already-reached daemon: local socket or the private local end of an
+ *  SSH tunnel. Wire callers do not need to know which. */
+export interface DaemonChannel {
+  readonly socketPath: string
+}
+
+/** The daemon-side realization of a context's machine declaration. Identity
+ *  is derived (`local` or strict `ssh -G` user@hostname), never authored. */
+export interface Machine {
+  readonly id: string
+  daemon(): Promise<DaemonChannel>
+  attach(sessionId: string): AttachCommand
+}
+
 /**
  * The declared machine a context file carries: hosting configuration, both
  * parts always written. Hosting reads the declaration; the §10 `Machine`

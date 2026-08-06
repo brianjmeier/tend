@@ -136,6 +136,33 @@ describe("spawn", () => {
     await writer.close()
   })
 
+  test("a hosting daemon records its assigned canonical machine identity", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-remote-sessions-"))
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await writer.write((document) => ({
+      ...document,
+      contexts: [bareContext("workers")],
+    }))
+    const fake = fakeTerminal()
+    const host = createSessionHost({
+      writer,
+      socketPath: "/tmp/remote-tend.sock",
+      machineId: "brian@dev.internal",
+    })
+    host.registerAdapter("workers", fake.terminal)
+
+    await host.verbsFor("workers").spawn({
+      displayName: "Remote worker",
+      launch: { executable: "sh" },
+    })
+
+    expect(sessionsOf(writer, "workers")[0]?.machine).toBe(
+      "brian@dev.internal",
+    )
+    await host.stop()
+    await writer.close()
+  })
+
   test("a spawn into a context that is not on the canvas is refused", async () => {
     const { writer, host } = await openWorld()
     await expect(
