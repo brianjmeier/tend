@@ -1,9 +1,12 @@
 import { describe, expect, spyOn, test } from "bun:test"
-import { mkdtemp } from "node:fs/promises"
+import { mkdir, mkdtemp, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { createSessionHost } from "./session-host"
+import {
+  createSessionHost,
+  type StartingAgentIdentity,
+} from "./session-host"
 import type { ContextRecord } from "./state-document"
 import { openStateWriter, type StateWriter } from "./state-writer"
 import { makeTendHandle } from "./tend-handle"
@@ -69,7 +72,13 @@ const fakeTerminal = (id = "fake") => {
   }
 }
 
-const openWorld = async () => {
+const openWorld = async (
+  options: {
+    programAdapterBinDirectory?: string
+    inheritedPath?: string
+    orphanCleanupCapacity?: number
+  } = {},
+) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
   const writer = await openStateWriter({ stateDirectory: directory })
   await writer.write((document) => ({
@@ -80,6 +89,7 @@ const openWorld = async () => {
   const host = createSessionHost({
     writer,
     socketPath: "/tmp/test-tend.sock",
+    ...options,
   })
   host.registerAdapter("workers", fake.terminal)
   host.registerAdapter("planner", fake.terminal)
@@ -124,6 +134,104 @@ describe("spawn", () => {
     await writer.close()
   })
 
+  test("a starting credential is discoverable before spawn and becomes durable only at publication", async () => {
+    const { writer, host, fake } = await openWorld()
+    const originalSpawn = fake.terminal.spawn.bind(fake.terminal)
+    let token = ""
+    let starting: StartingAgentIdentity | undefined
+    fake.terminal.spawn = (launch) => {
+      token = launch.env!.TEND_SESSION_TOKEN!
+      expect(host.resolveAgent(token)).toBeUndefined()
+      starting = host.resolveStartingAgent(token)
+      expect(starting).toMatchObject({ contextId: "workers" })
+      return originalSpawn(launch)
+    }
+
+    const { id } = await host.verbsFor("workers").spawn({
+      displayName: "Starts with discovery",
+      launch: { executable: "pi" },
+    })
+
+    expect(starting).toMatchObject({ sessionId: id, contextId: "workers" })
+    await starting!.publication
+    expect(host.resolveStartingAgent(token)).toBeUndefined()
+    expect(host.resolveAgent(token)).toEqual({
+      sessionId: id,
+      contextId: "workers",
+    })
+    expect(sessionsOf(writer, "workers")[0]!.token).toBe(token)
+    await writer.close()
+  })
+
+  test("an adapter rejection settles and removes its starting credential", async () => {
+    const { writer, host, fake } = await openWorld()
+    let token = ""
+    let starting: StartingAgentIdentity | undefined
+    fake.terminal.spawn = (launch) => {
+      token = launch.env!.TEND_SESSION_TOKEN!
+      starting = host.resolveStartingAgent(token)
+      return fakeTerminalSpawn(Promise.reject(new Error("spawn refused")))
+    }
+
+    await expect(
+      host.verbsFor("workers").spawn({
+        displayName: "Refused start",
+        launch: { executable: "pi" },
+      }),
+    ).rejects.toThrow("spawn refused")
+
+    await starting!.publication
+    expect(host.resolveStartingAgent(token)).toBeUndefined()
+    expect(host.resolveAgent(token)).toBeUndefined()
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    await host.stop()
+    await writer.close()
+  })
+
+  test("a refused durable publication invalidates startup before retiring the orphan", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-starting-write-"))
+    const backingWriter = await openStateWriter({ stateDirectory: directory })
+    await backingWriter.write((document) => ({
+      ...document,
+      contexts: [bareContext("workers")],
+    }))
+    const writer: StateWriter = {
+      ...backingWriter,
+      write: async () => {
+        throw new Error("publication refused")
+      },
+    }
+    const fake = fakeTerminal()
+    const host = createSessionHost({
+      writer,
+      socketPath: "/tmp/test-tend.sock",
+    })
+    host.registerAdapter("workers", fake.terminal)
+    const originalSpawn = fake.terminal.spawn.bind(fake.terminal)
+    let token = ""
+    let starting: StartingAgentIdentity | undefined
+    fake.terminal.spawn = (launch) => {
+      token = launch.env!.TEND_SESSION_TOKEN!
+      starting = host.resolveStartingAgent(token)
+      return originalSpawn(launch)
+    }
+
+    await expect(
+      host.verbsFor("workers").spawn({
+        displayName: "Unpublished start",
+        launch: { executable: "pi" },
+      }),
+    ).rejects.toThrow("publication refused")
+
+    await starting!.publication
+    expect(host.resolveStartingAgent(token)).toBeUndefined()
+    expect(host.resolveAgent(token)).toBeUndefined()
+    expect(sessionsOf(writer, "workers")).toEqual([])
+    expect(fake.kills).toEqual(["fake-1"])
+    await host.stop()
+    await backingWriter.close()
+  })
+
   test("sessions append in spawn order", async () => {
     const { writer, host } = await openWorld()
     const verbs = host.verbsFor("workers")
@@ -133,6 +241,139 @@ describe("spawn", () => {
       "One",
       "Two",
     ])
+    await writer.close()
+  })
+
+  test("overlays the private Pi shim path only on the runtime launch", async () => {
+    const binDirectory = "/private/tend/program-adapters-v1/bin"
+    const { writer, host, fake } = await openWorld({
+      programAdapterBinDirectory: binDirectory,
+      inheritedPath: "/inherited/bin",
+    })
+    const launch = {
+      executable: "pi",
+      args: ["work"],
+      env: {
+        PATH: "/authored/bin:/usr/bin",
+        TEND_PI_PARENT_PATH: "/forged/bin",
+        AUTHOR_VALUE: "kept",
+      },
+    }
+
+    await host.verbsFor("workers").spawn({ displayName: "Worker", launch })
+
+    expect(sessionsOf(writer, "workers")[0]!.launch).toEqual(launch)
+    expect(fake.spawns[0]).toEqual({
+      ...launch,
+      env: {
+        ...launch.env,
+        PATH: `${binDirectory}:${launch.env.PATH}`,
+        TEND_PI_PARENT_PATH: launch.env.PATH,
+        TEND_SOCKET: "/tmp/test-tend.sock",
+        TEND_SESSION_TOKEN: sessionsOf(writer, "workers")[0]!.token,
+      },
+    })
+    await host.stop()
+    await writer.close()
+  })
+
+  test("a refused adapter PATH consumes no terminal cleanup capacity", async () => {
+    const { writer, host, fake } = await openWorld({
+      programAdapterBinDirectory: "/private/tend/program-adapters-v1/bin",
+      inheritedPath: "",
+      orphanCleanupCapacity: 1,
+    })
+
+    await expect(
+      host.verbsFor("workers").spawn({
+        displayName: "Unsafe",
+        launch: { executable: "pi" },
+      }),
+    ).rejects.toThrow("Tend's Pi program adapter cannot prepare a safe PATH.")
+    const valid = host.verbsFor("workers").spawn({
+      displayName: "Safe",
+      launch: { executable: "pi", env: { PATH: "/usr/bin:/bin" } },
+    })
+
+    expect(
+      await Promise.race([
+        valid.then(() => "spawned"),
+        Bun.sleep(100).then(() => "blocked"),
+      ]),
+    ).toBe("spawned")
+    expect(fake.spawns).toHaveLength(1)
+    await host.stop()
+    await writer.close()
+  })
+
+  test("refuses a linked PATH spelling that would recurse into the Pi shim", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-pi-path-"))
+    const binDirectory = join(root, "bin")
+    const linkedDirectory = join(root, "linked-bin")
+    await mkdir(binDirectory)
+    await symlink(binDirectory, linkedDirectory, "dir")
+    const { writer, host, fake } = await openWorld({
+      programAdapterBinDirectory: binDirectory,
+      inheritedPath: `${linkedDirectory}:/usr/bin`,
+    })
+
+    await expect(
+      host.verbsFor("workers").spawn({
+        displayName: "Recursive",
+        launch: { executable: "pi" },
+      }),
+    ).rejects.toThrow("Tend's Pi program adapter cannot prepare a safe PATH.")
+    expect(fake.spawns).toEqual([])
+    await host.stop()
+    await writer.close()
+  })
+
+  test("refuses empty, relative, repeated, or control-bearing adapter PATH values", async () => {
+    const binDirectory = "/private/tend/program-adapters-v1/bin"
+    const { writer, host, fake } = await openWorld({
+      programAdapterBinDirectory: binDirectory,
+      inheritedPath: "/usr/bin:/bin",
+    })
+    for (const path of [
+      "",
+      "relative:/usr/bin",
+      `${binDirectory}:/usr/bin`,
+      "/usr/bin::/bin",
+      "/usr/bin:\n/bin",
+    ]) {
+      await expect(
+        host.verbsFor("workers").spawn({
+          displayName: "Unsafe",
+          launch: { executable: "pi", env: { PATH: path } },
+        }),
+      ).rejects.toThrow("Tend's Pi program adapter cannot prepare a safe PATH.")
+    }
+    expect(fake.spawns).toEqual([])
+    await host.stop()
+    await writer.close()
+  })
+
+  test("does not replace an author's absolute non-Pi executable", async () => {
+    const binDirectory = "/private/tend/program-adapters-v1/bin"
+    const { writer, host, fake } = await openWorld({
+      programAdapterBinDirectory: binDirectory,
+      inheritedPath: "/usr/bin:/bin",
+    })
+    const launch = {
+      executable: "/bin/sh",
+      args: ["-c", "exec pi work"],
+      cwd: "/tmp",
+    }
+
+    await host.verbsFor("workers").spawn({ displayName: "Nested Pi", launch })
+
+    expect(sessionsOf(writer, "workers")[0]!.launch).toEqual(launch)
+    expect(fake.spawns[0]!.executable).toBe("/bin/sh")
+    expect(fake.spawns[0]!.args).toEqual(launch.args)
+    expect(fake.spawns[0]!.env?.PATH).toBe(
+      `${binDirectory}:/usr/bin:/bin`,
+    )
+    await host.stop()
     await writer.close()
   })
 
@@ -458,6 +699,40 @@ describe("revive", () => {
     expect(fake.kills).toEqual(["fake-1"])
     expect(fake.spawns[1].executable).toBe("/bin/zsh")
     expect(fake.spawns[1].env?.TEND_SESSION_TOKEN).toBe(after.token)
+    await writer.close()
+  })
+
+  test("a revived credential is discoverable before spawn and replaces the durable token only at publication", async () => {
+    const { writer, host, fake } = await openWorld()
+    const verbs = host.verbsFor("workers")
+    const { id } = await verbs.spawn({
+      displayName: "Revive with discovery",
+      launch: { executable: "pi" },
+    })
+    const previousToken = sessionsOf(writer, "workers")[0]!.token
+    fake.living.clear()
+    await host.pollOnce()
+    const originalSpawn = fake.terminal.spawn.bind(fake.terminal)
+    let token = ""
+    let starting: StartingAgentIdentity | undefined
+    fake.terminal.spawn = (launch) => {
+      token = launch.env!.TEND_SESSION_TOKEN!
+      expect(token).not.toBe(previousToken)
+      expect(host.resolveAgent(token)).toBeUndefined()
+      starting = host.resolveStartingAgent(token)
+      expect(starting).toMatchObject({ sessionId: id, contextId: "workers" })
+      return originalSpawn(launch)
+    }
+
+    await verbs.revive(id)
+
+    await starting!.publication
+    expect(host.resolveStartingAgent(token)).toBeUndefined()
+    expect(host.resolveAgent(token)).toEqual({
+      sessionId: id,
+      contextId: "workers",
+    })
+    expect(sessionsOf(writer, "workers")[0]!.token).toBe(token)
     await writer.close()
   })
 
@@ -2405,6 +2680,94 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     await stopping
     expect(living).toBe(false)
     expect(sessionsOf(writer, "workers")).toEqual([])
+    await writer.close()
+  })
+
+  test("stop cannot publish a result between credential settlement and retirement", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-sessions-stop-settle-"))
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await writer.write((document) => ({
+      ...document,
+      contexts: [bareContext("workers")],
+    }))
+    const scheduled = new Map<unknown, { callback: () => void }>()
+    let notePollStarted!: () => void
+    let releasePoll!: () => void
+    const pollStarted = new Promise<void>((resolve) => {
+      notePollStarted = resolve
+    })
+    const pollGate = new Promise<void>((resolve) => {
+      releasePoll = resolve
+    })
+    let noteSpawnStarted!: () => void
+    let revealResult!: (id: string) => void
+    const spawnStarted = new Promise<void>((resolve) => {
+      noteSpawnStarted = resolve
+    })
+    const result = new Promise<string>((resolve) => {
+      revealResult = resolve
+    })
+    let spawnCount = 0
+    let token = ""
+    let retired = false
+    const host = createSessionHost({
+      writer,
+      socketPath: "/tmp/test-tend.sock",
+      timers: {
+        setTimeout: (callback) => {
+          const handle = { callback }
+          scheduled.set(handle, handle)
+          return handle
+        },
+        clearTimeout: (handle) => scheduled.delete(handle),
+      },
+    })
+    host.registerAdapter("workers", {
+      id: "stop-settle-race",
+      spawn: (launch) => {
+        spawnCount += 1
+        if (spawnCount === 1) return fakeTerminalSpawn("baseline")
+        token = launch.env!.TEND_SESSION_TOKEN!
+        noteSpawnStarted()
+        return fakeTerminalSpawn(result, async () => {
+          retired = true
+        })
+      },
+      alive: async () => {
+        notePollStarted()
+        await pollGate
+        return true
+      },
+      kill: async () => {},
+      attach: () => ({ argv: ["stop-settle-race"] }),
+    })
+    await host.verbsFor("workers").spawn({
+      displayName: "Baseline",
+      launch: { executable: "sh" },
+    })
+    host.startPolling()
+    ;[...scheduled.values()][0]!.callback()
+    await pollStarted
+
+    const spawning = host.verbsFor("workers").spawn({
+      displayName: "Settled before result",
+      launch: { executable: "sh" },
+    })
+    await spawnStarted
+    const stopping = host.stop()
+    revealResult("resolved-during-stop")
+    const outcome = await spawning.then(
+      () => "published" as const,
+      (error: unknown) => error,
+    )
+    releasePoll()
+    await stopping
+
+    expect(outcome).toEqual(expect.objectContaining({ message: ADAPTER_TIMEOUT }))
+    expect(retired).toBe(true)
+    expect(host.resolveStartingAgent(token)).toBeUndefined()
+    expect(host.resolveAgent(token)).toBeUndefined()
+    expect(sessionsOf(writer, "workers")).toHaveLength(1)
     await writer.close()
   })
 

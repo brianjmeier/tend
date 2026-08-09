@@ -1,5 +1,17 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, readFile, rmdir, unlink, writeFile } from "node:fs/promises"
+import { existsSync } from "node:fs"
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  rmdir,
+  stat,
+  unlink,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -118,6 +130,9 @@ const fakeConnection = (
     runRemote: async (argv, options) => {
       calls.push({ argv: [...argv], stdin: options?.stdin })
       if (argv[3] === "tend-preflight") return result(0)
+      if (argv.includes("tend-user-environment-probe")) {
+        return result(0, "tend-user-environment-ready\n")
+      }
       if (argv[3] === "tend-root-inspect") return rootInspection
       if (argv[3] === "tend-lock-inspect") {
         return result(0, lockToken === argv[7] ? "mine\n" : "missing\n")
@@ -130,7 +145,12 @@ const fakeConnection = (
         return result(0)
       }
       if (argv[3] === "tend-recover") return result(0, "valid\n")
-      return answer(argv, options?.stdin)
+      const response = answer(argv, options?.stdin)
+      return argv[3] === "tend-start" &&
+        response.exitCode === 0 &&
+        response.stdout === ""
+        ? { ...response, stdout: "4242\n" }
+        : response
     },
     spawnRemote: async (argv) => {
       calls.push({ argv: [...argv], stdin: undefined })
@@ -179,10 +199,7 @@ describe("remote Tend daemon provisioning", () => {
       run: async (argv) => {
         calls.push([...argv])
         if (argv[1] === "-G") {
-          return result(
-            0,
-            "hostname dev.internal\nuser brian\n",
-          )
+          return result(0, "hostname dev.internal\nuser brian\n")
         }
         if (argv.includes("check")) return result(0)
         if (argv.includes("forward")) {
@@ -202,6 +219,9 @@ describe("remote Tend daemon provisioning", () => {
         if (remote.includes("'uname' '-m'")) return result(0, "x86_64\n")
         if (remote.includes("'id' '-u'")) return result(0, "1000\n")
         if (remote.includes("'tend-preflight'")) return result(0)
+        if (remote.includes("'tend-user-environment-probe'")) {
+          return result(0, "tend-user-environment-ready\n")
+        }
         if (remote.includes("'tend-root-inspect'")) return result(0)
         if (remote.includes("'tend-lock-inspect'")) {
           return result(0, lockHeld ? "mine\n" : "missing\n")
@@ -289,7 +309,8 @@ describe("remote Tend daemon provisioning", () => {
       runRemote: async (argv) => {
         calls.push([...argv])
         if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
-        if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+        if (argv[0] === "uname" && argv[1] === "-m")
+          return result(0, "x86_64\n")
         if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
         if (
           argv[3] === "tend-preflight" ||
@@ -298,6 +319,9 @@ describe("remote Tend daemon provisioning", () => {
           argv[3] === "tend-gc"
         ) {
           return result(0)
+        }
+        if (argv.includes("tend-user-environment-probe")) {
+          return result(0, "tend-user-environment-ready\n")
         }
         if (argv[3] === "tend-lock-inspect") {
           return result(
@@ -347,9 +371,7 @@ describe("remote Tend daemon provisioning", () => {
       machineId: "brian@dev.internal",
       socketPath: "/tmp/tend-ssh-501/remote.sock",
     })
-    expect(
-      calls.filter((argv) => argv[3] === "tend-lock-stop"),
-    ).toHaveLength(1)
+    expect(calls.filter((argv) => argv[3] === "tend-lock-stop")).toHaveLength(1)
     expect(forwards).toEqual([
       ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
     ])
@@ -382,10 +404,7 @@ describe("remote Tend daemon provisioning", () => {
     )
     expect(fake.calls.some((call) => call.argv[3] === "tend-gc")).toBe(true)
     expect(fake.forwards).toEqual([
-      [
-        "/tmp/tend-ssh-501/remote.sock",
-        "/tmp/tend-daemon-1000/tend.sock",
-      ],
+      ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
     ])
   })
 
@@ -481,9 +500,9 @@ describe("remote Tend daemon provisioning", () => {
     expect(uploads[1]?.argv[4]).toMatch(
       /^\/tmp\/tend-daemon-1000\/artifacts\/daemon-0\.1\.7-[0-9a-f]{64}\.incoming-[0-9a-f]{16}\/daemon\.mjs$/,
     )
-    expect(
-      fake.calls.some((call) => call.argv[2]?.includes("gzip -cd")),
-    ).toBe(true)
+    expect(fake.calls.some((call) => call.argv[2]?.includes("gzip -cd"))).toBe(
+      true,
+    )
     const runtimeInstall = fake.calls.find(
       (call) => call.argv[3] === "tend-install-runtime",
     )
@@ -517,16 +536,138 @@ describe("remote Tend daemon provisioning", () => {
       String(daemonBundle.byteLength),
     ])
 
-    const start = fake.calls.find((call) => call.argv[3] === "tend-start")
-    expect(start?.argv.slice(3)).toEqual([
-      "tend-start",
-      "/tmp/tend-daemon-1000/active/runtime",
-      "/tmp/tend-daemon-1000/active/daemon.mjs",
-      "/tmp/tend-daemon-1000/tend.sock",
-      "/tmp/tend-daemon-1000/contexts",
-      "brian@dev.internal",
-    ])
     expect(fake.forwards).toHaveLength(1)
+  })
+
+  test("a remote daemon runs in the user's existing login environment without changing it", async () => {
+    const root = await mkdtemp("/tmp/tend-login-env-")
+    const home = join(root, "home")
+    const bin = join(home, ".local", "bin")
+    const configDirectory = join(home, ".config", "zellij")
+    const profile = join(home, ".profile")
+    const zellij = join(bin, "zellij")
+    const config = join(configDirectory, "config.kdl")
+    const runtime = join(root, "active", "runtime")
+    const bundle = join(root, "active", "daemon.mjs")
+    const evidence = `${root}/tend.sock.evidence`
+    const profileContents = `export PATH="$HOME/.local/bin:$PATH"\nexport ZELLIJ_CONFIG_FILE="$HOME/.config/zellij/config.kdl"\nexport TEND_LOGIN_SENTINEL=login-environment-loaded\n`
+    const zellijContents = `#!/bin/sh
+set -eu
+printf '%s:%s\n' "$(cat "$ZELLIJ_CONFIG_FILE")" "$TEND_LOGIN_SENTINEL"
+`
+    const configContents = "user-zellij-config\n"
+    await Promise.all([
+      mkdir(bin, { recursive: true }),
+      mkdir(configDirectory, { recursive: true }),
+      mkdir(join(root, "active"), { recursive: true }),
+    ])
+    await Promise.all([
+      writeFile(profile, profileContents, { mode: 0o600 }),
+      writeFile(zellij, zellijContents, { mode: 0o700 }),
+      writeFile(config, configContents, { mode: 0o600 }),
+      writeFile(
+        runtime,
+        `#!/bin/sh
+set -eu
+socket=
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = --socket-path ]; then socket=$2; shift 2; continue; fi
+  shift
+done
+resolved=$(command -v zellij || true)
+configured=$(printenv ZELLIJ_CONFIG_FILE 2>/dev/null || true)
+sentinel=$(printenv TEND_LOGIN_SENTINEL 2>/dev/null || true)
+probe=$(zellij --version 2>/dev/null || true)
+printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$HOME" "$sentinel" "$resolved" "$configured" "$probe" > "$socket.evidence"
+`,
+        { mode: 0o700 },
+      ),
+      writeFile(bundle, "daemon", { mode: 0o600 }),
+    ])
+    await Promise.all([chmod(zellij, 0o700), chmod(runtime, 0o700)])
+    const snapshotUserSetup = async () => ({
+      directories: await Promise.all(
+        [
+          home,
+          join(home, ".local"),
+          bin,
+          join(home, ".config"),
+          configDirectory,
+        ].map(async (directory) => (await readdir(directory)).sort()),
+      ),
+      files: await Promise.all(
+        [profile, zellij, config].map(async (path) => ({
+          contents: await readFile(path, "utf8"),
+          mode: (await stat(path)).mode & 0o777,
+        })),
+      ),
+    })
+    const userSetupBefore = await snapshotUserSetup()
+
+    try {
+      const remoteEnvironment = {
+        HOME: home,
+        LOGNAME: "tend-test",
+        PATH: "/usr/bin:/bin",
+        SHELL: "/bin/sh",
+        USER: "tend-test",
+      }
+      let startReturned = false
+      let launcherPid = ""
+      const fake = fakeConnection((argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") {
+          return result(0, "Linux\n")
+        }
+        if (argv[0] === "uname" && argv[1] === "-m") {
+          return result(0, "x86_64\n")
+        }
+        if (argv[0] === "id" && argv[1] === "-u") {
+          return result(0, "1000\n")
+        }
+        if (argv[0] === "curl") {
+          return startReturned ? result(0, health()) : result(7)
+        }
+        if (argv[3] === "tend-start") {
+          const launched = Bun.spawnSync([...argv], {
+            env: remoteEnvironment,
+            stdout: "pipe",
+            stderr: "pipe",
+          })
+          const stdout = new TextDecoder().decode(launched.stdout)
+          expect(stdout).toMatch(/^[1-9][0-9]{0,9}\n$/)
+          launcherPid = stdout.slice(0, -1)
+          startReturned = launched.exitCode === 0
+          return result(
+            launched.exitCode,
+            stdout,
+            new TextDecoder().decode(launched.stderr),
+          )
+        }
+        return result(0)
+      })
+      const provisioner = createRemoteDaemonProvisioner({
+        ...options(fake.connection, async () => new Uint8Array([1])),
+        remoteRoot: root,
+        sleep: (milliseconds) => Bun.sleep(Math.min(milliseconds, 10)),
+      })
+
+      await provisioner.ensure()
+
+      for (
+        let attempt = 0;
+        attempt < 100 && !existsSync(evidence);
+        attempt += 1
+      ) {
+        await Bun.sleep(10)
+      }
+
+      expect(await readFile(evidence, "utf8")).toBe(
+        `pid=${launcherPid}\nhome=${home}\nsentinel=login-environment-loaded\nzellij=${zellij}\nconfig=${config}\nprobe=user-zellij-config:login-environment-loaded\n`,
+      )
+      expect(await snapshotUserSetup()).toEqual(userSetupBefore)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 
   test("a mismatched Tend is replaced only through exact owner, active-pair, and argv identity", async () => {
@@ -557,16 +698,12 @@ describe("remote Tend daemon provisioning", () => {
     expect(retire?.argv[2]).toContain('readlink "/proc/$pid/exe"')
     expect(retire?.argv[2]).toContain('cmp -s - "/proc/$pid/cmdline"')
     expect(retire?.argv[2]).toContain('[ ! -L "$bundle" ]')
-    expect(retire?.argv[2]).toContain(
-      `[ "$(stat -c %s "$1")" -le 128 ]`,
-    )
+    expect(retire?.argv[2]).toContain(`[ "$(stat -c %s "$1")" -le 128 ]`)
     expect(retire?.argv[2]).toContain('kill -TERM "$pid"')
     expect(retire?.argv[2]).toContain(`kill -KILL "$pid"
   attempt=0
   while process_is_exact && [ "$attempt" -lt 10 ]`)
-    expect(retire?.argv[2]).toContain(
-      `if process_is_exact; then exit 1; fi`,
-    )
+    expect(retire?.argv[2]).toContain(`if process_is_exact; then exit 1; fi`)
     expect(retire?.argv.slice(3)).toEqual([
       "tend-retire",
       "/tmp/tend-daemon-1000/tend.sock.lock",
@@ -587,7 +724,9 @@ describe("remote Tend daemon provisioning", () => {
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
       if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
       if (argv[0] === "curl") {
-        const retired = fake.calls.some((call) => call.argv[3] === "tend-retire")
+        const retired = fake.calls.some(
+          (call) => call.argv[3] === "tend-retire",
+        )
         return result(0, health(retired ? "0.1.7" : "0.1.6"))
       }
       if (argv[3] === "tend-artifact-state") {
@@ -651,7 +790,8 @@ describe("remote Tend daemon provisioning", () => {
     for (const ambiguousArtifact of ["runtime", "bundle"] as const) {
       const fake = fakeConnection((argv) => {
         if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
-        if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+        if (argv[0] === "uname" && argv[1] === "-m")
+          return result(0, "x86_64\n")
         if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
         if (argv[3] === "tend-prepare") return result(0)
         if (argv[0] === "curl") return result(0, health("0.1.6"))
@@ -767,7 +907,8 @@ describe("remote Tend daemon provisioning", () => {
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
       if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
       if (argv[0] === "curl") {
-        if (phase === "healthy" || phase === "started") return result(0, health())
+        if (phase === "healthy" || phase === "started")
+          return result(0, health())
         return result(7)
       }
       if (argv[0] === "test") return result(1)

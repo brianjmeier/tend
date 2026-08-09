@@ -214,6 +214,23 @@ test("production installs the one signal owner before slow boot begins", async (
   expect(source).toContain("custody.checkpoint()")
 })
 
+test("private program adapters materialize before session process admission", async () => {
+  const source = await Bun.file(
+    new URL("./daemon-sidecar.ts", import.meta.url),
+  ).text()
+  const materialized = source.indexOf("await materializeProgramAdapters({")
+  const sessions = source.indexOf("createSessionHost({")
+
+  expect(materialized).toBeGreaterThanOrEqual(0)
+  expect(sessions).toBeGreaterThan(materialized)
+  expect(source).toContain(
+    "programAdapterBinDirectory: programAdapters.binDirectory",
+  )
+  expect(source).toContain(
+    "resolveStartingAgent: (token) => sessions.resolveStartingAgent(token)",
+  )
+})
+
 test("startup rollback preserves lock and socket endpoints replaced by a successor owner", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-sidecar-endpoints-"))
   const lockPath = join(root, "tend.sock.lock")

@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import {
+  chmodSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -10,9 +15,165 @@ import { join } from "node:path"
 import {
   assertEmbeddedProgramAdapterSources,
   INTERNAL_PROGRAM_ADAPTER_SOURCES,
+  materializeProgramAdapters,
 } from "./source"
 
 describe("the internal program-adapter source seam", () => {
+  test("materializes the exact Pi extension and a private executable shim in Tend's state root", async () => {
+    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+
+    const materialized = await materializeProgramAdapters({ stateDirectory })
+
+    expect(readFileSync(materialized.piExtensionPath, "utf8")).toBe(
+      INTERNAL_PROGRAM_ADAPTER_SOURCES.pi.source,
+    )
+    expect(statSync(materialized.piExtensionPath).mode & 0o777).toBe(0o600)
+    expect(statSync(materialized.binDirectory).mode & 0o777).toBe(0o700)
+    expect(statSync(join(materialized.binDirectory, "pi")).mode & 0o777).toBe(
+      0o700,
+    )
+  })
+
+  test("an unchanged restart reuses the exact materialized adapter files", async () => {
+    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+    const first = await materializeProgramAdapters({ stateDirectory })
+    const extensionIdentity = statSync(first.piExtensionPath)
+    const shimIdentity = statSync(join(first.binDirectory, "pi"))
+
+    const second = await materializeProgramAdapters({ stateDirectory })
+
+    expect(second).toEqual(first)
+    expect(statSync(second.piExtensionPath).ino).toBe(extensionIdentity.ino)
+    expect(statSync(join(second.binDirectory, "pi")).ino).toBe(
+      shimIdentity.ino,
+    )
+  })
+
+  test("refuses a linked adapter directory before writing through it", async () => {
+    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+    const outsideDirectory = mkdtempSync(join(tmpdir(), "outside-program-adapters-"))
+    symlinkSync(
+      outsideDirectory,
+      join(stateDirectory, "program-adapters-v1"),
+      "dir",
+    )
+
+    await expect(
+      materializeProgramAdapters({ stateDirectory }),
+    ).rejects.toThrow("Tend's private program-adapter state is unsafe.")
+    expect(readdirSync(outsideDirectory)).toEqual([])
+  })
+
+  test("refuses a linked adapter file without changing its target", async () => {
+    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+    const materialized = await materializeProgramAdapters({ stateDirectory })
+    const outsideFile = join(
+      mkdtempSync(join(tmpdir(), "outside-program-adapter-")),
+      "keep.txt",
+    )
+    writeFileSync(outsideFile, "outside stays\n")
+    unlinkSync(materialized.piExtensionPath)
+    symlinkSync(outsideFile, materialized.piExtensionPath)
+
+    await expect(
+      materializeProgramAdapters({ stateDirectory }),
+    ).rejects.toThrow("Tend's private program-adapter state is unsafe.")
+    expect(readFileSync(outsideFile, "utf8")).toBe("outside stays\n")
+  })
+
+  test("the Pi shim restores PATH, adds one explicit extension, and preserves process I/O and exit", async () => {
+    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+    const downstreamDirectory = mkdtempSync(join(tmpdir(), "downstream-pi-"))
+    const materialized = await materializeProgramAdapters({ stateDirectory })
+    const downstreamPi = join(downstreamDirectory, "pi")
+    writeFileSync(
+      downstreamPi,
+      `#!/bin/sh
+printf 'path=<%s>\\n' "$PATH"
+for argument do printf 'arg=<%s>\\n' "$argument"; done
+IFS= read -r input
+printf 'stdin=<%s>\\n' "$input"
+printf 'stderr-marker\\n' >&2
+exit 23
+`,
+    )
+    chmodSync(downstreamPi, 0o700)
+    const child = Bun.spawn(
+      [join(materialized.binDirectory, "pi"), "--no-extensions", "work now"],
+      {
+        env: {
+          PATH: `${materialized.binDirectory}:${downstreamDirectory}`,
+          TEND_PI_PARENT_PATH: downstreamDirectory,
+        },
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    )
+    child.stdin.write("from-stdin\n")
+    child.stdin.end()
+    const [exitCode, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ])
+
+    expect(exitCode).toBe(23)
+    expect(stdout).toBe(
+      [
+        `path=<${downstreamDirectory}>`,
+        "arg=<--extension>",
+        `arg=<${materialized.piExtensionPath}>`,
+        "arg=<--no-extensions>",
+        "arg=<work now>",
+        "stdin=<from-stdin>",
+        "",
+      ].join("\n"),
+    )
+    expect(stderr).toBe("stderr-marker\n")
+  })
+
+  test("the Pi shim becomes the downstream process for signal delivery", async () => {
+    const stateDirectory = mkdtempSync(join(tmpdir(), "tend-program-adapters-"))
+    const downstreamDirectory = mkdtempSync(join(tmpdir(), "downstream-pi-"))
+    const materialized = await materializeProgramAdapters({ stateDirectory })
+    const pidFile = join(downstreamDirectory, "pid")
+    const downstreamPi = join(downstreamDirectory, "pi")
+    writeFileSync(
+      downstreamPi,
+      `#!/bin/sh
+trap 'printf "%s\\n" signal-received; exit 42' TERM
+printf '%s' "$$" > "$PID_FILE"
+while :; do /bin/sleep 1; done
+`,
+    )
+    chmodSync(downstreamPi, 0o700)
+    const child = Bun.spawn([join(materialized.binDirectory, "pi")], {
+      env: {
+        PATH: `${materialized.binDirectory}:${downstreamDirectory}`,
+        TEND_PI_PARENT_PATH: downstreamDirectory,
+        PID_FILE: pidFile,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    const deadline = Date.now() + 2_000
+    while (!(await Bun.file(pidFile).exists()) && Date.now() < deadline) {
+      await Bun.sleep(10)
+    }
+    expect(Number(readFileSync(pidFile, "utf8"))).toBe(child.pid)
+
+    child.kill("SIGTERM")
+    const [exitCode, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ])
+    expect(exitCode).toBe(42)
+    expect(stdout).toBe("signal-received\n")
+    expect(stderr).toBe("")
+  })
+
   test("embeds the exact tested Pi extension bytes", async () => {
     const file = new URL("./pi-extension.ts", import.meta.url)
     const source = readFileSync(file, "utf8")

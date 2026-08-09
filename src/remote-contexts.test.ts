@@ -2352,6 +2352,63 @@ test("an initially unreachable declared machine stays on the merged canvas recon
   await coordinator.stop()
 })
 
+test("a multi-cause provisioning failure is preserved instead of presented as machine-unreachable", async () => {
+  const machineId = "brian@dev.internal"
+  const machineUnavailable = new Error(
+    `The machine "${machineId}" is unreachable.`,
+  )
+  const releaseFailure = new Error("the provisioning lock could not be released")
+  const provisioningFailure = new AggregateError(
+    [machineUnavailable, releaseFailure],
+    machineUnavailable.message,
+  )
+  let daemonFailure: Error | undefined = provisioningFailure
+  const calls: string[] = []
+  const client: DaemonChannelClient = {
+    rpc: async (name) => {
+      calls.push(name)
+      throw new Error(`unexpected ${name}`)
+    },
+    view: async () => "",
+    readSnapshots: async () => {},
+  }
+  const gateway: RemoteMachineGateway = {
+    resolve: async () => ({
+      id: machineId,
+      label: "dev-brian",
+      daemon: async () => {
+        const failure = daemonFailure
+        daemonFailure = undefined
+        if (failure !== undefined) throw failure
+        return client
+      },
+      wrapAttach: (command) => command,
+    }),
+    stop: async () => {},
+  }
+  const coordinator = createRemoteContextCoordinator({
+    gateway,
+    merger: createSnapshotMerger({ local: empty }),
+    collectFiles: async () => [...transferredFiles],
+  })
+
+  await expect(
+    coordinator.syncContext({
+      directoryName: "workers",
+      directory: "/contexts/workers",
+      contextId: "workers",
+      title: "Workers",
+      host: "dev-brian",
+      terminalId: "fake",
+      fingerprint: "fp-1",
+    }),
+  ).rejects.toBe(provisioningFailure)
+
+  expect(coordinator.clientForContext("workers")).toBeUndefined()
+  expect(calls).toEqual([])
+  await coordinator.stop()
+})
+
 test("an ambiguous first activation is re-synced instead of cached as complete", async () => {
   const machineId = "brian@dev.internal"
   let syncs = 0

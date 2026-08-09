@@ -571,6 +571,7 @@ export const createRemoteContextCoordinator = (options: {
 
   const isUnavailable = (machineId: string, error: unknown): boolean =>
     error instanceof Error &&
+    !(error instanceof AggregateError) &&
     error.message === machineUnreachableMessage(machineId)
 
   const startMachine = (

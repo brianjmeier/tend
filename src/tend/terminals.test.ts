@@ -15,6 +15,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
+  makeCommandRunner,
   tmux,
   zellij,
   type CommandResult,
@@ -204,6 +205,41 @@ describe.each(adapterCases)("$name retirable spawn contract", (adapterCase) => {
   })
 })
 
+describe.each([
+  {
+    name: "zellij",
+    make: (runner: CommandRunner, environmentDirectory: string) =>
+      zellij({ runner, environmentDirectory }),
+    absent: (argv: readonly string[]): Partial<CommandResult> | undefined =>
+      argv.includes("list-sessions") ? { stdout: "" } : undefined,
+  },
+  {
+    name: "tmux",
+    make: (runner: CommandRunner, environmentDirectory: string) =>
+      tmux({ runner, environmentDirectory }),
+    absent: (argv: readonly string[]): Partial<CommandResult> | undefined =>
+      argv.includes("has-session") ? { exitCode: 1 } : undefined,
+  },
+])("$name private wrapper path custody", (adapterCase) => {
+  test("a path-like session id cannot remove a file outside the private directory", async () => {
+    const parent = await mkdtemp(join(tmpdir(), "tend-wrapper-path-test-"))
+    const environmentDirectory = join(parent, "environment")
+    const victim = join(parent, "victim.sh")
+    await mkdir(environmentDirectory, { mode: 0o700 })
+    await writeFile(victim, "untouched", { mode: 0o700 })
+    const { runner } = fakeRunner(adapterCase.absent)
+
+    try {
+      await expect(
+        adapterCase.make(runner, environmentDirectory).kill("../victim"),
+      ).resolves.toBeUndefined()
+      expect(await readFile(victim, "utf8")).toBe("untouched")
+    } finally {
+      await rm(parent, { recursive: true, force: true })
+    }
+  })
+})
+
 describe("zellij", () => {
   test("declares its id — the string move compares", () => {
     expect(zellij().id).toBe("zellij")
@@ -242,7 +278,8 @@ describe("zellij", () => {
     const wrapperStat = await lstat(wrapperPath)
     expect(wrapperStat.isFile()).toBe(true)
     expect(wrapperStat.isSymbolicLink()).toBe(false)
-    expect(wrapperStat.mode & 0o077).toBe(0)
+    expect(wrapperStat.mode & 0o7777).toBe(0o700)
+    expect(wrapperStat.nlink).toBe(1)
     expect(await readFile(wrapperPath, "utf8")).toContain(
       `TEND_SESSION_TOKEN=credential-'"'"'line\ntwo`,
     )
@@ -500,32 +537,225 @@ describe("tmux", () => {
   })
 
   test("spawn creates a detached session on the private socket", async () => {
+    const environmentDirectory = await mkdtemp(
+      join(tmpdir(), "tend-tmux-env-test-"),
+    )
+    const { calls, runner } = fakeRunner((argv) =>
+      argv.includes("has-session") ? { exitCode: 1 } : undefined,
+    )
+    const terminal = tmux({ runner, environmentDirectory })
+    const secret = "credential-'line\ntwo"
+    try {
+      const id = await terminal.spawn({
+        executable: "/bin/zsh",
+        args: ["-lc", "echo hi"],
+        cwd: "/tmp/work",
+        env: {
+          GH_PAGER: "pager-credential",
+          TEND_SESSION_TOKEN: secret,
+        },
+      }).result
+      expect(id.startsWith("tend-")).toBe(true)
+      const [argv] = calls
+      expect(argv[0]).toBe("tmux")
+      expect(argv[1]).toBe("-L")
+      expect(argv[2]).toMatch(/^tend-\d+$/)
+      expect(argv).toContain("new-session")
+      expect(argv).toContain("-d")
+      expect(argv).toContain("-s")
+      expect(argv[argv.indexOf("-s") + 1]).toBe(id)
+      expect(argv[argv.indexOf("-c") + 1]).toBe("/tmp/work")
+      expect(argv).not.toContain("-e")
+      const serializedArgv = argv.join("\0")
+      expect(serializedArgv).not.toContain("GH_PAGER")
+      expect(serializedArgv).not.toContain("TEND_SESSION_TOKEN")
+      expect(serializedArgv).not.toContain("pager-credential")
+      expect(serializedArgv).not.toContain(secret)
+      const wrapperPath = `${environmentDirectory}/${id}.sh`
+      expect(argv.slice(argv.indexOf("--") + 1)).toEqual([
+        wrapperPath,
+        "/bin/zsh",
+        "-lc",
+        "echo hi",
+      ])
+      expect(await readFile(wrapperPath, "utf8")).toContain(
+        `TEND_SESSION_TOKEN=credential-'"'"'line\ntwo`,
+      )
+      const wrapperStat = await lstat(wrapperPath)
+      expect(wrapperStat.mode & 0o7777).toBe(0o700)
+      expect(wrapperStat.nlink).toBe(1)
+
+      await terminal.kill(id)
+      expect(await Bun.file(wrapperPath).exists()).toBe(false)
+    } finally {
+      await rm(environmentDirectory, { recursive: true, force: true })
+    }
+  })
+
+  const thrownSpawnFailure = new Error("spawn transport failed")
+  test.each([
+    {
+      name: "a thrown spawn",
+      failCreate: (): CommandResult => {
+        throw thrownSpawnFailure
+      },
+      expectFailure: async (result: Promise<string>) => {
+        await expect(result).rejects.toBe(thrownSpawnFailure)
+      },
+    },
+    {
+      name: "a rejected spawn",
+      failCreate: (): CommandResult => ({
+        exitCode: 1,
+        stdout: "",
+        stderr: "create rejected",
+      }),
+      expectFailure: async (result: Promise<string>) => {
+        await expect(result).rejects.toThrow(/create rejected/)
+      },
+    },
+  ])("$name removes its credential wrapper", async (failureCase) => {
+    const environmentDirectory = await mkdtemp(
+      join(tmpdir(), "tend-tmux-failed-spawn-"),
+    )
+    let wrapperContainedSecret = false
+    const calls: string[][] = []
+    const operation = tmux({
+      runner: {
+        run: async (argv) => {
+          calls.push([...argv])
+          if (argv.includes("new-session")) {
+            const wrapperNames = await readdir(environmentDirectory)
+            expect(wrapperNames).toHaveLength(1)
+            wrapperContainedSecret = (
+              await readFile(
+                join(environmentDirectory, wrapperNames[0]!),
+                "utf8",
+              )
+            ).includes("credential")
+            return failureCase.failCreate()
+          }
+          return {
+            exitCode: argv.includes("has-session") ? 1 : 0,
+            stdout: "",
+            stderr: "",
+          }
+        },
+      },
+      environmentDirectory,
+    }).spawn({
+      executable: "/bin/sh",
+      env: { TEND_SESSION_TOKEN: "credential" },
+    })
+
+    try {
+      await failureCase.expectFailure(operation.result)
+      expect(wrapperContainedSecret).toBe(true)
+      expect(calls.some((argv) => argv.includes("kill-session"))).toBe(true)
+      expect(calls.some((argv) => argv.includes("has-session"))).toBe(true)
+      expect(await readdir(environmentDirectory)).toEqual([])
+    } finally {
+      await rm(environmentDirectory, { recursive: true, force: true })
+    }
+  })
+
+  test.each([
+    {
+      name: "the session is still alive",
+      verification: { exitCode: 0, stdout: "", stderr: "" },
+      expectedFailure: /cleanup rejected/,
+    },
+    {
+      name: "absence verification fails",
+      verification: {
+        exitCode: 2,
+        stdout: "",
+        stderr: "verification failed",
+      },
+      expectedFailure: /verification failed/,
+    },
+  ])(
+    "a rejected spawn preserves its wrapper when $name",
+    async ({ verification, expectedFailure }) => {
+      const environmentDirectory = await mkdtemp(
+        join(tmpdir(), "tend-tmux-unverified-spawn-"),
+      )
+      const { calls, runner } = fakeRunner((argv) => {
+        if (argv.includes("new-session")) {
+          return { exitCode: 1, stderr: "create rejected" }
+        }
+        if (argv.includes("kill-session")) {
+          return { exitCode: 1, stderr: "cleanup rejected" }
+        }
+        if (argv.includes("has-session")) return verification
+        return undefined
+      })
+      const operation = tmux({ runner, environmentDirectory }).spawn({
+        executable: "/bin/sh",
+        env: { TEND_SESSION_TOKEN: "credential" },
+      })
+
+      try {
+        await expect(operation.result).rejects.toThrow(expectedFailure)
+        const created = calls.find((argv) => argv.includes("new-session"))!
+        const mintedId = created[created.indexOf("-s") + 1]!
+        const killed = calls.find((argv) => argv.includes("kill-session"))!
+        const inspected = calls.find((argv) => argv.includes("has-session"))!
+        expect(killed[killed.indexOf("-t") + 1]).toBe(`=${mintedId}`)
+        expect(inspected[inspected.indexOf("-t") + 1]).toBe(`=${mintedId}`)
+        expect(await readdir(environmentDirectory)).toHaveLength(1)
+      } finally {
+        await rm(environmentDirectory, { recursive: true, force: true })
+      }
+    },
+  )
+
+  test("a launch without environment runs its executable directly", async () => {
+    const environmentDirectory = await mkdtemp(
+      join(tmpdir(), "tend-tmux-plain-spawn-"),
+    )
     const { calls, runner } = fakeRunner()
-    const terminal = tmux({ runner })
-    const id = await terminal.spawn({
-      executable: "/bin/zsh",
-      args: ["-lc", "echo hi"],
-      cwd: "/tmp/work",
-      env: { GH_PAGER: "cat" },
-    }).result
-    expect(id.startsWith("tend-")).toBe(true)
-    const [argv] = calls
-    expect(argv[0]).toBe("tmux")
-    expect(argv[1]).toBe("-L")
-    expect(argv[2]).toMatch(/^tend-\d+$/)
-    expect(argv).toContain("new-session")
-    expect(argv).toContain("-d")
-    expect(argv).toContain("-s")
-    expect(argv[argv.indexOf("-s") + 1]).toBe(id)
-    expect(argv[argv.indexOf("-c") + 1]).toBe("/tmp/work")
-    /* tmux >= 3.2 carries the session environment in the session itself;
-       the launched process argv never contains `/usr/bin/env` or an
-       environment assignment. */
-    expect(argv).toContain("-e")
-    expect(argv).toContain("GH_PAGER=cat")
-    const tail = argv.slice(argv.indexOf("--") + 1)
-    expect(tail).toEqual(["/bin/zsh", "-lc", "echo hi"])
-    expect(tail.join("\0")).not.toContain("GH_PAGER=cat")
+    try {
+      await tmux({ runner, environmentDirectory }).spawn({
+        executable: "/bin/sh",
+        args: ["-c", "echo hi"],
+      }).result
+      const create = calls.find((argv) => argv.includes("new-session"))!
+      expect(create.slice(create.indexOf("--") + 1)).toEqual([
+        "/bin/sh",
+        "-c",
+        "echo hi",
+      ])
+      expect(await readdir(environmentDirectory)).toEqual([])
+    } finally {
+      await rm(environmentDirectory, { recursive: true, force: true })
+    }
+  })
+
+  test("a failed kill that leaves the session alive preserves its credential wrapper", async () => {
+    const environmentDirectory = await mkdtemp(
+      join(tmpdir(), "tend-tmux-live-wrapper-"),
+    )
+    const { runner } = fakeRunner((argv) => {
+      if (argv.includes("kill-session")) {
+        return { exitCode: 1, stderr: "kill rejected" }
+      }
+      if (argv.includes("has-session")) return { exitCode: 0 }
+      return undefined
+    })
+    const terminal = tmux({ runner, environmentDirectory })
+    try {
+      const id = await terminal.spawn({
+        executable: "/bin/sh",
+        env: { TEND_SESSION_TOKEN: "credential" },
+      }).result
+      const wrapperPath = `${environmentDirectory}/${id}.sh`
+
+      await expect(terminal.kill(id)).rejects.toThrow(/kill rejected/)
+      expect(await Bun.file(wrapperPath).exists()).toBe(true)
+    } finally {
+      await rm(environmentDirectory, { recursive: true, force: true })
+    }
   })
 
   test("alive asks has-session with an exact-match target", async () => {
@@ -577,9 +807,118 @@ describe("tmux", () => {
 
 /* ————— the real thing, where a binary stands ————— */
 
-const tmuxPresent = Bun.which("tmux") !== null
+const tmuxPath = Bun.which("tmux")
+const tmuxPresent = tmuxPath !== null
 
 describe.if(tmuxPresent)("tmux against the real binary", () => {
+  test("spawn preserves an explicit PATH when tmux updates PATH from its client", async () => {
+    if (tmuxPath === null) throw new Error("tmux is unavailable")
+    const directory = await mkdtemp("/tmp/tt-")
+    const output = join(directory, "environment")
+    const socketName = `tend-test-${crypto.randomUUID().slice(0, 13)}`
+    const clientPath = tmuxPath.slice(0, tmuxPath.lastIndexOf("/"))
+    const launchPath = "/tend/program-adapters:/agent/bin"
+    const parentPath = "/agent/bin"
+    const calls: string[][] = []
+    const realRunner = makeCommandRunner({
+      PATH: clientPath,
+      TMUX_TMPDIR: directory,
+    })
+    const runner: CommandRunner = {
+      run: async (argv) => {
+        calls.push([...argv])
+        return realRunner.run([
+          argv[0]!,
+          argv[1]!,
+          socketName,
+          ...argv.slice(3),
+        ])
+      },
+    }
+    const terminal = tmux({
+      runner,
+      environmentDirectory: join(directory, "wrappers"),
+    })
+    let id: string | undefined
+
+    try {
+      const keeper = await realRunner.run([
+        "tmux",
+        "-L",
+        socketName,
+        "new-session",
+        "-d",
+        "-s",
+        "keeper",
+        "--",
+        "/bin/sh",
+        "-c",
+        "/bin/sleep 30",
+      ])
+      expect(keeper.stderr).toBe("")
+      expect(keeper.exitCode).toBe(0)
+      const configured = await realRunner.run([
+        "tmux",
+        "-L",
+        socketName,
+        "set-option",
+        "-g",
+        "update-environment",
+        "PATH",
+      ])
+      expect(configured.stderr).toBe("")
+      expect(configured.exitCode).toBe(0)
+
+      id = await terminal.spawn({
+        executable: "/bin/sh",
+        args: [
+          "-c",
+          '/usr/bin/env > "${1}.tmp"; /bin/mv "${1}.tmp" "$1"; /bin/sleep 30',
+          "tend-tmux-env-probe",
+          output,
+        ],
+        env: { PATH: launchPath, TEND_PI_PARENT_PATH: parentPath },
+      }).result
+
+      const create = calls.find((argv) => argv.includes("new-session"))
+      expect(create).toBeDefined()
+      const serializedCreate = create!.join("\0")
+      expect(serializedCreate).not.toContain("TEND_PI_PARENT_PATH")
+      expect(serializedCreate).not.toContain(launchPath)
+      expect(serializedCreate).not.toContain(parentPath)
+      const metadata = await realRunner.run([
+        "tmux",
+        "-L",
+        socketName,
+        "show-environment",
+        "-t",
+        `=${id}`,
+      ])
+      expect(metadata.exitCode).toBe(0)
+      expect(metadata.stdout).not.toContain("TEND_PI_PARENT_PATH")
+      expect(metadata.stdout).not.toContain(launchPath)
+      expect(metadata.stdout).not.toContain(parentPath)
+      const deadline = Date.now() + 2_000
+      while (!(await Bun.file(output).exists()) && Date.now() < deadline) {
+        await Bun.sleep(10)
+      }
+      if (!(await Bun.file(output).exists())) {
+        throw new Error(
+          "The tmux environment probe did not finish within 2 seconds.",
+        )
+      }
+      const environment = (await readFile(output, "utf8")).split("\n")
+      expect(environment).toContain(`PATH=${launchPath}`)
+      expect(environment).toContain(`TEND_PI_PARENT_PATH=${parentPath}`)
+    } finally {
+      if (id !== undefined) await terminal.kill(id).catch(() => undefined)
+      await realRunner
+        .run(["tmux", "-L", socketName, "kill-server"])
+        .catch(() => undefined)
+      await rm(directory, { recursive: true, force: true })
+    }
+  }, 15_000)
+
   test("spawn → alive → kill → not alive", async () => {
     const terminal = tmux()
     const id = await terminal.spawn({

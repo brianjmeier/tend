@@ -220,6 +220,7 @@ const openWorld = async (): Promise<World> => {
     }),
     views: host.views,
     resolveAgent: (token) => sessions.resolveAgent(token),
+    resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
     resolveProcedure: makeCommandProcedureResolver(host.invokeCommand),
   })
   const world = { contextsRoot, writer, host, server, socketPath }

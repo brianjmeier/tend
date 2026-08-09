@@ -29,7 +29,10 @@ import {
 } from "./daemon-sidecar-lifecycle"
 import { startDaemonServer } from "./daemon-server"
 import { buildProcedures, makeCommandProcedureResolver } from "./procedures"
-import { assertEmbeddedProgramAdapterSources } from "./program-adapters/source"
+import {
+  assertEmbeddedProgramAdapterSources,
+  materializeProgramAdapters,
+} from "./program-adapters/source"
 import { createSessionHost } from "./session-host"
 import { startRemoteHostingController } from "./remote-hosting"
 import {
@@ -146,7 +149,15 @@ const boot = bootDaemonWithRollback({
     custody.addFinalOwner(() => writer.close())
     custody.checkpoint()
 
-    const sessions = createSessionHost({ writer, socketPath, machineId })
+    const programAdapters = await materializeProgramAdapters({ stateDirectory })
+    custody.checkpoint()
+
+    const sessions = createSessionHost({
+      writer,
+      socketPath,
+      machineId,
+      programAdapterBinDirectory: programAdapters.binDirectory,
+    })
     if (machineId === "local") custody.addOwner(() => sessions.stop())
 
     const mergedSnapshots =
@@ -266,6 +277,7 @@ const boot = bootDaemonWithRollback({
         },
       },
       resolveAgent: (token) => sessions.resolveAgent(token),
+      resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
       resolveProcedure:
         routedProcedures?.resolveProcedure ?? localCommandResolver,
     })

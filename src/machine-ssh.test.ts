@@ -1,5 +1,16 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, rmdir, symlink, unlink } from "node:fs/promises"
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  rmdir,
+  stat,
+  symlink,
+  unlink,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -720,11 +731,13 @@ describe("one supervised SSH master per machine", () => {
     await connection.ensureMaster()
     const caller = new AbortController()
     let settled = false
-    const remote = connection.runRemote(["held-mutation"], {
-      signal: caller.signal,
-    }).finally(() => {
-      settled = true
-    })
+    const remote = connection
+      .runRemote(["held-mutation"], {
+        signal: caller.signal,
+      })
+      .finally(() => {
+        settled = true
+      })
 
     try {
       await remoteEntered
@@ -779,6 +792,13 @@ describe("one supervised SSH master per machine", () => {
         }
         if (remote.includes("'id' '-u'")) {
           return { exitCode: 0, stdout: "1000\n", stderr: "" }
+        }
+        if (remote.includes("'tend-user-environment-probe'")) {
+          return {
+            exitCode: 0,
+            stdout: "tend-user-environment-ready\n",
+            stderr: "",
+          }
         }
         if (
           remote.includes("'tend-preflight'") ||
@@ -1067,9 +1087,7 @@ describe("one supervised SSH master per machine", () => {
     })
     const connection = await pool.connection("dev-brian")
     await connection.spawnRemote(["hold-open"])
-    const remote = connection.runRemote(["never-settle"]).catch(
-      () => undefined,
-    )
+    const remote = connection.runRemote(["never-settle"]).catch(() => undefined)
     await remoteEntered
 
     const firstStop = pool.stop()
@@ -1145,12 +1163,15 @@ describe("one supervised SSH master per machine", () => {
     await enteredRemote
 
     let stopSettled = false
-    const outcome = pool.stop().then(
-      () => ({ ok: true as const, error: undefined }),
-      (error: unknown) => ({ ok: false as const, error }),
-    ).finally(() => {
-      stopSettled = true
-    })
+    const outcome = pool
+      .stop()
+      .then(
+        () => ({ ok: true as const, error: undefined }),
+        (error: unknown) => ({ ok: false as const, error }),
+      )
+      .finally(() => {
+        stopSettled = true
+      })
     await Bun.sleep(0)
 
     expect(stopSettled).toBe(false)
@@ -1516,7 +1537,9 @@ describe("one supervised SSH master per machine", () => {
     expect(states).toEqual(["reconnecting", "ready", "reconnecting"])
 
     const stopped = pool.stop()
-    await expect(stopped).rejects.toThrow("An SSH process could not be stopped.")
+    await expect(stopped).rejects.toThrow(
+      "An SSH process could not be stopped.",
+    )
     expect(kills).toEqual(["SIGTERM", "SIGKILL"])
   })
 
@@ -1610,6 +1633,102 @@ describe("one supervised SSH master per machine", () => {
     expect(attach.argv[5]).toContain("ZELLIJ_SOCKET_DIR")
     expect(attach.argv[5]).toContain(`'$(touch /tmp/never) '"'"' " ;'`)
     await pool.stop()
+  })
+
+  test("remote attach uses the user's existing login environment without changing it", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-attach-env-"))
+    const home = join(directory, "home")
+    const bin = join(home, ".local", "bin")
+    const configDirectory = join(home, ".config", "zellij")
+    const profile = join(home, ".profile")
+    const zellij = join(bin, "zellij")
+    const config = join(configDirectory, "config.kdl")
+    const sideEffect = join(directory, "never-created")
+    const hostileSession = `tend-12345678-1234; touch ${sideEffect}`
+    const profileContents = `export PATH="$HOME/.local/bin:$PATH"\nexport ZELLIJ_CONFIG_FILE="$HOME/.config/zellij/config.kdl"\n`
+    const zellijContents = `#!/bin/sh
+set -eu
+printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
+`
+    const configContents = "user-zellij-config\n"
+    await Promise.all([
+      mkdir(bin, { recursive: true }),
+      mkdir(configDirectory, { recursive: true }),
+    ])
+    await Promise.all([
+      writeFile(profile, profileContents, { mode: 0o600 }),
+      writeFile(zellij, zellijContents, { mode: 0o700 }),
+      writeFile(config, configContents, { mode: 0o600 }),
+    ])
+    const snapshotUserSetup = async () => ({
+      directories: await Promise.all(
+        [
+          home,
+          join(home, ".local"),
+          bin,
+          join(home, ".config"),
+          configDirectory,
+        ].map(async (path) => (await readdir(path)).sort()),
+      ),
+      files: await Promise.all(
+        [profile, zellij, config].map(async (path) => ({
+          contents: await readFile(path, "utf8"),
+          mode: (await stat(path)).mode & 0o777,
+        })),
+      ),
+    })
+    const userSetupBefore = await snapshotUserSetup()
+    let finishMaster!: (exitCode: number) => void
+    const transport: SshProcessRunner = {
+      run: async (argv) =>
+        argv[1] === "-G"
+          ? {
+              exitCode: 0,
+              stdout: "hostname dev.internal\nuser brian\n",
+              stderr: "",
+            }
+          : { exitCode: 0, stdout: "", stderr: "" },
+      spawn: (): SshProcess => ({
+        exited: new Promise((resolve) => {
+          finishMaster = resolve
+        }),
+        kill: () => finishMaster(0),
+      }),
+    }
+    const pool = createSshConnectionPool({ runner: transport, uid: 501 })
+
+    try {
+      const connection = await pool.connection("dev-brian")
+      const attach = connection.wrapAttach({
+        argv: ["zellij", "attach", hostileSession],
+        env: { ZELLIJ_SOCKET_DIR: "/tmp/tend-zellij-501" },
+      })
+      const child = Bun.spawn(["/bin/sh", "-c", attach.argv[5]!], {
+        env: {
+          HOME: home,
+          LOGNAME: "tend-test",
+          PATH: "/usr/bin:/bin",
+          SHELL: "/bin/sh",
+          USER: "tend-test",
+        },
+        stdout: "pipe",
+        stderr: "pipe",
+      })
+      const [exitCode, stdout] = await Promise.all([
+        child.exited,
+        new Response(child.stdout).text(),
+      ])
+
+      expect(exitCode).toBe(0)
+      expect(stdout).toBe(
+        `/tmp/tend-zellij-501|user-zellij-config|attach ${hostileSession}\n`,
+      )
+      expect(await Bun.file(sideEffect).exists()).toBe(false)
+      expect(await snapshotUserSetup()).toEqual(userSetupBefore)
+    } finally {
+      await pool.stop()
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 
   test("all contexts on a machine share one Unix-socket forward", async () => {

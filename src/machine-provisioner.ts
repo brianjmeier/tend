@@ -1,11 +1,7 @@
 /** Provision and join Tend's daemon implementation on Linux/x64 SSH homes. */
 
-import type {
-  SshConnection,
-  SshCommandResult,
-  SshProcess,
-} from "./machine-ssh"
-import { createSshProcessRetirer } from "./machine-ssh"
+import type { SshConnection, SshCommandResult, SshProcess } from "./machine-ssh"
+import { createSshProcessRetirer, remoteUserCommand } from "./machine-ssh"
 import {
   machineUnreachableMessage,
   unsupportedMachineMessage,
@@ -202,6 +198,29 @@ else
 fi
 `
 
+const INSPECT_TRANSACTION_HOLDER = `
+set -eu
+root=$1
+lock=$2
+expected_uid=$3
+token=$4
+holder=$5
+proc_root=$6
+for status in "$proc_root"/[1-9]*/status; do
+  pid=\${status#"$proc_root"/}
+  pid=\${pid%/status}
+  cmdline="$proc_root/$pid/cmdline"
+  [ -r "$status" ] || continue
+  [ -r "$cmdline" ] || continue
+  [ "$(awk '/^Uid:/{print $2}' "$status")" = "$expected_uid" ] || continue
+  if printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" | cmp -s - "$cmdline"; then
+    printf 'present\n'
+    exit 0
+  fi
+done
+printf 'missing\n'
+`
+
 const RECOVER_STALE_LOCK = `
 set -eu
 root=$1
@@ -277,18 +296,18 @@ ownership_is_exact() {
 ownership_is_exact
 "$signal_command" -TERM "$lock_pid"
 attempt=0
-while ownership_is_exact && [ "$attempt" -lt 20 ]; do
+while holder_is_exact && [ "$attempt" -lt 20 ]; do
   attempt=$((attempt + 1))
   sleep 0.1
 done
-if ownership_is_exact; then
+if holder_is_exact; then
   "$signal_command" -KILL "$lock_pid"
   attempt=0
-  while ownership_is_exact && [ "$attempt" -lt 10 ]; do
+  while holder_is_exact && [ "$attempt" -lt 10 ]; do
     attempt=$((attempt + 1))
     sleep 0.1
   done
-  if ownership_is_exact; then exit 1; fi
+  if holder_is_exact; then exit 1; fi
 fi
 `
 
@@ -1069,7 +1088,56 @@ sync -f "$(dirname "$previous")"
 
 const START_DAEMON = `
 set -eu
-nohup "$1" "$2" --socket-path "$3" --contexts-directory "$4" --machine-id "$5" </dev/null >/dev/null 2>&1 &
+nohup "$@" </dev/null >/dev/null 2>&1 &
+printf '%s\n' "$!"
+`
+
+const RETIRE_FAILED_DAEMON_START = `
+set -eu
+pid=$1
+runtime=$2
+bundle=$3
+socket=$4
+contexts=$5
+machine=$6
+expected_uid=$7
+proc_root=$8
+signal_command=$9
+shift 9
+[ "$#" -gt 0 ]
+launcher_executable=$(readlink -f "$1")
+[ -n "$launcher_executable" ]
+printf '%s\n' "$pid" | grep -Eq '^[1-9][0-9]{0,9}$'
+process_is_exact() {
+  [ -r "$proc_root/$pid/status" ] || return 1
+  [ "$(awk '/^Uid:/{print $2}' "$proc_root/$pid/status")" = "$expected_uid" ] || return 1
+  executable=$(readlink "$proc_root/$pid/exe")
+  if [ "$executable" = "$runtime" ] &&
+     printf '%s\\0' "$runtime" "$bundle" --socket-path "$socket" --contexts-directory "$contexts" --machine-id "$machine" | cmp -s - "$proc_root/$pid/cmdline"; then
+    return 0
+  fi
+  [ "$executable" = "$launcher_executable" ] || return 1
+  printf '%s\\0' "$@" | cmp -s - "$proc_root/$pid/cmdline"
+}
+if ! process_is_exact "$@"; then
+  [ ! -r "$proc_root/$pid/status" ]
+  exit 0
+fi
+"$signal_command" -TERM "$pid"
+attempt=0
+while process_is_exact "$@" && [ "$attempt" -lt 30 ]; do
+  sleep 0.1
+  attempt=$((attempt + 1))
+done
+if process_is_exact "$@"; then
+  "$signal_command" -KILL "$pid"
+  attempt=0
+  while process_is_exact "$@" && [ "$attempt" -lt 10 ]; do
+    sleep 0.1
+    attempt=$((attempt + 1))
+  done
+  if process_is_exact "$@"; then exit 1; fi
+fi
 `
 
 /* The lock is accepted only in the exact compact shape the daemon writes. Its
@@ -1234,12 +1302,15 @@ sync -f "$root"
 const unavailable = (machineId: string): Error =>
   new Error(machineUnreachableMessage(machineId))
 
-const throwReleaseFailures = (failures: readonly unknown[]): never => {
+const throwFailures = (
+  failures: readonly unknown[],
+  fallbackMessage: string,
+): never => {
   if (failures.length === 1) throw failures[0]
   const first = failures[0]
   throw new AggregateError(
     failures,
-    first instanceof Error ? first.message : "Remote lock release failed.",
+    first instanceof Error ? first.message : fallbackMessage,
   )
 }
 
@@ -1407,13 +1478,12 @@ export const createRemoteDaemonProvisioner = (options: {
 
   const cleanStage = async (stagePath: string): Promise<void> => {
     await runRemote([
-        "sh",
-        "-c",
-        CLEAN_ARTIFACT_STAGE,
-        "tend-clean-artifact",
-        stagePath,
-      ])
-      .catch(() => undefined)
+      "sh",
+      "-c",
+      CLEAN_ARTIFACT_STAGE,
+      "tend-clean-artifact",
+      stagePath,
+    ]).catch(() => undefined)
   }
 
   const recoverTransactionState = async (
@@ -1460,6 +1530,8 @@ export const createRemoteDaemonProvisioner = (options: {
     `${Date.now().toString(16).padStart(12, "0")}${stageSuffix().slice(0, 4)}`
 
   const stopHolder = createSshProcessRetirer(sleep)
+  const transactionLockPublicationPolls = 50
+  const transactionLockPublicationIntervalMs = 20
 
   type TransactionLockState = "mine" | "busy" | "stale" | "missing"
 
@@ -1492,6 +1564,33 @@ export const createRemoteDaemonProvisioner = (options: {
       throw unavailable(options.connection.id)
     }
     return state
+  }
+
+  const transactionHolderIsPresent = async (
+    root: string,
+    remoteUid: string,
+    token: string,
+  ): Promise<boolean> => {
+    const answer = await options.connection.runRemote([
+      "sh",
+      "-c",
+      INSPECT_TRANSACTION_HOLDER,
+      "tend-lock-holder-inspect",
+      root,
+      `${root}/provision.lock`,
+      remoteUid,
+      token,
+      HOLD_TRANSACTION_LOCK,
+      "/proc",
+    ])
+    const state =
+      answer.exitCode === 0
+        ? exactLine(answer.stdout, /^(present|missing)$/)
+        : undefined
+    if (state !== "present" && state !== "missing") {
+      throw unavailable(options.connection.id)
+    }
+    return state === "present"
   }
 
   const recoverStaleTransactionLock = async (
@@ -1528,17 +1627,12 @@ export const createRemoteDaemonProvisioner = (options: {
         remoteUid,
         token,
       ])
-      let retained = false
       let retryAfter: number | undefined
+      let acquisitionFailure: { readonly error: unknown } | undefined
       try {
-        for (let poll = 0; poll < 50; poll += 1) {
-          const standing = await inspectTransactionLock(
-            root,
-            remoteUid,
-            token,
-          )
+        for (let poll = 0; poll < transactionLockPublicationPolls; poll += 1) {
+          const standing = await inspectTransactionLock(root, remoteUid, token)
           if (standing === "mine") {
-            retained = true
             return holder
           }
           if (standing === "stale") {
@@ -1552,11 +1646,31 @@ export const createRemoteDaemonProvisioner = (options: {
             retryAfter = 100
             break
           }
-          await sleep(20)
+          await sleep(transactionLockPublicationIntervalMs)
         }
-      } finally {
-        if (!retained) await stopHolder(holder)
+      } catch (error) {
+        acquisitionFailure = { error }
       }
+      try {
+        /* Local SSH exit does not prove that its remote holder never
+           published. Require a complete post-retirement missing window. */
+        await releaseTransactionLock(
+          root,
+          remoteUid,
+          token,
+          holder,
+          transactionLockPublicationPolls,
+        )
+      } catch (releaseFailure) {
+        if (acquisitionFailure !== undefined) {
+          throwFailures(
+            [acquisitionFailure.error, releaseFailure],
+            "Remote lock release failed.",
+          )
+        }
+        throw releaseFailure
+      }
+      if (acquisitionFailure !== undefined) throw acquisitionFailure.error
       if (retryAfter === undefined) {
         throw unavailable(options.connection.id)
       }
@@ -1565,19 +1679,28 @@ export const createRemoteDaemonProvisioner = (options: {
     throw unavailable(options.connection.id)
   }
 
-  const releaseTransactionLock = async (
+  async function releaseTransactionLock(
     root: string,
     remoteUid: string,
     token: string,
     holder: SshProcess,
-  ): Promise<void> => {
+    missingGracePolls = 0,
+  ): Promise<void> {
     const failures: unknown[] = []
     const inspectForRelease = async (): Promise<TransactionLockState> => {
       try {
         return await inspectTransactionLock(root, remoteUid, token)
       } catch (error) {
         failures.push(error)
-        return throwReleaseFailures(failures)
+        return throwFailures(failures, "Remote lock release failed.")
+      }
+    }
+    const holderIsPresentForRelease = async (): Promise<boolean> => {
+      try {
+        return await transactionHolderIsPresent(root, remoteUid, token)
+      } catch (error) {
+        failures.push(error)
+        return throwFailures(failures, "Remote lock release failed.")
       }
     }
     try {
@@ -1587,6 +1710,20 @@ export const createRemoteDaemonProvisioner = (options: {
     }
 
     let standing = await inspectForRelease()
+    let exactHolderPresent = false
+    for (
+      let poll = 0;
+      standing !== "mine" && poll < missingGracePolls;
+      poll += 1
+    ) {
+      await sleep(transactionLockPublicationIntervalMs)
+      standing = await inspectForRelease()
+      exactHolderPresent = await holderIsPresentForRelease()
+    }
+
+    if (standing !== "mine" && exactHolderPresent) {
+      failures.push(unavailable(options.connection.id))
+    }
 
     if (standing === "mine") {
       try {
@@ -1622,7 +1759,9 @@ export const createRemoteDaemonProvisioner = (options: {
     } else if (standing === "mine") {
       failures.push(unavailable(options.connection.id))
     }
-    if (failures.length > 0) throwReleaseFailures(failures)
+    if (failures.length > 0) {
+      throwFailures(failures, "Remote lock release failed.")
+    }
   }
 
   const provision = async (): Promise<RemoteDaemonChannel> => {
@@ -1703,6 +1842,22 @@ export const createRemoteDaemonProvisioner = (options: {
       "tend-preflight",
     ])
     if (preflight.exitCode !== 0) throw unsupported(options.connection.id)
+
+    const loginEnvironmentMarker = "tend-user-environment-ready"
+    const loginEnvironment = await options.connection.runRemote(
+      remoteUserCommand([
+        "/bin/sh",
+        "-c",
+        `printf '%s\\n' ${loginEnvironmentMarker}`,
+        "tend-user-environment-probe",
+      ]),
+    )
+    if (
+      loginEnvironment.exitCode !== 0 ||
+      loginEnvironment.stdout !== `${loginEnvironmentMarker}\n`
+    ) {
+      throw unsupported(options.connection.id)
+    }
 
     const root = options.remoteRoot ?? `/tmp/tend-daemon-${remoteUid}`
     if (!/^\/tmp\/tend-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(root)) {
@@ -1874,7 +2029,8 @@ export const createRemoteDaemonProvisioner = (options: {
               ],
               { stdin: runtimeArchive },
             )
-            if (uploaded.exitCode !== 0) throw unavailable(options.connection.id)
+            if (uploaded.exitCode !== 0)
+              throw unavailable(options.connection.id)
             await requireSuccess([
               "sh",
               "-c",
@@ -1917,7 +2073,8 @@ export const createRemoteDaemonProvisioner = (options: {
               ],
               { stdin: daemonBundle },
             )
-            if (uploaded.exitCode !== 0) throw unavailable(options.connection.id)
+            if (uploaded.exitCode !== 0)
+              throw unavailable(options.connection.id)
             await requireSuccess([
               "sh",
               "-c",
@@ -2020,18 +2177,58 @@ export const createRemoteDaemonProvisioner = (options: {
               remoteUid,
             ]),
         })
-        await requireSuccess([
+        const daemonArgv = [
+          activeRuntimePath,
+          activeBundlePath,
+          "--socket-path",
+          socketPath,
+          "--contexts-directory",
+          contextsPath,
+          "--machine-id",
+          options.connection.id,
+        ]
+        const daemonLauncherArgv = remoteUserCommand(daemonArgv)
+        const started = await runRemote([
           "sh",
           "-c",
           START_DAEMON,
           "tend-start",
-          activeRuntimePath,
-          activeBundlePath,
-          socketPath,
-          contextsPath,
-          options.connection.id,
+          ...daemonLauncherArgv,
         ])
-        await awaitStarted(socketPath)
+        const launcherPid =
+          started.exitCode === 0 && /^[1-9][0-9]{0,9}\n$/.test(started.stdout)
+            ? started.stdout.slice(0, -1)
+            : undefined
+        if (launcherPid === undefined) throw unavailable(options.connection.id)
+        try {
+          await awaitStarted(socketPath)
+        } catch (healthFailure) {
+          const failures: unknown[] = [healthFailure]
+          try {
+            await requireSuccess([
+              "sh",
+              "-c",
+              RETIRE_FAILED_DAEMON_START,
+              "tend-start-retire",
+              launcherPid,
+              activeRuntimePath,
+              activeBundlePath,
+              socketPath,
+              contextsPath,
+              options.connection.id,
+              remoteUid,
+              "/proc",
+              "kill",
+              ...daemonLauncherArgv,
+            ])
+          } catch (error) {
+            failures.push(error)
+          }
+          throwFailures(
+            failures,
+            "The remote Tend daemon did not become ready.",
+          )
+        }
       }
       await requireSuccess([
         "sh",
@@ -2053,19 +2250,14 @@ export const createRemoteDaemonProvisioner = (options: {
     } catch (error) {
       releaseFailure = { error }
     }
-    if (transactionFailure !== undefined) {
-      if (releaseFailure !== undefined) {
-        throw new AggregateError(
-          [transactionFailure.error, releaseFailure.error],
-          transactionFailure.error instanceof Error
-            ? transactionFailure.error.message
-            : "Remote Tend provisioning failed.",
-        )
-      }
-      throw transactionFailure.error
-    }
-    if (releaseFailure !== undefined) {
-      throw releaseFailure.error
+    const failures = [transactionFailure, releaseFailure]
+      .filter(
+        (failure): failure is { readonly error: unknown } =>
+          failure !== undefined,
+      )
+      .map((failure) => failure.error)
+    if (failures.length > 0) {
+      throwFailures(failures, "Remote Tend provisioning failed.")
     }
     await options.connection.forward(options.localSocketPath, socketPath)
     return {

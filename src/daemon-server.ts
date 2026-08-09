@@ -137,6 +137,18 @@ export const startDaemonServer = async (options: {
   resolveAgent?: (
     token: string,
   ) => { sessionId: string; contextId: string } | undefined
+  /** Ephemeral process-start identity for read-only tool discovery. Every
+   *  authority-bearing call waits for its always-resolving publication
+   *  barrier and then returns to resolveAgent's durable truth. */
+  resolveStartingAgent?: (
+    token: string,
+  ) =>
+    | {
+        sessionId: string
+        contextId: string
+        publication: Promise<void>
+      }
+    | undefined
 }): Promise<DaemonServer> => {
   const { socketPath, writer, procedures } = options
   const snapshots: SnapshotSource =
@@ -197,6 +209,38 @@ export const startDaemonServer = async (options: {
       ...authorization,
       ...identity,
     }
+  }
+
+  const callerForUnstoredCall = async (
+    authorization: ProcedureAuthorization,
+    allowStartingIdentity: boolean,
+  ): Promise<ProcedureCaller | undefined> => {
+    const active = activeCallerFor(authorization)
+    if (active !== undefined || authorization.kind === "user") return active
+    const starting = options.resolveStartingAgent?.(authorization.token)
+    if (starting === undefined) {
+      /* Publication may have completed between the durable read and the
+         ephemeral lookup. Close that handoff window with one final read. */
+      return activeCallerFor(authorization)
+    }
+    if (allowStartingIdentity) {
+      /* A concurrent settle may remove this entry after the lookup. Finishing
+         this one read remains safe: it cannot invoke or retain anything. */
+      return {
+        ...authorization,
+        sessionId: starting.sessionId,
+        contextId: starting.contextId,
+      }
+    }
+    await starting.publication
+    return activeCallerFor(authorization)
+  }
+
+  const awaitStartingPublication = async (
+    authorization: ProcedureAuthorization,
+  ): Promise<void> => {
+    if (authorization.kind === "user") return
+    await options.resolveStartingAgent?.(authorization.token)?.publication
   }
 
   const agentMayCall = (name: string, caller: ProcedureCaller): boolean => {
@@ -422,7 +466,10 @@ export const startDaemonServer = async (options: {
       if (hasRetainAnswer || hasAcknowledgeAnswer) {
         return errorResponse("The invocationId must be a non-empty string.")
       }
-      const caller = activeCallerFor(authorization)
+      const caller = await callerForUnstoredCall(
+        authorization,
+        name === "tools" && Object.keys(input).length === 0,
+      )
       if (caller === undefined) {
         return errorResponse("The Tend session credential is invalid.")
       }
@@ -444,6 +491,10 @@ export const startDaemonServer = async (options: {
     if (typeof invocationId !== "string" || invocationId.length === 0) {
       return errorResponse("The invocationId must be a non-empty string.")
     }
+    /* Exact stored replay semantics remain unchanged for durable and stale
+       tokens. Only a positively pending token waits before it can touch the
+       invocation machinery; publication failure then leaves no residue. */
+    await awaitStartingPublication(authorization)
     const storedInvocationId = invocationKeyFor(
       authorization,
       name,

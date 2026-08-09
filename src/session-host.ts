@@ -28,6 +28,7 @@
  */
 
 import { narrateCondition } from "./condition-narration"
+import { createProgramAdapterPathPolicy } from "./program-adapters/source"
 import type {
   SessionRecord,
   StateDocument,
@@ -123,6 +124,12 @@ export type AgentIdentity = {
   contextId: string
 }
 
+/** Ephemeral process-start identity. Its barrier always resolves and only
+ *  means startup either became durable or was conclusively abandoned. */
+export type StartingAgentIdentity = AgentIdentity & {
+  readonly publication: Promise<void>
+}
+
 export type AgentSessionVerbs = {
   kill(): Promise<void>
   draw(card: unknown): Promise<void>
@@ -167,6 +174,9 @@ export type SessionHost = {
   /** Resolve a credential from the durable current document. Archived and
    *  superseded tokens have no identity. */
   resolveAgent(token: string): AgentIdentity | undefined
+  /** Resolve only a process-start credential that has not finished durable
+   *  publication. This internal seam grants discovery, never mutation. */
+  resolveStartingAgent(token: string): StartingAgentIdentity | undefined
   /** The direct reach routed from the daemon's final identity read. Each
    *  write rechecks the token against the current record. Current context is
    *  routing data for tools and commands, never self-write authority. */
@@ -199,6 +209,11 @@ export const createSessionHost = (options: {
    *  of fake processes. */
   orphanCleanupCapacity?: number
   orphanCleanupMaxAttempts?: number
+  /** Private daemon-owned Pi shim placement. It changes only the launch
+   *  environment handed to a terminal; the authored launch remains durable. */
+  programAdapterBinDirectory?: string
+  /** Test seam for the daemon process PATH inherited by a launch. */
+  inheritedPath?: string
 }): SessionHost => {
   const { writer, socketPath } = options
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
@@ -210,9 +225,55 @@ export const createSessionHost = (options: {
   let stopped = false
   let inFlightPoll: Promise<void> | null = null
   let stopPromise: Promise<void> | null = null
+  const startingAgents = new Map<
+    string,
+    {
+      readonly identity: StartingAgentIdentity
+      phase: "result" | "committing"
+      settle(): void
+    }
+  >()
+  const programAdapterPaths =
+    options.programAdapterBinDirectory === undefined
+      ? undefined
+      : createProgramAdapterPathPolicy(options.programAdapterBinDirectory)
+  const inheritedPath = options.inheritedPath ?? process.env.PATH
 
   const assertProcessAdmissionOpen = (): void => {
     if (stopped) throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
+  }
+
+  const beginStartingAgent = (
+    token: string,
+    identity: AgentIdentity,
+  ): void => {
+    let resolvePublication!: () => void
+    const publication = new Promise<void>((resolve) => {
+      resolvePublication = resolve
+    })
+    const starting = {
+      identity: { ...identity, publication },
+      phase: "result" as const,
+      /* Idempotent without a flag: the identity-guarded delete runs once,
+         and resolving a settled promise is already a no-op. */
+      settle: () => {
+        if (startingAgents.get(token) === starting) startingAgents.delete(token)
+        resolvePublication()
+      },
+    }
+    startingAgents.set(token, starting)
+  }
+
+  const settleStartingAgent = (token: string): void => {
+    startingAgents.get(token)?.settle()
+  }
+
+  const beginStartingAgentCommit = (token: string): void => {
+    const starting = startingAgents.get(token)
+    if (starting === undefined || starting.phase !== "result") {
+      throw new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
+    }
+    starting.phase = "committing"
   }
 
   /** Registry reach lasts only while a running context or durable session
@@ -386,6 +447,9 @@ export const createSessionHost = (options: {
     ...launch,
     env: {
       ...launch.env,
+      ...(programAdapterPaths === undefined
+        ? {}
+        : programAdapterPaths.environmentFor(launch.env?.PATH ?? inheritedPath)),
       TEND_SOCKET: socketPath,
       TEND_SESSION_TOKEN: token,
     },
@@ -578,16 +642,6 @@ export const createSessionHost = (options: {
     })
     await obligation.inFlight
     return result
-  }
-
-  const reconcileOrphan = async (
-    terminal: Terminal,
-    terminalSessionId: string,
-  ): Promise<void> => {
-    await attemptOrphanCleanup(
-      getOrphanCleanup(terminal, terminalSessionId),
-      "initial",
-    )
   }
 
   /** Reserve room for the one external process a spawn/revive may create.
@@ -854,6 +908,33 @@ export const createSessionHost = (options: {
     }
   }
 
+  const startAgentTerminalSpawn = async (options: {
+    token: string
+    identity: AgentIdentity
+    terminal: Terminal
+    launch: Launch
+    releaseCleanupCapacity: () => void
+    lease?: MutationLease
+  }): Promise<{ owned: OwnedTerminalSpawn; terminalSessionId: string }> => {
+    beginStartingAgent(options.token, options.identity)
+    try {
+      const owned = startOwnedTerminalSpawn(
+        options.terminal,
+        options.launch,
+        options.releaseCleanupCapacity,
+      )
+      const terminalSessionId = await terminalSpawnResult(
+        options.identity.contextId,
+        owned,
+        options.lease,
+      )
+      return { owned, terminalSessionId }
+    } catch (error) {
+      settleStartingAgent(options.token)
+      throw error
+    }
+  }
+
   /** An external kill cannot be undone. When the commit that would record
    *  it is refused — a revoked lease, a changed world — the record must
    *  still absorb the irreversible fact: that terminal session is gone, so
@@ -898,21 +979,25 @@ export const createSessionHost = (options: {
     }
     const id = `sess-${crypto.randomUUID().slice(0, 13)}`
     const token = mintToken()
+    const runtimeLaunch = withCredential(launch, token)
     const releaseCleanupCapacity = await reserveCleanupCapacity()
     /* reserveCleanupCapacity is asynchronous even when room is available.
        startOwnedTerminalSpawn rechecks admission and synchronously takes
        ownership, so stop cannot enter between those two acts. */
-    const owned = startOwnedTerminalSpawn(
+    const { owned, terminalSessionId } = await startAgentTerminalSpawn({
+      token,
+      identity: { sessionId: id, contextId },
       terminal,
-      withCredential(launch, token),
+      launch: runtimeLaunch,
       releaseCleanupCapacity,
-    )
-    const terminalSessionId = await terminalSpawnResult(contextId, owned, lease)
+      ...(lease === undefined ? {} : { lease }),
+    })
     /* A refused commit must not orphan the terminal session it already
        spawned — with credentials injected, nothing else would ever know
        to kill it. */
     try {
       beginTerminalSpawnCommit(owned, terminalSessionId)
+      beginStartingAgentCommit(token)
       await writer.write(
         (document: StateDocument) => {
           lease?.assertLive()
@@ -944,9 +1029,13 @@ export const createSessionHost = (options: {
             ),
           }
         },
-        () => acceptTerminalSpawn(owned),
+        () => {
+          acceptTerminalSpawn(owned)
+          settleStartingAgent(token)
+        },
       )
     } catch (error) {
+      settleStartingAgent(token)
       await retireTerminalSpawn(owned)
       throw error
     }
@@ -1057,6 +1146,7 @@ export const createSessionHost = (options: {
       )
     }
     const token = mintToken()
+    const runtimeLaunch = withCredential(found.session.launch, token)
     /* Clear the terminal's remnant first (§5) — an attach against a corpse
        resurrects the suspended layout instead of running the launch. This is
        its own bounded adapter seam; only then may process creation begin. */
@@ -1070,18 +1160,17 @@ export const createSessionHost = (options: {
     const releaseCleanupCapacity = await reserveCleanupCapacity()
     /* The corpse kill and capacity reservation both yield. The final helper
        combines the admission recheck with the synchronous spawn handoff. */
-    const owned = startOwnedTerminalSpawn(
-      adapter,
-      withCredential(found.session.launch, token),
+    const { owned, terminalSessionId } = await startAgentTerminalSpawn({
+      token,
+      identity: { sessionId: id, contextId: found.contextId },
+      terminal: adapter,
+      launch: runtimeLaunch,
       releaseCleanupCapacity,
-    )
-    const terminalSessionId = await terminalSpawnResult(
-      found.contextId,
-      owned,
-      lease,
-    )
+      ...(lease === undefined ? {} : { lease }),
+    })
     try {
       beginTerminalSpawnCommit(owned, terminalSessionId)
+      beginStartingAgentCommit(token)
       await writer.write(
         (document: StateDocument) => {
           lease?.assertLive()
@@ -1109,9 +1198,13 @@ export const createSessionHost = (options: {
             })),
           }
         },
-        () => acceptTerminalSpawn(owned),
+        () => {
+          acceptTerminalSpawn(owned)
+          settleStartingAgent(token)
+        },
       )
     } catch (error) {
+      settleStartingAgent(token)
       /* The revived process exists but nothing on the canvas names it —
          kill it before answering, or nothing ever could. */
       await retireTerminalSpawn(owned)
@@ -1666,6 +1759,7 @@ export const createSessionHost = (options: {
         })),
     }),
     resolveAgent,
+    resolveStartingAgent: (token) => startingAgents.get(token)?.identity,
     agentVerbs: (sessionId, token): AgentSessionVerbs => ({
       kill: () =>
         killSession(
@@ -1709,6 +1803,9 @@ export const createSessionHost = (options: {
       if (stopPromise !== null) return stopPromise
       stopPromise = (async () => {
         stopped = true
+        for (const starting of [...startingAgents.values()]) {
+          if (starting.phase === "result") starting.settle()
+        }
         timers.clearTimeout(pollTimer)
         await (inFlightPoll ?? Promise.resolve())
         const ownedAtStop = [...ownedTerminalSpawns]

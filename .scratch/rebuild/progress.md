@@ -5692,3 +5692,1847 @@ is `.scratch/rebuild/gate-arc-f.md`. No production/test/interface/product/UI/
 version change, final-review SSH, configuration access, dependency install,
 stage, commit, push, install, cutover, generated-content inspection, or
 unrelated `HANDOFF.md` read/write occurred.
+
+## Arc G Pi daily-driver checkpoint — blocked on Brian's A/B decision (2026-08-06, uncommitted)
+
+Arc G goal `019fca4e-e1f9-7e51-825d-870784a9a22e` implemented the
+non-destructive Pi daily-driver launch path test-first. Tend now materializes
+its exact embedded and tested Pi extension plus a private executable shim in
+its state directory before session process admission. The runtime-only session
+environment prepends that shim without changing authored launch persistence;
+the shim restores the author's PATH, clears its internal handoff, supplies
+exactly one explicit Tend extension, preserves argv and process I/O/exit/signal
+identity, and execs Pi. Private owner/mode/link/content checks prevent
+substitution and write-through; hostile or recursive PATH values fail before
+terminal cleanup capacity or irreversible revive work is consumed. Absolute
+non-Pi executables and the `/bin/sh` reviewer launch remain unchanged.
+
+The recorded vertical REDs covered the missing placement interface, unstable
+unchanged-restart inodes, linked-directory and linked-file write-through,
+missing runtime overlay, cleanup-capacity leakage, placement after process
+admission, wrapper PATH canonicalization, and linked PATH recursion. The final
+focused union is GREEN at **107 / 0** tests with **358** expectations across
+`src/program-adapters/source.test.ts`, `src/session-host.test.ts`, and
+`src/daemon-sidecar.test.ts`; `check-types:core` passes.
+
+Four bounded real-smoke attempts used unique temporary state, context, Pi
+agent, and Pi session roots; a real Tend-owned zellij session; cwd
+`/Users/brianmeier/dev/michiadas`; only injected Tend authority; `--no-session`
+plus an isolated `--session-dir`; no built-in tools or ambient extensions,
+skills, prompts, or themes; and a prompt requiring an actual `sessions.draw`
+call. None reached the Tend tool call. The sandbox refused the daemon UDS with
+`EPERM` before session creation. The first unsandboxed run reached the
+temporary daemon but its command/socket connection closed before identifiers
+returned. The instrumented run reached `sess-06d71e57-6f80` /
+`tend-34131512-728f` and then its Bun HTTP canvas observer closed unexpectedly
+while the daemon remained alive. The corrected `curl --unix-socket` observer
+reached `sess-a0d812e2-82c8` / `tend-26eb50ad-2c39`, then the proposed Ollama
+selection produced neither draw nor pane output before the hard 90-second
+bound. Each attempt performed targeted teardown of its own Tend session,
+terminal, daemon, owner-held wrapper, and unique root. Final exact checks found
+no Arc G temporary roots and neither exact zellij terminal.
+
+CLI output, without inspecting Pi settings or auth files, explains the stop.
+Global `pi --list-models` advertised the local/free
+`ollama/gemma4:latest`, but the required isolated Pi environment listed only
+OpenAI models and rejected Ollama both as a combined model identifier and as a
+provider. Official pricing made `openai/gpt-5-nano` the cheapest model in that
+isolated list; its bounded probe stopped immediately with an invalid-key
+**401**, with no key material retained or recorded.
+
+Brian must choose **A** or **B**. **A is recommended:** accept the required
+auth/provider diagnosis and preserve the only-explicit-Tend,
+no-ambient-extension authority boundary. **B** would permit global Pi's
+ambient extension/config environment so the local Ollama provider is visible,
+weakening that approved smoke boundary. No further model call or production/
+test edit will occur before the decision. The three source version faces still
+say **0.1.7**. No `~/.config/tend/` access, configuration mutation, dependency
+installation, legacy termination/deletion, stage, commit, push, install,
+cutover, interface/product-copy change, or unrelated `HANDOFF.md` read/write
+occurred.
+
+## Arc G ambient-Pi decision and single-attempt smoke stop (2026-08-06, uncommitted)
+
+Brian superseded the prior A/B decision: the devbox's normal ambient Pi setup
+is the intended boundary, with Tend's exact explicit extension, model
+`gpt-5.6-luna`, and thinking off. The smoke must not isolate
+`PI_CODING_AGENT_DIR`; its own Tend/Pi session data and repository checkout
+remain confined to one unique temporary root.
+
+An independent audit found no private-placement implementation defect and made
+no production/test change. Fresh proof is **107 / 0** with **358** expectations
+across program-adapter placement, session hosting, and daemon startup; core
+TypeScript and base-relative diff hygiene pass. The carried sidecar/Linux daemon
+was rebuilt from the current Arc G bytes, and its artifact gate passes **6 / 0**
+with 13 expectations.
+
+The single authorized attempt created exact root
+`/tmp/tend-arc-g-smoke-32d2849a2423`, proved canonical
+`brian_theoai_ai@dev-brian`, executable Pi at the approved path, tmux 3.4, and
+an ephemeral `michiadas` `main` clone at exact HEAD
+`00d531c4438b2362048105300831ce47ee39b31b`. It stopped locally before gateway
+provisioning because the first harness supplied a synthetic sync fingerprint;
+the production `collectSnapshot` path correctly requires the exact collected
+whole fingerprint and refused the transfer. No remote Tend root/daemon/lock,
+Tend session, tmux session, model start, or agent-card marker occurred.
+
+The first exact-cleanup call was separately refused locally because its absent
+optional tmux identity was an empty SSH argv word. A cleanup-only correction
+used a nonempty sentinel, validated the exact owner/root, removed only
+`/tmp/tend-arc-g-smoke-32d2849a2423`, and proved it absent. No legacy identity
+was addressed. The fresh harness now derives the collected whole fingerprint,
+uses the cleanup sentinel, preserves the 120-second single-model bound and
+bounded output, and parses without execution at
+`/private/tmp/tend-arc-g-remote-agent-smoke.ts`, SHA-256
+`df3aa5df7be8e98ffd84eaa8458152674e5d08d783bd20a9ea6ab0ee006a9b56`.
+
+The explicit one-attempt limit forbids a rerun in this tranche. Arc G remains
+blocked only on separately authorizing a fresh execution of the corrected
+harness. No configuration file inspection/mutation, dependency installation,
+existing-checkout mutation, version/interface/copy/UI change, install/cutover,
+stage, commit, push, or unrelated `HANDOFF.md` action occurred.
+
+## Arc G smoke-harness safety repair — awaiting independent review (2026-08-06, uncommitted)
+
+The first independent review pinned harness
+`df3aa5df7be8e98ffd84eaa8458152674e5d08d783bd20a9ea6ab0ee006a9b56`
+and returned **NO-GO — 3 MUST / 2 SHOULD**. The report is
+`/private/tmp/tend-arc-g-smoke-harness-review.md`, SHA-256
+`7ded54a0662418d9488047165fc9fbd8a0a532bf086186c97ea1334b480cc671`.
+Its MUST findings were premature cleanup authority, an unrecoverable committed
+tmux/Pi session after response loss, and a model deadline that started after
+spawn. Its SHOULD findings were inexact agent-card evidence and no explicit
+post-stop provision-lock-holder proof.
+
+The harness-only repair records an atomically created 0600 ownership receipt
+inside the 0700 unique root. The receipt binds a fresh 128-bit token to exact
+root and receipt device/inode identities; preparation traps remove only a
+reproved partial claim, and every evidence or destructive path revalidates both
+identities and receipt content. Cleanup authority is never derived from the
+preflight absence observation.
+
+Before spawn, the harness records the exact Tend tmux inventory. The Pi launch
+has a unique argv0, session directory, prompt marker, exact full argv, and
+retained pane shell. If spawn or attach loses its response, recovery accepts at
+most one new Tend tmux session and requires the exact pane cwd, full NUL argv,
+nonce-bearing descendant tree, and ownership claim before killing it. It then
+proves both the exact tmux session and every nonce-bearing process absent.
+Zero-session recovery is accepted only when no nonce process exists; ambiguity
+or failed proof preserves the remote root for targeted recovery.
+
+A single absolute 120-second deadline is established immediately before spawn.
+Abort signals and remaining-time waits now cover spawn, merged session fact,
+attach, and marker verification, with the public kill/recovery path entered as
+soon as the active step reaches that deadline. Agent-card verification checks
+the exact `title` marker and `tone: "active"` in the agent-owned slot. After the
+coordinator stops, exact cleanup proves `provision.lock` and any matching
+tokenized holder absent before tmux/daemon actions and again immediately before
+root deletion; it also proves the exact tmux/nonce processes and daemon identity
+absent. Every remote argv is locally rejected if empty or NUL-bearing.
+
+The intervening simplification review removed obsolete cleanup state and chose
+to keep the recovery and cleanup shell programs explicit and standalone. That
+small duplication preserves auditable, fail-closed execution boundaries and
+avoids manufacturing shell from shared fragments. No behavior or interface was
+changed during this pass.
+
+The repaired artifact is
+`/private/tmp/tend-arc-g-remote-agent-smoke.ts`, SHA-256
+`498c68f02ff8c8315ba614fba05d13d5ac97eb56f7aee5af54621c5dd58a1dd1`.
+Fresh non-executing proof passes:
+
+- helper tests plus `sh -n` for all seven embedded launch/prepare/inspect/
+  inventory/recovery/cleanup/evidence programs;
+- strict standalone TypeScript and repository `check-types:core`;
+- **6 / 6** static repair checks covering all 3 MUST, both SHOULD, and the
+  no-empty-remote-argv invariant;
+- write-free Bun bundling with zero diagnostics: 210,640 bytes, SHA-256
+  `2d7d5b774a85f899483b73fd71a2927624b0a9d87233596c23bee69835cc9b46`.
+
+Status is **repair complete, awaiting a fresh independent 0 MUST / 0 SHOULD
+review**. The previous NO-GO remains historical evidence, not a GO signature.
+No remote smoke, SSH, model call, remote mutation, production/test edit,
+configuration access, dependency install, stage, commit, push, install,
+cutover, or unrelated `HANDOFF.md` read/write occurred.
+
+## Arc G final two-MUST harness repair — awaiting rereview (2026-08-06, uncommitted)
+
+The fresh independent review of frozen harness
+`498c68f02ff8c8315ba614fba05d13d5ac97eb56f7aee5af54621c5dd58a1dd1`
+returned **NO-GO — exactly 2 MUST / 0 SHOULD**. The signed report is
+`/private/tmp/tend-arc-g-smoke-harness-final-review.md`, SHA-256
+`ffe8b9a8d0f3769da3986463abfaacf33ae027a6f1f633b4526ffe8b10834b2a`.
+It confirmed every previous response-loss, deadline, exact-card,
+post-coordinator provision-holder, and nonempty-argv repair. The two remaining
+defects were unclaimable partial preparation windows and a final ownership
+reproof separated from recursive removal by two `/proc` scans.
+
+The preparation transaction now constructs its 0700 directory at a
+token-derived private staging path. An open-FD-bound receipt transaction creates
+the 0600 receipt exclusively, validates its UID, mode, link count, device/inode,
+and token/root/receipt content while retaining the exact descriptor, and
+self-removes that exact incomplete file on ordinary failure. Only a fully
+validated receipt-only directory is published to the final root via
+`mv -T -n`; publication preserves both recorded inode identities, which are
+reproved before the claim becomes cleanup authority.
+
+The outer preparation trap distinguishes four safe states. No directory is a
+no-op. An empty staging directory is removed only with `rmdir`. A validated
+receipt-only staging or published root is revalidated and removed
+non-recursively as receipt then directory. Recursive removal requires the
+complete published claim, matching stored root and receipt identities, and
+non-receipt content from later preparation. Unknown content, an incomplete or
+foreign receipt, both stage and destination existing, or directory substitution
+causes preservation rather than guessed cleanup.
+
+The final remote cleanup order is now: child ownership scan, provision lock and
+matching-holder absence, nonce-process absence, complete ownership/token/type/
+mode/device/inode reproof, then immediately `rm -r -- "$root"` and absence
+proof. No `/proc` scan or other remote operation sits between the final identity
+proof and recursive removal.
+
+The harness self-test executes local stage-injection fixtures for
+`before-root`, `empty-root`, `receipt-open`, `receipt-only`, and
+`complete-claim`; each ordinary failure leaves neither staging nor published
+root. Separate foreign-content and substituted-root fixtures prove the trap
+preserves unknown state. Fixture paths are unique and locally removed after
+each run. The simplification pass centralized fixture path custody and retained
+the explicit destructive-boundary checks because factoring them would obscure
+the exact shell ordering under review.
+
+Fresh non-executing proof passes:
+
+- helper/fault-injection tests and `sh -n` for all seven embedded programs;
+- strict standalone harness TypeScript and repository `check-types:core`;
+- **8 / 8** static invariants: both new MUST repairs plus all prior repairs;
+- write-free Bun bundle with zero diagnostics: 218,576 bytes, SHA-256
+  `5cf4dd301c44a8c6fc6d965fee48efd8098426b30ac8d223a3e77b1edb27810e`.
+
+The frozen harness is `/private/tmp/tend-arc-g-remote-agent-smoke.ts`, SHA-256
+`2f053b35f075c86e3d9a45ee1c1dc5a8978421be680ccbca17b985d7c8c2b2fe`.
+Status is **awaiting another fresh independent 0 MUST / 0 SHOULD review**; the
+2/0 report remains historical evidence, not a GO signature. No SSH, remote
+command, model call, remote mutation, production/test edit, configuration
+access, dependency install, stage, commit, push, install, cutover, or unrelated
+`HANDOFF.md` read/write occurred.
+
+## Arc G exact unpublished-stage log repair — awaiting final rereview (2026-08-06, uncommitted)
+
+The second final rereview pinned harness
+`2f053b35f075c86e3d9a45ee1c1dc5a8978421be680ccbca17b985d7c8c2b2fe`
+and returned **NO-GO — exactly 1 MUST / 0 SHOULD**. The signed report is
+`/private/tmp/tend-arc-g-smoke-harness-second-final-review.md`, SHA-256
+`f914ee6377f8354edba035ac53ef8112077c73b7f94359b295f505a1f2ccb2fe`.
+It accepted the staged/open-FD partial preparation repair, interference
+preservation, adjacent final ownership reproof, and every earlier harness
+invariant. Its sole remaining finding was missing exact recovery evidence for
+an accepted unpublished stage left only by untrappable process or host death.
+
+The minimal repair adds `remoteClaimStage`, locally derived as
+`${remoteRoot}.claim-${ownershipToken}`. The helper
+self-test proves the path is nonempty and NUL-free and confirms that it exactly
+matches the remote prepare shell's `stage="$root.claim-$token"` derivation. The
+existing preflight JSON record now includes `remoteClaimStage` before the
+prepare call can begin.
+
+This path is logging-only manual-recovery evidence. Static proof confirms it is
+never referenced after the prepare call site, and it is not passed to remote
+commands, evidence readers, recovery, or cleanup. Cleanup authority remains
+exclusively the exact token plus root/receipt type, mode, UID, link count, and
+device/inode proofs already reviewed.
+
+Fresh local proof passes:
+
+- the complete helper/fault-injection suite and `sh -n` for all seven embedded
+  shell programs;
+- strict standalone harness TypeScript and repository `check-types:core`;
+- the expanded **9 / 9** static matrix, including exact pre-prepare logging and
+  absence of any later authority use;
+- write-free Bun bundle with zero diagnostics: 218,928 bytes, SHA-256
+  `f2b1d0d626576c863caa47e045b5b16befdc2bb5ee494f1f5a3c01726c3836a2`.
+
+The frozen harness is `/private/tmp/tend-arc-g-remote-agent-smoke.ts`, SHA-256
+`066af8d9e78c983fadb821ff0129dca1dc3c07b24e36468be29cd08db6cb2571`.
+Status is **awaiting one more fresh independent 0 MUST / 0 SHOULD review**. No
+SSH, remote command, model call, remote mutation, cleanup-authority or behavior
+change, production/test edit, configuration access, dependency install, stage,
+commit, push, install, cutover, or unrelated `HANDOFF.md` read/write occurred.
+
+## Arc G invalid nested daemon-root contract — diagnosed and repaired (2026-08-06, uncommitted)
+
+The third independent review of harness
+`066af8d9e78c983fadb821ff0129dca1dc3c07b24e36468be29cd08db6cb2571`
+returned **GO — exactly 0 MUST / 0 SHOULD**. Its signed report is
+`/private/tmp/tend-arc-g-smoke-harness-third-final-review.md`, SHA-256
+`0610d927244cb8d4672c8ca832647aac14594317adfd76d9e668ba3809a6989d`.
+That review validated the harness safety model but did not execute it.
+
+The one subsequently authorized attempt logged exact root
+`/tmp/tend-arc-g-smoke-b833bc3f9734`, unpublished stage
+`/tmp/tend-arc-g-smoke-b833bc3f9734.claim-fed3b35a733e42c2add49f248a6cd338`,
+and marker `ARC_G_SMOKE_B833BC3F9734`. Preparation claimed the root and checked
+out the pinned repository. During `provision-sync-activate`, the coordinator
+emitted `reconnecting` and then `ready`; this was SSH ControlMaster readiness,
+not a joined Tend daemon. Each of the three awaited `syncContext` calls resolved
+through the coordinator's unavailable-machine behavior, but no client became
+routable. The attempt stopped at frozen-harness line 1251 with
+`the remote context did not become routable`.
+
+No Tend session id, tmux session, Pi process, model start, or marker draw ever
+existed. Finalization ran `coordinator-stop` and `exact-remote-cleanup`;
+`cleanupFailures` remained empty and an exact post-check proved the unique root
+absent. There was no retry.
+
+Diagnosis goal `019fd919-4ee7-73e3-adc7-d4fe74773989` traced the behavior to
+`remoteTendRoot`, which the harness incorrectly derived as
+`${remoteRoot}/tend`. Production
+`createRemoteDaemonProvisioner` accepts an isolated override only when it
+matches one flat `/tmp/tend-[A-Za-z0-9][A-Za-z0-9._-]{0,79}` component. The
+nested value is rejected immediately after target preflight, which explains
+the reconnecting declaration, swallowed canonical unavailability, resolved
+sync calls, and absent client.
+
+The local reproduction
+`/private/tmp/tend-arc-g-nested-root-repro.ts`, SHA-256
+`10d1569abac5b8cc1d42e0805119bf565df3d643f6a3509b9af7f9624d37393f`,
+proved the nested root reached only `uname -s`, `uname -m`, `id -u`, and
+`tend-preflight`. It did not reach prepared-directory inspection, lock
+acquisition, artifact access, daemon start, forwarding, sync, or activation. A
+paired local fake-provisioner characterization proved the flat root advances
+past grammar validation to `tend-root-inspect` while artifact readers and
+process spawning remain unreachable.
+
+RED pinned four failures on the frozen harness: daemon root was not the
+receipt-bound root, cleanup required the old nested relationship, that nested
+relationship remained present, and only the production flat-root grammar was
+already true. GREEN is the smallest behavioral correction:
+
+- `remoteTendRoot = remoteRoot`;
+- cleanup requires `[ "$tend_root" = "$root" ]`;
+- helper assertions pin exact equality, the production flat grammar, and
+  absence of the old `$root/tend` invariant.
+
+Same-root is deliberately safer than a sibling root. The provisioner accepts
+the existing owner-held 0700 directory, and its reserved daemon names do not
+collide with the smoke receipt, checkout, Pi session directory, or bounded Pi
+output. More importantly, the already reviewed random token and exact
+root/receipt device-inode claim cover the daemon runtime, bundle, locks, socket,
+contexts, and artifact cache during final cleanup; no second ownership protocol
+is needed.
+
+The required simplify review ran three explicit lenses. Reuse found no deeper
+existing helper than the production root grammar already characterized.
+Quality retained `remoteTendRoot` as an explicit seam instead of inlining it.
+Efficiency found no new work or broader scan: the runtime path is simply one
+directory shallower. No additional refactor was warranted.
+
+Fresh local verification passes:
+
+- complete helper/fault-injection tests and `sh -n` for all seven embedded
+  programs;
+- strict standalone harness TypeScript and repository `check-types:core`;
+- expanded **10 / 10** static matrix including same-root production grammar and
+  cleanup equality plus all nine prior invariants;
+- focused production characterization: **92 / 0** tests and 495 expectations
+  across machine provisioner, adversarial transaction, and remote coordinator;
+- two byte-identical write-free Bun bundles with zero diagnostics: 219,172
+  bytes, SHA-256
+  `442587ce4d97c87ced338a6cf17c0d98137713e5a7ad9bc19d7f086b926b2924`.
+
+The first focused test run was sandboxed and produced **91 / 1** solely because
+the sandbox rejected its temporary local Unix-socket listener with `EPERM`.
+The same mock-only suite was rerun with local socket permission and passed
+**92 / 0**; neither run used SSH or a remote target.
+
+The frozen repaired harness is
+`/private/tmp/tend-arc-g-remote-agent-smoke.ts`, SHA-256
+`f7a8e8c163d7573cb9422aeda883f6b2e91c4196b23853ec5416a37022d76d8c`.
+Status is **repair complete, no retry, awaiting fresh independent safety
+review**. This repair performed no SSH, remote command, model call, remote
+mutation, production/test edit, configuration access, dependency install,
+stage, commit, push, install, cutover, or unrelated `HANDOFF.md` read/write.
+
+## Arc G Pi callable/schema contract diagnosis and repair — awaiting independent review (2026-08-06, uncommitted)
+
+The next single authorized attempt used exact root
+`/tmp/tend-arc-g-smoke-dcab29c37787`, unpublished claim stage
+`/tmp/tend-arc-g-smoke-dcab29c37787.claim-ba0a4ad030674598ae68918ea94766fe`,
+and Tend session `sess-30a9d39b-a63b`. The ambient devbox Pi and Luna turn ran;
+Pi's exact `agent_end` notification proved completion. Its bounded output
+contained only that `agent_end` event, however, and no matching agent card
+appeared. The absolute 120-second bound entered the public session-kill path,
+then exact cleanup removed the claimed root and unpublished stage. There was no
+retry.
+
+Diagnosis proved that argv, tmux, the private shim, Pi CLI, ambient
+configuration, and completion signaling were correct. The harness prompt was
+not: it used the UI procedure label `sessions.draw` and passed the card itself.
+The actual Pi callable is
+`tend_sessions_draw_607b0e64d10a83b71b3260246e41b688`; the agent schema is
+`{ type: "object", additionalProperties: false, required: ["card"],
+properties: { card: {} } }`.
+
+Goal `019fd80a-a8d2-71b0-8530-39658e562339` repaired that harness contract
+with strict RED/GREEN TDD, starting from frozen SHA-256
+`f7a8e8c163d7573cb9422aeda883f6b2e91c4196b23853ec5416a37022d76d8c`.
+RED imported the real `piToolNameFor` and `tendToolInputSchema` helpers and
+pinned five failures: missing helper use, missing `card` wrapper, wrong prompt,
+missing JSON output mode in the Pi argv, and missing JSON mode in both exact
+remote full-argv proofs.
+
+GREEN derives the callable name and agent schema from those production helpers,
+derives one `drawInput = { card: { title: marker, tone: "active" } }`, and
+constructs exactly:
+
+`Call the <derived-name> tool exactly once now with this exact JSON input:
+<JSON>. Do not edit files, run shell commands, or explain.`
+
+The launch now uses `--print --mode json`. Recovery and cleanup receive the
+same derived callable and prompt, validate both, and compare the complete argv
+including JSON mode. Local `pi --help` confirmed `--mode` accepts `json` and
+`--print` is non-interactive without starting a model.
+
+The required simplify pass ran reuse, quality, and efficiency lenses. Reuse
+selected the production helpers as the source of truth. Quality retained one
+input and one prompt across launch and teardown custody and kept recovery and
+cleanup as separate, independently auditable fail-closed shell programs.
+Efficiency found no added remote call, process, scan, or retry. No further
+refactor was warranted.
+
+Fresh local proof passes:
+
+- helper/fault/interference tests and `sh -n` for all seven embedded programs;
+- strict standalone harness TypeScript and repository `check-types:core`;
+- the expanded **11 / 11** static matrix, including exact callable/schema,
+  wrapped input, prompt, JSON launch mode, and both full-argv proofs alongside
+  all earlier root/stage safety contracts;
+- focused Pi adapter, schema, source-placement, terminal, and session-host
+  tests at **166 / 0** with **492** expectations;
+- two byte-identical write-free bundles with zero diagnostics: **236,358
+  bytes**, SHA-256
+  `f2c2881562896707b50202c0fa67b437bd551677e309537fa5488d5b5ec9aa6b`.
+
+The focused suite's first restricted run was **165 / 1** solely because the
+sandbox refused the real tmux test's private local Unix socket. Its identical
+local-permission rerun passed completely and used neither SSH nor a remote
+target.
+
+The repaired harness is frozen at
+`/private/tmp/tend-arc-g-remote-agent-smoke.ts`, SHA-256
+`d3840620018e2f11af2182057ec526823a8e1ed70b739a9b473ec979f4742f20`,
+**1,577 lines / 50,902 bytes**. Status is **repair complete, no retry,
+awaiting fresh independent safety review**. This repair performed no SSH,
+remote command, model call, remote mutation, production/test edit,
+configuration access, dependency install, stage, commit, push, install,
+cutover, or unrelated `HANDOFF.md` read/write.
+
+## Arc G frozen-smoke permission review stop — awaiting explicit approval (2026-08-06, uncommitted)
+
+The independent Pi-contract review passed every local pin against frozen
+harness SHA-256
+`d3840620018e2f11af2182057ec526823a8e1ed70b739a9b473ec979f4742f20`.
+The signed report is
+`/private/tmp/tend-arc-g-smoke-harness-pi-contract-final-review.md`, SHA-256
+`642589d101075fc979783e2260c7614eccd57b98b05beeb982f59d9432524f8c`.
+Two write-free builds remained byte-identical at **236,358 bytes**, SHA-256
+`f2c2881562896707b50202c0fa67b437bd551677e309537fa5488d5b5ec9aa6b`.
+The exact eight-path diff before this chronology-only update was
+`75cbc816ad15ad19783a2c0b098289c590c3eb0226febad3e606d9886140c77c`;
+HEAD was `2b6275ff2cad987e4bda3084aa3557fd7236335f`, the index was empty, and the
+same eight tracked paths were modified.
+
+The smoke did not start. Its `require_escalated` request was rejected before
+`CreateProcess` because a fresh explicit user message must approve the exact
+`dev-brian` SSH smoke together with its receipt-bound cleanup. Consequently no
+SSH or remote command ran and no remote root, session, Pi process, model turn,
+marker, or cleanup identity existed. The authorized attempt was not consumed;
+there was no workaround or retry. Status is **awaiting explicit approval for
+that exact smoke and cleanup**. This checkpoint changed only issue 18 and this
+progress chronology; it did not change the frozen harness, source, tests,
+index, or remote state and did not read or touch `HANDOFF.md`.
+
+## Arc G credential-publication race repair — final independent gate clean (2026-08-06, uncommitted)
+
+The subsequently approved single attempt used exact root
+`/tmp/tend-arc-g-smoke-1b45a505776a`, marker
+`ARC_G_SMOKE_1B45A505776A`, Tend session `sess-d1248b03-6618`, ambient Pi with
+`gpt-5.6-luna`, and thinking off. Its exact requested call was
+`tend_sessions_draw_607b0e64d10a83b71b3260246e41b688` with
+`{"card":{"title":"ARC_G_SMOKE_1B45A505776A","tone":"active"}}`.
+Pi instead attempted ambient `mcp`, which returned `tool_not_found`; neither the
+exact marker nor a matching agent card appeared. Public session kill and the
+receipt-bound exact cleanup both succeeded, and the unique root was proved
+absent. The attempt was not retried.
+
+Five controlled spawn/revive reproductions proved the missing callable was a
+Tend credential-publication race. SessionHost injected a new token into the
+terminal launch before the corresponding session was durable. Pi's immediate,
+one-shot `session_start` discovery therefore received invalid credential and
+did not retry after the session record appeared.
+
+Strict RED/GREEN repair introduced a discovery-only pending identity plus an
+always-resolving publication barrier. Spawn and revive register it before
+terminal handoff. Exact plain `tools {}` may read through it; nonempty or
+malformed tools input, direct mutations, and all valid invocation/retain/
+acknowledge envelopes wait, then re-resolve the durable state. A failed
+publication uses the existing invalid-credential response and leaves no
+invocation or retention residue. The registry and settlement capability never
+enter serialization, snapshots, procedure callers, or the public wire.
+
+The shutdown review found and repaired two additional races. Result-phase and
+committing credentials now have an explicit checked handoff. Stop settles only
+result-phase entries; committing entries stay blocked until the writer has
+persisted and installed `current`, or until its failure catch settles them. If
+a terminal result tries to cross after stop already removed its result entry,
+the strict transition refuses and retires the orphan rather than publishing a
+credential whose barrier already resolved. Deterministic gates cover the
+ordinary result retirement, a held durable commit with an admitted mutation,
+and the precise in-flight-poll window between credential settlement and owned
+retirement.
+
+The required simplification pass extracted one shared spawn/revive terminal
+start path, kept discovery and invocation authorization separate to preserve
+their different authority/replay ordering, and replaced every new negative
+10-ms timing assertion with direct pending-resolver observation. The final
+no-edit independent rereview returned **Phase 1: 0 MUST / 0 SHOULD** and
+**Phase 2: 0 MUST / 0 SHOULD** under goal
+`019fd965-ef86-7830-925d-bf0f493b9740`.
+
+Final verification from the frozen bytes:
+
+- focused SessionHost publication/failure: **4 / 0**, 21 expectations;
+- focused daemon starting authorization/shutdown: **10 / 0**, 36 expectations;
+- affected/adjacent eight-suite matrix: **236 / 0**, 1,405 expectations;
+- full core, UI, and examples TypeScript: pass;
+- generated sidecar artifact gate: **6 / 0**, 13 expectations;
+- two byte-identical sidecar builds: native daemon **60,100,080 bytes**, SHA-256
+  `71aa6a4529071567a323b224b7650ed93d16e0548cc1baf1dee18b15411cbdba`;
+  compressed Linux runtime **40,044,453 bytes**, SHA-256
+  `f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+  Linux daemon bundle **217,876 bytes**, SHA-256
+  `bc45a8be0442eb689e651a8a987cc72e3e42d2066d250463ae6bc3a0dfb7f8fa`.
+
+Status: **repair complete and independently clean; awaiting fresh explicit
+approval for any post-repair real smoke**. After the authorized attempt's exact
+cleanup, no SSH, remote command, model call, remote mutation, configuration
+access, dependency install, stage, commit, push, installation, cutover, or
+unrelated `HANDOFF.md` read/write action occurred.
+
+## Arc G post-repair smoke and diagnostic harness — awaiting review/approval (2026-08-06, uncommitted)
+
+Brian authorized one post-repair attempt. Exact root
+`/tmp/tend-arc-g-smoke-c698c7d60498`, claim stage
+`/tmp/tend-arc-g-smoke-c698c7d60498.claim-fe7ef0fd7d854efea8a2813757acf1b0`,
+marker `ARC_G_SMOKE_C698C7D60498`, and Tend session `sess-9329b4d6-c821`
+reached a ready provisioned devbox context and admitted ambient Pi with
+`gpt-5.6-luna`, thinking off. The model attempted ambient `mcp` with the exact
+hashed Tend draw name/input, received `tool_not_found`, and produced no exact
+agent card before the 120-second deadline. Public session kill and exact
+receipt-bound cleanup completed without a cleanup failure. There was no retry.
+
+The `mcp` miss alone cannot distinguish unavailable native registration from
+model misselection because that meta-tool searches MCP tools, not Pi's complete
+native registry. A model-free local probe then ran real Pi 0.65.2 with the exact
+Tend extension and a fake Unix-socket daemon. It observed the canvas stream and
+authenticated `POST /v1/rpc/tools`, then found the hashed draw in both
+`getAllTools()` and `getActiveTools()`. Current source/artifact bytes,
+materialization, shim injection, TypeScript loading, argv order, schema
+conversion, registration, and activation are therefore proven locally.
+
+Pi catches `session_start` errors and continues into the model, while print
+mode writes the diagnostic near the beginning of stderr. The old evidence path
+kept only the final 16 KiB, so absence of an extension error in that tail was
+not evidence. The local-only diagnostic harness now records the resolved shim,
+underlying Pi version, and a private post-Tend probe's filtered Tend names from
+`getAllTools()` and `getActiveTools()` immediately after Tend's
+`session_start` handler and again before agent start. On failure it preserves
+the complete output up to 48 KiB, otherwise a bounded 24 KiB head and tail. The
+probe contains no credential and exists only in the receipt-owned temporary
+root covered by exact cleanup.
+
+Harness SHA-256 is
+`45635c1f8110f3aec1481adff050886241742c69af422d39c6842a21015d999d`
+(**1,732 lines / 56,283 bytes**). Helper/fault/probe-install tests and all eight
+embedded
+`sh -n` checks pass; standalone strict TypeScript and write-free Bun bundling
+pass. The exact-SHA simplification rereview is clean, including a live
+49,152-byte growth-bound check. The independent adversarial review returned
+**0 MUST / 0 SHOULD** and confirmed exactly one model spawn with no retry.
+Status: **no further remote or model attempt; awaiting fresh explicit smoke
+approval**. Diagnosis did not alter production interfaces,
+source, tests, configuration/auth, install/cutover, index, commit, push, or the
+unrelated `HANDOFF.md`.
+
+## Arc G decisive Terra smoke — tmux PATH overwrite RED (2026-08-06, uncommitted)
+
+The one approved diagnostic attempt used exact root
+`/tmp/tend-arc-g-smoke-41f7bf484be2`, claim stage
+`/tmp/tend-arc-g-smoke-41f7bf484be2.claim-cb294c879ad445d4bd201c73b1c42e4d`,
+marker `ARC_G_SMOKE_41F7BF484BE2`, Tend session `sess-d8d8e259-7290`, ambient
+Pi **0.80.3**, `gpt-5.6-terra`, and thinking `medium`. The resolved executable
+inside the authored shell was `/home/brian_theoai_ai/.npm-global/bin/pi`, not
+the materialized Tend shim. The diagnostic probe itself loaded explicitly, but
+its post-Tend and pre-agent snapshots both found no Tend names in either
+`getAllTools()` or `getActiveTools()`. Terra then attempted ambient `mcp`; the
+marker was not drawn. There was exactly one model session and no retry.
+
+This falsifies model selection as the root cause and closes the production
+boundary. Source plus deployed bundle show materialization, daemon-sidecar
+wiring, SessionHost overlay precedence, spawn/revive use, and tmux `-e`
+serialization are correct. The tmux adapter omits `new-session -E`; tmux may
+therefore reapply `update-environment` from its client and overwrite the
+authoritative PATH after Tend supplied it.
+
+The behavior-first real-tmux RED uses a unique private server, configures
+`update-environment=PATH`, gives the client and launch distinct PATH values,
+passes `PATH` and `TEND_PI_PARENT_PATH` through the production adapter, and
+reads the initial pane's environment. All setup and argv assertions pass. The
+final assertion receives `/opt/homebrew/bin` instead of
+`/tend/program-adapters:/agent/bin`; `/agent/bin` survives, isolating the
+overwrite to PATH. No production repair has been written pending the required
+TDD fix choice.
+
+The harness's first exact cleanup stopped before daemon teardown while the
+killed Pi process was still exiting. Read-only inspection proved the receipt,
+root/receipt inode identities, absent tmux session, and exact remaining daemon
+lock/PID/UID/executable/argv. A receipt-bound cleanup then terminated only that
+daemon and removed only the exact root; a final read-only check proved absence.
+Temporary inspection/cleanup scripts were removed. No retry, configuration or
+auth access, installation, cutover, stage, commit, push, or unrelated
+`HANDOFF.md` action occurred.
+
+## Arc G tmux repair hypothesis — `-E` falsified (2026-08-06, uncommitted)
+
+Brian approved the minimal `tmux new-session -E` hypothesis. The real-tmux
+regression was rerun once against local tmux **3.6a**. It remained RED: the
+initial pane received `/opt/homebrew/bin` instead of the explicit
+`/tend/program-adapters:/agent/bin`, while `TEND_PI_PARENT_PATH=/agent/bin`
+still survived.
+
+An isolated check separated tmux's session state from the initial pane. With
+`new-session -E -e PATH=/launch -e TEND_PI_PARENT_PATH=/parent`, tmux reports
+the new session's stored PATH as `/launch`, but the already-created initial
+pane reports the client PATH. Thus `-E` and `-e` work as documented, but tmux
+3.6a applies the new-session environment after it spawns that first pane. The
+one-flag production edit and its argv-order assertion were reverted; the
+behavior-first RED remains. No artifacts or smoke were run on the failed
+hypothesis.
+
+Brian approved reusing Tend's existing owner-private environment wrapper for
+tmux. Status: **implementation in progress from the verified RED**. The gate
+order is real-tmux behavior and adjacent tests, simplification/adversarial
+review, deterministic artifacts, complete tmux smoke, then the equivalent
+zellij smoke. No production interface, configuration/auth, remote state,
+installation, cutover, index, commit, push, or unrelated `HANDOFF.md` action
+has changed at this checkpoint.
+
+## Arc G tmux private-wrapper repair — implementation green (2026-08-07, uncommitted)
+
+The approved repair now reuses one terminal-neutral, owner-private launch
+wrapper from both shipped adapters while retaining terminal-specific custody
+directories. tmux no longer serializes launch environment names or values with
+`-e`; its initial pane receives only the wrapper path followed by the authored
+executable and arguments. Empty-environment launches remain direct.
+
+The shared custody seam now rejects escaping wrapper identities and validates
+an absolute owner-held 0700 directory plus an owner-held, single-link, exact
+0700 regular file created with `O_EXCL|O_NOFOLLOW`, `fchmod`, `fstat`, and
+`fsync`. Thrown and nonzero tmux creation attempt exact session cleanup;
+accepted wrappers are removed only after exact absence is proven and remain if
+the session still lives or absence verification fails. Credential values are
+absent from tmux create argv and stored session metadata.
+
+Independent green evidence:
+
+- real tmux 3.6a PATH/metadata regression: **1 / 0**, 14 expectations;
+- full terminal adapter suite: **48 / 0**, 144 expectations;
+- dependent SessionHost, adapter-source, and Pi-extension matrix: **109 / 0**,
+  379 expectations;
+- core TypeScript and `git diff --check`: pass.
+
+Status: **implementation green; post-implementation simplification and
+adversarial review in progress**. No artifact build, remote smoke, model call,
+configuration/auth access, installation, cutover, index, commit, push, or
+unrelated `HANDOFF.md` action occurred.
+
+## Arc G tmux wrapper review and deterministic artifacts (2026-08-07, uncommitted)
+
+The corrected implementation received final independent approval at **0 MUST /
+0 correctness SHOULD** after preserving idempotent absent-kill semantics for
+unsafe external IDs and making the real tmux probe publish its completed output
+atomically. A final test-only simplification then table-drove duplicate create
+failures and strengthened exact cleanup error/target assertions, reducing the
+test file by 18 lines; its independent delta review returned **0 MUST / 0
+SHOULD**. The reviewer also ran the complete repository suite: **1,168 / 0**,
+5,003 expectations across 70 files. Full core, UI, and example types pass.
+
+Two consecutive sidecar builds are byte-identical:
+
+- native daemon: **60,100,080 bytes**, SHA-256
+  `9d8ea9fbe26b283f99df857bf40da744d6a16e188f9d9392b9e16285a0b128f0`;
+- compressed Linux runtime: **40,044,453 bytes**, SHA-256
+  `f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+- Linux daemon bundle: **218,533 bytes**, SHA-256
+  `780fead2d01d910896e5524c4d38a3ccef211787edb41c1166352d10bd99a1b1`.
+
+The generated artifact gate is **6 / 0**, 13 expectations, and the exact Linux
+bundle contains the tmux private-wrapper implementation. Status: **artifact
+gate complete; preparing the one authorized complete tmux smoke before any
+zellij adaptation or run**. No remote action, model call, configuration/auth
+access, installation, cutover, index, commit, push, or unrelated `HANDOFF.md`
+action occurred during build/review.
+
+## Arc G tmux product smoke green; cleanup drain RED (2026-08-07, uncommitted)
+
+One reviewed tmux attempt used exact root
+`/tmp/tend-arc-g-smoke-75f2125c507b`, claim stage
+`/tmp/tend-arc-g-smoke-75f2125c507b.claim-791526f1e850460fba3871194ff460ba`,
+marker `ARC_G_SMOKE_75F2125C507B`, Tend session `sess-6b08fdc0-6061`, and
+tmux session `tend-ff7142ba-f752`. Against the michiadas checkout and ambient
+devbox Pi, `gpt-5.6-terra` with medium thinking called the registered Tend tool
+and the exact agent card appeared at merged revision 4. This proves the rebuilt
+wrapper repair restores the real Pi shim/tool flow through tmux.
+
+The harness then exited 1 only in final cleanup. Public session kill had
+removed the exact tmux session and its wrapper, but a nonce-bearing process
+outlived the cleanup script's 10-second drain, so the script stopped before
+daemon teardown. There was no smoke or model retry. Receipt-validated read-only
+inspection later proved exact root/receipt identities `66305:558123` and
+`66305:558125`, uid `2077308452`, absent tmux/wrapper/provision lock, zero nonce
+processes, no foreign ownership, and the sole exact daemon PID 237259 with its
+expected executable/argv.
+
+A one-off, mode-0600, exact-receipt cleanup was hardened through review to fail
+closed on tmux/find/mount/path ambiguity. After a **0 MUST / 0 SHOULD** exact-SHA
+approval, it terminated only that daemon and removed only the receipt-owned
+root; a final read-only check reported `root=absent`. Both token-bearing local
+recovery programs and their empty SSH runtime directories were removed. A
+later second review raised stronger pidfd/quarantine requirements after the
+successful cleanup; no replacement was executed. Those suggestions are being
+triaged against Tend's existing same-UID trust boundary before future harness
+runs.
+
+Status: **tmux product behavior green, harness result not yet accepted as fully
+green**. The next step is a test-first increase of the bounded nonce drain and
+its client timeout, followed by review and a fresh tmux attempt. Zellij remains
+blocked until that complete tmux harness exits cleanly. No configuration/auth
+access, installation, cutover, index, commit, push, or unrelated `HANDOFF.md`
+action occurred.
+
+## Arc G tmux cleanup-drain repair — local GREEN (2026-08-07, uncommitted)
+
+The smoke harness cleanup bound was repaired test-first without another remote
+or model attempt. The RED proved that the former nonce/session drain was 10
+seconds instead of the required 30 seconds. The final harness now derives its
+limits from named constants: 30 seconds for the nonce/session drain, 3 seconds
+for daemon TERM, 1 second for daemon KILL, and 5 seconds for the socket, for an
+exact 39-second worst-case scripted wait. Its cleanup SSH timeout is now 60
+seconds and is asserted to exceed that bound.
+
+The harness remains a single `sessions.spawn` invocation with no model retry,
+using the later-approved `gpt-5.6-terra` model at medium thinking through the
+ambient devbox Pi installation. Its helper/self-test suite, all eight embedded
+shell syntax checks, and strict standalone TypeScript check pass. Exact local
+custody is uid 501, mode 0644, nlink 1, 57,560 bytes, SHA-256
+`22731f38b007f3c2c05a469fe0136939840cac7fd9902fe69604bbbb37aef331`.
+
+Independent exact-hash review returned **0 MUST / 0 SHOULD**. It reconfirmed
+the timing dataflow, response-loss recovery without a retry, exactly one model
+spawn, all local checks, and unchanged hash/custody. PID reuse and path
+quarantine were classified as optional hardening against another trusted
+same-UID actor rather than requirements inside the established trust boundary.
+
+Status: **local repair and review green; one fresh tmux proof is next**. Atomic
+path quarantine was assessed but not added: it
+would require rebasing and revalidating every receipt/provision path and lacks
+a local behavioral cleanup fixture. Zellij remains blocked on a completely
+green tmux harness result. No remote/model run, configuration/auth access,
+installation, cutover, index, commit, push, or unrelated `HANDOFF.md` action
+occurred during this repair.
+
+## Arc G fresh tmux proof — blocked before admission (2026-08-07, uncommitted)
+
+The independently approved harness was launched once at exact SHA-256
+`22731f38b007f3c2c05a469fe0136939840cac7fd9902fe69604bbbb37aef331`.
+It generated local candidate root `/tmp/tend-arc-g-smoke-2fa226306ebc` and
+claim stage
+`/tmp/tend-arc-g-smoke-2fa226306ebc.claim-3772128034f44ce18fd5f8a654765ec1`,
+then failed in the first SSH preflight with `machine ... is unreachable`.
+
+A separate read-only BatchMode SSH check exposed the transport cause: gcloud's
+IAP tunnel could not refresh the current auth token non-interactively and asks
+for `gcloud auth login`. No SSH connection was established, so neither remote
+candidate path could have been created and Pi/model admission did not occur.
+This is not a tmux product or harness result and consumed no model retry.
+
+Status: **blocked on Brian refreshing local gcloud authentication**. After that
+external prerequisite, the same reviewed harness may perform its one admitted
+tmux proof; zellij remains gated on a fully green result. Tend config/auth was
+not read or changed, and no installation, cutover, index, commit, push, or
+unrelated `HANDOFF.md` action occurred.
+
+The first reported refresh did not change the transport result. Read-only
+inspection confirms the SSH alias invokes gcloud IAP for project
+`theoai-devservers`, while the active local gcloud identity is
+`brian@theoai.ai`. Because ordinary `gcloud auth login` may reuse a stored
+credential, gcloud's own help requires `--force` to fetch a new credential and
+rerun the web authorization flow. The harness remains unadmitted and unchanged;
+the next prerequisite is a forced refresh of that exact account.
+
+## Arc G fresh tmux proof — pre-model provisioning failure recovered (2026-08-07, uncommitted)
+
+After a forced refresh of `brian@theoai.ai`, the IAP preflight passed and the
+unchanged reviewed harness (SHA-256
+`22731f38b007f3c2c05a469fe0136939840cac7fd9902fe69604bbbb37aef331`)
+started one fresh attempt at root `/tmp/tend-arc-g-smoke-2af29e75204a`.
+The SSH ControlMaster reached `ready`, but three settled context-sync calls
+never produced a routable client. Execution stopped before
+`modelWasAdmitted = true` and before the sole `sessions.spawn`, so no Pi/model
+request or retry occurred. The harness's final exact cleanup also exited 1.
+
+The exact root was preserved while a mode-0600, digest-authorized, read-only
+probe was developed through three independent safety reviews. Its final exact
+SHA-256 `edcfbc76e64ef8ff47d9345efac2c4ab6b2e534a8b5dda613c7f450058db9ed5`
+received **0 MUST / 0 SHOULD** and then exited 0. Evidence proved root/receipt
+identities `66305:1172571` and `66305:1172573`, uid `2077308452`, no foreign
+owner, no provision lock/owner, no active or staged artifacts, no socket or
+daemon lock, no tmux server/session, no wrapper file, and zero exact Pi,
+session, prompt, root, socket, or context processes. Only the prepared
+michiadas checkout, empty Pi-session directory, registry probe, and receipt
+remained.
+
+This rules out a persistent daemon, artifact, endpoint, tmux, model, or custody
+failure. Source tracing shows `machine.daemon()` / `provisioner.ensure()` never
+returned; the coordinator then downgraded the top-level machine-unreachable
+message to ordinary reconnecting even when a multi-cause `AggregateError`
+could carry a secondary lock-release failure. The cleanup evidence is most
+consistent with a narrow transient race: the exact provision holder had
+already unlinked `provision.lock` and `provision.owner-*` but had not exited,
+so immediate cleanup's holder-absence check failed and later inspection saw a
+clean process/filesystem state.
+
+A separate exact-root cleanup was hardened through destructive review to pin
+the literal root and dev:inode receipt, keep raw authority out of argv, reject
+foreign ownership and all root/descendant mountpoints (including same-device
+bind mounts), and require the exact empty pre-provision shape. Final SHA-256
+`de9a4284d639c1495cf1c732ebb8bd36fad4be23e65b0f44bebbc3a336aace10`
+received **0 MUST / 0 SHOULD**, returned `cleaned=66305:1172571`, and a final
+read-only SSH check proved the root absent. Both local token-bearing programs
+and all of their SSH runtime directories were deleted.
+
+Status: **remote recovery complete; two separate test-first fixes required
+before another smoke**. First, multi-cause provisioning errors must remain
+observable while plain machine-unreachable stays reconnecting, without adding
+a coordinator retry loop. Second, exact post-unlink provision holders must be
+drained within a bound and cleanup must emit secret-free phase diagnostics;
+the cleanup SSH timeout must continue to exceed all bounded waits. Zellij
+remains gated on a fully green tmux result. No configuration/auth content was
+read or changed by Tend, and no installation, cutover, index, commit, push, or
+unrelated `HANDOFF.md` action occurred.
+
+## Arc G routing-classification repair — reviewed GREEN (2026-08-07, uncommitted)
+
+The first of those fixes is complete through RED, GREEN, simplification, and
+independent review. The RED made `machine.daemon()` throw the exact
+`AggregateError([machineUnavailable, releaseFailure], machineUnavailable.message)`
+shape and proved the current coordinator incorrectly resolved it as ordinary
+reconnecting. The regression now requires rejection with the identical
+aggregate object, an undefined client, and zero downstream host RPCs; its fake
+daemon would return a usable client on a second call, so it also proves no
+hidden coordinator retry was introduced.
+
+Production changes only the existing exact-message classifier: an
+`AggregateError` is no longer treated as plain machine-unreachable. Ordinary
+`Error` with the centralized unreachable message retains the existing merged
+canvas reconnecting behavior and Context Hosting remains the retry owner. The
+focused regression is **1 / 0**, the full remote-context suite is **42 / 0**
+with 205 expectations, core TypeScript and targeted diff checks pass, and
+independent correctness plus simplification review returned **0 MUST / 0
+SHOULD** in both phases.
+
+Status: **routing arc complete; post-unlink provision-holder drain and cleanup
+diagnostic arc next**. No public interface, harness execution, remote/model
+state, artifact, configuration/auth, installation, cutover, index, commit,
+push, or unrelated `HANDOFF.md` action occurred.
+
+## Arc G provision-holder drain and cleanup diagnostics — reviewed GREEN (2026-08-07, uncommitted)
+
+The second pre-smoke fix is complete through two RED/GREEN cycles,
+simplification, test-quality repair, mutation proof, and final independent
+rereview. Production's exact stop script still requires the original lock,
+candidate hardlink, token, PID, UID, and byte-exact holder argv before TERM.
+After TERM, its bounded 2-second grace and 1-second KILL windows now poll only
+that fixed holder identity. The holder may therefore unlink both lock paths in
+its trap without Tend reporting release before the process actually exits;
+same-PID changed argv and successor/unrelated same-UID work do not match and
+are neither awaited nor signalled.
+
+The first regression was rejected because it waited only when a fake detected
+the literal implementation string. The final test executes the emitted STOP
+shell itself. Its `pathless-live` holder unlinks the lock and owner on TERM,
+then enters a deterministic fake-sleep barrier while its exact fake `/proc`
+identity remains. The test proves the shell is still running with paths absent,
+removes only that identity, releases the barrier, and requires exit 0 with TERM
+only and no KILL. Mutating the grace predicate back to path ownership skips the
+barrier and reproduces the RED. The existing actual-shell ambiguity,
+same-PID-changed-argv, KILL, and successor tests remain green.
+
+The smoke harness now shares three exact emitted fragments between production
+cleanup and its safe local fixtures: the failure trap, the provision-holder
+drain, and the success epilogue. Five behavioral cases prove provision-path
+presence and scan errors fail closed, a one-poll pathless holder drains to
+success, a holder beyond 50 × 100ms preserves the root with exact secret-free
+`cleanup-stage=provision-drain`, and success disables the trap while retaining
+exact `cleaned=<identity>` stdout. The conservative process predicate was
+renamed `provision_holder_marker_exists` and documented as a block-only guard;
+it never authorizes a signal or deletion. Total bounded cleanup waits are now
+44 seconds under the existing 60-second SSH timeout.
+
+Final evidence: focused emitted-shell **1 / 0**; full relevant provisioner
+suites **51 / 0**; harness self-tests green across four reviewer runs; exactly
+eight embedded shell programs pass `sh -n`; strict harness TypeScript, core
+types, and scoped diff checks pass; exactly one `sessions.spawn` remains.
+Final harness SHA-256 is
+`eab8d895c20bac434750164d05d99bfd3c59d8abf096a573454ff1b15144f818`
+(uid 501, mode 0644, nlink 1, 63,255 bytes). Independent final review returned
+**0 MUST / 0 SHOULD** for correctness and simplification.
+
+Status: **both pre-smoke fixes reviewed green; deterministic artifact rebuild
+next**. No remote/model execution, configuration/auth, installation, cutover,
+index, commit, push, or unrelated `HANDOFF.md` action occurred in this arc.
+
+## Arc G post-fix artifacts and complete pre-smoke gates — GREEN (2026-08-07, uncommitted)
+
+Two approved sidecar builds after the routing and holder-drain fixes are
+byte-identical:
+
+- native daemon: **60,100,080 bytes**, SHA-256
+  `f062e73ff39cef691d9bcd1dee08aba2fdebf0ac04de8038b73b9142d835fe3d`;
+- compressed Linux runtime: **40,044,453 bytes**, SHA-256
+  `f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+- Linux daemon bundle: **218,553 bytes**, SHA-256
+  `d3b27a28d174e25626adc315f759c95428418fcff8dad93240d0e2750239976d`.
+
+The Linux bundle contains the fail-closed `AggregateError` classification,
+both post-signal `holder_is_exact` loops with no post-signal ownership loop,
+and the tmux private namespace plus owner-held, substitution-resistant wrapper.
+Focused artifact/materializer tests are **14 / 0**.
+
+Independent pre-smoke gates returned **0 MUST / 0 SHOULD** in correctness and
+simplification. The complete repository suite is **1,169 / 0** with 5,002
+expectations across 70 files after granting only local Unix/tmux test-socket
+permission; core, UI, and example type targets pass. Harness self-tests,
+exactly eight embedded `sh -n` checks, strict standalone TypeScript, full diff
+check, and empty-index checks pass. The harness remains exact SHA-256
+`eab8d895c20bac434750164d05d99bfd3c59d8abf096a573454ff1b15144f818`,
+one `sessions.spawn`, no retry, `gpt-5.6-terra` at medium thinking, michiadas
+checkout, ambient devbox Pi, and 44 seconds of bounded waits below its 60-second
+cleanup SSH timeout.
+
+Status: **all local and artifact gates green; one fresh tmux smoke is next**.
+No remote/model execution, configuration/auth, installation, cutover, index,
+commit, push, or unrelated `HANDOFF.md` action occurred during these gates.
+
+## Arc G fresh tmux smoke b200 — pre-model failure recovered (2026-08-07)
+
+The next fresh tmux smoke used the reviewed harness at SHA-256
+`eab8d895c20bac434750164d05d99bfd3c59d8abf096a573454ff1b15144f818`
+against the michiadas checkout with ambient devbox Pi and `gpt-5.6-terra` at
+medium thinking. Guard preparation succeeded and the independent SSH master
+became ready, but three sequential context sync attempts each returned normal
+reconnecting state without publishing a daemon client. The harness stopped
+before model admission and its sole `sessions.spawn`; cleanup then preserved
+the exact root with secret-free `cleanup-stage=preflight`.
+
+An independently reviewed, receipt-bound read-only probe at exact SHA-256
+`e0059dc43ef53cd499779bff6676441a50f4b280eb589fd5f12d4c654093ecb1`
+returned **0 MUST / 0 SHOULD** before execution. It proved root identity
+`66305:1048901`, receipt identity `66305:1173067`, expected uid ownership and
+top-level smoke shape, zero provision owners with no lock, no daemon socket,
+lock, active generation, or artifact cache, zero matching processes, no tmux
+server/session, and an empty owner-private wrapper directory. This rules out
+every path after daemon-client publication and shows the earlier cleanup error
+was a timing false negative: provision paths were still present at its
+immediate preflight gate but quiesced later.
+
+An exact recovery program at SHA-256
+`ed56fcf841f95c1747d44dc12455d459b021b667ab4e1fb1abf48536a818e676`
+also received **0 MUST / 0 SHOULD**. It re-proved the fixed root/receipt inode
+identities, digest authority, foreign-owner and descendant-mount absence,
+expected shape, and absent provision/daemon/process/tmux state twice before a
+one-filesystem deletion. It returned `cleaned=66305:1048901` only after proving
+the root absent. Both one-off local programs, the inspector's raw receipt
+authority, and all minted inspection/cleanup SSH runtime directories were then
+deleted and independently checked absent.
+
+Status: **remote and local recovery complete; no model call occurred**. No
+configuration/auth content, installation, cutover, index, commit, push, or
+unrelated `HANDOFF.md` action occurred.
+
+## Arc G acquisition quiescence and smoke diagnostics — local GREEN, review pending (2026-08-07, uncommitted)
+
+Two behavior-first RED/GREEN repairs now target the b200 evidence. The harness
+RED represented provision paths that disappear after one poll: the prior
+cleanup failed immediately at `preflight` with zero sleeps. The shared cleanup
+fragment now waits for the complete provision state—lock, owner paths, and
+conservative holder marker—to quiesce within the existing 50 × 100ms bound.
+The executable fixtures prove transient paths succeed after one sleep,
+persistent paths preserve the root after exactly 50 sleeps, scan failure exits
+immediately without deletion, a pathless holder drains, and success disables
+the failure trap. An obsolete regex that asserted the old marker-only loop was
+replaced by behavior coverage plus a single exact-fragment inclusion check.
+
+The product RED makes an unretained SSH holder publish its exact remote lock
+only after the local child has exited and after the first post-retirement
+inspection already observed `missing`. Previously that first failure left its
+own token behind and a following `ensure()` was poisoned as `busy`. Acquisition
+now reuses the exact normal release protocol and requires a complete bounded
+post-retirement publication window before accepting `missing`; a late `mine`
+state is exact-stopped/recovered, successor `busy` remains untouched, and a
+primary acquisition error plus release error retains aggregate ordering. The
+regression requires no artifact command or forward on the failed attempt, a
+successful following ensure, absent owned token, and exactly one forward.
+
+Review then exposed a second edge: lock paths can be absent while the exact
+same-UID holder process remains alive. The release grace now combines
+lock-state inspection with a byte-exact `/proc` argv proof for the same root,
+lock, UID, token, and holder program. This scan runs behind `missing`, `busy`,
+and `stale` visible state without signalling a concurrent owner. A surviving
+exact pathless holder fails closed after the bound without artifact mutation.
+One regression executes the emitted inspection shell against a fake `/proc`,
+proves the exact argv is `present`, mutates it, and proves the result becomes
+`missing`; another went RED with zero scans behind `busy`, then GREEN with all
+50 while preserving the concurrent owner. Transaction and release failure
+capture now uses explicit records, so even a thrown `undefined` remains
+observable alone and first in an aggregate with a cleanup failure. Acquisition
+coverage also proves exact-`undefined` rejection, successful same-provisioner
+retry, and ordered `[undefined, cleanup]` when release fails.
+
+The harness additionally wraps only a narrow allowlist of discriminating
+provision phase labels. It recognizes those labels inside the raw SSH runner's
+single shell-quoted remote-command argument, emits monotonic start/end time plus
+exit code or a bounded error class, and never emits argv, stdin, shell source,
+receipt token, prompt, or arbitrary phase text. Trace emission is best-effort:
+a throwing emitter cannot change run results, thrown values, child exit, or
+signal forwarding. Self-tests use the production raw-runner argv shape, include
+negative suffix/unlisted cases, and prove sensitive arguments and error
+subclass names cannot enter serialized records. Poisoned constructors and a
+revoked Proxy also prove error classification cannot replace the underlying
+transport rejection; the latter is caught and compared by strict identity
+without assertion-library introspection.
+
+Cleanup's conservative holder marker is now a tri-state scan: `present`,
+`absent`, or error. `/proc` read or search failures propagate to immediate
+fail-closed cleanup instead of being collapsed into absence. The smoke harness
+also records primary failures explicitly, preserving a thrown `undefined`
+alone and ahead of cleanup failure.
+
+Current evidence: provisioner suites **56 / 0** with 326 expectations after
+granting their local Unix-socket fixture permission; the adversarial subset is
+**40 / 0** with 255 expectations; core TypeScript passes; harness helper,
+fault-injection, cleanup, trace-redaction, thrown-value, and eight embedded
+shell syntax self-tests pass; strict standalone harness TypeScript and diff
+checks pass. Current harness SHA-256 is
+`a1824717e29be394f90816939211107e0d0f128fbc96862cc1f937c2528d7351`
+(uid 501, mode 0644, nlink 1, 72,960 bytes). Fresh independent correctness and
+simplification delta reviews both returned **0 MUST / 0 SHOULD**; the latter
+also returned **0 NICE**. No remote/model execution occurred after recovery.
+
+## Arc G post-quiescence artifact rebuild — deterministic GREEN (2026-08-07, uncommitted)
+
+After both final independent delta reviews returned **0 MUST / 0 SHOULD**, two
+fresh approved `build:sidecar` runs produced byte-identical artifacts:
+
+- native daemon: **60,100,080 bytes**, SHA-256
+  `e36f184579479a56bce20be3a231a0530a7742f5e15de99c529acc3fe2bfbef1`;
+- compressed Linux runtime: **40,044,453 bytes**, SHA-256
+  `f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+- Linux daemon bundle: **219,696 bytes**, SHA-256
+  `e9b3dcbce68e999ca935b5ca1244311525f73bba2ef69f6d57d42f795711938d`.
+
+The runtime remains unchanged because this repair affects only daemon source.
+The rebuilt Linux bundle contains the exact holder-inspection and lock-stop
+labels plus the thrown-value aggregation fallback. Artifact, daemon-startup,
+and program-adapter materialization tests pass **27 / 0** with 113
+expectations. The first restricted build attempt was denied only at Bun's
+atomic executable rename; the identical approved build ran twice successfully.
+`git diff --check` remains clean and the index remains empty.
+
+Status: **review and artifact gates green; fresh tmux smoke next**. No remote or
+model execution occurred during this checkpoint. No configuration/auth,
+installation, cutover, stage, commit, push, or unrelated `HANDOFF.md` action
+occurred.
+
+## Arc G fresh tmux smoke d2fff — functional GREEN, cleanup diagnosis pending (2026-08-07)
+
+The reviewed harness at SHA-256
+`a1824717e29be394f90816939211107e0d0f128fbc96862cc1f937c2528d7351`
+ran once against clean GitHub `michiadas/main` at exact commit
+`00d531c4438b2362048105300831ce47ee39b31b`, independently confirmed by a
+read-only remote-ref lookup. It used ambient devbox Pi with exactly one
+`gpt-5.6-terra` medium-thinking session through the private tmux namespace.
+
+The complete functional flow passed: connection reached ready; provisioning
+installed and started the rebuilt daemon; Tend published the client; the sole
+agent session invoked the exact hashed draw tool; the expected active card
+`ARC_G_SMOKE_D2FFF113B4ED` appeared in merged revision 4; public
+`sessions.kill` removed the session; and coordinator stop completed. The exact
+session was `sess-51a39c51-849a` in tmux `tend-085f67ba-1fbd`.
+
+Final exact cleanup refused at secret-free `cleanup-stage=preflight`, so the
+owned root `/tmp/tend-arc-g-smoke-d2fff113b4ed` was preserved. There is no
+functional/model retry. The first read-only probe draft at SHA-256
+`13f41af30caabe1f34411f506cd821225e70fdfde74762a69214060c841ad92e`
+received six MUST findings and was never executed. Its final replacement uses
+Tend's SSH serializer, never reads receipt contents, checks only no-follow
+metadata, exact process/tmux scope, tri-state scans, no raw names or transport
+output, and a bounded locally reconstructed output schema. After the complete
+review/repair sequence, both independent reviewers returned **0 MUST / 0
+SHOULD / 0 NICE** on exact SHA-256
+`d73f53641645048259cf4929db993a0985952cea4ee7b1c8c3db78ac0a74b692`
+(13,333 bytes).
+
+The one approved probe execution proved root identity `66305:1173094`, current
+uid `2077308452`, mode 0700, and matching ownership; receipt identity
+`66305:1173095`, regular-file metadata uid 2077308452/mode 0600/nlink 1;
+absent provision lock and owner; absent holder and nonce processes; no foreign
+ownership or descendant mount; and the expected still-running daemon
+socket/lock/active directory awaiting cleanup. Exact tmux inspection remained
+ambiguous and the conservative top-shape allowlist reported an unexpected
+entry, so neither result authorized deletion.
+
+A one-time recovery mode now derives the receipt token only inside the remote
+shell through `O_NOFOLLOW` directory/file descriptors, exact fstat identities,
+and bounded canonical bytes, then reuses the existing exact cleanup program;
+the token is never emitted. It also makes future cleanup identify `ownership`
+before provision drain and logs only non-secret claim identities. Local
+authority fixtures, nine embedded `sh -n` checks, harness self-tests, and strict
+TypeScript pass at SHA-256
+`7dab7c4273801a7d79235709a0fb667eac41e0e5ab2bef4d1a6672d63ec01d07`
+(79,890 bytes). Independent recovery review is in progress before execution.
+
+Status: **tmux product flow GREEN; cleanup/recovery custody still open**. No
+configuration/auth change, installation, cutover, stage, commit, push, or
+unrelated `HANDOFF.md` action occurred.
+
+### Preserved-root recovery hardening — final review candidate
+
+The first recovery review did not authorize execution. It found that the
+preflight JSON exposed the token-bearing claim-stage pathname, same-device
+bind mounts were not excluded before recursive deletion, prepare-error claim
+identities were not logged before rethrow, `O_NOFOLLOW` silently downgraded
+when unavailable, and the one-time wrapper lacked end-to-end argument-shift
+coverage. All five findings are closed in the current local candidate.
+
+Preflight and claim records are now explicitly token-free; a recovered claim
+is logged immediately on the prepare-error path; Linux receipt reads require
+`os.O_NOFOLLOW`; cleanup refuses any root or descendant entry in
+`/proc/self/mountinfo` before retaining `rm --one-file-system` as a second
+layer; and behavior fixtures prove mounted-root refusal preserves both root and
+receipt. A separate end-to-end fixture executes the generated recovery wrapper,
+pins its 7 + 9 shifts and all 19 cleanup arguments, captures the token without
+emitting it, and proves malformed authority fails with empty stdout/stderr.
+
+The one-shot path also performs a separate, fixed-target, read-only SSH
+postcondition check that the recovered root is absent before reporting success.
+Formatting, harness self-tests, ten embedded `sh -n` checks, strict standalone
+TypeScript, and the exactly-one-`sessions.spawn` invariant pass. The sole final
+review candidate is SHA-256
+`52d5d04cb43210225d729473823e7f59fad2c9545e38421a69b9825532e5b98a`
+(uid 501, mode 0644, nlink 1, 86,824 bytes). Both Sol/xhigh reviewers have
+specific correctness and simplification goals for this exact pin. No recovery,
+remote, or model action has run from this candidate.
+
+Status: **recovery remains blocked on 0 MUST / 0 SHOULD from both independent
+reviews**.
+
+### Preserved-root recovery attempt — failed closed; root unchanged
+
+Both independent Sol/xhigh reviews returned **0 MUST / 0 SHOULD / 0 NICE** and
+explicit GO on exact SHA-256
+`52d5d04cb43210225d729473823e7f59fad2c9545e38421a69b9825532e5b98a`.
+The one approved recovery execution then exited with only the fixed local
+`preserved-root-recovery-failed` error. It did not invoke a model. No retry was
+made.
+
+The already reviewed read-only probe was re-run unchanged at SHA-256
+`d73f53641645048259cf4929db993a0985952cea4ee7b1c8c3db78ac0a74b692`.
+It proves the root and receipt remain at the exact reviewed identities and
+uid/modes, with no provision lock/owner, holder, nonce process, foreign uid, or
+descendant mount. The daemon socket, lock, and active directory remain; tmux
+inspection is still conservatively `error`; top shape remains `unexpected`.
+Thus the recovery did not remove the root, and the next step is a fixed-schema
+read-only readiness diagnosis of the remaining tmux/daemon predicates—not a
+second cleanup attempt.
+
+Status: **root preserved; cleanup retry blocked pending read-only diagnosis and
+review**.
+
+### Preserved-root deep identity probe — final review candidate
+
+Static diagnosis ruled out the recovery wrapper's 7 + 9 shifts and fixed
+preflight relations. The two leading persistent causes are now (1) a refused
+canonical receipt envelope before cleanup starts or (2) a refused daemon
+lock/runtime/process identity before TERM. The prior metadata-only probe cannot
+distinguish them. A first higher-authority draft was rejected before execution:
+it exported the token into a shell variable, inspected the lock by a racy
+pathname, traversed before mount refusal, overclaimed general cleanup readiness,
+and lacked authorization-grade fixtures.
+
+The replacement is intentionally a second-tier, read-only deep-identity probe,
+not a cleanup-readiness oracle. One Python classifier first validates exactly
+five hardcoded arguments, then rejects root/descendant mounts before opening the
+fixed root. Receipt and daemon-lock reads are directory-fd-relative,
+`O_NOFOLLOW | O_NONBLOCK`, fstat-checked, and bounded. Receipt bytes are matched
+without extracting a token; lock PID/content and `/proc` executable/cmdline are
+used only inside the classifier. Only anchored enums cross SSH. There is no
+remote mutation primitive, and the SSH seam is hash-pinned before dynamic
+import.
+
+All potentially partial mountinfo, proc-status, and proc-cmdline reads now use
+the same looping EOF/oversize proof. Behavior fixtures cover rejected
+arguments, exact-root and descendant-mount blocking plus mount errors, valid,
+malformed, and symlink receipts, cleanup-compatible first-valid multiline lock
+parsing, a symlink lock, every persistent daemon-process outcome (exact,
+missing, uid/executable/argv refusal, and error/oversize), token/PID/cmdline
+non-disclosure, a broadened mutation denylist, suppressed remote Python stderr,
+Python/shell syntax, and strict missing/extra/non-enum/oversize schema rejection.
+Self-tests and strict standalone TypeScript pass. The unexecuted review candidate is
+`/private/tmp/tend-arc-g-d2fff-deep-identity-probe.ts`, SHA-256
+`69d5a2bd93e8af2c7174ad7b6a9934d2637e10caa413d1a718873fe9afaaf495`
+(uid 501, gid 0, mode 0644, nlink 1, 23,657 bytes); it pins and rechecks
+`src/machine-ssh.ts` SHA-256
+`dbd4ebb7ce81a8949bd12ab71298519e8d687b848581973f3bb99400beead296`
+and transitive `src/product-copy.ts` SHA-256
+`3c99bf70640a653949d90f31ab1344f1d38fddf2c83562647a07ee8085e11c59`
+before and after dynamic import.
+
+Status: **deep probe execution blocked on two independent 0 MUST / 0 SHOULD
+reviews; cleanup retry remains prohibited**.
+
+Both independent reviews returned **0 MUST / 0 SHOULD / 0 NICE** and explicit
+GO on the exact deep-probe pin. Its one approved execution returned only the
+expected enum record: arguments approved, mount clear, root identity exact,
+receipt envelope exact, daemon lock/runtime/bundle/process all
+`cleanup-exact`, and the daemon socket present. It performed no model call or
+remote mutation. Together with the earlier lower-authority probe, no persistent
+receipt, root, provision, holder, nonce, foreign-uid, mount, or daemon-identity
+blocker remains. The failed recovery is therefore consistent with a transient
+transport/proc race or an otherwise unreported cleanup stage, not a standing
+custody mismatch.
+
+Before any controlled retry, the recovery harness now maps only allowlisted
+`cleanup-stage=<enum>` stderr into a fixed local `failureStage`; empty
+pre-cleanup failure, unexpected output (including stderr on an otherwise
+successful cleanup), transport, machine identity, postcondition, and local
+cleanup each have fixed enums. It never logs remote
+stdout/stderr. Behavior tests reject both unexpected stdout and stderr and pin
+the valid daemon-stage mapping. Harness self-tests, ten embedded shell syntax
+checks, strict TypeScript, and the single-`sessions.spawn` invariant pass. The
+unexecuted retry candidate is SHA-256
+`baf8f7e1ed7ddfecb639731531dfa454acc00f4785c9f6935d1f6b4e04cc285a`
+(uid 501, gid 0, mode 0644, nlink 1, 88,702 bytes). The intermediate d827
+review found the missing successful-stderr rejection and was never executed.
+
+Status: **one recovery retry is blocked on two fresh 0 MUST / 0 SHOULD exact-pin
+reviews**.
+
+The d827 correctness review returned **0 MUST / 0 SHOULD / 0 NICE**, while the
+adversarial review found one missing success-path stderr rejection. That
+intermediate was not executed. The replacement baf8 pin required empty stderr,
+passed both reviews at **0 MUST / 0 SHOULD** (one terminology-only NICE), and
+received explicit GO. Its one controlled execution failed closed at the newly
+visible exact stage `preflight`; it did not reach ownership, signaling, or
+deletion.
+
+The deterministic root cause is now reproduced locally. Within TypeScript's
+`String.raw` cleanup template, shell source `probe=${10}` was evaluated as a
+JavaScript template interpolation and emitted literal `probe=10`. The remote
+preflight therefore rejected the probe-path invariant on every cleanup attempt.
+A new exact-19-argument behavior test first failed RED with the shell trace
+showing `probe=10`. The implementation now performs a second explicit POSIX
+`shift 9` and assigns `probe=$1`; the same test is GREEN. This is also simpler
+and avoids numeric template interpolation entirely.
+
+The same 19-argument audit found a second reconstruction issue before review:
+the one-time recovery supplied the new process's random `piLaunchScript`, whose
+output path did not describe the preserved d2fff process. This was non-causal
+while tmux took its cleanup-skip branch, but would fail closed if the old
+session reappeared. A pure `piLaunchScriptFor(output)` builder now preserves
+normal behavior while recovery and its fixture use the exact preserved
+`pi-output.txt`; the fixture asserts that path and excludes the current random
+one.
+
+The full harness self-test (including ten embedded `sh -n` programs), strict
+standalone TypeScript, numeric-interpolation scan, and diff hygiene pass. The
+unexecuted post-fix recovery candidate is SHA-256
+`f3a2401d78f5a3e222ebfa579baaacde1f113283a069fe3b8e3eafbd4f39b108`
+(uid 501, gid 0, mode 0644, nlink 1, 90,857 bytes). The ce848 and 1878
+intermediates were never executed; the latter's sole NICE was closed by making
+the positive preflight fixture require empty stderr, matching production's
+success envelope.
+
+Status: **post-fix recovery execution blocked on two independent exact-pin
+reviews**.
+
+Both final post-fix reviews returned **0 MUST / 0 SHOULD / 0 NICE** and explicit
+GO on f3a2. The one approved execution then completed with exact fixed output
+`recovered-preserved-root` for
+`/tmp/tend-arc-g-smoke-d2fff113b4ed`; its separate postcondition verified the
+root absent. No model ran. The preserved daemon and all owned smoke artifacts
+were removed only after the cleanup program revalidated ownership, provision,
+session, daemon process, uid, foreign-entry, and mount predicates.
+
+The required simplification pass removed the one-time recovery wrapper,
+receipt-authority reader and fixtures, fixed d2fff constants/mode, and both
+temporary read-only diagnostic files. The normal harness retains only reusable
+hardening: non-secret claim identity logging, the explicit ownership/provision
+stages, mount refusal immediately before `rm --one-file-system`, correct POSIX
+9 + 9 + 1 cleanup argument parsing, mounted-root preservation fixtures, and a
+permanent current-run preflight behavior test that exercises all 19 arguments
+with a fake token and exact stdout/empty-stderr success.
+
+Formatting, normal harness self-tests, eight embedded shell syntax checks,
+strict standalone TypeScript, deleted one-off artifact checks, and the single
+`sessions.spawn` invariant pass. The final normal-harness candidate is SHA-256
+`b28d6797b9f29dfad2c6340db77a07d3012a5a5f73bbbaf938ee20046ac311ff`
+(uid 501, gid 0, mode 0644, nlink 1, 75,550 bytes).
+
+Status: **preserved-root custody closed; fresh full tmux smoke blocked on final
+normal-harness correctness and simplification reviews**.
+
+Both independent Sol/xhigh reviews returned **0 MUST / 0 SHOULD / 0 NICE**
+and explicit GO on the final normal-harness pin b28d. One first fresh run
+(`deddb28d1164`) reached remote provisioning, then its outer command wrapper
+lost the nested process session before the functional output and exit status
+could be retained. The local process later exited and a separate exact-path
+read-only postcondition proved its unique remote root absent. Because the
+functional evidence was not captured, this run is recorded as unverified and
+is not counted as a green smoke.
+
+A second fresh execution used the same reviewed 75,550-byte harness at exact
+SHA-256
+`b28d6797b9f29dfad2c6340db77a07d3012a5a5f73bbbaf938ee20046ac311ff`
+with a wrapper that retained and polled the nested process session to
+completion. It ran exactly one ambient devbox Pi against a clean checkout of
+`michiadas` main at
+`00d531c4438b2362048105300831ce47ee39b31b`, using
+`gpt-5.6-terra` with medium thinking. The remote context became ready; session
+`sess-e0923d90-639e` launched in tmux session `tend-e7666f7c-29e3`; the exact
+agent card marker `ARC_G_SMOKE_115D92CC9B4A` appeared at merged revision 4;
+the public session kill removed the session fact; coordinator shutdown
+completed; and authority-checked cleanup removed the exact unique remote root
+`/tmp/tend-arc-g-smoke-115d92cc9b4a`. The harness emitted `clean` and exited 0.
+
+Status: **fresh full tmux smoke is green; zellij parity smoke is next, after
+its terminal-specific RED/GREEN adaptation, simplification, and two independent
+Sol/xhigh reviews**.
+
+### Arc G zellij parity harness — local GREEN, review pending
+
+The zellij adaptation began with a deliberate RED contract: the reviewed tmux
+harness failed because its generated context did not import or select the
+shipped `zellij()` adapter. No remote or model action occurred during the RED.
+
+The GREEN changes are confined to the temporary smoke harness; production code
+and interfaces are unchanged. The context now selects zellij, the read-only
+remote preflight proves the installed version is at least the exported
+`MINIMUM_ZELLIJ_VERSION` (0.44.1) before creating the claimed root, and raw
+attach validation requires exactly `argv: ["zellij", "attach", <tend-id>]`
+plus the sole exact `ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-<uid>` environment
+entry. Missing, extra, malformed, wrong-uid, tmux-shaped, old-version, malformed
+version, and stderr-bearing variants are behavior-tested refusals.
+
+Ambiguous transport answers no longer require reconstructing zellij ownership
+from an inventory delta. Spawn and public kill use Tend's existing durable
+invocation contract with stable current-run ids and `retainAnswer: true`; an
+unavailable transport replays the exact invocation, so the daemon either runs
+the procedure once or returns its stored/in-flight answer. Semantic errors are
+not retried. The two retained answers stay inside the smoke's ephemeral daemon
+state until exact root cleanup removes it; omitting a separate acknowledgement
+eliminates a second response-loss boundary. A behavior fixture proves
+identical replay input and one effect. The source still contains exactly one
+literal `sessions.spawn`, and the live run still admits only one Terra medium
+Pi.
+
+All zellij mutation remains behind public `sessions.kill`, preserving the
+adapter's required kill-session + delete-session + private-wrapper removal.
+The remote cleanup shell now only verifies that the exact returned zellij id
+is absent whether it would otherwise be live or an exited corpse, that its
+`/tmp/tend-zellij-env-<uid>/<id>.sh` wrapper is absent (including symlink
+substitution), and that nonce processes have drained before the unchanged
+provision, daemon, socket, foreign-owner, mount, and one-filesystem root guards
+run. It never kills an inventory-guessed zellij session, a shared server, or a
+pre-existing session. If the retained spawn answer cannot establish a session
+id, the receipt-owned remote root is preserved rather than cleaned under
+ambiguous authority.
+
+The simplification removed the tmux-only inventory/reconstruction and pane
+capture programs instead of inventing unsupported zellij pane control. The
+harness now has six actual syntax-checked shell programs. Formatter, helper and
+fault-injection self-tests, six `sh -n` checks, strict standalone TypeScript,
+the exactly-one literal `sessions.spawn` ratchet, and repository diff hygiene
+are green. The unexecuted zellij review candidate is
+`/private/tmp/tend-arc-g-remote-agent-smoke.ts`, SHA-256
+`a0250956bba5cef3fb487dda82b665ab14d5ea304ac5e54e9c1ff18b52a25009`
+(uid 501, gid 0, mode 0644, nlink 1, 73,025 bytes). Any ambiguous public
+kill or stream-removal result now also preserves the receipt-owned remote root;
+the shell verifier cannot turn uncertain wrapper cleanup into root deletion.
+
+Both exact-pin reviews correctly rejected that candidate with one MUST: it
+cleared spawn ambiguity after decoding the Tend session id but before strict
+attach validation established the exact zellij id. An attach refusal followed
+by a record-only public kill could therefore have skipped external zellij and
+wrapper verification. The correction replaces the two loosely coupled
+ambiguity flags with one behavior-tested `TerminalCleanupProof`: after any
+spawn attempt, root removal now requires all three facts—strict external
+terminal identity, confirmed public kill, and confirmed merged-stream
+absence. The regression fixture proves that decoded spawn + failed attach +
+successful record-only kill/absence still preserves the root. Failure evidence
+reports an unresolved post-spawn terminal identity as `unknown`, not `none`,
+and the cleanup shell now ratchets its exact 19-argument boundary.
+
+Formatter, full helper/fault/shell self-tests, strict standalone TypeScript,
+the one-literal-spawn and forbidden-terminal scans, and repository diff hygiene
+are green for replacement candidate
+`14f1e60f7284aa04b8aaa8a4ffb14146bcc2bef4e83e6b36d6e5bfdfa81ddfd8`
+(uid 501, gid 0, mode 0644, nlink 1, 74,989 bytes). It remains unexecuted and
+must receive fresh 0 MUST / 0 SHOULD verdicts from both reviewers before the
+single live zellij run.
+
+The focused product boundary is also green outside the Unix-socket sandbox:
+`src/tend/terminals.test.ts`, `src/session-host.test.ts`,
+`src/remote-routing.test.ts`, `src/machine-ssh.test.ts`, and
+`src/daemon-server.test.ts` pass **275 / 0** with **1,422** expectations. This
+includes zellij active/corpse/delete/wrapper custody, late terminal cleanup,
+lost ordinary and retained remote spawn/session answers, daemon retained-answer
+replay across restart, SSH attach wrapping, and the real tmux lifecycle.
+
+Status: **zellij live smoke is blocked on two independent Sol/xhigh reviews of
+the exact 14f1 pin; no remote/model run is permitted before 0 MUST / 0 SHOULD
+from both**.
+
+Both fresh exact-pin reviews are now complete. Custody matched at entry and
+exit for each review. The simplification review reported **0 MUST / 0 SHOULD /
+0 NICE** and explicit GO; the adversarial review reported **0 MUST / 0 SHOULD**
+and explicit GO. Its three optional hardening ideas—represent the already
+correct cleanup proof as a discriminated union, gather evidence for a
+cleanup-only failure, and require exact spawn answer keys—do not change the
+current safety verdict and are deferred to the post-smoke Arc G simplification
+pass to avoid invalidating the fully reviewed executable bytes.
+
+Status: **exact `14f1e60f…` harness is approved for one live zellij smoke with
+one ambient `gpt-5.6-terra` medium Pi against clean michiadas main**.
+
+The exact approved harness then stopped in its deliberately mutation-free
+zellij prerequisite. Run nonce `0cdc3f831ca5` emitted only `preflight` and
+failed because remote `command -v zellij` returned 127. It did not claim or
+create `/tmp/tend-arc-g-smoke-0cdc3f831ca5`, provision Tend, or start a model;
+an exact follow-up proved that path is neither present nor a symlink.
+
+Read-only diagnosis found zellij 0.44.1 installed at
+`/home/brian_theoai_ai/.local/bin/zellij`. A login shell resolves it, but the
+non-interactive SSH PATH inherited by Tend's provisioned daemon omits
+`/home/brian_theoai_ai/.local/bin`; it contains the user's Nix, npm, Bun, and
+system bins instead. The preflight therefore exposed a real production launch
+boundary rather than a model or zellij-adapter failure: the shipped default
+`zellij()` runner resolves `zellij` from the daemon's inherited PATH too.
+
+Status: **zellij parity is blocked before mutation/model use on making the
+existing user-installed zellij visible to Tend's non-interactive daemon PATH;
+do not retry the smoke unchanged**.
+
+Brian clarified the invariant: the terminal and its setup belong to the user.
+Tend must use the devbox's selected terminal installation and configuration if
+present, must not relocate/link/reconfigure it, and installs only what Tend
+itself needs. Exact read-only login-shell proof now shows `/bin/bash` resolves
+`/home/brian_theoai_ai/.local/bin/zellij` 0.44.1 and that the default
+`~/.config/zellij/config.kdl` exists; no config contents were read.
+
+The environment handoff fix is now in TDD RED. The first macro-level fixture
+was rejected during the mandatory review because it bypassed the public
+provisioner and asserted proposed `-lc` mechanics; it was removed, and
+`START_DAEMON` remains private. Its replacement drives only
+`createRemoteDaemonProvisioner(...).ensure()`, executes the exact emitted
+start command at the SSH boundary, and asserts solely on the runtime-observed
+HOME/profile sentinel, exact private zellij, config path/probe, and unchanged
+user files. The current product reaches that runtime with the correct HOME but
+empty sentinel, zellij, config, and probe values—the intended behavior-level
+RED.
+
+A second behavior RED executes the complete remote payload returned by the
+public SSH `wrapAttach` boundary under the same incomplete non-interactive
+environment. The current payload exits 127 because it directly resolves bare
+`zellij`; it neither enters the user's login environment nor reaches the
+existing config. These two REDs prove both user-process edges: daemon-side
+terminal/Pi work and the separate remote attach command. No fix has been
+implemented and no second smoke/model run has occurred.
+
+Brian selected option A: Tend now enters the existing POSIX login environment
+only at the two remote user-process edges. One internal
+`remoteUserCommand(argv)` constructs `/bin/sh -lc 'exec "$@"'` with a fixed
+`$0` placeholder and positional argv. Remote attach retains its validated
+`/usr/bin/env KEY=value ...` overlay inside that wrapper, so the user's PATH,
+zellij installation, and config stay authoritative while hostile values remain
+data. Sterile provisioning and every public Tend interface remain unchanged.
+
+Before any private-root inspection or mutation, provisioning runs the same
+positional primitive with an absolute inner `/bin/sh` and requires one exact
+stdout marker. Wrong-but-zero output is behavior-tested to refuse before root
+or artifact access. Daemon start backgrounds that exact wrapper, returns one
+strict positive PID, and the login shell `exec`s the pinned runtime without
+changing its final executable or argv identity. If health never becomes ready,
+Tend retires only that captured PID after re-proving the exact uid, runtime,
+and complete NUL-delimited daemon argv before TERM and again before KILL; a
+near-match decoy is never signalled, and cleanup failure remains aggregated
+behind the primary health failure.
+
+The public provisioner regression is GREEN and proves the runtime observes the
+profile sentinel, exact private zellij and config path/probe while profile,
+binary, and config bytes remain unchanged. The public remote-attach regression
+is GREEN with the same user custody and exact private socket overlay. The full
+machine-provisioner boundary passes **59 / 0** with **340** expectations; the
+attach builder's full machine-SSH boundary passes **54 / 0** with **160**
+expectations and core TypeScript. Targeted formatting and diff hygiene pass.
+The exact five-file slice is now frozen for mandatory reuse, quality, and
+efficiency simplification review before artifact rebuilding or another smoke.
+
+The first independent reviews did not find a public-interface or user-setup
+violation, but the reuse review correctly found one lifecycle blocker: while a
+user `.profile` is still running, the captured `$!` belongs to Tend's exact
+pre-`exec` `/bin/sh -lc` launcher. Failed-health cleanup recognized only the
+post-`exec` runtime, so an indefinitely stalled profile could have left that
+captured Tend-created shell alive. Artifact rebuilding and live smoke remained
+blocked while this was corrected.
+
+The correction constructs the positional launcher argv once and uses the same
+immutable argv for both start and failed-start custody. Cleanup now accepts the
+captured PID in exactly two identities: the launcher executable plus its full
+NUL-delimited login-wrapper argv before `exec`, or the pinned runtime plus its
+full daemon argv after `exec`. UID, executable, and complete cmdline are
+re-proved before TERM and before KILL; any other live identity still fails
+closed without a signal. Launcher stdout is now accepted only as the literal
+positive-PID line `^[1-9][0-9]{0,9}\n$`.
+
+Behavior-first regression coverage now proves: a stalled exact launcher is
+retired; the exact runtime retires on TERM; a TERM survivor retires on KILL;
+an identity change after TERM prevents KILL; an initial near match receives no
+signal; cleanup failure remains second behind the health failure; and bare PID
+stdout without its newline is rejected before health cleanup. The live
+login-environment fixture also proves the runtime PID equals the PID published
+by the start boundary. Both daemon and attach fixtures snapshot directory
+entries plus file bytes and modes, and the attach fixture drives a hostile
+session argument through the executable payload to prove it remains literal
+data with no side effect. Brittle complete-wrapper spelling assertions and a
+dead `getent` fixture branch were removed.
+
+After targeted formatting, the combined SSH/provisioner boundary passes
+**114 / 0** with **522** expectations; `check-types:core` and `git diff
+--check` are green. The corrected exact pins are `0073554e…` (machine SSH),
+`c4341eeb…` (machine SSH tests), `7d5be4d1…` (provisioner), `3022358e…`
+(provisioner tests), and `b42dc99c…` (adversarial tests). Fresh independent
+simplification/reuse and adversarial/quality reviews are running on those
+exact bytes. No artifact rebuild or live remote/model run has started.
+
+One formatter invocation briefly produced a semicolon-only transient across
+the five review files. Both reviews were interrupted before completion; the
+files were restored to the repository's established no-semicolon style, diff
+hygiene stayed clean, and only the clean pins above are admissible evidence.
+The fresh adversarial/quality review on those clean bytes is now explicit GO
+at **0 MUST / 0 SHOULD / 0 NICE**, with entry and exit hashes matching all five
+pins. The independent simplification/reuse review is still running; artifacts
+and smoke remain blocked until it also returns at the zero-SHOULD bar.
+
+The simplification review returned **0 MUST / 2 SHOULD**. Both were accepted:
+failed-start cleanup now delegates health-first/cleanup-second propagation to
+the existing `throwFailures` seam, and the adversarial fixture no longer
+duplicates `/bin/sh -lc` spelling—it derives the launcher and runtime argv from
+the actual observed `tend-start` boundary before constructing exact `/proc`
+identity. Focused custody passes **2 / 0** with 41 expectations; the combined
+SSH/provisioner boundary passes **114 / 0** with **534** expectations; core
+types and diff hygiene remain green. Final exact pins are `ff88e0c4…`,
+`c4341eeb…`, `3c77cf49…`, `3022358e…`, and `0f42f8e1…`. Both independent
+reviewers are performing the final zero-debt check on those bytes; artifact
+rebuild and smoke remain blocked until both are GO.
+
+Both final exact-pin reviews are complete at **0 MUST / 0 SHOULD / 0 NICE**
+with matching entry/exit hashes and no reviewer writes. The simplify reviewer
+confirmed the shared failure seam and observed-start identity removed the two
+implementation-coupled duplications without weakening custody; the independent
+adversarial reviewer confirmed PID framing, launcher/runtime TERM/KILL
+revalidation, error order, positional safety, user setup preservation, and
+public interface stability. Artifact rebuild is now unblocked. No live remote
+or model run has occurred yet.
+
+The deterministic artifact gate is complete. Two full `build:sidecar` runs
+produced byte-identical outputs. The native macOS daemon is **60,100,080
+bytes**, SHA-256 `f7a6391d12a1fc95d906240ffd7eae733c0440c71f1ee40741b2098647573ad4`;
+the unchanged baseline Linux runtime gzip is **40,044,453 bytes**, SHA-256
+`f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+and the rebuilt Linux daemon bundle is **221,591 bytes**, SHA-256
+`87c359bf7adca2431a3c9b53534f39a665db9f82a92fa55561331402f9455d45`.
+The launcher/artifact custody gate passes **7 / 0** with 15 expectations.
+Exactly the expected ignored artifacts remain; no live remote or model run has
+started. The next gate is re-pinning and reviewing the tmux smoke harness,
+followed only on a wholly green tmux result by zellij.
+
+The smoke proof is now one terminal-parameterized harness rather than two
+drifting programs. `TEND_SMOKE_TERMINAL=tmux|zellij` selects only the shipped
+adapter and its exact attach/absence/wrapper contract; all receipt, retained
+RPC, model, merged-card, daemon, mount, and cleanup logic is shared. Discovery
+uses the product's positional `remoteUserCommand` login seam, and remote
+cleanup/evidence invokes terminal observers through `/bin/sh -lc` as positional
+argv. This resolves the prior bare-PATH zellij failure while neither reading
+nor changing the user's terminal config. The cleanup verifier recognizes only
+the exact returned Tend session and its terminal-specific private wrapper.
+
+The harness now hard-pins and hashes the **40,044,453-byte** runtime gzip and
+**221,591-byte** daemon bundle before any remote contact. It still contains one
+literal `sessions.spawn`, one Terra-medium Pi, the exact clean michiadas head,
+and receipt-bound root cleanup. Both tmux and zellij helper/fault/shell
+self-test modes pass, as does strict standalone TypeScript. Candidate
+`/private/tmp/tend-arc-g-remote-agent-smoke.ts` is 79,087 bytes, uid 501, gid
+0, mode 0644, nlink 1, SHA-256
+`07dab3ae15b0f09c859114457441b5579f74cfe1bcdefe3389cf1604f0452908`.
+Two independent exact-pin reviews are running; no live run is permitted before
+both reach 0 MUST / 0 SHOULD. The complete repository suite passes **1,179 / 0**
+with **5,086** expectations across 70 files, and all three TypeScript targets
+pass.
+
+The first tmux invocation of candidate `07dab3ae…` stopped before provisioning
+or model admission. It proved login-environment discovery of the devbox's tmux
+3.4, then the remote preparation guard rejected because the harness's pinned
+michiadas main (`00d531c…`) was stale. No claimed root was published; an exact
+read-only SSH scan returned no root or claim-stage path for nonce
+`5072cf8535b9`. A read-only `git ls-remote` established current main as
+`ee75a1029d0d6a6a56277513e03caad201eb284a`. There was no model call, Tend
+provision, terminal session, daemon, or cleanup mutation to recover.
+
+A late-arriving simplification review also superseded its preliminary GO with
+**0 MUST / 2 SHOULD / 1 NICE**. All three are fixed before any retry: terminal
+selection is now mandatory (omission is a tested local refusal), the zellij
+absence fake requires exact `ZELLIJ_SOCKET_DIR=/tmp/tend-zellij-1234`, and the
+unused cleanup launch-script positional argument is removed under an exact
+18-argument boundary. Both terminal-mode self-tests, strict TypeScript, and
+the missing-selection negative check pass. Final candidate
+`/private/tmp/tend-arc-g-remote-agent-smoke.ts` is 79,072 bytes, uid 501, gid
+0, mode 0644, nlink 1, inode 172705136, SHA-256
+`52dd2e414b8820cc45ca672e11809e8a5d82583f5a75ad9c60ceb8baf9359566`.
+Two fresh exact-pin reviews are running; no tmux retry or zellij run is allowed
+until both return 0 MUST / 0 SHOULD.
+
+The corrected tmux retry at `52dd2e…` also stopped at preparation before
+provisioning/model admission. Exact nonce `bfa95696e2b5` root/stage absence was
+proved read-only, and Pi remained executable. The actual cause was a second
+main movement during the review window: `ee75a102…` had advanced to
+`9b5af486…`. This proves a hard-coded "current main" commit is the wrong
+reviewed-source seam for an active smoke target.
+
+The harness now requires a run-scoped exact lowercase
+`TEND_SMOKE_REPOSITORY_HEAD`. Before any root mutation it read-only checks that
+the value is the remote `refs/heads/main`; preparation then initializes the
+receipt-owned checkout, fetches that exact SHA, creates local branch `main` at
+it, and still requires exact HEAD plus a clean tree. Tmux and zellij will be
+given the same snapshot, eliminating both source churn and parity drift. Both
+terminal self-test modes, strict TypeScript, and missing-head refusal pass.
+Candidate `ead5ffb3ed264d5876879ef68045794dfc61a2a326b3a814925fe30ab329fb19`
+is 80,223 bytes with unchanged uid/gid/mode/link/inode custody. Fresh exact-pin
+reviews are running; no retry is permitted before both are zero-debt GO.
+
+The run-scoped snapshot candidate was simplified once more so the michiadas
+repository URL has one source of truth shared by `ls-remote` and checkout
+preparation. Candidate `e65e2c32010dc55c404ef741c785429ba22c08d1925dcb7380248d95600fdffc`
+was 80,218 bytes with uid 501, gid 0, mode 0644, nlink 1, inode 172705136.
+Both independent exact-pin reviews returned **0 MUST / 0 SHOULD / 0 NICE**, so
+live validation was admitted.
+
+The tmux smoke is fully green on exact michiadas snapshot
+`9b5af486a58355e909fee0046b2022408b32fd63`. It discovered the devbox login
+environment's tmux 3.4, provisioned the pinned Tend artifacts, made exactly one
+Pi call with **gpt-5.6-terra / medium**, verified marker
+`ARC_G_SMOKE_6803033DFD9A` in the merged agent card, exercised public kill and
+coordinator stop, and finished exact remote cleanup with final state `clean`.
+No user terminal installation or config was read or changed.
+
+The first zellij parity invocation safely stopped before root creation,
+provisioning, terminal/session launch, daemon launch, or model admission.
+During the interval after the green tmux run, michiadas main advanced from the
+selected `9b5af486…` snapshot to `edd4c41b…`; the old strict current-main guard
+therefore refused it. A read-only scan proved exact nonce root and claim-stage
+absence for `/tmp/tend-arc-g-smoke-5955051f07f7`. Only the one green tmux model
+call has occurred.
+
+Brian approved parity option A: retain the exact snapshot already proven by
+tmux, but admit zellij only after a fresh fetch proves that snapshot remains an
+ancestor of the freshly observed current main. The harness now validates both
+lowercase commit IDs, fetches `refs/heads/main`, verifies `FETCH_HEAD` equals
+the read-only observation, requires `merge-base --is-ancestor` for the tmux
+snapshot, and checks out that exact snapshot. This tolerates ordinary main
+advancement without trusting an arbitrary commit or weakening same-snapshot
+parity. Both terminal self-test modes and strict standalone TypeScript pass.
+Candidate `e752205e972ce1ae28c969459f368450a97db673043b5a00eb78a844441e82e7`
+is 80,974 bytes, uid 501, gid 0, mode 0644, nlink 1, inode 172705136. Two fresh
+hash-pinned reviews are required before the zellij-only live run.
+
+The option-A adversarial review returned GO at **0 MUST / 0 SHOULD / 0 NICE**,
+but the independent simplification/test review correctly held the gate at
+**0 MUST / 1 SHOULD**: the new Git invariants were asserted as shell command
+substrings, while the existing fault cases all stopped before Git. The
+substring assertions are removed. Self-test preparation now shares one local
+invocation seam and exercises a real isolated Git repository: an ancestor
+selection must produce clean branch `main` at the exact selected SHA; a fetched
+tip differing from the observed tip must refuse and clean both root and claim
+stage; and both a legitimate divergent repository SHA and a missing SHA must
+refuse with the same receipt-owned cleanup. The fixture suppresses user/global
+Git config and uses private temporary paths only. Both tmux and zellij
+self-tests plus strict standalone TypeScript pass. Revised candidate
+`26b3af2bbb1ae1a7930c4640658cae680c6cc9cee2aab09d596c25a64772662b`
+is 86,245 bytes with unchanged uid/gid/mode/link/inode custody. Fresh exact-pin
+reviews are required before any live zellij run.
+
+Both fresh exact-pin reviews of `26b3af2b…` are GO at **0 MUST / 0 SHOULD /
+0 NICE**, with matching entry/exit custody and no reviewer writes or execution.
+They independently confirmed the real-Git fixture exercises the production
+prepare script with only its single guarded repository literal replaced, all
+success/refusal states are observed rather than inferred from command text,
+user/system Git config and hooks are isolated, optional argument ten remains
+behaviorally covered, and the live runtime path is unchanged. Both reviewers
+also confirmed the prior green tmux proof composes soundly with a zellij-only
+run on the exact `9b5af486…` snapshot. The live zellij gate is now open.
+
+The zellij parity smoke is wholly green. Reviewed harness `26b3af2b…`
+discovered the devbox login environment's zellij 0.44.1 and freshly observed
+michiadas main `edd4c41b6aa98a9ad0a409e5eff71b81541e959d`; it proved the exact
+tmux-tested `9b5af486a58355e909fee0046b2022408b32fd63` snapshot remained an
+ancestor, then checked out that exact snapshot. One and only one ambient Pi
+call used **gpt-5.6-terra / medium**. Tend verified marker
+`ARC_G_SMOKE_D30335BC3622` in session `sess-5ee0a850-3b24` / terminal
+`tend-c4792f79-b4ec`, then exercised public kill, coordinator stop, and exact
+receipt-bound cleanup. Final phase was `clean` for root
+`/tmp/tend-arc-g-smoke-d30335bc3622`. Together with the earlier wholly green
+tmux run on the same source snapshot, both terminal paths now pass. Neither run
+installed a terminal, read or changed terminal configuration, changed Pi
+configuration/auth, accessed `~/.config/tend/`, installed/cut over Tend, staged,
+committed, or pushed. Arc G is complete; issue 18 now records the final product,
+artifact, verification, and dual-terminal proof.
+
+Claude Code **Fable 5 / high** completed the approved post-arc review under a
+one-hour ceiling. It used the simplify and improve-codebase-architecture lenses,
+made no remote/config/install/version/git-publication changes, and produced
+`docs/architecture.md`. Its code delta is deliberately narrow: one shared
+terminal-wrapper removal helper, removal of a redundant starting-credential
+settled flag and an unused orphan helper, and relocation of the Pi PATH
+sandwich policy beside the shim source it must satisfy. It intentionally left
+the repeated fail-closed shell identity proofs and other custody state machines
+whole. Fable's focused runs were green and it recommended retaining Tauri over
+Electron. The lead's independent focused reruns are also green when run with
+the private Unix-socket/tmux permissions they require: terminal **48 / 0**;
+SessionHost/program-adapter/server **151 / 0** with 1,025 expectations; adjacent
+procedure/sidecar/Pi/walking-skeleton **68 / 0** with 345 expectations; core
+types pass. (The first sandboxed invocations were refused by EPERM at private
+tmux/UDS creation and were immediately rerun with the required local
+permissions.) Two exact-pin Sol xhigh reviews—one for code, one for the
+architecture/Electron analysis—are still running; no full final gate or new
+artifact build starts until both return.
+
+## Fable controlled simplification and architecture closeout — GREEN (2026-08-07, uncommitted)
+
+Fable finished within the approved one-hour ceiling. Its behavior-preserving
+code delta passed independent zero-debt review at **0 MUST / 0 SHOULD / 0
+NICE**. The accepted simplifications are deliberately narrow:
+
+- `src/tend/terminals.ts` has one private wrapper-removal seam shared by both
+  shipped adapters without merging their deliberately different failed-create
+  contracts;
+- `src/session-host.ts` removes one redundant promise-settlement flag and one
+  genuinely unreachable orphan helper while leaving admission, durable
+  acceptance, retirement, and retry custody intact; and
+- the exact Pi PATH-sandwich policy now lives beside the materialized shim in
+  `src/program-adapters/source.ts`, giving SessionHost a deeper interface
+  rather than duplicating adapter knowledge.
+
+The final exact code pins are `660f97bc…` (terminal adapters), `1c0bd05a…`
+(SessionHost), and `9b2bc159…` (program adapter source). No public interface,
+wire vocabulary, product copy, version, or behavior changed. Tests did not need
+implementation-coupled rewrites.
+
+`docs/architecture.md` now explains the state/writer boundary, context and view
+activation, sessions and credentials, Pi adapter, terminal wrapper custody,
+remote machines, user flows, extension seams, and native-shell choice. Review
+corrected several initially broad claims: state is per daemon; the merged remote
+snapshot is in-memory and reader-lifetime only; asynchronous effects stay
+outside StateWriter's synchronous document mutation; `tend.manage` teardown is
+called once and awaited for at most five seconds; agent command reach is
+explicit; ordinary future RPC verbs use the existing generic Rust arm; Pi
+self-registration applies only when `pi` resolves through Tend's PATH shim; and
+tmux and zellij retain their distinct failed-creation cleanup laws. The final
+retirement text also distinguishes prevention before the create microtask,
+absence-proof cleanup after creation starts, still-owned operations, and
+durably accepted sessions.
+
+Two independent Sol xhigh reviews of the final architecture document are GO at
+**0 MUST / 0 SHOULD / 0 NICE**, with matching entry/exit custody. Final
+`docs/architecture.md` is **34,922 bytes**, SHA-256
+`2292058e21a1d471310bc030af3d0b2ce868cd0ff161aa85a8d73a95a09bd78a`
+(uid 501, gid 20, mode 0644, nlink 1, inode 172860344).
+
+The native-shell conclusion is to retain **Tauri**. Electron would provide a
+single Chromium runtime, a familiar TypeScript/Node main process, mature
+`node-pty`/xterm integration, and broad packaging/updater tooling. Its costs in
+this architecture are a second bundled application runtime beside the Bun
+daemon, native-addon signing/custody, a larger privileged surface, and a rewrite
+of already-small shell responsibilities. Revisit only for concrete pressure,
+then compare installer size, resident memory, startup, PTY behavior,
+signing/update work, and recovery across all four current renderer-facing ports
+plus title-bar/window behavior. No unmeasured size or performance claim is used
+to decide today.
+
+Final verification after Fable's refactor is green:
+
+- full repository suite: **1,179 / 0**, 5,082 expectations, 70 files;
+- focused terminal gate: **48 / 0**, SessionHost/program-adapter/server gate:
+  **151 / 0** with 1,025 expectations, and adjacent
+  procedure/sidecar/Pi/walking-skeleton gate: **68 / 0** with 345 expectations;
+- all core, UI, and example TypeScript targets;
+- production Vite build (the existing 612.10 kB main-chunk warning remains a
+  warning, not a failed gate);
+- Rust: **63 / 0** plus `cargo check --locked`;
+- launcher/artifact gate: **7 / 0** with 15 expectations; and
+- `git diff --check`.
+
+The UI and Rust gates first met only filesystem-sandbox EPERM at Vite's
+temporary config and Cargo's target lock; their exact permitted reruns passed.
+Likewise, the earlier focused tmux/Unix-socket tests required their normal local
+permissions and then passed. These were execution-environment refusals, not
+product failures.
+
+Two post-Fable `build:sidecar` runs produced byte-identical artifacts:
+
+- native macOS daemon: **60,100,080 bytes**, SHA-256
+  `6462d5d3532ed108bc9b464a799235e04b16b75ab9aa82c747abeb82e0d5da79`;
+- compressed Linux runtime: **40,044,453 bytes**, SHA-256
+  `f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+- Linux daemon bundle: **221,437 bytes**, SHA-256
+  `44fc2668107491cb675b22df8230ac089695034c78ccaab5b6927486f48f9934`.
+
+Fable's changes are internal refactors whose exact behavior is locked by the
+focused and full suites, so the already-green live tmux and zellij product
+proofs remain the live boundary evidence; no extra paid model call or mutable
+devbox run was introduced after the refactor. No terminal or Pi configuration,
+authentication, install, Tend cutover, stage, commit, push, or unrelated
+handoff-file action occurred.
+
+Residual review ideas are intentionally follow-ups, not hidden changes in this
+closeout: clarify the product ruling behind the lock-release poll count; decide
+whether program-adapter atomic writes should fsync their directory like other
+durable stores; consider whether unreachable aggregate classification in remote
+routing should be simplified; deduplicate failed-start argv only if exact
+identity remains obvious; replace daemon-sidecar source-grep tests with a
+behavior seam when one exists; repair stale Rust test-reference comments; and
+consider a shared private-file-custody module only after cutover evidence shows
+the seam is real. None is a current correctness failure or an interface change.
+
+Status: **all approved arcs, product strings, architecture documentation,
+Fable simplification/review, full verification, deterministic artifacts, and
+dual-terminal smoke proofs are complete; cutover remains deliberately
+unperformed pending Brian.**

@@ -153,7 +153,8 @@ export const createBunSshProcessRunner = (options?: {
       const aborted = new Promise<never>((_resolve, reject) => {
         rejectAbort = reject
       })
-      const abort = () => rejectAbort?.(new Error("The SSH command was aborted."))
+      const abort = () =>
+        rejectAbort?.(new Error("The SSH command was aborted."))
       runOptions?.signal?.addEventListener("abort", abort, { once: true })
       try {
         const execution = Promise.all([
@@ -161,7 +162,8 @@ export const createBunSshProcessRunner = (options?: {
           readBoundedOutput(process.stderr, maximumOutputBytes),
           process.exited,
         ])
-        const [stdout, stderr, exitCode] = await (runOptions?.signal === undefined
+        const [stdout, stderr, exitCode] = await (runOptions?.signal ===
+        undefined
           ? execution
           : Promise.race([execution, aborted]))
         return { exitCode, stdout, stderr }
@@ -202,7 +204,9 @@ export type SshConnection = {
    *  process closes that channel and therefore the foreground remote owner. */
   spawnRemote(argv: readonly string[]): Promise<SshProcess>
   forward(localSocketPath: string, remoteSocketPath: string): Promise<void>
-  wrapAttach(command: import("./tend/index").AttachCommand): import("./tend/index").AttachCommand
+  wrapAttach(
+    command: import("./tend/index").AttachCommand,
+  ): import("./tend/index").AttachCommand
 }
 
 export type SshConnectionPool = {
@@ -210,8 +214,7 @@ export type SshConnectionPool = {
   stop(): Promise<void>
 }
 
-const resolutionError = (): Error =>
-  new Error(sshHostResolutionMessage)
+const resolutionError = (): Error => new Error(sshHostResolutionMessage)
 
 const validAlias = /^[A-Za-z0-9][A-Za-z0-9._@+-]{0,254}$/
 const validUser = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/
@@ -308,15 +311,23 @@ const remoteCommand = (argv: readonly string[]): string => {
     argv.length === 0 ||
     argv.some(
       (word) =>
-        typeof word !== "string" ||
-        word.length === 0 ||
-        word.includes("\0"),
+        typeof word !== "string" || word.length === 0 || word.includes("\0"),
     )
   ) {
     throw new Error("The remote command was refused.")
   }
   return argv.map(shellWord).join(" ")
 }
+
+export const remoteUserCommand = (
+  argv: readonly string[],
+): readonly string[] => [
+  "/bin/sh",
+  "-lc",
+  'exec "$@"',
+  "tend-user-command",
+  ...argv,
+]
 
 /** One process-owning connection object per canonical identity. Aliases are
  * resolved before this map is consulted, so contexts spelling the same host
@@ -330,8 +341,7 @@ export const createSshConnectionPool = (options: {
   onState?: (id: string, state: "ready" | "reconnecting") => void
 }): SshConnectionPool => {
   const uid = options.uid ?? process.getuid?.() ?? 0
-  const runtimeDirectory =
-    options.runtimeDirectory ?? `/tmp/tend-ssh-${uid}`
+  const runtimeDirectory = options.runtimeDirectory ?? `/tmp/tend-ssh-${uid}`
   const sleep = options.sleep ?? Bun.sleep
   const remoteCommandTimeoutMs = options.remoteCommandTimeoutMs ?? 60_000
   const connections = new Map<
@@ -348,19 +358,22 @@ export const createSshConnectionPool = (options: {
     if (closed) return Promise.reject(resolutionError())
     const controller = new AbortController()
     resolutionAborts.add(controller)
-    const timeout = setTimeout(
-      () => controller.abort(),
-      remoteCommandTimeoutMs,
+    const timeout = setTimeout(() => controller.abort(), remoteCommandTimeoutMs)
+    const underlying = resolveSshIdentity(
+      host,
+      options.runner,
+      controller.signal,
     )
-    const underlying = resolveSshIdentity(host, options.runner, controller.signal)
-    const drain = underlying.then(
-      () => undefined,
-      () => undefined,
-    ).finally(() => {
-      clearTimeout(timeout)
-      resolutionAborts.delete(controller)
-      resolutionRuns.delete(drain)
-    })
+    const drain = underlying
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        clearTimeout(timeout)
+        resolutionAborts.delete(controller)
+        resolutionRuns.delete(drain)
+      })
     resolutionRuns.add(drain)
     return abortable(underlying, controller.signal, resolutionError)
   }
@@ -374,8 +387,7 @@ export const createSshConnectionPool = (options: {
     let start: Promise<void> | undefined
     let reconnect: Promise<void> | undefined
     let forwardMapping:
-      | { readonly local: string; readonly remote: string }
-      | undefined
+      { readonly local: string; readonly remote: string } | undefined
     let forwardReady = false
     let forwarding: Promise<void> | undefined
     const remoteRuns = new Set<Promise<void>>()
@@ -394,11 +406,9 @@ export const createSshConnectionPool = (options: {
       allowDuringShutdown = false,
     ): Promise<SshCommandResult> => {
       if (
-        (
-          closed ||
+        (closed ||
           masterExitObservationFailed ||
-          remoteProcessExitObservationFailed
-        ) &&
+          remoteProcessExitObservationFailed) &&
         !allowDuringShutdown
       ) {
         throw machineUnavailable(id)
@@ -418,20 +428,20 @@ export const createSshConnectionPool = (options: {
         stdin: runOptions?.stdin,
         signal,
       })
-      const drain = underlying.then(
-        () => undefined,
-        () => undefined,
-      ).finally(() => {
-        clearTimeout(timeout)
-        remoteRunAborts.delete(controller)
-        remoteRuns.delete(drain)
-      })
+      const drain = underlying
+        .then(
+          () => undefined,
+          () => undefined,
+        )
+        .finally(() => {
+          clearTimeout(timeout)
+          remoteRunAborts.delete(controller)
+          remoteRuns.delete(drain)
+        })
       remoteRuns.add(drain)
       try {
-        const result = await abortable(
-          underlying,
-          controller.signal,
-          () => machineUnavailable(id),
+        const result = await abortable(underlying, controller.signal, () =>
+          machineUnavailable(id),
         )
         if (callerSignal?.aborted) throw machineUnavailable(id)
         return result
@@ -444,9 +454,9 @@ export const createSshConnectionPool = (options: {
       }
     }
 
-    const installForward = async (signal?: AbortSignal): Promise<
-      typeof forwardMapping
-    > => {
+    const installForward = async (
+      signal?: AbortSignal,
+    ): Promise<typeof forwardMapping> => {
       const mapping = forwardMapping
       if (mapping === undefined) return undefined
       const result = await runSshCommand(
@@ -585,15 +595,7 @@ export const createSshConnectionPool = (options: {
         for (let attempt = 0; ; attempt += 1) {
           assertCurrent()
           const checked = await runSshCommand(
-            [
-              "ssh",
-              "-S",
-              controlPath,
-              "-O",
-              "check",
-              "--",
-              host,
-            ],
+            ["ssh", "-S", controlPath, "-O", "check", "--", host],
             { signal: startupAbort.signal },
           )
           assertCurrent()
@@ -608,10 +610,7 @@ export const createSshConnectionPool = (options: {
             return
           }
           const delay = Math.min(25 * 2 ** attempt, 1_000)
-          if (
-            waitedMilliseconds + delay >=
-            MASTER_READINESS_WAIT_BUDGET_MS
-          ) {
+          if (waitedMilliseconds + delay >= MASTER_READINESS_WAIT_BUDGET_MS) {
             break
           }
           const slept = await Promise.race([
@@ -655,14 +654,7 @@ export const createSshConnectionPool = (options: {
         await connection.ensureMaster()
         if (closed) throw machineUnavailable(id)
         const result = await runSshCommand(
-          [
-            "ssh",
-            "-S",
-            controlPath,
-            "--",
-            host,
-            remoteCommand(argv),
-          ],
+          ["ssh", "-S", controlPath, "--", host, remoteCommand(argv)],
           runOptions,
         )
         if (closed) throw machineUnavailable(id)
@@ -804,7 +796,7 @@ export const createSshConnectionPool = (options: {
             controlPath,
             "--",
             host,
-            remoteCommand(remoteArgv),
+            remoteCommand(remoteUserCommand(remoteArgv)),
           ],
         }
       },
@@ -823,15 +815,7 @@ export const createSshConnectionPool = (options: {
             ? undefined
             : (async () => {
                 await runSshCommand(
-                  [
-                    "ssh",
-                    "-S",
-                    controlPath,
-                    "-O",
-                    "exit",
-                    "--",
-                    host,
-                  ],
+                  ["ssh", "-S", controlPath, "-O", "exit", "--", host],
                   undefined,
                   true,
                 ).catch(() => undefined)

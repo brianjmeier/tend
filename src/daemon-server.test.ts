@@ -21,12 +21,17 @@ import {
 import { openStateWriter, type StateWriter } from "./state-writer"
 import { TEND_BUILD_ID } from "./wire-vocabulary"
 import type { SnapshotSource } from "./snapshot-merge"
+import type { Terminal } from "./tend/index"
 
-const running: Array<{ server: DaemonServer; writer: StateWriter }> = []
+const running: Array<{
+  server: DaemonServer
+  writer: StateWriter
+  sessions?: SessionHost
+}> = []
 
 afterEach(async () => {
-  for (const { server, writer } of running.splice(0)) {
-    await server.stop()
+  for (const { server, writer, sessions } of running.splice(0)) {
+    await Promise.all([server.stop(), sessions?.stop()])
     await writer.close()
   }
 })
@@ -34,11 +39,21 @@ afterEach(async () => {
 const startTestDaemon = async (
   procedures: Record<string, Procedure> = {},
   snapshots?: SnapshotSource,
+  authorization: Pick<
+    Parameters<typeof startDaemonServer>[0],
+    "resolveAgent" | "resolveStartingAgent"
+  > = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const socketPath = join(directory, "tend.sock")
   const writer = await openStateWriter({ stateDirectory: directory })
-  const server = await startDaemonServer({ socketPath, writer, procedures, snapshots })
+  const server = await startDaemonServer({
+    socketPath,
+    writer,
+    procedures,
+    snapshots,
+    ...authorization,
+  })
   running.push({ server, writer })
   return { server, socketPath, writer }
 }
@@ -60,6 +75,111 @@ const rpc = (
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
   })
+
+const agentRpc = (
+  socketPath: string,
+  token: string,
+  name: string,
+  body: Record<string, unknown> = {},
+): Promise<Response> =>
+  call(socketPath, `/v1/rpc/${name}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(body),
+  })
+
+const pendingAgentWorld = async (procedures: Record<string, Procedure>) => {
+  const token = "0123456789abcdef0123456789abcdef"
+  const starting = { sessionId: "sess-starting", contextId: "workers" }
+  let durable: typeof starting | undefined
+  let pending = true
+  let observePendingLookup!: () => void
+  const pendingLookup = new Promise<void>((resolve) => {
+    observePendingLookup = resolve
+  })
+  let publish!: () => void
+  const publication = new Promise<void>((resolve) => {
+    publish = resolve
+  })
+  const daemon = await startTestDaemon(procedures, undefined, {
+    resolveAgent: (candidate) => (candidate === token ? durable : undefined),
+    resolveStartingAgent: (candidate) => {
+      if (candidate !== token || !pending) return undefined
+      observePendingLookup()
+      return { ...starting, publication }
+    },
+  })
+  return {
+    ...daemon,
+    token,
+    pendingLookup,
+    settle(identity?: typeof starting) {
+      durable = identity
+      pending = false
+      publish()
+    },
+  }
+}
+
+const startSessionDaemon = async (
+  terminal: Terminal,
+  beforeSessionWrite?: () => Promise<void>,
+) => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-starting-agent-"))
+  const socketPath = join(directory, "tend.sock")
+  const backingWriter = await openStateWriter({ stateDirectory: directory })
+  await backingWriter.write((document) => ({
+    ...document,
+    contexts: [
+      {
+        id: "workers",
+        title: "Workers",
+        draw: null,
+        view: null,
+        pendingVersion: null,
+        conditions: [],
+        sessions: [],
+      },
+    ],
+  }))
+  const writer: StateWriter =
+    beforeSessionWrite === undefined
+      ? backingWriter
+      : {
+          ...backingWriter,
+          write: async (update, beforePublish) => {
+            await beforeSessionWrite()
+            return backingWriter.write(update, beforePublish)
+          },
+        }
+  const sessions = createSessionHost({ writer, socketPath })
+  sessions.registerAdapter("workers", terminal)
+  let observePendingLookup!: () => void
+  const pendingLookup = new Promise<void>((resolve) => {
+    observePendingLookup = resolve
+  })
+  const server = await startDaemonServer({
+    socketPath,
+    writer,
+    procedures: buildProcedures({
+      sessions,
+      drawContext: async () => {},
+      commandTools: () => [],
+      reloadContext: async () => ({ fingerprint: "unused", revision: 0 }),
+    }),
+    resolveAgent: (token) => sessions.resolveAgent(token),
+    resolveStartingAgent: (token) => {
+      const starting = sessions.resolveStartingAgent(token)
+      if (starting !== undefined) observePendingLookup()
+      return starting
+    },
+  })
+  running.push({ server, writer, sessions })
+  return { pendingLookup, server, sessions, socketPath, writer }
+}
 
 const userInvocationKey = (invocationId: string): string =>
   JSON.stringify(["user", invocationId])
@@ -364,6 +484,365 @@ describe("POST /v1/rpc/<name>", () => {
     const { socketPath } = await startTestDaemon({ noop: async () => ({}) })
     const response = await call(socketPath, "/v1/rpc/noop")
     expect(response.status).toBe(404)
+  })
+})
+
+describe("starting agent authorization", () => {
+  test("spawn and revive complete when the child discovers tools before terminal result", async () => {
+    const living = new Set<string>()
+    const discoveries: unknown[] = []
+    let sequence = 0
+    let socketPath = ""
+    const terminal: Terminal = {
+      id: "startup-discovery",
+      spawn: (launch) => {
+        sequence += 1
+        const terminalSessionId = `terminal-${sequence}`
+        const token = launch.env!.TEND_SESSION_TOKEN!
+        const result = agentRpc(socketPath, token, "tools").then(
+          async (response) => {
+            if (response.status !== 200) {
+              throw new Error(`tools discovery returned ${response.status}`)
+            }
+            discoveries.push(await response.json())
+            living.add(terminalSessionId)
+            return terminalSessionId
+          },
+        )
+        return {
+          result,
+          retire: async () => {
+            living.delete(terminalSessionId)
+          },
+        }
+      },
+      alive: async (terminalSessionId) => living.has(terminalSessionId),
+      kill: async (terminalSessionId) => {
+        living.delete(terminalSessionId)
+      },
+      attach: () => ({ argv: ["startup-discovery"] }),
+    }
+    const world = await startSessionDaemon(terminal)
+    socketPath = world.socketPath
+    const verbs = world.sessions.verbsFor("workers")
+
+    const { id } = await verbs.spawn({
+      displayName: "Discovery first",
+      launch: { executable: "pi" },
+    })
+    living.clear()
+    await world.sessions.pollOnce()
+    await verbs.revive(id)
+
+    expect(discoveries).toEqual([
+      {
+        tools: [
+          expect.objectContaining({ name: "sessions.kill" }),
+          expect.objectContaining({ name: "sessions.draw" }),
+        ],
+      },
+      {
+        tools: [
+          expect.objectContaining({ name: "sessions.kill" }),
+          expect.objectContaining({ name: "sessions.draw" }),
+        ],
+      },
+    ])
+    expect(
+      world.writer.current().contexts[0]!.sessions[0]!.terminalSessionId,
+    ).toBe("terminal-2")
+  })
+
+  test("plain tools discovery may use the pending identity before durable publication", async () => {
+    const world = await pendingAgentWorld({
+      tools: async (_input, execution) => ({
+        contextId:
+          execution?.caller?.kind === "agent"
+            ? execution.caller.contextId
+            : undefined,
+      }),
+    })
+
+    const response = await agentRpc(
+      world.socketPath,
+      world.token,
+      "tools",
+    )
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ contextId: "workers" })
+  })
+
+  test("malformed tools input cannot borrow the pending discovery identity", async () => {
+    let runs = 0
+    const world = await pendingAgentWorld({
+      tools: async () => ({ run: ++runs }),
+    })
+    let answered = false
+    const response = agentRpc(world.socketPath, world.token, "tools", {
+      unexpected: true,
+    }).finally(() => {
+      answered = true
+    })
+
+    await world.pendingLookup
+    expect(answered).toBe(false)
+    world.settle()
+
+    const refused = await response
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({
+      error: { message: "The Tend session credential is invalid." },
+    })
+    expect(runs).toBe(0)
+  })
+
+  test("a pending mutation waits for publication and re-resolves durable identity", async () => {
+    let runs = 0
+    const world = await pendingAgentWorld({
+      "sessions.draw": async (_input, execution) => ({
+        run: ++runs,
+        contextId:
+          execution?.caller?.kind === "agent"
+            ? execution.caller.contextId
+            : undefined,
+      }),
+    })
+    let answered = false
+    const response = agentRpc(
+      world.socketPath,
+      world.token,
+      "sessions.draw",
+      { card: { title: "wait" } },
+    ).finally(() => {
+      answered = true
+    })
+
+    await world.pendingLookup
+    expect(answered).toBe(false)
+    expect(runs).toBe(0)
+    world.settle({ sessionId: "sess-starting", contextId: "reviewers" })
+
+    const completed = await response
+    expect(completed.status).toBe(200)
+    expect(await completed.json()).toEqual({
+      run: 1,
+      contextId: "reviewers",
+    })
+  })
+
+  test("tools with invocation metadata waits for durable publication", async () => {
+    let runs = 0
+    const world = await pendingAgentWorld({
+      tools: async () => ({ run: ++runs }),
+    })
+    let answered = false
+    const response = agentRpc(world.socketPath, world.token, "tools", {
+      invocationId: "startup-tools",
+    }).finally(() => {
+      answered = true
+    })
+
+    await world.pendingLookup
+    expect(answered).toBe(false)
+    expect(runs).toBe(0)
+    world.settle({ sessionId: "sess-starting", contextId: "workers" })
+
+    const completed = await response
+    expect(completed.status).toBe(200)
+    expect(await completed.json()).toEqual({ run: 1 })
+    expect(
+      Object.hasOwn(
+        world.writer.current().invocations,
+        agentInvocationKey(world.token, "tools", "startup-tools"),
+      ),
+    ).toBe(true)
+  })
+
+  test.each([
+    ["retain", { invocationId: "startup-retain", retainAnswer: true }],
+    ["acknowledge", { invocationId: "startup-ack", acknowledgeAnswer: true }],
+  ] as const)(
+    "tools with a %s envelope also waits for durable publication",
+    async (_kind, envelope) => {
+      let runs = 0
+      const world = await pendingAgentWorld({
+        tools: async () => ({ run: ++runs }),
+      })
+      let answered = false
+      const response = agentRpc(
+        world.socketPath,
+        world.token,
+        "tools",
+        envelope,
+      ).finally(() => {
+        answered = true
+      })
+
+      await world.pendingLookup
+      expect(answered).toBe(false)
+      expect(runs).toBe(0)
+      world.settle({ sessionId: "sess-starting", contextId: "workers" })
+
+      expect((await response).status).toBe(200)
+    },
+  )
+
+  test("failed pending publication is invalid and leaves no invocation residue", async () => {
+    let runs = 0
+    const world = await pendingAgentWorld({
+      "sessions.draw": async () => ({ run: ++runs }),
+    })
+    let answered = false
+    const response = agentRpc(
+      world.socketPath,
+      world.token,
+      "sessions.draw",
+      {
+        card: { title: "never" },
+        invocationId: "failed-startup-draw",
+        retainAnswer: true,
+      },
+    ).finally(() => {
+      answered = true
+    })
+
+    await world.pendingLookup
+    expect(answered).toBe(false)
+    world.settle()
+
+    const refused = await response
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({
+      error: { message: "The Tend session credential is invalid." },
+    })
+    expect(runs).toBe(0)
+    expect(Object.keys(world.writer.current().invocations)).toEqual([])
+    expect(world.writer.current().retainedInvocations).toEqual([])
+  })
+
+  test("parallel daemon and SessionHost stop release an admitted pending mutation", async () => {
+    let token = ""
+    let rejectResult!: (error: Error) => void
+    let retirement: Promise<void> | undefined
+    const terminal: Terminal = {
+      id: "held-start",
+      spawn: (launch) => {
+        token = launch.env!.TEND_SESSION_TOKEN!
+        const result = new Promise<string>((_resolve, reject) => {
+          rejectResult = reject
+        })
+        return {
+          result,
+          retire: () => {
+            retirement ??= Promise.resolve().then(() => {
+              rejectResult(new Error("retired during stop"))
+            })
+            return retirement
+          },
+        }
+      },
+      alive: async () => false,
+      kill: async () => {},
+      attach: () => ({ argv: ["held-start"] }),
+    }
+    const world = await startSessionDaemon(terminal)
+    const spawning = world.sessions
+      .verbsFor("workers")
+      .spawn({
+        displayName: "Held start",
+        launch: { executable: "pi" },
+      })
+      .then(
+        () => undefined,
+        (error: unknown) => error,
+      )
+    while (token.length === 0) await Bun.sleep(0)
+    const mutation = agentRpc(
+      world.socketPath,
+      token,
+      "sessions.draw",
+      { card: { title: "must not run" } },
+    )
+    await world.pendingLookup
+
+    const stopping = Promise.all([
+      world.server.stop(),
+      world.sessions.stop(),
+    ])
+    await mutation.catch(() => undefined)
+    await stopping
+
+    expect(await spawning).toEqual(expect.objectContaining({
+      message: "retired during stop",
+    }))
+    expect(world.writer.current().contexts[0]!.sessions).toEqual([])
+    expect(world.sessions.resolveStartingAgent(token)).toBeUndefined()
+  })
+
+  test("parallel stop keeps a committing credential behind durable publication", async () => {
+    let token = ""
+    let releaseCommit!: () => void
+    const commitGate = new Promise<void>((resolve) => {
+      releaseCommit = resolve
+    })
+    let observeCommit!: () => void
+    const commitEntered = new Promise<void>((resolve) => {
+      observeCommit = resolve
+    })
+    const terminal: Terminal = {
+      id: "commit-held-start",
+      spawn: (launch) => {
+        token = launch.env!.TEND_SESSION_TOKEN!
+        return {
+          result: Promise.resolve("terminal-committing"),
+          retire: async () => {},
+        }
+      },
+      alive: async () => true,
+      kill: async () => {},
+      attach: () => ({ argv: ["commit-held-start"] }),
+    }
+    const world = await startSessionDaemon(terminal, async () => {
+      observeCommit()
+      await commitGate
+    })
+    const spawning = world.sessions.verbsFor("workers").spawn({
+      displayName: "Committing start",
+      launch: { executable: "pi" },
+    })
+    await commitEntered
+    const mutation = agentRpc(
+      world.socketPath,
+      token,
+      "sessions.draw",
+      { card: { title: "after commit" } },
+    ).then(
+      (response) => response,
+      (error: unknown) => error,
+    )
+    await world.pendingLookup
+
+    const stopping = Promise.all([
+      world.server.stop(),
+      world.sessions.stop(),
+    ])
+
+    const startingDuringStop = world.sessions.resolveStartingAgent(token)
+    const durableDuringStop = world.sessions.resolveAgent(token)
+    releaseCommit()
+
+    const [spawned] = await Promise.all([spawning, mutation])
+    await stopping
+    expect(startingDuringStop).toBeDefined()
+    expect(durableDuringStop).toBeUndefined()
+    expect(world.sessions.resolveAgent(token)).toEqual({
+      sessionId: spawned.id,
+      contextId: "workers",
+    })
+    expect(
+      world.writer.current().contexts[0]!.sessions[0]!.card.agent,
+    ).toEqual({ title: "after commit" })
   })
 })
 
