@@ -7656,3 +7656,119 @@ cleanup, and any product findings here.
 
 Status: **local merge and hardened fresh-state cutover complete; installed Tend
 0.1.7 is healthy and ready for the new Computer Use E2E goal.**
+
+## 2026-08-09 — Computer Use all-context E2E charter
+
+The active goal is a true installed-app smoke, not another renderer fixture or
+direct RPC harness. Computer Use will be the user hand for every product
+interaction and fresh canvas state will be re-read after each action. Runtime
+and stream reads may corroborate what the UI shows, but cannot substitute for
+the UI path.
+
+The matrix preserves Brian's existing Shells directory byte-for-byte and adds
+four uniquely receipted disposable context directories derived from the shipped
+Workers, Planner, PR Babysitters, and PR Reviewers views. Their data is
+deterministic so the proof does not depend on whatever Linear or GitHub happens
+to return. Their sessions use `ssh({ host: "dev-brian", terminal: zellij() })`,
+the devbox login environment's own Pi and zellij installation, the michiadas
+repository as cwd, and **gpt-5.6-terra / medium**. Tend must supply its own Pi
+adapter through the ordinary devbox setup; no Pi, terminal, SSH, or user config
+is copied, rewritten, or isolated.
+
+The distinctive UI paths to prove are: Shells `Open shell`; automatic Workers
+session/card publication; Planner grouping plus `Plan`; automatic PR
+Babysitters session/card publication; and PR Reviewers waiting state plus
+`Review`. Exact agent-card markers will distinguish real Pi/Tend calls from
+fixture-only rendering.
+
+A second disposable set will model one deliberately particular workflow across
+Intake, Inspect, Prove, and Done regions. A Computer Use click spawns one
+ordinary coordinator Tend session. Its context command spawns ordinary sibling
+Tend sessions; arrival closures move those sessions through the subsequent
+contexts. No Codex subagents, Pi subagents, or nested agent mechanism is used.
+The visual proof is the same session identities and agent draws surviving each
+ownership move.
+
+Every local context addition, remote checkout, Tend session, and terminal
+session is nonce-scoped. Cleanup must remove only those exact receipts, leave
+the original Shells files at their original hashes, and return the installed app
+to one Shells context with zero sessions. No push or publication is in scope.
+
+Status: **chartered; live mutation waits on exact devbox and custody preflight.**
+
+Preflight resolved `dev-brian` to the expected
+`brian_theoai_ai@dev-brian`, generated nonce `27c74bfbcb3c`, and confirmed the
+installed app still shows only the original Shells context with zero sessions.
+The original six Shells files were inventoried by path, mode, owner, size, and
+SHA-256 before any live context change.
+
+Both disposable context sets are prepared under the private local root
+`/private/tmp/tend-computer-use-e2e-27c74bfbcb3c`. All eight context entries and
+views pass Tend's production `buildAndLoadContext` and
+`buildContextViewModule` paths. Their aggregate sorted file-manifest SHA-256 is
+`f78ce28054fe7421aa8581c0798dff644422863c72a3444567377cca89a93025`.
+Source audit confirms every remote context names `dev-brian` plus zellij, every
+model session pins `gpt-5.6-terra` plus `medium`, the workflow uses only
+ordinary `sessions.spawn` and `sessions.move`, and every model prompt explicitly
+forbids agents/subagents.
+
+The first SSH preflight stopped before its remote script ran. The configured
+IAP proxy could not refresh the active `brian@theoai.ai` gcloud credential in a
+non-interactive process and requested `gcloud auth login`. Therefore the nonce
+remote root was never created, no context was installed, no Tend or terminal
+session was spawned, and no model call occurred. Reauthentication is the only
+current blocker; Tend, the fixtures, and the existing user context remain
+unchanged.
+
+Status: **locally ready and production-build-valid; awaiting Brian's gcloud
+reauthentication before the first devbox or live-context mutation.**
+
+An automatic continuation revalidated the exact checkpoint: the fixture
+manifest hash is unchanged, the live contexts root still contains only Shells,
+and Computer Use still sees Shells with zero sessions. A second exact SSH
+preflight met the same expired-IAP-credential refusal before any remote script
+ran. The remote nonce root therefore still does not exist and there has still
+been no remote context, terminal, or model activity.
+
+The independent local Shells leg is now wholly green through Computer Use. The
+installed app's `Open shell` button created one real session; its card showed
+`RUNNING`; `Open Shell` opened the built-in take-over window; and Computer Use
+typed an exact marker through the live terminal. The rendered terminal printed
+`TEND_SHELL_E2E_27C74BFBCB3C` and returned to the `brian-mac` login prompt.
+Computer Use then used the card's `Kill Shell` affordance. A fresh UI tree and
+the revision-3 daemon canvas snapshot both show Shells back at zero sessions,
+with no frame or connection issue. Screenshot evidence is
+`/private/tmp/tend-computer-use-e2e-27c74bfbcb3c/evidence/shells-takeover.png`,
+72,717 bytes, SHA-256
+`97044a4eb3be643a058b4756c6428acd5873221eee86635c5653e44707858f42`.
+
+Status: **Shells E2E complete and cleaned; the four devbox contexts plus the
+disposable moving-session workflow remain gated only on gcloud reauthentication.**
+
+The optional read-only Fable 5 xhigh review was also attempted with only
+Read/Grep/Glob and explicit bans on writes, shell, networked product tools, and
+subagents. Claude Code stopped before reading any file because its own session
+is logged out. That optional consultant is not a product-test dependency and
+made no change; the required blocker remains the devbox's expired gcloud/IAP
+credential.
+
+The strict third-turn blocker audit found the same condition again. Computer
+Use still shows the healthy installed app with exactly Shells and zero
+sessions; all six original Shells hashes remain byte-for-byte equal to the
+pre-smoke inventory; the disposable fixture manifest remains
+`f78ce28054fe7421aa8581c0798dff644422863c72a3444567377cca89a93025`;
+and no disposable directory has entered the live contexts root. The third exact
+`ssh dev-brian` attempt was again stopped by gcloud's IAP proxy before the
+remote script ran: the active account's refresh requires interactive
+`gcloud auth login`.
+
+This is now a genuine external-state impasse. The only completed product leg is
+Shells. Workers, Planner, PR Babysitters, PR Reviewers, the Terra-medium calls,
+the moving-session workflow, and their final cleanup remain explicitly
+unproven—not narrowed out of the goal. Resume from the preserved nonce root
+after Brian reauthenticates gcloud; no fixture regeneration or Shells rerun is
+needed.
+
+Status: **goal blocked after three consecutive audits on expired gcloud/IAP
+authentication; local app and user context are clean, and the exact prepared
+fixtures remain ready.**
