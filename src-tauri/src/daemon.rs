@@ -432,7 +432,7 @@ struct DaemonLock {
    memory this process owns, and cannot corrupt anything — the risk in signalling
    a pid is entirely about *which* pid, which is `daemon_lock_pid`'s business,
    not this paragraph's. */
-fn current_uid() -> u32 {
+pub(crate) fn current_uid() -> u32 {
     // SAFETY: `getuid` reads a process attribute, takes no arguments and has no
     // failure mode.
     unsafe { libc::getuid() }

@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises"
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -34,6 +43,32 @@ describe("openStateWriter", () => {
     const writer = await openStateWriter({ stateDirectory: directory })
     expect(writer.current()).toEqual(emptyStateDocument())
     await writer.close()
+  })
+
+  test("a public state directory is refused without changing it", async () => {
+    const directory = await temporaryStateDirectory()
+    await chmod(directory, 0o755)
+
+    await expect(openStateWriter({ stateDirectory: directory })).rejects.toThrow(
+      "The Tend state directory is not private.",
+    )
+
+    expect((await lstat(directory)).mode & 0o777).toBe(0o755)
+    expect(await readdir(directory)).toEqual([])
+  })
+
+  test("a linked state directory is refused without writing through it", async () => {
+    const root = await temporaryStateDirectory()
+    const target = join(root, "target")
+    const linked = join(root, "linked")
+    await mkdir(target, { mode: 0o700 })
+    await symlink(target, linked)
+
+    await expect(openStateWriter({ stateDirectory: linked })).rejects.toThrow(
+      "The Tend state directory is not private.",
+    )
+
+    expect(await readdir(target)).toEqual([])
   })
 
   test("a corrupt state document refuses to open, speakably", async () => {

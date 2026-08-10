@@ -90,6 +90,14 @@ const canvas = (revision: number, contexts: unknown[] = [wireContext()]) => ({
   contexts,
 })
 
+const transportBytes = (bytes: Iterable<number>) => ({
+  kind: "chunk",
+  bytes: Array.from(bytes),
+})
+
+const transportChunk = (text: string) =>
+  transportBytes(new TextEncoder().encode(text))
+
 // ---------------------------------------------------------------------------
 // The harness
 // ---------------------------------------------------------------------------
@@ -97,9 +105,9 @@ const canvas = (revision: number, contexts: unknown[] = [wireContext()]) => ({
 interface FakeStream {
   readonly channel: NativeCanvasChannel
   readonly settled: Promise<unknown>
-  /** A line off the wire, as the shell hands it to the channel. */
+  /** One daemon wire line, framed as the native shell's byte chunk. */
   readonly emit: (line: unknown) => void
-  /** The stream command resolving — the daemon hung up. */
+  /** The native close marker followed by the stream command resolving. */
   readonly close: () => void
   /** The stream command rejecting — the stream never opened. */
   readonly fail: () => void
@@ -140,14 +148,18 @@ const createHarness = (options: HarnessOptions = {}) => {
     let close!: () => void
     let fail!: () => void
     const settled = new Promise<unknown>((resolve, reject) => {
-      close = () => resolve(null)
+      close = () => {
+        channel.onmessage({ kind: "closed" })
+        resolve(null)
+      }
       fail = () => reject(new Error("the shell's canvas stream ended"))
     })
     void settled.catch(() => undefined)
     streams.push({
       channel,
       settled,
-      emit: (line) => channel.onmessage(line),
+      emit: (line) =>
+        channel.onmessage(transportChunk(`${JSON.stringify(line)}\n`)),
       close,
       fail,
     })
@@ -268,6 +280,157 @@ const started = async (options: HarnessOptions = {}) => {
 }
 
 describe("createTauriTendClient", () => {
+  test("decodes multiple NDJSON records split across native transport chunks", async () => {
+    const world = await connected()
+    const hello = JSON.stringify(helloLine())
+    const status = JSON.stringify(statusLine())
+    const snapshot = JSON.stringify(snapshotLine(canvas(3)))
+    const statusSplit = Math.floor(status.length / 2)
+
+    world.streams[0].channel.onmessage(
+      transportChunk(`${hello}\n${status.slice(0, statusSplit)}`),
+    )
+    world.streams[0].channel.onmessage(
+      transportChunk(`${status.slice(statusSplit)}\n${snapshot}\n`),
+    )
+
+    const state = world.client.getState()
+    expect(state.status).toBe("ready")
+    expect(state.snapshot?.revision).toBe(3)
+  })
+
+  test("preserves a UTF-8 code point split across native transport chunks", async () => {
+    const world = await connected()
+    const title = "Shells 🐚"
+    const payload = `${[
+      helloLine(),
+      statusLine(),
+      snapshotLine(canvas(3, [wireContext({ title })])),
+    ]
+      .map((line) => JSON.stringify(line))
+      .join("\n")}\n`
+    const bytes = new TextEncoder().encode(payload)
+    const codePointStart = bytes.indexOf(0xf0)
+
+    world.streams[0].channel.onmessage(
+      transportBytes(bytes.slice(0, codePointStart + 2)),
+    )
+    world.streams[0].channel.onmessage(
+      transportBytes(bytes.slice(codePointStart + 2)),
+    )
+
+    expect(world.client.getState().snapshot?.contexts[0].title).toBe(title)
+  })
+
+  test("refuses a final NDJSON record without its newline", async () => {
+    const world = await connected()
+    world.streams[0].channel.onmessage(
+      transportChunk(JSON.stringify(helloLine())),
+    )
+    world.streams[0].close()
+
+    const issue = issueOf(world.client.getState())
+    expect(issue.code).toBe("protocol-unavailable")
+    expect(issue.message).toContain("ended without an NDJSON newline")
+  })
+
+  test("refuses empty NDJSON records", async () => {
+    const world = await connected()
+    world.streams[0].channel.onmessage(transportChunk("\n"))
+
+    const issue = issueOf(world.client.getState())
+    expect(issue.code).toBe("protocol-unavailable")
+    expect(issue.message).toContain("sent an invalid NDJSON line")
+  })
+
+  test("bounds a pending NDJSON line at four MiB", async () => {
+    const world = await connected()
+    const chunk = transportChunk(" ".repeat(64 * 1024))
+    for (let index = 0; index < 65; index += 1) {
+      world.streams[0].channel.onmessage(chunk)
+    }
+
+    const issue = issueOf(world.client.getState())
+    expect(issue.code).toBe("protocol-unavailable")
+    expect(issue.message).toContain("exceeded its NDJSON buffer limit")
+  })
+
+  test("drains a maximum-sized complete record before bounding the residual fragment", async () => {
+    const world = await connected()
+    const maxLineLength = 4 * 1024 * 1024
+    const blockLength = 64 * 1024
+    const block = transportChunk(" ".repeat(blockLength))
+    for (let index = 0; index < 63; index += 1) {
+      world.streams[0].channel.onmessage(block)
+    }
+    world.streams[0].channel.onmessage(
+      transportChunk(
+        `${" ".repeat(maxLineLength - 4 - 63 * blockLength)}null\n`,
+      ),
+    )
+
+    const issue = issueOf(world.client.getState())
+    expect(issue.code).toBe("protocol-unavailable")
+    expect(issue.message).toContain("a stream line must be an object")
+    expect(issue.message).not.toContain("NDJSON buffer limit")
+  })
+
+  test("a native close is terminal and duplicate closes are ignored", async () => {
+    const world = await connected()
+    world.streams[0].channel.onmessage({ kind: "closed" })
+    world.streams[0].channel.onmessage({ kind: "closed" })
+    world.streams[0].emit(helloLine())
+    world.streams[0].emit(statusLine())
+    world.streams[0].emit(snapshotLine(canvas(3)))
+
+    expect(issueOf(world.client.getState()).code).toBe("daemon-unavailable")
+    expect(world.statuses()).toEqual(["connecting", "unavailable"])
+  })
+
+  test("malformed native transport input is terminal", async () => {
+    const cases: Array<{ event: unknown; detail: string }> = [
+      {
+        event: { kind: "surprise" },
+        detail: "sent a malformed event",
+      },
+      {
+        event: { kind: "chunk", bytes: [256] },
+        detail: "sent a malformed event",
+      },
+      {
+        event: { kind: "chunk", bytes: [0xc3, 0x28] },
+        detail: "sent invalid UTF-8",
+      },
+      {
+        event: transportChunk("not JSON\n"),
+        detail: "sent malformed NDJSON",
+      },
+    ]
+
+    for (const { event, detail } of cases) {
+      const world = await connected()
+      world.streams[0].channel.onmessage(event)
+      world.streams[0].emit(helloLine())
+      world.streams[0].emit(statusLine())
+      world.streams[0].emit(snapshotLine(canvas(3)))
+
+      const issue = issueOf(world.client.getState())
+      expect(issue.code).toBe("protocol-unavailable")
+      expect(issue.message).toContain(detail)
+    }
+  })
+
+  test("a refused wire line condemns the stream before later valid lines", async () => {
+    const world = await connected()
+    world.streams[0].emit({ ...helloLine(), surprise: true })
+    world.streams[0].emit(statusLine())
+    world.streams[0].emit(snapshotLine(canvas(3)))
+
+    const issue = issueOf(world.client.getState())
+    expect(issue.code).toBe("protocol-unavailable")
+    expect(issue.message).toContain("surprise")
+  })
+
   test("bootstraps, opens the canvas stream, and lands on the first snapshot", async () => {
     const world = await connected()
 

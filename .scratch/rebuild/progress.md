@@ -7536,3 +7536,123 @@ Status: **all approved arcs, product strings, architecture documentation,
 Fable simplification/review, full verification, deterministic artifacts, and
 dual-terminal smoke proofs are complete; cutover remains deliberately
 unperformed pending Brian.**
+
+## 2026-08-09 — local merge, package, and cutover checkpoint
+
+Brian approved the reviewed rebuild for local daily-driver cutover. The final
+feature delta was committed as `9ddbdc58` (`feat(tend): finish the daily-driver
+rebuild`) and merged without conflicts into local `main` as `1607a810`. No push
+or publication occurred, and the unrelated dirty state in the monorepo remained
+byte-for-byte unchanged across the merge.
+
+The merged tree passed the full **1,179 / 0** Bun suite, all TypeScript targets,
+`cargo test --locked` at **63 / 0**, `cargo check --locked`, the deterministic
+sidecar build, the Tauri production build, and strict deep code-signature
+verification. The installed arm64 `/Applications/Tend.app` is version 0.1.7 and
+its Linux runtime and daemon resources retain the reviewed SHA-256 hashes
+`f5ec216a…` and `44fc2668…`.
+
+The previous app, configuration, application data, launch-agent plist, and
+Tend-private tmux/zellij runtime directories were stopped and moved intact to
+`~/Library/Application Support/Tend Cutover Backups/2026-08-09-202347/`
+(3.4 GB). The replacement started from fresh state with only the inert Shells
+template; no worker or PR automation was seeded.
+
+The first real fresh-install launch exposed one new blocker before the daemon
+socket opened. Tauri created the dedicated local data directory with mode 0755,
+while the daemon correctly requires its remote-ownership state root to be an
+owner-held private directory. A direct isolated sidecar launch reproduced the
+exact refusal: `The remote context ownership directory is not private.` A new
+native regression test models the fresh 0755 directory and is red for the right
+reason (observed mode 0755, required 0700). The old installation is recoverable,
+the new app remains installed, and no daemon or autonomous context is running
+while the smallest ownership-safe fix is selected.
+
+Status: **merged, packaged, installed, and safely backed up; fresh-state daemon
+startup is paused on the app-data-directory privacy fix and its red regression
+test.**
+
+## 2026-08-09 — fresh-state cutover complete
+
+The preceding checkpoint is historical. The fresh-state blocker is fixed,
+reviewed, packaged, installed, and proven through the real application.
+
+The first fault had two launch paths and now has two matching ownership
+boundaries. The Tauri shell creates and verifies its actual app-data directory
+as an owner-held 0700 directory before daemon startup, opening it with
+`O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`, changing permissions through the open
+descriptor, and then revalidating device, inode, owner, type, and mode. A
+directly launched TypeScript daemon creates a missing state root as 0700 but
+refuses an existing public, linked, wrong-owner, or non-directory root without
+silently repairing or writing through it. Regression coverage locks down the
+fresh Tauri 0755 case, symlink refusal, direct-daemon creation, and public-root
+refusal. Two independent Sol xhigh reviews returned GO at **0 MUST / 0 SHOULD /
+0 NICE**.
+
+The first production Computer Use launch then found a second integration fault
+that unit fixtures had hidden: Rust emits native canvas events as
+`{ kind: "chunk", bytes }` and `{ kind: "closed" }`, while the UI handed those
+transport wrappers directly to the decoded Tend wire consumer. The UI now has
+one private native-transport decoder that incrementally and fatally decodes
+UTF-8, frames newline-terminated NDJSON, enforces a 4 MiB record/pending bound,
+and makes the first transport, semantic, skew, or close outcome terminal. The
+wire consumer remains the sole canvas-vocabulary authority. Its behavioral
+tests cover split and multiple records, a split multibyte code point, exact and
+over-limit records, missing final newline, blank and malformed records, invalid
+wrappers/bytes/UTF-8/JSON, duplicate close, and valid records arriving after a
+refusal. The focused final gate is **55 / 0** with 165 expectations and clean UI
+types. An independent Sol xhigh review returned GO at **0 MUST / 0 SHOULD /
+0 NICE**. A simplification pass deliberately kept this adapter private instead
+of coupling it to the remote client's async backpressure and cancellation
+policy.
+
+Final verification after both fixes is green:
+
+- full Bun suite: **1,191 / 0**, 5,117 expectations, 70 files;
+- core, UI, and example TypeScript targets;
+- Rust: **65 / 0** plus `cargo check --locked`;
+- production Tauri build and strict deep code-signature verification; and
+- `git diff --check`.
+
+The final installed `/Applications/Tend.app` is bundle/build version **0.1.7**
+and matches the final build artifact byte-for-byte. Its exact artifact evidence
+is:
+
+- native app executable: 10,332,176 bytes, SHA-256 `c12b5e618e4a379b4ef8e109075dc5b42d6fd4f7add1c5adf16c6e68c2dfa316`;
+- macOS daemon: 59,750,080 bytes, SHA-256 `b3a8d67ee44cd9d908c416df9fe8b466ce17e026efe690bb8d0a1beab70d1f11`;
+- compressed Linux runtime: 40,044,453 bytes, SHA-256 `f5ec216a35720254ec161f4b456a4aad771755b6b70481600e9880d02a810fd5`;
+- Linux daemon bundle: 221,643 bytes, SHA-256 `e2cd0d873cce82b851d14964c20db640e9485c823f7432db55fd5f9864e0b949`; and
+- installed app size: 105 MB by `du`.
+
+The final clean launch runs UI PID 90424 and daemon PID 90447 from the installed
+app. The daemon argv contains only the socket, contexts directory, Linux
+runtime, and Linux daemon bundle paths; no legacy repository or registry flags
+remain. Health is `ready`, protocol 1, build `0.1.7`, daemon instance
+`18c502d3-0b3c-457a-8a8d-8b957e91015b`. The canvas stream delivered hello,
+ready, and revision-1 snapshot records containing exactly the installed Shells
+context and zero sessions. The app-support root is 0700, settings and lock are
+0600, and the context directory contains exactly `shells`.
+
+Computer Use inspected the installed production app—not the visual harness—and
+found the Shells heading, `0 SESSIONS`, `Open shell`, and `No shell sessions.`
+There was no connection banner and no Retry action: the app connected to the
+fresh daemon automatically. This is the end-to-end proof for the production
+native canvas transport fix.
+
+Brian explicitly authorized permanent removal of superseded Tend versions. The
+3.4 GB cutover backup and the four exact superseded app/state/plist items in
+Trash were permanently deleted and are not recoverable. Source worktrees,
+current build artifacts, and unrelated applications were not deleted.
+
+No push or publication occurred. The unrelated dirty monorepo state remains
+out of Tend's staging and commit scope.
+
+Next goal: reproduce the prior all-context smoke matrix through macOS Computer
+Use against the installed app, then add and remove a disposable context set for
+one deliberately particular task. That task must visibly model a workflow by
+spawning ordinary Tend sessions and moving them across contexts; it must not use
+Codex subagents or nested agent spawning. Record UI evidence, runtime evidence,
+cleanup, and any product findings here.
+
+Status: **local merge and hardened fresh-state cutover complete; installed Tend
+0.1.7 is healthy and ready for the new Computer Use E2E goal.**

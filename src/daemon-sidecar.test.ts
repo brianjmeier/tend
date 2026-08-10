@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { mkdtemp, rename, writeFile } from "node:fs/promises"
+import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -10,6 +10,61 @@ import {
   isDaemonStartupInterrupted,
   stopDaemonLifecycle,
 } from "./daemon-sidecar-lifecycle"
+
+test("a directly launched daemon creates its missing state root privately", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-direct-state-root-"))
+  const stateDirectory = join(root, "state")
+  const contextsDirectory = join(root, "contexts")
+  const socketPath = join(stateDirectory, "tend.sock")
+  await mkdir(contextsDirectory)
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      new URL("./daemon-sidecar.ts", import.meta.url).pathname,
+      "--socket-path",
+      socketPath,
+      "--contexts-directory",
+      contextsDirectory,
+      "--linux-runtime-path",
+      join(root, "unused-linux-runtime.gz"),
+      "--linux-daemon-bundle-path",
+      join(root, "unused-linux-daemon.mjs"),
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  )
+  const stderr = new Response(child.stderr).text()
+  const unixFetch = fetch as typeof fetch &
+    ((
+      url: string,
+      init: RequestInit & { readonly unix: string },
+    ) => Promise<Response>)
+
+  try {
+    let health: Response | undefined
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      health = await unixFetch("http://tend.local/v1/health", {
+        unix: socketPath,
+      }).catch(() => undefined)
+      if (health?.ok) break
+      const exitCode = await Promise.race([
+        child.exited,
+        Bun.sleep(20).then(() => undefined),
+      ])
+      if (exitCode !== undefined) {
+        throw new Error(
+          `The directly launched daemon exited ${exitCode}: ${await stderr}`,
+        )
+      }
+    }
+
+    expect(health?.ok).toBe(true)
+    expect((await lstat(stateDirectory)).mode & 0o777).toBe(0o700)
+  } finally {
+    child.kill("SIGTERM")
+    await child.exited
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 test("failed startup drains every constructed owner before removing lock and socket", async () => {
   const failure = new Error("server startup failed")

@@ -11,50 +11,44 @@ It is also the surface where the agents inside those sessions and the person
 watching them see each other. The same SDK is in every hand: what an agent can
 draw, your context code can draw, and the other way round.
 
-## Status: mid-demolition
+## Status
 
-The tree is **bedrock plus the UI, and nothing else yet.** Tend's architecture
-was re-founded on 2026-08-02 around five verbs, and the rebuild begins by
-subtracting: the TypeScript core, the examples, and the whole authoring layer
-the verbs replace have been deleted, so the SDK can be built from the law
-rather than around what was already here.
+The fresh-canvas rebuild is complete at **0.1.7**. Tend is ready for local
+daily-driver use: the native app starts one durable TypeScript daemon, discovers
+trusted context directories, renders their views and sessions, and carries the
+same scoped SDK to context code, the app, and agents.
 
 What stands today:
 
-- `ui/` — the React renderer, the component library the rebuild treats as
-  shadcn-style droppable source, and the visual harness.
-- `src-tauri/` — the native shell: window, session attachment (PTY / zellij
-  attach), settings, and the daemon ensure/probe/retire handshake.
-- `src/` — four files. Two are wire vocabulary the renderer and the shell both
-  read; one is a **stub daemon** (`daemon-sidecar.ts`, marked
-  `// fresh-canvas shim`) that answers the health probe and serves an empty
-  canvas so the app still opens.
+- `ui/` — the React renderer, context-view runtime, session windows, and the
+  droppable `tend/ui` component source.
+- `src-tauri/` — the deliberately thin native shell: windows, PTY attachment,
+  settings, login startup, and daemon ensure/probe/retire.
+- `src/` — the daemon, SDK, state writer, context hosting, session custody,
+  remote-machine provisioning/routing, and Pi program adapter.
+- `examples/contexts/` — the copy-owned Shells, Planner, PR Babysitters, PR
+  Reviewers, and Workers templates.
 
-So the app builds and runs, and it opens to an empty canvas. Nothing spawns a
-session yet — that comes back with the rebuild.
-
-**The law is [`docs/rebuild-plan.md`](docs/rebuild-plan.md).** Read it first;
-it is what the rebuild is graded against. The demolition is charted in
-[`.scratch/fresh-canvas/map.md`](.scratch/fresh-canvas/map.md). Everything
-deleted is in git — the full pre-demolition tree is
-`claude/two-props-daily-driver` at `da96f33b`, which is also what the installed
-0.1.7 app was built from.
+The product contract is [`docs/rebuild-plan.md`](docs/rebuild-plan.md). The
+implemented architecture and main user flows are in
+[`docs/architecture.md`](docs/architecture.md).
 
 ## Running it
 
 ```sh
-bun install
+bun install --frozen-lockfile
 bun run dev                        # the renderer on :5173
-bun run build:sidecar && bun run build   # the stub daemon, then the bundle
 bun run tauri:dev                  # the whole app
+bun run tauri:build                # the packaged macOS app
 ```
 
 Gates:
 
 ```sh
 bun test                  # from the root
-bun run check-types       # root project + ui
-cd src-tauri && cargo test
+bun run check-types       # core + ui + examples
+bun run build
+cd src-tauri && cargo test --locked && cargo check --locked
 ```
 
 The visual harness needs no daemon — it renders from fixtures. Open

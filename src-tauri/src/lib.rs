@@ -14,7 +14,9 @@ mod wire_vocabulary;
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    fs::{self, OpenOptions},
+    os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -32,6 +34,35 @@ use crate::attachment::{AttachmentIssue, AttachmentManager, NativeAttachmentEven
 
 const NATIVE_PROTOCOL_VERSION: u8 = 1;
 const MAIN_WINDOW_VISIBILITY_EVENT: &str = "tend://main-window-visibility";
+
+fn prepare_private_data_directory(path: &Path) -> Result<(), ()> {
+    fs::create_dir_all(path).map_err(|_| ())?;
+
+    let mut options = OpenOptions::new();
+    options
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC);
+    let directory = options.open(path).map_err(|_| ())?;
+    let before = directory.metadata().map_err(|_| ())?;
+    if !before.is_dir() || before.uid() != daemon::current_uid() {
+        return Err(());
+    }
+
+    directory
+        .set_permissions(fs::Permissions::from_mode(0o700))
+        .map_err(|_| ())?;
+    let after = directory.metadata().map_err(|_| ())?;
+    let standing = fs::symlink_metadata(path).map_err(|_| ())?;
+    if !standing.is_dir()
+        || standing.dev() != after.dev()
+        || standing.ino() != after.ino()
+        || standing.uid() != after.uid()
+        || (after.mode() & 0o7777) != 0o700
+    {
+        return Err(());
+    }
+    Ok(())
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 struct MainWindowVisibility {
@@ -90,6 +121,7 @@ impl NativeState {
         let config_directory = app.path().app_config_dir().map_err(|_| ())?;
         let data_directory = app.path().app_local_data_dir().map_err(|_| ())?;
         let resource_directory = app.path().resource_dir().map_err(|_| ())?;
+        prepare_private_data_directory(&data_directory)?;
         Ok(Self {
             settings: SettingsStore::new(
                 config_directory.join("settings.json"),
@@ -443,14 +475,19 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Mutex, atomic::Ordering};
+    use std::{
+        fs,
+        os::unix::fs::{PermissionsExt, symlink},
+        sync::{Mutex, atomic::Ordering},
+        time::{SystemTime, UNIX_EPOCH},
+    };
 
     use serde_json::json;
 
     use super::{
         MAIN_WINDOW_VISIBILITY_EVENT, NativeBootstrap, TendSettings,
         hide_main_window_with_visibility, main_window_visibility_event,
-        replace_canvas_stream_cancellation,
+        prepare_private_data_directory, replace_canvas_stream_cancellation,
     };
     use crate::daemon::{DaemonBootstrap, DaemonStatus};
 
@@ -486,6 +523,62 @@ mod tests {
                 "loginAutostartEnabled": false,
             }),
         );
+    }
+
+    #[test]
+    fn a_fresh_native_data_directory_is_private_before_daemon_startup() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "tend-native-data-mode-{}-{unique}",
+            std::process::id()
+        ));
+        fs::create_dir(&directory).expect("create fresh app data directory");
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o755))
+            .expect("model Tauri's fresh directory mode");
+
+        prepare_private_data_directory(&directory).expect("prepare app data directory");
+
+        let mode = fs::symlink_metadata(&directory)
+            .expect("inspect app data directory")
+            .permissions()
+            .mode()
+            & 0o777;
+        let _ = fs::remove_dir(&directory);
+        assert_eq!(mode, 0o700);
+    }
+
+    #[test]
+    fn native_data_directory_preparation_never_follows_a_symlink() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system clock")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "tend-native-data-symlink-{}-{unique}",
+            std::process::id()
+        ));
+        let target = root.join("target");
+        let link = root.join("data");
+        fs::create_dir(&root).expect("create test root");
+        fs::create_dir(&target).expect("create symlink target");
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o755))
+            .expect("make target public");
+        symlink(&target, &link).expect("create data-directory symlink");
+
+        assert!(prepare_private_data_directory(&link).is_err());
+        let target_mode = fs::symlink_metadata(&target)
+            .expect("inspect untouched target")
+            .permissions()
+            .mode()
+            & 0o777;
+
+        let _ = fs::remove_file(&link);
+        let _ = fs::remove_dir(&target);
+        let _ = fs::remove_dir(&root);
+        assert_eq!(target_mode, 0o755);
     }
 
     #[test]

@@ -19,7 +19,10 @@
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
 
 import { hasExactKeys, isRecord } from "../../src/wire-vocabulary"
-import { createCanvasStreamConsumer } from "./canvas-stream"
+import {
+  createCanvasStreamConsumer,
+  type CanvasStreamHandlers,
+} from "./canvas-stream"
 import type {
   TendArchivedSession,
   TendAttachmentEvent,
@@ -39,6 +42,7 @@ const MAX_STREAM_START_ATTEMPTS = 3
 const MAX_CONNECTION_RECOVERY_ATTEMPTS = 2
 const STREAM_RETRY_DELAYS_MS = [75, 150] as const
 const CONNECTION_RECOVERY_DELAYS_MS = [250, 500] as const
+const MAX_CANVAS_STREAM_BUFFER_LENGTH = 4 * 1024 * 1024
 
 export const LOCAL_BUILD_SKEW_ISSUE = {
   code: "daemon-build-skew",
@@ -295,6 +299,125 @@ const decodeNativeAttachmentEvent = (value: unknown): TendAttachmentEvent => {
     return { kind: "closed" }
   }
   return attachmentFailure()
+}
+
+/**
+ * The native shell forwards the daemon's NDJSON body as byte chunks. This
+ * adapter owns only that transport framing; the canvas consumer below remains
+ * the single authority for the decoded wire vocabulary. Its framing rules
+ * match the in-process daemon client: fatal UTF-8, a bounded buffer, and a
+ * newline after every record.
+ */
+const createNativeCanvasTransportDecoder = (
+  handlers: CanvasStreamHandlers,
+) => {
+  const decoder = new TextDecoder("utf-8", { fatal: true })
+  let buffered = ""
+  let terminal = false
+
+  const fail = (detail: string) => {
+    if (terminal) return
+    terminal = true
+    handlers.onProtocolFailure(detail)
+  }
+  const wireConsumer = createCanvasStreamConsumer({
+    ...handlers,
+    onProtocolFailure: fail,
+    onBuildSkew: (buildId) => {
+      if (terminal) return
+      terminal = true
+      handlers.onBuildSkew(buildId)
+    },
+  })
+
+  const receiveLine = (line: string): boolean => {
+    if (
+      line.length === 0 ||
+      line.length > MAX_CANVAS_STREAM_BUFFER_LENGTH
+    ) {
+      fail("the native canvas transport sent an invalid NDJSON line")
+      return false
+    }
+    let event: unknown
+    try {
+      event = JSON.parse(line)
+    } catch {
+      fail("the native canvas transport sent malformed NDJSON")
+      return false
+    }
+    wireConsumer.receive(event)
+    return !terminal
+  }
+
+  const receiveCompleteLines = (): boolean => {
+    let newline = buffered.indexOf("\n")
+    while (newline >= 0) {
+      const line = buffered.slice(0, newline)
+      buffered = buffered.slice(newline + 1)
+      if (!receiveLine(line)) return false
+      newline = buffered.indexOf("\n")
+    }
+    return true
+  }
+
+  const finish = () => {
+    if (terminal) return
+    try {
+      buffered += decoder.decode()
+    } catch {
+      fail("the native canvas transport sent invalid UTF-8")
+      return
+    }
+    if (!receiveCompleteLines()) return
+    if (buffered.length > MAX_CANVAS_STREAM_BUFFER_LENGTH) {
+      fail("the native canvas transport exceeded its NDJSON buffer limit")
+      return
+    }
+    if (buffered.length !== 0) {
+      fail("the native canvas transport ended without an NDJSON newline")
+      return
+    }
+    terminal = true
+    wireConsumer.closed()
+  }
+
+  return {
+    receive: (event: unknown) => {
+      if (terminal) return
+      if (
+        isRecord(event) &&
+        event.kind === "chunk" &&
+        hasExactKeys(event, ["kind", "bytes"]) &&
+        Array.isArray(event.bytes) &&
+        event.bytes.every(isByte)
+      ) {
+        try {
+          buffered += decoder.decode(Uint8Array.from(event.bytes), {
+            stream: true,
+          })
+        } catch {
+          fail("the native canvas transport sent invalid UTF-8")
+          return
+        }
+        if (!receiveCompleteLines()) return
+        if (buffered.length > MAX_CANVAS_STREAM_BUFFER_LENGTH) {
+          fail("the native canvas transport exceeded its NDJSON buffer limit")
+          return
+        }
+        return
+      }
+      if (
+        isRecord(event) &&
+        event.kind === "closed" &&
+        hasExactKeys(event, ["kind"])
+      ) {
+        finish()
+        return
+      }
+      fail("the native canvas transport sent a malformed event")
+    },
+    closed: finish,
+  }
 }
 
 const decodeNativeSettings = (value: unknown): TendSettings => {
@@ -628,7 +751,7 @@ export const createTauriTendClient = (
     const isCurrent = () => attempt === streamAttempt
     const channel = (options.createChannel ?? createTauriChannel)()
     let receivedEvent = false
-    const consumer = createCanvasStreamConsumer({
+    const consumer = createNativeCanvasTransportDecoder({
       onSnapshot: (snapshot) => {
         if (!isCurrent()) return
         lastSnapshot = snapshot

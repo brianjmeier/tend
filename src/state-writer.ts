@@ -25,7 +25,7 @@
  * reference finds it frozen, which is the misuse surfacing loudly.
  */
 
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import {
@@ -74,6 +74,19 @@ const deepFreeze = <T>(value: T): T => {
   return value
 }
 
+const prepareStateDirectory = async (path: string): Promise<void> => {
+  await mkdir(path, { recursive: true, mode: 0o700 })
+  const standing = await lstat(path)
+  const uid = process.getuid?.()
+  if (
+    !standing.isDirectory() ||
+    (standing.mode & 0o777) !== 0o700 ||
+    (uid !== undefined && standing.uid !== uid)
+  ) {
+    throw new Error("The Tend state directory is not private.")
+  }
+}
+
 export const openStateWriter = async (options: {
   stateDirectory: string
   /** Test seam for a fatal in-process publication handoff defect. Production
@@ -83,7 +96,7 @@ export const openStateWriter = async (options: {
   const documentPath = join(options.stateDirectory, STATE_DOCUMENT_FILENAME)
   const temporaryPath = `${documentPath}.tmp`
 
-  await mkdir(options.stateDirectory, { recursive: true })
+  await prepareStateDirectory(options.stateDirectory)
 
   const restored = await readFile(documentPath, "utf8").then(
     (contents) => {
