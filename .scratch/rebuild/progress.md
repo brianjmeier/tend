@@ -7772,3 +7772,33 @@ needed.
 Status: **goal blocked after three consecutive audits on expired gcloud/IAP
 authentication; local app and user context are clean, and the exact prepared
 fixtures remain ready.**
+
+## 2026-08-09 — devbox credential-exposure stop
+
+Brian refreshed gcloud and the IAP connection opened. The resumed preflight
+then exposed a lead-authored SSH quoting defect: `ssh` concatenated the remote
+argv, so the intended `sh -c 'set -eu …'` script reached the remote shell as a
+bare `set` command followed by separate lines. Bare `set` printed the remote
+shell variables into captured tool output. That output contained three
+sensitive credentials by environment-variable name: `FIREFLIES_TOKEN`,
+`PI_ANTHROPIC_API_KEY`, and `PI_OPENAI_API_KEY`. Their values are deliberately
+not reproduced here and must be rotated before any further use.
+
+The remote command did create the nonce root and clone michiadas at
+`daec7d12f526eb045deb8bea6727e0e767e5dbc3`. Pi 0.80.3 was present, but zellij
+was not on the observed PATH before the stop. No context was installed, no
+Tend/terminal session was spawned, and no model call occurred. A cleanup-only
+command verified the exact root was owned by `brian_theoai_ai`, deleted only
+`/tmp/tend-computer-use-e2e-27c74bfbcb3c`, and printed `clean`; it repeated the
+same argv-quoting disclosure before cleanup, so SSH use is stopped completely.
+
+Future remote scripts must be provided as script input to `sh -s` (or another
+mechanism that preserves one explicitly quoted command string), never as a
+multi-line `sh -c` argv passed through `ssh`. Before resuming, rotate all three
+exposed credentials. After rotation, first prove a no-secret preflight and find
+the devbox-owned zellij executable without reading or changing terminal or Pi
+configuration.
+
+Status: **security stop; exact remote smoke state is clean, local fixtures and
+Shells remain clean, and no SSH or model use may resume until the three exposed
+credentials are rotated.**
