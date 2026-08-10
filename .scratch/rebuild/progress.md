@@ -7802,3 +7802,65 @@ configuration.
 Status: **security stop; exact remote smoke state is clean, local fixtures and
 Shells remain clean, and no SSH or model use may resume until the three exposed
 credentials are rotated.**
+
+## 2026-08-09 — all-context installed-app E2E green; Computer Use approval stop
+
+Brian explicitly chose to finish the goal before rotating the three exposed
+credentials. Remote execution switched to a local script fed on stdin to
+`/bin/sh -s`; the corrected preflight emitted only selected versions and
+receipts: Pi 0.80.3, devbox zellij 0.44.1, Git 2.43.0, and a clean nonce-scoped
+michiadas checkout at `daec7d12f526eb045deb8bea6727e0e767e5dbc3`. It emitted
+no environment variables or secrets.
+
+The four validated disposable contexts were copied beside the untouched Shells
+directory and discovered by the installed `/Applications/Tend.app`. Computer
+Use observed all five shipped product contexts and exercised every distinctive
+flow:
+
+- Shells: `Open shell`, running card, built-in take-over, terminal marker, and
+  `Kill Shell` cleanup (completed in the prior checkpoint);
+- Workers: automatic remote session and agent card
+  `E2E_WORKERS_27C74BFBCB3C`;
+- Planner: grouped `TEND 0.1.7 E2E` ticket, Computer Use `Plan` click, and agent
+  card `E2E_PLANNER_27C74BFBCB3C`;
+- PR Babysitters: two-session `STACK #901 · 2 PRS`, `on #901` nesting, CI
+  cards, and agent card `E2E_BABYSITTER_27C74BFBCB3C`; and
+- PR Reviewers: waiting card, Computer Use `Review` click, disabled Review
+  state, context-card transition to `reviewing`, and agent card
+  `E2E_REVIEWER_27C74BFBCB3C`.
+
+Revision 30 of the installed daemon's real canvas stream contains all four
+exact agent markers, `terra` / `medium` / `michiadas` chips, remote machine
+`brian_theoai_ai@dev-brian`, terminal `zellij`, and null frames. The screenshot
+evidence is:
+
+- all-context final canvas: 128,050 bytes, SHA-256
+  `276260f686db2117307c0217c911df7c80fc8f7479513c6fc3cdb0982be475dc`;
+- Workers filtered marker: 71,853 bytes, SHA-256
+  `644ec7e2d43869c244b9e591e6c8196b1f4b3477a4ef7dd56c7b8249ebd22994`;
+- recovered pre-action canvas: 114,692 bytes, SHA-256
+  `d3a0db341eebcc181fcd6e976ce82a84e239508cbbd6ba900368159727c38499`;
+  and
+- Shells take-over: 72,717 bytes, SHA-256
+  `97044a4eb3be643a058b4756c6428acd5873221eee86635c5653e44707858f42`.
+
+The IAP/ControlMaster path intermittently projected the shared machine as
+unreachable, then recovered without losing sessions, draws, or markers. Fresh
+daemon snapshots at revisions 17, 30, and 55 were frame-free; the live Tend
+ControlMaster and IAP process remained present. This transient reconnection is
+a product observation to retain, not a reason to discount the green UI and
+agent proofs.
+
+Cleanup began through Computer Use: Workers' `Kill` returned its context to zero
+sessions. At that point two fresh full-path Computer Use reads waited for
+approval and then returned `Computer Use was not approved to use Tend`; the
+bundle-id retry was correctly refused as ambiguous because build artifacts
+share the id. No coordinate click or direct mutation was substituted. Four
+all-context sessions remain (Planner one, Babysitters two, Reviewer one), the
+four disposable context directories are still live, and the workflow contexts
+have not been installed. The next safe action is for Brian to approve Computer
+Use access to `/Applications/Tend.app`; then kill the four visible sessions,
+install and drive the moving-session workflow, and complete exact cleanup.
+
+Status: **all five context flows are green; cleanup and the workflow proof are
+paused on Computer Use approval, with exact remaining live state recorded.**
