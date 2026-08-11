@@ -191,7 +191,7 @@ test("the strict remote stream opens once, ignores old revisions, and delivers c
       ndjson([
         envelope(0, {
           type: "hello",
-          buildId: "0.1.7",
+          buildId: "0.1.8",
           artifactGeneration: "a".repeat(64),
         }),
         envelope(1, { type: "status", status: "ready" }),
@@ -234,7 +234,7 @@ test("the remote hello rejects a malformed artifact generation while retaining l
   ] as const) {
     const hello = {
       type: "hello",
-      buildId: "0.1.7",
+      buildId: "0.1.8",
       ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
     }
     const client = createDaemonChannelClient({
@@ -276,7 +276,7 @@ test("caller abort accepts a response body's shared read and cancel AbortError",
         start(stream) {
           stream.enqueue(
             encodeNdjson([
-              envelope(0, { type: "hello", buildId: "0.1.7" }),
+              envelope(0, { type: "hello", buildId: "0.1.8" }),
               envelope(1, { type: "status", status: "ready" }),
             ]),
           )
@@ -314,7 +314,7 @@ test("caller abort preserves an independent cancellation AbortError as cleanup f
     start(stream) {
       stream.enqueue(
         encodeNdjson([
-          envelope(0, { type: "hello", buildId: "0.1.7" }),
+          envelope(0, { type: "hello", buildId: "0.1.8" }),
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, {
             type: "snapshot",
@@ -356,15 +356,37 @@ test("sequence, build, and snapshot shape violations fail closed without hostile
       envelope(1, { type: "status", status: "ready" }),
     ],
     [
-      envelope(0, { type: "hello", buildId: "0.1.7" }),
+      envelope(0, { type: "hello", buildId: "0.1.8" }),
       envelope(3, { type: "status", status: "ready" }),
     ],
     [
-      envelope(0, { type: "hello", buildId: "0.1.7" }),
+      envelope(0, { type: "hello", buildId: "0.1.8" }),
       envelope(1, { type: "status", status: "ready" }),
       envelope(2, {
         type: "snapshot",
         snapshot: { revision: 1, contexts: [], secret: "/remote/path" },
+      }),
+    ],
+    [
+      envelope(0, { type: "hello", buildId: "0.1.8" }),
+      envelope(1, { type: "status", status: "ready" }),
+      envelope(2, {
+        type: "snapshot",
+        snapshot: {
+          revision: 1,
+          contexts: [
+            {
+              id: "workers",
+              title: "Workers",
+              updatedRevision: -1,
+              draw: null,
+              view: null,
+              pendingVersion: null,
+              sessions: [],
+              frame: null,
+            },
+          ],
+        },
       }),
     ],
   ]) {
@@ -473,7 +495,7 @@ test("response cancellation failure cannot mask the primary stream failure", asy
     start(controller) {
       controller.enqueue(
         encodeNdjson([
-          envelope(0, { type: "hello", buildId: "0.1.7" }),
+          envelope(0, { type: "hello", buildId: "0.1.8" }),
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, {
             type: "snapshot",
@@ -517,7 +539,7 @@ test("caller abort does not hide failure to cancel an accepted response body", a
     start(stream) {
       stream.enqueue(
         encodeNdjson([
-          envelope(0, { type: "hello", buildId: "0.1.7" }),
+          envelope(0, { type: "hello", buildId: "0.1.8" }),
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, {
             type: "snapshot",

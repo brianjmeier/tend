@@ -1058,6 +1058,7 @@ export const startContextHosting = (options: {
           return {
             id: entry.id,
             title: entry.real ? entry.title : (record?.title ?? entry.title),
+            updatedRevision: record?.updatedRevision ?? 0,
             draw: record?.draw ?? null,
             view: entry.real ? entry.view : null,
             pendingVersion: entry.real ? entry.pendingVersion : null,

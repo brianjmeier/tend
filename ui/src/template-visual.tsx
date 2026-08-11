@@ -66,6 +66,7 @@ const contexts: Array<{
     context: {
       id: "shells",
       title: "Shells",
+      updatedRevision: 1,
       draw: null,
       view: null,
       pendingVersion: null,
@@ -78,6 +79,7 @@ const contexts: Array<{
     context: {
       id: "workers",
       title: "Workers",
+      updatedRevision: 1,
       draw: null,
       view: null,
       pendingVersion: null,
@@ -103,6 +105,7 @@ const contexts: Array<{
     context: {
       id: "planner",
       title: "Planner",
+      updatedRevision: 1,
       draw: {
         tickets: empty
           ? []
@@ -140,6 +143,7 @@ const contexts: Array<{
     context: {
       id: "pr-babysitters",
       title: "PR Babysitters",
+      updatedRevision: 1,
       draw: { pullRequests: empty ? [] : pullRequests },
       view: null,
       pendingVersion: null,
@@ -162,6 +166,7 @@ const contexts: Array<{
     context: {
       id: "pr-reviewers",
       title: "PR Reviewers",
+      updatedRevision: 1,
       draw: { pullRequests: empty ? [] : pullRequests },
       view: null,
       pendingVersion: null,
@@ -213,7 +218,9 @@ function TemplateRegion({
         aria-labelledby={titleId}
         data-context-id={context.id}
       >
-        <RegionTitle />
+        <header className="context-region__header">
+          <RegionTitle />
+        </header>
         <RegionFrame />
         <div className="context-region__interior">
           <View

@@ -52,6 +52,7 @@ export type AttachmentWindowClosed = {
 
 type ManagedAttachmentWindow = SessionAttachmentWindowModel & {
   readonly retention: AttachmentWindowRetention
+  readonly returnFocus: HTMLElement | null
 }
 
 type WindowDragCandidate = {
@@ -83,6 +84,16 @@ const clampWindowPosition = (
   x: Math.max(12, Math.min(window.innerWidth - width - 12, x)),
   y: Math.max(68, Math.min(window.innerHeight - height - 12, y)),
 })
+
+const shrinkIfFullScreen = (
+  sessionWindow: ManagedAttachmentWindow,
+): ManagedAttachmentWindow =>
+  sessionWindow.geometry.maximized
+    ? {
+        ...sessionWindow,
+        geometry: { ...sessionWindow.geometry, maximized: false },
+      }
+    : sessionWindow
 
 /** Grows the dragged edges by the pointer delta while the opposite edge stays
  * where it was — the north and west edges therefore move the origin too. */
@@ -127,9 +138,18 @@ export const AttachmentWindowManager = forwardRef<
     readonly snapshot: TendCanvasSnapshot | undefined
     readonly onClosed: (event: AttachmentWindowClosed) => void
     readonly onWindowCountChange?: (count: number) => void
+    readonly onFullScreenChange?: (fullScreen: boolean) => void
   }
 >(function AttachmentWindowManager(
-  { client, appearance, appVisible, snapshot, onClosed, onWindowCountChange },
+  {
+    client,
+    appearance,
+    appVisible,
+    snapshot,
+    onClosed,
+    onWindowCountChange,
+    onFullScreenChange,
+  },
   ref,
 ) {
   const [windows, setWindows] = useState<readonly ManagedAttachmentWindow[]>([])
@@ -140,10 +160,18 @@ export const AttachmentWindowManager = forwardRef<
   const onClosedRef = useRef(onClosed)
   windowsRef.current = windows
   onClosedRef.current = onClosed
+  const fullScreen = windows.some(
+    (sessionWindow) =>
+      !sessionWindow.minimized && sessionWindow.geometry.maximized,
+  )
 
   useEffect(() => {
     onWindowCountChange?.(windows.length)
   }, [onWindowCountChange, windows.length])
+
+  useEffect(() => {
+    onFullScreenChange?.(fullScreen)
+  }, [fullScreen, onFullScreenChange])
 
   // What the snapshot says about the sessions the open windows hold: a title
   // that has been renamed follows it, and a `canvas` window whose session has
@@ -307,6 +335,10 @@ export const AttachmentWindowManager = forwardRef<
     retention,
   }: OpenAttachmentWindowInput) => {
     const zIndex = ++nextZ.current
+    const returnFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
     setWindows((current) => {
       // Opening what is already open raises it and un-minimizes it. The title
       // it arrives with is dropped: the snapshot keeps the open window current,
@@ -318,8 +350,14 @@ export const AttachmentWindowManager = forwardRef<
       ) {
         return current.map((sessionWindow) =>
           sessionWindow.attachmentId === attachmentId
-            ? { ...sessionWindow, minimized: false, zIndex }
-            : sessionWindow,
+            ? {
+                ...sessionWindow,
+                minimized: false,
+                zIndex,
+                returnFocus,
+                geometry: { ...sessionWindow.geometry, maximized: true },
+              }
+            : shrinkIfFullScreen(sessionWindow),
         )
       }
       const width = Math.min(
@@ -337,12 +375,13 @@ export const AttachmentWindowManager = forwardRef<
       const offset = current.length * 36
       const canvasTop = 56
       return [
-        ...current,
+        ...current.map(shrinkIfFullScreen),
         {
           attachmentId,
           title,
           contextTitle,
           retention,
+          returnFocus,
           minimized: false,
           zIndex,
           geometry: {
@@ -357,7 +396,7 @@ export const AttachmentWindowManager = forwardRef<
               : canvasTop + Math.max(24, 62 + offset),
             width,
             height,
-            maximized: false,
+            maximized: true,
           },
         },
       ]
@@ -459,25 +498,31 @@ export const AttachmentWindowManager = forwardRef<
     )
   }, [])
 
-  const toggleMaximize = useCallback((attachmentId: string) => {
-    setWindows((current) =>
-      current.map((sessionWindow) =>
-        sessionWindow.attachmentId === attachmentId
-          ? {
-              ...sessionWindow,
-              minimized: false,
-              zIndex: ++nextZ.current,
-              geometry: {
-                ...sessionWindow.geometry,
-                maximized: !sessionWindow.geometry.maximized,
-              },
-            }
-          : sessionWindow,
-      ),
-    )
+  const toggleFullScreen = useCallback((attachmentId: string) => {
+    setWindows((current) => {
+      const target = current.find(
+        (sessionWindow) => sessionWindow.attachmentId === attachmentId,
+      )
+      if (target === undefined) return current
+      const maximize = !target.geometry.maximized
+      return current.map((sessionWindow) => {
+        if (sessionWindow === target) {
+          return {
+            ...sessionWindow,
+            minimized: false,
+            zIndex: ++nextZ.current,
+            geometry: { ...sessionWindow.geometry, maximized: maximize },
+          }
+        }
+        return maximize ? shrinkIfFullScreen(sessionWindow) : sessionWindow
+      })
+    })
   }, [])
 
   const minimize = useCallback((attachmentId: string) => {
+    const target = windowsRef.current.find(
+      (sessionWindow) => sessionWindow.attachmentId === attachmentId,
+    )
     setWindows((current) =>
       current.map((sessionWindow) =>
         sessionWindow.attachmentId === attachmentId
@@ -485,6 +530,7 @@ export const AttachmentWindowManager = forwardRef<
           : sessionWindow,
       ),
     )
+    queueMicrotask(() => target?.returnFocus?.focus())
   }, [])
 
   const minimizeTopmost = useCallback(() => {
@@ -522,6 +568,7 @@ export const AttachmentWindowManager = forwardRef<
       attachmentId,
       retention: closing.retention,
     })
+    queueMicrotask(() => closing.returnFocus?.focus())
   }, [])
 
   return (
@@ -538,7 +585,7 @@ export const AttachmentWindowManager = forwardRef<
           onResizeStart={beginResize}
           onMoveBy={moveWindowBy}
           onResizeBy={resizeWindowBy}
-          onMaximize={toggleMaximize}
+          onToggleFullScreen={toggleFullScreen}
           onMinimize={minimize}
           onClose={close}
         />

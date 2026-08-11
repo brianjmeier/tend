@@ -66,6 +66,8 @@ export type SessionRecord = {
 export type ContextRecord = {
   id: string
   title: string
+  /** The owning writer revision of the last user-visible context change. */
+  updatedRevision: number
   /** The context's region draw — opaque. */
   draw: unknown
   view: { href: string; fingerprint: string } | null
@@ -147,6 +149,7 @@ export type WireSession = {
 export type WireContext = {
   id: string
   title: string
+  updatedRevision: number
   draw: unknown
   view: { href: string; fingerprint: string } | null
   pendingVersion: { fingerprint: string } | null
@@ -159,26 +162,60 @@ export type WireSnapshot = {
   contexts: WireContext[]
 }
 
+/** One context's public face. Keeping this projection singular lets the
+ *  writer detect visible changes without teaching it the document internals
+ *  that must remain private. */
+export const projectContext = (context: ContextRecord): WireContext => ({
+  id: context.id,
+  title: context.title,
+  updatedRevision: context.updatedRevision,
+  draw: context.draw,
+  view: context.view === null ? null : { ...context.view },
+  pendingVersion:
+    context.pendingVersion === null ? null : { ...context.pendingVersion },
+  sessions: context.sessions.map((session) => ({
+    id: session.id,
+    displayName: session.displayName,
+    alive: session.alive,
+    machine: session.machine,
+    terminal: session.terminal,
+    card: { context: session.card.context, agent: session.card.agent },
+  })),
+  frame: frameOf(context.conditions),
+})
+
+const canonicalJsonValue = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonicalJsonValue)
+  if (!isRecord(value)) return value
+  const sorted: Record<string, unknown> = Object.create(null)
+  for (const key of Object.keys(value).sort()) {
+    sorted[key] = canonicalJsonValue(value[key])
+  }
+  return sorted
+}
+
+const serializedVisibleContext = (context: WireContext): string => {
+  const { updatedRevision: _, ...visible } = context
+  /* The first serialization applies JSON's real boundary semantics (including
+     toJSON, undefined, and non-finite numbers). The canonical pass then makes
+     object insertion order and prototypes irrelevant without interpreting
+     any opaque draw or card value. */
+  const json = JSON.stringify(visible)
+  return JSON.stringify(canonicalJsonValue(JSON.parse(json)))
+}
+
+/** Context recency follows serialized public behavior, never private state,
+ *  source stamps, object prototypes, or object-key insertion order. */
+export const sameVisibleContext = (
+  left: WireContext,
+  right: WireContext,
+): boolean =>
+  serializedVisibleContext(left) === serializedVisibleContext(right)
+
 /** The §7 document, exactly: facts and draws out, launches and tokens never. */
 export const projectSnapshot = (document: StateDocument): WireSnapshot => ({
   revision: document.revision,
-  contexts: document.contexts.map((context) => ({
-    id: context.id,
-    title: context.title,
-    draw: context.draw,
-    view: context.view === null ? null : { ...context.view },
-    pendingVersion:
-      context.pendingVersion === null ? null : { ...context.pendingVersion },
-    sessions: context.sessions.map((session) => ({
-      id: session.id,
-      displayName: session.displayName,
-      alive: session.alive,
-      machine: session.machine,
-      terminal: session.terminal,
-      card: { context: session.card.context, agent: session.card.agent },
-    })),
-    frame: frameOf(context.conditions),
-  })),
+  contexts: document.contexts.map(projectContext),
 })
 
 // ---------------------------------------------------------------------------
@@ -201,18 +238,27 @@ const refuse: (detail: string) => never = (detail) => {
   throw new Error(`The state document is invalid: ${detail}.`)
 }
 
+const expectKeys = (
+  value: Record<string, unknown>,
+  required: readonly string[],
+  optional: readonly string[],
+  where: string,
+): void => {
+  for (const key of Object.keys(value)) {
+    if (!required.includes(key) && !optional.includes(key)) {
+      refuse(`${where} carries an unknown key "${key}"`)
+    }
+  }
+  for (const key of required) {
+    if (!Object.hasOwn(value, key)) refuse(`${where} is missing "${key}"`)
+  }
+}
+
 const expectExactKeys = (
   value: Record<string, unknown>,
   keys: readonly string[],
   where: string,
-): void => {
-  for (const key of Object.keys(value)) {
-    if (!keys.includes(key)) refuse(`${where} carries an unknown key "${key}"`)
-  }
-  for (const key of keys) {
-    if (!Object.hasOwn(value, key)) refuse(`${where} is missing "${key}"`)
-  }
-}
+): void => expectKeys(value, keys, [], where)
 
 const expectString = (value: unknown, where: string): string => {
   if (typeof value !== "string") refuse(`${where} must be a string`)
@@ -221,6 +267,17 @@ const expectString = (value: unknown, where: string): string => {
 
 const expectBoolean = (value: unknown, where: string): boolean => {
   if (typeof value !== "boolean") refuse(`${where} must be a boolean`)
+  return value
+}
+
+const expectRevision = (value: unknown, where: string): number => {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < 0
+  ) {
+    refuse(`${where} must be a non-negative integer`)
+  }
   return value
 }
 
@@ -342,7 +399,7 @@ const decodePendingVersion = (
 const decodeContext = (value: unknown, where: string): ContextRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  expectExactKeys(
+  expectKeys(
     record,
     [
       "id",
@@ -353,6 +410,7 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
       "conditions",
       "sessions",
     ],
+    ["updatedRevision"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -364,6 +422,9 @@ const decodeContext = (value: unknown, where: string): ContextRecord => {
   return {
     id: expectString(record.id, `${where}.id`),
     title: expectString(record.title, `${where}.title`),
+    updatedRevision: Object.hasOwn(record, "updatedRevision")
+      ? expectRevision(record.updatedRevision, `${where}.updatedRevision`)
+      : 0,
     draw: record.draw,
     view: decodeView(record.view, `${where}.view`),
     pendingVersion: decodePendingVersion(

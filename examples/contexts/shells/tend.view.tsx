@@ -13,7 +13,7 @@ export default function ShellsView({
   const [error, setError] = useState<string>()
 
   return (
-    <>
+    <div className="artifact-stack">
       <button
         className="artifact-action"
         type="button"
@@ -41,6 +41,6 @@ export default function ShellsView({
       ) : (
         <SessionList />
       )}
-    </>
+    </div>
   )
 }

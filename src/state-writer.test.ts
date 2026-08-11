@@ -25,11 +25,24 @@ const temporaryStateDirectory = () => mkdtemp(join(tmpdir(), "tend-state-"))
 const bareContext = (id: string): ContextRecord => ({
   id,
   title: id,
+  updatedRevision: 0,
   draw: null,
   view: null,
   pendingVersion: null,
   conditions: [],
   sessions: [],
+})
+
+const bareSession = () => ({
+  id: "sess-1",
+  displayName: "Worker one",
+  alive: true,
+  machine: "local",
+  terminal: "fake",
+  terminalSessionId: "fake-sess-1",
+  token: "private-one",
+  launch: { executable: "sh" },
+  card: { context: null, agent: null },
 })
 
 const withContexts = (
@@ -102,6 +115,100 @@ describe("write", () => {
     expect(applied.contexts.map((context) => context.id)).toEqual(["c"])
     expect(writer.current()).toEqual(applied)
     await writer.close()
+  })
+
+  test("context recency advances only for user-visible context changes", async () => {
+    const directory = await temporaryStateDirectory()
+    const writer = await openStateWriter({ stateDirectory: directory })
+    await writer.write((document) =>
+      withContexts(document, [
+        { ...bareContext("a"), sessions: [bareSession()] },
+        bareContext("b"),
+      ]),
+    )
+    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([
+      1, 1,
+    ])
+
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) =>
+        context.id === "a"
+          ? {
+              ...context,
+              sessions: context.sessions.map((session) => ({
+                ...session,
+                token: "private-two",
+                terminalSessionId: "fake-sess-1-replaced",
+                launch: { executable: "zsh" },
+              })),
+            }
+          : context,
+      ),
+    }))
+    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([
+      1, 1,
+    ])
+
+    await writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) =>
+        context.id === "b" ? { ...context, draw: { stage: "active" } } : context,
+      ),
+    }))
+    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([
+      1, 3,
+    ])
+
+    await writer.write((document) => {
+      const session = document.contexts[0]!.sessions[0]!
+      return {
+        ...document,
+        contexts: document.contexts.map((context) =>
+          context.id === "a"
+            ? { ...context, sessions: [] }
+            : { ...context, sessions: [session] },
+        ),
+      }
+    })
+    expect(writer.current().contexts.map((context) => context.updatedRevision)).toEqual([
+      4, 4,
+    ])
+    await writer.close()
+  })
+
+  test("JSON-equivalent opaque draws keep their recency across restore", async () => {
+    const directory = await temporaryStateDirectory()
+    const first = await openStateWriter({ stateDirectory: directory })
+    await first.write((document) =>
+      withContexts(document, [
+        {
+          ...bareContext("c"),
+          draw: { stage: "active", detail: { one: 1, two: 2 } },
+        },
+      ]),
+    )
+    await first.close()
+
+    const restored = await openStateWriter({ stateDirectory: directory })
+    const nullPrototypeDetail = Object.assign(Object.create(null), {
+      two: 2,
+      one: 1,
+    })
+    const nullPrototypeDraw = Object.assign(Object.create(null), {
+      detail: nullPrototypeDetail,
+      stage: "active",
+    })
+    await restored.write((document) => ({
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        draw: nullPrototypeDraw,
+      })),
+    }))
+
+    expect(restored.current().contexts[0]?.updatedRevision).toBe(1)
+    await restored.close()
   })
 
   test("a resolved write is on disk — accept means committed", async () => {

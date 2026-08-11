@@ -52,6 +52,7 @@ const snapshot = (revision = 1): WireSnapshot => ({
     {
       id: "workers",
       title: "Workers",
+      updatedRevision: revision,
       draw: { revision },
       view: null,
       pendingVersion: null,

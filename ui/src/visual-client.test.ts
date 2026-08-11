@@ -12,6 +12,7 @@ import { createVisualTendClient } from "./visual-client"
 
 const someSettings: TendSettings = {
   appearance: "light",
+  contextOrder: "recent",
   contextsDirectory: "/Users/sample/.config/tend/contexts",
   repositoryPath: "/Users/sample/dev",
 }
@@ -48,6 +49,7 @@ describe("the visual client", () => {
     const context = {
       id: "workers",
       title: "Workers",
+      updatedRevision: 1,
       draw: null,
       view: null,
       pendingVersion: null,

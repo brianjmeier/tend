@@ -67,7 +67,7 @@ const testArtifacts = (daemon = "daemon") => {
 }
 
 const artifactHealth = (
-  buildId = "0.1.7",
+  buildId = "0.1.8",
   artifacts = testArtifacts(),
 ) =>
   JSON.stringify({
@@ -179,7 +179,7 @@ const provisionerFor = (
   const artifacts = testArtifacts()
   return createRemoteDaemonProvisioner({
     connection,
-    buildId: "0.1.7",
+    buildId: "0.1.8",
     bunVersion: "1.3.5",
     localSocketPath: "/tmp/tend-ssh-501/remote.sock",
     readArtifactDescriptor: async () => artifacts.descriptor,
@@ -672,7 +672,7 @@ describe("remote provision transaction invariants", () => {
       })
       const provisioner = createRemoteDaemonProvisioner({
         connection: fake.connection,
-        buildId: "0.1.7",
+        buildId: "0.1.8",
         bunVersion: "1.3.5",
         localSocketPath: "/tmp/tend-expansion-proof.sock",
         remoteRoot: root,
@@ -720,7 +720,7 @@ describe("remote provision transaction invariants", () => {
     )
     const provisioner = createRemoteDaemonProvisioner({
       connection: fake.connection,
-      buildId: "0.1.7",
+      buildId: "0.1.8",
       bunVersion: "1.3.5",
       localSocketPath: "/tmp/tend-ssh-501/remote.sock",
       readArtifactDescriptor: async () => {
@@ -1044,7 +1044,7 @@ ${signalBehavior}
               JSON.stringify({
                 protocolVersion: 1,
                 daemonInstanceId: "remote",
-                buildId: "0.1.7",
+                buildId: "0.1.8",
                 artifactGeneration: "a".repeat(64),
                 status: "ready",
               }),
@@ -1056,7 +1056,7 @@ ${signalBehavior}
               JSON.stringify({
                 protocolVersion: 1,
                 daemonInstanceId: "remote",
-                buildId: "0.1.7",
+                buildId: "0.1.8",
                 status: "ready",
               }),
             )
@@ -3032,7 +3032,7 @@ done
     let bundleRead = false
     const provisioner = createRemoteDaemonProvisioner({
       connection: fake.connection,
-      buildId: "0.1.7",
+      buildId: "0.1.8",
       bunVersion: "1.3.5",
       localSocketPath: "/tmp/tend-ssh-501/remote.sock",
       readArtifactDescriptor: async () => testArtifacts().descriptor,

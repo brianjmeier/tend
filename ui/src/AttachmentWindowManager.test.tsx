@@ -31,6 +31,7 @@ const snapshot = (
       {
         id: contextTitle.toLowerCase(),
         title: contextTitle,
+        updatedRevision: revision,
         draw: null,
         view: null,
         pendingVersion: null,
@@ -126,13 +127,24 @@ const builder = {
 } as const
 
 describe("attachment window manager", () => {
-  test("opens one window for a session and reuses it when asked again", async () => {
+  test("opens a session full-screen, shrinks to its prepared floating size, and reuses it", async () => {
     const canvas = mount(snapshot(1, "Workers"))
     await canvas.open(fixLogin)
 
     const windowElement = canvas.view.getByRole("dialog", {
       name: "Session fix-login",
     })
+    expect(windowElement.classList.contains("session-window--maximized")).toBe(
+      true,
+    )
+    fireEvent.click(
+      canvas.view.getByRole("button", {
+        name: "Shrink fix-login to floating window",
+      }),
+    )
+    expect(
+      canvas.view.getByRole("button", { name: "Open fix-login full screen" }),
+    ).toBeTruthy()
     expect(windowElement.style.width).toBe(`${defaultWidth()}px`)
     expect(windowElement.style.height).toBe(
       `${Math.min(490, window.innerHeight - 138, Math.max(380, Math.round(window.innerHeight * 0.49)))}px`,
@@ -222,9 +234,29 @@ describe("attachment window manager", () => {
     expect(canvas.counts).toEqual([0, 1, 2, 1, 0])
   })
 
+  test("keeps one full-screen take-over while other sessions remain floating", async () => {
+    const canvas = mount(snapshot(1, "Workers"))
+    await canvas.open(fixLogin)
+    await canvas.open(builder)
+
+    expect(
+      canvas.view.container.querySelectorAll(".session-window--maximized"),
+    ).toHaveLength(1)
+    expect(
+      canvas.view
+        .getByRole("dialog", { name: "Session Context Builder" })
+        .classList.contains("session-window--maximized"),
+    ).toBe(true)
+  })
+
   test("resizes from the west edge against its anchor and stops at the minimum", async () => {
     const canvas = mount(snapshot(1, "Workers"))
     await canvas.open(fixLogin)
+    fireEvent.click(
+      canvas.view.getByRole("button", {
+        name: "Shrink fix-login to floating window",
+      }),
+    )
 
     const sessionWindow = canvas.view.getByRole("dialog", {
       name: "Session fix-login",
@@ -276,6 +308,11 @@ describe("attachment window manager", () => {
   test("keeps a maximized window fixed and restores the size it was resized to", async () => {
     const canvas = mount(snapshot(1, "Workers"))
     await canvas.open(fixLogin)
+    fireEvent.click(
+      canvas.view.getByRole("button", {
+        name: "Shrink fix-login to floating window",
+      }),
+    )
     const sessionWindow = canvas.view.getByRole("dialog", {
       name: "Session fix-login",
     })
@@ -290,7 +327,7 @@ describe("attachment window manager", () => {
     expect(resizedWidth).toBe(defaultWidth() + 16)
 
     fireEvent.click(
-      canvas.view.getByRole("button", { name: "Maximize fix-login" }),
+      canvas.view.getByRole("button", { name: "Open fix-login full screen" }),
     )
     expect(sessionWindow.classList.contains("session-window--maximized")).toBe(
       true,
@@ -303,7 +340,9 @@ describe("attachment window manager", () => {
     fireEvent.pointerUp(window, { pointerId: 11 })
 
     fireEvent.click(
-      canvas.view.getByRole("button", { name: "Restore fix-login" }),
+      canvas.view.getByRole("button", {
+        name: "Shrink fix-login to floating window",
+      }),
     )
     expect(sessionWindow.style.width).toBe(`${resizedWidth}px`)
   })

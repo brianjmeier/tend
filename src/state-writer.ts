@@ -31,6 +31,9 @@ import { join } from "node:path"
 import {
   decodeStateDocument,
   emptyStateDocument,
+  projectContext,
+  sameVisibleContext,
+  type ContextRecord,
   type StateDocument,
 } from "./state-document"
 
@@ -72,6 +75,27 @@ const deepFreeze = <T>(value: T): T => {
     }
   }
   return value
+}
+
+/** Stamp only changes the canvas can observe. Callers may replace private
+ *  launch, token, or terminal custody without perturbing context recency. */
+const stampUpdatedContexts = (
+  previous: readonly ContextRecord[],
+  next: readonly ContextRecord[],
+  nextRevision: number,
+): ContextRecord[] => {
+  const previousById = new Map(previous.map((context) => [context.id, context]))
+  return next.map((context) => {
+    const standing = previousById.get(context.id)
+    if (standing === context) return context
+    const changed =
+      standing === undefined ||
+      !sameVisibleContext(projectContext(standing), projectContext(context))
+    return {
+      ...context,
+      updatedRevision: changed ? nextRevision : standing.updatedRevision,
+    }
+  })
 }
 
 const prepareStateDirectory = async (path: string): Promise<void> => {
@@ -160,7 +184,15 @@ export const openStateWriter = async (options: {
       const updated = update(current)
       if (updated === undefined) return current
       const nextRevision = current.revision + 1
-      const next = deepFreeze({ ...updated, revision: nextRevision })
+      const next = deepFreeze({
+        ...updated,
+        revision: nextRevision,
+        contexts: stampUpdatedContexts(
+          current.contexts,
+          updated.contexts,
+          nextRevision,
+        ),
+      })
       await persist(next)
       current = next
       let publicationFailure: unknown

@@ -61,6 +61,7 @@ const sessions: RegionProps<
 const context: TendCanvasContext = {
   id: "pr-babysitters",
   title: "PR Babysitters",
+  updatedRevision: 0,
   draw: region,
   view: null,
   pendingVersion: null,

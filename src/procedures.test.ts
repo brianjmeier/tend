@@ -14,6 +14,7 @@ import { TEND_TOOL_DEFINITIONS, type Terminal } from "./tend/index"
 const bareContext = (id: string): ContextRecord => ({
   id,
   title: id,
+  updatedRevision: 0,
   draw: null,
   view: null,
   pendingVersion: null,

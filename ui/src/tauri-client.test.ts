@@ -27,6 +27,7 @@ import {
 
 const settings: TendSettings = {
   appearance: "light",
+  contextOrder: "recent",
   contextsDirectory: "/Users/sample/.config/tend/contexts",
   repositoryPath: "/Users/sample/dev/tend",
 }
@@ -68,6 +69,7 @@ const snapshotLine = (snapshot: unknown, sequence = 2, streamId = "s-1") => ({
 const wireContext = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
+  updatedRevision: 1,
   draw: { anything: ["opaque"] },
   view: null,
   pendingVersion: null,
@@ -673,7 +675,11 @@ describe("createTauriTendClient", () => {
   })
 
   test("updating settings saves them through the shell and publishes what came back", async () => {
-    const saved: TendSettings = { ...settings, appearance: "dark" }
+    const saved: TendSettings = {
+      ...settings,
+      appearance: "dark",
+      contextOrder: "directory",
+    }
     const world = await started({ settingsUpdate: () => saved })
 
     await world.client.updateSettings(saved)
@@ -686,6 +692,26 @@ describe("createTauriTendClient", () => {
     expect(state.status).toBe("ready")
     expect(settingsOf(state)).toEqual(saved)
     expect(state.snapshot?.revision).toBe(3)
+  })
+
+  test("settings written before ordering default to recent", async () => {
+    const { contextOrder: _, ...legacy } = settings
+    const world = await started({ settingsUpdate: () => legacy })
+
+    await world.client.updateSettings(settings)
+
+    expect(settingsOf(world.client.getState()).contextOrder).toBe("recent")
+  })
+
+  test("a malformed native context order is refused", async () => {
+    const world = await started({
+      settingsUpdate: () => ({ ...settings, contextOrder: "arrival" }),
+    })
+
+    await expect(world.client.updateSettings(settings)).rejects.toThrow(
+      "invalid response from its native settings service",
+    )
+    expect(settingsOf(world.client.getState())).toEqual(settings)
   })
 
   test("a settings payload still carrying the retired board flag is tolerated and dropped", async () => {

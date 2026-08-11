@@ -24,6 +24,7 @@ afterEach(async () => {
 const contextRecord = (): ContextRecord => ({
   id: "bounded",
   title: "Bounded",
+  updatedRevision: 0,
   draw: null,
   view: null,
   pendingVersion: null,

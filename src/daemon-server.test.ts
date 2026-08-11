@@ -145,6 +145,7 @@ const startSessionDaemon = async (
       {
         id: "workers",
         title: "Workers",
+        updatedRevision: 0,
         draw: null,
         view: null,
         pendingVersion: null,
@@ -370,6 +371,7 @@ describe("/v1/canvas/stream", () => {
         {
           id: "c",
           title: "C",
+          updatedRevision: 0,
           draw: { hello: true },
           view: null,
           pendingVersion: null,
@@ -397,6 +399,7 @@ describe("/v1/canvas/stream", () => {
         {
           id: "c",
           title: "C",
+          updatedRevision: 0,
           draw: null,
           view: null,
           pendingVersion: null,
@@ -1443,6 +1446,7 @@ describe("when the answer cannot be stored", () => {
               {
                 id: "committed-reload",
                 title: "Committed reload",
+                updatedRevision: 0,
                 draw: null,
                 view: null,
                 pendingVersion: null,

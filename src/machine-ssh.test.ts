@@ -983,7 +983,7 @@ describe("one supervised SSH master per machine", () => {
     const daemonBundle = new TextEncoder().encode("daemon")
     const provisioner = createRemoteDaemonProvisioner({
       connection,
-      buildId: "0.1.7",
+      buildId: "0.1.8",
       bunVersion: "1.3.5",
       localSocketPath: `${runtimeDirectory}/remote.sock`,
       readArtifactDescriptor: async () =>

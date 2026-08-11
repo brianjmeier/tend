@@ -10,9 +10,11 @@ const context = (
   id: string,
   title: string,
   machine = "local",
+  updatedRevision = 0,
 ): WireContext => ({
   id,
   title,
+  updatedRevision,
   draw: null,
   view: null,
   pendingVersion: null,
@@ -27,6 +29,125 @@ const context = (
     },
   ],
   frame: null,
+})
+
+test("the reading daemon re-mints visible context advances onto one comparable clock", () => {
+  const local = mutableSource({
+    revision: 9,
+    contexts: [context("local", "Local", "local", 7)],
+  })
+  const merger = createSnapshotMerger({ local: local.source })
+  expect(merger.current()).toMatchObject({
+    revision: 9,
+    contexts: [{ id: "local", updatedRevision: 7 }],
+  })
+
+  const machine = merger.machine("remote@host", "remote")
+  machine.registerContext("remote", "Remote")
+  const stream = machine.beginStream("daemon", "stream")
+  stream.publish({
+    revision: 400,
+    contexts: [context("remote", "Remote", "remote@host", 399)],
+  })
+  const firstRemote = merger.current()
+  const remote = firstRemote.contexts.find(({ id }) => id === "remote")!
+  expect(remote.updatedRevision).toBe(0)
+  expect(remote.updatedRevision).not.toBe(399)
+  expect(
+    firstRemote.contexts.find(({ id }) => id === "local")?.updatedRevision,
+  ).toBe(7)
+
+  stream.publish({
+    revision: 401,
+    contexts: [
+      {
+        ...context("remote", "Remote renamed", "remote@host", 400),
+        draw: { stage: "active", detail: { one: 1, two: 2 } },
+      },
+    ],
+  })
+  const renamed = merger.current()
+  expect(
+    renamed.contexts.find(({ id }) => id === "remote")?.updatedRevision,
+  ).toBe(renamed.revision)
+
+  const beforeMetadataOnly = merger.current()
+  const reorderedDraw = Object.assign(Object.create(null), {
+    detail: Object.assign(Object.create(null), { two: 2, one: 1 }),
+    stage: "active",
+  })
+  stream.publish({
+    revision: 402,
+    contexts: [
+      {
+        ...context("remote", "Remote renamed", "remote@host", 401),
+        draw: reorderedDraw,
+      },
+    ],
+  })
+  expect(merger.current()).toBe(beforeMetadataOnly)
+
+  local.publish({
+    revision: 10,
+    contexts: [context("local", "Local renamed", "local", 10)],
+  })
+  const localAdvance = merger.current()
+  expect(
+    localAdvance.contexts.find(({ id }) => id === "local")?.updatedRevision,
+  ).toBe(localAdvance.revision)
+  expect(localAdvance.revision).toBeGreaterThan(10)
+})
+
+test("first remote observations are deterministic baselines, not apparent activity", () => {
+  const local = mutableSource({
+    revision: 5,
+    contexts: [context("local", "Local", "local", 4)],
+  })
+  const merger = createSnapshotMerger({ local: local.source })
+  const zed = merger.machine("zed@host", "zed")
+  const alpha = merger.machine("alpha@host", "alpha")
+  zed.registerContext("zed-context", "Zed")
+  alpha.registerContext("alpha-context", "Alpha")
+
+  expect(
+    merger.current().contexts.map(({ id, updatedRevision }) => ({
+      id,
+      updatedRevision,
+    })),
+  ).toEqual([
+    { id: "local", updatedRevision: 4 },
+    { id: "alpha-context", updatedRevision: 0 },
+    { id: "zed-context", updatedRevision: 0 },
+  ])
+
+  zed.beginStream("daemon-z", "stream-z").publish({
+    revision: 900,
+    contexts: [context("zed-context", "Zed", "zed@host", 899)],
+  })
+  alpha.beginStream("daemon-a", "stream-a").publish({
+    revision: 2,
+    contexts: [context("alpha-context", "Alpha", "alpha@host", 1)],
+  })
+  expect(
+    merger.current().contexts.map(({ id, updatedRevision }) => ({
+      id,
+      updatedRevision,
+    })),
+  ).toEqual([
+    { id: "local", updatedRevision: 4 },
+    { id: "alpha-context", updatedRevision: 0 },
+    { id: "zed-context", updatedRevision: 0 },
+  ])
+
+  const stream = alpha.beginStream("daemon-a", "stream-a-2")
+  stream.publish({
+    revision: 3,
+    contexts: [context("alpha-context", "Alpha updated", "alpha@host", 2)],
+  })
+  expect(
+    merger.current().contexts.find(({ id }) => id === "alpha-context")
+      ?.updatedRevision,
+  ).toBe(merger.current().revision)
 })
 
 const mutableSource = (initial: WireSnapshot) => {

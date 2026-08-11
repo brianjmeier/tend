@@ -9,6 +9,7 @@
  */
 
 import { Maximize2, Minimize2, Minus, X } from "lucide-react"
+import { useEffect, useRef } from "react"
 
 import type { TendClientPort } from "./client"
 import type { TendAppearance } from "./appearance"
@@ -69,7 +70,7 @@ export function SessionAttachmentWindow({
   onResizeStart,
   onMoveBy,
   onResizeBy,
-  onMaximize,
+  onToggleFullScreen,
   onMinimize,
   onClose,
 }: {
@@ -89,16 +90,21 @@ export function SessionAttachmentWindow({
   ) => void
   readonly onMoveBy: (attachmentId: string, dx: number, dy: number) => void
   readonly onResizeBy: (attachmentId: string, dw: number, dh: number) => void
-  readonly onMaximize: (attachmentId: string) => void
+  readonly onToggleFullScreen: (attachmentId: string) => void
   readonly onMinimize: (attachmentId: string) => void
   readonly onClose: (attachmentId: string) => void
 }) {
   const { geometry } = sessionWindow
+  const frame = useRef<HTMLElement | null>(null)
+
+  useEffect(() => {
+    if (!sessionWindow.minimized) frame.current?.focus()
+  }, [sessionWindow.minimized])
 
   return (
     <section
       role="dialog"
-      aria-modal="false"
+      aria-modal={geometry.maximized}
       className={`session-window${
         geometry.maximized ? " session-window--maximized" : ""
       }`}
@@ -119,6 +125,7 @@ export function SessionAttachmentWindow({
       onPointerDown={() => onRaise(sessionWindow.attachmentId)}
     >
       <header
+        ref={frame}
         className="session-window__bar"
         role="group"
         tabIndex={0}
@@ -165,9 +172,17 @@ export function SessionAttachmentWindow({
           </IconActionButton>
           <IconActionButton
             large
-            label={`${geometry.maximized ? "Restore" : "Maximize"} ${sessionWindow.title}`}
-            title={geometry.maximized ? "Restore window" : "Maximize window"}
-            onClick={() => onMaximize(sessionWindow.attachmentId)}
+            label={
+              geometry.maximized
+                ? `Shrink ${sessionWindow.title} to floating window`
+                : `Open ${sessionWindow.title} full screen`
+            }
+            title={
+              geometry.maximized
+                ? "Shrink to floating window"
+                : "Open full screen"
+            }
+            onClick={() => onToggleFullScreen(sessionWindow.attachmentId)}
           >
             {geometry.maximized ? (
               <Minimize2 size={18} aria-hidden="true" />

@@ -58,6 +58,11 @@ const expectBoolean = (value: unknown): boolean => {
   return value
 }
 
+const expectRevision = (value: unknown): number => {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) refuse()
+  return value as number
+}
+
 const exact = (value: unknown, keys: readonly string[]): Record<string, unknown> => {
   if (!isRecord(value) || !hasExactKeys(value, keys)) refuse()
   return value
@@ -87,6 +92,7 @@ const decodeContext = (value: unknown): WireContext => {
   const record = exact(value, [
     "id",
     "title",
+    "updatedRevision",
     "draw",
     "view",
     "pendingVersion",
@@ -119,6 +125,7 @@ const decodeContext = (value: unknown): WireContext => {
   return {
     id: expectString(record.id),
     title: expectString(record.title),
+    updatedRevision: expectRevision(record.updatedRevision),
     draw: record.draw,
     view,
     pendingVersion,

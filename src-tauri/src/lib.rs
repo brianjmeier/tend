@@ -505,6 +505,7 @@ mod tests {
                 appearance: Default::default(),
                 contexts_directory: "/contexts".into(),
                 repository_path: "/repository".into(),
+                context_order: Default::default(),
                 board_enabled: false,
             },
             daemon: DaemonBootstrap {

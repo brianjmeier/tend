@@ -87,7 +87,8 @@ exactly.
   context. Narration is successive frame replacements; the latest state
   stands. The one voice that is Tend's.
 - **Take-over** — attaching the app's built-in PTY to a session to work
-  in it directly, through the session's own machine and terminal.
+  in it directly, through the session's own machine and terminal. It opens
+  full-screen by default and can shrink to a floating window.
 - **Agent** — the program running inside a session. It holds the SDK as
   tools, scoped to its direct reach (§5).
 - **Credential** — the daemon socket path + session-scoped token Tend
@@ -345,6 +346,16 @@ user-private, and the bridge is the app's only path. Daemon-to-daemon
 calls authenticate by riding the machine's ssh tunnel: the tunnel is
 their credential.
 
+The default card renders Tend's process fact separately from authored workflow
+state: `alive: true` reads quietly as **running** and `alive: false` as the
+normal revivable **resting** state. Take-over begins as one focus-owning,
+full-screen attachment and can shrink to its retained floating geometry;
+returning restores focus to the invoking card. A snapshot move not initiated by
+the current drag animates the same ordinary card from its old context to its new
+one and announces it; reduced motion and any card the renderer cannot measure
+fall back to the immediate swap. The user's drag preview is acknowledged once
+so it is never followed by a duplicate flight.
+
 ## 6. The context file
 
 ```ts
@@ -556,6 +567,8 @@ One snapshot document, complete and immutable, revision-monotonic:
     {
       "id": "pr-babysitters",
       "title": "PR Babysitters",
+      "updatedRevision": 37,    // last visible change on the reading
+                                 // daemon's one comparable recency clock
       "draw": { /* the context's region draw — opaque */ },
       "view": null,              // or {"href","fingerprint"} — lands with views (§8)
       "sessions": [
@@ -592,16 +605,28 @@ One snapshot document, complete and immutable, revision-monotonic:
   all start there — and drawing `null` clears a slot.
 - The revision is the reading daemon's own counter; staleness is judged
   on that one number.
+- `updatedRevision` is required on the live wire and belongs to that same
+  reading-daemon clock. A hosting writer detects changes from the serialized
+  public projection; the reader preserves persisted local stamps, treats first
+  remote observations as neutral revision-0 baselines, and re-mints later
+  visible changes. It never compares raw revisions minted on different
+  machines. Old persisted documents alone may omit the field and migrate to 0.
+  A visible `frame` change counts as a context update.
 - `machine` and `terminal` are the session's recorded facts —
   `Machine.id` and the adapter's self-declared `Terminal.id` (§10).
   Tend compares these strings (move legality) and never interprets
   them: any user-written adapter works because the adapter names
   itself. The app needs no knowledge of the terminal behind the
   string — take-over asks `sessions.attach` and runs the argv it gets.
-- The `contexts` array order is the canvas order — the reading daemon's
-  stable discovery order, merged streams included. Within a context,
-  `sessions` is spawn order; a moved session appends to its new
-  context.
+- The `contexts` array is the reading daemon's stable discovery order, merged
+  streams included. It is both the **Directory order** rendering option and the
+  stable tie-break for the default **Recently updated** order, which sorts by
+  descending `updatedRevision`. The native setting is app-owned, defaults to
+  recent, and is omitted at that default for ordinary downgrade compatibility.
+  The renderer freezes the visible context ids from pointer-down through drag
+  finish or cancellation so ordering cannot move a target under the pointer.
+  Within a context, `sessions` is spawn order; a moved session appends to its
+  new context.
 - The renderer's client layer (`ui/src/client.ts` / `canvas-stream.ts` /
   `tauri-client.ts`) is re-cut to this shape. Components stay; App's
   data wiring adapts; the cards-and-views work grows the default card

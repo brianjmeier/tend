@@ -18,6 +18,7 @@ const ADAPTER_TIMEOUT = "The terminal adapter did not answer within 5 seconds."
 const bareContext = (id: string): ContextRecord => ({
   id,
   title: id,
+  updatedRevision: 0,
   draw: null,
   view: null,
   pendingVersion: null,

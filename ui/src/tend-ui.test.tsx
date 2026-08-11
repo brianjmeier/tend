@@ -49,6 +49,7 @@ const aContext = (
 ): TendCanvasContext => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
+  updatedRevision: 0,
   draw: null,
   view: null,
   pendingVersion: null,
@@ -197,14 +198,22 @@ describe("a session's state", () => {
   test("reads running while it is alive", () => {
     const view = inRegion(<SessionState session={aSession("s", "One", true)} />)
 
-    expect(view.getByText("running")).toBeDefined()
+    const running = view.getByText("running")
+    expect(running.classList.contains("session-card__liveness")).toBe(true)
+    expect(running.classList.contains("session-card__liveness--running")).toBe(
+      true,
+    )
   })
 
-  test("reads not running once it is gone", () => {
+  test("reads a stopped session as resting rather than an error", () => {
     const view = inRegion(<SessionState session={aSession("s", "One", false)} />)
 
-    expect(view.getByText("not running")).toBeDefined()
-    expect(view.queryByText("running")).toBeNull()
+    const resting = view.getByText("resting")
+    expect(resting.classList.contains("session-card__liveness")).toBe(true)
+    expect(resting.classList.contains("session-card__liveness--running")).toBe(
+      false,
+    )
+    expect(resting.classList.contains("session-card__state--error")).toBe(false)
   })
 })
 

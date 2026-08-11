@@ -1,9 +1,10 @@
 /** The reading daemon's snapshot: local state plus last-good remote states. */
 
-import type {
-  FrameCondition,
-  WireContext,
-  WireSnapshot,
+import {
+  sameVisibleContext,
+  type FrameCondition,
+  type WireContext,
+  type WireSnapshot,
 } from "./state-document"
 import {
   duplicateContextMessage,
@@ -59,6 +60,8 @@ type MachineState = {
   snapshot?: WireSnapshot
   generation: number
   latestRevision: number
+  readonly observedDeclarations: Set<string>
+  readonly observedSnapshotContexts: Set<string>
 }
 
 const cloneContext = (context: WireContext): WireContext => ({
@@ -72,6 +75,45 @@ const cloneContext = (context: WireContext): WireContext => ({
   })),
   frame: context.frame === null ? null : { ...context.frame },
 })
+
+/** Every context leaving the merger carries this merger's clock. Source
+ *  clocks are signals only; comparing their raw numbers across machines
+ *  would make ordering depend on unrelated daemon histories. */
+const remintUpdatedContexts = (
+  previous: readonly WireContext[],
+  next: readonly WireContext[],
+  nextRevision: number,
+  baselineContextIds: ReadonlySet<string>,
+): WireContext[] => {
+  const previousById = new Map(previous.map((context) => [context.id, context]))
+  return next.map((context) => {
+    const standing = previousById.get(context.id)
+    return {
+      ...context,
+      updatedRevision:
+        baselineContextIds.has(context.id)
+          ? (standing?.updatedRevision ?? 0)
+          : standing !== undefined &&
+              sameVisibleContext(standing, context)
+            ? standing.updatedRevision
+            : nextRevision,
+    }
+  })
+}
+
+const sameContexts = (
+  left: readonly WireContext[],
+  right: readonly WireContext[],
+): boolean =>
+  left.length === right.length &&
+  left.every((context, index) => {
+    const candidate = right[index]
+    return (
+      candidate !== undefined &&
+      context.updatedRevision === candidate.updatedRevision &&
+      sameVisibleContext(context, candidate)
+    )
+  })
 
 const standingFrame = (
   existing: FrameCondition | null,
@@ -88,8 +130,14 @@ export const createSnapshotMerger = (options: {
   readonly local: SnapshotSource
 }): SnapshotMerger => {
   let local = options.local.current()
-  let revision = 0
-  let current: WireSnapshot = { revision, contexts: local.contexts.map(cloneContext) }
+  /* The merger extends the local writer's clock. Its persisted context stamps
+     are therefore already comparable at boot; every later local or remote
+     advance is re-minted below after the clocks have diverged. */
+  let revision = local.revision
+  let current: WireSnapshot = {
+    revision,
+    contexts: local.contexts.map(cloneContext),
+  }
   const machines = new Map<string, MachineState>()
   const contextCollisions = new Map<
     string,
@@ -129,6 +177,7 @@ export const createSnapshotMerger = (options: {
           ? {
               id: contextId,
               title,
+              updatedRevision: 0,
               draw: null,
               view: null,
               pendingVersion: null,
@@ -297,10 +346,18 @@ export const createSnapshotMerger = (options: {
     )
   }
 
-  const publishIfChanged = (): void => {
-    const contexts = project()
-    if (JSON.stringify(contexts) === JSON.stringify(current.contexts)) return
-    revision += 1
+  const publishIfChanged = (
+    baselineContextIds: ReadonlySet<string> = new Set(),
+  ): void => {
+    const nextRevision = revision + 1
+    const contexts = remintUpdatedContexts(
+      current.contexts,
+      project(),
+      nextRevision,
+      baselineContextIds,
+    )
+    if (sameContexts(contexts, current.contexts)) return
+    revision = nextRevision
     current = { revision, contexts }
     for (const subscriber of subscribers) subscriber(current)
   }
@@ -329,6 +386,8 @@ export const createSnapshotMerger = (options: {
           conditions: new Map(),
           generation: 0,
           latestRevision: -1,
+          observedDeclarations: new Set(),
+          observedSnapshotContexts: new Set(),
         }
         machines.set(machineId, machine)
       }
@@ -336,8 +395,10 @@ export const createSnapshotMerger = (options: {
       return {
         registerContext: (contextId, title) => {
           if (state.declarations.get(contextId) === title) return
+          const firstDeclaration = !state.observedDeclarations.has(contextId)
+          state.observedDeclarations.add(contextId)
           state.declarations.set(contextId, title)
-          publishIfChanged()
+          publishIfChanged(firstDeclaration ? new Set([contextId]) : new Set())
         },
         unregisterContext: (contextId) => {
           const removed = state.declarations.delete(contextId)
@@ -416,10 +477,17 @@ export const createSnapshotMerger = (options: {
               ) {
                 return
               }
+              const baselines = new Set<string>()
+              for (const context of snapshot.contexts) {
+                if (!state.observedSnapshotContexts.has(context.id)) {
+                  state.observedSnapshotContexts.add(context.id)
+                  baselines.add(context.id)
+                }
+              }
               state.latestRevision = snapshot.revision
               state.snapshot = snapshot
               state.state = "ready"
-              publishIfChanged()
+              publishIfChanged(baselines)
             },
           }
         },

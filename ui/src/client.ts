@@ -21,6 +21,7 @@ import type { FrameKind } from "../../src/wire-vocabulary"
 
 export interface TendSettings {
   readonly appearance: "light" | "dark"
+  readonly contextOrder: "recent" | "directory"
   readonly contextsDirectory: string
   readonly repositoryPath: string
 }
@@ -49,6 +50,8 @@ export interface TendCanvasFrame {
 export interface TendCanvasContext {
   readonly id: string
   readonly title: string
+  /** One reading-daemon clock shared by every context in this snapshot. */
+  readonly updatedRevision: number
   /** The context's region draw — opaque. */
   readonly draw: unknown
   readonly view: { readonly href: string; readonly fingerprint: string } | null

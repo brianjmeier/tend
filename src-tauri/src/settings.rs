@@ -19,6 +19,18 @@ pub enum TendAppearance {
     Dark,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TendContextOrder {
+    #[default]
+    Recent,
+    Directory,
+}
+
+fn context_order_is_recent(value: &TendContextOrder) -> bool {
+    *value == TendContextOrder::Recent
+}
+
 /// A default-off file omits the key entirely, so an older build — which refuses
 /// unknown fields — still reads a file this one wrote. Only someone who
 /// actually turned the board on carries the key, and pays for it on a downgrade.
@@ -33,6 +45,10 @@ pub struct TendSettings {
     pub appearance: TendAppearance,
     pub contexts_directory: String,
     pub repository_path: String,
+    /// Recent is the ordinary canvas policy. Omitting it keeps a default
+    /// settings file readable by builds that predate ordering.
+    #[serde(default, skip_serializing_if = "context_order_is_recent")]
+    pub context_order: TendContextOrder,
     /// Prop 2 — the shared board — is experimental and opt-in. Absent means
     /// off: a settings file that never mentions it gets no board surfaces and
     /// no board agent tools at all.
@@ -49,6 +65,7 @@ impl TendSettings {
                 .to_string_lossy()
                 .into_owned(),
             repository_path: home_directory.to_string_lossy().into_owned(),
+            context_order: TendContextOrder::Recent,
             board_enabled: false,
         }
     }
@@ -196,7 +213,33 @@ impl SettingsStore {
 mod tests {
     use std::{fs, path::PathBuf};
 
-    use super::{SettingsStore, TendAppearance, TendSettings, validate_settings};
+    use super::{SettingsStore, TendAppearance, TendContextOrder, TendSettings, validate_settings};
+
+    #[test]
+    fn settings_default_to_recent_context_order_and_omit_that_default() {
+        let decoded = serde_json::from_str::<TendSettings>(
+            r#"{"contextsDirectory":"/contexts","repositoryPath":"/repo"}"#,
+        )
+        .expect("settings written before ordering decode");
+        assert_eq!(decoded.context_order, TendContextOrder::Recent);
+
+        let encoded = serde_json::to_value(decoded).expect("serialize recent ordering");
+        assert!(encoded.get("contextOrder").is_none());
+    }
+
+    #[test]
+    fn settings_round_trip_directory_context_order() {
+        let settings = TendSettings {
+            context_order: TendContextOrder::Directory,
+            ..TendSettings::defaults(std::path::Path::new("/Users/tester"))
+        };
+        let encoded = serde_json::to_value(&settings).expect("serialize directory ordering");
+        assert_eq!(encoded["contextOrder"], serde_json::json!("directory"));
+        assert_eq!(
+            serde_json::from_value::<TendSettings>(encoded).expect("decode directory ordering"),
+            settings,
+        );
+    }
 
     #[test]
     fn settings_require_unambiguous_absolute_paths() {
@@ -204,6 +247,7 @@ mod tests {
             appearance: Default::default(),
             contexts_directory: "/Users/brian/.config/tend/../other".into(),
             repository_path: "relative/repository".into(),
+            context_order: Default::default(),
             board_enabled: false,
         };
 
@@ -224,7 +268,8 @@ mod tests {
                 appearance: Default::default(),
                 contexts_directory: "/Users/tester/.config/tend/contexts".into(),
                 repository_path: invalid_path.into(),
-                    board_enabled: false,
+                context_order: Default::default(),
+                board_enabled: false,
             };
 
             assert_eq!(
@@ -326,6 +371,7 @@ mod tests {
             appearance: Default::default(),
             contexts_directory: custom_contexts_directory.to_string_lossy().into_owned(),
             repository_path: directory.join("repository").to_string_lossy().into_owned(),
+            context_order: Default::default(),
             board_enabled: false,
         };
         let store = SettingsStore::new(directory.join("settings.json"), defaults);

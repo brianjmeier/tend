@@ -68,6 +68,7 @@ const sessions: RegionProps<ReviewerRegion, ReviewerCard>["sessions"] = [
 const context: TendCanvasContext = {
   id: "pr-reviewers",
   title: "PR Reviewers",
+  updatedRevision: 0,
   draw: region,
   view: null,
   pendingVersion: null,

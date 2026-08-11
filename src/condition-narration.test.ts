@@ -10,6 +10,7 @@ import { openStateWriter } from "./state-writer"
 const context = (conditions: ContextRecord["conditions"]): ContextRecord => ({
   id: "c",
   title: "c",
+  updatedRevision: 0,
   draw: null,
   view: null,
   pendingVersion: null,

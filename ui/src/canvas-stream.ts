@@ -78,6 +78,17 @@ const expectBoolean = (value: unknown, where: string): boolean => {
   return value
 }
 
+const expectRevision = (value: unknown, where: string): number => {
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value < 0
+  ) {
+    refuse(`${where} must be a non-negative integer`)
+  }
+  return value
+}
+
 const decodeSession = (value: unknown, where: string): TendCanvasSession => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
@@ -107,6 +118,7 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
     [
       "id",
       "title",
+      "updatedRevision",
       "draw",
       "view",
       "pendingVersion",
@@ -168,6 +180,10 @@ const decodeContext = (value: unknown, where: string): TendCanvasContext => {
   return {
     id: expectString(record.id, `${where}.id`),
     title: expectString(record.title, `${where}.title`),
+    updatedRevision: expectRevision(
+      record.updatedRevision,
+      `${where}.updatedRevision`,
+    ),
     draw: record.draw,
     view,
     pendingVersion,

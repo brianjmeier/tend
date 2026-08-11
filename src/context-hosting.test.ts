@@ -2663,6 +2663,7 @@ describe("the walking skeleton", () => {
             {
               id: "workers",
               title: "Workers",
+              updatedRevision: 1,
               draw: null,
               view: null,
               pendingVersion: null,
@@ -2829,6 +2830,7 @@ describe("the walking skeleton", () => {
               {
                 id: "workers",
                 title: "Workers remote",
+                updatedRevision: 1,
                 draw: { owner: "remote" },
                 view: null,
                 pendingVersion: null,
@@ -3859,6 +3861,7 @@ describe("the walking skeleton", () => {
         {
           id: "shared",
           title: "The Real Title",
+          updatedRevision: 0,
           draw: { standing: true },
           view: {
             href: "/v1/views/shared/stale",

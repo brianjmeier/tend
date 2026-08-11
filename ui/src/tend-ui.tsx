@@ -330,16 +330,22 @@ export function SessionTitle({
   return <span className="session-card__title">{titleOf(session)}</span>
 }
 
-/** What Tend knows about the session: alive is quiet print, dead stamps. */
+/** What Tend knows about the session. A stopped process is an ordinary resting
+ * state: the authored card may already say the work is done, so Tend must not
+ * dress that lifecycle fact as an error. */
 export function SessionState({
   session,
 }: {
   readonly session: TendCanvasSession
 }) {
-  return session.alive ? (
-    <Stamp tone="positive">running</Stamp>
-  ) : (
-    <Stamp tone="critical">not running</Stamp>
+  return (
+    <span
+      className={`session-card__liveness${
+        session.alive ? " session-card__liveness--running" : ""
+      }`}
+    >
+      {session.alive ? "running" : "resting"}
+    </span>
   )
 }
 

@@ -55,7 +55,7 @@ const defaultGeneration = deriveArtifactGeneration(
 )
 
 const health = (
-  buildId = "0.1.7",
+  buildId = "0.1.8",
   artifactGeneration: string | null = defaultGeneration,
 ) =>
   JSON.stringify({
@@ -223,7 +223,7 @@ const options = (
     })())
   return {
     connection,
-    buildId: "0.1.7",
+    buildId: "0.1.8",
     bunVersion: "1.3.5",
     localSocketPath: "/tmp/tend-ssh-501/remote.sock",
     readArtifactDescriptor: async () => {
@@ -739,7 +739,7 @@ describe("remote Tend daemon provisioning", () => {
           return result(
             0,
             health(
-              "0.1.7",
+              "0.1.8",
               retired ? defaultGeneration : reportedGeneration,
             ),
           )
@@ -795,7 +795,7 @@ describe("remote Tend daemon provisioning", () => {
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
       if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
       if (argv[0] === "curl") {
-        return result(0, health("0.1.7", generation))
+        return result(0, health("0.1.8", generation))
       }
       return result(0)
     })
@@ -846,7 +846,7 @@ describe("remote Tend daemon provisioning", () => {
             JSON.stringify({
               protocolVersion: 1,
               daemonInstanceId: "daemon-remote",
-              buildId: "0.1.7",
+              buildId: "0.1.8",
               ...extension,
               status: "ready",
             }),
@@ -935,7 +935,7 @@ describe("remote Tend daemon provisioning", () => {
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
       if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
       if (argv[0] === "curl") {
-        return started ? result(0, health("0.1.7", generation)) : result(7)
+        return started ? result(0, health("0.1.8", generation)) : result(7)
       }
       if (argv[0] === "test") return result(1)
       if (argv[3] === "tend-artifact-state") return result(2)
@@ -967,7 +967,7 @@ describe("remote Tend daemon provisioning", () => {
       /^\/tmp\/tend-daemon-1000\/artifacts\/bun-1\.3\.5-[0-9a-f]{64}\.incoming-[0-9a-f]{16}\/runtime\.gz$/,
     )
     expect(uploads[1]?.argv[4]).toMatch(
-      /^\/tmp\/tend-daemon-1000\/artifacts\/daemon-0\.1\.7-[0-9a-f]{64}\.incoming-[0-9a-f]{16}\/daemon\.mjs$/,
+      /^\/tmp\/tend-daemon-1000\/artifacts\/daemon-0\.1\.8-[0-9a-f]{64}\.incoming-[0-9a-f]{16}\/daemon\.mjs$/,
     )
     expect(fake.calls.some((call) => call.argv[2]?.includes("gzip -cd"))).toBe(
       true,
@@ -1235,7 +1235,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
         )
         return result(
           0,
-          health(alreadyRetired ? "0.1.7" : "0.1.6", generation),
+          health(alreadyRetired ? "0.1.8" : "0.1.6", generation),
         )
       }
       return result(0)
@@ -1296,7 +1296,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
         )
         return result(
           0,
-          health(retired ? "0.1.7" : "0.1.6", generation),
+          health(retired ? "0.1.8" : "0.1.6", generation),
         )
       }
       if (argv[3] === "tend-artifact-state") {
@@ -1340,7 +1340,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
       if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
       if (argv[0] === "curl") {
-        return running ? result(0, health("0.1.7", generation)) : result(7)
+        return running ? result(0, health("0.1.8", generation)) : result(7)
       }
       if (argv[0] === "test") return result(1)
       if (argv[3] === "tend-artifact-state") return result(2)

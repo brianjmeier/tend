@@ -41,6 +41,7 @@ const aContext = (
 ): TendCanvasContext => ({
   id,
   title: id,
+  updatedRevision: 0,
   draw: null,
   view:
     fingerprint === null

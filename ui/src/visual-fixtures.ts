@@ -19,6 +19,7 @@ import { LOCAL_BUILD_SKEW_ISSUE } from "./tauri-client"
 
 const settings = (appearance: TendSettings["appearance"]): TendSettings => ({
   appearance,
+  contextOrder: "recent",
   contextsDirectory: "/Users/sample/.config/tend/contexts",
   repositoryPath: "/Users/sample",
 })
@@ -44,6 +45,7 @@ const context = (
 ): TendCanvasContext => ({
   id,
   title,
+  updatedRevision: 0,
   draw: null,
   view: null,
   pendingVersion: null,

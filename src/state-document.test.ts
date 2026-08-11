@@ -16,6 +16,7 @@ const populatedDocument = (): StateDocument => ({
     {
       id: "pr-babysitters",
       title: "PR Babysitters",
+      updatedRevision: 37,
       draw: { stacks: [["PR #15", "PR #16"]] },
       view: { href: "/v1/views/pr-babysitters/abc123", fingerprint: "abc123" },
       pendingVersion: { fingerprint: "ready456" },
@@ -135,6 +136,7 @@ describe("projectSnapshot", () => {
         {
           id: "pr-babysitters",
           title: "PR Babysitters",
+          updatedRevision: 37,
           draw: { stacks: [["PR #15", "PR #16"]] },
           view: {
             href: "/v1/views/pr-babysitters/abc123",
@@ -169,6 +171,13 @@ describe("decodeStateDocument", () => {
     )
   })
 
+  test("a context written before recency existed migrates to revision zero", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    delete raw.contexts[0].updatedRevision
+
+    expect(decodeStateDocument(raw).contexts[0]?.updatedRevision).toBe(0)
+  })
+
   test("the empty document round-trips", () => {
     expect(
       decodeStateDocument(JSON.parse(JSON.stringify(emptyStateDocument()))),
@@ -184,6 +193,7 @@ describe("decodeStateDocument", () => {
         {
           id: "c",
           title: "C",
+          updatedRevision: 1,
           draw: { anything: [{ nested: true }], type: "not-interpreted" },
           view: null,
           pendingVersion: null,

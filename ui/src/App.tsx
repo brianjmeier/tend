@@ -18,7 +18,15 @@
  * behind the app bar's box — the archive, read whole, restored from here.
  */
 
-import { Archive, Leaf, RotateCcw, Search, Settings, X } from "lucide-react"
+import {
+  Archive,
+  ArrowUpDown,
+  Leaf,
+  RotateCcw,
+  Search,
+  Settings,
+  X,
+} from "lucide-react"
 import {
   useCallback,
   useEffect,
@@ -45,6 +53,7 @@ import type { DirectorySuggestionsPort } from "./directory-suggestions"
 import type { MainWindowVisibilityPort } from "./main-window-visibility"
 import { PathField } from "./PathField"
 import { RegionView } from "./RegionView"
+import { SessionMoveTransitionLayer } from "./SessionMoveTransitionLayer"
 import {
   DefaultContextView,
   isCriticalFrameKind,
@@ -79,6 +88,37 @@ const filterCanvasContexts = (
     )
     return sessions.length === 0 ? [] : [{ ...context, sessions }]
   })
+}
+
+const orderCanvasContexts = (
+  contexts: readonly TendCanvasContext[],
+  order: TendSettings["contextOrder"],
+  frozenIds: readonly string[] | null,
+): readonly TendCanvasContext[] => {
+  const ordered =
+    order === "directory"
+      ? [...contexts]
+      : contexts
+          .map((context, index) => ({ context, index }))
+          .sort((left, right) => {
+            if (
+              left.context.updatedRevision !== right.context.updatedRevision
+            ) {
+              return left.context.updatedRevision > right.context.updatedRevision
+                ? -1
+                : 1
+            }
+            return left.index - right.index
+          })
+          .map(({ context }) => context)
+  if (frozenIds === null) return ordered
+  const byId = new Map(contexts.map((context) => [context.id, context]))
+  const frozen = frozenIds.flatMap((id) => {
+    const context = byId.get(id)
+    return context === undefined ? [] : [context]
+  })
+  const seen = new Set(frozenIds)
+  return [...frozen, ...ordered.filter((context) => !seen.has(context.id))]
 }
 
 /* A pointer that went down on a card and may become a drag. Nothing is a
@@ -223,7 +263,9 @@ function ContextRegion({
       }}
     >
       <TendViewProvider runtime={runtime}>
-        <RegionTitle />
+        <header className="context-region__header">
+          <RegionTitle />
+        </header>
         <RegionFrame />
         <div
           className={`context-region__interior${
@@ -297,16 +339,28 @@ export function TendApp({
   const [canvasSearch, setCanvasSearch] = useState("")
   const [appVisible, setAppVisible] = useState(true)
   const [windowsOpen, setWindowsOpen] = useState(false)
+  const [fullScreenTakeOver, setFullScreenTakeOver] = useState(false)
+  const [contextOrderSaving, setContextOrderSaving] = useState(false)
+  const [contextOrderFailure, setContextOrderFailure] = useState<string | null>(
+    null,
+  )
+  const [frozenContextOrder, setFrozenContextOrder] = useState<
+    readonly string[] | null
+  >(null)
   /* The last refusal a session's affordance met — keyed by session id,
      cleared when the next attempt starts. */
   const [sessionFailures, setSessionFailures] = useState<
     Readonly<Record<string, string>>
   >({})
   const attachmentWindows = useRef<AttachmentWindowManagerHandle | null>(null)
+  const canvasElement = useRef<HTMLElement | null>(null)
   const dragCandidate = useRef<DragCandidate | null>(null)
   /* A drag that ends over a region still fires the card's click on release;
      the take-over checks here first so a drop never also opens a window. */
   const suppressedSessionOpen = useRef(new Set<string>())
+  /* The drag preview already showed these moves. Their next canvas update
+     consumes the id instead of replaying the same movement as a flight. */
+  const draggedSessionMoves = useRef(new Set<string>())
   const [dragVisual, setDragVisual] = useState<DragVisual | null>(null)
   const [dragTargetId, setDragTargetId] = useState<string | null>(null)
   const [archivedSessionsSurface, setArchivedSessionsSurface] =
@@ -367,10 +421,15 @@ export function TendApp({
     }
   }, [mainWindowVisibility])
 
-  const visibleContexts =
+  const orderedContexts =
     snapshot === undefined
       ? []
-      : filterCanvasContexts(snapshot.contexts, canvasSearch)
+      : orderCanvasContexts(
+          snapshot.contexts,
+          availableSettings?.contextOrder ?? "recent",
+          frozenContextOrder,
+        )
+  const visibleContexts = filterCanvasContexts(orderedContexts, canvasSearch)
   const pendingContexts =
     snapshot?.contexts.filter((context) => context.pendingVersion !== null) ?? []
   const reloadingContextIds = new Set(
@@ -518,6 +577,7 @@ export function TendApp({
     const clearDrag = (removeClickSuppression = false) => {
       const candidate = dragCandidate.current
       dragCandidate.current = null
+      setFrozenContextOrder(null)
       setDragTargetId(null)
       setDragVisual(null)
       if (removeClickSuppression && candidate?.dragging) {
@@ -575,9 +635,13 @@ export function TendApp({
       }
       if (destination === null) return
       clearFailure(candidate.sessionId)
+      draggedSessionMoves.current.add(candidate.sessionId)
       void client.sessions
         .move(candidate.sessionId, destination.id)
-        .catch((error) => noteFailure(candidate.sessionId, error))
+        .catch((error) => {
+          draggedSessionMoves.current.delete(candidate.sessionId)
+          noteFailure(candidate.sessionId, error)
+        })
     }
     const cancelDrag = (event: PointerEvent) => {
       const candidate = dragCandidate.current
@@ -614,6 +678,7 @@ export function TendApp({
       width: Math.min(560, Math.max(240, bounds.width)),
       dragging: false,
     }
+    setFrozenContextOrder(orderedContexts.map((context) => context.id))
   }
 
   const changeDragTarget = (pointerId: number, contextId: string | null) => {
@@ -735,6 +800,8 @@ export function TendApp({
     const appearanceValue = data.get("appearance")
     return {
       appearance: appearanceValue === "dark" ? "dark" : "light",
+      contextOrder:
+        availableSettings?.contextOrder ?? settingsDraft.contextOrder,
       contextsDirectory: String(
         data.get("contextsDirectory") ?? settingsDraft.contextsDirectory,
       ),
@@ -771,6 +838,28 @@ export function TendApp({
     setSettingsDraft(availableSettings)
   }
 
+  const saveContextOrder = (contextOrder: TendSettings["contextOrder"]) => {
+    if (
+      availableSettings === undefined ||
+      contextOrderSaving ||
+      availableSettings.contextOrder === contextOrder
+    ) {
+      return
+    }
+    setContextOrderFailure(null)
+    setContextOrderSaving(true)
+    void client
+      .updateSettings({ ...availableSettings, contextOrder })
+      .catch((error) => {
+        setContextOrderFailure(
+          error instanceof Error
+            ? error.message
+            : "Tend could not save the context order.",
+        )
+      })
+      .finally(() => setContextOrderSaving(false))
+  }
+
   const closeSettings = () => {
     settingsBaseline.current = null
     setSettingsSaveState({ phase: "idle" })
@@ -794,7 +883,11 @@ export function TendApp({
 
   return (
     <div className={`tend-app${windowsOpen ? " tend-app--windows-open" : ""}`}>
-      <header className="app-bar" data-tauri-drag-region>
+      <header
+        className="app-bar"
+        data-tauri-drag-region
+        inert={fullScreenTakeOver ? true : undefined}
+      >
         <div className="brand" aria-label="Tend" data-tauri-drag-region>
           <Leaf className="brand__mark" aria-hidden="true" />
           <span className="brand__name">Tend</span>
@@ -832,6 +925,33 @@ export function TendApp({
           />
         </label>
         <div className="app-bar__actions">
+          {contextOrderFailure === null ? null : (
+            <span className="app-bar__order-failure" role="alert">
+              {contextOrderFailure}
+            </span>
+          )}
+          <label className="canvas-order" title="Order contexts">
+            <ArrowUpDown size={14} strokeWidth={1.8} aria-hidden="true" />
+            <select
+              aria-label="Order contexts"
+              value={availableSettings?.contextOrder ?? "recent"}
+              disabled={
+                availableSettings === undefined ||
+                contextOrderSaving ||
+                settingsDraft !== null
+              }
+              onChange={(event) =>
+                saveContextOrder(
+                  event.currentTarget.value === "directory"
+                    ? "directory"
+                    : "recent",
+                )
+              }
+            >
+              <option value="recent">Recently updated</option>
+              <option value="directory">Directory order</option>
+            </select>
+          </label>
           {pendingContexts.length === 0 && reloadBatch === null ? null : (
             <button
               ref={reloadButtonRef}
@@ -887,7 +1007,12 @@ export function TendApp({
           </button>
         </div>
       </header>
-      <main className="canvas-scroll" aria-label="Tend canvas">
+      <main
+        ref={canvasElement}
+        className="canvas-scroll"
+        aria-label="Tend canvas"
+        inert={fullScreenTakeOver ? true : undefined}
+      >
         {snapshot === undefined ? (
           <p
             className="canvas-state"
@@ -939,6 +1064,11 @@ export function TendApp({
           </div>
         )}
       </main>
+      <SessionMoveTransitionLayer
+        snapshot={snapshot}
+        canvas={canvasElement}
+        skipSessionIds={draggedSessionMoves}
+      />
       <AttachmentWindowManager
         ref={attachmentWindows}
         client={client}
@@ -947,6 +1077,7 @@ export function TendApp({
         snapshot={snapshot}
         onClosed={() => {}}
         onWindowCountChange={(count) => setWindowsOpen(count > 0)}
+        onFullScreenChange={setFullScreenTakeOver}
       />
       {archivedSessionsSurface === null ? null : (
         <section
@@ -956,6 +1087,7 @@ export function TendApp({
           role="dialog"
           aria-modal="false"
           aria-label="Archived sessions"
+          inert={fullScreenTakeOver ? true : undefined}
         >
           <header className="archived-sessions__header">
             <div>

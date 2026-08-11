@@ -1115,6 +1115,7 @@ test("a delegated context keeps its remote record and overlays a failed local re
             {
               id: "workers",
               title: "Workers",
+              updatedRevision: 1,
               draw: { lastGood: true },
               view: null,
               pendingVersion: null,
@@ -2889,6 +2890,7 @@ test("remote stream recovery keeps the last-good canvas and narrates provisionin
       {
         id: "workers",
         title: "Workers",
+        updatedRevision: generation,
         draw: { generation },
         view: {
           href: `/v1/views/workers/view-${generation}`,
@@ -3031,8 +3033,10 @@ test("remote stream recovery keeps the last-good canvas and narrates provisionin
   first.close()
   await waitFor(() => sleeps.length > 0)
   expect(sleeps.map(({ milliseconds }) => milliseconds)).toEqual([100])
-  expect(merger.current().contexts[0]).toEqual({
+  const reconnecting = merger.current()
+  expect(reconnecting.contexts[0]).toEqual({
     ...firstSnapshot.contexts[0],
+    updatedRevision: reconnecting.revision,
     frame: {
       kind: "reconnecting",
       detail: `The machine "${machineId}" is unreachable.`,
@@ -3243,6 +3247,7 @@ test("an initially unreachable declaration stays durable and heals in the backgr
           {
             id: "workers",
             title: "Workers",
+            updatedRevision: 1,
             draw: { healed: true },
             view: null,
             pendingVersion: null,
@@ -3304,10 +3309,12 @@ test("an initially unreachable declaration stays durable and heals in the backgr
     }),
   ).resolves.toBeUndefined()
 
-  expect(merger.current().contexts).toEqual([
+  const unreachable = merger.current()
+  expect(unreachable.contexts).toEqual([
     {
       id: "workers",
       title: "Workers",
+      updatedRevision: unreachable.revision,
       draw: null,
       view: null,
       pendingVersion: null,
@@ -3476,6 +3483,7 @@ test("remote snapshots cache their immutable view before publication", async () 
             {
               id: "workers",
               title: "Workers",
+              updatedRevision: 2,
               draw: null,
               view: {
                 href: "/v1/views/workers/fp-view",
@@ -3604,6 +3612,7 @@ test("remote view custody retains only semantic references and clears on retirem
       {
         id: "workers",
         title: "Workers",
+        updatedRevision: revision,
         draw: null,
         view: {
           href: `/v1/views/workers/${fingerprint}`,
@@ -3697,6 +3706,7 @@ test("remote view custody includes machine identity across relocation", async ()
               {
                 id: "workers",
                 title: "Workers",
+                updatedRevision: 1,
                 draw: null,
                 view: {
                   href: "/v1/views/workers/shared-view",
@@ -3800,6 +3810,7 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
           {
             id: "workers",
             title: "Workers",
+            updatedRevision: 1,
             draw: null,
             view: {
               href: "/v1/views/workers/fp-view",

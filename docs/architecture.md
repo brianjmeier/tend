@@ -47,7 +47,11 @@ adapter can vary; they are not themselves a measure of depth.
 
 - `src/state-document.ts` — the document shape (`revision`, `contexts`,
   `archived`, `invocations`, `retainedInvocations`) and its public
-  projection `projectSnapshot`. `SessionRecord` keeps what the wire never
+  projection `projectSnapshot`. Each context's `updatedRevision` is the
+  owning writer revision of its last serialized public change;
+  `sameVisibleContext` compares that projection canonically, ignoring the
+  stamp itself, object prototypes, and JSON object-key insertion order.
+  `SessionRecord` keeps what the wire never
   sees: the recorded `launch`, the session `token`, the
   `terminalSessionId`. `frameOf` derives the standing frame from active
   conditions in the pinned `FRAME_KINDS` order. `decodeStateDocument` is a
@@ -58,13 +62,18 @@ adapter can vary; they are not themselves a measure of depth.
   teardown) perform those effects outside the writer; every accepted document
   change from every caller eventually enters as a synchronous pure update
   function applied by this one serialized writer. The writer bumps the
-  revision, deep-freezes the result, persists whole-file via temp-write +
+  revision, stamps only contexts whose public projection changed,
+  deep-freezes the result, persists whole-file via temp-write +
   `rename`, and only then resolves — *a verb's promise resolves on accept, not
   on render*. Monotonic revisions, immutable snapshots, and last-write-wins
   draw slots all fall out of this one rule.
 - `src/snapshot-merge.ts` — the reading daemon's merged canvas: the local
   snapshot plus each machine's last-good remote snapshot, renumbered on the
-  reader's own revision counter. Also the home of cross-machine ambiguity
+  reader's own revision counter. It extends the local writer clock and
+  re-mints every later visible local or remote context change onto that one
+  comparable clock; raw remote revision magnitudes never escape. A remote
+  context's first observation is a neutral revision-0 baseline, not invented
+  activity. Also the home of cross-machine ambiguity
   (`contextIsAmbiguous`, `sessionIsAmbiguous`) and the `reconnecting` /
   `provisioning` machine states.
 
@@ -72,7 +81,10 @@ adapter can vary; they are not themselves a measure of depth.
 `dirname(socketPath)`: the reading daemon normally uses the app's local-data
 directory, while a provisioned daemon uses its private remote daemon root. The
 reading daemon's merged local-plus-remote canvas is in-memory state for that
-process; it is not written into its local state document.
+process; it is not written into its local state document. Therefore a reading
+daemon restart restores local recency but truthfully re-baselines first remote
+observations; preserving remote history would require a separate durable
+reader-owned ledger.
 
 | File | Truth it holds |
 |---|---|
@@ -83,7 +95,9 @@ process; it is not written into its local state document.
 | `tend.sock` / `tend.sock.lock` | the wire and the pid lock the next daemon retires this one through |
 
 Settings are the shell's truth (`settings.rs`, `settings.json` in the app
-config dir), never the daemon's.
+config dir), never the daemon's. `contextOrder` is `recent` by default and is
+omitted at that default for downgrade compatibility; `directory` is the
+explicit alternative.
 
 ### The wire
 
@@ -351,7 +365,19 @@ context slot, the agent slot rides along, and the destination's `arrival`
 closure runs after the move commits. Take-over: the app calls
 `sessions.attach`, gets an `AttachCommand`, and runs it in its own PTY —
 for remote sessions the argv arrives pre-wrapped in the master
-connection's ssh (§6).
+connection's ssh (§6). A card labels these process facts quietly as `running`
+or `resting`; self-death is a normal revivable terminal state, not an error
+stamp. Take-over opens full-screen, makes the canvas inert, and moves focus
+inside; **Shrink to floating window** reveals retained floating geometry, and
+**Return to canvas** restores focus to the invoking card. Exactly one
+attachment can own full-screen while other open attachments remain floating.
+
+When an ordinary context-, agent-, or remote-initiated move replaces the
+snapshot, the renderer measures cards present in both contexts and animates a
+decorative ghost from old to new while announcing the move. Reduced motion,
+custom views, filtering, or missing geometry degrade to the same immediate
+snapshot swap. A user drag consumes a one-shot acknowledgement so its own
+preview is not replayed as a second animation.
 
 **Card draw and archive.** A card has two independent slots — the
 context's and the agent's — so two authors coexist without overwriting
@@ -642,6 +668,13 @@ The recurring laws, and where tests cross each interface:
 - **One writer, one order.** All state-document mutation serializes through
   `StateWriter.write`; asynchronous effects and their concurrency live outside
   the document.
+- **One recency clock after merge.** Hosting writers detect serialized public
+  context changes; the reading merger re-mints observed advances onto its own
+  revision and the app sorts descending by that `updatedRevision`, with stable
+  discovery-order ties. Visible frames count as updates. First remote
+  observations remain neutral, live wires require the stamp, and old persisted
+  documents migrate missing stamps to 0 (`state-writer.test.ts`,
+  `snapshot-merge.test.ts`, `canvas-stream.test.ts`).
 - **Frames re-derive; every kind has one owner.** Conditions are replaced
   per-kind (`condition-narration.test.ts`); the earliest active kind in
   pinned order stands (`state-document.test.ts`).

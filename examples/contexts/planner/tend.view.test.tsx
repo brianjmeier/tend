@@ -35,6 +35,7 @@ const region: PlannerRegion = {
 const context = (draw: PlannerRegion | null): TendCanvasContext => ({
   id: "planner",
   title: "Planner",
+  updatedRevision: 0,
   draw,
   view: null,
   pendingVersion: null,

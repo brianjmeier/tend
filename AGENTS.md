@@ -47,7 +47,7 @@ daily driver are the remaining arcs.
 
 - Own only the paths named in the task prompt.
 - Do not push, publish, install dependencies, or mutate external systems.
-- **Never touch `~/.config/tend/`.** The installed 0.1.7 app is Brian's daily
+- **Never touch `~/.config/tend/`.** The installed 0.1.8 app is Brian's daily
   driver and is out of bounds; no installs during demolition.
 - Finish with changed paths, decisions, open questions, and verification run.
 - Stop at explicit human checkpoints agreed for the current session. Do not

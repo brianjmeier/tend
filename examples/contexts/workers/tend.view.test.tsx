@@ -13,6 +13,7 @@ const canvasContext = (
 ): TendCanvasContext => ({
   id: "workers",
   title: "Workers",
+  updatedRevision: 0,
   draw: null,
   view: null,
   pendingVersion: null,

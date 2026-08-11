@@ -9558,3 +9558,359 @@ The audit leaves four interface questions for Brian:
 Status: **the functional goal and audit are complete. Further work is a new UI
 arc gated by the four product decisions above; no interface assumption was
 silently implemented.**
+
+## 2026-08-11 — UI follow-up decisions approved; implementation goal active
+
+Brian resolved all four Fable audit questions:
+
+- a stopped session is a normal resting terminal state, not an error;
+- take-over opens full-screen by default and can shrink to a floating window;
+- context-initiated session moves animate; and
+- Tend owns a deterministic ordering affordance, defaulting to most recently
+  updated contexts first.
+
+The active goal implements those decisions as four vertical TDD slices with a
+simplification and review checkpoint between each. The stopped-session,
+take-over, and move-continuity work remain renderer-local. Deterministic recent
+ordering must be based on daemon-owned revision state rather than renderer
+arrival timing, so reconnects and restarts cannot silently reorder the same
+snapshot. The ordering preference will remain app-owned and will not change the
+public SDK, context, command, or terminal contracts.
+
+Status: **code mapping is in progress. No UI or behavior change has landed in
+this arc yet.**
+
+## 2026-08-11 — UI slices 1–2 green; ordering design corrected before code
+
+Slice 1 now separates Tend's process voice from authored workflow status.
+Alive sessions read `running`; stopped sessions read `resting`. Both are quiet
+monospace lifecycle facts rather than authored stamp geometry, and resting no
+longer borrows the critical/error tone. The tracer RED observed the old
+critical **not running** stamp; the focused suite is now **38 / 0** and UI
+types pass. The simplification pass collapsed the two branches to one liveness
+element and kept the public `Stamp` atom unchanged for context authors.
+
+Slice 2 now opens each newly taken-over session full-screen. The visible and
+accessible control says **Shrink … to floating window**, revealing the already
+retained floating geometry; the inverse says **Open … full screen**. Exactly
+one session can own full-screen at a time, while other open sessions remain
+floating underneath. A full-screen take-over is an `aria-modal` dialog, the
+app bar, canvas, and archive drawer become inert, focus enters the window frame,
+and **Return to canvas** restores focus to the invoking session card. The
+manager and App behavior suites pass **64 / 0** with 247 expectations, and UI
+types pass. The simplification checkpoint extracted the one shrink operation,
+renamed the internal toggle around full-screen semantics, and stopped the
+full-screen callback from firing on unrelated pointer geometry changes.
+
+Fable returned GO on those renderer-local slices and NO-GO on the original
+recency proposal before ordering code began. Its finding is the reload class of
+bug: local and remote daemons mint independent document revisions, so raw
+context update revisions must never be compared after merge. The corrected
+design has each source daemon detect user-visible context changes from its wire
+projection, while the reading daemon re-mints an observed remote advance on its
+single merged revision clock. Persisted state admits the new source field as an
+optional migration default of 0; the live wire requires it. Internal-only
+token, launch, or terminal-id changes cannot reorder the canvas.
+
+Status: **liveness and full-screen-first take-over are implementation-, test-,
+accessibility-, simplification-, and Fable-green. Animated move continuity is
+next; deterministic ordering follows only on the corrected single-clock seam.**
+
+## 2026-08-11 — UI slice 3 move continuity green
+
+Context-, agent-, and remote-initiated moves now retain visual identity across
+snapshot replacement. The renderer compares the last committed session
+locations, measures only ordinary Tend session cards present in both views,
+and flies a lightweight ghost from the old region to the new one. A custom
+view, a filtered source or destination, or an unmeasurable card degrades to the
+ordinary snapshot swap without becoming a new renderer contract. Reduced
+motion skips both layout measurement and the ghost while retaining a polite,
+atomic move announcement.
+
+The user's own drag does not replay as a second flight: App records a one-shot
+session acknowledgement after the drag preview, removes it if the move RPC is
+refused, and the transition layer consumes it when the canvas publishes the
+move. Move ghosts sit below all attachment windows, so background changes
+cannot paint over floating or full-screen take-over. Animation-end removes
+each ghost, with a bounded 800 ms cleanup fallback for hidden or interrupted
+windows.
+
+The focused behavior proof passes **3 / 0** and UI types pass. Fable first
+returned NO-GO on the attachment-window stacking and duplicate local-drag
+motion; both were fixed. Its second review returned **GO** with no remaining
+MUST correctness or lifecycle defect. The simplification checkpoint kept the
+feature renderer-local, reused the stable `data-session-id` seam already owned
+by `SessionCard`, skipped forced layout work under reduced motion, and
+separated the persistent live region from the decorative ghost.
+
+Status: **move continuity is behavior-, accessibility-, simplification-, and
+Fable-green. Deterministic user-controlled context ordering is next, using the
+corrected single-clock merge architecture.**
+
+## 2026-08-11 — UI slice 4 deterministic ordering green
+
+The app bar now owns an explicit **Order contexts** selector. Its persisted
+default is **Recently updated**; **Directory order** restores the reading
+daemon's stable discovery order. Recent ties retain discovery order, search
+filters the already-ordered canvas, and pointer-down freezes the visible ids
+until finish, cancellation, or blur so a context cannot move beneath an active
+drag. A refused preference save leaves the served order standing and prints the
+native refusal.
+
+Recency is one truthful reading-daemon clock, never renderer arrival time and
+never a comparison of unrelated daemon revisions. Each hosting writer stamps
+only its serialized public context projection; private launch, token, and
+terminal-custody changes do not count. The reading daemon seeds persisted local
+stamps, treats each remote context's first observation as a neutral revision-0
+baseline, and re-mints every later visible local or remote change on its merged
+revision. A visible Tend frame change deliberately counts as an update. Since
+remote history is not durably replicated into the reader, a reader restart
+truthfully re-baselines first remote observations instead of inventing recency.
+
+The persisted document migrates missing stamps to 0, while both live decoders
+require a safe non-negative integer. Native settings omit the default recent
+value, preserving ordinary downgrade compatibility; malformed values fail
+closed. The public context-author props remain unchanged.
+
+The simplification checkpoint centralized the serialized-visible comparison
+beside the wire projection. Its canonical JSON pass honors JSON boundary
+semantics while ignoring object prototypes and key insertion order, preventing
+opaque draws rebuilt in a different key order from floating a context forever.
+The merger reuses the same comparison for its publication guard instead of
+serializing the whole canvas through a second rule. Reversed nested key order,
+null-prototype draws, stable ties, first-remote baselines, remote raw-revision
+isolation, malformed wires, legacy settings, save refusal, and drag freezing
+all have named behavior tests.
+
+Focused gates are green: writer/document/merger **57 / 0** with 134
+expectations; App **66 / 0** with 238 expectations; App/canvas/native client
+**126 / 0** with 413 expectations before the final comparator refinement; the
+remote channel **13 / 0** outside the sandbox that forbids temporary Unix
+sockets; core/UI/example TypeScript checks; and native ordering **2 / 0**.
+Fable 5/high returned an initial **GO with no MUST findings**, then a final
+**GO with no MUST or SHOULD correctness findings** after reviewing the shared
+canonical comparator and settings refinement.
+
+Status: **all four approved UI slices are behavior-, accessibility-,
+simplification-, and Fable-green. Architecture/rebuild documentation, complete
+gates, rebuild/install, and Computer Use proof remain.**
+
+## 2026-08-11 — UI follow-up 0.1.8 installed and Computer Use green
+
+The four approved UI slices are complete in the real installed application.
+Before cutover, Fable found that the first candidate still shared build identity
+`0.1.7` with the installed daemon. The release identity was therefore advanced
+as one ring to `0.1.8` in the TypeScript wire vocabulary, Cargo package and
+lockfile, and Tauri bundle configuration. Current-build provisioning fixtures
+moved with it; deliberately synthetic `0.1.7-a` / `0.1.7-b` multi-build cases
+remain historical test data.
+
+The rebuilt ad-hoc signed bundle passed deep strict signature verification and
+reports both bundle versions as `0.1.8`. Its pinned identities are:
+
+- CandidateCDHashFull
+  `adf2153e3a52df472dc7b7926657ec1b134dfa861279ca9ccc2a34d03b30ddca`;
+- native SHA-256
+  `2df4402f9d6fd0f89ed5348bd1b13fb9fdef93e44e6ca6409f4eb5cfab1c78d8`;
+- macOS sidecar SHA-256
+  `a125f215a75b543b52b94c7b61c46773a0fdfff25f08c20f624f74a3d29368a0`;
+- Linux runtime archive SHA-256
+  `4501b0bbbf57aa884c9a4d1caf01b05ff9598e42f0ad05a26e7de2bc830ed25e`;
+- Linux daemon bundle SHA-256
+  `563740be8e47d81f55a9bea3e86efdb401b47431f8b28de9a09ecc4325b6c760`;
+  and
+- Linux descriptor SHA-256
+  `26e9967fdc31da9259d69b16e7d10dcfaf8e5b7756f810b51ec5910307d5b446`.
+
+The one-shot cutover transaction pinned version, full CDHash, native hash, and
+sidecar hash against the reviewed source before staging; proved stage equality
+and executable modes; activated with same-volume renames; and re-pinned every
+identity on `/Applications/Tend.app`, restoring its predecessor on any failure.
+Fable 5/high re-reviewed that exact transaction and returned **GO with no MUST
+or SHOULD findings**. Activation printed `tend-install-activated`; the installed
+bundle is byte-identical to the build output. After acceptance, all eight exact
+obsolete rollback bundles were removed as previously authorized. The active
+`/Applications/Tend.app` remains.
+
+Complete frozen-code gates are green:
+
+- Bun: **1,308 pass, 5 intentional platform skips, 0 fail**, 5,708
+  expectations across 76 files;
+- Rust: **72 pass, 0 fail**;
+- core, UI, and examples TypeScript checks: green;
+- production renderer and native bundle builds: green; the existing 617.93 KB
+  renderer chunk warning remains informational; and
+- `git diff --check`: green.
+
+Computer Use launched the exact installed path and exercised the product, not
+the visual harness:
+
+- the app bar exposed **Order contexts**, defaulted to **Recently updated**,
+  persisted **Directory order**, and restored the recent default;
+- a visible **Open shell** click created one Zellij session whose neutral
+  lifecycle read **running**;
+- opening the session replaced the canvas with the full-screen take-over and
+  exposed **Shrink Shell to floating window**; shrinking restored the live
+  canvas with the terminal in its floating geometry;
+- the terminal received `exit` and then Zellij's normal quit chord through
+  Computer Use. The same retained card changed to neutral **resting**, gained
+  **Revive Shell**, and lost its attachment window. Its visible Kill control
+  then returned Shells to zero sessions; and
+- a disposable, local-only four-context workflow spawned one ordinary Zellij
+  session and moved that same identity through Intake → Inspect → Prove → Done
+  from context code. The installed accessibility live region announced each
+  transition, including **Moving proof moved from Move proof — Prove to Move
+  proof — Done**; the Done card retained its display name, terminal, and
+  `same session` card fact. The first fixture draft sat exactly on the 5-second
+  RPC deadline and truthfully timed out, so its delay was shortened and the
+  entire leg rerun cleanly with no UI refusal. No production code changed for
+  that correction, and no model, remote host, or terminal configuration was
+  involved.
+
+The disposable workflow session was killed through its visible control, its
+contexts directory was removed, and the app setting was restored through the
+Settings UI to `/Users/brianmeier/.config/tend/contexts`. A true GUI/sidecar
+cold restart now shows exactly Shells, zero sessions, **Recently updated**, and
+no frame or pending work. Final evidence is
+`.scratch/rebuild/evidence/ui-followup-20260811/shells-only-final.jpg`, 57,022
+bytes, SHA-256
+`4c345b538cae15ae195f1d02a0ae76e89f841ec6d981b82474b7b9565e655b83`.
+At the final restored three-minute sample, the one native process used 107,040
+KB RSS and the one sidecar 67,376 KB. Seventy seconds later they were 107,056
+KB and 67,536 KB respectively: effectively flat at idle, with both processes
+on the installed `0.1.8` paths and the sidecar's exact argv naming the restored
+Shells contexts directory.
+
+Status: **all four approved UI arcs, documentation, simplification/review,
+complete gates, 0.1.8 cutover, and true installed-app Computer Use acceptance
+are green. Shells-only is restored; no push was performed.**
+
+## 2026-08-11 — Shells spacing repair installed and visually accepted
+
+The installed Shells empty state exposed two independent missing layout seams:
+the shell rendered `RegionTitle` without the existing
+`context-region__header` wrapper, so its intentional 28px separation from the
+context interior never applied; and the copy-owned Shells view returned a bare
+fragment, so **Open shell**, command failure text, and the empty/session body had
+no authored stack spacing. The shell now restores the semantic header wrapper,
+which also restores the existing intake-anchor target; the template visual
+harness uses the same wrapper so it cannot understate production spacing. The
+shipped Shells view now composes its controls and body with the design system's
+existing `artifact-stack`. No public interface, copy, command, or behavior
+changed.
+
+Behavior-first regression checks first failed on both absent wrappers and then
+passed after the two surgical fixes. The full unsandboxed gate is green at
+**1,308 pass, 5 intentional platform skips, 0 fail**, 5,711 expectations across
+76 files. Rust is **72 / 0**; core, UI, and example TypeScript checks pass; the
+production renderer and signed native bundle build pass; and `git diff --check`
+is clean. The existing 617.99 KB renderer chunk warning remains informational.
+
+The rebuilt 0.1.8 app keeps the exact prior sidecar SHA-256
+`a125f215a75b543b52b94c7b61c46773a0fdfff25f08c20f624f74a3d29368a0`
+and changes only the native/app payload. The installed candidate is deeply
+signature-valid and pins CandidateCDHashFull
+`9bb2af616c5cb2104938666e178691dc91608b0f0014ae9d47cd33d4c15a2e58`
+and native SHA-256
+`487162515b4fd22472fa347ade6ce9ddb2f880e3334a453cab270914f81a8eae`.
+It replaced the stopped predecessor through verified same-volume staging; the
+superseded rollback was removed after activation, leaving no Tend staging or
+rollback bundles in `/Applications`.
+
+Computer Use launched the exact installed app for the before/after audit. The
+shared header repair immediately separated `0 SESSIONS` from the first control.
+The live Shells context was still the byte-exact unmodified prior template
+(`b35fcec3…`) because Tend deliberately never overwrites copy-owned context
+source. A recovery copy was retained during the change; that exact live template
+was updated to the reviewed shipped source and committed through the visible
+**Reload all contexts** action. The temporary recovery copy was removed after
+acceptance. The final installed canvas has clear separation at both boundaries,
+retains exactly Shells with zero sessions and Recently updated order, and has no
+pending reload or error frame. Evidence:
+
+- before: `.scratch/rebuild/evidence/spacing-fix-20260811/01-shells-empty-before.jpg`;
+- final installed/live-context state:
+  `.scratch/rebuild/evidence/spacing-fix-20260811/03-shells-empty-live-context-after.jpg`;
+- direct comparison:
+  `.scratch/rebuild/evidence/spacing-fix-20260811/04-before-after.jpg`.
+
+The prior persistent Fable conversation could not resume because its deferred
+marker had expired, so a fresh read-only **Fable 5 / high** session
+`620d753e-cad5-4fc2-b7ec-64c0a6f0a680` reviewed the exact code and images. It
+returned **GO with no MUST or SHOULD findings** and confirmed that the repair
+reconnects two existing layout contracts rather than adding CSS or another
+abstraction. Its only in-scope NICE observation tightened the Shells regression
+from a substring class-name check to exact `classList.contains`; that focused
+suite remains **3 / 0**.
+
+Status: **Shells spacing is fixed in shipped source and the live installed app;
+all gates and visual acceptance are green. No commit or push was performed.**
+
+## 2026-08-11 — Installed dark-mode audit: Fable GO
+
+The exact installed `/Applications/Tend.app` 0.1.8 bundle was reviewed through
+Computer Use in both its resting Shells canvas and Settings dialog. The audit
+captured fresh light and dark states at the same window size, paired them for
+direct comparison, and inspected the shipped appearance tokens, shared artifact
+primitives, Settings markup, and Shells context view. No source or installed
+bundle changed during this read-only review.
+
+Evidence from this run is under
+`.scratch/rebuild/evidence/dark-mode-review-20260811/`:
+
+- `01-shells-light.jpg` and `04-shells-dark.jpg` — resting Shells canvas;
+- `02-settings-light.jpg` and `07-settings-dark-clean.jpg` — Settings without
+  the click halo covering the selected option;
+- `05-shells-light-dark-comparison.jpg` and
+  `06-settings-light-dark-comparison.jpg` — paired theme comparisons;
+- `08-settings-dark-checked-focus.jpg` — keyboard focus confirmed by the
+  accessibility tree on the checked Dark radio; and
+- `09-shells-light-restored.jpg` — the user's light preference restored after
+  the audit.
+
+The existing persistent read-only **Fable 5 / high** session
+`620d753e-cad5-4fc2-b7ec-64c0a6f0a680` returned a final, unqualified **GO**:
+**no MUST and no SHOULD findings**. It found complete dark-token coverage, no
+light-theme leaks, a coherent warm obsidian/brass direction, quiet resting
+hierarchy, correct `color-scheme: dark`, and strong concrete text/token contrast
+across the visible surfaces.
+
+Fable's first pass mistook a transient blue Computer Use accessibility highlight
+around Settings for shipped UI. A second interaction-free capture showed the
+same state without the ring; Fable explicitly retracted that finding and its
+derived archived-drawer risk. The clean capture also verified the selected Dark
+label. A real Tab traversal then focused the checked Dark radio and proved its
+brass inset focus ring is visibly functional. Fable retained only optional NICE
+polish: the ring's concrete colors measure below the 3:1 non-text guideline
+against the selected fill despite being visible; decorative alpha/color-mix
+hairlines are not fully resolvable from screenshots alone; and the intentionally
+disabled order control becomes extremely quiet behind the modal scrim. None is a
+use blocker or warrants changing the interface.
+
+Accessibility scope remains honest: this run verified the resting canvas,
+Settings, and one real keyboard-focused control, not every hover, active, error,
+drawer, reduced-motion, zoom, or assistive-technology state, and it does not
+claim full WCAG conformance.
+
+Status: **the installed dark theme is ready to use as-is. Light mode is restored;
+no implementation change, commit, or push was performed.**
+
+## 2026-08-11 — 0.1.8 reviewed state committed on main
+
+Brian approved committing the exact installed and reviewed Tend state from the
+monorepo's main worktree. The commit boundary contains the four approved UI
+follow-up slices, the single-clock context-recency architecture, session-move
+continuity, full-screen-first take-over, neutral resting liveness, lifecycle and
+remote-custody hardening, 0.1.8 release identity, architecture and rebuild-plan
+updates, the Shells spacing repair, and the compact Computer Use evidence. It
+excludes every unrelated Registro and repository-root change.
+
+The frozen scope was reverified immediately before staging: Bun passes **1,308
+tests, 5 intentional skips, and 0 failures** with 5,711 expectations across 76
+files; Rust passes **72 / 0**; core, UI, and example TypeScript checks pass; the
+production renderer build passes with only the existing informational chunk-size
+warning; and the Tend diff passes `git diff --check`.
+
+Status: **the complete installed/Fable-reviewed 0.1.8 Tend state is committed on
+local main. No unrelated sibling-app change was staged, and no push was
+performed.**

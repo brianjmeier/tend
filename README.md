@@ -13,7 +13,7 @@ draw, your context code can draw, and the other way round.
 
 ## Status
 
-The fresh-canvas rebuild is complete at **0.1.7**. Tend is ready for local
+The fresh-canvas rebuild is complete at **0.1.8**. Tend is ready for local
 daily-driver use: the native app starts one durable TypeScript daemon, discovers
 trusted context directories, renders their views and sessions, and carries the
 same scoped SDK to context code, the app, and agents.

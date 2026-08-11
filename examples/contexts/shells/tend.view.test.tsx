@@ -11,6 +11,7 @@ afterEach(cleanup)
 const context = (sessions: TendCanvasContext["sessions"] = []) => ({
   id: "shells",
   title: "Shells",
+  updatedRevision: 0,
   draw: null,
   view: null,
   pendingVersion: null,
@@ -41,7 +42,9 @@ describe("the Shells view", () => {
     )
 
     const button = view.getByRole("button", { name: "Open shell" })
-    expect(view.getByText("No shell sessions.")).toBeDefined()
+    const emptyState = view.getByText("No shell sessions.")
+    expect(button.parentElement?.classList.contains("artifact-stack")).toBe(true)
+    expect(button.parentElement?.contains(emptyState)).toBe(true)
     fireEvent.click(button)
     expect(dispatched).toEqual([["open-shell", {}]])
     expect(button.textContent).toBe("Open shell")

@@ -428,10 +428,16 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
   if (isRecord(value) && Object.hasOwn(value, "boardEnabled")) {
     keys.push("boardEnabled")
   }
+  if (isRecord(value) && Object.hasOwn(value, "contextOrder")) {
+    keys.push("contextOrder")
+  }
   if (
     !isRecord(value) ||
     !hasExactKeys(value, keys) ||
     (value.appearance !== "light" && value.appearance !== "dark") ||
+    (Object.hasOwn(value, "contextOrder") &&
+      value.contextOrder !== "recent" &&
+      value.contextOrder !== "directory") ||
     !isUnambiguousAbsolutePath(value.contextsDirectory) ||
     !isUnambiguousAbsolutePath(value.repositoryPath)
   ) {
@@ -441,6 +447,8 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
   }
   return {
     appearance: value.appearance,
+    contextOrder:
+      value.contextOrder === "directory" ? "directory" : "recent",
     contextsDirectory: value.contextsDirectory,
     repositoryPath: value.repositoryPath,
   }

@@ -10,6 +10,7 @@ import type { TendCanvasSnapshot } from "./client"
 const wireContext = (overrides: Record<string, unknown> = {}) => ({
   id: "pr-babysitters",
   title: "PR Babysitters",
+  updatedRevision: 12,
   draw: { anything: ["opaque"] },
   view: null,
   pendingVersion: null,
@@ -100,11 +101,40 @@ describe("createCanvasStreamConsumer", () => {
     const [snapshot] = world.snapshots
     expect(snapshot.revision).toBe(1)
     expect(snapshot.contexts[0].id).toBe("pr-babysitters")
+    expect(snapshot.contexts[0].updatedRevision).toBe(12)
     expect(snapshot.contexts[0].draw).toEqual({ anything: ["opaque"] })
     expect(snapshot.contexts[0].sessions[0].card.context).toEqual({
       title: "PR #15",
     })
   })
+
+  test("a context without its live recency stamp is a protocol failure", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    const { updatedRevision: _, ...legacyContext } = wireContext()
+    opening(consumer)
+    consumer.receive(
+      snapshotLine({ revision: 12, contexts: [legacyContext] }, 2),
+    )
+    expect(world.snapshots).toEqual([])
+    expect(world.failures[0]).toContain("updatedRevision")
+  })
+
+  test.each([-1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
+    "a malformed live recency stamp %p is a protocol failure",
+    (updatedRevision) => {
+      const world = collect()
+      const consumer = createCanvasStreamConsumer(world.handlers)
+      opening(consumer)
+      consumer.receive(
+        snapshotLine({ revision: 12, contexts: [wireContext({ updatedRevision })] }, 2),
+      )
+      expect(world.snapshots).toEqual([])
+      expect(world.failures[0]).toContain(
+        "contexts[0].updatedRevision must be a non-negative integer",
+      )
+    },
+  )
 
   test("a hello from a different build is skew, not corruption", () => {
     const world = collect()

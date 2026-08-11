@@ -45,6 +45,7 @@ const sessionVerbs = (
 
 const someSettings: TendSettings = {
   appearance: "light",
+  contextOrder: "recent",
   contextsDirectory: "/Users/sample/.config/tend/contexts",
   repositoryPath: "/Users/sample/dev",
 }
@@ -70,6 +71,7 @@ const aContext = (
 ): TendCanvasContext => ({
   id,
   title,
+  updatedRevision: 0,
   draw: null,
   view: null,
   pendingVersion: null,
@@ -126,7 +128,7 @@ describe("opening", () => {
       <TendApp client={createFakeTendClient({ status: "connecting" })} />,
     )
 
-    expect(view.getByRole("status").textContent).toBe("Opening Tend…")
+    expect(view.getByText("Opening Tend…").textContent).toBe("Opening Tend…")
   })
 
   test("starts the client it was handed", async () => {
@@ -176,7 +178,11 @@ describe("the canvas", () => {
     )
 
     expect(regionIds(view)).toEqual(["pr-babysitters", "workers", "planner"])
-    expect(view.getByRole("heading", { name: "PR Babysitters" })).toBeDefined()
+    const heading = view.getByRole("heading", { name: "PR Babysitters" })
+    const header = regionOf(view, "pr-babysitters").querySelector(
+      ".context-region__header",
+    )
+    expect(header?.contains(heading)).toBe(true)
     expect(view.getByText("TICKET-114 · wheel focus ring")).toBeDefined()
     expect(view.getByRole("heading", { name: "Planner" })).toBeDefined()
   })
@@ -269,6 +275,112 @@ describe("the canvas", () => {
     )
 
     expect(view.getByText("The canvas could not be loaded.")).toBeDefined()
+  })
+})
+
+describe("context ordering", () => {
+  const contexts = [
+    { ...aContext("intake", "Intake"), updatedRevision: 2 },
+    { ...aContext("prove", "Prove"), updatedRevision: 9 },
+    { ...aContext("done", "Done"), updatedRevision: 9 },
+  ]
+
+  test("defaults to newest first with discovery order as the stable tie-break", () => {
+    const view = render(
+      <TendApp client={createFakeTendClient(ready(contexts))} />,
+    )
+
+    expect(regionIds(view)).toEqual(["prove", "done", "intake"])
+    expect(
+      (view.getByRole("combobox", {
+        name: "Order contexts",
+      }) as HTMLSelectElement).value,
+    ).toBe("recent")
+  })
+
+  test("directory order preserves the snapshot's discovery order", () => {
+    const view = render(
+      <TendApp
+        client={createFakeTendClient(
+          ready(contexts, { ...someSettings, contextOrder: "directory" }),
+        )}
+      />,
+    )
+
+    expect(regionIds(view)).toEqual(["intake", "prove", "done"])
+  })
+
+  test("the ordering affordance persists the choice and follows the served setting", async () => {
+    const saved: TendSettings[] = []
+    let client: ReturnType<typeof createFakeTendClient>
+    client = createFakeTendClient(ready(contexts), {
+      updateSettings: async (settings) => {
+        saved.push(settings)
+        client.publish(ready(contexts, settings))
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.change(view.getByRole("combobox", { name: "Order contexts" }), {
+      target: { value: "directory" },
+    })
+
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0]).toEqual({ ...someSettings, contextOrder: "directory" })
+    expect(regionIds(view)).toEqual(["intake", "prove", "done"])
+  })
+
+  test("a refused ordering save keeps the served order and says why", async () => {
+    const client = createFakeTendClient(ready(contexts), {
+      updateSettings: async () => {
+        throw new Error("The context order could not be saved.")
+      },
+    })
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.change(view.getByRole("combobox", { name: "Order contexts" }), {
+      target: { value: "directory" },
+    })
+
+    expect((await view.findByRole("alert")).textContent).toBe(
+      "The context order could not be saved.",
+    )
+    expect(regionIds(view)).toEqual(["prove", "done", "intake"])
+    expect(
+      (view.getByRole("combobox", {
+        name: "Order contexts",
+      }) as HTMLSelectElement).value,
+    ).toBe("recent")
+  })
+
+  test("freezes the visible order from pointer-down through drag cancellation", () => {
+    const session = aSession("sess-1", "Worker one")
+    const initial = [
+      { ...aContext("intake", "Intake", [session]), updatedRevision: 2 },
+      { ...aContext("done", "Done"), updatedRevision: 1 },
+    ]
+    const client = createFakeTendClient(ready(initial))
+    const view = render(<TendApp client={client} />)
+    const card = view.getByText("Worker one").closest("article") as HTMLElement
+
+    fireEvent.pointerDown(card, {
+      pointerId: 23,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    })
+    act(() => {
+      client.publish(
+        ready([
+          { ...initial[0]!, updatedRevision: 2 },
+          { ...initial[1]!, updatedRevision: 3 },
+        ]),
+      )
+    })
+    expect(regionIds(view)).toEqual(["intake", "done"])
+
+    fireEvent.pointerCancel(window, { pointerId: 23 })
+    expect(regionIds(view)).toEqual(["done", "intake"])
   })
 })
 
@@ -1469,6 +1581,7 @@ describe("settings", () => {
     await waitFor(() => expect(saved).toHaveLength(1))
     expect(saved[0]).toEqual({
       appearance: "dark",
+      contextOrder: "recent",
       contextsDirectory: "/Users/sample/.config/tend/contexts",
       repositoryPath: "/Users/sample/dev",
     })
@@ -1706,13 +1819,234 @@ describe("session affordances", () => {
     )
     const view = render(<TendApp client={client} />)
     const open = view.getByRole("button", { name: "Open Worker one" })
+    open.focus()
     await act(async () => {
       fireEvent.click(open)
     })
-    /* The attachment window mounts with the session's title. */
+    /* Take-over owns the viewport and accessibility tree until it shrinks. */
     expect(
       view.getAllByText("Worker one").length,
     ).toBeGreaterThanOrEqual(2)
+    const takeOver = view.getByRole("dialog", { name: "Session Worker one" })
+    expect(takeOver.getAttribute("aria-modal")).toBe("true")
+    expect(document.activeElement).toBe(
+      view.getByRole("group", { name: /^Window frame for Worker one/ }),
+    )
+    expect(view.container.querySelector(".app-bar")?.hasAttribute("inert")).toBe(
+      true,
+    )
+    expect(
+      view.container.querySelector(".canvas-scroll")?.hasAttribute("inert"),
+    ).toBe(true)
+
+    fireEvent.click(
+      view.getByRole("button", {
+        name: "Shrink Worker one to floating window",
+      }),
+    )
+    expect(takeOver.getAttribute("aria-modal")).toBe("false")
+    expect(view.container.querySelector(".app-bar")?.hasAttribute("inert")).toBe(
+      false,
+    )
+    await act(async () => {
+      fireEvent.click(
+        view.getByRole("button", {
+          name: "Return to canvas from Worker one",
+        }),
+      )
+    })
+    expect(document.activeElement === open).toBe(true)
+  })
+})
+
+describe("session move continuity", () => {
+  test("animates one ordinary session from its old context to its new context", () => {
+    const session = aSession("sess-w1", "Worker one")
+    const client = createFakeTendClient(
+      ready([
+        aContext("intake", "Intake", [session]),
+        aContext("done", "Done"),
+      ]),
+    )
+    const originalRect = HTMLElement.prototype.getBoundingClientRect
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.hasAttribute("data-session-id")) {
+        const contextId = this.closest("[data-context-id]")?.getAttribute(
+          "data-context-id",
+        )
+        const left = contextId === "intake" ? 80 : 680
+        return {
+          x: left,
+          y: 180,
+          left,
+          top: 180,
+          right: left + 320,
+          bottom: 260,
+          width: 320,
+          height: 80,
+          toJSON: () => ({}),
+        } as DOMRect
+      }
+      return originalRect.call(this)
+    }
+
+    try {
+      const view = render(<TendApp client={client} />)
+      act(() => {
+        client.publish({
+          ...ready([
+            aContext("intake", "Intake"),
+            aContext("done", "Done", [session]),
+          ]),
+          snapshot: {
+            revision: 2,
+            contexts: [
+              aContext("intake", "Intake"),
+              aContext("done", "Done", [session]),
+            ],
+          },
+        })
+      })
+
+      expect(view.getByRole("status").textContent).toBe(
+        "Worker one moved from Intake to Done",
+      )
+      const movement = document.querySelector(
+        ".session-move-flight",
+      ) as HTMLElement
+      expect(movement).toBeTruthy()
+      expect(movement.getAttribute("aria-hidden")).toBe("true")
+      fireEvent.animationEnd(movement)
+      expect(document.querySelector(".session-move-flight")).toBeNull()
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect
+    }
+  })
+
+  test("leaves a moved session still when reduced motion is requested", () => {
+    const session = aSession("sess-w1", "Worker one")
+    const client = createFakeTendClient(
+      ready([
+        aContext("intake", "Intake", [session]),
+        aContext("done", "Done"),
+      ]),
+    )
+    const originalMatchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => true,
+    })) as typeof window.matchMedia
+
+    try {
+      const view = render(<TendApp client={client} />)
+      act(() => {
+        client.publish({
+          ...ready([
+            aContext("intake", "Intake"),
+            aContext("done", "Done", [session]),
+          ]),
+          snapshot: {
+            revision: 2,
+            contexts: [
+              aContext("intake", "Intake"),
+              aContext("done", "Done", [session]),
+            ],
+          },
+        })
+      })
+
+      expect(view.getByRole("status").textContent).toBe(
+        "Worker one moved from Intake to Done",
+      )
+      expect(document.querySelector(".session-move-flight")).toBeNull()
+      expect(view.getByRole("button", { name: "Open Worker one" })).toBeTruthy()
+    } finally {
+      window.matchMedia = originalMatchMedia
+    }
+  })
+
+  test("does not replay the move animation after the user's own drag preview", async () => {
+    const session = aSession("sess-w1", "Worker one")
+    const client = createFakeTendClient(
+      ready([
+        aContext("intake", "Intake", [session]),
+        aContext("done", "Done"),
+      ]),
+      { sessions: sessionVerbs({ move: async () => {} }) },
+    )
+    const originalRect = HTMLElement.prototype.getBoundingClientRect
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      if (this.hasAttribute("data-session-id")) {
+        const contextId = this.closest("[data-context-id]")?.getAttribute(
+          "data-context-id",
+        )
+        const left = contextId === "intake" ? 80 : 680
+        return {
+          x: left,
+          y: 180,
+          left,
+          top: 180,
+          right: left + 320,
+          bottom: 260,
+          width: 320,
+          height: 80,
+          toJSON: () => ({}),
+        } as DOMRect
+      }
+      return originalRect.call(this)
+    }
+
+    try {
+      const view = render(<TendApp client={client} />)
+      const card = view
+        .getByText("Worker one")
+        .closest("article") as HTMLElement
+      const destination = view.getByRole("region", { name: "Done" })
+      fireEvent.pointerDown(card, {
+        pointerId: 17,
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+      })
+      fireEvent.pointerMove(window, {
+        pointerId: 17,
+        clientX: 140,
+        clientY: 140,
+      })
+      await act(async () => {
+        fireEvent.pointerUp(destination, {
+          pointerId: 17,
+          clientX: 140,
+          clientY: 140,
+        })
+      })
+      act(() => {
+        client.publish({
+          ...ready([
+            aContext("intake", "Intake"),
+            aContext("done", "Done", [session]),
+          ]),
+          snapshot: {
+            revision: 2,
+            contexts: [
+              aContext("intake", "Intake"),
+              aContext("done", "Done", [session]),
+            ],
+          },
+        })
+      })
+
+      expect(document.querySelector(".session-move-flight")).toBeNull()
+      expect(view.getByRole("status").textContent).toBe("")
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalRect
+    }
   })
 })
 

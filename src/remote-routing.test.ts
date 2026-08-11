@@ -27,6 +27,7 @@ const localSource: SnapshotSource = {
       {
         id: "local",
         title: "Local",
+        updatedRevision: 1,
         draw: null,
         view: null,
         pendingVersion: null,
@@ -64,6 +65,7 @@ const world = (options?: {
       {
         id: "workers",
         title: "Workers",
+        updatedRevision: 4,
         draw: null,
         view: null,
         pendingVersion: null,
@@ -221,6 +223,7 @@ const expectLostResponseReplay = async (options: {
       {
         id: "workers",
         title: "Workers",
+        updatedRevision: 1,
         draw: null,
         view: null,
         pendingVersion: null,
@@ -480,6 +483,7 @@ test("an unreachable retained remote session never falls through to local execut
       {
         id: "workers",
         title: "Workers",
+        updatedRevision: 1,
         draw: null,
         view: null,
         pendingVersion: null,
@@ -818,6 +822,7 @@ test("a session id present on multiple machines executes nowhere", async () => {
       {
         id: "reviewers",
         title: "Reviewers",
+        updatedRevision: 1,
         draw: null,
         view: null,
         pendingVersion: null,
