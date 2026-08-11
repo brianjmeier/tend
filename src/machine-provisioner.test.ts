@@ -19,14 +19,18 @@ import {
   createSshConnectionPool,
   type SshConnection,
   type SshCommandResult,
+  type SshCustodyProcess,
   type SshProcess,
   type SshProcessRunner,
 } from "./machine-ssh"
 import {
   createRemoteDaemonProvisioner,
   GLIBC_LOADER_VERSION_CHECK,
-  gunzipBounded,
 } from "./machine-provisioner"
+import {
+  deriveArtifactGeneration,
+  describeLinuxArtifact,
+} from "./artifact-generation"
 
 const result = (
   exitCode: number,
@@ -34,21 +38,33 @@ const result = (
   stderr = "",
 ): SshCommandResult => ({ exitCode, stdout, stderr })
 
-const health = (buildId = "0.1.7") =>
+const transactionCommandArgv = (argv: readonly string[]): readonly string[] =>
+  argv[3] === "tend-transaction-command" ? argv.slice(10) : argv
+
+const defaultRuntime = new Uint8Array([1])
+const defaultRuntimeArchive = Bun.gzipSync(defaultRuntime)
+const defaultDaemonBundle = new TextEncoder().encode("daemon bundle")
+const defaultDescriptor = describeLinuxArtifact({
+  runtime: defaultRuntime,
+  runtimeArchive: defaultRuntimeArchive,
+  daemonBundle: defaultDaemonBundle,
+})
+const defaultGeneration = deriveArtifactGeneration(
+  defaultDescriptor.runtime.sha256,
+  defaultDescriptor.daemonBundle.sha256,
+)
+
+const health = (
+  buildId = "0.1.7",
+  artifactGeneration: string | null = defaultGeneration,
+) =>
   JSON.stringify({
     protocolVersion: 1,
     daemonInstanceId: "daemon-remote",
     buildId,
+    ...(artifactGeneration === null ? {} : { artifactGeneration }),
     status: "ready",
   })
-
-test("gzip expansion is refused while streaming past its hard output cap", async () => {
-  const archive = Bun.gzipSync(new Uint8Array(8_193))
-
-  await expect(gunzipBounded(archive, 8_192)).rejects.toThrow(
-    "The gzip output exceeded its limit.",
-  )
-})
 
 test("the glibc loader producer runs under the C locale", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-loader-locale-"))
@@ -111,6 +127,10 @@ const fakeConnection = (
     stdin: Uint8Array | string | undefined,
   ) => SshCommandResult,
   rootInspection: SshCommandResult = result(0),
+  gcAnswer: (
+    signal?: AbortSignal,
+  ) => SshCommandResult | Promise<SshCommandResult> = () => result(0),
+  forwardAnswer: () => void | Promise<void> = () => {},
 ) => {
   const calls: Array<{
     argv: string[]
@@ -128,25 +148,27 @@ const fakeConnection = (
       ensured += 1
     },
     runRemote: async (argv, options) => {
-      calls.push({ argv: [...argv], stdin: options?.stdin })
-      if (argv[3] === "tend-preflight") return result(0)
-      if (argv.includes("tend-user-environment-probe")) {
+      const command = transactionCommandArgv(argv)
+      calls.push({ argv: [...command], stdin: options?.stdin })
+      if (command[3] === "tend-preflight") return result(0)
+      if (command.includes("tend-user-environment-probe")) {
         return result(0, "tend-user-environment-ready\n")
       }
-      if (argv[3] === "tend-root-inspect") return rootInspection
-      if (argv[3] === "tend-lock-inspect") {
-        return result(0, lockToken === argv[7] ? "mine\n" : "missing\n")
+      if (command[3] === "tend-root-inspect") return rootInspection
+      if (command[3] === "tend-gate-inspect") return result(0)
+      if (command[3] === "tend-lock-inspect") {
+        return result(0, lockToken === command[7] ? "mine\n" : "missing\n")
       }
       if (
-        argv[3] === "tend-lock-recover" ||
-        argv[3] === "tend-recovery-mutation-check" ||
-        argv[3] === "tend-gc"
+        command[3] === "tend-lock-recover" ||
+        command[3] === "tend-recovery-mutation-check"
       ) {
         return result(0)
       }
-      if (argv[3] === "tend-recover") return result(0, "valid\n")
-      const response = answer(argv, options?.stdin)
-      return argv[3] === "tend-start" &&
+      if (command[3] === "tend-gc") return gcAnswer(options?.signal)
+      if (command[3] === "tend-recover") return result(0, "valid\n")
+      const response = answer(command, options?.stdin)
+      return command[3] === "tend-start" &&
         response.exitCode === 0 &&
         response.stdout === ""
         ? { ...response, stdout: "4242\n" }
@@ -160,6 +182,10 @@ const fakeConnection = (
       })
       return {
         exited,
+        releaseStdin: () => {
+          lockToken = undefined
+          finishLock?.(0)
+        },
         kill: () => {
           lockToken = undefined
           finishLock?.(0)
@@ -168,6 +194,7 @@ const fakeConnection = (
     },
     forward: async (local, remote) => {
       forwards.push([local, remote])
+      await forwardAnswer()
     },
     wrapAttach: (command) => command,
   }
@@ -177,15 +204,37 @@ const fakeConnection = (
 const options = (
   connection: SshConnection,
   readRuntime: () => Promise<Uint8Array<ArrayBuffer>>,
-) => ({
-  connection,
-  buildId: "0.1.7",
-  bunVersion: "1.3.5",
-  localSocketPath: "/tmp/tend-ssh-501/remote.sock",
-  readRuntimeArchive: async () => Bun.gzipSync(await readRuntime()),
-  readDaemonBundle: async () => new TextEncoder().encode("daemon bundle"),
-  sleep: async () => {},
-})
+) => {
+  let reading:
+    | Promise<{
+        runtime: Uint8Array<ArrayBuffer>
+        runtimeArchive: Uint8Array<ArrayBuffer>
+        daemonBundle: Uint8Array<ArrayBuffer>
+      }>
+    | undefined
+  const readArtifacts = () =>
+    (reading ??= (async () => {
+      const runtime = await readRuntime()
+      return {
+        runtime,
+        runtimeArchive: Bun.gzipSync(runtime),
+        daemonBundle: new TextEncoder().encode("daemon bundle"),
+      }
+    })())
+  return {
+    connection,
+    buildId: "0.1.7",
+    bunVersion: "1.3.5",
+    localSocketPath: "/tmp/tend-ssh-501/remote.sock",
+    readArtifactDescriptor: async () => {
+      const artifacts = await readArtifacts()
+      return describeLinuxArtifact(artifacts)
+    },
+    readRuntimeArchive: async () => (await readArtifacts()).runtimeArchive,
+    readDaemonBundle: async () => (await readArtifacts()).daemonBundle,
+    sleep: async () => {},
+  }
+}
 
 describe("remote Tend daemon provisioning", () => {
   test("production ordering installs one reachable forward after joining a healthy daemon", async () => {
@@ -223,6 +272,7 @@ describe("remote Tend daemon provisioning", () => {
           return result(0, "tend-user-environment-ready\n")
         }
         if (remote.includes("'tend-root-inspect'")) return result(0)
+        if (remote.includes("'tend-gate-inspect'")) return result(0)
         if (remote.includes("'tend-lock-inspect'")) {
           return result(0, lockHeld ? "mine\n" : "missing\n")
         }
@@ -249,6 +299,10 @@ describe("remote Tend daemon provisioning", () => {
             exited: new Promise((resolve) => {
               finishLock = resolve
             }),
+            releaseStdin: () => {
+              lockHeld = false
+              finishLock(0)
+            },
             kill: () => {
               lockHeld = false
               finishLock(0)
@@ -275,10 +329,17 @@ describe("remote Tend daemon provisioning", () => {
         ...options(connection, async () => {
           throw new Error("the carried runtime must not be read")
         }),
+        readArtifactDescriptor: async () => defaultDescriptor,
+        readRuntimeArchive: async () => {
+          throw new Error("the carried runtime must not be read")
+        },
+        readDaemonBundle: async () => {
+          throw new Error("the carried daemon must not be read")
+        },
         localSocketPath,
       })
 
-      expect(await provisioner.ensure()).toEqual({
+      expect(await provisioner.deploy()).toEqual({
         machineId: "brian@dev.internal",
         socketPath: localSocketPath,
       })
@@ -307,42 +368,46 @@ describe("remote Tend daemon provisioning", () => {
       controlPath: "/tmp/tend-ssh-501/master.ctl",
       ensureMaster: async () => {},
       runRemote: async (argv) => {
-        calls.push([...argv])
-        if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
-        if (argv[0] === "uname" && argv[1] === "-m")
+        const command = transactionCommandArgv(argv)
+        calls.push([...command])
+        if (command[0] === "uname" && command[1] === "-s")
+          return result(0, "Linux\n")
+        if (command[0] === "uname" && command[1] === "-m")
           return result(0, "x86_64\n")
-        if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+        if (command[0] === "id" && command[1] === "-u")
+          return result(0, "1000\n")
         if (
-          argv[3] === "tend-preflight" ||
-          argv[3] === "tend-root-inspect" ||
-          argv[3] === "tend-recovery-mutation-check" ||
-          argv[3] === "tend-gc"
+          command[3] === "tend-preflight" ||
+          command[3] === "tend-root-inspect" ||
+          command[3] === "tend-gate-inspect" ||
+          command[3] === "tend-recovery-mutation-check" ||
+          command[3] === "tend-gc"
         ) {
           return result(0)
         }
-        if (argv.includes("tend-user-environment-probe")) {
+        if (command.includes("tend-user-environment-probe")) {
           return result(0, "tend-user-environment-ready\n")
         }
-        if (argv[3] === "tend-lock-inspect") {
+        if (command[3] === "tend-lock-inspect") {
           return result(
             0,
             remoteLockToken === undefined
               ? "missing\n"
-              : remoteLockToken === argv[7]
+              : remoteLockToken === command[7]
                 ? "mine\n"
                 : "busy\n",
           )
         }
-        if (argv[3] === "tend-lock-stop") {
+        if (command[3] === "tend-lock-stop") {
           if (remoteLockToken === undefined) {
             throw new Error("lock stop was issued without a remote owner")
           }
-          expect(argv[7]).toBe(remoteLockToken)
+          expect(command[7]).toBe(remoteLockToken)
           remoteLockToken = undefined
           return result(0)
         }
-        if (argv[3] === "tend-recover") return result(0, "valid\n")
-        if (argv[0] === "curl") return result(0, health())
+        if (command[3] === "tend-recover") return result(0, "valid\n")
+        if (command[0] === "curl") return result(0, health())
         throw new Error(`unexpected command: ${argv.join(" ")}`)
       },
       spawnRemote: async (argv) => {
@@ -352,6 +417,7 @@ describe("remote Tend daemon provisioning", () => {
           exited: new Promise((resolve) => {
             finishLocalHolder = resolve
           }),
+          releaseStdin: () => finishLocalHolder(0),
           kill: () => finishLocalHolder(0),
         }
       },
@@ -362,11 +428,16 @@ describe("remote Tend daemon provisioning", () => {
     }
 
     await expect(
-      createRemoteDaemonProvisioner(
-        options(connection, async () => {
+      createRemoteDaemonProvisioner({
+        ...options(connection, async () => defaultRuntime),
+        readArtifactDescriptor: async () => defaultDescriptor,
+        readRuntimeArchive: async () => {
           throw new Error("the carried runtime must not be read")
-        }),
-      ).ensure(),
+        },
+        readDaemonBundle: async () => {
+          throw new Error("the carried daemon must not be read")
+        },
+      }).deploy(),
     ).resolves.toEqual({
       machineId: "brian@dev.internal",
       socketPath: "/tmp/tend-ssh-501/remote.sock",
@@ -387,14 +458,20 @@ describe("remote Tend daemon provisioning", () => {
       if (argv[0] === "curl") return result(0, health())
       throw new Error(`unexpected command: ${argv.join(" ")}`)
     })
-    const provisioner = createRemoteDaemonProvisioner(
-      options(fake.connection, async () => {
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => defaultRuntime),
+      readArtifactDescriptor: async () => defaultDescriptor,
+      readRuntimeArchive: async () => {
         binaryRead = true
-        return new Uint8Array([1])
-      }),
-    )
+        return defaultRuntimeArchive
+      },
+      readDaemonBundle: async () => {
+        binaryRead = true
+        return defaultDaemonBundle
+      },
+    })
 
-    await expect(provisioner.ensure()).resolves.toEqual({
+    await expect(provisioner.deploy()).resolves.toEqual({
       machineId: "brian@dev.internal",
       socketPath: "/tmp/tend-ssh-501/remote.sock",
     })
@@ -407,6 +484,387 @@ describe("remote Tend daemon provisioning", () => {
       ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
     ])
   })
+
+  test("cache maintenance cannot withhold an exact healthy daemon channel", async () => {
+    const fake = fakeConnection(
+      (argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") {
+          return result(0, "Linux\n")
+        }
+        if (argv[0] === "uname" && argv[1] === "-m") {
+          return result(0, "x86_64\n")
+        }
+        if (argv[0] === "id" && argv[1] === "-u") {
+          return result(0, "1000\n")
+        }
+        if (argv[0] === "curl") return result(0, health())
+        throw new Error(`unexpected command: ${argv.join(" ")}`)
+      },
+      result(0),
+      () => result(1),
+    )
+
+    await expect(
+      createRemoteDaemonProvisioner(
+        options(fake.connection, async () => defaultRuntime),
+      ).deploy(),
+    ).resolves.toEqual({
+      machineId: "brian@dev.internal",
+      socketPath: "/tmp/tend-ssh-501/remote.sock",
+    })
+    expect(fake.calls.filter((call) => call.argv[3] === "tend-gc")).toHaveLength(
+      1,
+    )
+    expect(fake.forwards).toEqual([
+      ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
+    ])
+  })
+
+  test("cache maintenance cannot withhold a freshly converged daemon channel", async () => {
+    let started = false
+    const fake = fakeConnection(
+      (argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") {
+          return result(0, "Linux\n")
+        }
+        if (argv[0] === "uname" && argv[1] === "-m") {
+          return result(0, "x86_64\n")
+        }
+        if (argv[0] === "id" && argv[1] === "-u") {
+          return result(0, "1000\n")
+        }
+        if (argv[0] === "curl") {
+          return started ? result(0, health()) : result(7)
+        }
+        if (argv[3] === "tend-artifact-state") return result(2)
+        if (argv[3] === "tend-start") started = true
+        return result(0)
+      },
+      result(0),
+      () => result(1),
+    )
+
+    await expect(
+      createRemoteDaemonProvisioner(
+        options(fake.connection, async () => defaultRuntime),
+      ).deploy(),
+    ).resolves.toEqual({
+      machineId: "brian@dev.internal",
+      socketPath: "/tmp/tend-ssh-501/remote.sock",
+    })
+    expect(started).toBe(true)
+    expect(fake.forwards).toHaveLength(1)
+  })
+
+  test("retained cache maintenance failure joins the next real deployment failure", async () => {
+    const primaryFailure = new Error("transport failed before convergence")
+    let systemChecks = 0
+    const fake = fakeConnection(
+      (argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") {
+          systemChecks += 1
+          if (systemChecks > 1) throw primaryFailure
+          return result(0, "Linux\n")
+        }
+        if (argv[0] === "uname" && argv[1] === "-m") {
+          return result(0, "x86_64\n")
+        }
+        if (argv[0] === "id" && argv[1] === "-u") {
+          return result(0, "1000\n")
+        }
+        if (argv[0] === "curl") return result(0, health())
+        throw new Error(`unexpected command: ${argv.join(" ")}`)
+      },
+      result(0),
+      () => result(1),
+    )
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => defaultRuntime),
+    )
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+    const failure = await provisioner.deploy().catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(AggregateError)
+    expect((failure as AggregateError).errors[0]).toBe(primaryFailure)
+    expect((failure as AggregateError).errors[1]).toEqual(
+      new Error('The machine "brian@dev.internal" is unreachable.'),
+    )
+  })
+
+  test("retained cache maintenance does not turn transient unavailability fatal", async () => {
+    const transientFailure = new Error(
+      'The machine "brian@dev.internal" is unreachable.',
+    )
+    const fatalFailure = new Error("forward custody became ambiguous")
+    let forwardCalls = 0
+    const fake = fakeConnection(
+      (argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") {
+          return result(0, "Linux\n")
+        }
+        if (argv[0] === "uname" && argv[1] === "-m") {
+          return result(0, "x86_64\n")
+        }
+        if (argv[0] === "id" && argv[1] === "-u") {
+          return result(0, "1000\n")
+        }
+        if (argv[0] === "curl") return result(0, health())
+        throw new Error(`unexpected command: ${argv.join(" ")}`)
+      },
+      result(0),
+      () => result(1),
+      () => {
+        forwardCalls += 1
+        if (forwardCalls === 2) throw transientFailure
+        if (forwardCalls === 3) throw fatalFailure
+      },
+    )
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => defaultRuntime),
+    )
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+    const transient = await provisioner
+      .deploy()
+      .catch((error: unknown) => error)
+    const fatal = await provisioner.deploy().catch((error: unknown) => error)
+
+    expect(transient).toBe(transientFailure)
+    expect(transient).not.toBeInstanceOf(AggregateError)
+    expect(fatal).toBeInstanceOf(AggregateError)
+    expect((fatal as AggregateError).errors[0]).toBe(fatalFailure)
+    expect((fatal as AggregateError).errors[1]).toEqual(
+      new Error('The machine "brian@dev.internal" is unreachable.'),
+    )
+  })
+
+  test("successful cache maintenance clears its retained failure", async () => {
+    const primaryFailure = new Error("transport failed after maintenance healed")
+    let systemChecks = 0
+    let gcCalls = 0
+    const fake = fakeConnection(
+      (argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") {
+          systemChecks += 1
+          if (systemChecks > 2) throw primaryFailure
+          return result(0, "Linux\n")
+        }
+        if (argv[0] === "uname" && argv[1] === "-m") {
+          return result(0, "x86_64\n")
+        }
+        if (argv[0] === "id" && argv[1] === "-u") {
+          return result(0, "1000\n")
+        }
+        if (argv[0] === "curl") return result(0, health())
+        throw new Error(`unexpected command: ${argv.join(" ")}`)
+      },
+      result(0),
+      () => result(gcCalls++ === 0 ? 1 : 0),
+    )
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => defaultRuntime),
+    )
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+    const failure = await provisioner.deploy().catch((error: unknown) => error)
+
+    expect(failure).toBe(primaryFailure)
+  })
+
+  test("stop cancellation during cache maintenance is not retained as a failure", async () => {
+    let gcStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      gcStarted = resolve
+    })
+    const fake = fakeConnection(
+      (argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") {
+          return result(0, "Linux\n")
+        }
+        if (argv[0] === "uname" && argv[1] === "-m") {
+          return result(0, "x86_64\n")
+        }
+        if (argv[0] === "id" && argv[1] === "-u") {
+          return result(0, "1000\n")
+        }
+        if (argv[0] === "curl") return result(0, health())
+        throw new Error(`unexpected command: ${argv.join(" ")}`)
+      },
+      result(0),
+      (signal) => {
+        gcStarted()
+        return new Promise<SshCommandResult>((resolve) => {
+          signal?.addEventListener("abort", () => resolve(result(1)), {
+            once: true,
+          })
+        })
+      },
+    )
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => defaultRuntime),
+    )
+    const deployment = provisioner.deploy().catch((error: unknown) => error)
+    await started
+
+    await expect(provisioner.stop()).resolves.toBeUndefined()
+    const failure = await deployment
+
+    expect(failure).toEqual(
+      new Error('The machine "brian@dev.internal" is unreachable.'),
+    )
+    expect(failure).not.toBeInstanceOf(AggregateError)
+    expect(fake.forwards).toEqual([])
+  })
+
+  test.each([
+    ["absent", null],
+    ["different", "a".repeat(64)],
+  ] as const)(
+    "a same-build daemon with %s artifact generation is replaced",
+    async (_case, reportedGeneration) => {
+      let retired = false
+      const fake = fakeConnection((argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") {
+          return result(0, "Linux\n")
+        }
+        if (argv[0] === "uname" && argv[1] === "-m") {
+          return result(0, "x86_64\n")
+        }
+        if (argv[0] === "id" && argv[1] === "-u") {
+          return result(0, "1000\n")
+        }
+        if (argv[0] === "curl") {
+          return result(
+            0,
+            health(
+              "0.1.7",
+              retired ? defaultGeneration : reportedGeneration,
+            ),
+          )
+        }
+        if (argv[3] === "tend-artifact-state") return result(2)
+        if (argv[3] === "tend-retire") retired = true
+        return result(0)
+      })
+      const provisioner = createRemoteDaemonProvisioner({
+        ...options(fake.connection, async () => defaultRuntime),
+        readArtifactDescriptor: async () => defaultDescriptor,
+        readRuntimeArchive: async () => defaultRuntimeArchive,
+        readDaemonBundle: async () => defaultDaemonBundle,
+      })
+
+      await expect(provisioner.deploy()).resolves.toEqual({
+        machineId: "brian@dev.internal",
+        socketPath: "/tmp/tend-ssh-501/remote.sock",
+      })
+      expect(retired).toBe(true)
+      expect(
+        fake.calls
+          .filter((call) => call.stdin instanceof Uint8Array)
+          .map((call) => call.stdin),
+      ).toEqual([defaultRuntimeArchive, defaultDaemonBundle])
+      const manifest = fake.calls.find(
+        (call) => call.argv[3] === "tend-active-manifest-write",
+      )
+      expect(manifest?.argv.slice(-2)).toEqual([
+        defaultDescriptor.runtime.sha256,
+        defaultDescriptor.daemonBundle.sha256,
+      ])
+    },
+  )
+
+  test("exact generation adoption reads only descriptor metadata", async () => {
+    const runtime = new Uint8Array([1])
+    const runtimeArchive = Bun.gzipSync(runtime)
+    const daemonBundle = new TextEncoder().encode("daemon bundle")
+    const descriptor = describeLinuxArtifact({
+      runtime,
+      runtimeArchive,
+      daemonBundle,
+    })
+    const generation = deriveArtifactGeneration(
+      descriptor.runtime.sha256,
+      descriptor.daemonBundle.sha256,
+    )
+    let descriptorReads = 0
+    let binaryReads = 0
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") {
+        return result(0, health("0.1.7", generation))
+      }
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => runtime),
+      readArtifactDescriptor: async () => {
+        descriptorReads += 1
+        return descriptor
+      },
+      readRuntimeArchive: async () => {
+        binaryReads += 1
+        return runtimeArchive
+      },
+      readDaemonBundle: async () => {
+        binaryReads += 1
+        return daemonBundle
+      },
+    })
+
+    await expect(provisioner.deploy()).resolves.toEqual({
+      machineId: "brian@dev.internal",
+      socketPath: "/tmp/tend-ssh-501/remote.sock",
+    })
+    expect(descriptorReads).toBe(1)
+    expect(binaryReads).toBe(0)
+    expect(fake.calls.some((call) => call.stdin !== undefined)).toBe(false)
+    expect(fake.calls.some((call) => call.argv[3] === "tend-retire")).toBe(
+      false,
+    )
+  })
+
+  test.each([
+    { artifactGeneration: "A".repeat(64) },
+    { artifactGeneration: "a".repeat(64), extra: true },
+  ])(
+    "present malformed or extended health identity is refused: %o",
+    async (extension) => {
+      const fake = fakeConnection((argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s")
+          return result(0, "Linux\n")
+        if (argv[0] === "uname" && argv[1] === "-m")
+          return result(0, "x86_64\n")
+        if (argv[0] === "id" && argv[1] === "-u")
+          return result(0, "1000\n")
+        if (argv[0] === "curl") {
+          return result(
+            0,
+            JSON.stringify({
+              protocolVersion: 1,
+              daemonInstanceId: "daemon-remote",
+              buildId: "0.1.7",
+              ...extension,
+              status: "ready",
+            }),
+          )
+        }
+        return result(0)
+      })
+
+      await expect(
+        createRemoteDaemonProvisioner(
+          options(fake.connection, async () => new Uint8Array([1])),
+        ).deploy(),
+      ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+      expect(
+        fake.calls.some((call) => call.argv[3] === "tend-retire"),
+      ).toBe(false)
+    },
+  )
 
   test("the remote root is owner-held before even a matching socket is trusted", async () => {
     let healthProbed = false
@@ -425,7 +883,7 @@ describe("remote Tend daemon provisioning", () => {
       options(fake.connection, async () => new Uint8Array([1])),
     )
 
-    await expect(provisioner.ensure()).rejects.toThrow(
+    await expect(provisioner.deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
     )
     expect(healthProbed).toBe(false)
@@ -445,7 +903,7 @@ describe("remote Tend daemon provisioning", () => {
       remoteRoot: "/tmp/tend-arc-f-smoke-4f3b2a1c",
     })
 
-    await provisioner.ensure()
+    await provisioner.deploy()
 
     expect(fake.calls.find((call) => call.argv[0] === "curl")?.argv).toContain(
       "/tmp/tend-arc-f-smoke-4f3b2a1c/tend.sock",
@@ -459,15 +917,25 @@ describe("remote Tend daemon provisioning", () => {
   })
 
   test("a first install transfers the compressed runtime and daemon bundle, then starts their exact active pair", async () => {
-    const runtimeArchive = Bun.gzipSync(new Uint8Array([0, 1, 2, 255]))
+    const runtime = new Uint8Array([0, 1, 2, 255])
+    const runtimeArchive = Bun.gzipSync(runtime)
     const daemonBundle = new TextEncoder().encode("console.log('daemon')")
+    const descriptor = describeLinuxArtifact({
+      runtimeArchive,
+      runtime,
+      daemonBundle,
+    })
+    const generation = deriveArtifactGeneration(
+      descriptor.runtime.sha256,
+      descriptor.daemonBundle.sha256,
+    )
     let started = false
     const fake = fakeConnection((argv) => {
       if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
       if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
       if (argv[0] === "curl") {
-        return started ? result(0, health()) : result(7)
+        return started ? result(0, health("0.1.7", generation)) : result(7)
       }
       if (argv[0] === "test") return result(1)
       if (argv[3] === "tend-artifact-state") return result(2)
@@ -476,12 +944,13 @@ describe("remote Tend daemon provisioning", () => {
     })
     const splitOptions = {
       ...options(fake.connection, async () => new Uint8Array([0])),
+      readArtifactDescriptor: async () => descriptor,
       readRuntimeArchive: async () => runtimeArchive,
       readDaemonBundle: async () => daemonBundle,
     }
     const provisioner = createRemoteDaemonProvisioner(splitOptions)
 
-    await provisioner.ensure()
+    await provisioner.deploy()
 
     const uploads = fake.calls.filter(
       (call) => call.stdin instanceof Uint8Array,
@@ -505,6 +974,9 @@ describe("remote Tend daemon provisioning", () => {
     )
     const runtimeInstall = fake.calls.find(
       (call) => call.argv[3] === "tend-install-runtime",
+    )
+    expect(runtimeInstall?.argv[2]).toContain(
+      'gzip -cd -- "$2" | head -c "$(( $8 + 1 ))" > "$3"',
     )
     expect(runtimeInstall?.argv[2]).toContain('rm -f -- "$2"')
     expect(runtimeInstall?.argv.slice(-3)).toEqual([
@@ -536,7 +1008,79 @@ describe("remote Tend daemon provisioning", () => {
       String(daemonBundle.byteLength),
     ])
 
+    const start = fake.calls.find((call) => call.argv[3] === "tend-start")
+    expect(start?.argv).toContain("--artifact-manifest-path")
+    expect(start?.argv).toContain(
+      "/tmp/tend-daemon-1000/active/manifest",
+    )
+
     expect(fake.forwards).toHaveLength(1)
+  })
+
+  test.each(["runtime archive", "daemon bundle"] as const)(
+    "the descriptor pins the exact packaged %s before remote artifact mutation",
+    async (corrupted) => {
+      const runtime = new Uint8Array([1])
+      const runtimeArchive = Bun.gzipSync(runtime)
+      const daemonBundle = new TextEncoder().encode("daemon")
+      const carriedRuntimeArchive =
+        corrupted === "runtime archive"
+          ? Bun.gzipSync(new Uint8Array([2]))
+          : runtimeArchive
+      const carriedDaemonBundle =
+        corrupted === "daemon bundle"
+          ? new TextEncoder().encode("other daemon")
+          : daemonBundle
+      const fake = fakeConnection((argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s")
+          return result(0, "Linux\n")
+        if (argv[0] === "uname" && argv[1] === "-m")
+          return result(0, "x86_64\n")
+        if (argv[0] === "id" && argv[1] === "-u")
+          return result(0, "1000\n")
+        if (argv[0] === "curl") return result(7)
+        if (argv[3] === "tend-artifact-state") return result(2)
+        return result(0)
+      })
+      const provisioner = createRemoteDaemonProvisioner({
+        ...options(fake.connection, async () => runtime),
+        readArtifactDescriptor: async () =>
+          describeLinuxArtifact({ runtime, runtimeArchive, daemonBundle }),
+        readRuntimeArchive: async () => carriedRuntimeArchive,
+        readDaemonBundle: async () => carriedDaemonBundle,
+      })
+
+      await expect(provisioner.deploy()).rejects.toThrow(
+        'The machine "brian@dev.internal" is unreachable.',
+      )
+      expect(
+        fake.calls.some((call) => call.argv[3] === "tend-artifact-state"),
+      ).toBe(false)
+    },
+  )
+
+  test("descriptor failures use the existing unavailable machine copy", async () => {
+    let descriptorReads = 0
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m")
+        return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") return result(7)
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => new Uint8Array([1])),
+      readArtifactDescriptor: async () => {
+        descriptorReads += 1
+        throw new Error("package descriptor details must not escape")
+      },
+    })
+
+    await expect(provisioner.deploy()).rejects.toThrow(
+      'The machine "brian@dev.internal" is unreachable.',
+    )
+    expect(descriptorReads).toBe(1)
   })
 
   test("a remote daemon runs in the user's existing login environment without changing it", async () => {
@@ -651,7 +1195,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
         sleep: (milliseconds) => Bun.sleep(Math.min(milliseconds, 10)),
       })
 
-      await provisioner.ensure()
+      await provisioner.deploy()
 
       for (
         let attempt = 0;
@@ -671,6 +1215,16 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
   })
 
   test("a mismatched Tend is replaced only through exact owner, active-pair, and argv identity", async () => {
+    const runtime = new Uint8Array([42])
+    const descriptor = describeLinuxArtifact({
+      runtime,
+      runtimeArchive: Bun.gzipSync(runtime),
+      daemonBundle: defaultDaemonBundle,
+    })
+    const generation = deriveArtifactGeneration(
+      descriptor.runtime.sha256,
+      descriptor.daemonBundle.sha256,
+    )
     const fake = fakeConnection((argv) => {
       if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
@@ -679,15 +1233,18 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
         const alreadyRetired = fake.calls.some((call) =>
           call.argv[2]?.includes("/proc/$pid/exe"),
         )
-        return result(0, health(alreadyRetired ? "0.1.7" : "0.1.6"))
+        return result(
+          0,
+          health(alreadyRetired ? "0.1.7" : "0.1.6", generation),
+        )
       }
       return result(0)
     })
     const provisioner = createRemoteDaemonProvisioner(
-      options(fake.connection, async () => new Uint8Array([42])),
+      options(fake.connection, async () => runtime),
     )
 
-    await provisioner.ensure()
+    await provisioner.deploy()
 
     const retire = fake.calls.find((call) =>
       call.argv[2]?.includes("/proc/$pid/exe"),
@@ -709,6 +1266,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       "/tmp/tend-daemon-1000/tend.sock.lock",
       "/tmp/tend-daemon-1000/active/runtime",
       "/tmp/tend-daemon-1000/active/daemon.mjs",
+      "/tmp/tend-daemon-1000/active/manifest",
       "/tmp/tend-daemon-1000/tend.sock",
       "/tmp/tend-daemon-1000/contexts",
       "brian@dev.internal",
@@ -719,6 +1277,15 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
   test("a same-runtime Tend upgrade transfers only the new daemon bundle", async () => {
     const runtimeArchive = Bun.gzipSync(new Uint8Array([1, 2, 3]))
     const daemonBundle = new TextEncoder().encode("new daemon bundle")
+    const descriptor = describeLinuxArtifact({
+      runtimeArchive,
+      runtime: new Uint8Array([1, 2, 3]),
+      daemonBundle,
+    })
+    const generation = deriveArtifactGeneration(
+      descriptor.runtime.sha256,
+      descriptor.daemonBundle.sha256,
+    )
     const fake = fakeConnection((argv) => {
       if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
@@ -727,7 +1294,10 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
         const retired = fake.calls.some(
           (call) => call.argv[3] === "tend-retire",
         )
-        return result(0, health(retired ? "0.1.7" : "0.1.6"))
+        return result(
+          0,
+          health(retired ? "0.1.7" : "0.1.6", generation),
+        )
       }
       if (argv[3] === "tend-artifact-state") {
         return argv[5]?.endsWith("/runtime") ? result(0) : result(2)
@@ -736,11 +1306,12 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     })
     const provisioner = createRemoteDaemonProvisioner({
       ...options(fake.connection, async () => new Uint8Array([0])),
+      readArtifactDescriptor: async () => descriptor,
       readRuntimeArchive: async () => runtimeArchive,
       readDaemonBundle: async () => daemonBundle,
     })
 
-    await provisioner.ensure()
+    await provisioner.deploy()
 
     const uploads = fake.calls.filter(
       (call) => call.stdin instanceof Uint8Array,
@@ -750,15 +1321,27 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     expect(uploads[0]?.stdin).toEqual(daemonBundle)
   })
 
-  test("a repeat ensure transfers neither cached artifact", async () => {
+  test("a repeat deployment transfers neither cached artifact", async () => {
     let running = false
     let runtimeReads = 0
     let bundleReads = 0
+    const daemonBundle = new TextEncoder().encode("daemon")
+    const descriptor = describeLinuxArtifact({
+      runtimeArchive: Bun.gzipSync(defaultRuntime),
+      runtime: defaultRuntime,
+      daemonBundle,
+    })
+    const generation = deriveArtifactGeneration(
+      descriptor.runtime.sha256,
+      descriptor.daemonBundle.sha256,
+    )
     const fake = fakeConnection((argv) => {
       if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
       if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
-      if (argv[0] === "curl") return running ? result(0, health()) : result(7)
+      if (argv[0] === "curl") {
+        return running ? result(0, health("0.1.7", generation)) : result(7)
+      }
       if (argv[0] === "test") return result(1)
       if (argv[3] === "tend-artifact-state") return result(2)
       if (argv[3] === "tend-start") running = true
@@ -766,18 +1349,19 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     })
     const provisioner = createRemoteDaemonProvisioner({
       ...options(fake.connection, async () => new Uint8Array([1])),
+      readArtifactDescriptor: async () => descriptor,
       readRuntimeArchive: async () => {
         runtimeReads += 1
         return Bun.gzipSync(new Uint8Array([1]))
       },
       readDaemonBundle: async () => {
         bundleReads += 1
-        return new TextEncoder().encode("daemon")
+        return daemonBundle
       },
     })
 
-    await provisioner.ensure()
-    await provisioner.ensure()
+    await provisioner.deploy()
+    await provisioner.deploy()
 
     expect(runtimeReads).toBe(1)
     expect(bundleReads).toBe(1)
@@ -806,7 +1390,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
         options(fake.connection, async () => new Uint8Array([1])),
       )
 
-      await expect(provisioner.ensure()).rejects.toThrow(
+      await expect(provisioner.deploy()).rejects.toThrow(
         'The machine "brian@dev.internal" is unreachable.',
       )
       const probe = fake.calls.find(
@@ -842,7 +1426,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       }),
     )
 
-    await expect(provisioner.ensure()).rejects.toThrow(
+    await expect(provisioner.deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
     )
     expect(binaryRead).toBe(false)
@@ -862,14 +1446,376 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       }),
     )
 
-    await expect(provisioner.ensure()).rejects.toThrow(
+    await expect(provisioner.deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" does not support Tend\'s Linux/x64 runtime.',
     )
     expect(binaryRead).toBe(false)
     expect(fake.calls).toHaveLength(1)
   })
 
-  test("concurrent contexts share one provision transaction", async () => {
+  test("stop closes deployment admission, aborts one shared deployment, and is memoized", async () => {
+    let deploymentStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      deploymentStarted = resolve
+    })
+    const fake = fakeConnection(() => result(0))
+    fake.connection.runRemote = async (argv, runOptions) => {
+      if (argv[0] !== "uname" || argv[1] !== "-s") {
+        throw new Error(`unexpected command: ${argv.join(" ")}`)
+      }
+      deploymentStarted()
+      return new Promise<SshCommandResult>((_resolve, reject) => {
+        runOptions?.signal?.addEventListener(
+          "abort",
+          () => reject(runOptions.signal?.reason),
+          { once: true },
+        )
+      })
+    }
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => new Uint8Array([1])),
+    )
+
+    const firstDeployment = provisioner.deploy()
+    const secondDeployment = provisioner.deploy()
+    expect(secondDeployment).toBe(firstDeployment)
+    await started
+
+    const firstStop = provisioner.stop()
+    const secondStop = provisioner.stop()
+    expect(secondStop).toBe(firstStop)
+    await expect(firstDeployment).rejects.toThrow(
+      'The machine "brian@dev.internal" is unreachable.',
+    )
+    await expect(firstStop).resolves.toBeUndefined()
+    await expect(provisioner.deploy()).rejects.toThrow(
+      'The machine "brian@dev.internal" is unreachable.',
+    )
+    expect(fake.forwards).toEqual([])
+  })
+
+  test("stopping a completed deployment performs no additional remote work", async () => {
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") return result(0, health())
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => new Uint8Array([1])),
+    )
+    await provisioner.deploy()
+    const callsBeforeStop = fake.calls.length
+
+    const firstStop = provisioner.stop()
+    expect(provisioner.stop()).toBe(firstStop)
+    await firstStop
+
+    expect(fake.calls).toHaveLength(callsBeforeStop)
+    expect(fake.forwards).toHaveLength(1)
+  })
+
+  test("stop treats cancellation-only health retirement as expected shutdown", async () => {
+    let daemonStarted = false
+    let healthEntered!: () => void
+    const healthStarted = new Promise<void>((resolve) => {
+      healthEntered = resolve
+    })
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") return result(7)
+      if (argv[0] === "test") return result(1)
+      if (argv[3] === "tend-artifact-state") return result(2)
+      if (argv[3] === "tend-start") daemonStarted = true
+      return result(0)
+    })
+    const runRemote = fake.connection.runRemote
+    fake.connection.runRemote = async (argv, runOptions) => {
+      const command = transactionCommandArgv(argv)
+      if (daemonStarted && command[0] === "curl") {
+        healthEntered()
+        return new Promise<SshCommandResult>((_resolve, reject) => {
+          runOptions?.signal?.addEventListener(
+            "abort",
+            () => reject(runOptions.signal?.reason),
+            { once: true },
+          )
+        })
+      }
+      return runRemote(argv, runOptions)
+    }
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => new Uint8Array([1])),
+    )
+    const deployment = provisioner.deploy()
+    await healthStarted
+
+    const stopping = provisioner.stop()
+    await expect(deployment).rejects.toThrow(
+      'The machine "brian@dev.internal" is unreachable.',
+    )
+    await expect(stopping).resolves.toBeUndefined()
+    expect(fake.forwards).toEqual([])
+  })
+
+  test("stop relinquishes admitted master startup to the connection owner", async () => {
+    const fake = fakeConnection(() => result(0))
+    let masterEntered!: () => void
+    const masterStarted = new Promise<void>((resolve) => {
+      masterEntered = resolve
+    })
+    let finishMaster!: () => void
+    fake.connection.ensureMaster = () => {
+      masterEntered()
+      return new Promise<void>((resolve) => {
+        finishMaster = resolve
+      })
+    }
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => new Uint8Array([1])),
+    )
+    const deployment = provisioner.deploy().catch((error: unknown) => error)
+    await masterStarted
+
+    let stopSettled = false
+    const stopping = provisioner.stop().then(() => {
+      stopSettled = true
+    })
+    await Bun.sleep(0)
+    const settledBeforeConnectionRelease = stopSettled
+    finishMaster()
+
+    expect(settledBeforeConnectionRelease).toBe(true)
+    expect(await deployment).toEqual(
+      new Error('The machine "brian@dev.internal" is unreachable.'),
+    )
+    await expect(stopping).resolves.toBeUndefined()
+  })
+
+  test("stop relinquishes admitted holder spawn to the connection owner", async () => {
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      return result(0)
+    })
+    let spawnEntered!: () => void
+    const spawnStarted = new Promise<void>((resolve) => {
+      spawnEntered = resolve
+    })
+    let finishSpawn!: (holder: SshCustodyProcess) => void
+    fake.connection.spawnRemote = () => {
+      spawnEntered()
+      return new Promise<SshCustodyProcess>((resolve) => {
+        finishSpawn = resolve
+      })
+    }
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => new Uint8Array([1])),
+    )
+    const deployment = provisioner.deploy().catch((error: unknown) => error)
+    await spawnStarted
+
+    let stopSettled = false
+    const stopping = provisioner.stop().then(() => {
+      stopSettled = true
+    })
+    await Bun.sleep(0)
+    const settledBeforeConnectionRelease = stopSettled
+    finishSpawn({
+      exited: Promise.resolve(0),
+      releaseStdin: () => {},
+      kill: () => {},
+    })
+
+    expect(settledBeforeConnectionRelease).toBe(true)
+    expect(await deployment).toEqual(
+      new Error('The machine "brian@dev.internal" is unreachable.'),
+    )
+    await expect(stopping).resolves.toBeUndefined()
+  })
+
+  test("a success-first holder spawn keeps exact release custody across stop", async () => {
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[3] === "tend-lock-holder-inspect") {
+        return result(0, "missing\n")
+      }
+      return result(0)
+    })
+    let spawnEntered!: () => void
+    const spawnStarted = new Promise<void>((resolve) => {
+      spawnEntered = resolve
+    })
+    let finishSpawn!: (holder: SshCustodyProcess) => void
+    const admittedSpawn = new Promise<SshCustodyProcess>((resolve) => {
+      finishSpawn = resolve
+    })
+    fake.connection.spawnRemote = () => {
+      spawnEntered()
+      return admittedSpawn
+    }
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => new Uint8Array([1])),
+    )
+    const deployment = provisioner.deploy().catch((error: unknown) => error)
+    await spawnStarted
+
+    let holderKilled = false
+    let holderExited!: (code: number) => void
+    const holder: SshCustodyProcess = {
+      exited: new Promise<number>((resolve) => {
+        holderExited = resolve
+      }),
+      releaseStdin: () => {
+        holderKilled = true
+        holderExited(0)
+      },
+      kill: () => {
+        holderKilled = true
+        holderExited(0)
+      },
+    }
+    const stopping = admittedSpawn.then(() => provisioner.stop())
+    finishSpawn(holder)
+
+    await expect(stopping).resolves.toBeUndefined()
+    expect(holderKilled).toBe(true)
+    expect(await deployment).toEqual(
+      new Error('The machine "brian@dev.internal" is unreachable.'),
+    )
+  })
+
+  test("stop relinquishes an admitted forward to the connection owner", async () => {
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") return result(0, health())
+      return result(0)
+    })
+    let forwardEntered!: () => void
+    const forwardStarted = new Promise<void>((resolve) => {
+      forwardEntered = resolve
+    })
+    let failForward!: (error: unknown) => void
+    fake.connection.forward = async () => {
+      forwardEntered()
+      return new Promise<void>((_resolve, reject) => {
+        failForward = reject
+      })
+    }
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => new Uint8Array([1])),
+    )
+    const deployment = provisioner.deploy().then(
+      (channel) => ({ ok: true as const, channel }),
+      (error: unknown) => ({ ok: false as const, error }),
+    )
+    await forwardStarted
+
+    let stopSettled = false
+    const stopping = provisioner.stop().then(
+      () => {
+        stopSettled = true
+        return { ok: true as const }
+      },
+      (error: unknown) => {
+        stopSettled = true
+        return { ok: false as const, error }
+      },
+    )
+    await Bun.sleep(0)
+    const settledBeforeConnectionRelease = stopSettled
+    failForward(new Error("late connection-owned forward failure"))
+
+    expect(settledBeforeConnectionRelease).toBe(true)
+    expect(await stopping).toEqual({ ok: true })
+    const outcome = await deployment
+    expect(outcome.ok).toBe(false)
+    if (!outcome.ok) {
+      expect(outcome.error).toEqual(
+        new Error('The machine "brian@dev.internal" is unreachable.'),
+      )
+    }
+  })
+
+  test("stop relinquishes an abort-ignoring command and refuses its late success", async () => {
+    const fake = fakeConnection(() => result(0))
+    let commandEntered!: () => void
+    const commandStarted = new Promise<void>((resolve) => {
+      commandEntered = resolve
+    })
+    let finishCommand!: (answer: SshCommandResult) => void
+    fake.connection.runRemote = async (argv) => {
+      if (argv[0] !== "uname" || argv[1] !== "-s") {
+        throw new Error(`unexpected command: ${argv.join(" ")}`)
+      }
+      commandEntered()
+      return new Promise<SshCommandResult>((resolve) => {
+        finishCommand = resolve
+      })
+    }
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => new Uint8Array([1])),
+    )
+    const deployment = provisioner.deploy().catch((error: unknown) => error)
+    await commandStarted
+
+    let stopSettled = false
+    const stopping = provisioner.stop().then(() => {
+      stopSettled = true
+    })
+    await Bun.sleep(0)
+    expect(stopSettled).toBe(true)
+    finishCommand(result(0, "Linux\n"))
+
+    expect(await deployment).toEqual(
+      new Error('The machine "brian@dev.internal" is unreachable.'),
+    )
+    await expect(stopping).resolves.toBeUndefined()
+  })
+
+  test("a forward failure settled before stop remains primary", async () => {
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") return result(0, health())
+      return result(0)
+    })
+    let forwardEntered!: () => void
+    const forwardStarted = new Promise<void>((resolve) => {
+      forwardEntered = resolve
+    })
+    let failForward!: (error: unknown) => void
+    const forward = new Promise<void>((_resolve, reject) => {
+      failForward = reject
+    })
+    fake.connection.forward = () => {
+      forwardEntered()
+      return forward
+    }
+    const provisioner = createRemoteDaemonProvisioner(
+      options(fake.connection, async () => new Uint8Array([1])),
+    )
+    const deployment = provisioner.deploy().catch((error: unknown) => error)
+    await forwardStarted
+
+    const primaryFailure = new Error("primary forward failed")
+    failForward(primaryFailure)
+    const stopping = provisioner.stop().catch((error: unknown) => error)
+
+    expect(await deployment).toBe(primaryFailure)
+    expect(await stopping).toBe(primaryFailure)
+  })
+
+  test("concurrent callers share one deployment transaction", async () => {
     let binaryReads = 0
     let started = false
     const fake = fakeConnection((argv) => {
@@ -891,15 +1837,15 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     )
 
     const [first, second] = await Promise.all([
-      provisioner.ensure(),
-      provisioner.ensure(),
+      provisioner.deploy(),
+      provisioner.deploy(),
     ])
     expect(first).toEqual(second)
     expect(binaryReads).toBe(1)
     expect(fake.forwards).toHaveLength(1)
   })
 
-  test("a later ensure re-probes and restores a daemon that died after the channel was cached", async () => {
+  test("a later explicit deployment re-probes and restores a daemon that died after the channel was cached", async () => {
     let phase: "healthy" | "missing" | "started" = "healthy"
     let binaryReads = 0
     const fake = fakeConnection((argv) => {
@@ -921,10 +1867,10 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
         return new Uint8Array([1])
       }),
     )
-    await provisioner.ensure()
+    await provisioner.deploy()
     phase = "missing"
 
-    await provisioner.ensure()
+    await provisioner.deploy()
 
     expect(binaryReads).toBe(1)
     expect(String(phase)).toBe("started")

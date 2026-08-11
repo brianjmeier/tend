@@ -73,5 +73,51 @@
       "accepted": false,
       "why": "SAME VERDICT, DIFFERENT REASONS — keep this case. 33 characters is 33 UTF-16 units, so TypeScript's length check PASSES and its charset check rejects; it is 66 bytes, so Rust's len() check rejects before the charset is consulted. Making one side match the other's reasoning would look tidier and would break the agreement, because the two rules are equivalent in verdict rather than in structure."
     }
+  ],
+  "artifactGenerationWhy": [
+    "The optional deployment generation crosses the same TypeScript/Rust health boundary.",
+    "Both decoders must accept exactly 64 lowercase hexadecimal ASCII characters."
+  ],
+  "artifactGenerationCases": [
+    {
+      "value": "0000000000000000000000000000000000000000000000000000000000000000",
+      "accepted": true,
+      "why": "digits are lowercase hexadecimal"
+    },
+    {
+      "value": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "accepted": true,
+      "why": "the complete lowercase hexadecimal alphabet"
+    },
+    {
+      "value": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "accepted": true,
+      "why": "the upper hexadecimal value remains lowercase text"
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "accepted": false,
+      "why": "63 characters is one short"
+    },
+    {
+      "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "accepted": false,
+      "why": "65 characters is one long"
+    },
+    {
+      "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "accepted": false,
+      "why": "uppercase hexadecimal is not canonical"
+    },
+    {
+      "value": "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg",
+      "accepted": false,
+      "why": "lowercase outside hexadecimal is invalid"
+    },
+    {
+      "value": "",
+      "accepted": false,
+      "why": "absence is represented by no field, never an empty generation"
+    }
   ]
 }

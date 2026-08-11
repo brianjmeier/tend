@@ -526,31 +526,14 @@ export const createTauriTendClient = (
   let connectionRecoveryAttempts = 0
   let lastSnapshot: TendClientState["snapshot"]
   let streamAttempt = 0
-  let reloadPublicationWaiters = 0
-  let ambiguousReloads = 0
   const listeners = new Set<() => void>()
 
   const notify = () => {
     for (const listener of listeners) listener()
   }
 
-  const reloadPublicationLostState = (
-    nextState: Extract<TendClientState, { status: "unavailable" }>,
-  ): TendClientState => ({
-    ...nextState,
-    issue: {
-      code: "reload-publication-lost",
-      message: "Tend lost its local service connection. Retry to reconnect.",
-    },
-  })
-
   const publish = (nextState: TendClientState) => {
-    state =
-      nextState.status === "unavailable" &&
-      nextState.issue.code !== "daemon-build-skew" &&
-      (reloadPublicationWaiters > 0 || ambiguousReloads > 0)
-        ? reloadPublicationLostState(nextState)
-        : nextState
+    state = nextState
     notify()
   }
 
@@ -607,58 +590,6 @@ export const createTauriTendClient = (
       listener()
     })
   }
-
-  /* The RPC's 200 means the daemon committed the handoff. The renderer may
-     still hold the old snapshot for another task, so callers stay pending
-     until this client has actually published a pair beyond the candidate it
-     asked the daemon to promote. */
-  const waitForReloadPublication = (
-    revision: number,
-    signal?: AbortSignal,
-  ): Promise<void> =>
-    new Promise((resolve, reject) => {
-      const hasPublishedHandoff = () =>
-        (state.snapshot?.revision ?? -1) >= revision
-      if (hasPublishedHandoff()) {
-        resolve()
-        return
-      }
-      if (signal?.aborted) {
-        reject(abortError())
-        return
-      }
-      let settled = false
-      reloadPublicationWaiters += 1
-      const finish = (failure?: Error) => {
-        if (settled) return
-        settled = true
-        listeners.delete(listener)
-        signal?.removeEventListener("abort", abort)
-        reloadPublicationWaiters -= 1
-        if (failure === undefined) resolve()
-        else reject(failure)
-      }
-      const listener = () => {
-        if (!hasPublishedHandoff()) return
-        finish()
-      }
-      const abort = () => finish(abortError())
-      listeners.add(listener)
-      signal?.addEventListener("abort", abort, { once: true })
-      /* Close the subscribe/check race if a host test publishes from a
-         listener added during the same turn. */
-      if (hasPublishedHandoff()) {
-        finish()
-      } else if (
-        state.status === "unavailable" &&
-        state.issue.code !== "daemon-build-skew"
-      ) {
-        /* The committed pair is still unknown, so the waiter stays live and
-           the affected region stays inert. The client makes that safe wait
-           visible and retryable until a resnapshot reaches the receipt. */
-        publish(reloadPublicationLostState(state))
-      }
-    })
 
   const now = options.now ?? (() => performance.now())
   const waitBeforeStreamRetry =
@@ -984,7 +915,6 @@ export const createTauriTendClient = (
     reloadContext: async (contextId, expectedFingerprint, signal) => {
       const invocationId = crypto.randomUUID()
       let retryNumber = 0
-      let recordedAmbiguity = false
       const acknowledgeAnswer = (): void => {
         /* Losing this release is safe: the durable answer remains retained.
            It must not hold the accepted pair's publication fence open. */
@@ -995,50 +925,41 @@ export const createTauriTendClient = (
           acknowledgeAnswer: true,
         }).catch(() => undefined)
       }
-      try {
-        for (;;) {
-          if (signal?.aborted) throw abortError()
-          try {
-            const receipt = decodeReloadReceipt(
-              await waitWithAbort(
-                callProcedure(invoke, "host.reload", {
-                  contextId,
-                  expectedFingerprint,
-                  invocationId,
-                  retainAnswer: true,
-                }),
-                signal,
-              ),
-            )
-            if (receipt.fingerprint !== expectedFingerprint) {
-              throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
-            }
-            acknowledgeAnswer()
-            await waitForReloadPublication(receipt.revision, signal)
-            return receipt
-          } catch (error) {
-            if (signal?.aborted) throw abortError()
-            if (error instanceof DefinitiveProcedureRefusal) {
-              acknowledgeAnswer()
-              throw error
-            }
-            if (!(error instanceof AmbiguousProcedureOutcome)) throw error
-            if (!recordedAmbiguity) {
-              recordedAmbiguity = true
-              ambiguousReloads += 1
-            }
-            publish(unavailableState(lostConnectionIssue()))
-            retryNumber += 1
+      for (;;) {
+        if (signal?.aborted) throw abortError()
+        try {
+          const receipt = decodeReloadReceipt(
             await waitWithAbort(
-              waitBeforeConnectionRecovery(retryNumber),
+              callProcedure(invoke, "host.reload", {
+                contextId,
+                expectedFingerprint,
+                invocationId,
+                retainAnswer: true,
+              }),
               signal,
-            )
-            await waitWithAbort(retry(), signal)
-            await waitForReadySnapshot(signal)
+            ),
+          )
+          if (receipt.fingerprint !== expectedFingerprint) {
+            throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
           }
+          acknowledgeAnswer()
+          return receipt
+        } catch (error) {
+          if (signal?.aborted) throw abortError()
+          if (error instanceof DefinitiveProcedureRefusal) {
+            acknowledgeAnswer()
+            throw error
+          }
+          if (!(error instanceof AmbiguousProcedureOutcome)) throw error
+          publish(unavailableState(lostConnectionIssue()))
+          retryNumber += 1
+          await waitWithAbort(
+            waitBeforeConnectionRecovery(retryNumber),
+            signal,
+          )
+          await waitWithAbort(retry(), signal)
+          await waitForReadySnapshot(signal)
         }
-      } finally {
-        if (recordedAmbiguity) ambiguousReloads -= 1
       }
     },
     sessions: {

@@ -3,14 +3,14 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
 import {
-  assertLinuxArtifactSizes,
+  buildLinuxArtifactDescriptor,
   compressLinuxRuntime,
   sidecarArtifacts,
   type DaemonCompileTarget,
 } from "./sidecar-artifacts"
 
 const projectRoot = resolve(import.meta.dir, "..")
-const entrypoint = resolve(projectRoot, "src", "daemon-sidecar.ts")
+const entrypoint = resolve(projectRoot, "src", "sidecar-entry.ts")
 const linuxRuntimeEntrypoint = resolve(
   projectRoot,
   "scripts",
@@ -43,7 +43,7 @@ const buildDaemon = async (
   console.log(outfile)
 }
 
-const buildDaemonBundle = async (): Promise<Uint8Array> => {
+const buildDaemonBundle = async (): Promise<Uint8Array<ArrayBuffer>> => {
   const result = await Bun.build({
     entrypoints: [entrypoint],
     format: "esm",
@@ -96,10 +96,10 @@ try {
   const runtime = new Uint8Array(await Bun.file(runtimeOutfile).arrayBuffer())
   const runtimeArchive = compressLinuxRuntime(runtime)
   const daemonBundle = await buildDaemonBundle()
-  assertLinuxArtifactSizes({
-    runtimeBytes: runtime.byteLength,
-    runtimeArchiveBytes: runtimeArchive.byteLength,
-    daemonBundleBytes: daemonBundle.byteLength,
+  const artifactDescriptor = buildLinuxArtifactDescriptor({
+    runtimeArchive,
+    runtime,
+    daemonBundle,
   })
   await mkdir(dirname(artifacts.linuxRuntime.archiveOutfile), {
     recursive: true,
@@ -107,9 +107,11 @@ try {
   await Promise.all([
     writeFile(artifacts.linuxRuntime.archiveOutfile, runtimeArchive),
     writeFile(artifacts.linuxDaemonBundle.outfile, daemonBundle),
+    writeFile(artifacts.linuxArtifactDescriptor.outfile, artifactDescriptor),
   ])
   console.log(artifacts.linuxRuntime.archiveOutfile)
   console.log(artifacts.linuxDaemonBundle.outfile)
+  console.log(artifacts.linuxArtifactDescriptor.outfile)
 } finally {
   await rm(temporaryDirectory, { recursive: true })
 }

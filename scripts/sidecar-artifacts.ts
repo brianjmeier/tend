@@ -1,5 +1,13 @@
 import { resolve } from "node:path"
 
+import {
+  describeLinuxArtifact,
+  encodeLinuxArtifactDescriptor,
+  LINUX_DAEMON_BUNDLE_MAX_BYTES,
+  LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
+  LINUX_RUNTIME_MAX_BYTES,
+} from "../src/artifact-generation"
+
 export type DaemonCompileTarget =
   | "bun-darwin-arm64"
   | "bun-darwin-x64"
@@ -19,6 +27,9 @@ export type SidecarArtifacts = {
   readonly linuxDaemonBundle: {
     readonly outfile: string
   }
+  readonly linuxArtifactDescriptor: {
+    readonly outfile: string
+  }
 }
 
 /** Gzip is deliberately the on-host boundary: Bun makes the shipped bytes
@@ -29,11 +40,46 @@ export const compressLinuxRuntime = (
 ): Uint8Array<ArrayBuffer> =>
   Bun.gzipSync(executable, { level: 9 })
 
+export const buildLinuxArtifactDescriptor = (input: {
+  readonly runtimeArchive: Uint8Array<ArrayBuffer>
+  readonly runtime: Uint8Array<ArrayBuffer>
+  readonly daemonBundle: Uint8Array<ArrayBuffer>
+}): Uint8Array<ArrayBuffer> => {
+  assertLinuxArtifactSizes({
+    runtimeBytes: input.runtime.byteLength,
+    runtimeArchiveBytes: input.runtimeArchive.byteLength,
+    daemonBundleBytes: input.daemonBundle.byteLength,
+  })
+  let expanded: Uint8Array<ArrayBuffer>
+  try {
+    expanded = Bun.gunzipSync(input.runtimeArchive)
+  } catch {
+    throw new Error(
+      "The Tend Linux runtime archive does not contain the built runtime.",
+    )
+  }
+  if (
+    expanded.byteLength !== input.runtime.byteLength ||
+    Buffer.compare(expanded, input.runtime) !== 0
+  ) {
+    throw new Error(
+      "The Tend Linux runtime archive does not contain the built runtime.",
+    )
+  }
+  return encodeLinuxArtifactDescriptor(describeLinuxArtifact(input))
+}
+
 export const assertLinuxArtifactSizes = (sizes: {
   readonly runtimeBytes: number
   readonly runtimeArchiveBytes: number
   readonly daemonBundleBytes: number
 }): void => {
+  if (sizes.runtimeBytes > LINUX_RUNTIME_MAX_BYTES) {
+    throw new Error("The Tend Linux runtime exceeds its 256 MiB bound.")
+  }
+  if (sizes.runtimeArchiveBytes > LINUX_RUNTIME_ARCHIVE_MAX_BYTES) {
+    throw new Error("The Tend Linux runtime archive exceeds its 64 MiB bound.")
+  }
   if (
     sizes.runtimeBytes <= 0 ||
     sizes.runtimeArchiveBytes <= 0 ||
@@ -43,7 +89,10 @@ export const assertLinuxArtifactSizes = (sizes: {
       "The Tend Linux runtime archive is not materially smaller than the executable.",
     )
   }
-  if (sizes.daemonBundleBytes <= 0 || sizes.daemonBundleBytes > 1024 * 1024) {
+  if (
+    sizes.daemonBundleBytes <= 0 ||
+    sizes.daemonBundleBytes > LINUX_DAEMON_BUNDLE_MAX_BYTES
+  ) {
     throw new Error("The Tend Linux daemon bundle exceeds its 1 MiB bound.")
   }
 }
@@ -78,6 +127,9 @@ export const sidecarArtifacts = (
     },
     linuxDaemonBundle: {
       outfile: resolve(binaries, "tend-daemon-linux-x64.mjs"),
+    },
+    linuxArtifactDescriptor: {
+      outfile: resolve(binaries, "tend-linux-x64.artifact.json"),
     },
   }
 }

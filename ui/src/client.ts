@@ -117,8 +117,6 @@ export type TendClientIssueCode =
    * retried — whoever renders it must not offer a retry as the fix.
    */
   | "daemon-build-skew"
-  /** A committed reload has not yet been observed after stream recovery. */
-  | "reload-publication-lost"
   /** The stream said something this renderer refuses. Retry may fix it. */
   | "protocol-unavailable"
 
@@ -151,7 +149,8 @@ export interface TendArchivedSession {
 }
 
 /** The exact host commit a reload caller must see and present before the
- *  old region becomes interactive again. */
+ *  old region becomes interactive again. Its revision belongs to the host's
+ *  source document, never to the renderer's merged canvas clock. */
 export interface TendReloadReceipt {
   readonly fingerprint: string
   readonly revision: number
@@ -175,8 +174,8 @@ export interface TendClientPort {
   readonly start: () => Promise<void>
   readonly retry: () => Promise<void>
   readonly updateSettings: (settings: TendSettings) => Promise<void>
-  /** Promote one context's newest passing version. The promise does not
-   *  resolve until this client has published the resulting canvas pair. */
+  /** Promote one context's newest passing version and prove its exact commit.
+   *  The App separately owns waiting for that fingerprint to be presented. */
   readonly reloadContext: (
     contextId: string,
     expectedFingerprint: string,

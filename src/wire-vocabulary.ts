@@ -124,6 +124,27 @@ export const isBuildIdentity = (value: unknown): value is string =>
   /^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(value)
 
 // ---------------------------------------------------------------------------
+// Artifact generation
+//
+// The exact deployed Linux runtime-and-bundle pair, distinct from the product
+// version above. Callers may compare the opaque value; only the deployment
+// boundary may derive one from a validated active manifest.
+// ---------------------------------------------------------------------------
+
+declare const artifactGenerationBrand: unique symbol
+
+export type ArtifactGeneration = string & {
+  readonly [artifactGenerationBrand]: true
+}
+
+export const decodeArtifactGeneration = (
+  value: unknown,
+): ArtifactGeneration | undefined =>
+  typeof value === "string" && /^[0-9a-f]{64}$/.test(value)
+    ? (value as ArtifactGeneration)
+    : undefined
+
+// ---------------------------------------------------------------------------
 // Retired health statuses, pinned for the shell
 //
 // The rebuilt daemon's health answers only "ready" (§7); these sentences are

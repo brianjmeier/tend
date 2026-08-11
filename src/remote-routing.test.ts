@@ -623,7 +623,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     resolve: async () => ({
       id: machineId,
       label: "dev-brian",
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     }),
     stop: async () => {},

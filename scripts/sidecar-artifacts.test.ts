@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test"
+import { createHash } from "node:crypto"
+
+import { decodeLinuxArtifactDescriptor } from "../src/artifact-generation"
 
 import {
   assertLinuxArtifactSizes,
+  buildLinuxArtifactDescriptor,
   compressLinuxRuntime,
   sidecarArtifacts,
 } from "./sidecar-artifacts"
@@ -29,6 +33,10 @@ test("a macOS build carries its native daemon plus a split linux runtime and dae
       outfile:
         "/checkout/tend/src-tauri/binaries/tend-daemon-linux-x64.mjs",
     },
+    linuxArtifactDescriptor: {
+      outfile:
+        "/checkout/tend/src-tauri/binaries/tend-linux-x64.artifact.json",
+    },
   })
 })
 
@@ -54,7 +62,54 @@ test("the carried linux runtime is deterministic gzip and materially smaller tha
   expect(first.byteLength).toBeLessThan(executable.byteLength / 2)
 })
 
+test("descriptor emission proves the archive, runtime, and daemon bundle correspond byte-for-byte", () => {
+  const runtime = new TextEncoder().encode("bun-runtime\n".repeat(64 * 1024))
+  const runtimeArchive = compressLinuxRuntime(runtime)
+  const daemonBundle = new TextEncoder().encode("export default 'daemon'\n")
+  const digest = (bytes: Uint8Array): string =>
+    createHash("sha256").update(bytes).digest("hex")
+
+  const descriptor = decodeLinuxArtifactDescriptor(
+    buildLinuxArtifactDescriptor({ runtimeArchive, runtime, daemonBundle }),
+  )
+
+  expect(descriptor).toEqual({
+    version: 1,
+    runtimeArchive: {
+      sha256: digest(runtimeArchive),
+      bytes: runtimeArchive.byteLength,
+    },
+    runtime: { sha256: digest(runtime), bytes: runtime.byteLength },
+    daemonBundle: {
+      sha256: digest(daemonBundle),
+      bytes: daemonBundle.byteLength,
+    },
+  })
+  expect(Bun.gunzipSync(runtimeArchive)).toEqual(runtime)
+  expect(() =>
+    buildLinuxArtifactDescriptor({
+      runtimeArchive: compressLinuxRuntime(new Uint8Array([1])),
+      runtime,
+      daemonBundle,
+    }),
+  ).toThrow("does not contain the built runtime")
+})
+
 test("the build refuses an oversized daemon bundle or ineffective runtime compression", () => {
+  expect(() =>
+    assertLinuxArtifactSizes({
+      runtimeBytes: 128 * 1024 * 1024,
+      runtimeArchiveBytes: 64 * 1024 * 1024 + 1,
+      daemonBundleBytes: 128 * 1024,
+    }),
+  ).toThrow("runtime archive exceeds")
+  expect(() =>
+    assertLinuxArtifactSizes({
+      runtimeBytes: 256 * 1024 * 1024 + 1,
+      runtimeArchiveBytes: 1,
+      daemonBundleBytes: 128 * 1024,
+    }),
+  ).toThrow("runtime exceeds")
   expect(() =>
     assertLinuxArtifactSizes({
       runtimeBytes: 100,
@@ -78,13 +133,15 @@ test("the build refuses an oversized daemon bundle or ineffective runtime compre
   ).not.toThrow()
 })
 
-test("Tauri carries the compressed linux runtime and daemon bundle, never a monolithic linux daemon", async () => {
+test("Tauri carries the split Linux artifacts and their descriptor, never a monolithic daemon", async () => {
   const config = await Bun.file(
     new URL("../src-tauri/tauri.conf.json", import.meta.url),
   ).json()
   expect(config.bundle.resources).toEqual({
     "binaries/tend-bun-linux-x64.gz": "tend-bun-linux-x64.gz",
     "binaries/tend-daemon-linux-x64.mjs": "tend-daemon-linux-x64.mjs",
+    "binaries/tend-linux-x64.artifact.json":
+      "tend-linux-x64.artifact.json",
   })
   expect(JSON.stringify(config.bundle.resources)).not.toContain(
     '"binaries/tend-daemon-linux-x64"',
@@ -96,6 +153,7 @@ test("every generated sidecar artifact stays out of source control", async () =>
     "src-tauri/binaries/tend-daemon-aarch64-apple-darwin",
     "src-tauri/binaries/tend-bun-linux-x64.gz",
     "src-tauri/binaries/tend-daemon-linux-x64.mjs",
+    "src-tauri/binaries/tend-linux-x64.artifact.json",
   ]
   for (const path of generated) {
     const check = Bun.spawnSync(["git", "check-ignore", "--quiet", path], {

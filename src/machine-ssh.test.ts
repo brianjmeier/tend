@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -25,6 +26,7 @@ import {
   type SshProcessRunner,
 } from "./machine-ssh"
 import { createRemoteDaemonProvisioner } from "./machine-provisioner"
+import { describeLinuxArtifact } from "./artifact-generation"
 
 test("rejected SSH exit observation remains a custody failure after TERM and KILL", async () => {
   const kills: string[] = []
@@ -47,6 +49,27 @@ test("rejected SSH exit observation remains a custody failure after TERM and KIL
   expect(kills).toEqual(["SIGTERM", "SIGKILL"])
 })
 
+test("a custody-input release failure cannot prevent forceful process retirement", async () => {
+  const kills: string[] = []
+  let finish!: (exitCode: number) => void
+  const retire = createSshProcessRetirer(async () => {})
+  const process: SshProcess = {
+    exited: new Promise<number>((resolve) => {
+      finish = resolve
+    }),
+    releaseStdin: () => {
+      throw new Error("stdin release failed")
+    },
+    kill: (signal = "SIGTERM") => {
+      kills.push(signal)
+      finish(143)
+    },
+  }
+
+  await expect(retire(process)).resolves.toBeUndefined()
+  expect(kills).toEqual(["SIGTERM"])
+})
+
 test("the production runner carries stdin as bytes and exposes supervised process exit", async () => {
   const production = createBunSshProcessRunner()
   const answer = await production.run(["/bin/cat"], {
@@ -60,6 +83,87 @@ test("the production runner carries stdin as bytes and exposes supervised proces
 
   const process = production.spawn(["/usr/bin/true"])
   await expect(process.exited).resolves.toBe(0)
+})
+
+test("the production runner holds custody input until explicit release", async () => {
+  const production = createBunSshProcessRunner()
+  const ignored = production.spawn(["/bin/sh", "-c", "IFS= read -r _"])
+  await ignored.exited
+
+  const held = production.spawn(
+    ["/bin/sh", "-c", "trap '' TERM; IFS= read -r _"],
+    { holdStdinOpen: true },
+  )
+  let exited = false
+  const joined = held.exited.then(() => {
+    exited = true
+  })
+
+  try {
+    Bun.gc(true)
+    await Bun.sleep(20)
+    expect(exited).toBe(false)
+
+    const releaseStdin = (
+      held as SshProcess & { releaseStdin?: () => void }
+    ).releaseStdin
+    expect(releaseStdin).toBeFunction()
+    releaseStdin?.()
+    await Promise.race([
+      joined,
+      Bun.sleep(100).then(() => {
+        throw new Error("custody input did not release the held child")
+      }),
+    ])
+    expect(exited).toBe(true)
+  } finally {
+    held.kill("SIGKILL")
+    await held.exited.catch(() => undefined)
+  }
+})
+
+test("signaling a custodied child does not silently release its input", async () => {
+  const production = createBunSshProcessRunner()
+  const directory = await mkdtemp(join(tmpdir(), "tend-stdin-signal-"))
+  const ready = join(directory, "ready")
+  const held = production.spawn(
+    [
+      "/bin/sh",
+      "-c",
+      "trap '' TERM; : > \"$1\"; IFS= read -r _; exit 7",
+      "tend-stdin-signal",
+      ready,
+    ],
+    { holdStdinOpen: true },
+  )
+  let exited = false
+  const joined = held.exited.then((exitCode) => {
+    exited = true
+    return exitCode
+  })
+
+  try {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (await Bun.file(ready).exists()) break
+      await Bun.sleep(5)
+    }
+    expect(await Bun.file(ready).exists()).toBe(true)
+    held.kill("SIGTERM")
+    await Bun.sleep(50)
+    expect(exited).toBe(false)
+
+    const releaseStdin = (
+      held as SshProcess & { releaseStdin?: () => void }
+    ).releaseStdin
+    expect(releaseStdin).toBeFunction()
+    releaseStdin?.()
+    await expect(joined).resolves.toBe(7)
+  } finally {
+    ;(held as SshProcess & { releaseStdin?: () => void }).releaseStdin?.()
+    held.kill("SIGKILL")
+    await held.exited.catch(() => undefined)
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 test("the production runner kills and joins a TERM-ignoring output overflow", async () => {
@@ -164,6 +268,25 @@ const runner = (
     },
   }
   return { calls, runner: commandRunner }
+}
+
+const leaveRefusingUnixSocket = async (path: string) => {
+  const server = Bun.serve({
+    unix: path,
+    fetch: () => new Response("unused"),
+  })
+  await server.stop(true)
+  const socket = await lstat(path)
+  expect(socket.isSocket()).toBe(true)
+  return socket
+}
+
+const forwardedLocalPath = (argv: readonly string[]): string => {
+  const mapping = argv[argv.indexOf("-L") + 1]
+  if (mapping === undefined) throw new Error("missing forward mapping")
+  const separator = mapping.indexOf(":")
+  if (separator < 1) throw new Error("invalid forward mapping")
+  return mapping.slice(0, separator)
 }
 
 describe("SSH machine identity", () => {
@@ -498,7 +621,7 @@ describe("one supervised SSH master per machine", () => {
       expect(startupWaitedMilliseconds).toBe(0)
       expect(checkAbortObserved).toBe(true)
       expect(checkDrainSettled).toBe(true)
-      expect(signals).toEqual(["SIGTERM"])
+      expect(signals).toEqual([])
       expect(masterExitJoined).toBe(true)
     } finally {
       await pool.stop()
@@ -804,6 +927,7 @@ describe("one supervised SSH master per machine", () => {
           remote.includes("'tend-preflight'") ||
           remote.includes("'tend-prepare'") ||
           remote.includes("'tend-root-inspect'") ||
+          remote.includes("'tend-gate-inspect'") ||
           remote.includes("'tend-recovery-mutation-check'")
         ) {
           return { exitCode: 0, stdout: "", stderr: "" }
@@ -830,6 +954,10 @@ describe("one supervised SSH master per machine", () => {
             exited: new Promise((resolve) => {
               finishLock = resolve
             }),
+            releaseStdin: () => {
+              lockHeld = false
+              finishLock(0)
+            },
             kill: () => {
               lockHeld = false
               finishLock(0)
@@ -850,18 +978,23 @@ describe("one supervised SSH master per machine", () => {
       runtimeDirectory,
     })
     const connection = await pool.connection("dev-brian")
+    const runtime = new Uint8Array([1])
+    const runtimeArchive = Bun.gzipSync(runtime)
+    const daemonBundle = new TextEncoder().encode("daemon")
     const provisioner = createRemoteDaemonProvisioner({
       connection,
       buildId: "0.1.7",
       bunVersion: "1.3.5",
       localSocketPath: `${runtimeDirectory}/remote.sock`,
-      readRuntimeArchive: async () => Bun.gzipSync(new Uint8Array([1])),
-      readDaemonBundle: async () => new TextEncoder().encode("daemon"),
+      readArtifactDescriptor: async () =>
+        describeLinuxArtifact({ runtime, runtimeArchive, daemonBundle }),
+      readRuntimeArchive: async () => runtimeArchive,
+      readDaemonBundle: async () => daemonBundle,
       sleep: async () => {},
     })
-    let ensureSettled = false
-    const ensuring = provisioner.ensure().finally(() => {
-      ensureSettled = true
+    let deploymentSettled = false
+    const deployment = provisioner.deploy().finally(() => {
+      deploymentSettled = true
     })
 
     try {
@@ -871,14 +1004,14 @@ describe("one supervised SSH master per machine", () => {
       await Bun.sleep(0)
 
       expect(mutationSignal?.aborted).toBe(true)
-      expect(ensureSettled).toBe(false)
+      expect(deploymentSettled).toBe(false)
       releaseMutation()
-      await expect(ensuring).rejects.toThrow(
+      await expect(deployment).rejects.toThrow(
         'The machine "brian@dev.internal" is unreachable.',
       )
     } finally {
       releaseMutation()
-      await ensuring.catch(() => undefined)
+      await deployment.catch(() => undefined)
       await pool.stop()
       await rmdir(runtimeDirectory)
     }
@@ -888,6 +1021,10 @@ describe("one supervised SSH master per machine", () => {
     let finishMaster!: (exitCode: number) => void
     let finishRemote!: (exitCode: number) => void
     const remoteKills: string[] = []
+    const spawnModes: Array<
+      { readonly holdStdinOpen?: true } | undefined
+    > = []
+    const spawnArgv: string[][] = []
     const transport: SshProcessRunner = {
       run: async (argv) =>
         argv[1] === "-G"
@@ -897,7 +1034,9 @@ describe("one supervised SSH master per machine", () => {
               stderr: "",
             }
           : { exitCode: 0, stdout: "", stderr: "" },
-      spawn: (argv): SshProcess => {
+      spawn: (argv, options): SshProcess => {
+        spawnArgv.push([...argv])
+        spawnModes.push(options)
         if (argv.includes("-M")) {
           return {
             exited: new Promise((resolve) => {
@@ -910,6 +1049,7 @@ describe("one supervised SSH master per machine", () => {
           exited: new Promise((resolve) => {
             finishRemote = resolve
           }),
+          releaseStdin: () => {},
           kill: (signal = "SIGTERM") => {
             remoteKills.push(signal)
             finishRemote(0)
@@ -923,6 +1063,18 @@ describe("one supervised SSH master per machine", () => {
 
     await pool.stop()
 
+    expect(spawnModes).toEqual([undefined, { holdStdinOpen: true }])
+    expect(spawnArgv[1]).toEqual(
+      expect.arrayContaining([
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ControlMaster=no",
+        "-o",
+        "ControlPath=none",
+      ]),
+    )
+    expect(spawnArgv[1]).not.toContain("-S")
     expect(remoteKills).toEqual(["SIGTERM"])
     await expect(remote.exited).resolves.toBe(0)
   })
@@ -957,6 +1109,7 @@ describe("one supervised SSH master per machine", () => {
           exited: new Promise((_resolve, reject) => {
             rejectRemote = reject
           }),
+          releaseStdin: () => {},
           kill: (signal = "SIGTERM") => {
             remoteSignals.push(signal)
           },
@@ -1020,6 +1173,7 @@ describe("one supervised SSH master per machine", () => {
         }
         return {
           exited: new Promise(() => {}),
+          releaseStdin: () => {},
           kill: (signal = "SIGTERM") => remoteSignals.push(signal),
         }
       },
@@ -1078,7 +1232,11 @@ describe("one supervised SSH master per machine", () => {
               }),
               kill: () => finishMaster(0),
             }
-          : { exited: new Promise(() => {}), kill: () => {} },
+          : {
+              exited: new Promise(() => {}),
+              releaseStdin: () => {},
+              kill: () => {},
+            },
     }
     const pool = createSshConnectionPool({
       runner: transport,
@@ -1148,7 +1306,11 @@ describe("one supervised SSH master per machine", () => {
             kill: () => masterExits.shift()?.(0),
           }
         }
-        return { exited: new Promise(() => {}), kill: () => {} }
+        return {
+          exited: new Promise(() => {}),
+          releaseStdin: () => {},
+          kill: () => {},
+        }
       },
     }
     const pool = createSshConnectionPool({
@@ -1437,21 +1599,41 @@ describe("one supervised SSH master per machine", () => {
     expect(secondFinished).toBe(true)
   })
 
-  test("an exited master reconnects with bounded backoff without another caller", async () => {
+  test("a replacement master reinstalls a fresh forward without another caller", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-forward-reconnect-")
+    const local = join(runtimeDirectory, "channel.sock")
+    const reservation = join(runtimeDirectory, "inode-reservation")
     const exits: Array<(exitCode: number) => void> = []
     const calls: string[][] = []
     const spawns: string[][] = []
     const states: string[] = []
+    let installs = 0
+    let readyPublications = 0
     const transport: SshProcessRunner = {
       run: async (argv) => {
         calls.push([...argv])
-        return argv[1] === "-G"
-          ? {
-              exitCode: 0,
-              stdout: "hostname dev.internal\nuser brian\n",
-              stderr: "",
+        if (argv[1] === "-G") {
+          return {
+            exitCode: 0,
+            stdout: "hostname dev.internal\nuser brian\n",
+            stderr: "",
+          }
+        }
+        if (argv.includes("forward")) {
+          installs += 1
+          const socketPath = forwardedLocalPath(argv)
+          const occupied = await lstat(socketPath).then(
+            () => true,
+            () => false,
+          )
+          if (!occupied) {
+            if (installs === 2) {
+              await writeFile(reservation, "reserve old inode")
             }
-          : { exitCode: 0, stdout: "", stderr: "" }
+            await leaveRefusingUnixSocket(socketPath)
+          }
+        }
+        return { exitCode: 0, stdout: "", stderr: "" }
       },
       spawn: (argv): SshProcess => {
         spawns.push([...argv])
@@ -1463,32 +1645,39 @@ describe("one supervised SSH master per machine", () => {
     }
     const pool = createSshConnectionPool({
       runner: transport,
-      uid: 501,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
       sleep: async () => {},
-      onState: (_id, state) => states.push(state),
+      onState: (_id, state) => {
+        states.push(state)
+        if (state === "ready") readyPublications += 1
+      },
     })
     const connection = await pool.connection("dev-brian")
-    await connection.ensureMaster()
-    await connection.forward(
-      "/tmp/tend-ssh-501/channel.sock",
-      "/tmp/tend-daemon-501/tend.sock",
-    )
-    expect(calls.filter((argv) => argv.includes("forward"))).toHaveLength(1)
+    try {
+      await connection.ensureMaster()
+      await connection.forward(local, "/tmp/tend-daemon-501/tend.sock")
+      const firstInode = (await lstat(local)).ino
+      expect(calls.filter((argv) => argv.includes("forward"))).toHaveLength(1)
 
-    exits[0]!(255)
-    for (let turn = 0; turn < 100 && spawns.length < 2; turn += 1) {
-      await Bun.sleep(2)
+      exits[0]!(255)
+      for (let turn = 0; turn < 100 && readyPublications < 2; turn += 1) {
+        await Bun.sleep(2)
+      }
+      expect(spawns).toHaveLength(2)
+      expect(calls.filter((argv) => argv.includes("forward"))).toHaveLength(2)
+      expect((await lstat(local)).ino).not.toBe(firstInode)
+      expect(states).toEqual([
+        "reconnecting",
+        "ready",
+        "reconnecting",
+        "reconnecting",
+        "ready",
+      ])
+    } finally {
+      await pool.stop()
+      await rm(runtimeDirectory, { recursive: true, force: true })
     }
-    expect(spawns).toHaveLength(2)
-    expect(calls.filter((argv) => argv.includes("forward"))).toHaveLength(2)
-    expect(states).toEqual([
-      "reconnecting",
-      "ready",
-      "reconnecting",
-      "reconnecting",
-      "ready",
-    ])
-    await pool.stop()
   })
 
   test("a rejected master exit observation fails closed without assuming exit", async () => {
@@ -1732,8 +1921,326 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
   })
 
   test("all contexts on a machine share one Unix-socket forward", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-forward-shared-")
     const calls: string[][] = []
     let finishMaster!: (exitCode: number) => void
+    let forwardServer: ReturnType<typeof Bun.serve> | undefined
+    const transport: SshProcessRunner = {
+      run: async (argv) => {
+        calls.push([...argv])
+        if (argv[1] === "-G") {
+          return {
+            exitCode: 0,
+            stdout: "hostname dev.internal\nuser brian\n",
+            stderr: "",
+          }
+        }
+        if (argv.includes("forward")) {
+          forwardServer = Bun.serve({
+            unix: forwardedLocalPath(argv),
+            fetch: () => new Response("forward-live"),
+          })
+        }
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: (): SshProcess => ({
+        exited: new Promise((resolve) => {
+          finishMaster = resolve
+        }),
+        kill: () => finishMaster(0),
+      }),
+    }
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
+    })
+    const connection = await pool.connection("dev-brian")
+    const local = join(runtimeDirectory, "channel.sock")
+    const remote = "/tmp/tend-daemon-501/tend.sock"
+
+    try {
+      await Promise.all([
+        connection.forward(local, remote),
+        connection.forward(local, remote),
+      ])
+      await connection.forward(local, remote)
+
+      const forwards = calls.filter((argv) => argv.includes("forward"))
+      expect(forwards).toHaveLength(1)
+      expect(forwards[0]).toContain(`${local}:${remote}`)
+    } finally {
+      await forwardServer?.stop(true)
+      await pool.stop()
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
+  })
+
+  test("a later forward grant repairs its captured endpoint when the listener is gone", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-forward-repair-")
+    const local = join(runtimeDirectory, "channel.sock")
+    const remote = "/tmp/tend-daemon-501/tend.sock"
+    let finishMaster!: (exitCode: number) => void
+    let liveForward: ReturnType<typeof Bun.serve> | undefined
+    let installs = 0
+    const transport: SshProcessRunner = {
+      run: async (argv) => {
+        if (argv[1] === "-G") {
+          return {
+            exitCode: 0,
+            stdout: "hostname dev.internal\nuser brian\n",
+            stderr: "",
+          }
+        }
+        if (argv.includes("forward")) {
+          installs += 1
+          liveForward = Bun.serve({
+            unix: forwardedLocalPath(argv),
+            fetch: () => new Response("forward-live"),
+          })
+        }
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: (): SshProcess => ({
+        exited: new Promise((resolve) => {
+          finishMaster = resolve
+        }),
+        kill: () => finishMaster(0),
+      }),
+    }
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
+    })
+    const connection = await pool.connection("dev-brian")
+
+    try {
+      await connection.forward(local, remote)
+      await liveForward?.stop(true)
+      liveForward = undefined
+      await expect(
+        fetch("http://tend.local/", { unix: local }),
+      ).rejects.toBeDefined()
+
+      await connection.forward(local, remote)
+
+      expect(installs).toBe(2)
+      expect(
+        await fetch("http://tend.local/", { unix: local }).then((response) =>
+          response.text(),
+        ),
+      ).toBe("forward-live")
+    } finally {
+      await liveForward?.stop(true)
+      await pool.stop()
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
+  })
+
+  test("a later forward grant refuses a live replacement at its captured path", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-forward-replaced-")
+    const local = join(runtimeDirectory, "channel.sock")
+    const remote = "/tmp/tend-daemon-501/tend.sock"
+    let finishMaster!: (exitCode: number) => void
+    let ownedForward: ReturnType<typeof Bun.serve> | undefined
+    let foreignForward: ReturnType<typeof Bun.serve> | undefined
+    let installs = 0
+    const transport: SshProcessRunner = {
+      run: async (argv) => {
+        if (argv[1] === "-G") {
+          return {
+            exitCode: 0,
+            stdout: "hostname dev.internal\nuser brian\n",
+            stderr: "",
+          }
+        }
+        if (argv.includes("forward")) {
+          installs += 1
+          ownedForward = Bun.serve({
+            unix: forwardedLocalPath(argv),
+            fetch: () => new Response("owned-forward"),
+          })
+        }
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: (): SshProcess => ({
+        exited: new Promise((resolve) => {
+          finishMaster = resolve
+        }),
+        kill: () => finishMaster(0),
+      }),
+    }
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
+    })
+    const connection = await pool.connection("dev-brian")
+
+    try {
+      await connection.forward(local, remote)
+      await ownedForward?.stop(true)
+      ownedForward = undefined
+      await unlink(local)
+      foreignForward = Bun.serve({
+        unix: local,
+        fetch: () => new Response("foreign-forward"),
+      })
+
+      await expect(connection.forward(local, remote)).rejects.toThrow(
+        'The machine "brian@dev.internal" is unreachable.',
+      )
+      expect(installs).toBe(1)
+      expect(
+        await fetch("http://tend.local/", { unix: local }).then((response) =>
+          response.text(),
+        ),
+      ).toBe("foreign-forward")
+    } finally {
+      await ownedForward?.stop(true)
+      await foreignForward?.stop(true)
+      await pool.stop()
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
+  })
+
+  test("a lying mux cannot adopt a stale refusing Unix socket as its forward", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-forward-custody-")
+    const local = join(runtimeDirectory, "channel.sock")
+    const remote = "/tmp/tend-daemon-501/tend.sock"
+    await leaveRefusingUnixSocket(local)
+    await expect(
+      fetch("http://tend.local/", { unix: local }),
+    ).rejects.toBeDefined()
+
+    let finishMaster!: (exitCode: number) => void
+    let releaseBackoff: (() => void) | undefined
+    let enteredBackoff!: () => void
+    const reconnectObserved = new Promise<void>((resolve) => {
+      enteredBackoff = resolve
+    })
+    const kills: string[] = []
+    const states: string[] = []
+    const transport: SshProcessRunner = {
+      run: async (argv) =>
+        argv[1] === "-G"
+          ? {
+              exitCode: 0,
+              stdout: "hostname dev.internal\nuser brian\n",
+              stderr: "",
+            }
+          : { exitCode: 0, stdout: "", stderr: "" },
+      spawn: (): SshProcess => ({
+        exited: new Promise((resolve) => {
+          finishMaster = resolve
+        }),
+        kill: (signal = "SIGTERM") => {
+          kills.push(signal)
+          finishMaster(0)
+        },
+      }),
+    }
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
+      sleep: async () => {
+        enteredBackoff()
+        await new Promise<void>((resolve) => {
+          releaseBackoff = resolve
+        })
+      },
+      onState: (_id, state) => states.push(state),
+    })
+    const connection = await pool.connection("dev-brian")
+
+    try {
+      await expect(connection.forward(local, remote)).rejects.toThrow(
+        'The machine "brian@dev.internal" is unreachable.',
+      )
+      await reconnectObserved
+      await expect(lstat(local)).rejects.toMatchObject({ code: "ENOENT" })
+      expect(kills).toEqual(["SIGTERM"])
+      expect(states).toEqual(["reconnecting"])
+    } finally {
+      const stopping = pool.stop()
+      releaseBackoff?.()
+      await stopping
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
+  })
+
+  test.each(["file", "symlink", "directory"] as const)(
+    "a foreign %s at the forward path fails closed and remains untouched",
+    async (kind) => {
+      const runtimeDirectory = await mkdtemp("/tmp/tend-forward-occupant-")
+      const local = join(runtimeDirectory, "channel.sock")
+      const target = join(runtimeDirectory, "target")
+      if (kind === "file") await writeFile(local, "foreign file")
+      if (kind === "symlink") {
+        await writeFile(target, "foreign target")
+        await symlink(target, local)
+      }
+      if (kind === "directory") await mkdir(local)
+      const before = await lstat(local)
+
+      let finishMaster!: (exitCode: number) => void
+      const calls: string[][] = []
+      const transport: SshProcessRunner = {
+        run: async (argv) => {
+          calls.push([...argv])
+          return argv[1] === "-G"
+            ? {
+                exitCode: 0,
+                stdout: "hostname dev.internal\nuser brian\n",
+                stderr: "",
+              }
+            : { exitCode: 0, stdout: "", stderr: "" }
+        },
+        spawn: (): SshProcess => ({
+          exited: new Promise((resolve) => {
+            finishMaster = resolve
+          }),
+          kill: () => finishMaster(0),
+        }),
+      }
+      const pool = createSshConnectionPool({
+        runner: transport,
+        uid: process.getuid?.() ?? 0,
+        runtimeDirectory,
+      })
+      const connection = await pool.connection("dev-brian")
+
+      try {
+        await expect(
+          connection.forward(local, "/tmp/tend-daemon-501/tend.sock"),
+        ).rejects.toThrow(
+          'The machine "brian@dev.internal" is unreachable.',
+        )
+        const after = await lstat(local)
+        expect(after.ino).toBe(before.ino)
+        expect(after.isFile()).toBe(kind === "file")
+        expect(after.isSymbolicLink()).toBe(kind === "symlink")
+        expect(after.isDirectory()).toBe(kind === "directory")
+        expect(calls.filter((argv) => argv.includes("forward"))).toEqual([])
+      } finally {
+        await pool.stop()
+        await rm(runtimeDirectory, { recursive: true, force: true })
+      }
+    },
+  )
+
+  test("a live same-user Unix socket is refused and left untouched", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-forward-live-")
+    const local = join(runtimeDirectory, "channel.sock")
+    const occupant = Bun.serve({
+      unix: local,
+      fetch: () => new Response("foreign service"),
+    })
+    const before = await lstat(local)
+    let finishMaster!: (exitCode: number) => void
+    const calls: string[][] = []
     const transport: SshProcessRunner = {
       run: async (argv) => {
         calls.push([...argv])
@@ -1752,35 +2259,141 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
         kill: () => finishMaster(0),
       }),
     }
-    const pool = createSshConnectionPool({ runner: transport, uid: 501 })
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
+    })
     const connection = await pool.connection("dev-brian")
-    const local = "/tmp/tend-ssh-501/channel.sock"
-    const remote = "/tmp/tend-daemon-501/tend.sock"
 
-    await Promise.all([
-      connection.forward(local, remote),
-      connection.forward(local, remote),
-    ])
+    try {
+      await expect(
+        connection.forward(local, "/tmp/tend-daemon-501/tend.sock"),
+      ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+      expect((await lstat(local)).ino).toBe(before.ino)
+      expect(calls.filter((argv) => argv.includes("forward"))).toEqual([])
+    } finally {
+      await pool.stop()
+      await occupant.stop(true)
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
+  })
 
-    const forwards = calls.filter((argv) => argv.includes("forward"))
-    expect(forwards).toHaveLength(1)
-    expect(forwards[0]).toContain(`${local}:${remote}`)
-    await pool.stop()
+  test("shutdown removes its owned forward only after the master drains", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-forward-close-")
+    const local = join(runtimeDirectory, "channel.sock")
+    let finishMaster!: (exitCode: number) => void
+    let enteredExit!: () => void
+    const exitStarted = new Promise<void>((resolve) => {
+      enteredExit = resolve
+    })
+    const transport: SshProcessRunner = {
+      run: async (argv) => {
+        if (argv[1] === "-G") {
+          return {
+            exitCode: 0,
+            stdout: "hostname dev.internal\nuser brian\n",
+            stderr: "",
+          }
+        }
+        if (argv.includes("forward")) {
+          await leaveRefusingUnixSocket(forwardedLocalPath(argv))
+        }
+        if (argv.includes("exit")) enteredExit()
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: (): SshProcess => ({
+        exited: new Promise((resolve) => {
+          finishMaster = resolve
+        }),
+        kill: () => {},
+      }),
+    }
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
+    })
+    const connection = await pool.connection("dev-brian")
+
+    try {
+      await connection.forward(local, "/tmp/tend-daemon-501/tend.sock")
+      const stopping = pool.stop()
+      await exitStarted
+      expect((await lstat(local)).isSocket()).toBe(true)
+      finishMaster(0)
+      await stopping
+      await expect(lstat(local)).rejects.toMatchObject({ code: "ENOENT" })
+    } finally {
+      finishMaster?.(0)
+      await pool.stop().catch(() => undefined)
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
+  })
+
+  test("shutdown leaves a foreign replacement at the owned forward path", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-forward-foreign-")
+    const local = join(runtimeDirectory, "channel.sock")
+    let finishMaster!: (exitCode: number) => void
+    const transport: SshProcessRunner = {
+      run: async (argv) => {
+        if (argv[1] === "-G") {
+          return {
+            exitCode: 0,
+            stdout: "hostname dev.internal\nuser brian\n",
+            stderr: "",
+          }
+        }
+        if (argv.includes("forward")) {
+          await leaveRefusingUnixSocket(forwardedLocalPath(argv))
+        }
+        return { exitCode: 0, stdout: "", stderr: "" }
+      },
+      spawn: (): SshProcess => ({
+        exited: new Promise((resolve) => {
+          finishMaster = resolve
+        }),
+        kill: () => finishMaster(0),
+      }),
+    }
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
+    })
+    const connection = await pool.connection("dev-brian")
+
+    try {
+      await connection.forward(local, "/tmp/tend-daemon-501/tend.sock")
+      await unlink(local)
+      await writeFile(local, "foreign replacement")
+      await pool.stop()
+      expect(await readFile(local, "utf8")).toBe("foreign replacement")
+    } finally {
+      finishMaster?.(0)
+      await pool.stop().catch(() => undefined)
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
   })
 
   test("registering a forward after the master is ready installs it exactly once", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-forward-late-")
     const calls: string[][] = []
     let finishMaster!: (exitCode: number) => void
     const transport: SshProcessRunner = {
       run: async (argv) => {
         calls.push([...argv])
-        return argv[1] === "-G"
-          ? {
-              exitCode: 0,
-              stdout: "hostname dev.internal\nuser brian\n",
-              stderr: "",
-            }
-          : { exitCode: 0, stdout: "", stderr: "" }
+        if (argv[1] === "-G") {
+          return {
+            exitCode: 0,
+            stdout: "hostname dev.internal\nuser brian\n",
+            stderr: "",
+          }
+        }
+        if (argv.includes("forward")) {
+          await leaveRefusingUnixSocket(forwardedLocalPath(argv))
+        }
+        return { exitCode: 0, stdout: "", stderr: "" }
       },
       spawn: (): SshProcess => ({
         exited: new Promise((resolve) => {
@@ -1789,21 +2402,29 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
         kill: () => finishMaster(0),
       }),
     }
-    const pool = createSshConnectionPool({ runner: transport, uid: 501 })
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
+    })
     const connection = await pool.connection("dev-brian")
-    const local = "/tmp/tend-ssh-501/channel.sock"
+    const local = join(runtimeDirectory, "channel.sock")
     const remote = "/tmp/tend-daemon-501/tend.sock"
 
-    await connection.ensureMaster()
-    await Promise.all([
-      connection.forward(local, remote),
-      connection.forward(local, remote),
-    ])
+    try {
+      await connection.ensureMaster()
+      await Promise.all([
+        connection.forward(local, remote),
+        connection.forward(local, remote),
+      ])
 
-    const forwards = calls.filter((argv) => argv.includes("forward"))
-    expect(forwards).toHaveLength(1)
-    expect(forwards[0]).toContain(`${local}:${remote}`)
-    await pool.stop()
+      const forwards = calls.filter((argv) => argv.includes("forward"))
+      expect(forwards).toHaveLength(1)
+      expect(forwards[0]).toContain(`${local}:${remote}`)
+    } finally {
+      await pool.stop()
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
   })
 
   test("shutdown joins an admitted late forward before it can launch", async () => {
@@ -1901,8 +2522,10 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
   })
 
   test("registration between the startup forward check and ready publication still installs", async () => {
+    const runtimeDirectory = await mkdtemp("/tmp/tend-forward-startup-")
     const calls: string[][] = []
     let finishMaster!: (exitCode: number) => void
+    let forwardServer: ReturnType<typeof Bun.serve> | undefined
     let releaseCheck!: () => void
     const checked = new Promise<void>((resolve) => {
       releaseCheck = resolve
@@ -1920,6 +2543,12 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
         if (argv.includes("check")) {
           await checked
         }
+        if (argv.includes("forward")) {
+          forwardServer = Bun.serve({
+            unix: forwardedLocalPath(argv),
+            fetch: () => new Response("forward-live"),
+          })
+        }
         return { exitCode: 0, stdout: "", stderr: "" }
       },
       spawn: (): SshProcess => ({
@@ -1929,20 +2558,30 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
         kill: () => finishMaster(0),
       }),
     }
-    const pool = createSshConnectionPool({ runner: transport, uid: 501 })
+    const pool = createSshConnectionPool({
+      runner: transport,
+      uid: process.getuid?.() ?? 0,
+      runtimeDirectory,
+    })
     const connection = await pool.connection("dev-brian")
     const startup = connection.ensureMaster()
 
-    releaseCheck()
-    await Promise.resolve()
-    const forward = connection.forward(
-      "/tmp/tend-ssh-501/channel.sock",
-      "/tmp/tend-daemon-501/tend.sock",
-    )
-    await Promise.all([startup, forward])
+    try {
+      releaseCheck()
+      await Promise.resolve()
+      const forward = connection.forward(
+        join(runtimeDirectory, "channel.sock"),
+        "/tmp/tend-daemon-501/tend.sock",
+      )
+      await Promise.all([startup, forward])
 
-    expect(calls.filter((argv) => argv.includes("forward"))).toHaveLength(1)
-    await pool.stop()
+      expect(calls.filter((argv) => argv.includes("forward"))).toHaveLength(1)
+    } finally {
+      releaseCheck()
+      await forwardServer?.stop(true)
+      await pool.stop()
+      await rm(runtimeDirectory, { recursive: true, force: true })
+    }
   })
 
   test("a failed forward installation retires the master it just opened", async () => {

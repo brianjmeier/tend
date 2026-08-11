@@ -46,6 +46,7 @@ import {
 } from "node:path"
 
 import { CONTEXT_VIEW_MODULES } from "./context-view-surface"
+import { invokeContextDiscoveryWorker } from "./context-discovery-worker-client"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
 
 export const CONTEXT_ENTRY_FILENAME = "tend.context.ts"
@@ -321,7 +322,7 @@ const collectResolvedGraph = async (
 /** The bytes `host.sync` carries. Logical paths are preserved while links are
  *  flattened to their current target bytes, so the remote tree is complete
  *  and self-contained. The same skip/cycle laws as fingerprinting apply. */
-export const collectContextTransferSnapshot = async (
+export const collectContextTransferSnapshotInProcess = async (
   directory: string,
 ): Promise<ContextTransferSnapshot> => {
   const canonicalDirectory = await realpath(directory)
@@ -1065,6 +1066,85 @@ export const collectContextTransferSnapshot = async (
   }
 }
 
+const decodeFingerprint = (value: unknown): DirectoryFingerprint => {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("whole" in value) ||
+    typeof value.whole !== "string" ||
+    !("activation" in value) ||
+    typeof value.activation !== "string"
+  ) {
+    throw new Error(
+      "The context discovery worker returned an invalid fingerprint.",
+    )
+  }
+  return Object.freeze({
+    whole: value.whole,
+    activation: value.activation,
+  })
+}
+
+const decodeSnapshot = (value: unknown): ContextTransferSnapshot => {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("files" in value) ||
+    !Array.isArray(value.files) ||
+    !("fingerprint" in value) ||
+    !("transferDigest" in value) ||
+    typeof value.transferDigest !== "string"
+  ) {
+    throw new Error("The context discovery worker returned an invalid snapshot.")
+  }
+  const files = value.files.map((file) => {
+    if (
+      typeof file !== "object" ||
+      file === null ||
+      !("path" in file) ||
+      typeof file.path !== "string" ||
+      !("contents" in file) ||
+      typeof file.contents !== "string"
+    ) {
+      throw new Error(
+        "The context discovery worker returned an invalid snapshot.",
+      )
+    }
+    return Object.freeze({ path: file.path, contents: file.contents })
+  })
+  return Object.freeze({
+    files: Object.freeze(files),
+    fingerprint: decodeFingerprint(value.fingerprint),
+    transferDigest: value.transferDigest,
+  })
+}
+
+/** Fingerprint one complete discovery pass in one disposable Bun process.
+ *  The worker is a resource boundary, not a parallelism primitive: ordering
+ *  remains the stable directory order and every byte still participates. */
+export const fingerprintContextDirectories = async (
+  directories: readonly string[],
+): Promise<readonly DirectoryFingerprint[]> => {
+  if (directories.length === 0) return Object.freeze([])
+  const value = await invokeContextDiscoveryWorker({
+    kind: "fingerprints",
+    directories,
+  })
+  if (!Array.isArray(value) || value.length !== directories.length) {
+    throw new Error(
+      "The context discovery worker returned invalid fingerprints.",
+    )
+  }
+  return Object.freeze(value.map(decodeFingerprint))
+}
+
+export const collectContextTransferSnapshot = async (
+  directory: string,
+): Promise<ContextTransferSnapshot> =>
+  decodeSnapshot(
+    await invokeContextDiscoveryWorker({ kind: "snapshot", directory }),
+  )
+
 export const collectContextTransferFiles = async (
   directory: string,
 ): Promise<ContextTransferFile[]> => [
@@ -1073,4 +1153,4 @@ export const collectContextTransferFiles = async (
 
 export const makeDirectoryFingerprinter = (): DirectoryFingerprinter =>
   async (directory) =>
-    (await collectContextTransferSnapshot(directory)).fingerprint
+    (await fingerprintContextDirectories([directory]))[0]!

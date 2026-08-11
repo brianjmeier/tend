@@ -3,6 +3,7 @@
 import { machineUnreachableMessage } from "./product-copy"
 import type { WireContext, WireSession, WireSnapshot } from "./state-document"
 import {
+  decodeArtifactGeneration,
   hasExactKeys,
   isBuildIdentity,
   isFrameKind,
@@ -297,18 +298,32 @@ export const createDaemonChannelClient = (options: {
             if (value.sequence !== sequence) refuse()
             sequence += 1
             if (value.type === "hello") {
+              const helloKeys =
+                value.artifactGeneration === undefined
+                  ? [
+                      "protocolVersion",
+                      "daemonInstanceId",
+                      "streamId",
+                      "sequence",
+                      "type",
+                      "buildId",
+                    ]
+                  : [
+                      "protocolVersion",
+                      "daemonInstanceId",
+                      "streamId",
+                      "sequence",
+                      "type",
+                      "buildId",
+                      "artifactGeneration",
+                    ]
               if (
                 sequence !== 1 ||
-                !hasExactKeys(value, [
-                  "protocolVersion",
-                  "daemonInstanceId",
-                  "streamId",
-                  "sequence",
-                  "type",
-                  "buildId",
-                ]) ||
+                !hasExactKeys(value, helloKeys) ||
                 !isBuildIdentity(value.buildId) ||
-                value.buildId !== TEND_BUILD_ID
+                value.buildId !== TEND_BUILD_ID ||
+                (value.artifactGeneration !== undefined &&
+                  decodeArtifactGeneration(value.artifactGeneration) === undefined)
               ) {
                 refuse()
               }

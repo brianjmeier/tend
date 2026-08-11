@@ -1,20 +1,24 @@
 /** Local discovery delegated to the machine daemon that will actually host it. */
 
-import { constants } from "node:fs"
-import { lstat, open } from "node:fs/promises"
-
 import type { DaemonChannelClient } from "./daemon-channel-client"
-import {
-  createDaemonChannelClient,
-  DaemonStreamCleanupError,
-} from "./daemon-channel-client"
+import { createDaemonChannelClient } from "./daemon-channel-client"
 import type { ViewStore } from "./daemon-server"
+import {
+  decodeLinuxArtifactDescriptor,
+  LINUX_ARTIFACT_DESCRIPTOR_MAX_BYTES,
+  LINUX_DAEMON_BUNDLE_MAX_BYTES,
+  LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
+  type LinuxArtifactDescriptor,
+} from "./artifact-generation"
 import {
   type ContextTransferFile,
   type ContextTransferSnapshot,
 } from "./context-discovery"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
-import { createRemoteDaemonProvisioner } from "./machine-provisioner"
+import {
+  createRemoteDaemonProvisioner,
+  type RemoteDaemonProvisioner,
+} from "./machine-provisioner"
 import {
   createBunSshProcessRunner,
   createSshConnectionPool,
@@ -27,19 +31,62 @@ import {
   type RemoteContextOwnership,
   type RemoteOwnershipLedger,
 } from "./remote-ownership"
+import {
+  createRemoteMachineSupervisor,
+  type RemoteMachineSupervisor,
+} from "./remote-machine-supervisor"
+import { readStableRegularFile } from "./stable-regular-file"
 import type { AttachCommand } from "./tend/index"
 import { hasExactKeys, isRecord, TEND_BUILD_ID } from "./wire-vocabulary"
 
 export type RemoteMachineHandle = {
   readonly id: string
   readonly label: string
-  daemon(): Promise<DaemonChannelClient>
+  /** Explicit control-plane convergence; not a data-plane reconnect hook. */
+  deployDaemon(): Promise<DaemonChannelClient>
   wrapAttach(command: AttachCommand): AttachCommand
 }
 
 export type RemoteMachineGateway = {
   resolve(host: string): Promise<RemoteMachineHandle>
   stop(): Promise<void>
+}
+
+type ShutdownOutcome =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly error: unknown }
+
+const settleShutdown = (
+  operation: () => Promise<void>,
+): Promise<ShutdownOutcome> => {
+  try {
+    return operation().then(
+      () => ({ ok: true as const }),
+      (error: unknown) => ({ ok: false as const, error }),
+    )
+  } catch (error) {
+    return Promise.resolve({ ok: false, error })
+  }
+}
+
+const throwShutdownFailures = (
+  outcomes: readonly ShutdownOutcome[],
+  fallbackMessage: string,
+): void => {
+  const failures = outcomes
+    .filter(
+      (outcome): outcome is Extract<ShutdownOutcome, { readonly ok: false }> =>
+        !outcome.ok,
+    )
+    .map(({ error }) => error)
+  if (failures.length === 1) throw failures[0]
+  if (failures.length > 1) {
+    const first = failures[0]
+    throw new AggregateError(
+      failures,
+      first instanceof Error ? first.message : fallbackMessage,
+    )
+  }
 }
 
 const packagedArtifactRefused = (): Error =>
@@ -50,68 +97,33 @@ const packagedArtifactRefused = (): Error =>
 export const readPackagedArtifact = async (
   path: string,
   maximumSize: number,
-): Promise<Uint8Array<ArrayBuffer>> => {
-  let handle: Awaited<ReturnType<typeof open>> | undefined
-  try {
-    handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
-    const before = await handle.stat()
-    if (
-      !before.isFile() ||
-      !Number.isSafeInteger(before.size) ||
-      before.size < 0 ||
-      before.size > maximumSize ||
-      (before.mode & 0o022) !== 0
-    ) {
-      throw packagedArtifactRefused()
-    }
+): Promise<Uint8Array<ArrayBuffer>> =>
+  readStableRegularFile({
+    path,
+    maximumSize,
+    accepts: (metadata) => (metadata.mode & 0o022) === 0,
+    refused: packagedArtifactRefused,
+  })
 
-    const bytes = new Uint8Array(before.size)
-    let offset = 0
-    while (offset < bytes.byteLength) {
-      const read = await handle.read(
-        bytes,
-        offset,
-        bytes.byteLength - offset,
-        offset,
-      )
-      if (read.bytesRead === 0) throw packagedArtifactRefused()
-      offset += read.bytesRead
-    }
-    const overflow = new Uint8Array(1)
-    const extra = await handle.read(overflow, 0, 1, bytes.byteLength)
-    const after = await handle.stat()
-    const standing = await lstat(path)
-    if (
-      extra.bytesRead !== 0 ||
-      !after.isFile() ||
-      after.dev !== before.dev ||
-      after.ino !== before.ino ||
-      after.uid !== before.uid ||
-      after.gid !== before.gid ||
-      after.mode !== before.mode ||
-      after.size !== before.size ||
-      after.mtimeMs !== before.mtimeMs ||
-      after.ctimeMs !== before.ctimeMs ||
-      bytes.byteLength !== after.size ||
-      standing.isSymbolicLink() ||
-      !standing.isFile() ||
-      standing.dev !== after.dev ||
-      standing.ino !== after.ino ||
-      standing.uid !== after.uid ||
-      standing.gid !== after.gid ||
-      standing.mode !== after.mode ||
-      standing.size !== after.size ||
-      standing.mtimeMs !== after.mtimeMs ||
-      standing.ctimeMs !== after.ctimeMs
-    ) {
-      throw packagedArtifactRefused()
-    }
-    return bytes
-  } catch {
-    throw packagedArtifactRefused()
-  } finally {
-    await handle?.close().catch(() => undefined)
-  }
+/** One package-owned descriptor promise is shared by every machine behind a
+ * gateway. A rejected read remains cached too: package bytes are immutable for
+ * the daemon lifetime, and retrying a changed standing path would split the
+ * machine fleet across different artifact facts. */
+export const createPackagedLinuxArtifactDescriptorReader = (
+  path: string,
+  read: typeof readPackagedArtifact = readPackagedArtifact,
+): (() => Promise<LinuxArtifactDescriptor>) => {
+  let reading: Promise<LinuxArtifactDescriptor> | undefined
+  return () =>
+    (reading ??= read(path, LINUX_ARTIFACT_DESCRIPTOR_MAX_BYTES)
+      .then((bytes) => {
+        const descriptor = decodeLinuxArtifactDescriptor(bytes)
+        if (descriptor === undefined) throw packagedArtifactRefused()
+        return descriptor
+      })
+      .catch(() => {
+        throw packagedArtifactRefused()
+      }))
 }
 
 /** Production gateway: identity, ControlMaster, carried daemon and tunneled
@@ -119,6 +131,7 @@ export const readPackagedArtifact = async (
 export const createSshMachineGateway = (options: {
   readonly linuxRuntimePath: string
   readonly linuxDaemonBundlePath: string
+  readonly linuxArtifactDescriptorPath: string
   readonly remoteRoot?: string
   readonly runner?: SshProcessRunner
   readonly uid?: number
@@ -129,6 +142,9 @@ export const createSshMachineGateway = (options: {
     state: "ready" | "reconnecting",
   ) => void
 }): RemoteMachineGateway => {
+  const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
+    options.linuxArtifactDescriptorPath,
+  )
   const pool = createSshConnectionPool({
     runner: options.runner ?? createBunSshProcessRunner(),
     ...(options.uid === undefined ? {} : { uid: options.uid }),
@@ -138,13 +154,42 @@ export const createSshMachineGateway = (options: {
     ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
     onState: options.onState,
   })
-  const machines = new Map<string, RemoteMachineHandle>()
+  const machines = new Map<
+    string,
+    {
+      readonly handle: RemoteMachineHandle
+      readonly provisioner: RemoteDaemonProvisioner
+    }
+  >()
+  let stopped = false
+  let stopping: Promise<void> | undefined
+  const resolutionAbort = new AbortController()
+
+  const unavailable = (machine: string): Error =>
+    new Error(machineUnreachableMessage(machine))
 
   return {
     resolve: async (host) => {
-      const connection = await pool.connection(host)
+      if (stopped) throw unavailable(host)
+      let stopLookup!: () => void
+      const stoppedLookup = new Promise<never>((_resolve, reject) => {
+        stopLookup = () => reject(unavailable(host))
+        resolutionAbort.signal.addEventListener("abort", stopLookup, {
+          once: true,
+        })
+      })
+      let connection: Awaited<ReturnType<typeof pool.connection>>
+      try {
+        connection = await Promise.race([
+          pool.connection(host),
+          stoppedLookup,
+        ])
+      } finally {
+        resolutionAbort.signal.removeEventListener("abort", stopLookup)
+      }
+      if (stopped) throw unavailable(connection.id)
       const existing = machines.get(connection.id)
-      if (existing !== undefined) return existing
+      if (existing !== undefined) return existing.handle
       const localSocketPath = connection.controlPath.replace(/\.ctl$/, ".sock")
       const provisioner = createRemoteDaemonProvisioner({
         connection,
@@ -154,18 +199,25 @@ export const createSshMachineGateway = (options: {
         ...(options.remoteRoot === undefined
           ? {}
           : { remoteRoot: options.remoteRoot }),
+        readArtifactDescriptor,
         readRuntimeArchive: () =>
-          readPackagedArtifact(options.linuxRuntimePath, 64 * 1024 * 1024),
+          readPackagedArtifact(
+            options.linuxRuntimePath,
+            LINUX_RUNTIME_ARCHIVE_MAX_BYTES,
+          ),
         readDaemonBundle: () =>
-          readPackagedArtifact(options.linuxDaemonBundlePath, 1024 * 1024),
+          readPackagedArtifact(
+            options.linuxDaemonBundlePath,
+            LINUX_DAEMON_BUNDLE_MAX_BYTES,
+          ),
         ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
       })
       let client: DaemonChannelClient | undefined
       const machine: RemoteMachineHandle = {
         id: connection.id,
         label: host,
-        daemon: async () => {
-          const channel = await provisioner.ensure()
+        deployDaemon: async () => {
+          const channel = await provisioner.deploy()
           client ??= createDaemonChannelClient({
             socketPath: channel.socketPath,
             machineId: connection.id,
@@ -174,10 +226,32 @@ export const createSshMachineGateway = (options: {
         },
         wrapAttach: (command) => connection.wrapAttach(command),
       }
-      machines.set(connection.id, machine)
+      machines.set(connection.id, { handle: machine, provisioner })
       return machine
     },
-    stop: () => pool.stop(),
+    stop: () => {
+      if (stopping !== undefined) return stopping
+      stopped = true
+      resolutionAbort.abort()
+      const owned = [...machines.entries()].sort(([left], [right]) =>
+        left.localeCompare(right),
+      )
+      stopping = (async () => {
+        const provisionerOutcomes = await Promise.all(
+          owned.map(([, { provisioner }]) =>
+            settleShutdown(() => provisioner.stop()),
+          ),
+        )
+        /* Provisioners relinquish connection-owned pending work; the pool must
+           therefore remain the final phase that aborts and joins that custody. */
+        const poolOutcome = await settleShutdown(() => pool.stop())
+        throwShutdownFailures(
+          [...provisionerOutcomes, poolOutcome],
+          "Remote machine shutdown failed.",
+        )
+      })()
+      return stopping
+    },
   }
 }
 
@@ -307,19 +381,19 @@ export const createRemoteContextCoordinator = (options: {
   readonly collectFiles?: (directory: string) => Promise<ContextTransferFile[]>
   readonly stateDirectory?: string
   readonly openOwnershipLedger?: typeof openRemoteOwnershipLedger
-  readonly sleep?: (milliseconds: number) => Promise<void>
+  readonly sleep?: (
+    milliseconds: number,
+    signal?: AbortSignal,
+  ) => Promise<void>
 }): RemoteContextCoordinator => {
-  const sleep = options.sleep ?? Bun.sleep
   const contexts = new Map<string, HostedContext>()
   const declarations = new Map<string, RemoteDeclaration>()
   const machines = new Map<
     string,
     {
       readonly machine: RemoteMachineHandle
-      readonly client: DaemonChannelClient
       readonly snapshots: RemoteSnapshotMachine
-      readonly abort: AbortController
-      readonly stream: Promise<void>
+      readonly supervisor: RemoteMachineSupervisor
     }
   >()
   const viewSources = new Map<string, string>()
@@ -429,6 +503,7 @@ export const createRemoteContextCoordinator = (options: {
       )
       if (previous === undefined) durable.push(ownershipOf(candidate))
       await ownershipLedger?.replace(durable)
+      if (stopped) return undefined
       declarations.set(input.contextId, candidate)
       snapshots.registerContext(input.contextId, input.title)
       return candidate
@@ -574,72 +649,43 @@ export const createRemoteContextCoordinator = (options: {
     !(error instanceof AggregateError) &&
     error.message === machineUnreachableMessage(machineId)
 
-  const startMachine = (
-    machine: RemoteMachineHandle,
-    client: DaemonChannelClient,
-    snapshots: RemoteSnapshotMachine,
-  ) => {
-    const abort = new AbortController()
-    const stream = (async () => {
-      let attempt = 0
-      while (!stopped && !abort.signal.aborted) {
-        let publisher:
-          | ReturnType<RemoteSnapshotMachine["beginStream"]>
-          | undefined
-        try {
-          /* Re-enter the Machine boundary on every stream generation. The
-             provisioner re-probes health here, so a daemon that died while
-             the SSH master survived is restored before the stream retries. */
-          const streamClient = await machine.daemon()
-          await streamClient.readSnapshots({
-            signal: abort.signal,
-            onOpen: ({ daemonInstanceId, streamId }) => {
-              publisher = snapshots.beginStream(daemonInstanceId, streamId)
-              attempt = 0
-            },
-            onSnapshot: async (snapshot) => {
-              if (publisher === undefined) {
-                throw new Error(machineUnreachableMessage(machine.id))
-              }
-              for (const context of snapshot.contexts) {
-                if (context.view === null) continue
-                const key = viewKey(
-                  machine.id,
-                  context.id,
-                  context.view.fingerprint,
-                )
-                if (!viewSources.has(key)) {
-                  const source = await streamClient.view(
-                    context.id,
-                    context.view.fingerprint,
-                    { signal: abort.signal },
-                  )
-                  if (stopped || abort.signal.aborted) return
-                  viewSources.set(key, source)
-                }
-              }
-              if (stopped || abort.signal.aborted) return
-              publisher.publish(snapshot)
-              pruneViewSources(machine.id)
-            },
-            onClosed: () => {
-              if (!stopped && !abort.signal.aborted) {
-                snapshots.setState("reconnecting")
-              }
-            },
-          })
-        } catch (error) {
-          if (error instanceof DaemonStreamCleanupError) throw error
-          if (!stopped && !abort.signal.aborted) {
-            snapshots.setState("reconnecting")
+  const supervisorFor = (machine: RemoteMachineHandle) => {
+    const existing = machines.get(machine.id)
+    if (existing !== undefined) return existing
+    const snapshots = options.merger.machine(machine.id, machine.label)
+    const supervisor = createRemoteMachineSupervisor({
+      machine,
+      snapshots,
+      prepareSnapshot: async (client, snapshot, signal) => {
+        for (const context of snapshot.contexts) {
+          if (context.view === null) continue
+          const key = viewKey(
+            machine.id,
+            context.id,
+            context.view.fingerprint,
+          )
+          if (!viewSources.has(key)) {
+            const source = await client.view(
+              context.id,
+              context.view.fingerprint,
+              { signal },
+            )
+            if (stopped || signal.aborted) return
+            viewSources.set(key, source)
           }
         }
-        if (stopped || abort.signal.aborted) return
-        await sleep(Math.min(100 * 2 ** attempt, 2_000))
-        attempt = Math.min(attempt + 1, 5)
-      }
-    })()
-    machines.set(machine.id, { machine, client, snapshots, abort, stream })
+        if (stopped || signal.aborted) return
+        return () => pruneViewSources(machine.id)
+      },
+      ...(options.sleep === undefined
+        ? {}
+        : { wait: options.sleep }),
+    })
+    const managed = { machine, snapshots, supervisor }
+    /* Canonical installation is deliberately synchronous. Two authored aliases
+       cannot cross an await between observing and claiming this machine id. */
+    machines.set(machine.id, managed)
+    return managed
   }
 
   const noUpdate = (contextId: string): Error =>
@@ -663,26 +709,14 @@ export const createRemoteContextCoordinator = (options: {
     ) {
       rejectDuplicateSource()
     }
-    let running = machines.get(machine.id)
-    const snapshots = options.merger.machine(machine.id, machine.label)
+    const running = supervisorFor(machine)
+    const snapshots = running.snapshots
     const declaration = await publishDeclaration(input, machine, snapshots)
     if (declaration === undefined) return undefined
     if (stopped) return undefined
-    if (running === undefined) {
-      let client: DaemonChannelClient
-      try {
-        client = await machine.daemon()
-      } catch (error) {
-        if (stopped) return undefined
-        if (!isUnavailable(machine.id, error)) throw error
-        snapshots.setState("reconnecting")
-        return undefined
-      }
-      if (stopped) return undefined
-      startMachine(machine, client, snapshots)
-      running = machines.get(machine.id)!
-    }
-    return { machine, client: running.client, snapshots: running.snapshots }
+    const client = await running.supervisor.connect()
+    if (stopped || client === undefined) return undefined
+    return { machine, client, snapshots }
   }
 
   const removalFingerprint = (
@@ -699,16 +733,9 @@ export const createRemoteContextCoordinator = (options: {
     if (declaration === undefined) return true
     const hosted = contexts.get(contextId)
     if (!remotelyRetired.has(declaration)) {
-      let client: DaemonChannelClient
-      try {
-        client = hosted?.client ?? (await declaration.machine.daemon())
-      } catch (error) {
-        if (stopped) return false
-        if (!isUnavailable(declaration.machine.id, error)) throw error
-        declaration.snapshots.setState("reconnecting")
-        return false
-      }
-      if (stopped) return false
+      const managed = supervisorFor(declaration.machine)
+      const client = hosted?.client ?? (await managed.supervisor.connect())
+      if (stopped || client === undefined) return false
       const fingerprint = removalFingerprint(
         contextId,
         hosted?.activeFingerprint ?? hosted?.fingerprint ?? declaration.fingerprint,
@@ -1104,9 +1131,12 @@ export const createRemoteContextCoordinator = (options: {
       const hosted = contexts.get(contextId)
       if (hosted !== undefined) return hosted.client
       const machineId = declarations.get(contextId)?.machine.id
-      return machineId === undefined ? undefined : machines.get(machineId)?.client
+      return machineId === undefined
+        ? undefined
+        : machines.get(machineId)?.supervisor.currentClient()
     },
-    clientForMachine: (machineId) => machines.get(machineId)?.client,
+    clientForMachine: (machineId) =>
+      machines.get(machineId)?.supervisor.currentClient(),
     machineForContext: (contextId) => declarations.get(contextId)?.machine.id,
     terminalForContext: (contextId) => {
       return declarations.get(contextId)?.terminalId
@@ -1139,33 +1169,22 @@ export const createRemoteContextCoordinator = (options: {
       stopped = true
       operationAbort.abort()
       stopping = (async () => {
-        for (const machine of machines.values()) machine.abort.abort()
-        let gatewayStopping:
-          | Promise<{ readonly ok: true } | { readonly ok: false; error: unknown }>
-        try {
-          gatewayStopping = options.gateway.stop().then(
-            () => ({ ok: true as const }),
-            (error: unknown) => ({ ok: false as const, error }),
+        const supervisorStops = [...machines.entries()]
+          .sort(([left], [right]) => left.localeCompare(right))
+          .map(([, { supervisor }]) =>
+            settleShutdown(() => supervisor.stop()),
           )
-        } catch (error) {
-          gatewayStopping = Promise.resolve({ ok: false as const, error })
-        }
+        const gatewayStopping = settleShutdown(() => options.gateway.stop())
+        const supervisorOutcomes = await Promise.all(supervisorStops)
         await ready.catch(() => undefined)
         await Promise.allSettled([...activeOperations])
         await ownershipWrite.catch(() => undefined)
-        const streamOutcomes = await Promise.allSettled(
-          [...machines.values()].map((machine) => machine.stream),
-        )
         try {
           const outcome = await gatewayStopping
-          const streamFailure = streamOutcomes.find(
-            (
-              streamOutcome,
-            ): streamOutcome is PromiseRejectedResult =>
-              streamOutcome.status === "rejected",
+          throwShutdownFailures(
+            [...supervisorOutcomes, outcome],
+            "Remote context shutdown failed.",
           )
-          if (streamFailure !== undefined) throw streamFailure.reason
-          if (!outcome.ok) throw outcome.error
         } finally {
           viewSources.clear()
         }

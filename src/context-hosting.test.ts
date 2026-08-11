@@ -2331,6 +2331,295 @@ describe("the walking skeleton", () => {
     expect(removed).toEqual(["remote"])
   })
 
+  test("pre-wire reconciliation publishes local truth without awaiting remote convergence", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-local-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    const writer = await openStateWriter({ stateDirectory })
+    let noteSyncEntered!: () => void
+    let releaseSync!: () => void
+    const syncEntered = new Promise<void>((resolve) => {
+      noteSyncEntered = resolve
+    })
+    const syncHeld = new Promise<void>((resolve) => {
+      releaseSync = resolve
+    })
+    let syncCompleted = false
+    const host = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      pollIntervalMs: 0,
+      remoteContexts: {
+        ready: async () => {},
+        ownershipForSource: () => undefined,
+        ownershipClaims: () => [],
+        syncContext: async () => {
+          noteSyncEntered()
+          await syncHeld
+          syncCompleted = true
+        },
+        removeContext: async () => true,
+        setReloadFailure: () => {},
+        setCollision: () => {},
+        reconcileSources: async () => {},
+      },
+    })
+    running.push({ host, writer })
+    await writeContextDirectory(
+      contextsRoot,
+      "shells",
+      staticContextSource("shells", "Shells"),
+    )
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      sshContextSource("workers", "Workers", "dev-brian"),
+    )
+
+    await host.reconcileBeforeServing()
+
+    expect(contextsOf(writer).map(({ id }) => id)).toEqual(["shells"])
+    expect(host.declaredFacts("shells")).toBeDefined()
+    expect(syncCompleted).toBe(false)
+    await syncEntered
+
+    const convergence = host.tick()
+    await Promise.resolve()
+    expect(syncCompleted).toBe(false)
+    releaseSync()
+    await convergence
+    expect(syncCompleted).toBe(true)
+  })
+
+  test("pre-wire reconciliation fences a new remote duplicate before either owner activates", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-collision-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    const writer = await openStateWriter({ stateDirectory })
+    const collisions: Array<{ contextId: string; detail: string | null }> = []
+    let syncs = 0
+    const host = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      pollIntervalMs: 0,
+      remoteContexts: {
+        ready: async () => {},
+        ownershipForSource: () => undefined,
+        ownershipClaims: () => [],
+        syncContext: async () => {
+          syncs += 1
+        },
+        removeContext: async () => true,
+        setReloadFailure: () => {},
+        setCollision: (contextId, detail) => {
+          collisions.push({ contextId, detail })
+        },
+        reconcileSources: async () => {},
+      },
+    })
+    running.push({ host, writer })
+    await writeContextDirectory(
+      contextsRoot,
+      "local-home",
+      staticContextSource("shared", "Local"),
+    )
+    await writeContextDirectory(
+      contextsRoot,
+      "remote-home",
+      sshContextSource("shared", "Remote", "dev-brian"),
+    )
+
+    await host.reconcileBeforeServing()
+
+    expect(host.declaredFacts("shared")).toBeUndefined()
+    expect(contextsOf(writer)).toEqual([
+      expect.objectContaining({
+        id: "shared",
+        conditions: [expect.objectContaining({ kind: "duplicate-id" })],
+      }),
+    ])
+    expect(collisions.at(-1)?.detail).toBe(
+      'The context "shared" has duplicate declarations.',
+    )
+    expect(syncs).toBe(0)
+    await host.tick()
+  })
+
+  test("pre-wire reconciliation keeps durable remote ownership while a local transition waits", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-transition-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    const writer = await openStateWriter({ stateDirectory })
+    let noteRemovalEntered!: () => void
+    let releaseRemoval!: () => void
+    const removalEntered = new Promise<void>((resolve) => {
+      noteRemovalEntered = resolve
+    })
+    const removalHeld = new Promise<void>((resolve) => {
+      releaseRemoval = resolve
+    })
+    const host = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      pollIntervalMs: 0,
+      remoteContexts: {
+        ready: async () => {},
+        ownershipForSource: (sourceName) =>
+          sourceName === "shared-home" ? { contextId: "shared" } : undefined,
+        ownershipClaims: () => [
+          { contextId: "shared", sourceName: "shared-home" },
+        ],
+        syncContext: async () => {},
+        removeContext: async () => {
+          noteRemovalEntered()
+          await removalHeld
+          return true
+        },
+        setReloadFailure: () => {},
+        setCollision: () => {},
+        reconcileSources: async () => {},
+      },
+    })
+    running.push({ host, writer })
+    await writeContextDirectory(
+      contextsRoot,
+      "shared-home",
+      staticContextSource("shared", "Local replacement"),
+    )
+
+    await host.reconcileBeforeServing()
+
+    expect(host.declaredFacts("shared")).toBeUndefined()
+    expect(contextsOf(writer)).toEqual([])
+    await removalEntered
+    releaseRemoval()
+    await host.tick()
+    expect(host.declaredFacts("shared")).toBeDefined()
+  })
+
+  test("stop joins first background convergence without arming a later poll", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-stop-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    const writer = await openStateWriter({ stateDirectory })
+    let noteSyncEntered!: () => void
+    let releaseSync!: () => void
+    const syncEntered = new Promise<void>((resolve) => {
+      noteSyncEntered = resolve
+    })
+    const syncHeld = new Promise<void>((resolve) => {
+      releaseSync = resolve
+    })
+    let reconciliations = 0
+    let scheduledPolls = 0
+    const host = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      pollIntervalMs: 500,
+      timers: {
+        setTimeout: (callback) => {
+          scheduledPolls += 1
+          return callback
+        },
+        clearTimeout: () => {},
+      },
+      remoteContexts: {
+        ready: async () => {},
+        ownershipForSource: () => undefined,
+        ownershipClaims: () => [],
+        syncContext: async () => {
+          noteSyncEntered()
+          await syncHeld
+        },
+        removeContext: async () => true,
+        setReloadFailure: () => {},
+        setCollision: () => {},
+        reconcileSources: async () => {
+          reconciliations += 1
+        },
+      },
+    })
+    running.push({ host, writer })
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      sshContextSource("workers", "Workers", "dev-brian"),
+    )
+
+    await host.reconcileBeforeServing()
+    host.startPolling()
+    await syncEntered
+    let stopped = false
+    const stopping = host.stop().then(() => {
+      stopped = true
+    })
+    await Promise.resolve()
+    expect(stopped).toBe(false)
+    releaseSync()
+    await stopping
+
+    expect(reconciliations).toBe(0)
+    expect(scheduledPolls).toBe(0)
+  })
+
+  test("a post-wire first-convergence defect is owned, reported, and retried by polling", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-pre-wire-failure-"))
+    const contextsRoot = join(root, "contexts")
+    const stateDirectory = join(root, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    const writer = await openStateWriter({ stateDirectory })
+    const failure = new Error("remote convergence defect")
+    const reported: unknown[] = []
+    const scheduled: Array<() => void> = []
+    const host = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      pollIntervalMs: 500,
+      timers: {
+        setTimeout: (callback) => {
+          scheduled.push(callback)
+          return callback
+        },
+        clearTimeout: () => {},
+      },
+      reportReconciliationFailure: (error) => {
+        reported.push(error)
+      },
+      remoteContexts: {
+        ready: async () => {},
+        ownershipForSource: () => undefined,
+        ownershipClaims: () => [],
+        syncContext: async () => {
+          throw failure
+        },
+        removeContext: async () => true,
+        setReloadFailure: () => {},
+        setCollision: () => {},
+        reconcileSources: async () => {},
+      },
+    })
+    running.push({ host, writer })
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      sshContextSource("workers", "Workers", "dev-brian"),
+    )
+
+    await host.reconcileBeforeServing()
+    host.startPolling()
+    await eventually(() => expect(reported).toEqual([failure]))
+    expect(scheduled).toHaveLength(1)
+  })
+
   test("an unchanged ssh context recovers on the next hosting poll after its first daemon admission fails", async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-remote-recovery-"))
     const contextsRoot = join(root, "contexts")
@@ -2394,7 +2683,7 @@ describe("the walking skeleton", () => {
       resolve: async () => ({
         id: machineId,
         label: "dev-brian",
-        daemon: async () => {
+        deployDaemon: async () => {
           daemonAdmissions += 1
           if (daemonAdmissions === 1) {
             throw new Error(`The machine "${machineId}" is unreachable.`)

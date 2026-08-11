@@ -5,7 +5,8 @@
  * canonical `user@hostname`. No SSH configuration parser is duplicated here.
  */
 
-import { lstat, mkdir } from "node:fs/promises"
+import { lstat, mkdir, unlink } from "node:fs/promises"
+import { createConnection } from "node:net"
 
 import {
   machineUnreachableMessage,
@@ -31,11 +32,22 @@ export type SshCommandRunner = {
 export type SshProcess = {
   /** Settles only after the underlying operating-system process has exited. */
   readonly exited: Promise<number>
+  /** Present only on a process spawned with held-open stdin. */
+  readonly releaseStdin?: () => void
   kill(signal?: "SIGTERM" | "SIGKILL"): void
 }
 
+export type SshCustodyProcess = SshProcess & {
+  /** Deliver EOF without signaling the process. This is the normal ownership
+   * release; forceful retirement is a separate operation. */
+  releaseStdin(): void
+}
+
 export type SshProcessRunner = SshCommandRunner & {
-  spawn(argv: readonly string[]): SshProcess
+  spawn(
+    argv: readonly string[],
+    options?: { readonly holdStdinOpen?: true },
+  ): SshProcess
 }
 
 /** Build one idempotent custody boundary for SSH children. Retirement is not
@@ -67,6 +79,22 @@ export const createSshProcessRetirer = (
         if (!didExit) return false
         await joined
         return true
+      }
+      await Promise.resolve()
+      if (didExit) {
+        await joined
+        return
+      }
+      try {
+        process.releaseStdin?.()
+      } catch {
+        /* EOF is the graceful path. A broken release callback must not leave
+           the owned process alive; TERM/KILL below remain authoritative. */
+      }
+      await Promise.resolve()
+      if (didExit) {
+        await joined
+        return
       }
       process.kill("SIGTERM")
       if (await waitForExit(1_500)) return
@@ -174,15 +202,40 @@ export const createBunSshProcessRunner = (options?: {
         runOptions?.signal?.removeEventListener("abort", abort)
       }
     },
-    spawn: (argv) => {
-      const process = Bun.spawn([...argv], {
-        stdin: "ignore",
+    spawn: (argv, spawnOptions) => {
+      const holdStdinOpen = spawnOptions?.holdStdinOpen === true
+      const child = Bun.spawn([...argv], {
+        stdin: holdStdinOpen ? "pipe" : "ignore",
         stdout: "ignore",
         stderr: "ignore",
       })
+      let custodyInput = holdStdinOpen ? child.stdin : undefined
+      const releaseCustodyInput = (): void => {
+        const input = custodyInput
+        custodyInput = undefined
+        try {
+          input?.end()
+        } catch {
+          /* Process exit still closes the descriptor and remains authoritative. */
+        }
+      }
       return {
-        exited: process.exited,
-        kill: (signal = "SIGTERM") => process.kill(signal),
+        exited: child.exited.finally(releaseCustodyInput),
+        releaseStdin: releaseCustodyInput,
+        kill: (signal = "SIGTERM") => {
+          try {
+            globalThis.process.kill(child.pid, signal)
+          } catch (error) {
+            if (
+              typeof error !== "object" ||
+              error === null ||
+              !("code" in error) ||
+              error.code !== "ESRCH"
+            ) {
+              throw error
+            }
+          }
+        },
       }
     },
   }
@@ -200,9 +253,10 @@ export type SshConnection = {
       readonly signal?: AbortSignal
     },
   ): Promise<SshCommandResult>
-  /** A long-lived multiplexed remote channel. Killing the returned local SSH
-   *  process closes that channel and therefore the foreground remote owner. */
-  spawnRemote(argv: readonly string[]): Promise<SshProcess>
+  /** A dedicated non-multiplexed channel whose held-open stdin is an EOF
+   *  tether to local custody. Callers explicitly release the remote owner;
+   *  exact remote retirement remains the partition fallback. */
+  spawnRemote(argv: readonly string[]): Promise<SshCustodyProcess>
   forward(localSocketPath: string, remoteSocketPath: string): Promise<void>
   wrapAttach(
     command: import("./tend/index").AttachCommand,
@@ -390,6 +444,13 @@ export const createSshConnectionPool = (options: {
       { readonly local: string; readonly remote: string } | undefined
     let forwardReady = false
     let forwarding: Promise<void> | undefined
+    let forwardCustody:
+      | {
+          readonly path: string
+          readonly device: number
+          readonly inode: number
+        }
+      | undefined
     const remoteRuns = new Set<Promise<void>>()
     const remoteRunAborts = new Set<AbortController>()
     const remoteProcesses = new Set<SshProcess>()
@@ -454,29 +515,6 @@ export const createSshConnectionPool = (options: {
       }
     }
 
-    const installForward = async (
-      signal?: AbortSignal,
-    ): Promise<typeof forwardMapping> => {
-      const mapping = forwardMapping
-      if (mapping === undefined) return undefined
-      const result = await runSshCommand(
-        [
-          "ssh",
-          "-S",
-          controlPath,
-          "-O",
-          "forward",
-          "-L",
-          `${mapping.local}:${mapping.remote}`,
-          "--",
-          host,
-        ],
-        signal === undefined ? undefined : { signal },
-      )
-      if (result.exitCode !== 0) throw machineUnavailable(id)
-      return mapping
-    }
-
     const preparePaths = async (): Promise<void> => {
       if (
         !runtimeDirectory.startsWith("/") ||
@@ -507,6 +545,163 @@ export const createSshConnectionPool = (options: {
       ) {
         throw machineUnavailable(id)
       }
+    }
+
+    const inspectForwardPath = async (path: string) => {
+      try {
+        return await lstat(path)
+      } catch (error) {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          Reflect.get(error, "code") === "ENOENT"
+        ) {
+          return undefined
+        }
+        throw machineUnavailable(id)
+      }
+    }
+
+    const sameSocket = (
+      path: string,
+      socket: Awaited<ReturnType<typeof lstat>>,
+      expected?: typeof forwardCustody,
+    ): boolean =>
+      !socket.isSymbolicLink() &&
+      socket.isSocket() &&
+      socket.uid === uid &&
+      (expected === undefined ||
+        (expected.path === path &&
+          expected.device === socket.dev &&
+          expected.inode === socket.ino))
+
+    const probeForwardSocket = (
+      path: string,
+    ): Promise<"live" | "stale"> =>
+      new Promise((resolve, reject) => {
+        const socket = createConnection({ path })
+        socket.once("connect", () => {
+          socket.destroy()
+          resolve("live")
+        })
+        socket.once("error", (error) => {
+          socket.destroy()
+          // macOS can report either code for an orphaned Unix socket path.
+          // A second lstat below distinguishes an orphan from raced absence.
+          const code = Reflect.get(error, "code")
+          if (code === "ENOENT" || code === "ECONNREFUSED") {
+            resolve("stale")
+            return
+          }
+          reject(machineUnavailable(id))
+        })
+      })
+
+    const prepareForwardPath = async (path: string): Promise<void> => {
+      await preparePaths()
+      const observed = await inspectForwardPath(path)
+      if (observed === undefined) {
+        forwardCustody = undefined
+        return
+      }
+      if (!sameSocket(path, observed)) throw machineUnavailable(id)
+
+      const state = await probeForwardSocket(path)
+      if (state === "live") throw machineUnavailable(id)
+
+      const confirmed = await inspectForwardPath(path)
+      if (confirmed === undefined) {
+        forwardCustody = undefined
+        return
+      }
+      if (
+        !sameSocket(path, confirmed) ||
+        confirmed.dev !== observed.dev ||
+        confirmed.ino !== observed.ino
+      ) {
+        throw machineUnavailable(id)
+      }
+      try {
+        await unlink(path)
+      } catch {
+        throw machineUnavailable(id)
+      }
+      if ((await inspectForwardPath(path)) !== undefined) {
+        throw machineUnavailable(id)
+      }
+      forwardCustody = undefined
+    }
+
+    /** OpenSSH's success status is not proof that a StreamLocal endpoint was
+     * installed. The connection owner establishes absence, runs the mux
+     * operation, and adopts only the fresh socket it can verify itself. */
+    const installForward = async (
+      signal?: AbortSignal,
+    ): Promise<typeof forwardMapping> => {
+      const mapping = forwardMapping
+      if (mapping === undefined) return undefined
+      await prepareForwardPath(mapping.local)
+      const result = await runSshCommand(
+        [
+          "ssh",
+          "-S",
+          controlPath,
+          "-O",
+          "forward",
+          "-L",
+          `${mapping.local}:${mapping.remote}`,
+          "--",
+          host,
+        ],
+        signal === undefined ? undefined : { signal },
+      )
+      if (result.exitCode !== 0) throw machineUnavailable(id)
+      const installed = await inspectForwardPath(mapping.local)
+      if (installed === undefined || !sameSocket(mapping.local, installed)) {
+        throw machineUnavailable(id)
+      }
+      forwardCustody = {
+        path: mapping.local,
+        device: installed.dev,
+        inode: installed.ino,
+      }
+      return mapping
+    }
+
+    const cleanForwardPath = async (): Promise<void> => {
+      const custody = forwardCustody
+      if (custody === undefined) return
+      try {
+        const observed = await inspectForwardPath(custody.path)
+        if (
+          observed === undefined ||
+          !sameSocket(custody.path, observed, custody)
+        ) {
+          return
+        }
+        await unlink(custody.path)
+      } catch {
+        /* Cleanup is best-effort; a changed occupant is outside our custody. */
+      }
+    }
+
+    const ownedForwardIsLive = async (): Promise<boolean> => {
+      const mapping = forwardMapping
+      const custody = forwardCustody
+      if (mapping === undefined || custody === undefined) return false
+      const observed = await inspectForwardPath(mapping.local)
+      if (
+        observed === undefined ||
+        !sameSocket(mapping.local, observed, custody) ||
+        (await probeForwardSocket(mapping.local)) !== "live"
+      ) {
+        return false
+      }
+      const confirmed = await inspectForwardPath(mapping.local)
+      return (
+        confirmed !== undefined &&
+        sameSocket(mapping.local, confirmed, custody)
+      )
     }
 
     const scheduleReconnect = (): void => {
@@ -549,6 +744,8 @@ export const createSshConnectionPool = (options: {
         "-o",
         "ExitOnForwardFailure=yes",
         "-o",
+        // OpenSSH keeps this defense in depth; explicit endpoint custody above
+        // is the mechanism that proves Tend installed the advertised socket.
         "StreamLocalBindUnlink=yes",
         "-S",
         controlPath,
@@ -590,6 +787,7 @@ export const createSshConnectionPool = (options: {
           throw machineUnavailable(id)
         }
       }
+      let forwardInstallationFailed = false
       try {
         let waitedMilliseconds = 0
         for (let attempt = 0; ; attempt += 1) {
@@ -600,7 +798,13 @@ export const createSshConnectionPool = (options: {
           )
           assertCurrent()
           if (checked.exitCode === 0) {
-            const installed = await installForward(startupAbort.signal)
+            let installed: typeof forwardMapping
+            try {
+              installed = await installForward(startupAbort.signal)
+            } catch (error) {
+              forwardInstallationFailed = forwardMapping !== undefined
+              throw error
+            }
             assertCurrent()
             forwardReady =
               installed !== undefined && installed === forwardMapping
@@ -626,6 +830,9 @@ export const createSshConnectionPool = (options: {
         startupAbort.abort()
         if (child === spawned) child = undefined
         await retireProcess(spawned)
+        if (forwardInstallationFailed && !closed) {
+          scheduleReconnect()
+        }
         throw error
       }
     }
@@ -682,22 +889,37 @@ export const createSshConnectionPool = (options: {
         ) {
           throw machineUnavailable(id)
         }
-        const spawned = options.runner.spawn([
-          "ssh",
-          "-S",
-          controlPath,
-          "--",
-          host,
-          remoteCommand(argv),
-        ])
-        remoteProcesses.add(spawned)
-        void spawned.exited.then(
-          () => remoteProcesses.delete(spawned),
+        const spawned = options.runner.spawn(
+          [
+            "ssh",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ControlMaster=no",
+            "-o",
+            "ControlPath=none",
+            "--",
+            host,
+            remoteCommand(argv),
+          ],
+          { holdStdinOpen: true },
+        )
+        const releaseStdin = (
+          spawned as SshProcess & { readonly releaseStdin?: unknown }
+        ).releaseStdin
+        if (typeof releaseStdin !== "function") {
+          await retireProcess(spawned)
+          throw machineUnavailable(id)
+        }
+        const custodyProcess = spawned as SshCustodyProcess
+        remoteProcesses.add(custodyProcess)
+        void custodyProcess.exited.then(
+          () => remoteProcesses.delete(custodyProcess),
           () => {
             remoteProcessExitObservationFailed = true
           },
         )
-        return spawned
+        return custodyProcess
       },
       forward: async (localSocketPath, remoteSocketPath) => {
         const safeSocket = (path: string, local: boolean): boolean =>
@@ -721,25 +943,29 @@ export const createSshConnectionPool = (options: {
           local: localSocketPath,
           remote: remoteSocketPath,
         }
-        forwarding ??= (async () => {
-          await connection.ensureMaster()
-          const active = child
-          if (closed || !ready || active === undefined) {
-            throw machineUnavailable(id)
-          }
-          if (!forwardReady) {
+        const grant =
+          forwarding ??
+          (async () => {
+            await connection.ensureMaster()
+            const active = child
+            if (closed || !ready || active === undefined) {
+              throw machineUnavailable(id)
+            }
             try {
-              const installed = await installForward()
-              if (
-                closed ||
-                installed === undefined ||
-                installed !== forwardMapping ||
-                !ready ||
-                child !== active
-              ) {
-                throw machineUnavailable(id)
+              if (!forwardReady || !(await ownedForwardIsLive())) {
+                forwardReady = false
+                const installed = await installForward()
+                if (
+                  closed ||
+                  installed === undefined ||
+                  installed !== forwardMapping ||
+                  !ready ||
+                  child !== active
+                ) {
+                  throw machineUnavailable(id)
+                }
+                forwardReady = true
               }
-              forwardReady = true
             } catch (error) {
               if (child === active) {
                 ready = false
@@ -754,12 +980,13 @@ export const createSshConnectionPool = (options: {
               }
               throw error
             }
-          }
-        })().catch((error) => {
-          forwarding = undefined
-          throw error
-        })
-        await forwarding
+          })()
+        forwarding = grant
+        try {
+          await grant
+        } finally {
+          if (forwarding === grant) forwarding = undefined
+        }
       },
       wrapAttach: (command) => {
         if (
@@ -810,6 +1037,7 @@ export const createSshConnectionPool = (options: {
         const remoteProcessDrains = admittedRemoteProcesses.map(retireProcess)
         const active = child
         child = undefined
+        let masterDrained = active === undefined
         const masterDrain =
           active === undefined
             ? undefined
@@ -820,6 +1048,7 @@ export const createSshConnectionPool = (options: {
                   true,
                 ).catch(() => undefined)
                 await retireProcess(active)
+                masterDrained = true
               })()
         const processResults = await Promise.allSettled([
           admittedStart?.catch(() => undefined),
@@ -829,6 +1058,7 @@ export const createSshConnectionPool = (options: {
         ])
         await Promise.all([...remoteRuns])
         await reconnect?.catch(() => undefined)
+        if (masterDrained) await cleanForwardPath()
         const failure = processResults.find(
           (result): result is PromiseRejectedResult =>
             result.status === "rejected",

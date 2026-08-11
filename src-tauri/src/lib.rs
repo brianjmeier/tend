@@ -109,6 +109,7 @@ struct NativeState {
     socket_path: PathBuf,
     linux_runtime_path: PathBuf,
     linux_daemon_bundle_path: PathBuf,
+    linux_artifact_descriptor_path: PathBuf,
     daemon: DaemonCoordinator,
     launch_agent: LaunchAgent,
     attachments: AttachmentManager,
@@ -130,6 +131,8 @@ impl NativeState {
             socket_path: data_directory.join("tend.sock"),
             linux_runtime_path: resource_directory.join("tend-bun-linux-x64.gz"),
             linux_daemon_bundle_path: resource_directory.join("tend-daemon-linux-x64.mjs"),
+            linux_artifact_descriptor_path: resource_directory
+                .join("tend-linux-x64.artifact.json"),
             daemon: DaemonCoordinator::default(),
             launch_agent: LaunchAgent::new(&home_directory),
             attachments: AttachmentManager::new(),
@@ -158,6 +161,7 @@ impl NativeState {
             settings,
             &self.linux_runtime_path,
             &self.linux_daemon_bundle_path,
+            &self.linux_artifact_descriptor_path,
         );
         daemon::sidecar_path()
             .and_then(|program| self.launch_agent.install(&program, &arguments))
@@ -184,6 +188,7 @@ fn native_bootstrap(state: State<'_, NativeState>) -> Result<NativeBootstrap, Se
         &settings,
         &state.linux_runtime_path,
         &state.linux_daemon_bundle_path,
+        &state.linux_artifact_descriptor_path,
     );
     Ok(NativeBootstrap {
         protocol_version: NATIVE_PROTOCOL_VERSION,

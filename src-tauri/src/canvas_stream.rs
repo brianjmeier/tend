@@ -5,6 +5,7 @@ use std::{
         Arc,
         atomic::{AtomicBool, Ordering},
     },
+    thread,
     time::Duration,
 };
 
@@ -17,6 +18,7 @@ const REQUEST: &[u8] = b"GET /v1/canvas/stream HTTP/1.1\r\nHost: localhost\r\nCo
 const MAX_HEADER_BYTES: usize = 16 * 1024;
 const MAX_LINE_BYTES: usize = 1024;
 const BODY_CHUNK_BYTES: usize = 8 * 1024;
+const STARTUP_CONNECT_RETRY: Duration = Duration::from_millis(50);
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -264,8 +266,18 @@ pub fn stream_canvas(
     {
         use std::os::unix::net::UnixStream;
 
-        let mut stream =
-            UnixStream::connect(socket_path).map_err(|_| BridgeIssue::unavailable())?;
+        let mut stream = loop {
+            if shutdown.load(Ordering::Acquire) {
+                return Ok(());
+            }
+            match UnixStream::connect(socket_path) {
+                Ok(stream) => break stream,
+                Err(_) if crate::daemon::daemon_lock_is_live(socket_path) => {
+                    thread::sleep(STARTUP_CONNECT_RETRY);
+                }
+                Err(_) => return Err(BridgeIssue::unavailable()),
+            }
+        };
         stream
             .set_write_timeout(Some(Duration::from_secs(5)))
             .and_then(|()| stream.set_read_timeout(Some(Duration::from_millis(500))))
@@ -293,8 +305,11 @@ pub fn stream_canvas(
 #[cfg(test)]
 mod tests {
     use std::{
-        io::Cursor,
-        sync::{Arc, atomic::AtomicBool},
+        io::{Cursor, Read, Write},
+        os::unix::net::UnixListener,
+        sync::{Arc, atomic::AtomicBool, mpsc},
+        thread,
+        time::Duration,
     };
 
     use serde_json::json;
@@ -304,6 +319,94 @@ mod tests {
         BODY_CHUNK_BYTES, NativeCanvasTransportEvent, StreamFailure, forward_response,
         stream_canvas,
     };
+
+    #[test]
+    fn a_live_early_lock_keeps_the_canvas_bridge_waiting_for_startup() {
+        let directory = std::env::temp_dir().join(format!(
+            "tend-native-canvas-startup-{}",
+            std::process::id(),
+        ));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).expect("create startup fixture");
+        let socket_path = directory.join("tend.sock");
+        let lock_path = directory.join("tend.sock.lock");
+        std::fs::write(
+            &lock_path,
+            format!(
+                r#"{{"version":1,"pid":{},"uid":{}}}"#,
+                std::process::id(),
+                crate::daemon::current_uid(),
+            ),
+        )
+        .expect("write early daemon lock");
+
+        let (events_tx, events_rx) = mpsc::channel();
+        let bridge_socket = socket_path.clone();
+        let bridge = thread::spawn(move || {
+            stream_canvas(
+                &bridge_socket,
+                Channel::new(move |event| {
+                    let _ = events_tx.send(event);
+                    Ok(())
+                }),
+                Arc::new(AtomicBool::new(false)),
+            )
+        });
+
+        thread::sleep(Duration::from_millis(100));
+        assert!(!bridge.is_finished(), "the live starter was abandoned");
+        let listener = UnixListener::bind(&socket_path).expect("bind delayed socket");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept delayed bridge");
+            let mut request = [0_u8; 1024];
+            let _ = stream.read(&mut request).expect("read canvas request");
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: 6\r\n\r\n{\"a\"}\n",
+                )
+                .expect("write canvas response");
+        });
+
+        assert_eq!(bridge.join().expect("join canvas bridge"), Ok(()));
+        server.join().expect("join delayed server");
+        assert_eq!(events_rx.into_iter().count(), 2);
+        std::fs::remove_dir_all(directory).expect("remove startup fixture");
+    }
+
+    #[test]
+    fn cancelling_a_canvas_bridge_releases_a_live_startup_wait() {
+        let directory = std::env::temp_dir().join(format!(
+            "tend-native-canvas-startup-cancel-{}",
+            std::process::id(),
+        ));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).expect("create cancellation fixture");
+        let socket_path = directory.join("tend.sock");
+        std::fs::write(
+            directory.join("tend.sock.lock"),
+            format!(
+                r#"{{"version":1,"pid":{},"uid":{}}}"#,
+                std::process::id(),
+                crate::daemon::current_uid(),
+            ),
+        )
+        .expect("write early daemon lock");
+        let cancellation = Arc::new(AtomicBool::new(false));
+        let bridge_cancellation = cancellation.clone();
+        let bridge = thread::spawn(move || {
+            stream_canvas(
+                &socket_path,
+                Channel::new(|_| Ok(())),
+                bridge_cancellation,
+            )
+        });
+
+        thread::sleep(Duration::from_millis(100));
+        assert!(!bridge.is_finished(), "the live starter was abandoned");
+        cancellation.store(true, std::sync::atomic::Ordering::Release);
+        assert_eq!(bridge.join().expect("join cancelled bridge"), Ok(()));
+        std::fs::remove_dir_all(directory).expect("remove cancellation fixture");
+    }
 
     #[test]
     fn chunked_ndjson_is_forwarded_as_bytes_then_closed() {

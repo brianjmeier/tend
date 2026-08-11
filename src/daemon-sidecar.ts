@@ -10,11 +10,11 @@
  * lands.
  */
 
-import { writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 
 import { startContextHosting } from "./context-hosting"
 import { collectContextTransferSnapshot } from "./context-discovery"
+import { claimDaemonLock } from "./daemon-lock"
 import {
   daemonHostingPollInterval,
   reconcileDaemonBeforeServing,
@@ -28,6 +28,7 @@ import {
   stopRemoteHostingStack,
 } from "./daemon-sidecar-lifecycle"
 import { startDaemonServer } from "./daemon-server"
+import { captureRemoteArtifactGeneration } from "./artifact-generation-capture"
 import { buildProcedures, makeCommandProcedureResolver } from "./procedures"
 import {
   assertEmbeddedProgramAdapterSources,
@@ -82,6 +83,17 @@ const machineId = (() => {
   return value
 })()
 
+const artifactManifestPath = (() => {
+  if (machineId === "local") return undefined
+  const value = argumentValue("--artifact-manifest-path")
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error(
+      "The remote Tend daemon needs an absolute --artifact-manifest-path.",
+    )
+  }
+  return value
+})()
+
 const linuxRuntimePath = (() => {
   const value = argumentValue("--linux-runtime-path")
   if (machineId !== "local") return undefined
@@ -97,6 +109,17 @@ const linuxDaemonBundlePath = (() => {
   if (value === undefined || !value.startsWith("/")) {
     throw new Error(
       "The Tend daemon needs an absolute --linux-daemon-bundle-path.",
+    )
+  }
+  return value
+})()
+
+const linuxArtifactDescriptorPath = (() => {
+  const value = argumentValue("--linux-artifact-descriptor-path")
+  if (machineId !== "local") return undefined
+  if (value === undefined || !value.startsWith("/")) {
+    throw new Error(
+      "The Tend daemon needs an absolute --linux-artifact-descriptor-path.",
     )
   }
   return value
@@ -145,8 +168,24 @@ const boot = bootDaemonWithRollback({
   removeSocket: socketEndpoint.removeIfOwned,
   start: async (custody) => {
     custody.checkpoint()
+    const artifactGeneration =
+      artifactManifestPath === undefined
+        ? undefined
+        : await captureRemoteArtifactGeneration(artifactManifestPath)
+    custody.checkpoint()
     const writer = await openStateWriter({ stateDirectory })
     custody.addFinalOwner(() => writer.close())
+    custody.checkpoint()
+
+    await claimDaemonLock({
+      path: lockPath,
+      document: {
+        version: 1,
+        pid: process.pid,
+        uid: process.getuid?.() ?? 0,
+      },
+    })
+    await lockEndpoint.capture()
     custody.checkpoint()
 
     const programAdapters = await materializeProgramAdapters({ stateDirectory })
@@ -180,11 +219,13 @@ const boot = bootDaemonWithRollback({
       machineId === "local" &&
       linuxRuntimePath !== undefined &&
       linuxDaemonBundlePath !== undefined &&
+      linuxArtifactDescriptorPath !== undefined &&
       mergedSnapshots !== undefined
         ? createRemoteContextCoordinator({
             gateway: createSshMachineGateway({
               linuxRuntimePath,
               linuxDaemonBundlePath,
+              linuxArtifactDescriptorPath,
             }),
             merger: mergedSnapshots,
             stateDirectory,
@@ -229,10 +270,9 @@ const boot = bootDaemonWithRollback({
       runArrival: (contextId, session) => hosting.runArrival(contextId, session),
     })
 
-    /* Boot reconciliation, before the wire opens: the first pass registers
-       adapters and the poll refreshes every restored session's alive fact, so
-       the first snapshot a client reads is the reconciled world, never the raw
-       restored document. */
+    /* Boot reconciliation, before the wire opens: local discovery and durable
+       remote declarations publish an honest first snapshot while network
+       convergence remains owned by the same host in the background. */
     await reconcileDaemonBeforeServing({
       remoteHosting,
       hosting,
@@ -264,6 +304,7 @@ const boot = bootDaemonWithRollback({
 
     const server = await startDaemonServer({
       socketPath,
+      ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
       writer,
       snapshots: mergedSnapshots,
       procedures: routedProcedures?.procedures ?? localProcedures,
@@ -284,21 +325,9 @@ const boot = bootDaemonWithRollback({
     custody.addOwner(() => server.stop())
     await socketEndpoint.capture()
     custody.checkpoint()
-
-    /* The pid the shell signals when it finds a daemon of another build holding
-       this socket. Written even though this daemon is never the one being
-       replaced, because the next one along will be replacing *it*. */
-    await writeFile(
-      lockPath,
-      JSON.stringify({
-        version: 1,
-        pid: process.pid,
-        uid: process.getuid?.() ?? 0,
-      }),
-      { mode: 0o600 },
-    )
-    await lockEndpoint.capture()
+    hosting.startPolling()
     custody.checkpoint()
+
     return {
       writer,
       sessions,

@@ -7864,3 +7864,1697 @@ install and drive the moving-session workflow, and complete exact cleanup.
 
 Status: **all five context flows are green; cleanup and the workflow proof are
 paused on Computer Use approval, with exact remaining live state recorded.**
+
+Brian added a post-functionality direction: once the remaining session cleanup,
+moving-session workflow, and exact restoration are wholly green, run a Fable 5
+UI audit against the real installed-app screenshots and user flows, then make a
+bounded UI fix pass where the audit finds clear improvements. This is explicitly
+sequenced after functional proof so visual changes cannot obscure current
+runtime behavior or reconnect findings. Claude Code must be logged in before
+that optional consultant pass; its earlier logged-out state remains unchanged.
+
+## 2026-08-09 — moving-workflow proof exposed duplicate native sidecars
+
+Computer Use approval resumed. The remaining Worker, Planner, two PR
+Babysitter, and PR Reviewer smoke sessions were killed through their real UI
+controls. The merged daemon stream reached revision 152 with every one of the
+five contexts frame-free and at zero sessions. The four disposable matrix
+contexts were then removed; their complete sources remain under the private
+nonce fixture root. After one explicit UI reconnect, the installed app and
+revision-8 stream returned to the original Shells-only, zero-session baseline.
+
+The four Receipt Archaeology workflow contexts were installed and discovered.
+The Intake CTA spawned one ordinary coordinator plus two ordinary sibling Tend
+sessions; no Codex or Pi subagents were used. Computer Use captured both worker
+cards together in Prove, and later in Done with agent markers
+`RECEIPT_MAP_27C74BFBCB3C` and `CANVAS_PROOF_27C74BFBCB3C`. Revision 33 names
+the final worker ids `sess-f648a029-7773` and `sess-7711911c-df20`, both alive
+on `brian_theoai_ai@dev-brian` through zellij, while coordinator
+`sess-46581b47-3c5e` remains in Intake. Evidence is preserved as
+`workflow-prove.png` and `workflow-done.png` under the nonce evidence root.
+
+This run also produced a stale partial canvas during sidecar replacement, so it
+is not yet accepted as the final workflow proof. Process inspection found two
+live `/Applications/Tend.app` sidecars under the same native parent, started
+four seconds apart with identical socket argv. Both held Unix sockets named
+`tend.sock`; pid 66827 owned the current lock while pid 66762 remained alive on
+its unlinked predecessor. The native coordinator's exact decision table treats
+a refused socket more than three seconds after spawn as permission to spawn
+again, even when its own first child is still reconciling slow SSH contexts.
+The installed crash report at 22:49 is older than this 23:46 duplicate and is
+not being conflated with it. A 960-build isolated workflow stress loop passed,
+falsifying a deterministic workflow-module or simple Bun-build accumulation
+failure.
+
+The regression test
+`an_unconfirmed_spawn_is_not_duplicated_after_the_time_grace` is RED with the
+observed decision `Spawn` instead of required `WaitForSpawn`. Implementation is
+paused at the required TDD design checkpoint. The preferred bounded fix is to
+retain the exact spawned `Child` in the native coordinator, wait while it is
+actually alive regardless of elapsed time, retry immediately if it exits, and
+release the handle once matching health is served. A fixed longer grace is
+simpler but delays crash recovery and remains racy; an early cross-process
+startup-lock/health protocol is stronger across native-app restarts but is a
+larger interface change than this observed same-parent bug requires.
+
+Status: **five-context matrix is green and cleaned; workflow behavior reached
+Done but final acceptance/cleanup waits on the duplicate-sidecar fix, rebuild,
+installed-app rerun, and exact restoration.**
+
+## 2026-08-10 — memory leak root cause fixed; release verification in progress
+
+Brian stopped the installed app after Activity Monitor reported roughly 100 GB
+of Tend memory. The native crash report confirmed this was not ordinary WebView
+growth: the daemon's Bun bundler thread had accumulated about 101.4 GB of
+writable VM, including 98.8 GB attributed to IOAccelerator, while its resident
+set at the eventual crash remained much smaller. A bounded reproduction using
+the four workflow contexts then proved resident growth too: the daemon began at
+36 MB, gained roughly 50 MB per reconcile iteration, and crossed 1,056,720 KB
+RSS after iteration 20 of the 40-iteration / 960-operation workload.
+
+Component probes narrowed the retention to transfer fingerprinting. Rebuilding
+160 context views added only 21 MB RSS and 80 activation builds added 12 MB,
+while 50 transfer fingerprints added 626 MB. The retained memory comes from
+repeated `Bun.build` resolver-graph scans in the long-lived Bun 1.3.5 daemon;
+with five contexts polled every 500 ms, that path amplified quickly.
+
+The bounded fix keeps the existing discovery and transfer semantics but makes
+the expensive graph collector a disposable resource boundary. One short-lived
+worker fingerprints the complete ordered directory batch for each reconcile
+pass; one worker likewise collects a requested transfer snapshot. The compiled
+sidecar now enters through a small router that runs either the long-lived daemon
+or that worker, so macOS and the shipped Linux bundle use the same behavior.
+Views and activations remain in-process because their isolation probes did not
+justify extra process churn.
+
+The new worker tests cover stable batch ordering and enforce less than 96 MB of
+caller RSS growth across 15 repeated fingerprints. The original exact stress
+workload is now green: all 40 iterations completed at 68,608 KB RSS, only
+31,824 KB above baseline, with 33,936 KB total VSZ growth. A sequencing test
+then caught one real regression from placing the batched scan before local
+removal admission; the ordering has been restored, and the focused queued-
+reload/removal test passes again. Full test, packaging, installed-app memory,
+and Computer Use acceptance gates remain in progress.
+
+Status: **memory RED/GREEN is proven in source mode; completing full release
+gates before installing and visually driving the fixed `/Applications/Tend.app`.**
+
+## 2026-08-10 — installed launch exposed and fixed cross-process startup
+
+The first memory-fixed release bundle passed signature and byte-identity checks
+and replaced `/Applications/Tend.app`. Computer Use launched that exact path.
+The daemon stayed at a bounded 64–76 MB RSS, but the UI truthfully reported a
+lost local service while boot reconciliation was blocked behind a stale devbox
+provisioning lock left by the forcibly killed run. Read-only exact inspection
+found lock holder PID 231812 and the pre-fix remote daemon PID 3499017 under
+`/tmp/tend-daemon-2077308452`. Both were revalidated by uid, lock contents,
+inode/mode, executable, and complete argv, then retired with TERM. Their lock
+and socket endpoints disappeared; zellij sessions and all user configuration
+were left untouched.
+
+Quitting and immediately reopening the app through Computer Use during that
+slow startup exposed a second, distinct duplicate: the retained native `Child`
+prevents duplicates only within one shell process. A new shell had no child
+handle and, because the daemon previously wrote its PID lock only after serving,
+spawned a second sidecar while the first was still reconciling. This made the
+previously deferred cross-process seam a demonstrated requirement.
+
+The strengthened implementation reuses the existing PID lock and wire shape.
+After the state writer establishes the private directory, the daemon claims the
+lock exclusively before adapters, SSH, discovery, or reconciliation. A live
+owner is preserved, a dead strict owner can be reclaimed, and malformed custody
+fails closed. The native coordinator treats that live lock as startup in
+progress across app restarts. The native canvas bridge now waits cancellably
+while the lock proves the starter alive, connecting when its socket appears;
+if ownership dies or becomes unprovable, the established bridge failure path
+remains in force. No user or SDK signal was added.
+
+The arc's RED tests covered an absent lock-claim API, absent native live-lock
+recognition, and the canvas bridge abandoning a delayed live starter. GREEN is
+now 1,195 Bun tests, 69 native tests, and all three TypeScript projects. The
+original memory stress and packaged 500 ms poll proof remain green. The source
+and remote old processes are clean; rebuilding/reinstalling this strengthened
+artifact and repeating the Computer Use launch/relaunch proof are next.
+
+Status: **memory and same-/cross-process startup regressions are fixed in source
+and fully gated; the installed app still needs the strengthened rebuild and
+real Computer Use acceptance rerun.**
+
+The strengthened release build then completed and passed deep signature
+verification. Its installed sidecar and release-bundle sidecar are byte-for-byte
+equal at SHA-256
+`4598f92f7091a77cc0c39da28d9793f369429c7fd924f78e7f781c981cd8fa87`.
+No Tend native or daemon process was alive during replacement, and the final
+artifact now occupies `/Applications/Tend.app`. The pre-fix and intermediate
+apps remain only as temporary recoverable backups pending acceptance.
+
+The decisive Computer Use launch could not start because macOS is locked and
+automatic unlock failed. No alternate UI mechanism was used. Resume by
+unlocking the Mac, then launch the exact installed path through Computer Use,
+quit/relaunch it once during slow devbox provisioning, prove one sidecar and a
+cancellable Opening state, and continue the workflow smoke/cleanup matrix.
+
+Status: **final signed app installed; Computer Use acceptance paused solely on
+the locked Mac before the first UI action.**
+
+## 2026-08-10 — terminal-parity fixtures ready; lock-screen stop confirmed
+
+The installed artifact was revalidated while the UI was unavailable. Its
+sidecar remains byte-for-byte equal to the signed release-bundle sidecar at
+SHA-256
+`4598f92f7091a77cc0c39da28d9793f369429c7fd924f78e7f781c981cd8fa87`.
+There is no local Tend native process, daemon process, PID lock, or socket, so
+the eventual Computer Use launch will begin from an unambiguous local runtime
+baseline.
+
+A separate tmux copy of all four matrix contexts and all four Receipt
+Archaeology workflow contexts now sits under the nonce-scoped private fixture
+root. Only those disposable copies select `tmux()`; the original zellij copies
+still select `zellij()`. Workflow dwell times are 20 seconds in both variants
+so Computer Use can visibly capture Intake, Inspect, Prove, and Done without
+changing production behavior or any public interface. All 16 context/view
+pairs pass Tend's production `buildAndLoadContext` and
+`buildContextViewModule` paths.
+
+The stdin-fed, no-environment devbox preflight reported Pi 0.80.3, tmux 3.4,
+the login environment's `/home/brian_theoai_ai/.local/bin/zellij` 0.44.1,
+the user's existing zellij config present without reading or changing it, and
+Git 2.43.0. The nonce checkout is clean at
+`daec7d12f526eb045deb8bea6727e0e767e5dbc3`; no remote Tend daemon or PID lock
+is live. The prior daemon state document remains for honest reconciliation,
+and no terminal session or user configuration was killed, moved, installed,
+or rewritten during preflight.
+
+Computer Use then retried the exact `/Applications/Tend.app` path three times,
+including after a bounded wait. macOS remained locked and automatic unlock was
+unavailable every time. This is a physical UI precondition, not an
+implementation ambiguity: terminal-driven app control would invalidate the
+requested true-E2E proof. Resume after Brian unlocks the Mac; first prove the
+slow-start quit/relaunch single-sidecar invariant and bounded RSS, then run the
+full tmux matrix/workflow, clean it, and repeat the same proof with the devbox
+zellij installation.
+
+Status: **implementation, signed install, and both terminal fixture sets are
+ready; the active E2E goal is blocked only on the locked Mac.**
+
+## 2026-08-10 — cross-process launch green; packaged Linux worker re-entry fixed
+
+After the Mac was unlocked, Computer Use launched the exact installed
+`/Applications/Tend.app`, quit it during slow provisioning, and relaunched it.
+The original sidecar remained alive and the new native shell did not spawn a
+duplicate: the early PID lock continued to name the original sidecar while the
+UI stayed in its cancellable Opening state. This proves the cross-process
+startup fix through the installed app, not only through unit tests.
+
+That acceptance run exposed a separate packaged-Linux-only defect. Context
+discovery runs in a disposable worker to keep `Bun.build` allocations outside
+the long-lived daemon, but the Linux runtime launcher dynamically imports an
+external daemon bundle. The worker inferred its re-entry path from `Bun.main`,
+which named the compiled launcher rather than the imported bundle, so remote
+discovery failed with `The context discovery worker stopped unexpectedly` and
+the sidecar repeatedly reprovisioned.
+
+A behavioral RED test now launches the real compiled Linux router, imports an
+external bundle, and asks that bundle to spawn its discovery worker. The fix is
+an internal-only handoff: the launcher publishes the strictly validated
+absolute external-bundle path under a private global symbol, and the worker
+client uses that exact bundle for worker-mode re-entry. Native compiled and
+source-mode launches are unchanged, and no public interface or Tend context
+contract changed. The focused launcher tests pass 2/2. The complete gates are
+now 1,196 Bun tests, 69 Rust tests, and all core, UI, and example TypeScript
+checks. The sandbox alone denied Unix-socket binds; the exact affected tests
+were rerun with normal local permissions and passed.
+
+The rebuilt, deeply signed app replaced `/Applications/Tend.app`. Installed
+and release artifacts are byte-identical: the macOS sidecar SHA-256 is
+`1375f38ad43367a834a850e3a86de76b8246463e29cb6dc8e863dd81768e009a`
+and the Linux daemon-bundle SHA-256 is
+`ad0dc98e3f64c5ba3c4b21f5568ed597d5efb4b58f5ab8406946514960ab96b4`.
+The devbox activated that fixed bundle and its daemon became ready at roughly
+86 MB RSS. A production-protocol probe streamed revision 86 and loaded all four
+workflow context views successfully.
+
+One diagnostic termination had left its exact remote provisioning shell
+orphaned under PID 3108164. Its token, uid, PPID, executable, argv, hardlinked
+candidate, and lock were all revalidated before TERM; its trap removed both
+artifacts. No user terminal session or config was touched. A successful update
+run briefly reached roughly 417 MB local RSS while validating the compressed
+103 MB Linux runtime; the subsequent clean sidecar started around 88 MB. The
+functional smoke will keep sampling steady RSS so a one-time update high-water
+is not confused with the former unbounded leak.
+
+The app is now in a clean native-owned restart. Its workflow cards initially
+reported the truthful Uploading state while reclaiming the prior SSH forward.
+Next is to prove Ready plus one bounded sidecar, clean any stale disposable
+sessions through the UI, then run the full tmux and zellij matrices.
+
+Status: **installed launch/relaunch and packaged worker fixes are green; the
+Computer Use terminal-parity matrix is in progress.**
+
+## 2026-08-10 — quiet canvas stream fixed; first installed Shells proof green
+
+The installed app reached one native process and one sidecar, with the local
+sidecar steady around 93–104 MB RSS over fourteen minutes and the provisioned
+devbox daemon around 69 MB. The production protocol returned the merged
+snapshot and all four installed workflow views. Through Computer Use, the real
+Shells card opened a managed shell, the user-facing terminal visibly printed
+`E2E_SHELLS_27C74BFBCB3C`, and the card's own Kill control returned Shells to
+zero sessions. The stale workflow coordinator was likewise killed through its
+card, returning Intake to zero sessions.
+
+During that proof remote cards periodically fell from healthy to the truthful
+unreachable state even though the SSH master and daemon remained live. Direct
+local and forwarded stream probes isolated an `ECONNRESET`: Bun 1.3.5 was
+destroying a quiet raw Unix HTTP response at its server idle timeout. The
+existing per-request timeout override did not protect this client/runtime
+combination.
+
+A raw `node:net` regression test now uses the native bridge's request framing,
+reads revision 1, remains idle for 22 seconds, and then requires revision 2 on
+the same socket. It was RED because the connection was destroyed, and is GREEN
+after disabling the private Unix server's global idle timeout. Explicit Tend
+shutdown still force-closes accepted connections. The redundant per-request
+override was removed, leaving one policy at the server boundary. This changes
+internal transport lifetime only; no context, SDK, or UI interface changed.
+
+The full post-fix gates are 1,197 Bun tests with zero failures, 69 Rust tests
+from the preceding native gate, and clean core, UI, and example TypeScript
+checks. Architecture documentation now records both the quiet-stream policy
+and the Linux launcher's private external-bundle handoff for worker re-entry.
+
+Status: **the source fix and Shells E2E are green; rebuilding and installing
+this final stream fix precedes the complete tmux and zellij matrices.**
+
+## 2026-08-10 — architecture checkpoint: generation and lifecycle were conflated
+
+The final rebuilt app was deeply signature-valid and byte-identical to its
+release bundle. Its macOS sidecar stayed bounded around 73–86 MB and launched
+as exactly one native process plus one sidecar. The UI briefly recovered the
+remote workflow cards, then returned to unreachable after the old devbox
+daemon's quiet-stream timeout. Exact manifest inspection proved the rebuilt
+Linux bundle had not activated: the installed desired digest was
+`4d9f3c4296ef22b5daab37ae979171529ebf59f3918adc021dc5265e7c49328d`,
+while the active devbox generation remained
+`ad0dc98e3f64c5ba3c4b21f5568ed597d5efb4b58f5ab8406946514960ab96b4`.
+
+The root cause is architectural. `TEND_BUILD_ID` is the product version
+`0.1.7`, so two different same-version bundles are indistinguishable to health.
+The provisioner sees the old daemon as matching and skips artifact convergence.
+Then every stream EOF re-enters `machine.daemon()` and the complete uncached
+provisioning path—platform probes, transaction lock, recovery, GC, and
+forwarding—only to reach the same incorrect match. Product/protocol
+compatibility and deployable generation are one identity, while slow control
+plane convergence and ordinary data-plane reconnect share one operation. No
+module owns the complete per-machine lifecycle.
+
+Brian stopped further implementation and requested an architecture reset.
+Claude Code Fable 5 / high independently reviewed the original spec,
+architecture, implementation, and tests using only Read/Grep/Glob. It verified
+the diagnosis and recommended two identities plus one deep per-machine
+supervisor. The SSH manifest remains transaction truth; an optional generation
+on the private health wire would make the running daemon's active generation
+observable. A supervisor would own desired/active generation, one channel,
+stream/backoff, convergence scheduling, and shutdown. A healthy stream
+reconnect would perform zero remote provisioning commands.
+
+This recommendation changes no user-facing SDK, context, command, terminal,
+UI, or product copy, but it does change the internal health wire and internal
+module interfaces. Implementation and both E2E matrices are paused for Brian's
+explicit decision. The installed app was quit through Computer Use; its
+retained sidecar was proven against its exact PID lock, uid, executable, and
+argv, then cleanly terminated. Its socket and lock disappeared.
+
+Status: **runtime and implementation are paused at an internal-interface
+architecture decision; no further patch or smoke work is underway.**
+
+## 2026-08-10 — supervisor refactor approved; Slice 0 characterization green
+
+Brian approved the internal generation wire and per-machine supervisor
+architecture. The goal service could not replace the earlier system-blocked
+E2E goal without falsely marking unfinished work complete, so the approved
+architecture objective is recorded in the active task plan and in this ledger.
+Two Sol/xhigh builders received their own bounded goals: one owns generation
+identity, and one owned lifecycle characterization only. A third read-only
+goal is evaluating how to avoid decompressing and retaining the 103 MB Linux
+runtime per machine merely to learn the desired generation.
+
+The characterization builder changed only `src/remote-contexts.test.ts`. Its
+single coordinator-level scenario locks first-contact-only provisioning
+narration; last-good title, draw, live session, view, and frame behavior;
+canonical reconnect copy; 100 → 200 backoff and reset after a successful open;
+semantic view retention/pruning; and joined shutdown. It deliberately does not
+assert `daemon()` / provisioning call counts or SSH command sequences, so the
+known reconnect implementation remains free to move behind the supervisor.
+The lead independently reran the focused suite: 43 pass, 0 fail, 223
+expectations. The event-loop polling ceiling was widened from 20 to 100 turns
+after review to reduce refactor-time scheduling flakiness without changing any
+behavior.
+
+Persistent Claude Code Fable session
+`45e6d7f0-0b63-4a21-aea3-8678ba2d4f10` is now the read-only reviewer for every
+slice. Fable returned GO on Slice 0 with zero MUST findings. It recorded one
+sanctioned future test adjustment: if the supervisor cancels an active backoff
+during shutdown, remove the current assertion that stop must remain pending,
+while retaining proof that shutdown joins all owned work. It otherwise found
+the baseline sufficient and correctly free of implementation-level
+provisioning assertions.
+
+Status: **Slice 0 is green and reviewed; Slice 1 generation identity is in
+RED/GREEN implementation, with supervisor production work still held.**
+
+## 2026-08-10 — exact Linux artifact descriptor built; private generation wire green
+
+The approved architecture objective is now the working plan: establish exact
+artifact identity and bounded remote deployment, separate convergence from
+ordinary stream reconnect, then introduce one per-machine supervisor that owns
+the complete lifecycle. The system goal service still retains the interrupted
+Computer Use matrix as `blocked` and refuses a replacement until that unfinished
+goal is marked complete. It has not been falsely completed; this ledger and the
+task plan are the source of truth for the approved replacement objective.
+
+Fable 5 / high reviewed the descriptor design before implementation. Its key
+constraints were: one canonical generation recipe shared with the SSH manifest,
+strict size caps owned by the decoder, build-time proof that the compressed
+runtime expands to the exact built executable, bounded expansion on the remote,
+and an explicit deployment-only boundary before supervisor work. It also required
+`head` plus an actual behavior probe before relying on the remote expansion cap.
+
+The first build-only slice now emits a 340-byte packaged
+`tend-linux-x64.artifact.json`. The descriptor strictly names SHA-256 and byte
+length for the compressed runtime, expanded runtime, and daemon bundle. A fixed
+golden test pins the generation recipe to the canonical two-line active manifest.
+The real build produced a 40,044,507-byte archive, 103,699,408-byte runtime, and
+228,938-byte bundle with generation
+`7b24699d76144c2dd490fcde9f4c9db77cb9ce59d3ec64b01a98da5d1310760c`.
+No long-lived daemon decompresses or retains the 103 MB runtime in this slice.
+
+The private daemon health and hello wire may now carry that strict lowercase
+64-hex generation. Legacy and local daemons omit it; unknown or malformed values
+fail closed, and Rust preserves strict unknown-field rejection. Generation is
+not yet used to converge or replace a daemon, so this checkpoint cannot create
+the dangerous reconnect-to-deployment coupling that the supervisor refactor is
+intended to remove.
+
+Independent gates are green: 78 focused Bun tests with 791 expectations, all
+core/UI/example type checks, and 21/21 Rust daemon tests using real Unix-socket
+fixtures. Fable is reviewing the combined descriptor and private-wire evidence
+in persistent session `45e6d7f0-0b63-4a21-aea3-8678ba2d4f10` before the next
+builder receives bounded remote-deployment plumbing.
+
+Status: **descriptor/build generation and the optional private wire are green;
+remote descriptor consumption remains held for Fable's checkpoint review.**
+
+Fable completed that checkpoint with **GO for Descriptor Slice B**. It confirmed
+the descriptor caps, build correspondence proof, single TypeScript generation
+recipe, Rust wire strictness, and acceptors-before-emitters ordering. Its one
+MUST finding is now in Slice B: `healthBuild` must accept the optional generation
+with the same strict dual-key shape as the stream client before any deployed
+daemon emits it. The slice also owns a shared TypeScript/Rust generation verdict
+table and correction of a stale Rust comment about optional build identity.
+The build-only comparison was simplified from a 103 MB JavaScript element walk
+to native `Buffer.compare`; 11 focused tests and all type checks remain green.
+
+The Slice B builder's scoped goal excludes generation matching/replacement,
+daemon generation emission, supervisor interfaces, and all public surfaces. It
+owns only private descriptor plumbing, pre-mutation digest checks, proven remote
+bounded expansion, exact post-expansion promotion gates, manifest-format
+cross-checks, adversarial cleanup tests, and removal of obsolete local runtime
+decompression. The next Fable checkpoint occurs before convergence work begins.
+
+## 2026-08-10 — Descriptor Slice B green and Fable-approved
+
+The private descriptor path now runs from Tauri resource resolution through the
+local sidecar into the SSH gateway. One lazy 1 KiB descriptor decode is shared
+across every machine in that daemon lifetime; successful and rejected reads are
+both cached, preventing a changed package path from splitting a fleet across
+different artifact facts. Archive and daemon-bundle reads reuse the existing
+inode/mode/size-safe package reader and the decoder-owned cap constants.
+
+Provisioning no longer expands the Linux runtime locally. Before any
+artifact-driven remote mutation, the carried archive and daemon bundle must
+exactly match the descriptor's byte lengths and SHA-256 digests. The remote
+preflight now proves `head -c` behavior. Expansion writes at most the declared
+runtime size plus one byte, then exact size and digest are the promotion gate;
+the code documents why POSIX pipeline status cannot be trusted. Adversarial
+understatement and truncation cases fail and execute stage cleanup. The obsolete
+local `gunzipBounded` helper, its test, and the retained 103 MB allocation are
+gone.
+
+The shell manifest writer is executed in a test and its output is byte-compared
+with the single TypeScript manifest recipe. Recovery and promotion validators
+are pinned to the same canonical size and exact two-line content. A shared
+TypeScript/Rust verdict table now owns the lowercase 64-hex generation rule.
+Provisioner health accepts only the exact legacy key set or the exact extended
+key set carrying a valid generation; it still does not compare generations.
+
+Lead review found a strict-wire edge case after the builder's first green:
+Serde `Option<String>` erased the distinction between a missing legacy identity
+field and a present JSON `null`. A reusable `StrictOptionalString` now defaults
+only when the field is absent; present `buildId` and `artifactGeneration` values
+must be strings, so null/non-string values fail decode just as they do in
+TypeScript. The Rust test was RED on both null cases and is now green.
+
+Fable returned GO with no MUST findings. Its one SHOULD (prove rejected
+descriptor reads remain cached) and one small constant-deduplication NICE were
+both applied; the new cache test asserts behavior rather than Promise/Error
+identity. The same persistent Fable session is performing a final delta check
+of those changes before Slice C starts.
+
+Independent gates are green: 258 focused Bun tests with 1,674 expectations,
+all core/UI/example type checks, 21/21 Rust daemon tests with real Unix sockets,
+`cargo check`, and scoped diff checking. The builder's intentionally narrower
+final matrix was 185 Bun tests. Its scoped goal was created before edits and
+completed only after Fable's GO; no convergence, supervisor, commit, staging,
+installation, or live Tend process was introduced.
+
+Status: **Descriptor Slice B is behaviorally green and reviewed; exact
+generation convergence remains held for the final Fable delta confirmation.**
+
+Fable's final delta review returned **FINAL GO for Slice C**. It confirmed the
+strict missing-versus-null wrapper closes a real Rust/TypeScript divergence,
+the rejection-cache test is behavior-focused, and the shared cap constants have
+one owner. Descriptor Slice B is closed.
+
+Generation convergence is intentionally split again. Slice C1 has its own
+Sol/xhigh builder goal and may only capture generation once from the exact
+owner-held active manifest during remote daemon startup, then emit the already
+accepted optional field. It cannot compare identities, replace a daemon, alter
+stream reconnect, rename the machine boundary, or introduce supervisor work.
+Fable will review that observation-only slice before Slice C2 is allowed to make
+generation actionable behind an explicit deployment-only boundary.
+
+## 2026-08-10 — C1 captures active generation once at daemon startup
+
+Slice C1 now makes the running remote daemon an honest witness of the active
+transaction it started from. A new deep `stable-regular-file` seam owns the
+O_NOFOLLOW, bounded exact read, fd restat, standing-path restat, and complete
+inode/metadata continuity proof. The packaged-artifact reader now supplies only
+its permission/error policy to that seam, removing its duplicate TOCTOU reader.
+A deterministic custody test replaces the standing path after the fd is open
+and proves the read is refused.
+
+Remote startup requires one private absolute `--artifact-manifest-path`. Capture
+is the first rollback-owned boot operation after SIGTERM/SIGINT ownership is
+installed and before writer, pid lock, socket, or server publication. The file
+must be a current-uid regular file with exact mode 0600, canonical manifest byte
+length, stable custody, fatal UTF-8, and the exact two-line manifest grammar.
+Only the derived branded 64-hex generation survives capture; health and hello
+reuse that value and never read `active/` again. Local daemons require no
+manifest and continue to omit generation.
+
+The remote launcher now carries the active manifest path. Normal retirement,
+damaged-active recovery retirement, and failed-start cleanup all include that
+same flag/path in their exact `/proc` argv proof. Real-process tests launch the
+remote sidecar, observe the generation on health and hello, atomically replace
+the manifest, and prove both surfaces keep reporting the captured generation.
+Eight startup-refusal scenarios prove no socket is published for missing,
+relative, malformed, public, or symlinked manifest custody.
+
+Independent C1 gates are green: 186 focused Bun tests plus the new custody seam
+test, all core/UI/example type checks, and scoped diff checking. Fable returned
+GO and confirmed the prior capture-once/never-lazy MUST is fully satisfied, with
+no comparison, replacement, reconnect, supervisor, or public-interface leakage.
+
+Fable identified one deliberate cutover boundary: the currently running pre-C1
+devbox daemon has no manifest argv, so the new exact identity scripts correctly
+refuse to signal it. We will not add a temporary legacy signaling arm. Brian
+already authorized deleting old Tend versions; before C2 convergence is used in
+the controlled install, the old daemon must be revalidated against its exact pid
+lock, uid, executable, and old argv, then manually TERMed. This is now a hard
+cutover prerequisite, preserving the rule that production code never signals an
+ambiguous process.
+
+Status: **C1 is green and Fable-approved; its final custody-test and clean-cutover
+decision are in a same-session delta check before C2 starts.**
+
+Fable's delta check returned **FINAL GO for closing C1**. It confirmed the new
+standing-path swap test is a deterministic TOCTOU behavior proof and the manual
+cutover decision satisfies the pre-C1 retirement MUST. The cutover prerequisite
+is blocking: if the old pid lock/uid/executable/argv do not match exactly, stop
+and investigate rather than signal. The C1 builder's scoped goal is complete
+(229,989 tokens over about 16m53s); final focused evidence was 136 Bun tests with
+800 assertions, all TypeScript projects, the exact Rust local-argv test, and
+clean scoped diffs.
+
+Status: **C1 is closed. C2 may add exact comparison only together with the
+explicit deployment-only boundary; stream reconnect may not reach replacement.**
+
+## 2026-08-10 — C2 exact convergence behind an explicit deployment boundary
+
+C2 separates deployment convergence from data-plane reconnect. The internal
+provisioner now exposes `deploy()` and a remote machine handle exposes
+`deployDaemon()`; first contact and an unadopted retirement may cross that
+control-plane boundary. Canvas-stream generations reuse their already adopted
+channel client, so EOF and transient retry no longer re-enter SSH provisioning.
+The lifecycle characterization was RED at four deployment calls and is GREEN at
+one while preserving the last-good canvas, reconnect narration, backoff, view
+custody, and joined shutdown behavior.
+
+Remote health now decodes one strict identity containing product build and an
+optional branded artifact generation. Desired generation is cached from the
+small descriptor and derived only by the canonical `deriveArtifactGeneration`
+owner. Adoption and newly-started readiness both require exact build and exact
+generation. A same-build daemon with an absent or different generation is
+replaced through the existing exact lock, uid, executable, active-manifest, and
+argv transaction; malformed or extended identity remains ambiguous and is
+never signalled. Wrong or absent generation after start executes the exact
+failed-start cleanup.
+
+Tests prove exact matches read descriptor metadata once with zero archive,
+bundle, upload, or retirement work. Absent/different-generation replacements
+force artifact installation and assert the exact descriptor-pinned bytes and
+canonical manifest digests. Concurrent deployment deduplication and later
+explicit re-probing remain intact, while multiple stream retries perform no
+additional deployment action.
+
+Independent C2 gates are green: 336 focused Bun tests with 2,152 expectations
+across provisioning, SSH, channel/server, remote-context, hosting, and routing
+surfaces; all core/UI/example TypeScript checks; and clean scoped diff checking.
+The strengthened provisioner-only rerun is 24/24 with 98 expectations. No app,
+devbox, installation, commit, staging, supervisor, or public-interface work was
+performed.
+
+The same persistent Fable session returned **GO**, with no MUST or SHOULD
+findings. Its only NICE was to consider a shared identity decoder if a third
+identity acceptor ever appears; no abstraction is warranted with the current
+two acceptors.
+
+Status: **C2 is closed and Fable-approved. The per-machine supervisor remains a
+separate reviewed slice.**
+
+## 2026-08-10 — one supervisor owns each canonical remote machine lifecycle
+
+The supervisor slice replaces coordinator-owned deployment and stream retry
+state with one internal `RemoteMachineSupervisor` per canonical machine id. The
+coordinator installs that owner synchronously, with no await between map lookup
+and insertion, so simultaneous authored aliases cannot create duplicate
+deployment or stream loops. Its two control-plane entry points—first contact and
+an unadopted persisted retirement—now call `connect()`; ordinary stream EOF never
+calls deployment directly.
+
+RED established the missing boundary first, then exposed the old behavior: two
+simultaneous aliases produced two deployments/lifecycles, and shutdown remained
+stuck behind a held non-cancellable retry sleep. A later lead review found a
+smaller attempt-boundary race: an immediate `connect()` after an unavailable
+result could arrive before the backoff controller existed and still be delayed.
+A deterministic RED now pins that microtask gap. GREEN skips a not-yet-started
+pause when an explicit next attempt is already pending, while a request arriving
+after pause installation aborts that exact wait. All callers observing one
+attempt share one promise; no waiter collection accumulates.
+
+The supervisor alone owns stable channel adoption, stream generations, direct
+reconnect, consecutive pre-open failure counting, escalation, the bounded
+100/200/400/800/1600/2000 ms schedule, reconnect narration, fatal parking, and
+cancel/join stop. Three consecutive attempts that end before `onOpen` make the
+next action one explicit deployment; `onOpen` and successful deployment reset
+both failure and backoff history. Aggregate deployment failure is preserved and
+parked instead of blindly retried; an observing caller receives the exact error,
+and a later explicit call may request one new convergence attempt. Cleanup-class
+stream failure remains terminal and is propagated by stop.
+
+Responsibility remains deliberately split. `RemoteDaemonProvisioner` still owns
+the exact artifact transaction and was not changed. `SnapshotMerger` still owns
+last-good bytes, ready-on-accepted-publication, and stale-stream rejection. The
+coordinator still owns declarations, durable ownership, transfers, activation,
+retirement, routing, and view-cache policy. Its single preparation hook warms
+immutable view sources before supervisor publication and returns coordinator
+pruning for immediately afterward. Initial successful contact therefore keeps
+the existing one-time provisioning narration until a snapshot publishes;
+recovery stays reconnecting until its recovered snapshot publishes.
+
+Behavior evidence covers a durable initially unavailable declaration healing by
+publishing a real snapshot without another coordinator call, healthy direct
+reconnect with a transient pre-open failure and zero extra deployments,
+three-failure escalation and reset, unavailable background convergence, exact
+fatal observation/retry, canonical-alias deduplication, view warm/prune and
+last-good preservation, retirement retry, held-backoff cancellation, in-flight
+deployment cancellation through gateway stop, and cleanup failure propagation.
+
+Shutdown order is now explicit: close/abort every supervisor, initiate
+`gateway.stop()` immediately so an in-flight deployment can be released, join
+all supervisors, drain admitted coordinator/ownership work, then inspect the
+gateway outcome. Supervisors drop client, publisher, pending-attempt, backoff,
+and parked-error references on stop. No app, devbox, provisioner, build, install,
+stage, commit, or product/public-interface change occurred in this slice.
+
+The same persistent Fable 5/high session returned **GO with no MUST findings**.
+Its only NICE requested a one-line clarification that stream-attempt completion
+is lifecycle-internal because explicit `connect()` already short-circuits on the
+adopted client; that comment is applied. The stable pre-comment full Tend gate
+was 1,232 tests, 0 failures, and 5,403 expectations across 76 files. The final
+behavioral delta gate is 111 focused tests with 500 expectations, all
+core/UI/example TypeScript projects, and clean scoped diffs; the lead owns one
+non-overlapping full-suite rerun after this documentation-only delta.
+
+The controlled-cutover prerequisite from C1 remains unchanged and blocking: the
+pre-C1 devbox daemon lacks the manifest argv, so revalidate its exact pid lock,
+uid, executable, and old argv before manually sending TERM. If any identity is
+ambiguous, stop and investigate; production code must not signal it. Only after
+that clean retirement may the new generation-aware supervisor be exercised by
+the installed app.
+
+Status: **the per-canonical-machine supervisor is behaviorally green and
+Fable-approved; controlled cutover and live Computer Use remain later arcs.**
+
+## 2026-08-10 — stable architecture verification before cutover
+
+With every architecture builder stopped and no edits occurring during the
+run, the lead reran the complete Tend suite as the authoritative post-review
+gate. It passed **1,233 tests across 76 files, 0 failures, and 5,404
+expectations** in 124.82 seconds. This includes the deterministic supervisor
+microtask-race regression, exact-generation provisioning and adoption,
+deployment-versus-reconnect behavior, SSH and daemon custody, remote hosting
+and routing, tmux and Zellij adapter contracts, UI transport and rendering,
+and all five shipped example contexts.
+
+This supersedes the earlier pre-comment full-suite count and closes the
+supervisor implementation slice without relying on partial output from a
+compacted test process. No app, devbox, installation, staging, or commit work
+occurred during this verification.
+
+Status: **architecture implementation is stably green; controlled rebuild and
+exact old-daemon cutover are now the active slice.**
+
+## 2026-08-10 — exact cutover succeeded; live acceptance found the missing SSH-forward owner
+
+The pre-generation devbox daemon was inspected read-only before any signal. Its
+private lock named PID 3329094; lock and process UIDs, active runtime and bundle
+custody, executable, complete legacy argv (without a manifest argument), and
+generation-less 0.1.7 health all matched exactly. A separate command re-proved
+the same facts immediately before TERM. The process exited cleanly and removed
+its own daemon lock and socket; no terminal session or user configuration was
+touched.
+
+The reviewed tree then built a fresh signed release app. The complete 1,233-test
+gate remained the source prerequisite; `bun run tauri:build` regenerated and
+packaged the macOS sidecar, deterministic Linux runtime archive, Linux daemon
+bundle, and exact descriptor. Deep signature verification passed, and packaged
+resources were byte-identical to their generated inputs. The descriptor pins a
+40,044,507-byte runtime archive, 103,699,408-byte expanded runtime, and
+234,595-byte daemon bundle. `/Applications/Tend.app` was transactionally
+replaced and reverified; the prior bundle remains only at
+`/private/tmp/Tend.app.pre-generation-cutover-20260810` as rollback pending live
+acceptance.
+
+Computer Use launched that exact installed app. One native process and one
+sidecar stayed bounded around 100–145 MB RSS. Exact remote convergence itself
+succeeded: the devbox now serves ready health with generation
+`7bcf889ddf1acca9abf58f60f604eaa04b0402fa4f36bc9c736bd001be19a0ad`, whose
+manifest pins runtime digest `5c943ee48d954ff90c7cb484eae9384411374efe41b66f8bd3192f5bbec89227`
+and daemon digest `e8b74f857bfc9531ec6468d9348f76eb577b971bafd3de26aa98cd2584182e34`.
+The UI nevertheless kept its truthful last-good reconnecting projection.
+
+The acceptance failure is localized below the newly reviewed supervisor. The
+current SSH master owned its fresh control socket but did not own the declared
+forward socket; that socket predated the app launch and refused health and
+stream connections. The remote daemon was healthy throughout. Three pre-open
+stream failures therefore escalated exactly as designed, and convergence
+correctly found the same generation without mutation, but `machine-ssh` trusted
+the mux forward command's zero exit and cached that resolved promise without
+ever owning or proving the local endpoint. The app was quit through Computer
+Use, then the exact orphaned local sidecar was revalidated by lock, UID, full
+argv, and health before TERM; it removed its lock and socket. The new remote
+daemon remains ready.
+
+The same persistent Fable 5/high session returned **GO** for a two-file
+behavior-first repair in `machine-ssh`: one canonical SSH connection must own
+the local Unix endpoint, safely remove only a stale same-UID non-symlink socket
+before install, prove a fresh same-custody socket even when mux reports success,
+apply the identical law on replacement-master reinstall, and clean its owned
+socket only after master drain while leaving foreign occupants untouched.
+Supervisor and provisioner behavior require no change. Fable's required RED
+models the live lying-zero condition; companion cases cover replacement
+identity, resolved-promise invalidation, foreign occupants, and shutdown order.
+
+A broad process diagnostic also printed an unrelated existing editor child argv
+that carried the already-known credentials scheduled for post-goal rotation.
+No values are recorded here; do not repeat broad process listings.
+
+Status: **remote generation cutover is exact and complete; installed-app
+acceptance is paused on the scoped SSH-forward custody repair.**
+
+## 2026-08-10 — SSH connection now owns the forwarded Unix endpoint
+
+The live cutover blocker was repaired at the canonical SSH connection seam,
+without changing supervisor, provisioner, or public interfaces. Before either
+a lazy forward or a replacement master installs its mapping, the connection
+validates its private runtime directory and inspects the exact local endpoint.
+It refuses files, directories, symlinks, wrong-UID sockets, and live sockets;
+only a same-UID, non-symlink socket proved stale by a refusing local connect is
+eligible for removal. Device and inode are re-proved before unlink, and absence
+is proved before asking the mux to install the mapping.
+
+A successful `ssh -O forward` status is no longer treated as truth by itself.
+The connection now adopts only a fresh same-UID Unix socket found after the mux
+operation and records its exact device/inode custody. Replacement masters run
+the identical install path. Failed installation retires the unusable master
+and enters the existing bounded reconnect mechanism; no retry layer was added
+above the owner. Shutdown removes only its captured endpoint, only after the
+master drain succeeds, and leaves any foreign replacement untouched.
+
+The behavior-first RED reproduced the production incident with a real refusing
+Unix socket and a fake mux returning zero while creating no endpoint. It
+previously resolved and now rejects, removes the stale endpoint, retires the
+master, and schedules recovery. Companion cases prove fresh endpoint identity
+on master replacement, shared/late forward deduplication, live and foreign
+occupant refusal, post-drain cleanup order, and preservation of a foreign
+replacement.
+
+The same persistent Fable 5/high session reviewed the frozen implementation
+and returned **GO with no MUST findings**. Its one SHOULD was applied: cleanup
+now uses an explicit named `masterDrained` invariant instead of depending on a
+positional `Promise.allSettled` result. Its simplification NICE was also
+applied by collapsing two adjacent cleanup inspections to one exact identity
+check immediately before unlink.
+
+Final focused evidence is **61 SSH tests, 0 failures, and 199 expectations**;
+the adjacent supervisor, provisioner, remote-context, and channel matrix is
+**138 tests, 0 failures, and 776 expectations**. The core TypeScript project
+and scoped diff check are clean. The app and local sidecar remain intentionally
+stopped; the exact generation-aware remote daemon remains healthy.
+
+Status: **forward-endpoint custody is behaviorally green and Fable-approved;
+fresh build/install and live Computer Use acceptance are the active slice.**
+
+### Full-suite scheduling regression and closure
+
+The first authoritative post-slice full run found one failure after 1,239
+passes: the replacement-master test observed the second fake mux call before
+production had published the corresponding second `ready` state. The socket
+already had a fresh inode and both mux calls had begun, so this was a test clock
+racing the asynchronous fake's entry, not a production custody failure. A
+pre-fix isolated 100-run stress pass staying green confirmed why only
+full-suite scheduling pressure exposed the window.
+
+The test now waits boundedly for the second observable `ready` publication,
+the lifecycle event that happens after mux completion, postcondition proof,
+custody capture, and readiness assignment. All prior assertions remain: two
+masters, two mux calls, a different endpoint inode, and the complete narration
+sequence. Production code was not changed for this regression.
+
+Post-fix evidence is 100/100 targeted stress passes, 61/61 machine-SSH tests,
+and the authoritative complete Tend suite at **1,240 tests across 76 files,
+0 failures, and 5,441 expectations** in 122.84 seconds. Core TypeScript and
+scoped diff checks are clean. The same persistent Fable session returned
+**GO with no MUST or SHOULD findings**, explicitly confirming that the second
+ready publication is the behavior-level completion clock and the change does
+not hide a production race.
+
+## 2026-08-10 — rebuilt install is exact; live acceptance awaits devbox reauthentication
+
+The 1,240-test gate fed a fresh `bun run tauri:build`. Vite and the optimized
+Rust release completed, the packaged app passed deep strict code-signature
+verification, and all three carried Linux resources were byte-identical to the
+generated inputs. The descriptor now pins the unchanged 40,044,507-byte
+runtime archive and 103,699,408-byte expanded runtime plus the new
+235,860-byte daemon bundle. Their digests are respectively `4501b0bb...`,
+`5c943ee4...`, and `fd38bacf...`; the resulting exact artifact generation is
+`be4c711edeaeff7580b618f82a1d12048662389d0c4530d4a99ddc7de6e48d2a`.
+
+`/Applications/Tend.app` was replaced transactionally through a separately
+verified staging bundle. The immediately prior install is retained at
+`/private/tmp/Tend.app.pre-forward-custody-20260810`; the older generation
+rollback also remains pending acceptance. Computer Use launched the exact
+installed app. Shells rendered, and one native process plus one local daemon
+remained bounded near 95–100 MiB RSS each. Remote workflow regions truthfully
+reported unreachable.
+
+The remote failure occurred before Tend could create an SSH master or touch
+the devbox: a separate read-only BatchMode `ssh dev-brian true` check reported
+that gcloud/IAP could not refresh its auth token non-interactively and requires
+`gcloud auth login`. Therefore the devbox still runs the previously accepted
+healthy generation; no remote mutation or failed cutover occurred. The GUI was
+quit through Computer Use, and the detached local daemon was then stopped only
+after the existing exact script re-proved its private lock, UID, complete argv,
+and health. It exited on TERM and removed its lock and socket. The stale local
+forward pathname remains intentionally available for the post-login live proof
+that the new connection owner replaces it safely.
+
+Status: **the new installed bundle is exact and locally bounded; remote live
+acceptance and both terminal matrices wait only for interactive devbox gcloud
+reauthentication.**
+
+## 2026-08-10 — architecture and user-flow handoff completed
+
+`docs/architecture.md` now describes the final implemented ownership model:
+protocol/product build versus exact artifact generation; bounded carried Linux
+resources and active manifest; local reader versus remote host custody; exact
+deployment/adoption; one supervisor per canonical machine; deployment versus
+stream recovery; SSH control-master and forwarded-endpoint ownership;
+managed-work callback/teardown behavior; shutdown ordering; and the five
+shipped user flows. The disposable Intake → Inspect → Prove → Done composition
+is recorded as ordinary sessions, moves, arrivals, and draws, explicitly as a
+pre-forward-repair demonstration rather than final E2E acceptance. The native
+shell section keeps Tauri, states Electron's real pros and costs, and names the
+evidence that could justify revisiting the choice.
+
+An independent documentation simplification pass centralized teardown error
+semantics, removed repetition, and corrected stale claims. The same persistent
+Fable 5/high session returned **GO with no MUST findings**. Its substantive
+SHOULD was applied: every deployment failure except the plain
+machine-unreachable answer is fatal/parked, not only aggregate failures. Its
+acceptance-status and repetition NICE findings were also applied. Relative
+links, Markdown fences, and the scoped diff check are clean.
+
+Status: **the architecture-document goal is complete and Fable-approved.**
+
+## 2026-08-10 — live acceptance exposed an orphaned transaction owner
+
+After interactive gcloud reauthentication, a read-only BatchMode SSH probe to
+`dev-brian` succeeded. Computer Use then launched the exact installed app. The
+local daemon and one canonical SSH master started with bounded memory, but the
+app correctly remained at **Opening Tend…** and performed no remote mutation.
+
+Read-only remote inspection found an exact-valid `provision.lock` whose
+same-UID holder was a sleeping `sh` reparented to PID 1 and had survived for
+about an hour. The expected new daemon bundle and incoming stages were absent;
+the previous `7bcf…` generation remained healthy. A new transaction therefore
+classified the standing owner as `busy` and refused to steal it, preserving the
+no-lease fail-closed law but making availability unrecoverable.
+
+The root cause is architectural. The holder publishes its exact hard-linked
+record and then sleeps forever; it never observes stdin. Its local multiplexed
+SSH slave is spawned with stdin ignored, so loss of the SSH session or local
+daemon need not produce a remote signal. The contract that killing the local
+slave therefore ends the foreground remote owner was false. The GUI was quit,
+and the still-booting local daemon was separately retired only after proving
+its exact private lock, UID, mode, complete argv, and absent server socket. It
+exited on TERM and drained its SSH master. The old remote holder and stale local
+forward remain untouched as cutover evidence.
+
+Independent Sol/xhigh architecture review and the same persistent Fable
+session then found a second required invariant: tethering only the holder would
+be unsafe. Transaction mutations run on separate SSH slaves and can survive the
+same local crash. If holder EOF removed the stable lock while one upload,
+install, activation, or retirement command still ran, a successor could overlap
+remote mutation. Fable therefore reopened its initial holder-only GO and
+returned **NO-GO for holder-only EOF, GO for EOF plus mutation drain**.
+
+The approved private design keeps explicit exact release primary and adds no
+SDK, wire, context, terminal, UI, or product-copy surface:
+
+1. the one remote holder channel retains a real daemon-owned stdin pipe and
+   blocks on it, so clean close, owner crash, channel death, or detected network
+   loss becomes EOF;
+2. every admitted under-lock mutation takes a shared advisory lock on one
+   stable private `flock` gate inode, then re-proves the exact token/holder
+   before executing with stdin unchanged;
+3. holder exit, stale recovery, and destructive fallbacks take the gate
+   exclusively, which drains prior mutations and excludes late ones before
+   exact lock/candidate removal;
+4. a late old-token command can acquire shared custody only after cleanup, then
+   fails revalidation and performs no mutation;
+5. the launched daemon closes the gate FD before `nohup`, preventing a healthy
+   daemon from pinning the shared lock forever;
+6. the gateway will later stop/drain provisioners while SSH remains usable for
+   exact release, then stop the connection pool. EOF+gate is the crash net, not
+   a replacement for observed ordinary release.
+
+Flock capability and semantics join preflight. The gate inode is created once
+and protected by all recovery/GC inventories. No timestamp, lease, PPID rule,
+or keepalive expiry authorizes theft. A hard partition remains fail-closed
+until SSH/TCP detects death. Because complete holder script text participates
+in `/proc` identity, the current old-script holder must be exact-revalidated and
+retired before any fixed build is installed; allowing new code to relabel it
+stale would violate the cutover law.
+
+Status: **two behavior-first implementation slices are active: local SSH
+holder-pipe custody and remote transaction mutation drain. Live state remains
+paused; controlled old-holder retirement is blocked on reviewed code.**
+
+## 2026-08-10 — EOF transaction custody and mutation drain are Linux-proven
+
+The local SSH runner now gives long-lived remote channels an explicitly held
+stdin pipe. `spawnRemote` alone requests that mode; ControlMaster startup keeps
+its previous ignored stdin. The writer remains owned for the spawned process's
+lifetime, normal retirement closes it before signaling, and process exit stays
+the only custody proof. A real TERM-ignoring shell plus forced GC proves the
+pipe does not disappear merely because a temporary reference is collected.
+The persistent Fable session approved this slice with no remaining findings.
+
+The remote provisioning transaction is now causal across a reader crash. One
+stable owner-held mode-0600, single-link `provision.gate` inode is created once.
+Every command admitted under the transaction takes shared `flock`, re-proves
+the canonical token, positive PID, uid, candidate inode, holder `/proc` uid and
+complete argv, then execs the original argv with stdin untouched. Holder EOF or
+TERM publishes and syncs an exact token-scoped `provision.closing-*` marker
+before waiting for exclusive `flock`. New readers reject that marker before
+and after owner proof, so Linux reader barging cannot admit work after closure;
+commands admitted before closure retain shared custody and must drain before
+the holder can remove the exact lock, candidate, and closing names. Stale and
+KILL recovery use the same exclusive drain and complete post-wait re-proof.
+
+Review found and closed four races that an inspection-only design had missed:
+
+1. a visible pre-gate legacy owner could otherwise be relabeled stale after
+   gate creation, so missing-gate inspection and preparation now refuse any
+   visible legacy lock, owner, or closing name before acquisition;
+2. the daemon launcher previously closed fd 9 before its background fork, so
+   it now forks while the wrapper parent retains shared custody and only the
+   persistent child closes the descriptor before `nohup`/exec;
+3. stale recovery now re-reads and validates the complete target after its
+   potentially blocking exclusive `flock`;
+4. Linux permits new shared readers to barge past a queued exclusive waiter,
+   so the closing marker—not fairness—is the admission barrier.
+
+The independent simplification review found one further fail-open: malformed
+owner PIDs `0` and `00` were numeric enough to be classified stale and removed,
+although no real holder can publish them. Every transaction PID parser that can
+admit, classify, signal, inventory, recover, or remove now requires canonical
+`^[1-9][0-9]{0,9}$`; uid 0 remains valid. The Linux behavior matrix proves
+malformed candidate/lock bytes and inode identity, plus optional marker state,
+remain unchanged on refusal. One private assertion fragment now feeds only the
+six byte-identical fail-fast gate checks; missing/create, holder/recovery
+function, and STOP conditional-return dialects remain explicit because their
+shell control semantics differ.
+
+Root-owned verification on the final code is **76/76 Linux tests and 603
+expectations** in the official Bun 1.3.5 Debian container with the repository
+mounted read-only. The macOS provisioner/adversarial/SSH integration matrix is
+**135 passes, 3 intentional Linux-only skips, 0 failures, and 679
+expectations**. Core, UI, and examples TypeScript checks and the scoped diff
+check are clean. The original persistent Fable session and the independent
+simplification reviewer both returned **GO with no remaining MUST or SHOULD**.
+
+The operational constraints are explicit rather than hidden: legacy binaries
+must remain quiescent during rollout, steady operation, and rollback because a
+future invisible legacy acquisition cannot participate in the new protocol; a
+hard network partition remains fail-closed until SSH/TCP detects death. The
+observed pre-gate devbox holder must still be retired under its exact old-script
+identity before this build first converges. No product remote root, user
+configuration, terminal setup, or installed app was touched during these
+proofs; the app remains stopped.
+
+Status: **EOF custody plus mutation drain are root-reviewed, Linux-proven, and
+Fable-approved. The next active slice is two-phase gateway shutdown: drain
+provisioners and exact remote release while SSH is still usable, then stop the
+connection pool.**
+
+## 2026-08-10 — provisioner-first, pool-last shutdown is race-proven
+
+Remote deployment now has an explicit lifetime owner rather than relying on
+the coordinator to kill SSH underneath it. `RemoteDaemonProvisioner.stop()`
+closes deploy admission synchronously, shares one stop promise, cancels and
+joins the one deduplicated convergence, and refuses every later deployment.
+Ordinary master startup, commands, and forward installation use one private
+first-outcome arbitration seam: a failure that settles first retains its exact
+identity; stop-first work cannot publish a later success and remains owned by
+the SSH connection for the pool phase. Exact transaction inspection, holder
+retirement, and recovery deliberately bypass cancellation and remain visible
+through both deploy and stop.
+
+Holder acquisition encodes the one necessary custody exception. A stop-first
+pending spawn is left with the connection owner, while a success-first spawn
+transfers the `SshProcess` even if stop fires before its continuation; the next
+lifetime check then enters the existing exact raw release. This prevents both
+a provisioner→pool wait cycle and the silent loss of a holder Tend already
+acquired. Every retry checks admission before spawning another holder, and a
+stop cancellation is filtered before combining acquisition and release
+failures so one real exact-release failure remains the primary object.
+
+The SSH gateway now owns `{handle, provisioner}` per canonical machine.
+Resolution is arbitrated at the gateway-owned `pool.connection()` boundary:
+stop-first pending lookup returns the existing machine-unreachable copy,
+pool-rejection-first remains unchanged, and successful lookup rechecks stop
+before synchronous create-and-insert. Gateway stop snapshots canonical owners,
+starts every provisioner stop concurrently, settles their failures in
+canonical order, and only then stops the pool. The pool phase is load-bearing:
+it aborts and joins relinquished master startup, remote commands, pending
+holder creation, and forward installation. Provisioner failures remain ahead
+of a pool failure in the final aggregate.
+
+The coordinator starts canonical supervisor stops and gateway stop in the same
+turn, preserving the cancellation path that unblocks supervisors. It joins
+reconciliation, routing, and ownership writes before publishing the stable
+shutdown result, retains every supervisor failure followed by the gateway
+failure, and catches synchronous throws through the same path. A ledger write
+that finishes after stop remains durable for restart but now rechecks stop
+before mutating in-memory declarations or snapshots.
+
+The review deliberately attacked promise settlement order rather than only
+steady-state behavior. It found and closed: a forward wait cycle; command and
+forward failures masked by a later abort flag; acquisition cancellation
+wrapped around a sole release failure; a post-stop retry holder; post-stop
+in-memory ownership publication; raw master/spawn awaits that prevented the
+pool phase; success-first holder custody loss; and flag-at-continuation lookup
+classification. The final shape contains no error-message heuristic, timeout
+authority, compatibility shim, or public SDK/context/command/terminal/UI copy
+change.
+
+Final unsandboxed evidence is **141 passes, 3 intentional Linux-only skips,
+0 failures, and 805 expectations** across the provisioner, adversarial, and
+remote-context suites. Core, UI, and examples typechecks and the scoped diff
+check pass. The authoritative repository-wide follow-up is **1,266 passes,
+3 intentional Linux-only skips, 0 failures, and 5,553 expectations across
+76 files**; all three typecheck projects pass again. The same persistent Fable
+5/high session and an independent simplification/architecture review both
+returned **GO with no remaining MUST or SHOULD findings**.
+
+Status: **two-phase remote shutdown is implementation-complete and
+review-approved. The next active slice is a fresh build/install, exact
+old-script holder retirement before first convergence, and live acceptance.**
+
+## 2026-08-10 — reviewed build is installed; Computer Use awaits unlock
+
+The fresh production build completed with `bun run tauri:build`. The resulting
+`Tend.app` is version 0.1.7, passes deep strict code-signature verification,
+and carries the reviewed artifact generation
+`68c77c1b10b3333ed86a1a5caa55eb9149ea14349fe2078e6beae56de3bccbd9`.
+The installed identity is pinned by the outer full SHA-256 code-directory hash
+`b51887e05367bd0701dc62418c228981f228075fa2307bed68a84efdc1ff907b`,
+main `tend-native` SHA-256 `8cb5fe8742df2ed9ad067c6cbd6ced1639ad7ccc1a25259f066fca0e3378438b`,
+signed `tend-daemon` SHA-256
+`bd34fbfa83ee08d8582cf3f15be778e6f732d01b72571a1bc3c54ce6001eb186`,
+and the previously recorded runtime, daemon, and descriptor resource hashes.
+
+Before installation, a one-time helper proved the live pre-gate holder twice
+from private-root ownership through the exact lock/candidate inode, uid,
+shell executable, complete NUL argv, and disjoint exact daemon identity. Its
+first read-only attempt correctly refused before signaling: the helper had
+copied 603 bytes of raw TypeScript template source, while JavaScript cooks the
+format's `\\n` to a literal newline in the 602-byte runtime argv. Fingerprints
+then proved that the live script and runtime-evaluated `HOLD_TRANSACTION_LOCK`
+from every relevant commit are the same 602 bytes with SHA-256
+`f8beef355dad46fad4cfc52301f3c8c6facb3fe12d1162387a50830e0d146edc`.
+After that one-byte representation correction and fresh independent plus
+persistent-Fable review, inspect returned `exact-legacy-holder-proved`; retire
+returned both that receipt and `exact-legacy-holder-retired`. Postconditions
+show the transaction lock absent while preserving the same healthy old daemon
+PID 201266, instance `49d43afc-880b-407f-8da5-f3dc44a22f44`, and generation
+`7bcf889ddf1acca9abf58f60f604eaa04b0402fa4f36bc9c736bd001be19a0ad`.
+
+Installation used a separately reviewed no-delete transaction: exact stopped
+process proofs before staging and immediately before mutation; source,
+signature, CDHash, executable mode, executable/resource digest, and recursive
+byte checks; a verified adjacent stage; and same-filesystem rename activation.
+The new bundle is active at `/Applications/Tend.app`. The prior signed Tend
+bundle remains recoverable at
+`/Applications/.Tend.app.rollback-68c77c1b-20260810-a`; stage and rejected paths
+are absent. Both the independent cutover auditor and the persistent Fable
+5/high session returned GO with no remaining findings on the executed helper.
+
+The next required proof is intentionally UI-owned. Computer Use attempted to
+launch the exact installed application, but macOS was locked and automatic
+unlock refused. No terminal-launch substitute was used. First convergence and
+the tmux-then-Zellij Computer Use matrix therefore remain pending until the Mac
+is manually unlocked.
+
+Status: **reviewed Tend 0.1.7 is installed with rollback retained; remote stale
+custody is safely drained; live Computer Use acceptance is paused only on the
+locked Mac.**
+
+## 2026-08-10 — live startup exposed the multiplexed-custody latency defect
+
+After the Mac was unlocked, Computer Use launched the exact installed
+`/Applications/Tend.app`. The desired remote daemon was healthy at generation
+`68c77c1b…`, the transaction gate was valid, and no closing marker existed,
+but the UI remained on **Opening Tend…** for about three minutes while the
+transaction lock stayed owned. When it eventually opened, the remote context
+cards were unreachable, so the true E2E matrix stopped rather than accepting a
+source-only or terminal substitute.
+
+The live evidence ruled out daemon convergence, artifact identity, forwarding,
+memory growth, and gate-drain deadlock. The holder was blocked in the old
+`cat >/dev/null` child with its local multiplexed SSH slave gone while the
+`ControlMaster` still owned the remote channel. Two independent mechanics
+caused the latency: killing or closing a mux slave is not a causal prompt close
+of its master-owned remote session, and dash defers a TERM trap while waiting
+for an external foreground `cat`. This was an architecture defect, not another
+timeout to tune.
+
+The repaired custody protocol gives the transaction holder one dedicated
+non-multiplexed SSH process with `BatchMode=yes`, `ControlMaster=no`, and
+`ControlPath=none`. Only that process receives a daemon-owned held stdin pipe.
+The private `SshCustodyProcess` separates `releaseStdin()` from `kill()`;
+normal release delivers EOF, while signals no longer close the pipe as a Bun
+side effect. The holder waits in shell-builtin `IFS= read -r _ || true`, so EOF
+is causal and dash can run its TERM trap directly. Release allows one bounded
+second for graceful exit, then inspects over the independent master transport,
+re-proves and TERM/KILLs only the exact remote holder if necessary, recovers
+only a proved stale lock, and always joins the local process. A throwing EOF
+callback cannot prevent forceful retirement.
+
+The behavior matrix now includes: pipe survival across GC; signal-without-EOF;
+normal EOF without signals; TERM publishing the closing marker while custody
+input remains open; success-first spawn versus stop; transport and exit
+observation failures; and the composed fallback path where a holder ignores
+EOF, the grace expires, exact remote stop clears ownership, and the local child
+is joined. The architecture document records the dedicated exception and its
+reason so future simplification cannot recreate the mux assumption.
+
+Final focused evidence on this reviewed shape is **153 macOS passes, 4
+intentional Linux-only skips, 0 failures, and 751 expectations** plus **157/157
+passes and 873 expectations** in the official Bun 1.3.5 Debian container run as
+the configured uid 501 with the repository mounted read-only. Core TypeScript
+and the scoped diff check pass. The root-run container's earlier 22 failures
+were the production ownership guard correctly rejecting a deliberately
+mismatched configured uid, not custody failures. The persistent Fable 5/high
+session returned **GO, 0 MUST**, endorsed the implementation shape, requested
+the now-applied architecture clarification, and identified the now-added
+composed fallback test.
+
+Status: **dedicated transaction custody is reviewed, simplified, and green on
+macOS and Linux. The installed pre-fix app must now be quiesced before the new
+holder script first converges; next is rebuild, transactional cutover, and a
+Computer Use proof that Opening resolves and the lock clears within seconds.**
+
+## 2026-08-10 — live cutover exposed a stale forward-grant cache
+
+The dedicated-custody build completed and was installed transactionally after
+the previous app and sidecar were quiesced by exact executable, uid, digest,
+lock, and socket proofs. The installed bundle carried full code-directory hash
+`3f3c9a24bf4ff1c40ff525abc87b1510d46c31a4d4b7f855ceb56c2698e08ee8`,
+native SHA-256
+`134b35ba85fa07c01f863d4c1469b25ca8023a22c7d0f463dcf3d90f8433f477`,
+sidecar SHA-256
+`e51c28a49753b20e43ebcc62458d1ca52fa71dc154d8e77c932f1fd57b2b8856`,
+and artifact generation
+`51330fd2a4c697d5bf75ed19b9c9d5c20d97bb6f907df41a007840068d079cbc`.
+The no-delete cutover retained the earlier rollback and added
+`/Applications/.Tend.app.rollback-3f3c9a24-20260810-b`.
+
+Computer Use launched that exact installed app. The custody repair worked: the
+dedicated non-multiplexed holder used the reviewed argv, its transaction
+released, and both local and remote daemons reported ready at the expected
+identity. Tend nevertheless opened after roughly two minutes with every
+Receipt Archaeology card unreachable. Narrow live inspection proved that the
+shared ControlMaster was healthy, the product forward pathname existed but
+refused connections and was not owned as a listening socket by the master, and
+a temporary self-cleaning forward installed through that same master reached
+the exact desired remote daemon. The defect was therefore the grant lifecycle,
+not deployment, custody, daemon health, or the SSH transport.
+
+The connection had treated `forwardReady` and the permanently settled
+`forwarding` promise as enduring proof that the endpoint remained live. A
+later deployment grant consequently returned the old success after the actual
+Unix listener had disappeared and never issued `ssh -O forward` again. The
+repair makes `forwarding` only the current in-flight deduplication promise.
+Every sequential grant now brackets a live connection probe with two exact
+`lstat` checks against the captured device and inode. A healthy owned endpoint
+is reused without installation; a stale owned endpoint is reinstalled and
+captured again; and a live replacement at the captured path fails closed and
+is left untouched. Any ambiguous ownership or installation failure retains the
+existing behavior of retiring the master before reconnecting.
+
+The behavior tests use real Unix listeners rather than state-only fakes. They
+prove concurrent callers install once, a later healthy grant revalidates
+without reinstalling, a stopped listener leaving a refusing path is repaired,
+and a live foreign replacement is refused without mutation. The final focused
+gate is **3/3 passes**. The broader machine SSH, provisioner, adversarial
+provisioner, remote supervisor, and remote-context gate is **218 passes, 4
+intentional Linux-only skips, 0 failures, and 1,082 expectations**. Core
+TypeScript and the scoped diff check pass. The persistent Fable 5/high review
+returned **GO, 0 MUST, 0 SHOULD** and specifically confirmed the in-flight
+promise lifecycle, lstat-connect-lstat bracket, foreign-endpoint safety, and
+master-retirement behavior; its one requested healthy sequential re-grant
+test is included in the green evidence above.
+
+Status: **the forward-grant architecture is repaired, documented, reviewed,
+and regression-green. Next is one more exact quiescence, rebuild, transactional
+cutover, and Computer Use proof that the installed app converges to reachable
+contexts before the tmux and devbox-Zellij matrix begins.**
+
+## 2026-08-10 — live cache pressure exposed a dormant GC shell-scope defect
+
+The forward-repair build was produced, signed, installed with the same
+no-delete transaction, and launched through Computer Use. Its installed full
+code-directory hash is
+`9ba8cc64159268cdbcc68624cdf199784e364ff3fb6a8e5f45df6fc71ba69312`,
+native SHA-256
+`25eedb8582c47a25e9ce733acb4018a2598fa998847a15942e596c8df7af03f3`,
+sidecar SHA-256
+`cf3df2d15695310ec3c61ddb60fb64aebdac6f13d3c7c035f3989ba7d4445aae`,
+and remote artifact generation
+`0929c68e68ef351a2884615abe6aef9dc94d747434d1abee070f3c829c1fe53c`.
+The prior refusing forward inode was independently proved dead twice by exact
+device, inode, type, uid, mode, link count, connection, and listener checks
+before one exact unlink. Local and remote transaction names were absent before
+the cutover. The previous app remains recoverable at
+`/Applications/.Tend.app.rollback-9ba8cc64-20260810-c`'s predecessor rollback;
+no old bundle was deleted.
+
+The installed app eventually opened, but its remote cards were unreachable.
+This time the shared ControlMaster and exact remote daemon were healthy while
+no forward installation had been attempted. The devbox cache held the active
+generation plus six old generations. A non-mutating replay extracted the exact
+production `GC_ARTIFACT_CACHE` shell template, ran it with `sh -x` against the
+real product root, and shadowed `rm` and `rmdir` with no-op loggers. It failed
+at the first real prune candidate with exit 2 and
+`file_mode: parameter not set`.
+
+The root cause was shell process scope. `prune()` assigned `file_mode` and
+`maximum` inside the producer side of a pipeline, then consumed them in the
+downstream `while`; POSIX shells execute those sides in different subshells.
+The defect stayed dormant at active-plus-two generations because the consumer
+had no row, then made every post-health provisioning transaction fail as soon
+as a seventh cached generation produced a prune candidate. Because the old
+flow awaited GC before `connection.forward()`, a healthy exact daemon could
+neither be adopted nor granted and the supervisor retried indefinitely.
+
+The repair computes the kind's immutable mode and size cap once in the
+`prune()` function body, before either pipeline subshell. A real-shell behavior
+test extracts the production script and creates exact runtime, bundle, and
+active hard-link fixtures. It proves the boundary is inert at two unreferenced
+generations, prunes to active plus two at three, and preserves the active
+device/inodes throughout. This test failed with the exact live shell error
+before the code change and passes afterward.
+
+Cache hygiene remains serialized by the remote transaction, but it is no
+longer part of healthy-daemon identity or forward custody. A post-health GC
+failure is retained for retry while the exact daemon is adopted and its forward
+is granted. A successful later GC clears it. The retained note joins only a
+later genuine fatal deployment error, primary first; ordinary retryable
+machine-unavailable outcomes remain the exact plain `Error` shape expected by
+the supervisor and keep the note for a later fatal report. Stop cancellation
+is never retained. Six behavior tests cover healthy adoption, fresh
+convergence, fatal aggregation, transient retry preservation, clearing, and
+stop cancellation.
+
+The architecture document now records this maintenance/data-plane boundary.
+The macOS five-file gate is **224 passes, 5 intentional Linux-only skips, 0
+failures, and 1,105 expectations**; core TypeScript and the scoped diff check
+are clean. The exact official Bun 1.3.5 Debian gate, mounted read-only and run
+as uid 501, is **229/229 passes, 0 failures, and 1,239 expectations across five
+files**. The persistent Fable 5/high session first caught one fatality-class
+regression in the retained-error design; the added red/green transient test and
+exact classifier repaired it, after which Fable returned **GO with no remaining
+MUST findings**.
+
+Status: **the live GC failure is reproduced without mutation, fixed at its
+shell-scope root, decoupled from healthy adoption and forward grant, documented,
+Fable-approved, and green on macOS and Linux. Next is an exact quiescence of the
+installed `9ba8cc64…` build, a fresh signed rebuild/install, and Computer Use
+proof of fast convergence plus active-and-two cache retention.**
+
+## 2026-08-10 — lifecycle proof exposed a pre-wire convergence boundary
+
+The GC/maintenance build passed its final Linux five-file gate at **229/229
+passes and 1,239 expectations**, then was rebuilt, deeply signed, installed by
+the reviewed no-delete transaction, and launched through Computer Use. Its
+installed full code-directory hash is
+`31595c78916ea7a4615ce6247f87b0a9c349c356340824cfe39f72aba582464f`,
+native SHA-256 is
+`35f80e9219af69fc5a5b4f34cc6efd1770dac0fb86ee6b2581deef5bca244119`,
+macOS sidecar SHA-256 is
+`31186d5516bdd9bafc98d479f879706f46b2291c8d56fe703d9e278e7f4e5d5f`,
+and remote artifact generation is
+`2c3d6f9974e8039791ea53db721c35b6cbcefe315934f99a0b24932dcafac405`.
+The devbox activated that exact generation and its caches converged to two Bun
+runtimes plus the active-and-two daemon generations.
+
+The installed app opened with Shells and the four remote Receipt Archaeology
+cards after roughly 43 seconds. Exact quit/relaunch evidence then clarified an
+intentional lifecycle boundary: Command-Q retires only the native shell. The
+detached sidecar remained a PID-1 child, finished its owned remote convergence,
+and retained local daemon instance
+`006a8677-70ed-49dc-9f8b-8aba53a915cc`. A later Computer Use launch adopted
+that same instance and displayed the live canvas in 3.331 seconds. A second
+fresh start captured truthful **Opening Tend…** at 4.506 seconds and likewise
+left one exact sidecar after the GUI quit. No duplicate daemon or unbounded RSS
+growth occurred.
+
+That success exposed the remaining architectural latency: the local Unix wire
+still waited for the entire initial SSH convergence. The GUI therefore could
+not show a usable Shells canvas while deployment, cache work, or a remote
+stream was slow, even though durable ownership and the snapshot merger already
+had an honest provisioning representation. The E2E matrix paused for a
+two-phase boot repair rather than adding another timeout.
+
+The internal repair gives `ContextHost` two explicit milestones. Before serving,
+one single-flight pass restores durable remote ownership, discovers and builds
+local declarations, arbitrates the union of local, newly declared SSH, and
+durable remote claims, and publishes the network-free canvas. The daemon then
+opens and captures its socket before starting the ordinary poll schedule. The
+same tracked promise continues one full remote pass in the background; its
+failure is reported exactly once, polling retries it, and `stop()` joins it and
+cannot arm a later timer. A durable remote-to-local transition or removed
+remote source stays represented by its durable remote ownership until the full
+pass successfully retires it. Remote restore may perform bounded local `ssh -G`
+identity resolution but starts no deployment or remote connection.
+
+The RED/GREEN behavior set proves local publication without awaiting a held
+remote sync, fail-closed new-remote collision arbitration, durable ownership
+during deferred transition, stop/join with no timer, owned failure reporting
+and retry, zero deployment during ownership restore, and source ordering from
+recovery through socket capture to polling. The complete focused gate passes
+**147/147 tests with 857 expectations**; its two Unix-socket cases require
+normal local permissions because the filesystem sandbox rejects `listen(2)`
+with `EPERM`. The persistent Fable 5/high session independently traced every
+interleaving and returned **GO**, finding no race, collision gap, lost
+rejection, lifecycle leak, public-interface change, or useful further
+simplification.
+
+Status: **the two-phase boot design is implementation-, test-, documentation-,
+and Fable-green. Next is a fresh signed rebuild/install and Computer Use proof
+that a cold daemon serves the local canvas within seconds while remote cards
+converge honestly in the background; only then does the tmux/Zellij matrix
+resume.**
+
+## 2026-08-10 — two-phase installed acceptance and tmux matrix green
+
+The post-repair full gate passes **1,283 tests, 5 intentional macOS skips, 0
+failures, and 5,632 expectations** across 76 files. Core, UI, and example
+TypeScript checks pass. The rebuilt 0.1.7 app passes deep strict signature
+verification with full CDHash
+6defd265b1bdc5124eaa040edb3890798fe32a8f6577ba62a5997390d466db11,
+native SHA-256
+8f21837745f37707159b8f1e63c404431d5f6ff57b5a74c984cc9f94d414a2aa,
+macOS sidecar SHA-256
+2b672dade3e52f4f6d4a0081fb2377057f2a8cf5be96d7b9f8f7a753f50a118c,
+Linux bundle SHA-256
+4d5c3b1262452858e9034fe1e15f7aecd06c16f2e72f651a73a358b687edfcbe,
+descriptor SHA-256
+aade1290aa6c61e2e6b0f82d9dd7dc002344dab6e0912baae5a53758d820c78b,
+and artifact generation
+d82dde7162e38c71623cb23bc6d4d9977614055f1e8ed32a7ff336d7ebb256b5.
+Fable 5/high returned GO on the exact no-delete installer. Activation printed
+tend-install-activated and retained the predecessor at
+/Applications/.Tend.app.rollback-6defd265-20260810-e.
+
+Computer Use cold-launched that exact installed path. At 4.230 seconds the
+shell truthfully showed **Opening Tend…**; at 13.888 seconds local Shells was
+usable while all four remote cards truthfully said **Uploading the Tend
+daemon…**. Command-Q then retired only the GUI. The one detached sidecar
+remained PID 19943 under PID 1, ready at 116,944 KB RSS with daemon instance
+e808ea5d-2143-42ff-b3f4-73b559363eac. It completed remote convergence after
+the GUI exited. A later Computer Use launch rendered the complete canvas in
+3.894 seconds and adopted the same PID and instance; RSS remained bounded at
+123,904 KB.
+
+The devbox reported no transaction lock, the exact active runtime/bundle
+manifest, a 75,688 KB remote daemon, two Bun generations, and exactly three
+daemon generations (active plus two). This closes the boot, GUI-lifecycle,
+generation, and cache-retention acceptance.
+
+A disposable tmux Shells variant changed only zellij() to tmux() and passed
+the production context/view builders beside the four prepared tmux contexts.
+Old durable records were first removed through visible Kill controls so no
+Zellij state could masquerade as a tmux result. A behavior-neutral source
+comment then created a fresh activation boundary.
+
+The true Computer Use tmux matrix is green:
+
+- Shells opened a fresh tmux take-over, printed
+  TEND_TMUX_SHELL_E2E_27C74BFBCB3C, and returned to zero through Kill.
+- Workers published fresh session sess-772c8060-b28f and
+  E2E_WORKERS_27C74BFBCB3C.
+- Planner's visible Plan click published sess-de0ff714-3862 and
+  E2E_PLANNER_27C74BFBCB3C.
+- PR Babysitters published fresh sessions sess-41df2c80-4175 and
+  sess-022f0591-bb48 plus E2E_BABYSITTER_27C74BFBCB3C.
+- A stale nonce review-start file was exact-quarantined, not deleted. A clean
+  Reviewer waited, the visible Review click disabled, its card became
+  reviewing, and sess-2282ea85-cdb6 published E2E_REVIEWER_27C74BFBCB3C.
+
+Revision 83 records every remote terminal as tmux, all four terra / medium /
+michiadas receipts, null frames, and no pending versions. All tmux sessions
+were removed through visible Kill controls. Evidence is tmux-matrix-final.jpg
+(127,746 bytes, SHA-256
+d3732c64871b55402d0a764831275fa646c7548d5c498636f59f6fd1ad66a7c7)
+and tmux-workers.jpg (68,729 bytes, SHA-256
+b6d10d557d3a682c42454321d9cb64f623469d5fd0d1be4358dd640100be377e).
+
+## 2026-08-10 — Zellij remote matrix green; lock-screen stop before Shells
+
+The complete tmux fixture set was retained outside the live root. The untouched
+original Shells and four validated Zellij contexts replaced it; no Zellij
+binary or terminal configuration was installed, read, or changed. One scheduled
+10-minute tmux loop landed just before activation, and its exact three records
+were removed through the UI before the Zellij versions were accepted.
+
+Revision 139 proves the remote Zellij matrix. Fresh sessions
+sess-ae38112c-1450 (Planner), sess-2c9b1bbd-09c6 and sess-7b8600fd-7bda
+(Babysitters), sess-74a559aa-f644 (Reviewer), and sess-0cf96d4d-9315
+(Workers) all name terminal zellij, machine brian_theoai_ai@dev-brian, and a
+null frame. The four Terra/medium/michiadas receipts are present. Planner came
+from the visible Plan control. The tmux review signal was quarantined, the old
+Reviewer was killed, a clean Zellij Reviewer waited, and the visible Review
+click produced reviewing plus the new receipt.
+
+Evidence zellij-matrix-final.jpg is 126,196 bytes with SHA-256
+6ed33dbf939114911fd6b037b1abc270113edcb3a104d782ceb7cdb437bd1c13.
+Original Zellij Shells then spawned one fresh Shell, but macOS locked exactly
+when Computer Use attempted Open Shell. Automatic unlock refused, so the
+terminal marker and cleanup were not substituted through shell commands.
+
+Live state at the stop is exact: one local Zellij Shell and five remote Zellij
+matrix sessions remain visible. The remote product flows are proven; the final
+Zellij Shell take-over/marker and UI cleanup remain. The four disposable moving
+workflow contexts are preserved outside the live root and not yet installed.
+
+One UI observation is retained for the approved later audit: after **Reload all
+contexts** had committed every remote pending version and the canvas stream had
+null pendingVersion values, the button remained disabled and custom views stayed
+blank until a normal GUI quit/relaunch. The daemon and sessions were already
+healthy; no implementation change was made during the functional matrix.
+
+Status: **installed boot/cutover and the complete tmux matrix are green; the
+remote Zellij matrix is green. Resume after manually unlocking macOS to finish
+the Zellij Shell take-over, kill the six visible sessions through Computer Use,
+run and clean the moving-session workflow, restore Shells-only, then perform
+the final Fable UI/simplification audit and commit.**
+
+## 2026-08-11 — Zellij Shell and disposable workflow green; exact cleanup complete
+
+After Brian unlocked macOS, Computer Use resumed at the preserved checkpoint.
+The original Shells context opened its fresh local Zellij take-over and rendered
+`TEND_ZELLIJ_SHELL_E2E_27C74BFBCB3C` in Tend's built-in terminal before the
+session returned to zero through the visible Kill control. The five remote
+Zellij matrix sessions were then killed one at a time through their own visible
+controls. The accessibility tree showed zero sessions in Shells, Planner, PR
+Babysitters, PR Reviewers, and Workers, and revision 264 independently recorded
+all five contexts frame-free, with `pendingVersion: null` and empty session
+arrays.
+
+The completed Zellij matrix was moved intact out of the live context root. Four
+production-build-validated Zellij workflow contexts then replaced it beside the
+untouched Shells directory; no terminal installation or configuration was read
+or changed. Tend discovered Receipt Archaeology — Intake, Inspect, Prove, and
+Done automatically. One Computer Use click on **Start receipt trace** created
+one ordinary coordinator Tend session. Its Tend context command created two
+ordinary sibling Tend sessions, and the arrival closures moved those same
+sessions through Intake → Inspect → Prove → Done. No Codex or Pi subagent
+mechanism was used.
+
+The installed canvas visibly captured all three sessions together in Intake,
+the two workers together in Prove, and the two workers together in Done. The
+workers retained their display names and agent receipts while their context
+cards changed from `queued` / `ordinary Tend session` to `proving` / `same
+session` and finally `done` / `receipt invariant` / `same session`. Revision 301
+records the final identities:
+
+- `sess-1e5375a3-2645`, Map retained host.reload receipt,
+  `RECEIPT_MAP_27C74BFBCB3C`;
+- `sess-06065ba9-16db`, Verify native canvas terminal outcome,
+  `CANVAS_PROOF_27C74BFBCB3C`; and
+- coordinator `sess-64be5555-bc5f`,
+  `WORKFLOW_COORDINATOR_27C74BFBCB3C` with `no subagents` and `terra medium`.
+
+All three records name `brian_theoai_ai@dev-brian`, terminal `zellij`, and null
+frames. Both workers were alive in Done. Computer Use then killed the two
+workers and coordinator through their visible controls. Revision 304 recorded
+all four workflow contexts at zero sessions. The four disposable workflow
+directories were moved intact to the nonce evidence store, leaving exactly the
+original Shells directory live. It is byte-for-byte equal to the shipped
+six-file Shells example. Computer Use and revision 312 both show only Shells,
+zero sessions, no frame, and no pending version.
+
+Final evidence:
+
+- `zellij-shell-takeover.jpg`: 118,599 bytes, SHA-256
+  `3b35e4dcecf71172be75babf974977f5d017fd9f12921447040dfe69344ec39c`;
+- `zellij-workflow-intake.jpg`: 113,600 bytes, SHA-256
+  `c6c0ba8eb888882b30d3a49aeb6ce363d9dbd784d023b4277c5684bb08f2401d`;
+- `zellij-workflow-prove.jpg`: 119,654 bytes, SHA-256
+  `fc445dd3d1df4bca04f7750ab357cbca4d9e8464526755bb284a1b4cf7e5a881`;
+- `zellij-workflow-done-final.jpg`: 118,336 bytes, SHA-256
+  `519953700b87fe7d9edb2d587dce20f7dda90105ad272c518f51180cfb45f6c4`;
+  and
+- `zellij-shells-only-final.jpg`: 59,117 bytes, SHA-256
+  `36c51cee7dd9897f6f247e6613b539ef4c419477af8faa3a4d8dad36dfaf6188`.
+
+The single daemon remains PID 19943 under PID 1 after more than ten hours and
+the full matrix, at 168,800 KB RSS; the one native shell is 123,040 KB. This is
+bounded, ordinary growth rather than the former 100 GB build-graph leak. A
+supplemental read-only attempt to list the devbox's private Zellij namespace
+could not open a new IAP connection because gcloud again required interactive
+reauthentication. It is not a cleanup ambiguity: every successful Tend Kill
+awaited the adapter's kill-plus-delete-plus-absence verification before the
+session disappeared from the committed daemon snapshot.
+
+Status: **the installed-app tmux matrix, devbox-Zellij matrix, local Zellij
+take-over, deliberately particular moving-session workflow, and exact
+Shells-only cleanup are all green. Next is the promised Fable UI audit, bounded
+UI decision, final simplification/review gates, and Tend-only commit.**
+
+## 2026-08-11 — installed reload proof exposed and removed the second cross-clock fence
+
+The first rebuilt final candidate was validly signed and installed with full
+CDHash
+`1df6aaf2a19acfb28735c844c8e495a7927396bb0ebbcc80099c3677b2764b5f`.
+A disposable local custom-view context then exercised the exact production
+reload path through Computer Use. `Reload proof A` became pending, the visible
+**Reload all contexts** control was clicked, and the installed canvas rendered
+`Reload proof B`. However, the control remained disabled and the region inert.
+The private read-only snapshot independently showed merged revision 4, the new
+view fingerprint, and `pendingVersion: null`. This proved the earlier renderer
+repair was necessary but not sufficient.
+
+The remaining root cause was the duplicate publication fence in
+`ui/src/tauri-client.ts`: after the daemon returned its exact committed reload
+receipt, `waitForReloadPublication` compared the receipt's source-writer
+revision with the reading daemon's merged canvas revision. Those clocks are
+independent. Because the transport promise never returned, the App could not
+register the exact presentation waiter that already knew how to settle the
+new view.
+
+The repair removes that false seam instead of adding another condition:
+
+- the client now owns only exact committed-receipt validation, retained-answer
+  replay/acknowledgement, refusal, and abort;
+- the App alone owns publication and presentation, keeping the region inert
+  across stale snapshots or outages until the exact view fingerprint, default
+  state, or removal is observable;
+- `reload-publication-lost`, the client publication waiter, and their counters
+  were deleted because ordinary stream recovery already carries the same
+  user-visible connection sentence; and
+- the receipt revision remains part of the internal receipt contract but is
+  documented as a source clock the renderer must never compare to its merged
+  canvas.
+
+TDD recorded the live defect directly: a receipt at source revision 40 beside
+merged revision 3 stayed unresolved under the old client (**0 / 1**). The same
+test now resolves without another snapshot, while a new App behavior test
+proves an old snapshot during an outage keeps the fence and the recovered exact
+view releases it. Tests coupled to the deleted client waiter were removed or
+rewritten around commitment and presentation behavior. Current gates are
+`tauri-client` **42 / 0**, `App` **58 / 0**, all UI **227 / 0** with 868
+expectations, and all core/UI/example TypeScript checks green. Repository grep
+finds no remaining reload revision comparison or deleted waiter symbol.
+
+Fable 5/high first returned **GO** on the seam design, then returned a final
+code-level **GO with zero MUST and zero SHOULD findings**. It independently
+confirmed acknowledgement order, ambiguous replay, abort/unmount, stream loss,
+late presentation, coalesced third edits, hidden/removed targets, mismatch
+fencing, and the simplification. The architecture document now records the
+single-owner boundary.
+
+Status: **the second cross-clock fence is removed and the implementation,
+behavior tests, UI suite, types, simplification, and Fable review are green.
+Rebuild, transactional install, repeat the same Computer Use A→B proof, restore
+the original Shells-only setting, then run final full gates and commit.**
+
+## 2026-08-11 — final installed reload proof and Shells-only restoration green
+
+The final 0.1.7 application was rebuilt after the single-owner reload repair.
+Its signed bundle has full CDHash
+`0ec7f0738145bab512f4854489510adec0637c2ad41553f016212eae5379d6f0`,
+native SHA-256
+`0d6276ce5dbdb019599469f713960afd17ea1f1b6328749088bc307570e93f03`,
+and macOS sidecar SHA-256
+`2b672dade3e52f4f6d4a0081fb2377057f2a8cf5be96d7b9f8f7a753f50a118c`.
+The Linux runtime, daemon bundle, and descriptor remain the already-reviewed
+`4501b0bbbf57aa884c9a4d1caf01b05ff9598e42f0ad05a26e7de2bc830ed25e`,
+`4d5c3b1262452858e9034fe1e15f7aecd06c16f2e72f651a73a358b687edfcbe`,
+and
+`aade1290aa6c61e2e6b0f82d9dd7dc002344dab6e0912baae5a53758d820c78b`.
+A fail-closed installer verified the stopped predecessor, source bundle,
+staged copy, signature, executable modes, and every digest before atomically
+activating `/Applications/Tend.app`. The installed bundle is byte-identical to
+the build output; the prior candidate is retained only as the installer
+rollback at `/Applications/.Tend.app.rollback-0ec7f073-20260811-g`.
+
+Computer Use cold-launched that exact installed path against a disposable
+local custom view. Editing **Reload proof B** to **Reload proof C** made the
+visible **Reload all contexts** action appear. One UI click committed the
+reload, rendered C, removed the action instead of leaving it disabled, and
+released the region. The private snapshot independently recorded revision 2,
+view fingerprint `14317195371252666050`, `pendingVersion: null`, and zero
+sessions. Evidence `final-reload-proof.jpg` has SHA-256
+`60ab688ae9f7682e4ba57dabcf330a26f9e00e7442730c65eae040c1f8792369`.
+
+The Settings UI then restored
+`/Users/brianmeier/.config/tend/contexts`. A verified clean GUI/sidecar stop and
+true cold launch proved the persisted setting took effect: the installed app
+shows exactly Shells, zero sessions, **Open shell**, and **No shell sessions**.
+Revision 1 independently records only `shells`, view fingerprint
+`17634569445789987653`, no frame, no pending version, and no sessions.
+Evidence `final-shells-only.jpg` has SHA-256
+`6eab1896162c1f0e219b0b62f7ca40d15a9461dc37963a1a20e3bc0000c0071f`.
+At 34 seconds the native app used 98,992 KB RSS and the single sidecar used
+51,408 KB RSS; both processes point to the final installed bundle and the
+restored contexts path.
+
+Frozen-code verification is complete: all Bun suites pass **1,288 tests, 5
+intentional skips, 0 failures, and 5,648 expectations** across 76 files; Rust
+passes **70 / 0**; the focused client is **42 / 0**, App is **58 / 0**, all UI
+is **227 / 0** with 868 expectations, and core/UI/example TypeScript checks
+pass. Fable 5/high returned final **GO** with zero MUST and zero SHOULD findings
+after checking the commitment/presentation seam, replay and acknowledgement,
+abort and outage recovery, coalesced edits, hidden or removed targets, and the
+deletion of the duplicate client publication waiter.
+
+The separate Pi tool-discovery design question is preserved as research ticket
+20. It explicitly compares eager schemas, one stable meta-tool, and a hybrid
+without authorizing a public-interface change.
+
+Status: **all requested functional arcs, true Computer Use tmux and devbox
+Zellij matrices, disposable moving-session workflow, reload regression proof,
+signed install, exact Shells-only restoration, architecture documentation,
+simplification, Fable review, and full gates are green. The remaining UI audit
+findings require Brian's interface decisions and are reported separately.**
+
+## 2026-08-11 — Fable UI audit complete; interface questions retained
+
+The persistent Fable 5/high session completed the promised read-only UI audit
+against the rebuild plan, architecture, actual renderer code, and the final
+Computer Use evidence. No file, interface, or product string changed. Several
+earlier screenshot-only suspicions were corrected after source inspection:
+Tend's icon controls have deliberate tooltips and accessible names; settings,
+drawers, frames, reload fences, and drag previews have a strong accessibility
+skeleton; authored workflow chips and CTAs belong to context views rather than
+Tend core; and the prominent purple top-left pill is the Computer Use capture
+indicator at the macOS traffic-light position, not Tend chrome.
+
+Fable's prioritized findings are:
+
+1. Tend process liveness and authored workflow state currently share one visual
+   register, so `done` beside green `RUNNING`, or a successfully finished
+   one-shot session beside critical `NOT RUNNING`, reads as contradiction.
+2. Context-initiated moves are instantaneous snapshot changes. Session identity
+   is retained, but movement across contexts is invisible unless the user
+   performs the drag or compares screenshots.
+3. The terminal attachment window slices the live canvas without enough
+   separation, and the product has not chosen whether take-over should default
+   to a floating window or a true full-screen take-over.
+4. Small muted text and faint cream borders need a measured WCAG contrast pass.
+5. One-line session titles truncate at their differentiating suffix; a tooltip
+   or middle truncation can improve this without changing the pinned card law.
+6. Stable discovery order is working as specified. Pipeline authors can order
+   stage directories, but the template documentation does not explain that.
+7. Authored views receive a bare dispatch promise and therefore tend to
+   hand-roll incomplete pending/refusal CTA behavior; an optional `tend/ui`
+   helper could remain within the droppable-view contract.
+8. The intentional odd-last-region-wide rule becomes a sparse letterbox for a
+   single context.
+
+The smallest coherent follow-up arcs are: distinguish Tend's liveness voice;
+make non-drag movement legible; settle and polish take-over composition; apply
+contrast/truncation/single-context polish; and add an authored-view pending CTA
+helper plus stage-order documentation. Only the contrast, title-tooltip, and
+single-context polish arc is decision-free.
+
+The audit leaves four interface questions for Brian:
+
+- Is a dead session an error, or a normal resting/terminal state for one-shot
+  work?
+- Is take-over fundamentally a floating attachment above a live canvas, or a
+  true take-over by default?
+- Should context-initiated moves animate, briefly highlight arrival, or remain
+  an intentionally calm instant swap?
+- Does discovery order remain the complete canvas-ordering story, documented
+  for authors, or should Tend eventually own an ordering affordance?
+
+Status: **the functional goal and audit are complete. Further work is a new UI
+arc gated by the four product decisions above; no interface assumption was
+silently implemented.**

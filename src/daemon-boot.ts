@@ -11,14 +11,14 @@ export const daemonHostingPollInterval = (
 
 export const reconcileDaemonBeforeServing = async (options: {
   remoteHosting: { ready(): Promise<void> } | undefined
-  hosting: { tick(): Promise<void> }
+  hosting: { reconcileBeforeServing(): Promise<void> }
   sessions: {
     pollOnce(): Promise<void>
     startPolling(): void
   }
 }): Promise<void> => {
   await options.remoteHosting?.ready()
-  await options.hosting.tick()
+  await options.hosting.reconcileBeforeServing()
   await options.sessions.pollOnce()
   options.sessions.startPolling()
 }

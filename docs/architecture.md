@@ -32,11 +32,10 @@ is not around it. The hardening (exact decoders, allowlists, owner-private
 files) is against accidents, drift, and the local multi-user surface, not
 against the author.
 
-The daemon is one implementation everywhere: the compiled macOS sidecar and
-the Linux bundle carried to SSH machines are the same `src/daemon-sidecar.ts`
-entry (§6). There are no kinds of daemon; the one on the user's computer is
-simply the one holding the configuration, so it also distributes contexts
-and merges every machine's stream into the one snapshot the app reads.
+`src/sidecar-entry.ts` is the packaged executable router. Its ordinary mode
+loads the long-lived `src/daemon-sidecar.ts`; its other mode runs the
+short-lived discovery worker described below. The reading and hosting custody
+roles are detailed in §6.
 
 ## 2. Modules, seams, and sources of truth
 
@@ -90,13 +89,31 @@ config dir), never the daemon's.
 
 `src/daemon-server.ts` serves HTTP framing — not REST — over the unix
 socket: `GET /v1/health`, `GET /v1/canvas/stream` (NDJSON: `hello` with
-build id, `status`, then coalesced snapshots, every line in the
+build identity and optional deployment generation, `status`, then coalesced
+snapshots, every line in the
 `{protocolVersion, daemonInstanceId, streamId, sequence, type}` envelope),
 `GET /v1/views/<contextId>/<fingerprint>` (immutable view bundles), and
 `POST /v1/rpc/<name>` for everything else. The procedure namespace mirrors
 the SDK: the nine verbs, `commands.<contextId>.<command>`, the reads
 (`tools`, `sessions.attach`, `sessions.archived`), and the daemon-to-daemon
 hosting procedures (`host.sync`, `host.activate`, `host.reload`).
+
+Three identities deliberately answer different questions. `protocolVersion`
+says only that the wire envelope has a compatible shape. `TEND_BUILD_ID` in
+[`src/wire-vocabulary.ts`](../src/wire-vocabulary.ts) identifies the Tend
+product build carried by health and `hello`; today it is pinned to the app
+version, so it detects version skew but cannot distinguish two rebuilds of the
+same version. An optional `artifactGeneration` identifies the exact Linux
+runtime-and-daemon-bundle pair deployed on a remote host. Local daemons omit
+it. Remote daemons capture it from their active manifest once at startup and
+reuse it on health and `hello`. Generation is private deployment identity, not
+a second product version or a public SDK concept (§6).
+
+Canvas streams are intentionally quiet between committed revisions. The
+private Unix-domain HTTP server therefore disables its server-wide idle
+timeout; otherwise Bun can destroy a healthy raw stream before its next
+snapshot. Explicit shutdown still force-closes every accepted connection, and
+the native stream pump remains responsible for reconnecting after a real exit.
 
 The invocation store lives *in the state document*: every call may carry an
 `invocationId`; the daemon persists the answer before the caller hears it,
@@ -111,8 +128,8 @@ infrastructure failure is a transport-ambiguous 500, never a refusal.
 new verb that misses a procedure arm fails to compile), and
 `makeCommandProcedureResolver` resolves the live `commands.*` namespace at
 call time. `src/daemon-channel-client.ts` is the strict client the reading
-daemon uses to speak to another daemon's socket; it verifies the remote
-`buildId` on hello.
+daemon uses to speak to another daemon's socket; it requires the local
+`buildId` and validates the optional generation's strict shape on `hello`.
 
 ### The authoring surface
 
@@ -133,7 +150,11 @@ machinery, not a tenth verb: work registered synchronously against the
 current activation has teardown invoked exactly once when the result settles
 or the activation is replaced, removed, or shut down. Tend awaits that teardown
 for at most five seconds; a timed-out teardown may continue outside the wait.
-It never crosses the wire and never becomes a tool.
+If a fulfilled operation's teardown fails or times out, `manage` rejects with
+the generic speakable teardown error. If the result already rejected or the
+activation was retired, that primary error remains and cleanup produces only a
+sanitized secondary diagnostic. `manage` never crosses the wire and never
+becomes a tool.
 
 `src/tend-handle.ts` implements the handle per activation. `toJsonPaint`
 is the single JSON-serializability gate for every draw — it refuses with a
@@ -148,6 +169,15 @@ activation's stale closures are fenced from writing through old handles.
   view-only change rebundles without reactivating). Also collects the
   bounded transfer snapshot for remote sync (4,096 files / 64 MiB,
   external links carried beside their logical anchors).
+- `src/context-discovery-worker-{client,entry,protocol}.ts` — the resource
+  boundary around those resolver-graph scans. Bun 1.3.5 retains substantial
+  native bundler memory after repeated graph builds in a long-lived process,
+  so each hosting poll fingerprints its complete, stably ordered directory
+  list in one disposable sidecar process; a remote transfer snapshot gets one
+  disposable process of its own. Request and response files live in a private
+  temporary directory, responses are bounded, and the parent revalidates and
+  freezes the result. This is deliberately neither a concurrency mechanism nor
+  a semantic cache: every required byte is still inspected on every pass.
 - `src/context-build.ts` — bundles and evaluates `tend.context.ts` with
   the daemon's own `tend` / `tend/terminals` modules synthesized in (no
   install step exists; the compiler identity is shared, so `defineContext`
@@ -216,11 +246,18 @@ authorship is wire truth either way.
   view GETs, rpc POSTs ≤ 64 KiB); responses cap at 1 MiB; the canvas
   stream rides its own channel (`canvas_stream.rs`) and is exempt. The
   bridge moves bytes and knows no field names.
-- `daemon.rs` — ensure/probe/retire: probe `/v1/health`, join on matching
-  `buildId`, replace on mismatch through the pid lock (SIGTERM, wait,
-  SIGKILL) — at most once, and never inside the 3 s startup grace, the two
-  guards against a kill loop. Sessions survive retirement because they
-  live in the terminal, not the daemon.
+- `daemon.rs` — ensure/probe/retire. It keeps the exact spawned `Child` while
+  available, recognizes a live owner-private PID lock as cross-process startup
+  after an app restart, joins matching health, and replaces a proven mismatch
+  through the lock (SIGTERM, wait, SIGKILL). Destructive replacement still
+  requires valid adjacent Tend health. Sessions survive retirement because
+  they live in the terminal, not the daemon.
+- `canvas_stream.rs` — the native stream pump and startup wait. It waits
+  cancellably for a live lock owner to publish its socket, so the bounded local
+  restore/discovery barrier remains **Opening Tend…** without an arbitrary
+  timeout or a duplicate sidecar. SSH deployment and stream convergence begin
+  only after the socket is published, then the pump reconnects the canvas after
+  real transport exit.
 - `attachment.rs` — the take-over PTY. It runs whatever argv
   `sessions.attach` answered and names no terminal anywhere.
 - `wire_vocabulary.rs` — `include_str!`s `src/wire-vocabulary.ts` so the
@@ -230,38 +267,79 @@ authorship is wire truth either way.
 
 ## 3. Principal user flows
 
-**Discovery, activation, managed work.** Boot: writer restores the
-document → program adapters materialize → session host → hosting `tick()`
+**Discovery, activation, managed work.** Boot: signal/rollback custody is
+installed → a remote host captures its active artifact generation (local skips
+this) → writer restores the document → the daemon exclusively publishes its
+PID lock → program adapters materialize → session host → hosting `tick()`
 → session reconcile → *then* the wire opens (`daemon-boot.ts` — the first
-snapshot a client reads is reconciled, never raw). A context directory
-appears → fingerprint → build → validate → activate; the file's top level
-runs once per activation, and each activation gets a fresh managed-work
-scope. Edit the entry graph → rebuild, validate, atomically swap
+snapshot a client reads is reconciled, never raw). On the reading daemon that
+hosting step is explicitly two-phase: restore durable remote declarations and
+publish the locally discovered world first; open and capture the socket; then
+continue the already-owned full SSH convergence and ordinary poll schedule in
+the background. Durable remote cards therefore remain honest provisioning
+placeholders while the local canvas is already usable. Local declarations,
+new SSH declarations, and restored remote ownership are arbitrated together
+before any activation, so opening earlier cannot create a duplicate-id window.
+A context directory
+appears → a disposable worker fingerprints the complete discovery batch →
+build → validate → activate; the file's top level runs once per activation,
+and each activation gets a fresh managed-work scope. Edit the entry graph →
+rebuild, validate, atomically swap
 activations (replacement publication never waits for old teardown; the old
 scope drains bounded). Edit only the view → rebundle without reactivating.
 Break the build → last working version keeps running under
 `reload-failing`.
 
-**Shells / Workers / Planner / PR Reviewers / PR Babysitters.** These are
-template contexts, not features: full source shipped under the
-`rebuild-plan.md` §9 deal, each the living proof of an SDK claim. Shells: one
-command, one button,
-one plain shell session — the copy-first quick start. Planner: the region
-lists Linear tickets grouped Linear's way; its loop never auto-starts work,
-and the declared `plan` command is normally dispatched by the human's **Plan**
-CTA while remaining available as a tool to agents in that context. PR
-Babysitters: a session
-per watched PR, stacks read as stacks, CI trouble wears on the card.
-PR Reviewers: sessions spawn on PR arrival, review starts on the human's
-**Review** CTA by default (the same declared command is available to owning
-agents), and a merged PR's session is killed and its checkout cleared — the
-middle ground between automation and explicit trigger. Workers:
-a session per assigned ticket — the cards-and-views proof. All of them are
-ordinary `defineContext` values: loops restate the region from the world,
-commands answer buttons and agent tools, paginated feeds walk to
-exhaustion within a 1,000-page bound and fail closed on partial reads,
-and every spawned process runner is `tend.manage`-registered so reload
-drains it.
+**The five shipped UI/session flows.** These are template contexts, not Tend
+features: each is full source under the `rebuild-plan.md` §9 deal and proves a
+different composition of loops, commands, views, sessions, and draws.
+
+- [Shells](../examples/contexts/shells/tend.context.ts) is the copy-first
+  minimum. Its **Open shell** button dispatches `open-shell`, which spawns one
+  ordinary `/usr/bin/env bash -l` session. The default card supplies take-over
+  and **Kill Shell**; no loop or special shell route exists.
+- [Workers](../examples/contexts/workers/tend.context.ts) is pull-driven
+  automation. Each loop reads assigned Linear tickets, then spawns, revives,
+  renames, and redraws one working session per ticket. Work that is no longer
+  assigned is archived only after a complete follow-up read proves it is no
+  longer active.
+- [Planner](../examples/contexts/planner/tend.context.ts) separates seeing from
+  starting. Its loop draws assigned tickets grouped by Linear project; the
+  human's **Plan** button dispatches the `plan` command, which reuses or revives
+  an existing ticket session before spawning one. The ticket link remains a
+  normal browser link, and the same command is an owning agent tool.
+- [PR Babysitters](../examples/contexts/pr-babysitters/tend.context.ts) is
+  continuous supervision. Its loop maintains one live session per watched
+  open PR, draws stack and CI facts into the region/cards, and archives a
+  session only after a complete GitHub read proves its PR is no longer open.
+- [PR Reviewers](../examples/contexts/pr-reviewers/tend.context.ts) is the
+  deliberate middle ground. The loop prepares a private checkout and spawns a
+  waiting session for each incoming PR; **Review** dispatches the `review`
+  command that releases that existing session and redraws it as `reviewing`.
+  A merged PR removes its checkout and kills its session whether or not review
+  began. Stack/CI presentation and the PR link remain view code.
+
+**Disposable workflow visualization.** An installed-app demonstration used four
+ordinary contexts named Intake, Inspect, Prove, and Done. A command spawned
+ordinary sibling sessions; arrival callbacks moved them forward; the same
+session ids and agent card draws survived each ownership move and made the
+workflow visible. This is architectural composition, not a sixth product flow:
+Tend stored no workflow graph, stage kind, or coordinator concept. The
+disposable context code supplied those meanings using sessions, moves,
+arrivals, and opaque draws. The demonstration predates the forward-endpoint
+repair; final live acceptance is tracked in
+[the rebuild progress log](../.scratch/rebuild/progress.md).
+
+All external feeds in the shipped templates paginate to exhaustion within a
+1,000-page bound and fail the whole refresh closed on a partial read. Their
+subprocess adapter also demonstrates the lifecycle callback a copied context
+should normally use: `tend.manage(() => ({ result, teardown }))` synchronously
+registers custody before the child can race a reload. Its teardown clears the
+timer, TERM/KILLs the detached process group when needed, drains both bounded
+output streams, and reaps the child. This is shipped user code in
+[`command.ts`](../examples/contexts/workers/command.ts), backed by the
+activation owner in [`src/managed-work.ts`](../src/managed-work.ts), not a
+special privilege for these workflows.
 
 **Session lifecycle.** Spawn records machine + terminal as the session's
 own facts for life and injects the credential. Kill removes from the
@@ -275,7 +353,7 @@ closure runs after the move commits. Take-over: the app calls
 for remote sessions the argv arrives pre-wrapped in the master
 connection's ssh (§6).
 
-**Card draw and teardown.** A card has two independent slots — the
+**Card draw and archive.** A card has two independent slots — the
 context's and the agent's — so two authors coexist without overwriting
 each other. Draws are opaque to Tend end to end: `toJsonPaint` checks
 JSON-serializability with a speakable path, the wire carries the value
@@ -352,84 +430,207 @@ Both adapters address their private universes only (`ZELLIJ_SOCKET_DIR`,
 
 ## 6. Remote machines: SSH, provisioning, reconciliation
 
-**Connection.** `Machine.id` is derived by OpenSSH itself (`ssh -G`
-resolution to canonical `user@hostname`) — aliases collapse, distinct
-names stay distinct. One supervised ControlMaster per machine carries
-everything: the tunnel (the `DaemonChannel` — a local socket path
-forwarding the remote daemon's socket), provisioning commands, context
-sync, the stream merge; each take-over is its own ssh *process* but joins
-the master as a channel. Reconnect-with-backoff is Tend's own (the autossh
-role), narrated on the `reconnecting` frame. During the current reading-daemon
-lifetime, an interrupted stream leaves that machine at its last merged state
-and calls answer the canonical unreachable message. After the reading daemon
-restarts while the host is still unreachable, the durable ownership ledger can
-restore declarations and reconnecting frames, but not the remote snapshot's
-full last-good card/session state until the stream reconnects.
+**Reader and host roles.** The local *reading daemon* owns discovery, the
+packaged Linux resources, SSH machine resolution, deployment convergence,
+durable remote declarations, and the merged canvas. A remote *hosting daemon*
+owns only the contexts delegated to that machine, its own state writer and
+terminal sessions, and the active Linux artifact pair it started from.
+Discovery therefore walks only the user's computer; remote daemons are told
+what to stage and activate. Both processes run the same daemon implementation
+and wire. The distinction is custody, not a daemon kind.
 
-**Login environment.** Remote commands that act as the user — the daemon
-launch and every attach — run through `/bin/sh -lc 'exec "$@"'`
-(`remoteUserCommand`), so the user's own login environment applies without
-Tend changing it. Provisioning probes that this works before touching
-remote state.
+**Carried artifacts and deployment identity.** The build emits three bounded
+Linux resources through
+[`scripts/sidecar-artifacts.ts`](../scripts/sidecar-artifacts.ts): a gzip Bun
+runtime archive (≤ 64 MiB), a minified daemon bundle (≤ 1 MiB), and a version-1
+descriptor (≤ 1 KiB). The descriptor in
+[`src/artifact-generation.ts`](../src/artifact-generation.ts) pins SHA-256 and
+byte length for the archive, the expanded runtime (≤ 256 MiB), and the bundle;
+the build also proves the archive expands to the exact runtime. The large,
+rarely changing runtime and small per-build bundle are independently
+content-addressed, so an ordinary Tend change normally transfers only the
+bundle.
 
-**Artifact split.** The app carries two Linux artifacts: the gzipped Bun
-runtime launcher (the big, rarely-changing half — content-addressed by
-digest and Bun version) and the small minified daemon bundle (per Tend
-build, ≤ 1 MiB). First provision transfers both; a healthy repeat
-transfers neither; an ordinary Tend upgrade transfers only the bundle.
-Install verifies the compressed digest, expands into a private stage
-(bounded expansion), verifies the runtime digest, and atomically activates
-a cache entry. The active pair is a directory of hard links to exact
-runtime + bundle plus a two-digest manifest, replaced through six
-separately-acknowledged crash-visible boundaries
-(`provision-activation.ts`); every locked provision inventories those
-names exact-name-first and restores the last complete generation or
-rebuilds. Unsupported targets are refused read-only, before any remote
-mutation — there is no partial provisioning path.
+The reader opens the packaged descriptor once through the stable-regular-file
+seam and caches success or refusal for its lifetime. It opens the archive and
+bundle only when a deployment transaction needs their bytes, then checks the
+descriptor-pinned length and digest before any artifact-driven remote mutation.
+The remote active directory contains hard links to the exact expanded runtime
+and bundle plus a mode-0600 canonical two-line manifest:
+`runtime <digest>\ndaemon <digest>\n`. `artifactGeneration` is SHA-256 of those
+canonical manifest bytes, so the desired descriptor and the active transaction
+cannot use different identity recipes.
 
-**Locks and identity.** Provisioning is one cross-process transaction per
-canonical machine, held by a foreground process on a multiplexed channel;
-the stable lock is an atomic hard link to a complete private owner record.
-There is no time lease and no clock-based theft: a contender may recover
-only an owner whose *exact identity* (lock shape, token, uid, inode,
-`/proc` uid, complete argv) proves it stale, re-proved immediately before
-each bounded TERM/KILL. The same law covers daemon replacement: the stable
-pair is retired only after lock uid, `/proc` uid, runtime executable,
-bundle, and complete argv all match, and only an observed process exit —
-never a sent signal — proves retirement. A daemon started but failing its
-health check is retired by captured launcher pid under the same
-exact-identity proof.
+The remote daemon is launched with that manifest's absolute path. As the first
+rollback-owned boot operation after signal handlers are installed—and before
+the writer, PID lock, socket, or server exists—
+[`captureRemoteArtifactGeneration`](../src/artifact-generation-capture.ts)
+performs a same-uid, exact-mode, exact-size, no-follow stable read and retains
+only the derived generation. Health and `hello` never reread `active/`. Local
+daemons receive the packaged resource paths instead, require no manifest, and
+omit generation. The Linux launcher validates the external bundle's absolute
+path, publishes it under a private in-process symbol, and imports it; disposable
+discovery workers re-enter that exact bundle rather than accidentally re-entering
+the compiled launcher.
 
-**Sync and activation.** Discovery walks only the user's computer; remote
-daemons are told. The reading daemon collects one immutable transfer
-snapshot (fingerprints and canonical digest all derived from that
-snapshot's exact bytes), sends it (`host.sync`), and the hosting daemon
-recomputes the digest, stages, re-inspects the exact staged tree, promotes
-atomically, exact-reinspects the promoted tree, and rolls back on
-mismatch — always preserving at least one fully inspected generation.
+**Canonical SSH connection and forward custody.** `Machine.id` is OpenSSH's
+own `ssh -G` result reduced to canonical `user@hostname`; aliases that resolve
+to the same identity share one connection. The connection pool in
+[`src/machine-ssh.ts`](../src/machine-ssh.ts) owns one foreground
+`ControlMaster` per canonical id. Provisioning commands, context RPCs, and the
+canvas stream are multiplexed over it. The transaction holder is the deliberate
+exception: it uses one dedicated non-multiplexed `BatchMode` connection because
+terminating a mux slave does not causally or promptly close the master-owned
+remote channel. Each take-over remains its own SSH process because it owns a
+live PTY, but joins the master as a channel.
+User-facing remote commands—the daemon launch and take-over—run through
+`/bin/sh -lc 'exec "$@"'`, preserving the user's login environment without Tend
+editing it.
+
+The control socket is normally
+`/tmp/tend-ssh-<local-uid>/<machine-hash>.ctl`; the exact local end of the daemon
+forward is the same path with `.sock`. That endpoint is owned by the canonical
+connection, not inferred from `ssh -O forward` returning zero. Before a lazy
+install or replacement-master reinstall, the connection verifies its private
+runtime directory and requires the local endpoint to be absent. It may remove
+only a same-uid, non-symlink Unix socket whose local connection refuses, after
+re-proving the same device/inode and then proving absence. Files, directories,
+symlinks, wrong-uid sockets, live sockets, and raced replacements are refused.
+After the mux operation, Tend adopts only the fresh same-uid socket and records
+its device/inode. Every later forward grant re-proves that captured inode and
+connects to its listener; a missing or refusing owned endpoint re-enters the
+same stale-removal and mux-install transaction, while a live replacement is
+refused. The shared `forwarding` promise exists only while one grant is in
+flight, never as a permanent substitute for liveness. A zero exit with no such
+endpoint retires the unusable master and enters the existing bounded connection
+recovery. Shutdown removes that captured endpoint only after the master has
+drained and only if the same inode still stands; a foreign successor is left
+untouched.
+
+**Exact deployment transaction and adoption.** Deployment is the explicit
+control-plane boundary owned by
+[`RemoteDaemonProvisioner.deploy()`](../src/machine-provisioner.ts). It first
+establishes the master and proves Linux, x86-64, uid, required tools, bounded
+expansion behavior, and the user's login environment before mutating remote
+state. It then holds one foreground, hard-link-published transaction lock for
+the canonical machine. No time lease exists: recovery or retirement requires
+the exact lock token/shape, uid, inode, executable, manifest, and complete
+`/proc` argv to be re-proved immediately before bounded TERM/KILL, and actual
+process exit—not a sent signal—is the retirement proof.
+
+The dedicated holder's retained SSH stdin is an EOF tether to local custody.
+Normal release closes that input and allows one bounded second for graceful
+remote exit; if ownership remains, Tend re-proves and retires the exact remote
+holder before joining the local SSH process. Every transaction command also
+takes shared custody of one stable private
+`provision.gate` inode and re-proves the exact holder before executing. Holder
+EOF or TERM first publishes an exact token-scoped closing marker, then takes
+the gate exclusively; the marker rejects late shared readers while the
+exclusive gate drains commands admitted earlier. Exact release, stale
+recovery, and destructive fallback all use the same drain and post-wait
+re-proof. The protocol therefore depends on neither flock fairness nor a time
+lease. A hard network partition remains fail-closed until SSH/TCP detects the
+lost channel, and legacy pre-gate provisioners must remain quiescent during
+rollout, operation, and rollback.
+
+Under that lock, every run inventories and repairs only exact Tend transaction
+names, restoring the last complete active generation or rebuilding. A healthy
+daemon is adopted only when its strict health identity has both the desired
+`TEND_BUILD_ID` and the descriptor-derived generation. An exact match reads the
+small descriptor once and performs no archive/bundle read, upload, or daemon
+retirement. A missing generation, a different generation even under the same
+product build, or a build mismatch requires convergence; malformed or
+unexpected health remains ambiguous and is never permission to signal.
+
+Convergence validates the carried bytes, reuses or installs the two independent
+content-addressed cache entries, expands the runtime remotely with a declared
+size-plus-one cap, and admits cache files only after exact size/digest checks.
+[`runActivePairTransaction`](../src/provision-activation.ts) then acknowledges
+six crash-visible boundaries: prepare hard links, write the temporary manifest,
+publish it, move the old active directory to previous, promote the new one, and
+clean the previous one. The daemon starts with the promoted runtime, bundle,
+and manifest path; readiness must again report the exact build and generation.
+A wrong identity after start invokes the exact failed-start cleanup.
+
+Post-health artifact GC remains inside that transaction lock. It validates the
+complete reserved cache namespace before pruning, never counts the active hard
+links against its retained two generations, and re-proves every selected inode
+before removal. An ambiguous entry therefore fails closed against cache
+mutation. Cache maintenance is not part of daemon identity or forward custody,
+however, so it cannot withhold adoption or a grant from an exact healthy active
+daemon. A maintenance failure is retained internally and retried by the next
+deployment; successful GC clears it, while a later genuine deployment failure
+reports both causes in stable primary-first order. After the transaction is
+released, the provisioner installs and proves the local forward and returns the
+channel that may be adopted.
+
+Each provisioner also owns one memoized internal stop boundary. Normal
+connection work is arbitrated by first settled outcome against its lifetime:
+failure-first errors retain their identity, while stop-first work is handed
+back to the SSH connection owner and cannot publish a later success. A holder
+spawn is the deliberate exception: success transfers the process handle even
+if stop begins before its continuation, so the provisioner still performs the
+uncancelled exact release; only a stop-first pending spawn remains
+connection-owned. Exact holder inspection, retirement, and recovery never use
+the cancellation path. This separates deployment mutation custody from
+transport custody without losing either owner.
+
+**One lifecycle supervisor per machine.** The coordinator in
+[`src/remote-contexts.ts`](../src/remote-contexts.ts) synchronously installs one
+[`RemoteMachineSupervisor`](../src/remote-machine-supervisor.ts) in its map
+before any await, so concurrent authored aliases cannot create two deployment
+or stream loops. First contact and a persisted retirement with no adopted
+client call `connect()`, which may cross the deployment boundary. Once a client
+is adopted, normal stream EOF and transient retry reuse it directly and perform
+zero provisioning commands.
+
+The supervisor alone owns the adopted client, stream generations, pre-open
+failure count, `reconnecting` narration, fatal parking, and the bounded
+100/200/400/800/1600/2000 ms retry schedule. A successful deployment or stream
+`onOpen` resets failure and backoff history. Three consecutive attempts that
+end before `onOpen` schedule one explicit deployment on the next action;
+ordinary EOF after an open remains a direct stream recovery. Fatal deployment
+failures—anything other than the plain machine-unreachable
+answer—are parked and shown to an observing caller rather than blindly retried;
+a later explicit `connect()` may request a new attempt. Stream cleanup failure
+remains terminal and is propagated by `stop()`.
+
+`SnapshotMerger` still owns last-good remote bytes, accepted stream publication,
+stale-stream rejection, and the visible machine state. Before publishing a
+snapshot, the coordinator warms every referenced immutable view bundle and
+prunes only after publication. Initial contact therefore remains
+`provisioning` until its first snapshot; recovery remains `reconnecting` until
+the recovered snapshot publishes. During one reader lifetime a broken stream
+keeps the last-good cards, draws, and sessions. After a reader restart while the
+host is still unreachable, the ledger restores declarations and frames, but no
+old remote snapshot bytes exist to restore until reconnection.
+
+Reading-daemon restore may perform bounded local `ssh -G` resolution to reduce
+persisted aliases to canonical machine identities. It does not deploy, connect,
+or open a remote stream before the local wire is serving. The first full
+convergence remains owned by the hosting single-flight promise: post-wire
+failure is reported once, ordinary polling retries it, and shutdown joins it
+without arming another timer.
+
+**Context sync and durable ownership.** The reader collects one immutable,
+bounded transfer snapshot whose fingerprints and digest all derive from the
+same exact bytes, sends it through `host.sync`, and the host recomputes the
+digest, stages, exact-reinspects, atomically promotes, and exact-reinspects again.
 `host.activate` returning the exact fingerprint/digest/receipt is the only
-acknowledgement; a sync merely reporting "already active" is not.
+acknowledgement; “already active” from sync is not. Confirmed ownership lives in
+[`remote-ownership.ts`](../src/remote-ownership.ts) and restores before
+discovery. A removed or relocated declaration is tombstoned through the same
+host protocol before the reader forgets it; an unreachable host leaves that
+retirement pending. Duplicate context ids are arbitrated before activation,
+and the ledger commit precedes acknowledgement so a lost response replays the
+same retained invocation instead of activating twice.
 
-**Durable ownership.** Confirmed remote ownership lives in the versioned
-ledger (`remote-ownership.ts`), restored at boot *before* discovery — so
-offline deletion or relocation of a context directory cannot orphan its
-remote activation. Retirement flows through the same protocol that
-created ownership: a disappeared/changed declaration first syncs a
-tombstone to the old host; an unreachable old host keeps retirement
-pending under `reconnecting` rather than falling through. Duplicate ids
-are arbitrated across local and every remote source before any activation
-work; a collision freezes the running claimant and fails routing closed
-with the duplicate-declaration message. Ledger commit precedes any
-acknowledgement, so a lost response replays the same invocation instead
-of reactivating.
-
-**Not owned.** Tend manages the connection, never the credentials
-(auth is `~/.ssh/config`'s business); it never touches the user's shell
-configuration, terminal config, or Pi setup on either end. Remote
-daemon/provisioning/hosting state lives under Tend's private daemon root
-(`/tmp/tend-daemon-<uid>` unless configured); terminal-owned zellij/tmux
-universes and wrapper stores use their own private paths on the hosting machine.
-An unsupported target is refused rather than half-provisioned.
+**Not owned.** Tend manages the connection, not credentials: authentication is
+`~/.ssh/config`'s business. It never edits shell, terminal, or Pi configuration
+on either end. Remote daemon/provisioning/hosting state normally lives beneath
+`/tmp/tend-daemon-<remote-uid>`; terminal universes and launch-wrapper stores
+remain terminal-owned. Unsupported targets are refused read-only rather than
+partly provisioned.
 
 ## 7. Failure and recovery invariants
 
@@ -457,17 +658,30 @@ The recurring laws, and where tests cross each interface:
   never a refusal (`daemon-server.test.ts`). `host.reload`'s receipt is
   persisted in the same revision that activates the pair
   (`context-hosting.test.ts`, `remote-hosting.test.ts`).
+- **Reload commitment and presentation have separate owners.** The native
+  client proves the exact replay-safe `host.reload` receipt, then returns it;
+  the App keeps the region inert until that fingerprint is actually presented
+  (or its default/removed context is observably settled). A receipt revision
+  belongs to its source writer and is never compared with the reading daemon's
+  merged canvas revision (`tauri-client.test.ts`, `App.test.tsx`).
 - **Exact identity or nothing** on every remote mutation: locks, daemon
-  retirement, staged-tree promotion, orphan recovery
+  retirement, staged-tree promotion, orphan recovery, artifact generation, and
+  the forwarded Unix endpoint
   (`machine-provisioner.test.ts`, `machine-provisioner-adversarial.test.ts`
-  — the latter drives real `sh` against scripted `/proc` trees).
+  — the latter drives real `sh` against scripted `/proc` trees — plus
+  `machine-ssh.test.ts`).
+- **Deployment and reconnect are different actions.** Exact health adoption is
+  the only path from packaged descriptor to remote mutation; ordinary stream
+  recovery stays on the supervisor's adopted client. Only three consecutive
+  pre-open failures escalate the next action to deployment
+  (`remote-machine-supervisor.test.ts`, `remote-contexts.test.ts`).
 - **Fail closed on ambiguity.** Duplicate ids, multi-machine session
   claims, unreachable owners: routing refuses with the speakable message
   (`remote-routing.test.ts`, `remote-contexts.test.ts`,
   `snapshot-merge.test.ts`).
 - **Shutdown joins everything it admitted** — managed work drains bounded,
-  admitted SSH commands and streams settle before retirement, endpoint
-  unlink only removes the exact captured inode
+  admitted SSH commands and streams settle before retirement, and every
+  published endpoint is removed only under its captured inode custody
   (`managed-work.test.ts`, `machine-ssh.test.ts`,
   `daemon-sidecar.test.ts`).
 - **The two ends of the wire agree by test**: `walking-skeleton.test.ts`
@@ -475,6 +689,53 @@ The recurring laws, and where tests cross each interface:
   rendered React; `tend-view-runtime.test.ts` pins the view-bundle
   externals against every live namespace; `wire_vocabulary.rs` pins the
   shell to the TypeScript vocabulary at compile time.
+
+### Shutdown and custody boundaries
+
+SIGTERM and SIGINT share one memoized shutdown owner installed before async
+boot. Startup records each resource as soon as it exists; interruption closes
+all ordinary owners' admission and drains them, closes the writer last, then
+removes the PID-lock and socket paths only if the device/inode captured at
+publication still stands. A partial boot follows the same rollback path, so a
+successor renamed onto either pathname is never mistaken for the failed
+daemon's file.
+
+On a running daemon, server stop first closes RPC admission and force-closes
+long-lived canvas connections while joining accepted RPC handlers. Hosting and
+session owners close their own admission; every current or retired activation
+scope and its managed work drains before the state writer closes. A remote host
+closes its remote-hosting controller before ordinary hosting and sessions so an
+activation can still reconcile while its higher owner retires.
+
+The native app shell does not own the lifetime of a successfully detached
+reading daemon. Quitting the GUI closes its native bridge and window, while the
+daemon keeps serving and finishes any owned convergence; a later app launch
+adopts the same healthy daemon instance. Explicit daemon retirement and signal
+shutdown still follow the custody order above.
+
+The reading daemon's remote coordinator closes admission and aborts all
+operations, starts supervisor stops in canonical machine order, and starts the
+SSH gateway stop in the same turn so a supervisor waiting on deployment cannot
+deadlock its cancellation owner. The gateway closes canonical resolution
+admission with first-outcome arbitration, then concurrently stops every known
+provisioner in canonical order. Provisioners drain exact transaction release
+while SSH remains usable and relinquish pending master startup, commands,
+holder creation that has not transferred, and forward installation to the
+connection owner. Only after every provisioner settles does the gateway stop
+the SSH pool; each connection aborts and joins those admitted operations,
+drains its ControlMaster, and only then considers deleting the exact forward
+socket it adopted.
+
+The coordinator still joins admitted reconciliation and routing work plus the
+serialized ownership write. A durable ownership write that completes after
+stop is retained for the next boot but cannot publish declarations or snapshot
+state into stopped memory. Supervisor failures are retained in canonical
+order, followed by the gateway failure; within the gateway, provisioner
+failures precede the pool failure. Synchronous throws cross the same settlement
+path, concurrent stops share one promise, and view custody clears in a final
+boundary. These nested owners make “stop” mean every custody transfer either
+completed or reached the next explicit owner—not merely that cancellation was
+requested.
 
 ## 8. Directory map and extension guidance
 
@@ -484,9 +745,13 @@ src/                     the daemon and both SDKs
   state-writer.ts          the one serialized writer (THE seam)
   snapshot-merge.ts        multi-machine merge + ambiguity
   daemon-server.ts         wire: health/stream/views/rpc + invocation store
-  daemon-sidecar.ts        the executable entry; wires the whole graph
+  sidecar-entry.ts         executable router: daemon or discovery worker
+  daemon-sidecar.ts        long-lived daemon entry; wires the whole graph
+  daemon-lock.ts           exclusive early PID-lock claim and stale recovery
   daemon-sidecar-lifecycle.ts / daemon-boot.ts   startup custody, boot barrier
   daemon-channel-client.ts strict client for another daemon's socket
+  artifact-generation.ts   descriptor, manifest, exact generation recipe
+  artifact-generation-capture.ts / stable-regular-file.ts   remote boot custody
   procedures.ts            verb/command procedure table (exhaustive by type)
   tend/index.ts            the author contract: defineContext, Tend, Terminal, Machine
   tend/command-schema.ts   input schema language (one declaration, four consumers)
@@ -494,13 +759,16 @@ src/                     the daemon and both SDKs
   tend-handle.ts           the handle impl; toJsonPaint; MutationLease
   managed-work.ts          tend.manage scopes
   context-discovery.ts     directory walk, dual fingerprints, transfer snapshot
+  context-discovery-worker-*  disposable Bun-build resource boundary
   context-build.ts         bundle + evaluate a context with builtin modules
   context-hosting.ts       the reconciler: activations, reload, duplicates, views
   loop-host.ts             loop scheduling/backoff; the Timers seam
   session-host.ts          session custody: spawn/revive/kill/move, poll, orphans
   condition-narration.ts   per-kind frame ownership
-  machine-ssh.ts           identity resolution, ControlMaster pool, retirer
-  machine-provisioner.ts   runtime/bundle install, locks, daemon replacement
+  machine-ssh.ts           canonical ControlMaster + forward endpoint custody
+  machine-provisioner.ts   exact deployment/adoption, artifacts, locks
+  provision-activation.ts  six-boundary active-pair transaction
+  remote-machine-supervisor.ts   one deployment/stream lifecycle per machine
   remote-hosting.ts        the hosted side of host.sync / host.activate
   remote-contexts.ts       the reading-daemon coordinator + ssh gateway
   remote-routing.ts        user-call forwarding + ambiguity refusal
@@ -513,8 +781,9 @@ src/                     the daemon and both SDKs
 ui/                      the renderer: App, RegionView, tend-ui, client layer,
                          attachment windows, visual harness (fixtures, no daemon)
 src-tauri/               the shell: uds bridge, canvas stream pump, daemon
-                         lifecycle, PTY attachment, settings, vocabulary pin
-scripts/                 sidecar + Linux artifact builds (three artifacts)
+                         lifecycle + early-lock wait, PTY attachment, settings,
+                         vocabulary pin
+scripts/                 native sidecar + three carried Linux resource builds
 examples/contexts/       the template contexts, each with its own tests
 ```
 
@@ -545,7 +814,8 @@ examples/contexts/       the template contexts, each with its own tests
 
 ## 9. Native shell choice: Tauri now, Electron if evidence changes
 
-**Current recommendation: keep Tauri.** The renderer already reaches native
+**Decision: keep Tauri; there is no recommendation to migrate now.** The
+renderer already reaches native
 behavior through four interfaces: `TendClientPort` for daemon data, verbs, and
 attachments; `MainWindowVisibilityPort`; `NativeAppearancePort`; and
 `DirectorySuggestionsPort`. Tauri supplies their current adapters. An Electron

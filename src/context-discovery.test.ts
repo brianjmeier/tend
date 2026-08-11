@@ -17,6 +17,7 @@ import { dirname, join } from "node:path"
 
 import {
   collectContextTransferSnapshot,
+  collectContextTransferSnapshotInProcess,
   collectContextTransferFiles,
   discoverContextDirectories,
   makeDirectoryFingerprinter,
@@ -1004,7 +1005,7 @@ describe("collectContextTransferFiles", () => {
 
     try {
       await expect(
-        collectContextTransferSnapshot(directory),
+        collectContextTransferSnapshotInProcess(directory),
       ).rejects.toThrow("The context changed during transfer collection.")
       expect(swapped).toBe(true)
     } finally {
@@ -1063,7 +1064,7 @@ describe("collectContextTransferFiles", () => {
 
     try {
       await expect(
-        collectContextTransferSnapshot(directory),
+        collectContextTransferSnapshotInProcess(directory),
       ).rejects.toThrow("The context changed during transfer collection.")
       expect(swapped).toBe(true)
     } finally {
@@ -1479,7 +1480,7 @@ describe("collectContextTransferFiles", () => {
     )
 
     try {
-      const hybrid = await collectContextTransferSnapshot(directory)
+      const hybrid = await collectContextTransferSnapshotInProcess(directory)
       expect(swapped).toBe(true)
       expect(hybrid.fingerprint).toEqual(expected.fingerprint)
       expect(hybrid.transferDigest).toBe(expected.transferDigest)

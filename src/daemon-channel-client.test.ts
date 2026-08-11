@@ -189,7 +189,11 @@ test("the strict remote stream opens once, ignores old revisions, and delivers c
     machineId: "brian@dev.internal",
     fetch: async () =>
       ndjson([
-        envelope(0, { type: "hello", buildId: "0.1.7" }),
+        envelope(0, {
+          type: "hello",
+          buildId: "0.1.7",
+          artifactGeneration: "a".repeat(64),
+        }),
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, {
           type: "snapshot",
@@ -220,6 +224,40 @@ test("the strict remote stream opens once, ignores old revisions, and delivers c
   expect(opened).toEqual(["daemon-1/stream-1"])
   expect(snapshots).toEqual([7, 8])
   expect(closed).toBe(1)
+})
+
+test("the remote hello rejects a malformed artifact generation while retaining legacy absence", async () => {
+  for (const [artifactGeneration, accepted] of [
+    [undefined, true],
+    ["a".repeat(64), true],
+    ["not-a-generation", false],
+  ] as const) {
+    const hello = {
+      type: "hello",
+      buildId: "0.1.7",
+      ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
+    }
+    const client = createDaemonChannelClient({
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () =>
+        ndjson([
+          envelope(0, hello),
+          envelope(1, { type: "status", status: "ready" }),
+        ]),
+    })
+    const reading = client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: () => {},
+      onClosed: () => {},
+    })
+    if (accepted) await expect(reading).resolves.toBeUndefined()
+    else {
+      await expect(reading).rejects.toThrow(
+        'The machine "brian@dev.internal" is unreachable.',
+      )
+    }
+  }
 })
 
 test("caller abort accepts a response body's shared read and cancel AbortError", async () => {

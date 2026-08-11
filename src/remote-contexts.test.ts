@@ -22,20 +22,532 @@ import {
 import { digestEncodedContextTransferFiles } from "./context-transfer"
 import type { RemoteMachineHandle, RemoteMachineGateway } from "./remote-contexts"
 import {
+  createPackagedLinuxArtifactDescriptorReader,
   createRemoteContextCoordinator,
+  createSshMachineGateway,
   readPackagedArtifact,
 } from "./remote-contexts"
+import type {
+  SshCommandResult,
+  SshProcess,
+  SshProcessRunner,
+} from "./machine-ssh"
+import {
+  deriveArtifactGeneration,
+  describeLinuxArtifact,
+  encodeLinuxArtifactDescriptor,
+  LINUX_ARTIFACT_DESCRIPTOR_MAX_BYTES,
+} from "./artifact-generation"
 import {
   openRemoteOwnershipLedger,
   type RemoteContextOwnership,
 } from "./remote-ownership"
 import { createSnapshotMerger, type SnapshotSource } from "./snapshot-merge"
 import type { WireSnapshot } from "./state-document"
+import { TEND_BUILD_ID } from "./wire-vocabulary"
 
 const empty: SnapshotSource = {
   current: () => ({ revision: 0, contexts: [] }),
   subscribe: () => () => {},
 }
+
+const sshAnswer = (exitCode: number, stdout = ""): SshCommandResult => ({
+  exitCode,
+  stdout,
+  stderr: "",
+})
+
+test("SSH gateway drains every canonical provisioner before stopping its pool", async () => {
+  const runtimeDirectory = await mkdtemp("/tmp/tend-gateway-stop-")
+  const order: string[] = []
+  const masters = new Map<string, (exitCode: number) => void>()
+  let deploymentsStarted = 0
+  let allDeploymentsStarted!: () => void
+  const started = new Promise<void>((resolve) => {
+    allDeploymentsStarted = resolve
+  })
+  const runner: SshProcessRunner = {
+    run: async (argv, options) => {
+      const host = argv.at(-1)!
+      if (argv[1] === "-G") {
+        return sshAnswer(
+          0,
+          `hostname ${host}.internal\nuser brian\n`,
+        )
+      }
+      if (argv.includes("-O") && argv.includes("check")) return sshAnswer(0)
+      if (argv.includes("-O") && argv.includes("exit")) {
+        order.push(`pool-exit:${host}`)
+        return sshAnswer(0)
+      }
+      if ((argv.at(-1) ?? "").includes("'uname' '-s'")) {
+        const remoteHost = argv.at(-2)!
+        deploymentsStarted += 1
+        if (deploymentsStarted === 2) allDeploymentsStarted()
+        return new Promise<SshCommandResult>((_resolve, reject) => {
+          options?.signal?.addEventListener(
+            "abort",
+            () => {
+              order.push(`provisioner:${remoteHost}`)
+              reject(options.signal?.reason)
+            },
+            { once: true },
+          )
+        })
+      }
+      throw new Error(`unexpected SSH command: ${argv.join(" ")}`)
+    },
+    spawn: (argv): SshProcess => {
+      const host = argv.at(-1)!
+      return {
+        exited: new Promise<number>((resolve) => {
+          masters.set(host, resolve)
+        }),
+        kill: () => {
+          order.push(`pool-kill:${host}`)
+          masters.get(host)?.(0)
+        },
+      }
+    },
+  }
+  const gateway = createSshMachineGateway({
+    linuxRuntimePath: "/carried/runtime.gz",
+    linuxDaemonBundlePath: "/carried/daemon.mjs",
+    linuxArtifactDescriptorPath: "/carried/artifact.json",
+    runner,
+    uid: process.getuid?.() ?? 0,
+    runtimeDirectory,
+    sleep: async () => {},
+  })
+  try {
+    const zulu = await gateway.resolve("zulu")
+    const alpha = await gateway.resolve("alpha")
+    const deployments = [zulu.deployDaemon(), alpha.deployDaemon()]
+    const deploymentFailures = deployments.map((deployment) =>
+      deployment.catch((error: unknown) => error),
+    )
+    await started
+
+    const firstStop = gateway.stop()
+    expect(gateway.stop()).toBe(firstStop)
+    await expect(firstStop).resolves.toBeUndefined()
+    await Promise.all(deploymentFailures)
+
+    expect(order.slice(0, 2)).toEqual([
+      "provisioner:alpha",
+      "provisioner:zulu",
+    ])
+    expect(
+      order.slice(2).every((entry) => entry.startsWith("pool-")),
+    ).toBe(true)
+    await expect(gateway.resolve("later")).rejects.toThrow(
+      'The machine "later" is unreachable.',
+    )
+  } finally {
+    await gateway.stop().catch(() => undefined)
+    await rm(runtimeDirectory, { recursive: true, force: true })
+  }
+})
+
+test("SSH gateway reaches pool shutdown to release admitted master startup", async () => {
+  const runtimeDirectory = await mkdtemp("/tmp/tend-gateway-master-start-")
+  let checkEntered!: () => void
+  const checkStarted = new Promise<void>((resolve) => {
+    checkEntered = resolve
+  })
+  let checkAborted = false
+  let poolExitAttempted = false
+  let masterExit: ((exitCode: number) => void) | undefined
+  const runner: SshProcessRunner = {
+    run: async (argv, options) => {
+      if (argv[1] === "-G") {
+        return sshAnswer(0, "hostname master-start.internal\nuser brian\n")
+      }
+      const controlOperation = argv.includes("-O")
+        ? argv[argv.indexOf("-O") + 1]
+        : undefined
+      if (controlOperation === "check") {
+        checkEntered()
+        return new Promise<SshCommandResult>((_resolve, reject) => {
+          options?.signal?.addEventListener(
+            "abort",
+            () => {
+              checkAborted = true
+              reject(options.signal?.reason)
+            },
+            { once: true },
+          )
+        })
+      }
+      if (controlOperation === "exit") {
+        poolExitAttempted = true
+        return sshAnswer(0)
+      }
+      throw new Error(`unexpected SSH command: ${argv.join(" ")}`)
+    },
+    spawn: (): SshProcess => ({
+      exited: new Promise<number>((resolve) => {
+        masterExit = resolve
+      }),
+      kill: () => masterExit?.(0),
+    }),
+  }
+  const gateway = createSshMachineGateway({
+    linuxRuntimePath: "/carried/runtime.gz",
+    linuxDaemonBundlePath: "/carried/daemon.mjs",
+    linuxArtifactDescriptorPath: "/carried/artifact.json",
+    runner,
+    uid: process.getuid?.() ?? 0,
+    runtimeDirectory,
+    sleep: async () => {},
+  })
+  try {
+    const machine = await gateway.resolve("master-start")
+    const deployment = machine.deployDaemon().catch((error: unknown) => error)
+    await checkStarted
+
+    await expect(gateway.stop()).resolves.toBeUndefined()
+
+    expect(checkAborted).toBe(true)
+    expect(poolExitAttempted).toBe(true)
+    expect(await deployment).toEqual(
+      new Error('The machine "brian@master-start.internal" is unreachable.'),
+    )
+  } finally {
+    await gateway.stop().catch(() => undefined)
+    await rm(runtimeDirectory, { recursive: true, force: true })
+  }
+})
+
+test("SSH gateway preserves provision release and pool custody failures in phase order", async () => {
+  const runtimeDirectory = await mkdtemp("/tmp/tend-gateway-failures-")
+  const releaseFailure = new Error("exact provision release failed")
+  let mutationEntered!: () => void
+  const mutationStarted = new Promise<void>((resolve) => {
+    mutationEntered = resolve
+  })
+  let mutationCancelled = false
+  let holderExit: ((exitCode: number) => void) | undefined
+  const runner: SshProcessRunner = {
+    run: async (argv, options) => {
+      const command = argv.at(-1) ?? ""
+      if (argv[1] === "-G") {
+        return sshAnswer(0, "hostname failed.internal\nuser brian\n")
+      }
+      if (argv.includes("-O") && argv.includes("check")) return sshAnswer(0)
+      if (argv.includes("-O") && argv.includes("exit")) return sshAnswer(255)
+      if (command.includes("'uname' '-s'")) return sshAnswer(0, "Linux\n")
+      if (command.includes("'uname' '-m'")) return sshAnswer(0, "x86_64\n")
+      if (command.includes("'id' '-u'")) return sshAnswer(0, "1000\n")
+      if (command.includes("tend-preflight")) return sshAnswer(0)
+      if (command.includes("tend-user-environment-probe")) {
+        return sshAnswer(0, "tend-user-environment-ready\n")
+      }
+      if (command.includes("tend-root-inspect")) return sshAnswer(0)
+      if (command.includes("tend-gate-inspect")) return sshAnswer(0)
+      if (command.includes("tend-lock-inspect")) {
+        if (mutationCancelled) throw releaseFailure
+        return sshAnswer(0, "mine\n")
+      }
+      if (command.includes("tend-recovery-mutation-check")) {
+        return sshAnswer(0)
+      }
+      if (command.includes("tend-recover")) {
+        mutationEntered()
+        return new Promise<SshCommandResult>((_resolve, reject) => {
+          options?.signal?.addEventListener(
+            "abort",
+            () => {
+              mutationCancelled = true
+              reject(options.signal?.reason)
+            },
+            { once: true },
+          )
+        })
+      }
+      throw new Error(`unexpected SSH command: ${argv.join(" ")}`)
+    },
+    spawn: (_argv, options): SshProcess => {
+      if (options?.holdStdinOpen) {
+        return {
+          exited: new Promise<number>((resolve) => {
+            holderExit = resolve
+          }),
+          releaseStdin: () => holderExit?.(0),
+          kill: () => holderExit?.(0),
+        }
+      }
+      return {
+        exited: new Promise<number>(() => {}),
+        kill: () => {},
+      }
+    },
+  }
+  const gateway = createSshMachineGateway({
+    linuxRuntimePath: "/carried/runtime.gz",
+    linuxDaemonBundlePath: "/carried/daemon.mjs",
+    linuxArtifactDescriptorPath: "/carried/artifact.json",
+    runner,
+    uid: process.getuid?.() ?? 0,
+    runtimeDirectory,
+    sleep: async () => {},
+  })
+  try {
+    const machine = await gateway.resolve("failed")
+    const deployment = machine.deployDaemon().catch((error: unknown) => error)
+    await mutationStarted
+
+    const failure = await gateway.stop().catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(AggregateError)
+    const errors = (failure as AggregateError).errors
+    expect(errors[0]).toBe(releaseFailure)
+    expect(errors[1]).toBeInstanceOf(Error)
+    expect((errors[1] as Error).message).toBe(
+      "An SSH process could not be stopped.",
+    )
+    expect(await deployment).toBe(releaseFailure)
+  } finally {
+    await gateway.stop().catch(() => undefined)
+    await rm(runtimeDirectory, { recursive: true, force: true })
+  }
+})
+
+test("SSH gateway advances to pool shutdown to release an admitted forward", async () => {
+  const runtimeDirectory = await mkdtemp("/tmp/tend-gateway-forward-")
+  const runtime = new Uint8Array([1])
+  const runtimeArchive = Bun.gzipSync(runtime)
+  const daemonBundle = new TextEncoder().encode("daemon")
+  const descriptor = describeLinuxArtifact({
+    runtime,
+    runtimeArchive,
+    daemonBundle,
+  })
+  const descriptorPath = join(runtimeDirectory, "artifact.json")
+  await writeFile(descriptorPath, encodeLinuxArtifactDescriptor(descriptor), {
+    mode: 0o600,
+  })
+  const artifactGeneration = deriveArtifactGeneration(
+    descriptor.runtime.sha256,
+    descriptor.daemonBundle.sha256,
+  )
+  let holderOwned = false
+  let holderExit: ((exitCode: number) => void) | undefined
+  let masterExit: ((exitCode: number) => void) | undefined
+  let forwardEntered!: () => void
+  const forwardStarted = new Promise<void>((resolve) => {
+    forwardEntered = resolve
+  })
+  let forwardAborted = false
+  let poolExitAttempted = false
+  const runner: SshProcessRunner = {
+    run: async (argv, options) => {
+      const command = argv.at(-1) ?? ""
+      if (argv[1] === "-G") {
+        return sshAnswer(0, "hostname forward.internal\nuser brian\n")
+      }
+      const controlOperation = argv.includes("-O")
+        ? argv[argv.indexOf("-O") + 1]
+        : undefined
+      if (controlOperation === "check") return sshAnswer(0)
+      if (controlOperation === "forward") {
+        forwardEntered()
+        return new Promise<SshCommandResult>((_resolve, reject) => {
+          options?.signal?.addEventListener(
+            "abort",
+            () => {
+              forwardAborted = true
+              reject(options.signal?.reason)
+            },
+            { once: true },
+          )
+        })
+      }
+      if (controlOperation === "exit") {
+        poolExitAttempted = true
+        return sshAnswer(0)
+      }
+      if (command.includes("'uname' '-s'")) return sshAnswer(0, "Linux\n")
+      if (command.includes("'uname' '-m'")) return sshAnswer(0, "x86_64\n")
+      if (command.includes("'id' '-u'")) return sshAnswer(0, "1000\n")
+      if (command.includes("tend-preflight")) return sshAnswer(0)
+      if (command.includes("tend-user-environment-probe")) {
+        return sshAnswer(0, "tend-user-environment-ready\n")
+      }
+      if (command.includes("tend-root-inspect")) return sshAnswer(0)
+      if (command.includes("tend-gate-inspect")) return sshAnswer(0)
+      if (command.includes("tend-lock-inspect")) {
+        return sshAnswer(0, holderOwned ? "mine\n" : "missing\n")
+      }
+      if (command.includes("tend-recovery-mutation-check")) {
+        return sshAnswer(0)
+      }
+      if (command.includes("tend-recover")) return sshAnswer(0, "valid\n")
+      if (command.includes("'curl'")) {
+        return sshAnswer(
+          0,
+          JSON.stringify({
+            protocolVersion: 1,
+            daemonInstanceId: "remote",
+            buildId: TEND_BUILD_ID,
+            artifactGeneration,
+            status: "ready",
+          }),
+        )
+      }
+      if (command.includes("tend-gc")) return sshAnswer(0)
+      throw new Error(`unexpected SSH command: ${argv.join(" ")}`)
+    },
+    spawn: (_argv, options): SshProcess => {
+      if (options?.holdStdinOpen) {
+        holderOwned = true
+        return {
+          exited: new Promise<number>((resolve) => {
+            holderExit = resolve
+          }),
+          releaseStdin: () => {
+            holderOwned = false
+            holderExit?.(0)
+          },
+          kill: () => {
+            holderOwned = false
+            holderExit?.(0)
+          },
+        }
+      }
+      return {
+        exited: new Promise<number>((resolve) => {
+          masterExit = resolve
+        }),
+        kill: () => masterExit?.(0),
+      }
+    },
+  }
+  const gateway = createSshMachineGateway({
+    linuxRuntimePath: join(runtimeDirectory, "runtime.gz"),
+    linuxDaemonBundlePath: join(runtimeDirectory, "daemon.mjs"),
+    linuxArtifactDescriptorPath: descriptorPath,
+    runner,
+    uid: process.getuid?.() ?? 0,
+    runtimeDirectory,
+    sleep: async () => {},
+  })
+
+  try {
+    const machine = await gateway.resolve("forward")
+    const deployment = machine.deployDaemon().catch((error: unknown) => error)
+    await forwardStarted
+
+    await expect(gateway.stop()).resolves.toBeUndefined()
+    expect(await deployment).toEqual(
+      new Error('The machine "brian@forward.internal" is unreachable.'),
+    )
+    expect(forwardAborted).toBe(true)
+    expect(poolExitAttempted).toBe(true)
+  } finally {
+    await gateway.stop().catch(() => undefined)
+    await rm(runtimeDirectory, { recursive: true, force: true })
+  }
+})
+
+test("SSH gateway closes resolve admission across a held canonical lookup", async () => {
+  const runtimeDirectory = await mkdtemp("/tmp/tend-gateway-race-")
+  let lookupEntered!: () => void
+  const lookupStarted = new Promise<void>((resolve) => {
+    lookupEntered = resolve
+  })
+  let lookupAborted!: () => void
+  const abortObserved = new Promise<void>((resolve) => {
+    lookupAborted = resolve
+  })
+  let finishLookup!: (answer: SshCommandResult) => void
+  const lookup = new Promise<SshCommandResult>((resolve) => {
+    finishLookup = resolve
+  })
+  const runner: SshProcessRunner = {
+    run: async (argv, options) => {
+      if (argv[1] !== "-G") {
+        throw new Error(`unexpected SSH command: ${argv.join(" ")}`)
+      }
+      lookupEntered()
+      options?.signal?.addEventListener("abort", lookupAborted, { once: true })
+      return lookup
+    },
+    spawn: () => {
+      throw new Error("a stopped lookup must not publish a machine")
+    },
+  }
+  const gateway = createSshMachineGateway({
+    linuxRuntimePath: "/carried/runtime.gz",
+    linuxDaemonBundlePath: "/carried/daemon.mjs",
+    linuxArtifactDescriptorPath: "/carried/artifact.json",
+    runner,
+    uid: process.getuid?.() ?? 0,
+    runtimeDirectory,
+  })
+
+  try {
+    const resolution = gateway.resolve("raced").catch((error: unknown) => error)
+    await lookupStarted
+    let stopSettled = false
+    const stopping = gateway.stop().then(() => {
+      stopSettled = true
+    })
+    await abortObserved
+    await Promise.resolve()
+    expect(stopSettled).toBe(false)
+
+    finishLookup(
+      sshAnswer(0, "hostname raced.internal\nuser brian\n"),
+    )
+    expect(await resolution).toEqual(
+      new Error('The machine "raced" is unreachable.'),
+    )
+    await stopping
+    expect(stopSettled).toBe(true)
+    await expect(gateway.resolve("raced")).rejects.toThrow(
+      'The machine "raced" is unreachable.',
+    )
+  } finally {
+    await gateway.stop().catch(() => undefined)
+    await rm(runtimeDirectory, { recursive: true, force: true })
+  }
+})
+
+test("SSH gateway preserves a canonical lookup failure settled before stop", async () => {
+  const runtimeDirectory = await mkdtemp("/tmp/tend-gateway-lookup-failure-")
+  const lookupFailure = new Error("canonical lookup failed")
+  const runner: SshProcessRunner = {
+    run: async (argv) => {
+      if (argv[1] === "-G") throw lookupFailure
+      throw new Error(`unexpected SSH command: ${argv.join(" ")}`)
+    },
+    spawn: () => {
+      throw new Error("a failed lookup must not publish a machine")
+    },
+  }
+  const gateway = createSshMachineGateway({
+    linuxRuntimePath: "/carried/runtime.gz",
+    linuxDaemonBundlePath: "/carried/daemon.mjs",
+    linuxArtifactDescriptorPath: "/carried/artifact.json",
+    runner,
+    uid: process.getuid?.() ?? 0,
+    runtimeDirectory,
+  })
+
+  try {
+    let stopping: Promise<void> | undefined
+    const failure = await gateway.resolve("failed").catch((error: unknown) => {
+      stopping = gateway.stop()
+      return error
+    })
+
+    expect(failure).toBe(lookupFailure)
+    await expect(stopping).resolves.toBeUndefined()
+  } finally {
+    await gateway.stop().catch(() => undefined)
+    await rm(runtimeDirectory, { recursive: true, force: true })
+  }
+})
 
 test("packaged artifacts refuse symlinks before reading their target", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-packaged-artifact-"))
@@ -73,6 +585,59 @@ test("packaged artifact reads are exact and pre-allocation bounded", async () =>
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+test("the packaged linux descriptor is decoded lazily once for every machine", async () => {
+  const descriptor = describeLinuxArtifact({
+    runtimeArchive: new Uint8Array([0x1f, 0x8b, 1]),
+    runtime: new Uint8Array([1]),
+    daemonBundle: new Uint8Array([2]),
+  })
+  const encoded = encodeLinuxArtifactDescriptor(descriptor)
+  const reads: Array<{ path: string; maximumSize: number }> = []
+  const readDescriptor = createPackagedLinuxArtifactDescriptorReader(
+    "/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json",
+    async (path, maximumSize) => {
+      reads.push({ path, maximumSize })
+      return encoded
+    },
+  )
+
+  expect(reads).toEqual([])
+  await expect(Promise.all([readDescriptor(), readDescriptor()])).resolves.toEqual([
+    descriptor,
+    descriptor,
+  ])
+  expect(reads).toEqual([
+    {
+      path: "/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json",
+      maximumSize: LINUX_ARTIFACT_DESCRIPTOR_MAX_BYTES,
+    },
+  ])
+})
+
+test("a refused packaged descriptor read is cached with its safe copy", async () => {
+  let reads = 0
+  const readDescriptor = createPackagedLinuxArtifactDescriptorReader(
+    "/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json",
+    async () => {
+      reads += 1
+      return new TextEncoder().encode("{}")
+    },
+  )
+
+  const first = await readDescriptor().catch((error: unknown) => error)
+  const second = await readDescriptor().catch((error: unknown) => error)
+
+  expect(reads).toBe(1)
+  expect(first).toBeInstanceOf(Error)
+  expect(second).toBeInstanceOf(Error)
+  expect((first as Error).message).toBe(
+    "A packaged Tend artifact could not be read safely.",
+  )
+  expect((second as Error).message).toBe(
+    "A packaged Tend artifact could not be read safely.",
+  )
 })
 
 const transferredFiles = [
@@ -114,7 +679,7 @@ const fakeWorld = (activeFingerprints: Array<string | null>) => {
   const machine: RemoteMachineHandle = {
     id: "brian@dev.internal",
     label: "dev-brian",
-    daemon: async () => client,
+    deployDaemon: async () => client,
     wrapAttach: (command) => ({ argv: ["ssh", "--", ...command.argv] }),
   }
   const gateway: RemoteMachineGateway = {
@@ -214,7 +779,7 @@ test("confirmed unchanged ownership restores an active generation lost with the 
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -291,7 +856,7 @@ test("an untransferable local graph is refused before remote ownership or machin
       return {
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => {
+        deployDaemon: async () => {
           daemonStarts += 1
           return client
         },
@@ -368,7 +933,7 @@ test("remote sync refuses collected bytes that do not produce the authored finge
       return {
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }
     },
@@ -447,7 +1012,7 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -570,7 +1135,7 @@ test("a delegated context keeps its remote record and overlays a failed local re
     resolve: async () => ({
       id: "brian@dev.internal",
       label: "dev-brian",
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     }),
     stop: async () => {},
@@ -683,7 +1248,7 @@ test("a rejected initial ownership write publishes no remote claim and an exact 
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => {
+        deployDaemon: async () => {
           daemonStarts += 1
           return client
         },
@@ -792,7 +1357,7 @@ test("a rejected replacement ownership write preserves the exact durable generat
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -925,7 +1490,7 @@ test("a failed ownership removal keeps the retired claim authoritative until an 
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -1019,7 +1584,7 @@ test("a restart retires a remotely owned context whose source disappeared while 
     resolve: async () => ({
       id: "brian@dev.internal",
       label: "dev-brian",
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     }),
     stop: async () => {},
@@ -1092,7 +1657,7 @@ test("an unreachable retirement stays durable across restart and retries on reco
     resolve: async () => ({
       id: "brian@dev.internal",
       label: "dev-brian",
-      daemon: async () => {
+      deployDaemon: async () => {
         if (!reachable) {
           throw new Error('The machine "brian@dev.internal" is unreachable.')
         }
@@ -1197,7 +1762,7 @@ test("reconciliation drains every removed source before reporting the first reti
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -1277,7 +1842,7 @@ test("same-id same-machine directory renames are ownership-only across live and 
     resolve: async () => ({
       id: "brian@dev.internal",
       label: "dev-brian",
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     }),
     stop: async () => {},
@@ -1364,7 +1929,7 @@ test("source ownership rejects a second directory before side effects and permit
         return {
           id: "brian@dev.internal",
           label: "dev-brian",
-          daemon: async () => client,
+          deployDaemon: async () => client,
           wrapAttach: (command) => command,
         }
       },
@@ -1448,7 +2013,7 @@ test("a pending remote edit survives coordinator restart and remains activatable
     resolve: async () => ({
       id: "brian@dev.internal",
       label: "dev-brian",
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     }),
     stop: async () => {},
@@ -1547,7 +2112,7 @@ test("a lost activation response is exactly re-confirmed after restart", async (
     resolve: async () => ({
       id: machineId,
       label: "dev-brian",
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     }),
     stop: async () => {},
@@ -1690,7 +2255,7 @@ test("retained reload retries replay the exact remote activation invocation", as
       resolve: async () => ({
         id: machineId,
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -1791,7 +2356,7 @@ test("an obsolete activation receipt cannot confirm or clear a newer generation"
     resolve: async () => ({
       id: machineId,
       label: "dev-brian",
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     }),
     stop: async () => {},
@@ -1957,7 +2522,7 @@ test("an acknowledged retained activation cannot be regressed by a queued owners
       resolve: async () => ({
         id: machineId,
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -2093,7 +2658,7 @@ test("retained reload persists confirmation before publication and acknowledgeme
       resolve: async () => ({
         id: machineId,
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -2148,6 +2713,7 @@ test("restart ownership reconnects by canonical machine when the authored alias 
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-canonical-owner-"))
   const resolvedTargets: string[] = []
   let aliasAvailable = true
+  let deployments = 0
   const client: DaemonChannelClient = {
     rpc: async (name, input) =>
       name === "host.sync"
@@ -2177,7 +2743,10 @@ test("restart ownership reconnects by canonical machine when the authored alias 
       return {
         id: "brian@dev.internal",
         label: target,
-        daemon: async () => client,
+        deployDaemon: async () => {
+          deployments += 1
+          return client
+        },
         wrapAttach: (command) => command,
       }
     },
@@ -2206,8 +2775,10 @@ test("restart ownership reconnects by canonical machine when the authored alias 
 
     aliasAvailable = false
     resolvedTargets.length = 0
+    deployments = 0
     const restarted = open()
     await restarted.ready()
+    expect(deployments).toBe(0)
     await restarted.reconcileSources([])
     expect(resolvedTargets).toEqual(["brian@dev.internal"])
     expect(restarted.machineForContext("workers")).toBeUndefined()
@@ -2250,7 +2821,7 @@ test("relocating a context retires its old machine before syncing the new one", 
     handles.set(host, {
       id: machineId,
       label: host,
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     })
   }
@@ -2303,14 +2874,400 @@ test("relocating a context retires its old machine before syncing the new one", 
   await coordinator.stop()
 })
 
-test("an initially unreachable declared machine stays on the merged canvas reconnecting", async () => {
+test("remote stream recovery keeps the last-good canvas and narrates provisioning only on first contact", async () => {
   const machineId = "brian@dev.internal"
+  type SnapshotHandlers = Parameters<DaemonChannelClient["readSnapshots"]>[0]
+  const waitFor = async (condition: () => boolean): Promise<void> => {
+    for (let turn = 0; !condition() && turn < 100; turn += 1) {
+      await Bun.sleep(0)
+    }
+    expect(condition()).toBe(true)
+  }
+  const snapshot = (generation: number): WireSnapshot => ({
+    revision: 1,
+    contexts: [
+      {
+        id: "workers",
+        title: "Workers",
+        draw: { generation },
+        view: {
+          href: `/v1/views/workers/view-${generation}`,
+          fingerprint: `view-${generation}`,
+        },
+        pendingVersion: null,
+        sessions:
+          generation === 1
+            ? [
+                {
+                  id: "workers-session",
+                  displayName: "Workers session",
+                  alive: true,
+                  machine: machineId,
+                  terminal: "fake",
+                  card: { context: null, agent: null },
+                },
+              ]
+            : [],
+        frame: null,
+      },
+    ],
+  })
+  const streams: Array<{
+    readonly handlers: SnapshotHandlers
+    close(): void
+  }> = []
+  let deploymentCalls = 0
+  const sleeps: Array<{
+    readonly milliseconds: number
+    readonly signal?: AbortSignal
+    release(): void
+  }> = []
+  let streamAttempt = 0
+  const client: DaemonChannelClient = {
+    rpc: async (name, input) =>
+      name === "host.sync"
+        ? {
+            fingerprint: input.fingerprint,
+            transferDigest: input.transferDigest,
+            activeFingerprint: null,
+          }
+        : {
+            fingerprint: input.fingerprint,
+            transferDigest: input.transferDigest,
+            revision: 1,
+          },
+    view: async (_contextId, fingerprint) => `source ${fingerprint}`,
+    readSnapshots: async (handlers) => {
+      streamAttempt += 1
+      if (streamAttempt === 2) throw new Error("transient stream failure")
+      await new Promise<void>((resolve) => {
+        let settled = false
+        const finish = () => {
+          if (settled) return
+          settled = true
+          resolve()
+        }
+        streams.push({
+          handlers,
+          close: () => {
+            handlers.onClosed()
+            finish()
+          },
+        })
+        handlers.signal?.addEventListener("abort", finish, { once: true })
+      })
+    },
+  }
+  let admitDaemon!: () => void
+  const daemonAdmitted = new Promise<void>((resolve) => {
+    admitDaemon = resolve
+  })
+  const merger = createSnapshotMerger({ local: empty })
+  const narration: string[] = []
+  const unsubscribe = merger.subscribe((snapshot) => {
+    const frame = snapshot.contexts[0]?.frame
+    const next =
+      frame === undefined
+        ? "absent"
+        : frame === null
+          ? "ready"
+          : `${frame.kind}:${frame.detail}`
+    if (narration.at(-1) !== next) narration.push(next)
+  })
+  const coordinator = createRemoteContextCoordinator({
+    gateway: {
+      resolve: async () => ({
+        id: machineId,
+        label: "dev-brian",
+        deployDaemon: async () => {
+          deploymentCalls += 1
+          await daemonAdmitted
+          return client
+        },
+        wrapAttach: (command) => command,
+      }),
+      stop: async () => {},
+    },
+    merger,
+    collectFiles: async () => [...transferredFiles],
+    sleep: async (milliseconds, signal) =>
+      new Promise<void>((resolve) => {
+        let settled = false
+        const release = () => {
+          if (settled) return
+          settled = true
+          signal?.removeEventListener("abort", release)
+          resolve()
+        }
+        signal?.addEventListener("abort", release, { once: true })
+        sleeps.push({ milliseconds, signal, release })
+      }),
+  })
+  const syncing = coordinator.syncContext({
+    directoryName: "workers",
+    directory: "/contexts/workers",
+    contextId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake",
+    fingerprint: "fp-1",
+  })
+
+  await waitFor(() => merger.current().contexts.length > 0)
+  expect(merger.current().contexts[0]?.frame).toEqual({
+    kind: "provisioning",
+    detail: "Uploading the Tend daemon to dev-brian…",
+  })
+
+  admitDaemon()
+  await syncing
+  await waitFor(() => streams.length > 0)
+  const first = streams[0]!
+  first.handlers.onOpen({ daemonInstanceId: "daemon-1", streamId: "stream-1" })
+  const firstSnapshot = snapshot(1)
+  await first.handlers.onSnapshot(firstSnapshot)
+  expect(coordinator.views.get("workers", "view-1")).toBe("source view-1")
+
+  first.close()
+  await waitFor(() => sleeps.length > 0)
+  expect(sleeps.map(({ milliseconds }) => milliseconds)).toEqual([100])
+  expect(merger.current().contexts[0]).toEqual({
+    ...firstSnapshot.contexts[0],
+    frame: {
+      kind: "reconnecting",
+      detail: `The machine "${machineId}" is unreachable.`,
+    },
+  })
+  expect(coordinator.views.get("workers", "view-1")).toBe("source view-1")
+
+  sleeps[0]!.release()
+  await waitFor(() => sleeps.length >= 2)
+  expect(sleeps.map(({ milliseconds }) => milliseconds)).toEqual([100, 200])
+  sleeps[1]!.release()
+  await waitFor(() => streams.length >= 2)
+  expect(deploymentCalls).toBe(1)
+  const recovered = streams[1]!
+  recovered.handlers.onOpen({
+    daemonInstanceId: "daemon-2",
+    streamId: "stream-2",
+  })
+  expect(merger.current().contexts[0]?.frame?.kind).toBe("reconnecting")
+  await recovered.handlers.onSnapshot(snapshot(2))
+  expect(coordinator.views.get("workers", "view-1")).toBeUndefined()
+  expect(coordinator.views.get("workers", "view-2")).toBe("source view-2")
+
+  recovered.close()
+  await waitFor(() => sleeps.length >= 3)
+  expect(sleeps.map(({ milliseconds }) => milliseconds)).toEqual([
+    100,
+    200,
+    100,
+  ])
+  expect(narration).toEqual([
+    "provisioning:Uploading the Tend daemon to dev-brian…",
+    "ready",
+    `reconnecting:The machine "${machineId}" is unreachable.`,
+    "ready",
+    `reconnecting:The machine "${machineId}" is unreachable.`,
+  ])
+
+  const stopping = coordinator.stop()
+  const stopState = await Promise.race([
+    stopping.then(() => "stopped" as const),
+    Bun.sleep(20).then(() => "draining" as const),
+  ])
+  if (stopState === "draining") sleeps[2]!.release()
+  await stopping
+  expect(stopState).toBe("stopped")
+  expect(sleeps[2]?.signal?.aborted).toBe(true)
+  unsubscribe()
+})
+
+test("concurrent aliases for one canonical machine share one deployment and one stream lifecycle", async () => {
+  const machineId = "brian@dev.internal"
+  const waitForStream = async (condition: () => boolean): Promise<void> => {
+    for (let turn = 0; !condition() && turn < 100; turn += 1) {
+      await Bun.sleep(0)
+    }
+    expect(condition()).toBe(true)
+  }
+  let resolvedAliases = 0
+  let releaseAliases!: () => void
+  const aliasesReleased = new Promise<void>((resolve) => {
+    releaseAliases = resolve
+  })
+  let deployments = 0
+  let streams = 0
+  const client: DaemonChannelClient = {
+    rpc: async (name, input) =>
+      name === "host.sync"
+        ? {
+            fingerprint: input.fingerprint,
+            transferDigest: input.transferDigest,
+            activeFingerprint: null,
+          }
+        : {
+            fingerprint: input.fingerprint,
+            transferDigest: input.transferDigest,
+            revision: 1,
+          },
+    view: async () => "",
+    readSnapshots: async ({ signal }) => {
+      streams += 1
+      await new Promise<void>((resolve) =>
+        signal?.addEventListener("abort", () => resolve(), { once: true }),
+      )
+    },
+  }
+  const coordinator = createRemoteContextCoordinator({
+    gateway: {
+      resolve: async (host) => {
+        resolvedAliases += 1
+        if (resolvedAliases === 2) releaseAliases()
+        await aliasesReleased
+        return {
+          id: machineId,
+          label: host,
+          deployDaemon: async () => {
+            deployments += 1
+            return client
+          },
+          wrapAttach: (command) => command,
+        }
+      },
+      stop: async () => {},
+    },
+    merger: createSnapshotMerger({ local: empty }),
+    collectFiles: async () => [...transferredFiles],
+  })
+
+  await Promise.all([
+    coordinator.syncContext({
+      directoryName: "workers-home",
+      directory: "/contexts/workers-home",
+      contextId: "workers",
+      title: "Workers",
+      host: "devbox-alias-one",
+      terminalId: "fake",
+      fingerprint: "fp-workers",
+    }),
+    coordinator.syncContext({
+      directoryName: "planner-home",
+      directory: "/contexts/planner-home",
+      contextId: "planner",
+      title: "Planner",
+      host: "devbox-alias-two",
+      terminalId: "fake",
+      fingerprint: "fp-planner",
+    }),
+  ])
+  await waitForStream(() => streams > 0)
+
+  expect(deployments).toBe(1)
+  expect(streams).toBe(1)
+  await coordinator.stop()
+})
+
+test("coordinator starts gateway cancellation before joining an in-flight deployment", async () => {
+  const machineId = "brian@dev.internal"
+  const order: string[] = []
+  let deploymentStarted!: () => void
+  const started = new Promise<void>((resolve) => {
+    deploymentStarted = resolve
+  })
+  let cancelDeployment!: () => void
+  const deployment = new Promise<DaemonChannelClient>((_resolve, reject) => {
+    cancelDeployment = () => {
+      order.push("deployment-cancelled")
+      reject(new Error(`The machine "${machineId}" is unreachable.`))
+    }
+  })
+  const coordinator = createRemoteContextCoordinator({
+    gateway: {
+      resolve: async () => ({
+        id: machineId,
+        label: "dev-brian",
+        deployDaemon: async () => {
+          order.push("deployment-started")
+          deploymentStarted()
+          return deployment
+        },
+        wrapAttach: (command) => command,
+      }),
+      stop: async () => {
+        order.push("gateway-stop")
+        cancelDeployment()
+      },
+    },
+    merger: createSnapshotMerger({ local: empty }),
+    collectFiles: async () => [...transferredFiles],
+  })
+  const syncing = coordinator.syncContext({
+    directoryName: "workers-home",
+    directory: "/contexts/workers-home",
+    contextId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake",
+    fingerprint: "fp-workers",
+  })
+
+  await started
+  const stopping = coordinator.stop()
+  await expect(syncing).resolves.toBeUndefined()
+  await expect(stopping).resolves.toBeUndefined()
+  expect(order).toEqual([
+    "deployment-started",
+    "gateway-stop",
+    "deployment-cancelled",
+  ])
+})
+
+test("an initially unreachable declaration stays durable and heals in the background", async () => {
+  const machineId = "brian@dev.internal"
+  let deployments = 0
+  let releaseRetry!: () => void
+  const retryHeld = new Promise<void>((resolve) => {
+    releaseRetry = resolve
+  })
+  const client: DaemonChannelClient = {
+    rpc: async () => {
+      throw new Error("no coordinator rpc is expected during background healing")
+    },
+    view: async () => "",
+    readSnapshots: async (handlers) => {
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
+      await handlers.onSnapshot({
+        revision: 1,
+        contexts: [
+          {
+            id: "workers",
+            title: "Workers",
+            draw: { healed: true },
+            view: null,
+            pendingVersion: null,
+            sessions: [],
+            frame: null,
+          },
+        ],
+      })
+      await new Promise<void>((resolve) =>
+        handlers.signal?.addEventListener("abort", () => resolve(), {
+          once: true,
+        }),
+      )
+    },
+  }
   const gateway: RemoteMachineGateway = {
     resolve: async () => ({
       id: machineId,
       label: "dev-brian",
-      daemon: async () => {
-        throw new Error(`The machine "${machineId}" is unreachable.`)
+      deployDaemon: async () => {
+        deployments += 1
+        if (deployments === 1) {
+          throw new Error(`The machine "${machineId}" is unreachable.`)
+        }
+        return client
       },
       wrapAttach: (command) => command,
     }),
@@ -2321,6 +3278,18 @@ test("an initially unreachable declared machine stays on the merged canvas recon
     gateway,
     merger,
     collectFiles: async () => [...transferredFiles],
+    sleep: async (_milliseconds, signal) =>
+      new Promise<void>((resolve) => {
+        let settled = false
+        const finish = () => {
+          if (settled) return
+          settled = true
+          signal?.removeEventListener("abort", finish)
+          resolve()
+        }
+        void retryHeld.then(finish)
+        signal?.addEventListener("abort", finish, { once: true })
+      }),
   })
 
   await expect(
@@ -2349,6 +3318,23 @@ test("an initially unreachable declared machine stays on the merged canvas recon
       },
     },
   ])
+  expect(coordinator.ownershipClaims()).toEqual([
+    { contextId: "workers", sourceName: "workers" },
+  ])
+  expect(deployments).toBe(1)
+
+  releaseRetry()
+  for (
+    let turn = 0;
+    merger.current().contexts[0]?.frame !== null && turn < 100;
+    turn += 1
+  ) {
+    await Bun.sleep(0)
+  }
+  expect(deployments).toBe(2)
+  expect(merger.current().contexts[0]).toEqual(
+    expect.objectContaining({ draw: { healed: true }, frame: null }),
+  )
   await coordinator.stop()
 })
 
@@ -2376,7 +3362,7 @@ test("a multi-cause provisioning failure is preserved instead of presented as ma
     resolve: async () => ({
       id: machineId,
       label: "dev-brian",
-      daemon: async () => {
+      deployDaemon: async () => {
         const failure = daemonFailure
         daemonFailure = undefined
         if (failure !== undefined) throw failure
@@ -2440,7 +3426,7 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
     resolve: async () => ({
       id: machineId,
       label: "dev-brian",
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     }),
     stop: async () => {},
@@ -2511,7 +3497,7 @@ test("remote snapshots cache their immutable view before publication", async () 
     resolve: async () => ({
       id: "brian@dev.internal",
       label: "dev-brian",
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     }),
     stop: async () => {},
@@ -2592,7 +3578,7 @@ test("remote view custody retains only semantic references and clears on retirem
       resolve: async () => ({
         id: machineId,
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -2733,7 +3719,7 @@ test("remote view custody includes machine identity across relocation", async ()
     handles.set(host, {
       id: machineId,
       label: host,
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     })
   }
@@ -2831,7 +3817,7 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
     resolve: async () => ({
       id: "brian@dev.internal",
       label: "dev-brian",
-      daemon: async () => client,
+      deployDaemon: async () => client,
       wrapAttach: (command) => command,
     }),
     stop: async () => {
@@ -2894,7 +3880,7 @@ test("coordinator stop reports an accepted stream that could not be released", a
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {
@@ -2918,6 +3904,65 @@ test("coordinator stop reports an accepted stream that could not be released", a
 
   await expect(coordinator.stop()).rejects.toBe(cleanupFailure)
   expect(gatewayStopped).toBe(true)
+})
+
+test("coordinator stop aggregates supervisor custody and gateway release failures in stable order", async () => {
+  const cleanupFailure = new DaemonStreamCleanupError(
+    'The machine "brian@dev.internal" is unreachable.',
+  )
+  const gatewayFailure = new Error("exact provision release failed")
+  let streamStarted!: () => void
+  const started = new Promise<void>((resolve) => {
+    streamStarted = resolve
+  })
+  const client: DaemonChannelClient = {
+    rpc: async (_name, input) => ({
+      fingerprint: input.fingerprint,
+      transferDigest: input.transferDigest,
+      activeFingerprint: input.fingerprint,
+    }),
+    view: async () => "",
+    readSnapshots: async ({ signal }) => {
+      streamStarted()
+      await new Promise<void>((resolve) =>
+        signal?.addEventListener("abort", () => resolve(), { once: true }),
+      )
+      throw cleanupFailure
+    },
+  }
+  const coordinator = createRemoteContextCoordinator({
+    gateway: {
+      resolve: async () => ({
+        id: "brian@dev.internal",
+        label: "dev-brian",
+        deployDaemon: async () => client,
+        wrapAttach: (command) => command,
+      }),
+      stop: async () => {
+        throw gatewayFailure
+      },
+    },
+    merger: createSnapshotMerger({ local: empty }),
+    collectFiles: async () => [...transferredFiles],
+  })
+
+  await coordinator.syncContext({
+    directoryName: "workers",
+    directory: "/contexts/workers",
+    contextId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake",
+    fingerprint: "fp-1",
+  })
+  await started
+
+  const failure = await coordinator.stop().catch((error: unknown) => error)
+  expect(failure).toBeInstanceOf(AggregateError)
+  expect((failure as AggregateError).errors).toEqual([
+    cleanupFailure,
+    gatewayFailure,
+  ])
 })
 
 test("concurrent coordinator stops share the complete gateway drain", async () => {
@@ -2993,7 +4038,7 @@ test("coordinator shutdown joins an admitted durable-ownership restore", async (
         return {
           id: "brian@dev.internal",
           label: "dev-brian",
-          daemon: async () => {
+          deployDaemon: async () => {
             throw new Error("the daemon must not start during shutdown")
           },
           wrapAttach: (command) => command,
@@ -3062,7 +4107,7 @@ test("coordinator stop drains an admitted sync before any post-stop RPC or owner
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -3145,7 +4190,7 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -3201,17 +4246,18 @@ test("coordinator stop joins an admitted ownership write and forbids its later R
     view: async () => "",
     readSnapshots: async () => {},
   }
+  const merger = createSnapshotMerger({ local: empty })
   const coordinator = createRemoteContextCoordinator({
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
     },
-    merger: createSnapshotMerger({ local: empty }),
+    merger,
     collectFiles: async () => [...transferredFiles],
     stateDirectory: "/unused-test-ledger",
     openOwnershipLedger: async () => ({
@@ -3246,6 +4292,8 @@ test("coordinator stop joins an admitted ownership write and forbids its later R
   await stopping
 
   expect(rpcCalls).toEqual([])
+  expect(coordinator.ownershipClaims()).toEqual([])
+  expect(merger.current().contexts).toEqual([])
 })
 
 test("coordinator stop cancels and joins an admitted activation without publishing it", async () => {
@@ -3296,7 +4344,7 @@ test("coordinator stop cancels and joins an admitted activation without publishi
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},
@@ -3382,7 +4430,7 @@ test("coordinator stop cancels and joins an admitted removal without forgetting 
       resolve: async () => ({
         id: "brian@dev.internal",
         label: "dev-brian",
-        daemon: async () => client,
+        deployDaemon: async () => client,
         wrapAttach: (command) => command,
       }),
       stop: async () => {},

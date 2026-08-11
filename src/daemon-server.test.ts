@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
+import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -19,7 +20,10 @@ import {
   type StoredInvocationAnswer,
 } from "./state-document"
 import { openStateWriter, type StateWriter } from "./state-writer"
-import { TEND_BUILD_ID } from "./wire-vocabulary"
+import {
+  TEND_BUILD_ID,
+  type ArtifactGeneration,
+} from "./wire-vocabulary"
 import type { SnapshotSource } from "./snapshot-merge"
 import type { Terminal } from "./tend/index"
 
@@ -28,6 +32,8 @@ const running: Array<{
   writer: StateWriter
   sessions?: SessionHost
 }> = []
+
+const TEST_ARTIFACT_GENERATION = "a".repeat(64) as ArtifactGeneration
 
 afterEach(async () => {
   for (const { server, writer, sessions } of running.splice(0)) {
@@ -43,6 +49,7 @@ const startTestDaemon = async (
     Parameters<typeof startDaemonServer>[0],
     "resolveAgent" | "resolveStartingAgent"
   > = {},
+  artifactGeneration?: ArtifactGeneration,
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-daemon-"))
   const socketPath = join(directory, "tend.sock")
@@ -52,6 +59,7 @@ const startTestDaemon = async (
     writer,
     procedures,
     snapshots,
+    ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
     ...authorization,
   })
   running.push({ server, writer })
@@ -221,15 +229,29 @@ const readStreamLines = async (
 }
 
 describe("/v1/health", () => {
-  test("answers the probe's four facts", async () => {
-    const { socketPath } = await startTestDaemon()
+  test("reports an active deployment generation when supplied", async () => {
+    const { socketPath } = await startTestDaemon(
+      {},
+      undefined,
+      {},
+      TEST_ARTIFACT_GENERATION,
+    )
     const response = await call(socketPath, "/v1/health")
     expect(response.status).toBe(200)
     const health = await response.json()
     expect(health.protocolVersion).toBe(1)
     expect(health.buildId).toBe(TEND_BUILD_ID)
+    expect(health.artifactGeneration).toBe(TEST_ARTIFACT_GENERATION)
     expect(health.status).toBe("ready")
     expect(typeof health.daemonInstanceId).toBe("string")
+  })
+
+  test("omits deployment identity for a local or legacy daemon", async () => {
+    const { socketPath } = await startTestDaemon()
+    const health = await call(socketPath, "/v1/health").then((response) =>
+      response.json(),
+    )
+    expect(health.artifactGeneration).toBeUndefined()
   })
 })
 
@@ -265,12 +287,68 @@ describe("/v1/canvas/stream", () => {
     await opening.cancel()
   })
 
+  test("an idle canvas stream remains open for the next committed snapshot", async () => {
+    let current = {
+      revision: 1,
+      contexts: [],
+    }
+    const subscribers = new Set<(snapshot: typeof current) => void>()
+    const snapshots: SnapshotSource = {
+      current: () => current,
+      subscribe: (subscriber) => {
+        subscribers.add(subscriber)
+        return () => subscribers.delete(subscriber)
+      },
+    }
+    const { socketPath } = await startTestDaemon({}, snapshots)
+    const connection = createConnection(socketPath)
+    connection.setEncoding("utf8")
+    let received = ""
+    let failure: Error | undefined
+    connection.on("data", (chunk) => {
+      received += chunk
+    })
+    connection.on("error", (error) => {
+      failure = error
+    })
+    const waitFor = async (needle: string, maximumTurns = 200) => {
+      for (let turn = 0; turn < maximumTurns; turn += 1) {
+        if (received.includes(needle)) return
+        if (failure !== undefined) throw failure
+        if (connection.destroyed) throw new Error("The canvas stream closed.")
+        await Bun.sleep(10)
+      }
+      throw new Error(`The canvas stream did not carry ${needle}.`)
+    }
+    try {
+      await new Promise<void>((resolve) => connection.once("connect", resolve))
+      connection.write(
+        "GET /v1/canvas/stream HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+      )
+      await waitFor('"revision":1')
+
+      await Bun.sleep(22_000)
+      expect(connection.destroyed).toBe(false)
+      current = { revision: 2, contexts: [] }
+      for (const subscriber of subscribers) subscriber(current)
+      await waitFor('"revision":2')
+    } finally {
+      connection.destroy()
+    }
+  }, 30_000)
+
   test("opens with hello and status, then the current snapshot", async () => {
-    const { socketPath } = await startTestDaemon()
+    const { socketPath } = await startTestDaemon(
+      {},
+      undefined,
+      {},
+      TEST_ARTIFACT_GENERATION,
+    )
     const response = await call(socketPath, "/v1/canvas/stream")
     const [hello, status, snapshot] = await readStreamLines(response, 3)
     expect(hello.type).toBe("hello")
     expect(hello.buildId).toBe(TEND_BUILD_ID)
+    expect(hello.artifactGeneration).toBe(TEST_ARTIFACT_GENERATION)
     expect(hello.sequence).toBe(0)
     expect(status).toMatchObject({ type: "status", status: "ready", sequence: 1 })
     expect(snapshot).toMatchObject({

@@ -1,6 +1,6 @@
 use std::{
     path::Path,
-    process::{Command as StdCommand, Stdio},
+    process::{Child, Command as StdCommand, Stdio},
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -55,6 +55,10 @@ enum EnsureAction {
 ///
 /// - inside the spawn grace, the daemon answering may still be the one we just
 ///   started, or the old one on its way out;
+/// - while the exact child this shell spawned is still alive, a refused socket
+///   means startup is still in flight, however long reconciliation takes;
+/// - the daemon publishes its private PID lock before slow reconciliation, so
+///   a new shell can recognize that same in-flight startup across app restarts;
 /// - after a replace has already been attempted for this mismatch, the retire
 ///   did not take (a daemon that will not die, an old build respawned by
 ///   something else), and killing it again on every ensure would be worse than
@@ -64,17 +68,16 @@ fn ensure_action(
     probe: SocketProbe,
     elapsed_since_spawn: Option<Duration>,
     replace_attempted: bool,
+    spawn_in_progress: bool,
 ) -> EnsureAction {
     let within_grace = elapsed_since_spawn.is_some_and(|elapsed| elapsed < STARTUP_GRACE);
     match probe {
         SocketProbe::Connected(BuildVerdict::Match) => EnsureAction::Join,
-        SocketProbe::Connected(BuildVerdict::Mismatch)
-            if within_grace || replace_attempted =>
-        {
+        SocketProbe::Connected(BuildVerdict::Mismatch) if within_grace || replace_attempted => {
             EnsureAction::Join
         }
         SocketProbe::Connected(BuildVerdict::Mismatch) => EnsureAction::Replace,
-        SocketProbe::Refused if within_grace => EnsureAction::WaitForSpawn,
+        SocketProbe::Refused if within_grace || spawn_in_progress => EnsureAction::WaitForSpawn,
         SocketProbe::Refused => EnsureAction::Spawn,
         SocketProbe::Ambiguous => EnsureAction::Fail,
     }
@@ -138,6 +141,8 @@ impl DaemonBootstrap {
 #[derive(Debug, Default)]
 struct EnsureState {
     last_spawn_attempt: Option<Instant>,
+    /// Retained only until matching health proves the detached daemon ready.
+    spawned_child: Option<Child>,
     /// Set when a mismatched daemon has already been retired once, cleared only
     /// by a join against a matching build. One flag is the whole difference
     /// between replacing an outdated daemon and killing a daemon repeatedly.
@@ -147,6 +152,27 @@ struct EnsureState {
 #[derive(Debug, Default)]
 pub struct DaemonCoordinator {
     state: Mutex<EnsureState>,
+}
+
+/// A missing legacy identity field is allowed, but a field that is present has
+/// to be a JSON string. Serde's ordinary `Option<String>` also maps `null` to
+/// `None`, erasing the wire distinction TypeScript correctly rejects.
+#[derive(Debug, Default)]
+struct StrictOptionalString(Option<String>);
+
+impl<'de> Deserialize<'de> for StrictOptionalString {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        String::deserialize(deserializer).map(|value| Self(Some(value)))
+    }
+}
+
+impl StrictOptionalString {
+    fn as_deref(&self) -> Option<&str> {
+        self.0.as_deref()
+    }
 }
 
 /* `deny_unknown_fields` makes these two structs a schema in the strongest
@@ -164,7 +190,10 @@ struct AvailableHealth {
     /// Absent on a daemon built before the fingerprint existed. That is skew,
     /// and skew is the renderer's to name — so it must decode and join here, or
     /// the renderer never receives a `hello` to name it from.
-    build_id: Option<String>,
+    #[serde(default)]
+    build_id: StrictOptionalString,
+    #[serde(default)]
+    artifact_generation: StrictOptionalString,
     status: AvailableHealthStatus,
 }
 
@@ -180,7 +209,10 @@ enum AvailableHealthStatus {
 struct UnavailableHealth {
     protocol_version: u8,
     daemon_instance_id: String,
-    build_id: Option<String>,
+    #[serde(default)]
+    build_id: StrictOptionalString,
+    #[serde(default)]
+    artifact_generation: StrictOptionalString,
     status: UnavailableHealthStatus,
     issue: HealthIssue,
 }
@@ -258,45 +290,54 @@ fn is_build_identity(value: &str) -> bool {
             .is_some_and(|first| first.is_ascii_alphanumeric())
 }
 
+fn is_artifact_generation(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .chars()
+            .all(|character| character.is_ascii_hexdigit() && !character.is_ascii_uppercase())
+}
+
 fn has_valid_health_identity(response: &HealthResponse) -> bool {
-    let (protocol_version, daemon_instance_id, build_id, issue_is_valid) = match response {
-        HealthResponse::Available(health) => {
-            /* `status` is read by serde, not by us, and that is the whole point:
-               with `deny_unknown_fields` an unrecognised status fails the decode,
-               which is how a non-Tend socket answering plausible JSON becomes
-               `Ambiguous` instead of `Connected`. Deleting the field to quiet
-               this line would silently widen what counts as a valid daemon, and
-               no test would catch it because every fixture supplies a valid
-               status. It looks like dead weight; it is a shape guard. */
-            let _ = &health.status;
-            (
-                health.protocol_version,
-                health.daemon_instance_id.as_str(),
-                health.build_id.as_deref(),
-                true,
-            )
-        }
-        HealthResponse::Unavailable(health) => {
-            let _ = &health.status;
-            let issue_is_valid = HEALTH_ISSUE_WIRE_MESSAGES
-                .iter()
-                .any(|(code, message)| {
+    let (protocol_version, daemon_instance_id, build_id, artifact_generation, issue_is_valid) =
+        match response {
+            HealthResponse::Available(health) => {
+                /* `status` is read by serde, not by us, and that is the whole point:
+                   with `deny_unknown_fields` an unrecognised status fails the decode,
+                   which is how a non-Tend socket answering plausible JSON becomes
+                   `Ambiguous` instead of `Connected`. Deleting the field to quiet
+                   this line would silently widen what counts as a valid daemon, and
+                   no test would catch it because every fixture supplies a valid
+                   status. It looks like dead weight; it is a shape guard. */
+                let _ = &health.status;
+                (
+                    health.protocol_version,
+                    health.daemon_instance_id.as_str(),
+                    health.build_id.as_deref(),
+                    health.artifact_generation.as_deref(),
+                    true,
+                )
+            }
+            HealthResponse::Unavailable(health) => {
+                let _ = &health.status;
+                let issue_is_valid = HEALTH_ISSUE_WIRE_MESSAGES.iter().any(|(code, message)| {
                     *code == health.issue.code && *message == health.issue.message
                 });
-            (
-                health.protocol_version,
-                health.daemon_instance_id.as_str(),
-                health.build_id.as_deref(),
-                issue_is_valid,
-            )
-        }
-    };
+                (
+                    health.protocol_version,
+                    health.daemon_instance_id.as_str(),
+                    health.build_id.as_deref(),
+                    health.artifact_generation.as_deref(),
+                    issue_is_valid,
+                )
+            }
+        };
     protocol_version == 1
         && issue_is_valid
         // Absent is allowed — an old daemon that names no build is still a Tend
         // daemon, and the renderer is what says so. Present-but-malformed is
         // not: that is a daemon talking nonsense.
         && build_id.is_none_or(is_build_identity)
+        && artifact_generation.is_none_or(is_artifact_generation)
         && !daemon_instance_id.is_empty()
         && daemon_instance_id.trim() == daemon_instance_id
 }
@@ -368,6 +409,7 @@ pub fn daemon_arguments(
     settings: &TendSettings,
     linux_runtime_path: &Path,
     linux_daemon_bundle_path: &Path,
+    linux_artifact_descriptor_path: &Path,
 ) -> Vec<String> {
     vec![
         "--socket-path".into(),
@@ -378,6 +420,10 @@ pub fn daemon_arguments(
         linux_runtime_path.to_string_lossy().into_owned(),
         "--linux-daemon-bundle-path".into(),
         linux_daemon_bundle_path.to_string_lossy().into_owned(),
+        "--linux-artifact-descriptor-path".into(),
+        linux_artifact_descriptor_path
+            .to_string_lossy()
+            .into_owned(),
     ]
 }
 
@@ -466,17 +512,30 @@ fn daemon_lock_path(socket_path: &Path) -> std::path::PathBuf {
 ///
 /// **The pid-reuse window is real and unclosable from here.** Between the daemon
 /// writing this file and the shell reading it, that daemon can die and the
-/// kernel can hand its number to an unrelated process, which this would then
-/// signal. Three things keep it small rather than closed: the daemon unlinks its
-/// own lock in a scope finalizer, so the file outlives the process only on a
-/// crash or a SIGKILL; `uid` must be ours, so the worst case stays inside one
-/// user's own processes; and the shell only reads this file at all after a
-/// health probe answered on the socket beside it, which means a daemon was alive
-/// there moments ago.
+/// kernel can hand its number to an unrelated process. Before health exists the
+/// number is used only for signal 0, making ambiguity a conservative wait. A
+/// destructive signal remains gated on a valid Tend health response from the
+/// socket beside the lock. The daemon also unlinks its own lock on ordinary
+/// shutdown and the recorded uid must be ours, keeping the residual risk inside
+/// one user's processes.
 fn daemon_lock_pid(socket_path: &Path) -> Option<i32> {
     let source = std::fs::read_to_string(daemon_lock_path(socket_path)).ok()?;
     let lock: DaemonLock = serde_json::from_str(&source).ok()?;
     (lock.version == 1 && lock.pid > 0 && lock.uid == current_uid()).then_some(lock.pid)
+}
+
+/// A live lock beside a refused socket is non-destructive evidence that a
+/// daemon is still starting. Ambiguous signal failures are treated as live:
+/// waiting can inconvenience the user, while spawning could duplicate an
+/// owner we have not disproved.
+pub(crate) fn daemon_lock_is_live(socket_path: &Path) -> bool {
+    let Some(pid) = daemon_lock_pid(socket_path) else {
+        return false;
+    };
+    match signal_process(pid, 0) {
+        Ok(()) => true,
+        Err(code) => code != libc::ESRCH,
+    }
 }
 
 fn daemon_still_answers(socket_path: &Path) -> bool {
@@ -534,13 +593,12 @@ fn retire_daemon(socket_path: &Path) -> bool {
     false
 }
 
-fn spawn_daemon(arguments: Vec<String>) -> Result<(), ()> {
+fn spawn_daemon(arguments: Vec<String>) -> Result<Child, ()> {
     let mut command = daemon_command(&sidecar_path()?, arguments);
-    // `std::process::Child` has no kill-on-drop behavior. Dropping this handle
-    // deliberately leaves the daemon in its own process group with no webview
-    // or Tauri-owned pipes, so application exit cannot end its lifetime.
-    command.spawn().map_err(|_| ())?;
-    Ok(())
+    // Retaining this handle distinguishes a slow startup from a dead child.
+    // `Child` has no kill-on-drop behavior, so releasing it after matching
+    // health still leaves the detached daemon running.
+    command.spawn().map_err(|_| ())
 }
 
 impl DaemonCoordinator {
@@ -550,6 +608,7 @@ impl DaemonCoordinator {
         settings: &TendSettings,
         linux_runtime_path: &Path,
         linux_daemon_bundle_path: &Path,
+        linux_artifact_descriptor_path: &Path,
     ) -> DaemonBootstrap {
         /* Held across the retirement too, which can take a couple of seconds.
            That is the point: two bootstraps racing here would otherwise both
@@ -560,15 +619,30 @@ impl DaemonCoordinator {
             Ok(guard) => guard,
             Err(_) => return DaemonBootstrap::unavailable(),
         };
+        let spawn_in_progress = match state.spawned_child.as_mut() {
+            None => false,
+            Some(child) => match child.try_wait() {
+                Ok(None) => true,
+                Ok(Some(_)) => {
+                    state.spawned_child = None;
+                    state.last_spawn_attempt = None;
+                    false
+                }
+                Err(_) => return DaemonBootstrap::unavailable(),
+            },
+        };
         let elapsed = state.last_spawn_attempt.as_ref().map(Instant::elapsed);
         let probe = probe_tend_health(socket_path);
-        match ensure_action(probe, elapsed, state.replace_attempted) {
+        let spawn_in_progress =
+            spawn_in_progress || (probe == SocketProbe::Refused && daemon_lock_is_live(socket_path));
+        match ensure_action(probe, elapsed, state.replace_attempted, spawn_in_progress) {
             EnsureAction::Join => {
                 /* Only a matching build clears the bookkeeping. Clearing it on
                    an adopted mismatch would make the very next ensure read a
                    fresh mismatch and retire again, forever. */
                 if probe == SocketProbe::Connected(BuildVerdict::Match) {
                     state.last_spawn_attempt = None;
+                    state.spawned_child = None;
                     state.replace_attempted = false;
                 }
                 DaemonBootstrap::joined()
@@ -588,11 +662,14 @@ impl DaemonCoordinator {
                     settings,
                     linux_runtime_path,
                     linux_daemon_bundle_path,
+                    linux_artifact_descriptor_path,
                 );
-                if spawn_daemon(arguments).is_err() {
-                    return DaemonBootstrap::unavailable();
-                }
+                let child = match spawn_daemon(arguments) {
+                    Ok(child) => child,
+                    Err(()) => return DaemonBootstrap::unavailable(),
+                };
                 state.last_spawn_attempt = Some(Instant::now());
+                state.spawned_child = Some(child);
                 DaemonBootstrap::spawned()
             }
             EnsureAction::Fail => DaemonBootstrap::unavailable(),
@@ -663,7 +740,12 @@ mod tests {
     #[test]
     fn a_second_bootstrap_does_not_spawn_during_the_startup_grace_period() {
         assert_eq!(
-            ensure_action(SocketProbe::Refused, Some(Duration::from_millis(20)), false),
+            ensure_action(
+                SocketProbe::Refused,
+                Some(Duration::from_millis(20)),
+                false,
+                false,
+            ),
             EnsureAction::WaitForSpawn
         );
         assert_eq!(
@@ -671,19 +753,52 @@ mod tests {
                 SocketProbe::Connected(BuildVerdict::Match),
                 Some(Duration::from_millis(20)),
                 false,
+                false,
             ),
             EnsureAction::Join
         );
     }
 
     #[test]
+    fn a_live_spawn_is_not_duplicated_after_the_time_grace() {
+        assert_eq!(
+            ensure_action(
+                SocketProbe::Refused,
+                Some(Duration::from_secs(30)),
+                false,
+                true,
+            ),
+            EnsureAction::WaitForSpawn,
+        );
+        assert_eq!(
+            ensure_action(
+                SocketProbe::Refused,
+                Some(Duration::from_secs(30)),
+                false,
+                false,
+            ),
+            EnsureAction::Spawn,
+        );
+    }
+
+    #[test]
+    fn a_live_pid_lock_marks_cross_process_startup() {
+        let directory = fixture_directory("live-cross-process-startup");
+        let socket_path = directory.join("tend.sock");
+        write_daemon_lock(&socket_path, &owned_lock(std::process::id()));
+
+        assert!(super::daemon_lock_is_live(&socket_path));
+        std::fs::remove_dir_all(directory).expect("remove startup fixture");
+    }
+
+    #[test]
     fn only_refused_or_missing_sockets_are_spawned_over() {
         assert_eq!(
-            ensure_action(SocketProbe::Refused, None, false),
+            ensure_action(SocketProbe::Refused, None, false, false),
             EnsureAction::Spawn
         );
         assert_eq!(
-            ensure_action(SocketProbe::Ambiguous, None, false),
+            ensure_action(SocketProbe::Ambiguous, None, false, false),
             EnsureAction::Fail
         );
     }
@@ -695,11 +810,21 @@ mod tests {
     #[test]
     fn a_daemon_of_another_build_is_replaced_once_and_then_adopted() {
         assert_eq!(
-            ensure_action(SocketProbe::Connected(BuildVerdict::Mismatch), None, false),
+            ensure_action(
+                SocketProbe::Connected(BuildVerdict::Mismatch),
+                None,
+                false,
+                false,
+            ),
             EnsureAction::Replace,
         );
         assert_eq!(
-            ensure_action(SocketProbe::Connected(BuildVerdict::Mismatch), None, true),
+            ensure_action(
+                SocketProbe::Connected(BuildVerdict::Mismatch),
+                None,
+                true,
+                false,
+            ),
             EnsureAction::Join,
         );
         // Inside the grace window the daemon answering may be the one we just
@@ -709,6 +834,7 @@ mod tests {
                 SocketProbe::Connected(BuildVerdict::Mismatch),
                 Some(Duration::from_millis(20)),
                 false,
+                false,
             ),
             EnsureAction::Join,
         );
@@ -717,12 +843,18 @@ mod tests {
                 SocketProbe::Connected(BuildVerdict::Mismatch),
                 Some(Duration::from_secs(30)),
                 false,
+                false,
             ),
             EnsureAction::Replace,
         );
         // A matching build is joined whatever the bookkeeping says.
         assert_eq!(
-            ensure_action(SocketProbe::Connected(BuildVerdict::Match), None, true),
+            ensure_action(
+                SocketProbe::Connected(BuildVerdict::Match),
+                None,
+                true,
+                false,
+            ),
             EnsureAction::Join,
         );
     }
@@ -785,12 +917,41 @@ mod tests {
         assert!(!super::has_valid_health_identity(&mismatched_safe_message));
     }
 
-    /// A daemon that will not say which Tend it is cannot be one this shell
-    /// knows how to talk to. The absent case is stricter than the malformed
-    /// one on purpose: `build_id` is a required field, so a health body without
-    /// it fails to decode at all, which `probe_tend_health` already reads as
-    /// `Ambiguous`.
-    /// Rust's half of the shared verdict table. Whichever gate a person runs,
+    #[test]
+    fn health_accepts_the_optional_private_artifact_generation() {
+        let health = serde_json::from_str::<super::HealthResponse>(
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"0.1.7","artifactGeneration":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","status":"ready"}"#,
+        )
+        .expect("decode health carrying its deployment generation");
+        assert!(super::has_valid_health_identity(&health));
+
+        let absent = serde_json::from_str::<super::HealthResponse>(
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"0.1.7","status":"ready"}"#,
+        )
+        .expect("legacy health without a deployment generation remains decodable");
+        assert!(super::has_valid_health_identity(&absent));
+
+        let malformed = serde_json::from_str::<super::HealthResponse>(
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"0.1.7","artifactGeneration":"not-a-generation","status":"ready"}"#,
+        )
+        .expect("generation shape is an identity decision, not a serde accident");
+        assert!(!super::has_valid_health_identity(&malformed));
+
+        for body in [
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":null,"status":"ready"}"#,
+            r#"{"protocolVersion":1,"daemonInstanceId":"daemon-1","buildId":"0.1.7","artifactGeneration":null,"status":"ready"}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<super::HealthResponse>(body).is_err(),
+                "a present null identity field must not collapse into absence: {body}"
+            );
+        }
+    }
+
+    /// An absent build id is legacy skew and remains valid; a present malformed
+    /// build id is nonsense and fails identity validation. Rust's half of the
+    /// shared verdict table ensures both languages make that distinction alike.
+    /// Whichever gate a person runs,
     /// changing one implementation without the other goes red naming the
     /// language they did not touch.
     #[test]
@@ -804,6 +965,13 @@ mod tests {
                  src/wire-vocabulary.ts as `isBuildIdentity`; the two decide \
                  whether the shell joins a daemon and whether the renderer calls \
                  its hello corrupt, so they have to answer alike."
+            );
+        }
+        for (value, accepted) in wire_vocabulary::artifact_generation_cases() {
+            assert_eq!(
+                super::is_artifact_generation(&value),
+                accepted,
+                "src/build-identity-cases.json and the TypeScript/Rust artifact-generation decoders disagree about {value:?}"
             );
         }
     }
@@ -1098,7 +1266,7 @@ mod tests {
         std::fs::remove_dir_all(directory).expect("remove retirement fixture");
     }
 
-    /// Exactly four flags, and the settings' `repository_path` deliberately not
+    /// Exactly five flags, and the settings' `repository_path` deliberately not
     /// among them: the rebuilt daemon derives its state directory from the
     /// socket path and holds no repository and no registry. A flag added here
     /// is a flag the daemon has to be taught to refuse or obey — the command
@@ -1118,6 +1286,7 @@ mod tests {
                 &settings,
                 Path::new("/Applications/Tend.app/Contents/Resources/tend-bun-linux-x64.gz"),
                 Path::new("/Applications/Tend.app/Contents/Resources/tend-daemon-linux-x64.mjs"),
+                Path::new("/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json"),
             ),
             vec![
                 "--socket-path",
@@ -1128,6 +1297,8 @@ mod tests {
                 "/Applications/Tend.app/Contents/Resources/tend-bun-linux-x64.gz",
                 "--linux-daemon-bundle-path",
                 "/Applications/Tend.app/Contents/Resources/tend-daemon-linux-x64.mjs",
+                "--linux-artifact-descriptor-path",
+                "/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json",
             ]
         );
     }

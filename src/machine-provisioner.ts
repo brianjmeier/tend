@@ -1,13 +1,27 @@
 /** Provision and join Tend's daemon implementation on Linux/x64 SSH homes. */
 
-import type { SshConnection, SshCommandResult, SshProcess } from "./machine-ssh"
+import type {
+  SshConnection,
+  SshCommandResult,
+  SshCustodyProcess,
+} from "./machine-ssh"
 import { createSshProcessRetirer, remoteUserCommand } from "./machine-ssh"
 import {
   machineUnreachableMessage,
   unsupportedMachineMessage,
 } from "./product-copy"
 import { runActivePairTransaction } from "./provision-activation"
-import { hasExactKeys, isBuildIdentity, isRecord } from "./wire-vocabulary"
+import {
+  deriveArtifactGeneration,
+  type LinuxArtifactDescriptor,
+} from "./artifact-generation"
+import {
+  decodeArtifactGeneration,
+  hasExactKeys,
+  isBuildIdentity,
+  isRecord,
+  type ArtifactGeneration,
+} from "./wire-vocabulary"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
@@ -15,41 +29,11 @@ export type RemoteDaemonChannel = {
 }
 
 export type RemoteDaemonProvisioner = {
-  ensure(): Promise<RemoteDaemonChannel>
-}
-
-/** Expand gzip bytes incrementally and allocate the complete output only after
- * the stream has proved it remains within its hard ceiling. */
-export const gunzipBounded = async (
-  archive: Uint8Array<ArrayBuffer>,
-  maximumBytes: number,
-): Promise<Uint8Array<ArrayBuffer>> => {
-  if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 0) {
-    throw new Error("The gzip output exceeded its limit.")
-  }
-  const reader = new Blob([archive])
-    .stream()
-    .pipeThrough(new DecompressionStream("gzip"))
-    .getReader()
-  const chunks: Uint8Array<ArrayBuffer>[] = []
-  let total = 0
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) break
-    if (value.byteLength > maximumBytes - total) {
-      await reader.cancel().catch(() => undefined)
-      throw new Error("The gzip output exceeded its limit.")
-    }
-    chunks.push(value)
-    total += value.byteLength
-  }
-  const output = new Uint8Array(total)
-  let offset = 0
-  for (const chunk of chunks) {
-    output.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-  return output
+  /** Converge the exact remote deployment and install its local tunnel. */
+  deploy(): Promise<RemoteDaemonChannel>
+  /** Close admission, drain exact transaction release, and relinquish
+   * connection-owned work for the subsequent connection-pool stop. */
+  stop(): Promise<void>
 }
 
 const PREPARE_DIRECTORY = `
@@ -71,6 +55,84 @@ if [ ! -e "$1" ] && [ ! -L "$1" ]; then exit 2; fi
 [ "$(stat -c %u "$1")" = "$2" ]
 [ "$(stat -c %a "$1")" = 700 ]
 `
+
+/* Gate rollout and every later operation require legacy provisioners to stay
+ * quiescent: a pre-gate holder that has not published either reserved owner
+ * name cannot be observed, and a legacy binary run after gate creation would
+ * ignore this protocol. Visible legacy ownership fails closed before create. */
+const INSPECT_TRANSACTION_GATE = `
+set -eu
+gate=$1
+expected_uid=$2
+root=$(dirname "$gate")
+[ "$gate" = "$root/provision.gate" ]
+if [ ! -e "$gate" ] && [ ! -L "$gate" ]; then
+  if [ -e "$root/provision.lock" ] || [ -L "$root/provision.lock" ]; then
+    exit 3
+  fi
+  for candidate in "$root"/provision.owner-*; do
+    if [ -e "$candidate" ] || [ -L "$candidate" ]; then exit 3; fi
+  done
+  for closing in "$root"/provision.closing-*; do
+    if [ -e "$closing" ] || [ -L "$closing" ]; then exit 3; fi
+  done
+  exit 2
+fi
+[ -f "$gate" ]
+[ ! -L "$gate" ]
+[ "$(stat -c %u "$gate")" = "$expected_uid" ]
+[ "$(stat -c %a "$gate")" = 600 ]
+[ "$(stat -c %s "$gate")" = 0 ]
+[ "$(stat -c %h "$gate")" = 1 ]
+`
+
+const PREPARE_TRANSACTION_GATE = `
+set -eu
+umask 077
+gate=$1
+expected_uid=$2
+root=$(dirname "$gate")
+[ "$gate" = "$root/provision.gate" ]
+if [ ! -e "$gate" ] && [ ! -L "$gate" ]; then
+  [ ! -e "$root/provision.lock" ]
+  [ ! -L "$root/provision.lock" ]
+  for candidate in "$root"/provision.owner-*; do
+    [ ! -e "$candidate" ]
+    [ ! -L "$candidate" ]
+  done
+  for closing in "$root"/provision.closing-*; do
+    [ ! -e "$closing" ]
+    [ ! -L "$closing" ]
+  done
+  (set -C; : > "$gate") 2>/dev/null || true
+  [ ! -e "$root/provision.lock" ]
+  [ ! -L "$root/provision.lock" ]
+  for candidate in "$root"/provision.owner-*; do
+    [ ! -e "$candidate" ]
+    [ ! -L "$candidate" ]
+  done
+  for closing in "$root"/provision.closing-*; do
+    [ ! -e "$closing" ]
+    [ ! -L "$closing" ]
+  done
+fi
+[ -f "$gate" ]
+[ ! -L "$gate" ]
+[ "$(stat -c %u "$gate")" = "$expected_uid" ]
+[ "$(stat -c %a "$gate")" = 600 ]
+[ "$(stat -c %s "$gate")" = 0 ]
+[ "$(stat -c %h "$gate")" = 1 ]
+sync -f "$gate"
+sync -f "$(dirname "$gate")"
+`
+
+const ASSERT_EXACT_TRANSACTION_GATE = `[ "$gate" = "$root/provision.gate" ]
+[ -f "$gate" ]
+[ ! -L "$gate" ]
+[ "$(stat -c %u "$gate")" = "$expected_uid" ]
+[ "$(stat -c %a "$gate")" = 600 ]
+[ "$(stat -c %s "$gate")" = 0 ]
+[ "$(stat -c %h "$gate")" = 1 ]`
 
 /** The loader banner is streamed through one bounded parser rather than
  * captured wholesale by the remote shell. Its first line has glibc's exact
@@ -106,11 +168,13 @@ LC_ALL=C "$loader" --version | LC_ALL=C awk '${GLIBC_LOADER_VERSION_AWK}' >/dev/
  * its private root. The check is deliberately read-only. */
 const PREFLIGHT_TARGET = `
 set -eu
-command -v sh uname stat sha256sum gzip mv find nohup sed awk cmp readlink curl \
+command -v sh uname stat sha256sum gzip head mv find nohup sed awk cmp readlink curl \
   chmod mkdir rmdir rm cat ln wc kill sleep sort sync grep basename dirname >/dev/null
+command -v flock >/dev/null
 stat -c %u / >/dev/null
 printf '' | sha256sum >/dev/null
 gzip --help >/dev/null
+[ "$(printf xy | head -c 1)" = x ]
 mv -T --help >/dev/null
 find /proc/self -maxdepth 0 -printf . | grep -qx .
 nohup --help >/dev/null
@@ -118,6 +182,13 @@ sync -f /
 [ -r /proc/self/status ]
 [ -r /proc/self/cmdline ]
 curl --help all | grep -q -- '--unix-socket'
+exec 8</bin/sh
+flock -s 8
+if flock -n -x /bin/sh sh -c ':'; then exit 1; fi
+flock -u 8
+flock -n -x /bin/sh sh -c ':'
+flock -u 8
+exec 8<&-
 kernel=$(uname -r)
 [ "\${#kernel}" -le 256 ]
 awk -v version="$kernel" 'BEGIN {
@@ -132,12 +203,12 @@ loader=/lib64/ld-linux-x86-64.so.2
 ${GLIBC_LOADER_VERSION_CHECK}
 `
 
-/* The lock owner is a foreground process launched through its own multiplexed
- * SSH channel. A complete candidate file is hard-linked to the stable lock
- * name, making ownership acquisition atomic without an ownerless mkdir window.
- * Release explicitly revalidates and stops that exact remote holder because a
- * ControlMaster can outlive the local slave; no lease or wall clock can steal
- * a live transaction. */
+/* The lock owner is a foreground process launched through a dedicated,
+ * non-multiplexed SSH connection. Its stdin is an EOF custody tether: normal
+ * release closes only that input, while crash recovery still revalidates and
+ * stops the exact remote holder. A complete candidate file is hard-linked to
+ * the stable lock name, making acquisition atomic without an ownerless mkdir
+ * window; no lease or wall clock can steal a live transaction. */
 const HOLD_TRANSACTION_LOCK = `
 set -eu
 umask 077
@@ -145,15 +216,72 @@ root=$1
 lock=$2
 expected_uid=$3
 token=$4
+gate=$5
 candidate="$root/provision.owner-$token"
+closing="$root/provision.closing-$token"
+gate_is_exact() {
+  [ "$gate" = "$root/provision.gate" ]
+  [ -f "$gate" ]
+  [ ! -L "$gate" ]
+  [ "$(stat -c %u "$gate")" = "$expected_uid" ]
+  [ "$(stat -c %a "$gate")" = 600 ]
+  [ "$(stat -c %s "$gate")" = 0 ]
+  [ "$(stat -c %h "$gate")" = 1 ]
+}
+candidate_is_exact() {
+  [ -f "$candidate" ]
+  [ ! -L "$candidate" ]
+  [ "$(stat -c %u "$candidate")" = "$expected_uid" ]
+  [ "$(stat -c %a "$candidate")" = 600 ]
+  [ "$(stat -c %s "$candidate")" -le 128 ]
+  [ "$(cat "$candidate")" = "$token $$ $expected_uid" ]
+}
+closing_is_exact() {
+  [ -f "$closing" ]
+  [ ! -L "$closing" ]
+  [ "$(stat -c %u "$closing")" = "$expected_uid" ]
+  [ "$(stat -c %a "$closing")" = 600 ]
+  [ "$(stat -c %s "$closing")" -le 128 ]
+  [ "$(stat -c %h "$closing")" = 1 ]
+  [ "$(cat "$closing")" = "$token $$ $expected_uid" ]
+}
+lock_is_mine() {
+  [ -f "$lock" ]
+  [ ! -L "$lock" ]
+  [ "$(stat -c %u "$lock")" = "$expected_uid" ]
+  [ "$(stat -c %a "$lock")" = 600 ]
+  [ "$(stat -c %s "$lock")" -le 128 ]
+  [ "$candidate" -ef "$lock" ]
+}
+cleanup_started=0
 cleanup() {
-  if [ -f "$lock" ] && [ ! -L "$lock" ] && [ "$candidate" -ef "$lock" ]; then
-    rm -f -- "$lock"
+  if [ "$cleanup_started" = 1 ]; then return; fi
+  cleanup_started=1
+  trap '' HUP INT TERM
+  candidate_is_exact
+  if ! lock_is_mine; then
+    rm -f -- "$candidate"
+    sync -f "$root" 2>/dev/null || true
+    return
   fi
-  rm -f -- "$candidate"
+  printf '%s %s %s\n' "$token" "$$" "$expected_uid" > "$closing"
+  chmod 600 "$closing"
+  sync -f "$closing"
+  sync -f "$root"
+  closing_is_exact
+  flock -x 9
+  gate_is_exact
+  [ "/proc/$$/fd/9" -ef "$gate" ]
+  candidate_is_exact
+  closing_is_exact
+  lock_is_mine
+  rm -f -- "$lock" "$candidate" "$closing"
   sync -f "$root" 2>/dev/null || true
 }
-trap 'cleanup; exit 0' HUP INT TERM
+gate_is_exact
+exec 9<"$gate"
+[ "/proc/$$/fd/9" -ef "$gate" ]
+trap 'exit 0' HUP INT TERM
 trap cleanup EXIT
 set -C
 printf '%s %s %s\n' "$token" "$$" "$expected_uid" > "$candidate"
@@ -162,7 +290,57 @@ chmod 600 "$candidate"
 sync -f "$candidate"
 if ! ln "$candidate" "$lock" 2>/dev/null; then exit 75; fi
 sync -f "$root"
-while :; do sleep 1; done
+IFS= read -r _ || true
+`
+
+/* Commands admitted by one transaction hold the stable gate shared through
+ * the original command's exit. The holder's exclusive EOF cleanup therefore
+ * cannot make the public lock absent until every admitted command has drained.
+ * Re-proving the complete owner under the shared lock rejects commands queued
+ * behind cleanup after an old token has lost ownership. */
+const RUN_TRANSACTION_COMMAND = `
+set -eu
+root=$1
+lock=$2
+gate=$3
+expected_uid=$4
+token=$5
+holder=$6
+shift 6
+[ "$#" -gt 0 ]
+closing="$root/provision.closing-$token"
+${ASSERT_EXACT_TRANSACTION_GATE}
+exec 9<"$gate"
+flock -s 9
+[ "/proc/$$/fd/9" -ef "$gate" ]
+[ ! -e "$closing" ]
+[ ! -L "$closing" ]
+[ -f "$lock" ]
+[ ! -L "$lock" ]
+[ "$(stat -c %u "$lock")" = "$expected_uid" ]
+[ "$(stat -c %a "$lock")" = 600 ]
+[ "$(stat -c %s "$lock")" -le 128 ]
+line=$(cat "$lock")
+printf '%s\n' "$line" | grep -Eq "^$token [1-9][0-9]{0,9} $expected_uid$"
+set -- $line "$@"
+[ "$#" -ge 4 ]
+[ "$1" = "$token" ]
+pid=$2
+[ "$3" = "$expected_uid" ]
+candidate="$root/provision.owner-$token"
+[ -f "$candidate" ]
+[ ! -L "$candidate" ]
+[ "$(stat -c %u "$candidate")" = "$expected_uid" ]
+[ "$(stat -c %a "$candidate")" = 600 ]
+[ "$(stat -c %s "$candidate")" -le 128 ]
+[ "$candidate" -ef "$lock" ]
+[ ! -e "$closing" ]
+[ ! -L "$closing" ]
+[ -r "/proc/$pid/status" ]
+[ "$(awk '/^Uid:/{print $2}' "/proc/$pid/status")" = "$expected_uid" ]
+printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" "$gate" | cmp -s - "/proc/$pid/cmdline"
+shift 3
+exec "$@"
 `
 
 const INSPECT_TRANSACTION_LOCK = `
@@ -172,6 +350,8 @@ lock=$2
 expected_uid=$3
 wanted_token=$4
 holder=$5
+gate=$6
+${ASSERT_EXACT_TRANSACTION_GATE}
 if [ ! -e "$lock" ] && [ ! -L "$lock" ]; then printf 'missing\n'; exit 0; fi
 [ -f "$lock" ]
 [ ! -L "$lock" ]
@@ -183,7 +363,7 @@ set -- $line
 [ "$#" = 3 ]
 case "$1" in (*[!0-9a-f]*|'') exit 1;; esac
 [ "\${#1}" = 32 ]
-case "$2" in (*[!0-9]*|'') exit 1;; esac
+printf '%s\n' "$2" | grep -Eq '^[1-9][0-9]{0,9}$'
 [ "$3" = "$expected_uid" ]
 candidate="$root/provision.owner-$1"
 [ -f "$candidate" ]
@@ -191,7 +371,7 @@ candidate="$root/provision.owner-$1"
 [ "$candidate" -ef "$lock" ]
 if [ -r "/proc/$2/status" ] &&
    [ "$(awk '/^Uid:/{print $2}' "/proc/$2/status")" = "$expected_uid" ] &&
-   printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$1" | cmp -s - "/proc/$2/cmdline"; then
+   printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$1" "$gate" | cmp -s - "/proc/$2/cmdline"; then
   if [ "$1" = "$wanted_token" ]; then printf 'mine\n'; else printf 'busy\n'; fi
 else
   printf 'stale\n'
@@ -206,6 +386,8 @@ expected_uid=$3
 token=$4
 holder=$5
 proc_root=$6
+gate=$7
+${ASSERT_EXACT_TRANSACTION_GATE}
 for status in "$proc_root"/[1-9]*/status; do
   pid=\${status#"$proc_root"/}
   pid=\${pid%/status}
@@ -213,7 +395,7 @@ for status in "$proc_root"/[1-9]*/status; do
   [ -r "$status" ] || continue
   [ -r "$cmdline" ] || continue
   [ "$(awk '/^Uid:/{print $2}' "$status")" = "$expected_uid" ] || continue
-  if printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" | cmp -s - "$cmdline"; then
+  if printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" "$gate" | cmp -s - "$cmdline"; then
     printf 'present\n'
     exit 0
   fi
@@ -227,6 +409,11 @@ root=$1
 lock=$2
 expected_uid=$3
 holder=$4
+gate=$5
+${ASSERT_EXACT_TRANSACTION_GATE}
+exec 9<"$gate"
+flock -x 9
+[ "/proc/$$/fd/9" -ef "$gate" ]
 [ -f "$lock" ]
 [ ! -L "$lock" ]
 [ "$(stat -c %u "$lock")" = "$expected_uid" ]
@@ -237,23 +424,39 @@ set -- $line
 [ "$#" = 3 ]
 token=$1
 pid=$2
+case "$token" in (*[!0-9a-f]*|'') exit 1;; esac
+[ "\${#token}" = 32 ]
+printf '%s\n' "$pid" | grep -Eq '^[1-9][0-9]{0,9}$'
 [ "$3" = "$expected_uid" ]
 candidate="$root/provision.owner-$token"
+closing="$root/provision.closing-$token"
 [ -f "$candidate" ]
 [ ! -L "$candidate" ]
+[ "$(stat -c %u "$candidate")" = "$expected_uid" ]
+[ "$(stat -c %a "$candidate")" = 600 ]
+[ "$(stat -c %s "$candidate")" -le 128 ]
 [ "$candidate" -ef "$lock" ]
+if [ -e "$closing" ] || [ -L "$closing" ]; then
+  [ -f "$closing" ]
+  [ ! -L "$closing" ]
+  [ "$(stat -c %u "$closing")" = "$expected_uid" ]
+  [ "$(stat -c %a "$closing")" = 600 ]
+  [ "$(stat -c %s "$closing")" -le 128 ]
+  [ "$(stat -c %h "$closing")" = 1 ]
+  [ "$(cat "$closing")" = "$token $pid $expected_uid" ]
+fi
 if [ -r "/proc/$pid/status" ] &&
    [ "$(awk '/^Uid:/{print $2}' "/proc/$pid/status")" = "$expected_uid" ] &&
-   printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" | cmp -s - "/proc/$pid/cmdline"; then
+   printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" "$gate" | cmp -s - "/proc/$pid/cmdline"; then
   exit 75
 fi
-rm -f -- "$lock" "$candidate"
+rm -f -- "$lock" "$candidate" "$closing"
 sync -f "$root"
 `
 
-/* Retire only the exact holder named by this transaction. The local SSH
- * slave may exit while its multiplexed remote process remains alive, so the
- * remote identity is re-proved immediately before each signal. Cleanup is
+/* Retire only the exact holder named by this transaction. A partition can
+ * leave the remote process alive after the dedicated local SSH process exits,
+ * so remote identity is re-proved immediately before each signal. Cleanup is
  * left to the holder's TERM trap or the final exact stale-lock recovery. */
 const STOP_TRANSACTION_LOCK = `
 set -eu
@@ -264,6 +467,16 @@ wanted_token=$4
 holder=$5
 proc_root=$6
 signal_command=$7
+gate=$8
+gate_is_exact() {
+  [ "$gate" = "$root/provision.gate" ] || return 1
+  [ -f "$gate" ] || return 1
+  [ ! -L "$gate" ] || return 1
+  [ "$(stat -c %u "$gate")" = "$expected_uid" ] || return 1
+  [ "$(stat -c %a "$gate")" = 600 ] || return 1
+  [ "$(stat -c %s "$gate")" = 0 ] || return 1
+  [ "$(stat -c %h "$gate")" = 1 ] || return 1
+}
 lock_is_exact() {
   [ -f "$lock" ] || return 1
   [ ! -L "$lock" ] || return 1
@@ -276,7 +489,7 @@ lock_is_exact() {
   [ "$1" = "$wanted_token" ] || return 1
   case "$1" in (*[!0-9a-f]*|'') return 1;; esac
   [ "\${#1}" = 32 ] || return 1
-  case "$2" in (*[!0-9]*|'') return 1;; esac
+  printf '%s\n' "$2" | grep -Eq '^[1-9][0-9]{0,9}$' || return 1
   [ "$3" = "$expected_uid" ] || return 1
   candidate="$root/provision.owner-$1"
   [ -f "$candidate" ] || return 1
@@ -287,9 +500,10 @@ lock_is_exact() {
 holder_is_exact() {
   [ -r "$proc_root/$lock_pid/status" ] || return 1
   [ "$(awk '/^Uid:/{print $2}' "$proc_root/$lock_pid/status")" = "$expected_uid" ] || return 1
-  printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$wanted_token" | cmp -s - "$proc_root/$lock_pid/cmdline"
+  printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$wanted_token" "$gate" | cmp -s - "$proc_root/$lock_pid/cmdline"
 }
 ownership_is_exact() {
+  gate_is_exact || return 1
   lock_is_exact || return 1
   holder_is_exact
 }
@@ -301,6 +515,11 @@ while holder_is_exact && [ "$attempt" -lt 20 ]; do
   sleep 0.1
 done
 if holder_is_exact; then
+  exec 9<"$gate"
+  flock -x 9
+  gate_is_exact
+  [ "/proc/$$/fd/9" -ef "$gate" ]
+  ownership_is_exact
   "$signal_command" -KILL "$lock_pid"
   attempt=0
   while holder_is_exact && [ "$attempt" -lt 10 ]; do
@@ -320,7 +539,18 @@ set -eu
 root=$1
 expected_uid=$2
 holder=$3
+gate=$4
 active="$root/active"
+validate_gate() {
+  [ "$gate" = "$root/provision.gate" ]
+  [ -f "$gate" ]
+  [ ! -L "$gate" ]
+  [ "$(stat -c %u "$gate")" = "$expected_uid" ]
+  [ "$(stat -c %a "$gate")" = 600 ]
+  [ "$(stat -c %s "$gate")" = 0 ]
+  [ "$(stat -c %h "$gate")" = 1 ]
+}
+validate_gate
 safe_generation() {
   dir=$1
   [ -d "$dir" ]
@@ -529,6 +759,25 @@ lock="$root/provision.lock"
 find "$root" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort |
   while IFS= read -r name; do
     case "$name" in
+      provision.gate) validate_gate ;;
+      provision.closing-*)
+        printf '%s\n' "$name" |
+          grep -q '^provision\\.closing-[0-9a-f]\\{32\\}$' || exit 1
+        closing="$root/$name"
+        [ -f "$closing" ]
+        [ ! -L "$closing" ]
+        [ "$(stat -c %u "$closing")" = "$expected_uid" ]
+        [ "$(stat -c %a "$closing")" = 600 ]
+        [ "$(stat -c %s "$closing")" -le 128 ]
+        [ "$(stat -c %h "$closing")" = 1 ]
+        line=$(cat "$closing")
+        set -- $line
+        [ "$#" = 3 ]
+        token=$1
+        pid=$2
+        [ "provision.closing-$token" = "$name" ]
+        printf '%s\n' "$pid" | grep -Eq '^[1-9][0-9]{0,9}$'
+        [ "$3" = "$expected_uid" ] ;;
       provision.owner-*)
         printf '%s\n' "$name" |
           grep -q '^provision\\.owner-[0-9a-f]\\{32\\}$' || exit 1
@@ -544,7 +793,7 @@ find "$root" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort |
         token=$1
         pid=$2
         [ "provision.owner-$token" = "$name" ]
-        printf '%s\n' "$pid" | grep -q '^[1-9][0-9]*$'
+        printf '%s\n' "$pid" | grep -Eq '^[1-9][0-9]{0,9}$'
         [ "$3" = "$expected_uid" ] ;;
     esac
   done
@@ -659,14 +908,38 @@ owners | while read -r name; do
     [ "$#" = 3 ]
     token=$1
     pid=$2
+    case "$token" in (*[!0-9a-f]*|'') exit 1;; esac
+    [ "\${#token}" = 32 ]
     [ "provision.owner-$token" = "$name" ]
+    printf '%s\n' "$pid" | grep -Eq '^[1-9][0-9]{0,9}$'
     [ "$3" = "$expected_uid" ]
     if [ -r "/proc/$pid/status" ] &&
        [ "$(awk '/^Uid:/{print $2}' "/proc/$pid/status")" = "$expected_uid" ] &&
-       printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" | cmp -s - "/proc/$pid/cmdline"; then
+       printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" "$gate" | cmp -s - "/proc/$pid/cmdline"; then
       continue
     fi
     rm -f -- "$candidate"
+  done
+find "$root" -mindepth 1 -maxdepth 1 -name 'provision.closing-*' -printf '%f\n' |
+  sed -n '/^provision\\.closing-[0-9a-f]\\{32\\}$/p' | sort |
+  while read -r name; do
+    closing="$root/$name"
+    line=$(cat "$closing")
+    set -- $line
+    [ "$#" = 3 ]
+    token=$1
+    pid=$2
+    case "$token" in (*[!0-9a-f]*|'') exit 1;; esac
+    [ "\${#token}" = 32 ]
+    [ "provision.closing-$token" = "$name" ]
+    printf '%s\n' "$pid" | grep -Eq '^[1-9][0-9]{0,9}$'
+    [ "$3" = "$expected_uid" ]
+    if [ -r "/proc/$pid/status" ] &&
+       [ "$(awk '/^Uid:/{print $2}' "/proc/$pid/status")" = "$expected_uid" ] &&
+       printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$lock" "$expected_uid" "$token" "$gate" | cmp -s - "/proc/$pid/cmdline"; then
+      exit 1
+    fi
+    rm -f -- "$closing"
   done
 printf '%s\n' "$active_state"
 `
@@ -680,6 +953,9 @@ const RECOVERY_MUTATION_CHECK = `
 set -eu
 root=$1
 lock=$2
+gate=$3
+expected_uid=$4
+${ASSERT_EXACT_TRANSACTION_GATE}
 active="$root/active"
 if [ -e "$active/manifest.incoming" ] || [ -L "$active/manifest.incoming" ]; then
   exit 2
@@ -704,6 +980,10 @@ for candidate in "$root"/provision.owner-*; do
      [ "$candidate" -ef "$lock" ]; then
     continue
   fi
+  exit 2
+done
+for closing in "$root"/provision.closing-*; do
+  [ -e "$closing" ] || [ -L "$closing" ] || continue
   exit 2
 done
 exit 0
@@ -777,6 +1057,13 @@ set -eu
 root=$1
 expected_uid=$2
 active=$3
+gate="$root/provision.gate"
+[ -f "$gate" ]
+[ ! -L "$gate" ]
+[ "$(stat -c %u "$gate")" = "$expected_uid" ]
+[ "$(stat -c %a "$gate")" = 600 ]
+[ "$(stat -c %s "$gate")" = 0 ]
+[ "$(stat -c %h "$gate")" = 1 ]
 artifacts="$root/artifacts"
 if [ ! -e "$artifacts" ] && [ ! -L "$artifacts" ]; then exit 0; fi
 [ -d "$artifacts" ]
@@ -820,6 +1107,17 @@ find "$artifacts" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort |
 prune() {
   prefix=$1
   filename=$2
+  # Pipeline stages run in separate shells. Derive validation facts in the
+  # function body so both the candidate producer and consumer inherit them.
+  case "$prefix" in
+    bun)
+      file_mode=700
+      maximum=268435456 ;;
+    daemon)
+      file_mode=600
+      maximum=1048576 ;;
+    *) exit 1 ;;
+  esac
   active_file="$active/$filename"
   for dir in "$artifacts"/$prefix-*; do
     [ -e "$dir" ] || [ -L "$dir" ] || continue
@@ -827,12 +1125,10 @@ prune() {
     case "$prefix" in
       bun)
         printf '%s\n' "$base" | grep -q '^bun-[0-9A-Za-z._+-]\\+-[0-9a-f]\\{64\\}$' || exit 1
-        file_mode=700
-        maximum=268435456 ;;
+        ;;
       daemon)
         printf '%s\n' "$base" | grep -q '^daemon-[0-9A-Za-z._+-]\\+-[0-9a-f]\\{64\\}$' || exit 1
-        file_mode=600
-        maximum=1048576 ;;
+        ;;
       *) exit 1 ;;
     esac
     [ -d "$dir" ]
@@ -921,7 +1217,10 @@ set -C
 actual=$(sha256sum "$2")
 actual=\${actual%% *}
 [ "$actual" = "$5" ]
-gzip -cd -- "$2" > "$3"
+# POSIX sh exposes only the final pipeline command's status, so head can mask
+# a gzip failure. The exact expanded size and digest below are the promotion
+# gate; no pipeline status is trusted as the proof of complete expansion.
+gzip -cd -- "$2" | head -c "$(( $8 + 1 ))" > "$3"
 chmod 700 "$3"
 [ "$(stat -c %u "$3")" = "$4" ]
 [ "$(stat -c %s "$3")" = "$8" ]
@@ -1088,7 +1387,10 @@ sync -f "$(dirname "$previous")"
 
 const START_DAEMON = `
 set -eu
-nohup "$@" </dev/null >/dev/null 2>&1 &
+(
+  exec 9>&-
+  exec nohup "$@" </dev/null >/dev/null 2>&1
+) &
 printf '%s\n' "$!"
 `
 
@@ -1097,13 +1399,15 @@ set -eu
 pid=$1
 runtime=$2
 bundle=$3
-socket=$4
-contexts=$5
-machine=$6
-expected_uid=$7
-proc_root=$8
-signal_command=$9
+manifest=$4
+socket=$5
+contexts=$6
+machine=$7
+expected_uid=$8
+proc_root=$9
 shift 9
+signal_command=$1
+shift
 [ "$#" -gt 0 ]
 launcher_executable=$(readlink -f "$1")
 [ -n "$launcher_executable" ]
@@ -1113,7 +1417,7 @@ process_is_exact() {
   [ "$(awk '/^Uid:/{print $2}' "$proc_root/$pid/status")" = "$expected_uid" ] || return 1
   executable=$(readlink "$proc_root/$pid/exe")
   if [ "$executable" = "$runtime" ] &&
-     printf '%s\\0' "$runtime" "$bundle" --socket-path "$socket" --contexts-directory "$contexts" --machine-id "$machine" | cmp -s - "$proc_root/$pid/cmdline"; then
+     printf '%s\\0' "$runtime" "$bundle" --socket-path "$socket" --contexts-directory "$contexts" --machine-id "$machine" --artifact-manifest-path "$manifest" | cmp -s - "$proc_root/$pid/cmdline"; then
     return 0
   fi
   [ "$executable" = "$launcher_executable" ] || return 1
@@ -1148,20 +1452,21 @@ const RETIRE_DAEMON = `
 set -eu
 [ -f "$1" ]
 [ ! -L "$1" ]
-[ "$(stat -c %u "$1")" = "$7" ]
+[ "$(stat -c %u "$1")" = "$8" ]
 [ "$(stat -c %a "$1")" = 600 ]
 [ "$(stat -c %s "$1")" -le 128 ]
 pair=$(sed -n 's/^{"version":1,"pid":\\([1-9][0-9]*\\),"uid":\\([0-9][0-9]*\\)}$/\\1 \\2/p' "$1")
 [ -n "$pair" ]
-set -- $pair "$2" "$3" "$4" "$5" "$6" "$7"
+set -- $pair "$2" "$3" "$4" "$5" "$6" "$7" "$8"
 pid=$1
 lock_uid=$2
 runtime=$3
 bundle=$4
-socket=$5
-contexts=$6
-machine=$7
-expected_uid=$8
+manifest=$5
+socket=$6
+contexts=$7
+machine=$8
+expected_uid=$9
 [ "$lock_uid" = "$expected_uid" ]
 [ -f "$runtime" ]
 [ ! -L "$runtime" ]
@@ -1173,7 +1478,7 @@ process_is_exact() {
   [ -r "/proc/$pid/status" ] || return 1
   [ "$(awk '/^Uid:/{print $2}' "/proc/$pid/status")" = "$expected_uid" ] || return 1
   [ "$(readlink "/proc/$pid/exe")" = "$runtime" ] || return 1
-  printf '%s\\0' "$runtime" "$bundle" --socket-path "$socket" --contexts-directory "$contexts" --machine-id "$machine" | cmp -s - "/proc/$pid/cmdline"
+  printf '%s\\0' "$runtime" "$bundle" --socket-path "$socket" --contexts-directory "$contexts" --machine-id "$machine" --artifact-manifest-path "$manifest" | cmp -s - "/proc/$pid/cmdline"
 }
 process_is_exact
 kill -TERM "$pid"
@@ -1202,20 +1507,21 @@ const RETIRE_DAEMON_FOR_RECOVERY = `
 set -eu
 [ -f "$1" ]
 [ ! -L "$1" ]
-[ "$(stat -c %u "$1")" = "$7" ]
+[ "$(stat -c %u "$1")" = "$8" ]
 [ "$(stat -c %a "$1")" = 600 ]
 [ "$(stat -c %s "$1")" -le 128 ]
 pair=$(sed -n 's/^{"version":1,"pid":\\([1-9][0-9]*\\),"uid":\\([0-9][0-9]*\\)}$/\\1 \\2/p' "$1")
 [ -n "$pair" ]
-set -- $pair "$2" "$3" "$4" "$5" "$6" "$7"
+set -- $pair "$2" "$3" "$4" "$5" "$6" "$7" "$8"
 pid=$1
 lock_uid=$2
 runtime=$3
 bundle=$4
-socket=$5
-contexts=$6
-machine=$7
-expected_uid=$8
+manifest=$5
+socket=$6
+contexts=$7
+machine=$8
+expected_uid=$9
 [ "$lock_uid" = "$expected_uid" ]
 process_is_exact() {
   [ -r "/proc/$pid/status" ] || return 1
@@ -1224,7 +1530,7 @@ process_is_exact() {
   if [ "$executable" != "$runtime" ] && [ "$executable" != "$runtime (deleted)" ]; then
     return 1
   fi
-  printf '%s\\0' "$runtime" "$bundle" --socket-path "$socket" --contexts-directory "$contexts" --machine-id "$machine" | cmp -s - "/proc/$pid/cmdline"
+  printf '%s\\0' "$runtime" "$bundle" --socket-path "$socket" --contexts-directory "$contexts" --machine-id "$machine" --artifact-manifest-path "$manifest" | cmp -s - "/proc/$pid/cmdline"
 }
 process_is_exact
 kill -TERM "$pid"
@@ -1256,10 +1562,12 @@ expected_uid=$4
 transaction_lock=$5
 token=$6
 holder=$7
+gate=$8
 [ -d "$root" ]
 [ ! -L "$root" ]
 [ "$(stat -c %u "$root")" = "$expected_uid" ]
 [ "$(stat -c %a "$root")" = 700 ]
+${ASSERT_EXACT_TRANSACTION_GATE}
 [ -f "$transaction_lock" ]
 [ ! -L "$transaction_lock" ]
 [ "$(stat -c %u "$transaction_lock")" = "$expected_uid" ]
@@ -1270,6 +1578,7 @@ set -- $transaction_line
 [ "$#" = 3 ]
 [ "$1" = "$token" ]
 holder_pid=$2
+printf '%s\n' "$holder_pid" | grep -Eq '^[1-9][0-9]{0,9}$'
 [ "$3" = "$expected_uid" ]
 candidate="$root/provision.owner-$token"
 [ -f "$candidate" ]
@@ -1277,7 +1586,7 @@ candidate="$root/provision.owner-$token"
 [ "$candidate" -ef "$transaction_lock" ]
 [ -r "/proc/$holder_pid/status" ]
 [ "$(awk '/^Uid:/{print $2}' "/proc/$holder_pid/status")" = "$expected_uid" ]
-printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$transaction_lock" "$expected_uid" "$token" | cmp -s - "/proc/$holder_pid/cmdline"
+printf '%s\\0' sh -c "$holder" tend-lock-holder "$root" "$transaction_lock" "$expected_uid" "$token" "$gate" | cmp -s - "/proc/$holder_pid/cmdline"
 [ -S "$socket" ]
 [ ! -L "$socket" ]
 [ "$(stat -c %u "$socket")" = "$expected_uid" ]
@@ -1302,6 +1611,11 @@ sync -f "$root"
 const unavailable = (machineId: string): Error =>
   new Error(machineUnreachableMessage(machineId))
 
+const isTransientUnavailable = (machineId: string, error: unknown): boolean =>
+  error instanceof Error &&
+  !(error instanceof AggregateError) &&
+  error.message === machineUnreachableMessage(machineId)
+
 const throwFailures = (
   failures: readonly unknown[],
   fallbackMessage: string,
@@ -1323,16 +1637,31 @@ const exactLine = (value: string, expected: RegExp): string | undefined => {
   return expected.test(line) ? line : undefined
 }
 
-const healthBuild = (result: SshCommandResult): string | undefined => {
+type RemoteDaemonIdentity = Readonly<{
+  buildId: string
+  artifactGeneration?: ArtifactGeneration
+}>
+
+const healthIdentity = (
+  result: SshCommandResult,
+): RemoteDaemonIdentity | undefined => {
   if (result.exitCode !== 0 || result.stdout.length > 16_384) return undefined
   try {
     const value: unknown = JSON.parse(result.stdout)
+    if (!isRecord(value)) return undefined
+    const carriesGeneration = Object.prototype.hasOwnProperty.call(
+      value,
+      "artifactGeneration",
+    )
+    const artifactGeneration = carriesGeneration
+      ? decodeArtifactGeneration(value.artifactGeneration)
+      : undefined
     if (
-      !isRecord(value) ||
       !hasExactKeys(value, [
         "protocolVersion",
         "daemonInstanceId",
         "buildId",
+        ...(carriesGeneration ? ["artifactGeneration"] : []),
         "status",
       ]) ||
       value.protocolVersion !== 1 ||
@@ -1341,11 +1670,15 @@ const healthBuild = (result: SshCommandResult): string | undefined => {
       value.daemonInstanceId.length > 128 ||
       value.daemonInstanceId.trim() !== value.daemonInstanceId ||
       !isBuildIdentity(value.buildId) ||
+      (carriesGeneration && artifactGeneration === undefined) ||
       value.status !== "ready"
     ) {
       return undefined
     }
-    return value.buildId
+    return {
+      buildId: value.buildId,
+      ...(artifactGeneration === undefined ? {} : { artifactGeneration }),
+    }
   } catch {
     return undefined
   }
@@ -1370,12 +1703,50 @@ export const createRemoteDaemonProvisioner = (options: {
   /** A private `/tmp/tend-*` root may be supplied by a bounded smoke or an
    *  isolated embedding. Normal product provisioning derives its uid root. */
   readonly remoteRoot?: string
+  readonly readArtifactDescriptor: () => Promise<LinuxArtifactDescriptor>
   readonly readRuntimeArchive: () => Promise<Uint8Array<ArrayBuffer>>
   readonly readDaemonBundle: () => Promise<Uint8Array<ArrayBuffer>>
   readonly sleep?: (milliseconds: number) => Promise<void>
 }): RemoteDaemonProvisioner => {
   const sleep = options.sleep ?? Bun.sleep
-  let ensuring: Promise<RemoteDaemonChannel> | undefined
+  let deploying: Promise<RemoteDaemonChannel> | undefined
+  let deploymentDrain: Promise<RemoteDaemonChannel> | undefined
+  let stopping: Promise<void> | undefined
+  let stopped = false
+  let retainedMaintenanceFailure: unknown
+  const lifetimeAbort = new AbortController()
+  const stoppedCancellation = new Error("Remote provisioning stopped.")
+  const isStoppedCancellation = (error: unknown): boolean =>
+    error === stoppedCancellation ||
+    (error instanceof AggregateError &&
+      error.errors.length > 0 &&
+      error.errors.every(isStoppedCancellation))
+  const raceLifetimeFirstOutcome = async <T>(
+    operation: () => Promise<T>,
+  ): Promise<T> => {
+    if (lifetimeAbort.signal.aborted) throw stoppedCancellation
+    let stopWait!: () => void
+    const stoppedOperation = new Promise<never>((_resolve, reject) => {
+      stopWait = () => reject(stoppedCancellation)
+      lifetimeAbort.signal.addEventListener("abort", stopWait, { once: true })
+    })
+    try {
+      return await Promise.race([operation(), stoppedOperation])
+    } finally {
+      lifetimeAbort.signal.removeEventListener("abort", stopWait)
+    }
+  }
+  const raceLifetime = async <T>(operation: () => Promise<T>): Promise<T> => {
+    const value = await raceLifetimeFirstOutcome(operation)
+    if (lifetimeAbort.signal.aborted) throw stoppedCancellation
+    return value
+  }
+  let desiredArtifactReading:
+    | Promise<{
+        readonly descriptor: LinuxArtifactDescriptor
+        readonly generation: ArtifactGeneration
+      }>
+    | undefined
 
   if (
     !isBuildIdentity(options.buildId) ||
@@ -1384,9 +1755,34 @@ export const createRemoteDaemonProvisioner = (options: {
     throw unavailable(options.connection.id)
   }
 
-  const directRunRemote: SshConnection["runRemote"] = (argv, runOptions) =>
+  const custodyRunRemote: SshConnection["runRemote"] = (argv, runOptions) =>
     options.connection.runRemote(argv, runOptions)
+  const directRunRemote: SshConnection["runRemote"] = async (
+    argv,
+    runOptions,
+  ) =>
+    raceLifetime(() => {
+      const signal =
+        runOptions?.signal === undefined
+          ? lifetimeAbort.signal
+          : AbortSignal.any([runOptions.signal, lifetimeAbort.signal])
+      return custodyRunRemote(argv, { ...runOptions, signal })
+    })
   let runRemote = directRunRemote
+
+  const readDesiredArtifact = () =>
+    (desiredArtifactReading ??= Promise.resolve()
+      .then(() => options.readArtifactDescriptor())
+      .then((descriptor) => ({
+        descriptor,
+        generation: deriveArtifactGeneration(
+          descriptor.runtime.sha256,
+          descriptor.daemonBundle.sha256,
+        ),
+      }))
+      .catch(() => {
+        throw unavailable(options.connection.id)
+      }))
 
   const requireSuccess = async (argv: readonly string[]): Promise<void> => {
     const answer = await runRemote(argv)
@@ -1410,6 +1806,23 @@ export const createRemoteDaemonProvisioner = (options: {
     throw unavailable(options.connection.id)
   }
 
+  const transactionGateState = async (
+    gatePath: string,
+    remoteUid: string,
+  ): Promise<"missing" | "present"> => {
+    const answer = await directRunRemote([
+      "sh",
+      "-c",
+      INSPECT_TRANSACTION_GATE,
+      "tend-gate-inspect",
+      gatePath,
+      remoteUid,
+    ])
+    if (answer.exitCode === 0) return "present"
+    if (answer.exitCode === 2) return "missing"
+    throw unavailable(options.connection.id)
+  }
+
   const probe = async (
     root: string,
     socketPath: string,
@@ -1419,9 +1832,13 @@ export const createRemoteDaemonProvisioner = (options: {
   ): Promise<"missing" | "matching" | "mismatch"> => {
     const answer = await runRemote(healthCommand(socketPath))
     if (answer.exitCode === 0) {
-      const build = healthBuild(answer)
-      if (build === undefined) throw unavailable(options.connection.id)
-      return build === options.buildId ? "matching" : "mismatch"
+      const identity = healthIdentity(answer)
+      if (identity === undefined) throw unavailable(options.connection.id)
+      const desired = await readDesiredArtifact()
+      return identity.buildId === options.buildId &&
+        identity.artifactGeneration === desired.generation
+        ? "matching"
+        : "mismatch"
     }
     const socket = await runRemote(["test", "-S", socketPath])
     if (socket.exitCode === 1) return "missing"
@@ -1439,6 +1856,7 @@ export const createRemoteDaemonProvisioner = (options: {
         `${root}/provision.lock`,
         lockToken,
         HOLD_TRANSACTION_LOCK,
+        `${root}/provision.gate`,
       ])
       if (recovered.exitCode === 0) return "missing"
     }
@@ -1449,7 +1867,14 @@ export const createRemoteDaemonProvisioner = (options: {
     for (let attempt = 0; attempt < 30; attempt += 1) {
       const answer = await runRemote(healthCommand(socketPath))
       if (answer.exitCode === 0) {
-        if (healthBuild(answer) === options.buildId) return
+        const identity = healthIdentity(answer)
+        const desired = await readDesiredArtifact()
+        if (
+          identity?.buildId === options.buildId &&
+          identity.artifactGeneration === desired.generation
+        ) {
+          return
+        }
         throw unavailable(options.connection.id)
       }
       await sleep(Math.min(25 * 2 ** attempt, 500))
@@ -1498,6 +1923,7 @@ export const createRemoteDaemonProvisioner = (options: {
       root,
       remoteUid,
       HOLD_TRANSACTION_LOCK,
+      `${root}/provision.gate`,
     ])
     const state =
       answer.exitCode === 0
@@ -1509,7 +1935,10 @@ export const createRemoteDaemonProvisioner = (options: {
     return state
   }
 
-  const recoveryWouldMutate = async (root: string): Promise<boolean> => {
+  const recoveryWouldMutate = async (
+    root: string,
+    remoteUid: string,
+  ): Promise<boolean> => {
     const answer = await runRemote([
       "sh",
       "-c",
@@ -1517,6 +1946,8 @@ export const createRemoteDaemonProvisioner = (options: {
       "tend-recovery-mutation-check",
       root,
       `${root}/provision.lock`,
+      `${root}/provision.gate`,
+      remoteUid,
     ])
     if (answer.exitCode === 0) return false
     if (answer.exitCode === 2) return true
@@ -1539,8 +1970,9 @@ export const createRemoteDaemonProvisioner = (options: {
     root: string,
     remoteUid: string,
     token: string,
+    execute: SshConnection["runRemote"] = directRunRemote,
   ): Promise<TransactionLockState> => {
-    const answer = await options.connection.runRemote([
+    const answer = await execute([
       "sh",
       "-c",
       INSPECT_TRANSACTION_LOCK,
@@ -1550,6 +1982,7 @@ export const createRemoteDaemonProvisioner = (options: {
       remoteUid,
       token,
       HOLD_TRANSACTION_LOCK,
+      `${root}/provision.gate`,
     ])
     const state =
       answer.exitCode === 0
@@ -1570,8 +2003,9 @@ export const createRemoteDaemonProvisioner = (options: {
     root: string,
     remoteUid: string,
     token: string,
+    execute: SshConnection["runRemote"] = directRunRemote,
   ): Promise<boolean> => {
-    const answer = await options.connection.runRemote([
+    const answer = await execute([
       "sh",
       "-c",
       INSPECT_TRANSACTION_HOLDER,
@@ -1582,6 +2016,7 @@ export const createRemoteDaemonProvisioner = (options: {
       token,
       HOLD_TRANSACTION_LOCK,
       "/proc",
+      `${root}/provision.gate`,
     ])
     const state =
       answer.exitCode === 0
@@ -1596,8 +2031,9 @@ export const createRemoteDaemonProvisioner = (options: {
   const recoverStaleTransactionLock = async (
     root: string,
     remoteUid: string,
+    execute: SshConnection["runRemote"] = directRunRemote,
   ): Promise<boolean> => {
-    const recovered = await options.connection.runRemote([
+    const recovered = await execute([
       "sh",
       "-c",
       RECOVER_STALE_LOCK,
@@ -1606,6 +2042,7 @@ export const createRemoteDaemonProvisioner = (options: {
       `${root}/provision.lock`,
       remoteUid,
       HOLD_TRANSACTION_LOCK,
+      `${root}/provision.gate`,
     ])
     return recovered.exitCode === 0
   }
@@ -1614,21 +2051,31 @@ export const createRemoteDaemonProvisioner = (options: {
     root: string,
     remoteUid: string,
     token: string,
-  ): Promise<SshProcess> => {
+  ): Promise<SshCustodyProcess> => {
     const lockPath = `${root}/provision.lock`
     for (let attempt = 0; attempt < 50; attempt += 1) {
-      const holder = await options.connection.spawnRemote([
-        "sh",
-        "-c",
-        HOLD_TRANSACTION_LOCK,
-        "tend-lock-holder",
-        root,
-        lockPath,
-        remoteUid,
-        token,
-      ])
+      if (lifetimeAbort.signal.aborted) throw stoppedCancellation
+      /* A success-first spawn transfers exact holder custody here even if stop
+         fires before this continuation. The first stopped inspection below
+         then drives the normal exact release path. */
+      const holder = await raceLifetimeFirstOutcome(() =>
+        options.connection.spawnRemote([
+          "sh",
+          "-c",
+          HOLD_TRANSACTION_LOCK,
+          "tend-lock-holder",
+          root,
+          lockPath,
+          remoteUid,
+          token,
+          `${root}/provision.gate`,
+        ]),
+      )
       let retryAfter: number | undefined
       let acquisitionFailure: { readonly error: unknown } | undefined
+      /* Cache hygiene stays under the transaction lock but cannot revoke a
+         separately proved active daemon. Retain its failure for a later real
+         deployment failure while still allowing exact adoption and grant. */
       try {
         for (let poll = 0; poll < transactionLockPublicationPolls; poll += 1) {
           const standing = await inspectTransactionLock(root, remoteUid, token)
@@ -1663,6 +2110,9 @@ export const createRemoteDaemonProvisioner = (options: {
         )
       } catch (releaseFailure) {
         if (acquisitionFailure !== undefined) {
+          if (isStoppedCancellation(acquisitionFailure.error)) {
+            throw releaseFailure
+          }
           throwFailures(
             [acquisitionFailure.error, releaseFailure],
             "Remote lock release failed.",
@@ -1683,42 +2133,82 @@ export const createRemoteDaemonProvisioner = (options: {
     root: string,
     remoteUid: string,
     token: string,
-    holder: SshProcess,
+    holder: SshCustodyProcess,
     missingGracePolls = 0,
   ): Promise<void> {
     const failures: unknown[] = []
-    const inspectForRelease = async (): Promise<TransactionLockState> => {
+    const inspectForRelease = async (): Promise<
+      TransactionLockState | undefined
+    > => {
       try {
-        return await inspectTransactionLock(root, remoteUid, token)
+        return await inspectTransactionLock(
+          root,
+          remoteUid,
+          token,
+          custodyRunRemote,
+        )
       } catch (error) {
         failures.push(error)
-        return throwFailures(failures, "Remote lock release failed.")
+        return undefined
       }
     }
-    const holderIsPresentForRelease = async (): Promise<boolean> => {
+    const holderIsPresentForRelease = async (): Promise<
+      boolean | undefined
+    > => {
       try {
-        return await transactionHolderIsPresent(root, remoteUid, token)
+        return await transactionHolderIsPresent(
+          root,
+          remoteUid,
+          token,
+          custodyRunRemote,
+        )
       } catch (error) {
         failures.push(error)
-        return throwFailures(failures, "Remote lock release failed.")
+        return undefined
       }
     }
     try {
-      await stopHolder(holder)
+      holder.releaseStdin()
     } catch (error) {
       failures.push(error)
+    }
+    let gracefulExitSettled = false
+    const gracefulExit = holder.exited.then(
+      () => {
+        gracefulExitSettled = true
+      },
+      () => {
+        gracefulExitSettled = true
+      },
+    )
+    await Promise.resolve()
+    if (!gracefulExitSettled) {
+      await Promise.race([
+        gracefulExit,
+        sleep(
+          transactionLockPublicationPolls *
+            transactionLockPublicationIntervalMs,
+        ),
+      ])
     }
 
     let standing = await inspectForRelease()
     let exactHolderPresent = false
     for (
       let poll = 0;
-      standing !== "mine" && poll < missingGracePolls;
+      standing !== undefined &&
+      standing !== "mine" &&
+      poll < missingGracePolls;
       poll += 1
     ) {
       await sleep(transactionLockPublicationIntervalMs)
       standing = await inspectForRelease()
-      exactHolderPresent = await holderIsPresentForRelease()
+      const present = await holderIsPresentForRelease()
+      if (present === undefined) {
+        standing = undefined
+        break
+      }
+      exactHolderPresent = present
     }
 
     if (standing !== "mine" && exactHolderPresent) {
@@ -1729,7 +2219,7 @@ export const createRemoteDaemonProvisioner = (options: {
       try {
         /* A non-zero exact stop can be a benign race with a successor. The
            final inspection is the release proof; transport loss is not. */
-        await options.connection.runRemote([
+        await custodyRunRemote([
           "sh",
           "-c",
           STOP_TRANSACTION_LOCK,
@@ -1741,6 +2231,7 @@ export const createRemoteDaemonProvisioner = (options: {
           HOLD_TRANSACTION_LOCK,
           "/proc",
           "kill",
+          `${root}/provision.gate`,
         ])
       } catch (error) {
         failures.push(error)
@@ -1750,7 +2241,7 @@ export const createRemoteDaemonProvisioner = (options: {
 
     if (standing === "stale") {
       try {
-        if (!(await recoverStaleTransactionLock(root, remoteUid))) {
+        if (!(await recoverStaleTransactionLock(root, remoteUid, custodyRunRemote))) {
           failures.push(unavailable(options.connection.id))
         }
       } catch (error) {
@@ -1759,83 +2250,90 @@ export const createRemoteDaemonProvisioner = (options: {
     } else if (standing === "mine") {
       failures.push(unavailable(options.connection.id))
     }
+    try {
+      await stopHolder(holder)
+    } catch (error) {
+      failures.push(error)
+    }
     if (failures.length > 0) {
       throwFailures(failures, "Remote lock release failed.")
     }
   }
 
-  const provision = async (): Promise<RemoteDaemonChannel> => {
+  const convergeDeployment = async (): Promise<RemoteDaemonChannel> => {
     let artifactProof:
       | Promise<{
           readonly runtimeArchive: Uint8Array<ArrayBuffer>
           readonly daemonBundle: Uint8Array<ArrayBuffer>
-          readonly runtime: Uint8Array<ArrayBuffer>
           readonly runtimeArchiveDigest: string
+          readonly runtimeArchiveBytes: number
           readonly runtimeDigest: string
+          readonly runtimeBytes: number
           readonly bundleDigest: string
+          readonly bundleBytes: number
         }>
       | undefined
     const validateLocalArtifacts = () => {
       if (artifactProof !== undefined) return artifactProof
       artifactProof = (async () => {
-        const [runtimeArchive, daemonBundle] = await Promise.all([
-          options.readRuntimeArchive(),
-          options.readDaemonBundle(),
-        ])
-        if (
-          runtimeArchive.byteLength < 2 ||
-          runtimeArchive.byteLength > 64 * 1024 * 1024 ||
-          runtimeArchive[0] !== 0x1f ||
-          runtimeArchive[1] !== 0x8b ||
-          daemonBundle.byteLength === 0 ||
-          daemonBundle.byteLength > 1024 * 1024
-        ) {
-          throw unavailable(options.connection.id)
-        }
-        let runtime: Uint8Array<ArrayBuffer>
         try {
-          runtime = await gunzipBounded(runtimeArchive, 256 * 1024 * 1024)
+          const [desired, runtimeArchive, daemonBundle] = await Promise.all([
+            readDesiredArtifact(),
+            options.readRuntimeArchive(),
+            options.readDaemonBundle(),
+          ])
+          const descriptor = desired.descriptor
+          if (
+            runtimeArchive.byteLength !== descriptor.runtimeArchive.bytes ||
+            digest(runtimeArchive) !== descriptor.runtimeArchive.sha256 ||
+            runtimeArchive.byteLength < 2 ||
+            runtimeArchive[0] !== 0x1f ||
+            runtimeArchive[1] !== 0x8b ||
+            daemonBundle.byteLength !== descriptor.daemonBundle.bytes ||
+            digest(daemonBundle) !== descriptor.daemonBundle.sha256
+          ) {
+            throw unavailable(options.connection.id)
+          }
+          return {
+            runtimeArchive,
+            daemonBundle,
+            runtimeArchiveDigest: descriptor.runtimeArchive.sha256,
+            runtimeArchiveBytes: descriptor.runtimeArchive.bytes,
+            runtimeDigest: descriptor.runtime.sha256,
+            runtimeBytes: descriptor.runtime.bytes,
+            bundleDigest: descriptor.daemonBundle.sha256,
+            bundleBytes: descriptor.daemonBundle.bytes,
+          }
         } catch {
           throw unavailable(options.connection.id)
-        }
-        if (runtime.byteLength === 0) {
-          throw unavailable(options.connection.id)
-        }
-        return {
-          runtimeArchive,
-          daemonBundle,
-          runtime,
-          runtimeArchiveDigest: digest(runtimeArchive),
-          runtimeDigest: digest(runtime),
-          bundleDigest: digest(daemonBundle),
         }
       })()
       return artifactProof
     }
 
-    await options.connection.ensureMaster()
-    const system = await options.connection.runRemote(["uname", "-s"])
+    await raceLifetime(() => options.connection.ensureMaster())
+    const system = await directRunRemote(["uname", "-s"])
     if (
       system.exitCode !== 0 ||
       exactLine(system.stdout, /^Linux$/) === undefined
     ) {
       throw unsupported(options.connection.id)
     }
-    const architecture = await options.connection.runRemote(["uname", "-m"])
+    const architecture = await directRunRemote(["uname", "-m"])
     if (
       architecture.exitCode !== 0 ||
       exactLine(architecture.stdout, /^(x86_64|amd64)$/) === undefined
     ) {
       throw unsupported(options.connection.id)
     }
-    const uidAnswer = await options.connection.runRemote(["id", "-u"])
+    const uidAnswer = await directRunRemote(["id", "-u"])
     const remoteUid =
       uidAnswer.exitCode === 0
         ? exactLine(uidAnswer.stdout, /^(0|[1-9][0-9]{0,9})$/)
         : undefined
     if (remoteUid === undefined) throw unsupported(options.connection.id)
 
-    const preflight = await options.connection.runRemote([
+    const preflight = await directRunRemote([
       "sh",
       "-c",
       PREFLIGHT_TARGET,
@@ -1844,7 +2342,7 @@ export const createRemoteDaemonProvisioner = (options: {
     if (preflight.exitCode !== 0) throw unsupported(options.connection.id)
 
     const loginEnvironmentMarker = "tend-user-environment-ready"
-    const loginEnvironment = await options.connection.runRemote(
+    const loginEnvironment = await directRunRemote(
       remoteUserCommand([
         "/bin/sh",
         "-c",
@@ -1876,6 +2374,18 @@ export const createRemoteDaemonProvisioner = (options: {
         remoteUid,
       ])
     }
+    const gatePath = `${root}/provision.gate`
+    if ((await transactionGateState(gatePath, remoteUid)) === "missing") {
+      await validateLocalArtifacts()
+      await requireSuccess([
+        "sh",
+        "-c",
+        PREPARE_TRANSACTION_GATE,
+        "tend-gate-prepare",
+        gatePath,
+        remoteUid,
+      ])
+    }
     const lockToken = crypto.randomUUID().replaceAll("-", "")
     const lockHolder = await acquireTransactionLock(root, remoteUid, lockToken)
     let releasingLock = false
@@ -1901,7 +2411,22 @@ export const createRemoteDaemonProvisioner = (options: {
         runOptions?.signal === undefined
           ? lockAbort.signal
           : AbortSignal.any([runOptions.signal, lockAbort.signal])
-      const command = directRunRemote(argv, { ...runOptions, signal })
+      const command = directRunRemote(
+        [
+          "sh",
+          "-c",
+          RUN_TRANSACTION_COMMAND,
+          "tend-transaction-command",
+          root,
+          `${root}/provision.lock`,
+          gatePath,
+          remoteUid,
+          lockToken,
+          HOLD_TRANSACTION_LOCK,
+          ...argv,
+        ],
+        { ...runOptions, signal },
+      )
       const completed = command.then(
         (answer) => ({ kind: "completed" as const, answer }),
         (error: unknown) => ({ kind: "failed" as const, error }),
@@ -1921,7 +2446,7 @@ export const createRemoteDaemonProvisioner = (options: {
     }
     let transactionFailure: { readonly error: unknown } | undefined
     try {
-      if (await recoveryWouldMutate(root)) {
+      if (await recoveryWouldMutate(root, remoteUid)) {
         await validateLocalArtifacts()
       }
       const activeState = await recoverTransactionState(root, remoteUid)
@@ -1947,6 +2472,7 @@ export const createRemoteDaemonProvisioner = (options: {
           `${socketPath}.lock`,
           `${root}/active/runtime`,
           `${root}/active/daemon.mjs`,
+          `${root}/active/manifest`,
           socketPath,
           contextsPath,
           options.connection.id,
@@ -1973,10 +2499,12 @@ export const createRemoteDaemonProvisioner = (options: {
         const {
           runtimeArchive,
           daemonBundle,
-          runtime,
           runtimeArchiveDigest,
+          runtimeArchiveBytes,
           runtimeDigest,
+          runtimeBytes,
           bundleDigest,
+          bundleBytes,
         } = await validateLocalArtifacts()
         const runtimeDirectory = `${artifactRoot}/bun-${options.bunVersion}-${runtimeDigest}`
         const runtimeArchivePath = `${runtimeDirectory}/runtime.gz`
@@ -1989,7 +2517,7 @@ export const createRemoteDaemonProvisioner = (options: {
           runtimePath,
           remoteUid,
           runtimeDigest,
-          String(runtime.byteLength),
+          String(runtimeBytes),
           "700",
         ])
         const bundleState = await artifactState(ARTIFACT_STATE, [
@@ -1997,7 +2525,7 @@ export const createRemoteDaemonProvisioner = (options: {
           bundlePath,
           remoteUid,
           bundleDigest,
-          String(daemonBundle.byteLength),
+          String(bundleBytes),
           "600",
         ])
         await requireSuccess([
@@ -2042,8 +2570,8 @@ export const createRemoteDaemonProvisioner = (options: {
               remoteUid,
               runtimeArchiveDigest,
               runtimeDigest,
-              String(runtimeArchive.byteLength),
-              String(runtime.byteLength),
+              String(runtimeArchiveBytes),
+              String(runtimeBytes),
               runtimeDirectory,
             ])
           } catch (error) {
@@ -2084,7 +2612,7 @@ export const createRemoteDaemonProvisioner = (options: {
               `${stage}/daemon.mjs`,
               remoteUid,
               bundleDigest,
-              String(daemonBundle.byteLength),
+              String(bundleBytes),
               bundleDirectory,
             ])
           } catch (error) {
@@ -2096,6 +2624,7 @@ export const createRemoteDaemonProvisioner = (options: {
         const activeDirectory = `${root}/active`
         const activeRuntimePath = `${activeDirectory}/runtime`
         const activeBundlePath = `${activeDirectory}/daemon.mjs`
+        const activeManifestPath = `${activeDirectory}/manifest`
         if (initial === "mismatch") {
           await requireSuccess([
             "sh",
@@ -2105,6 +2634,7 @@ export const createRemoteDaemonProvisioner = (options: {
             `${socketPath}.lock`,
             activeRuntimePath,
             activeBundlePath,
+            activeManifestPath,
             socketPath,
             contextsPath,
             options.connection.id,
@@ -2164,8 +2694,8 @@ export const createRemoteDaemonProvisioner = (options: {
               activeStage,
               activeDirectory,
               remoteUid,
-              String(runtime.byteLength),
-              String(daemonBundle.byteLength),
+              String(runtimeBytes),
+              String(bundleBytes),
             ]),
           cleanPrevious: () =>
             requireSuccess([
@@ -2186,6 +2716,8 @@ export const createRemoteDaemonProvisioner = (options: {
           contextsPath,
           "--machine-id",
           options.connection.id,
+          "--artifact-manifest-path",
+          activeManifestPath,
         ]
         const daemonLauncherArgv = remoteUserCommand(daemonArgv)
         const started = await runRemote([
@@ -2213,6 +2745,7 @@ export const createRemoteDaemonProvisioner = (options: {
               launcherPid,
               activeRuntimePath,
               activeBundlePath,
+              activeManifestPath,
               socketPath,
               contextsPath,
               options.connection.id,
@@ -2230,15 +2763,21 @@ export const createRemoteDaemonProvisioner = (options: {
           )
         }
       }
-      await requireSuccess([
-        "sh",
-        "-c",
-        GC_ARTIFACT_CACHE,
-        "tend-gc",
-        root,
-        remoteUid,
-        `${root}/active`,
-      ])
+      try {
+        await requireSuccess([
+          "sh",
+          "-c",
+          GC_ARTIFACT_CACHE,
+          "tend-gc",
+          root,
+          remoteUid,
+          `${root}/active`,
+        ])
+        retainedMaintenanceFailure = undefined
+      } catch (error) {
+        if (isStoppedCancellation(error)) throw error
+        retainedMaintenanceFailure = error
+      }
     } catch (error) {
       transactionFailure = { error }
     }
@@ -2250,16 +2789,23 @@ export const createRemoteDaemonProvisioner = (options: {
     } catch (error) {
       releaseFailure = { error }
     }
+    const stoppedDuringTransaction = isStoppedCancellation(
+      transactionFailure?.error,
+    )
     const failures = [transactionFailure, releaseFailure]
       .filter(
         (failure): failure is { readonly error: unknown } =>
-          failure !== undefined,
+          failure !== undefined && !isStoppedCancellation(failure.error),
       )
       .map((failure) => failure.error)
     if (failures.length > 0) {
       throwFailures(failures, "Remote Tend provisioning failed.")
     }
-    await options.connection.forward(options.localSocketPath, socketPath)
+    if (stoppedDuringTransaction) throw stoppedCancellation
+    if (lifetimeAbort.signal.aborted) throw stoppedCancellation
+    await raceLifetime(() =>
+      options.connection.forward(options.localSocketPath, socketPath),
+    )
     return {
       machineId: options.connection.id,
       socketPath: options.localSocketPath,
@@ -2267,13 +2813,48 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   return {
-    ensure: () => {
-      if (ensuring !== undefined) return ensuring
-      const running = provision().finally(() => {
-        if (ensuring === running) ensuring = undefined
+    deploy: () => {
+      if (stopped) return Promise.reject(unavailable(options.connection.id))
+      if (deploying !== undefined) return deploying
+      const drain = convergeDeployment()
+      const running = drain.catch((error: unknown) => {
+        if (isStoppedCancellation(error)) {
+          throw unavailable(options.connection.id)
+        }
+        if (
+          retainedMaintenanceFailure !== undefined &&
+          !isTransientUnavailable(options.connection.id, error)
+        ) {
+          throwFailures(
+            [error, retainedMaintenanceFailure],
+            "Remote Tend provisioning and cache maintenance failed.",
+          )
+        }
+        throw error
       })
-      ensuring = running
+      deploymentDrain = drain
+      deploying = running
+      const clearDeployment = () => {
+        if (deploying === running) deploying = undefined
+        if (deploymentDrain === drain) deploymentDrain = undefined
+      }
+      void running.then(clearDeployment, clearDeployment)
       return running
+    },
+    stop: () => {
+      if (stopping !== undefined) return stopping
+      stopped = true
+      lifetimeAbort.abort(stoppedCancellation)
+      const drain = deploymentDrain
+      stopping = (async () => {
+        if (drain === undefined) return
+        try {
+          await drain
+        } catch (error) {
+          if (!isStoppedCancellation(error)) throw error
+        }
+      })()
+      return stopping
     },
   }
 }

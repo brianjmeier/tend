@@ -229,3 +229,37 @@ pub(crate) fn build_identity_cases() -> Vec<(String, bool)> {
         .map(|case| (case.value, case.accepted))
         .collect()
 }
+
+/// The artifact-generation half of the same cross-language verdict table.
+#[cfg(test)]
+pub(crate) fn artifact_generation_cases() -> Vec<(String, bool)> {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        value: String,
+        accepted: bool,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Table {
+        artifact_generation_cases: Vec<Case>,
+    }
+
+    let table: Table = serde_json::from_str(BUILD_IDENTITY_CASES)
+        .expect("src/build-identity-cases.json is not the shape both sides read");
+    assert!(
+        table
+            .artifact_generation_cases
+            .iter()
+            .any(|case| case.accepted)
+            && table
+                .artifact_generation_cases
+                .iter()
+                .any(|case| !case.accepted),
+        "the shared artifact-generation table must carry both verdicts"
+    );
+    table
+        .artifact_generation_cases
+        .into_iter()
+        .map(|case| (case.value, case.accepted))
+        .collect()
+}

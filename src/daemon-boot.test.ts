@@ -5,7 +5,7 @@ import {
   reconcileDaemonBeforeServing,
 } from "./daemon-boot"
 
-test("remote recovery gates every initial hosting and session publication", async () => {
+test("local recovery gates serving while remote convergence remains background-owned", async () => {
   let releaseRecovery!: () => void
   const recovery = new Promise<void>((resolve) => {
     releaseRecovery = resolve
@@ -20,8 +20,8 @@ test("remote recovery gates every initial hosting and session publication", asyn
       },
     },
     hosting: {
-      tick: async () => {
-        events.push("hosting-tick")
+      reconcileBeforeServing: async () => {
+        events.push("hosting-local")
       },
     },
     sessions: {
@@ -41,7 +41,7 @@ test("remote recovery gates every initial hosting and session publication", asyn
   expect(events).toEqual([
     "recovery-start",
     "recovery-complete",
-    "hosting-tick",
+    "hosting-local",
     "sessions-poll",
     "sessions-start",
   ])

@@ -2,12 +2,13 @@
  * Hosting (§2): a daemon discovering, running, supervising, and
  * hot-reloading context files. All machinery, never authored.
  *
- * One reconcile pass owns the whole story: walk the contexts root,
- * fingerprint every directory, rebuild what changed, and make the state
- * document say what is true now — in a single write, so the canvas moves
- * from one honest world to the next with nothing torn between them. The
- * pass is single-flight; a poll timer calls it the way a test does, through
- * `tick()`.
+ * Reconciliation has one single-flight owner and two boot milestones. Before
+ * the wire opens it discovers and builds local declarations, arbitrates them
+ * with durable remote ownership, and publishes that honest network-free
+ * world. The same owned pass then converges remote declarations in the
+ * background; ordinary polling repeats the complete pass through `tick()`.
+ * Every publication still moves the canvas from one honest world to the next
+ * in a single write, with nothing torn between them.
  *
  * The rules it enforces are §6 and §11, exactly:
  *
@@ -37,7 +38,7 @@ import { join } from "node:path"
 
 import {
   discoverContextDirectories,
-  makeDirectoryFingerprinter,
+  fingerprintContextDirectories,
   type DirectoryFingerprint,
 } from "./context-discovery"
 import { narrateCondition } from "./condition-narration"
@@ -196,6 +197,12 @@ export type SessionWiring = {
 }
 
 export type ContextHost = {
+  /** Publish the network-free local/durable world, then keep the first remote
+   *  convergence pass owned in the background. The daemon awaits only this
+   *  milestone before opening its wire. */
+  reconcileBeforeServing(): Promise<void>
+  /** Begin the ordinary poll schedule after the wire owns its endpoint. */
+  startPolling(): void
   /** One reconcile pass. The poll calls this; tests call it directly. */
   tick(): Promise<void>
   /** Amendment 02: activate one context's newest passing whole pair. */
@@ -255,12 +262,13 @@ export const startContextHosting = (options: {
     host: LoopHost
     prepareStart(): () => void
   }
+  /** Internal observation seam for a post-wire reconcile defect. */
+  reportReconciliationFailure?: (error: unknown) => void
 }): ContextHost => {
   const { contextsRoot, stateDirectory, writer } = options
   const machineId = options.machineId ?? "local"
   const timers = options.timers ?? realTimers
   const pollIntervalMs = options.pollIntervalMs ?? 500
-  const fingerprintDirectory = makeDirectoryFingerprinter()
   const directories = new Map<string, DirectoryState>()
   /** Removed directories remain callable until their document removal and
    *  registry retirement commit as one publication handoff. */
@@ -277,7 +285,24 @@ export const startContextHosting = (options: {
   let stopped = false
   let stopPromise: Promise<void> | undefined
   let inFlight: Promise<void> | null = null
+  let beforeServing: Promise<void> | undefined
+  let pollingStarted = false
+  let pendingReconciliationFailure: unknown | undefined
   let pollTimer: unknown
+  const reportReconciliationFailure =
+    options.reportReconciliationFailure ??
+    ((error: unknown) =>
+      console.error("[tend] context reconciliation failed:", error))
+  const reportReconciliationFailureSafely = (error: unknown): void => {
+    try {
+      reportReconciliationFailure(error)
+    } catch (reportingFailure) {
+      console.error(
+        "[tend] context reconciliation failure could not be reported:",
+        reportingFailure,
+      )
+    }
+  }
   const prepareLoopHost =
     options.prepareLoopHost ??
     ((loopOptions: LoopHostOptions) => {
@@ -674,7 +699,10 @@ export const startContextHosting = (options: {
    * say, and which activations must change to make it true. The document is
    * written before any loop starts, so a first run always finds its region.
    */
-  const computeWorld = (reloadTarget?: ReloadTarget): {
+  const computeWorld = (
+    reloadTarget?: ReloadTarget,
+    deferredRemoteStates: ReadonlySet<DirectoryState> = new Set(),
+  ): {
     desired: Desired[]
     actions: ActivationAction[]
     seenIds: Set<string>
@@ -692,9 +720,13 @@ export const startContextHosting = (options: {
           : undefined
     const willRunOf = (state: DirectoryState): ContextConfig | undefined =>
       readyToRun(state)?.config ?? state.activation?.config
+    const isRemote = (state: DirectoryState): boolean =>
+      state.remote === true || deferredRemoteStates.has(state)
     const claimIdOf = (state: DirectoryState): string | undefined =>
-      state.remote === true
-        ? state.evaluated?.config.id ?? state.delegatedContextId
+      isRemote(state)
+        ? deferredRemoteStates.has(state)
+          ? state.delegatedContextId
+          : state.evaluated?.config.id ?? state.delegatedContextId
         : willRunOf(state)?.id
     const claims = new Map<string, string[]>()
     for (const state of ordered) {
@@ -744,7 +776,7 @@ export const startContextHosting = (options: {
       const claimId = claimIdOf(state)
       const claimants = claimId === undefined ? [] : (claims.get(claimId) ?? [])
       const colliding = claimants.length > 1
-      if (state.remote === true) {
+      if (isRemote(state)) {
         if (
           colliding &&
           claimId !== undefined &&
@@ -963,12 +995,16 @@ export const startContextHosting = (options: {
   const publishWorld = async (
     reloadTarget?: ReloadTarget,
     remoteHandoff?: DirectoryState,
+    deferredRemoteStates?: ReadonlySet<DirectoryState>,
   ): Promise<{
     document: StateDocument
     receipt?: ContextReloadReceipt
   }> => {
     if (reloadTarget !== undefined) assertReloadTarget(reloadTarget)
-    const { desired, actions, seenIds } = computeWorld(reloadTarget)
+    const { desired, actions, seenIds } = computeWorld(
+      reloadTarget,
+      deferredRemoteStates,
+    )
     const prepared = actions.map((action) =>
       prepareActivationCommit(action.state, action.ready),
     )
@@ -1143,15 +1179,22 @@ export const startContextHosting = (options: {
   const syncDocument = (
     reloadTarget?: ReloadTarget,
     remoteHandoff?: DirectoryState,
+    deferredRemoteStates?: ReadonlySet<DirectoryState>,
   ): Promise<{ document: StateDocument; receipt?: ContextReloadReceipt }> => {
-    return serializePublication(() => publishWorld(reloadTarget, remoteHandoff))
+    return serializePublication(() =>
+      publishWorld(reloadTarget, remoteHandoff, deferredRemoteStates),
+    )
   }
 
   const activeCollisions = new Set<string>()
 
-  const pass = async () => {
+  const pass = async (mode: "local" | "full" = "full") => {
+    const localOnly = mode === "local"
+    const deferredRemoteStates = new Set<DirectoryState>()
     await options.remoteContexts?.ready()
+    if (stopped) return
     const found = await discoverContextDirectories(contextsRoot)
+    if (stopped) return
     const present = new Set(found.map((entry) => entry.name))
     durableOwnershipClaims = options.remoteContexts?.ownershipClaims() ?? []
     const durableClaims = durableOwnershipClaims
@@ -1166,9 +1209,17 @@ export const startContextHosting = (options: {
       }
     }
 
+    /* Preserve removal admission ahead of the comparatively expensive graph
+       scan. Besides matching the pre-worker ordering, this invalidates queued
+       reloads as soon as discovery proves their directory is gone. */
+    const fingerprints = await fingerprintContextDirectories(
+      found.map((entry) => entry.directory),
+    )
+    if (stopped) return
+
     /* Establish every declaration before any activation/sync side effect.
        Global duplicate arbitration must see local and SSH sources together. */
-    for (const entry of found) {
+    for (const [index, entry] of found.entries()) {
       const state = directories.get(entry.name) ?? {
         name: entry.name,
         directory: entry.directory,
@@ -1180,7 +1231,7 @@ export const startContextHosting = (options: {
         state.delegatedContextId = owned.contextId
         state.remote = true
       }
-      state.fingerprint = await fingerprintDirectory(entry.directory)
+      state.fingerprint = fingerprints[index]!
       const target = state.fingerprint.activation
       const alreadyKnown =
         state.activation?.activationFingerprint === target ||
@@ -1188,6 +1239,7 @@ export const startContextHosting = (options: {
         state.failed?.fingerprint === target
       if (!alreadyKnown) {
         await evaluate(state, target)
+        if (stopped) return
       }
     }
 
@@ -1267,9 +1319,13 @@ export const startContextHosting = (options: {
         state.delegatedContextId !== undefined &&
         evaluatedConfig !== undefined &&
         (evaluatedConfig.machine.transport !== "ssh" ||
-          evaluatedConfig.id !== state.delegatedContextId) &&
+        evaluatedConfig.id !== state.delegatedContextId) &&
         options.remoteContexts !== undefined
       ) {
+        if (localOnly) {
+          deferredRemoteStates.add(state)
+          continue
+        }
         if (
           !(await options.remoteContexts.removeContext(
             state.delegatedContextId,
@@ -1277,6 +1333,7 @@ export const startContextHosting = (options: {
         ) {
           continue
         }
+        if (stopped) return
         state.delegatedContextId = undefined
       }
       if (
@@ -1291,6 +1348,11 @@ export const startContextHosting = (options: {
         }
         if (state.activation !== undefined) {
           await syncDocument(undefined, state)
+          if (stopped) return
+        }
+        if (localOnly) {
+          state.ready = undefined
+          continue
         }
         await options.remoteContexts.syncContext({
           directoryName: state.name,
@@ -1301,6 +1363,7 @@ export const startContextHosting = (options: {
           terminalId: evaluatedConfig.machine.terminal.id,
           fingerprint: fingerprint.whole,
         })
+        if (stopped) return
         state.delegatedContextId = evaluatedConfig.id
         state.ready = undefined
         continue
@@ -1423,10 +1486,20 @@ export const startContextHosting = (options: {
       if (
         !renamed &&
         state.delegatedContextId !== undefined &&
-        options.remoteContexts !== undefined &&
-        !(await options.remoteContexts.removeContext(state.delegatedContextId))
+        options.remoteContexts !== undefined
       ) {
-        continue
+        if (localOnly) {
+          deferredRemoteStates.add(state)
+          continue
+        }
+        if (
+          !(await options.remoteContexts.removeContext(
+            state.delegatedContextId,
+          ))
+        ) {
+          continue
+        }
+        if (stopped) return
       }
       directories.delete(name)
       retirements.add(state)
@@ -1443,31 +1516,108 @@ export const startContextHosting = (options: {
         reconciledSourceSet.add(claim.sourceName)
       }
     }
-    await options.remoteContexts?.reconcileSources(reconciledSources)
-    await syncDocument()
+    if (!localOnly) {
+      await options.remoteContexts?.reconcileSources(reconciledSources)
+      if (stopped) return
+    }
+    await syncDocument(
+      undefined,
+      undefined,
+      localOnly ? deferredRemoteStates : undefined,
+    )
     for (const state of directories.values()) pruneViewHistory(state)
   }
 
-  const tick = (): Promise<void> => {
+  const runSingleFlight = (run: () => Promise<void>): Promise<void> => {
     if (stopped) return Promise.resolve()
     if (inFlight !== null) return inFlight
-    inFlight = pass().finally(() => {
-      inFlight = null
+    const complete = run()
+    const tracked = complete.finally(() => {
+      if (inFlight === tracked) inFlight = null
     })
-    return inFlight
+    inFlight = tracked
+    /* A caller still receives the exact rejection. This observer only keeps
+       an owned background pass from becoming an unhandled promise before the
+       poll owner or shutdown joins it. */
+    void tracked.catch(() => undefined)
+    return tracked
   }
 
-  const schedulePoll = () => {
-    if (stopped || pollIntervalMs === 0) return
+  const tick = (): Promise<void> => runSingleFlight(() => pass())
+
+  const reconcileBeforeServing = (): Promise<void> => {
+    if (beforeServing !== undefined) return beforeServing
+    if (stopped) return Promise.resolve()
+    if (inFlight !== null) {
+      beforeServing = inFlight
+      return beforeServing
+    }
+    let localReady!: () => void
+    let localRefused!: (error: unknown) => void
+    let localReconciled = false
+    beforeServing = new Promise<void>((resolve, reject) => {
+      localReady = resolve
+      localRefused = reject
+    })
+    const complete = runSingleFlight(async () => {
+      try {
+        await pass("local")
+        localReconciled = true
+        localReady()
+      } catch (error) {
+        localRefused(error)
+        throw error
+      }
+      if (options.remoteContexts !== undefined) await pass("full")
+    })
+    void complete.catch((error: unknown) => {
+      if (localReconciled && !pollingStarted) {
+        pendingReconciliationFailure = error
+      }
+    })
+    return beforeServing
+  }
+
+  const schedulePoll = (): void => {
+    if (stopped || !pollingStarted || pollIntervalMs === 0) return
     pollTimer = timers.setTimeout(() => {
-      /* A reconcile failure is not caught here on purpose: the walk already
-         grants vanished files their grace, so what remains is a real defect,
-         and a daemon that limps invisibly is worse than one that dies where
-         the probe can see it. */
-      void tick().finally(schedulePoll)
+      observePoll(tick())
     }, pollIntervalMs)
   }
-  schedulePoll()
+
+  const observePoll = (poll: Promise<void>): void => {
+    void poll.then(
+      () => {
+        try {
+          schedulePoll()
+        } catch (error) {
+          reportReconciliationFailureSafely(error)
+        }
+      },
+      (error: unknown) => {
+        reportReconciliationFailureSafely(error)
+        try {
+          schedulePoll()
+        } catch (schedulingFailure) {
+          reportReconciliationFailureSafely(schedulingFailure)
+        }
+      },
+    )
+  }
+
+  const startPolling = (): void => {
+    if (stopped || pollingStarted || pollIntervalMs === 0) return
+    pollingStarted = true
+    if (pendingReconciliationFailure !== undefined) {
+      reportReconciliationFailureSafely(pendingReconciliationFailure)
+      pendingReconciliationFailure = undefined
+    }
+    if (inFlight === null) {
+      schedulePoll()
+      return
+    }
+    observePoll(inFlight)
+  }
 
   const views: import("./daemon-server").ViewStore = {
     get: (contextId, fingerprint) => {
@@ -1489,6 +1639,8 @@ export const startContextHosting = (options: {
   }
 
   return {
+    reconcileBeforeServing,
+    startPolling,
     tick,
     reload: async (contextId, expectedFingerprint, retainedInvocationId) => {
       if (stopped) {

@@ -104,6 +104,17 @@ type DragVisual = {
   readonly width: number
 }
 
+/* A reload receipt and the merged canvas use independent revision clocks.
+ * For a default view, publication is observable when this exact fingerprint
+ * is no longer pending (or its context left the canvas). Custom views speak
+ * more directly by presenting the receipt's immutable fingerprint. */
+const reloadTargetIsNoLongerPending = (
+  context: TendCanvasContext | undefined,
+  target: TendReloadReceipt,
+): boolean =>
+  context === undefined ||
+  context.pendingVersion?.fingerprint !== target.fingerprint
+
 /* The Session-history drawer, as it stands: reading, read, or refused —
    plus which entry a Restore is in flight for. */
 type ArchivedSessionsSurface = {
@@ -169,23 +180,28 @@ function ContextRegion({
     (fingerprint: string) => {
       if (
         reloadTarget !== undefined &&
-        revision >= reloadTarget.revision &&
         fingerprint === reloadTarget.fingerprint
       ) {
         onReloadPresented(context.id, fingerprint)
       }
     },
-    [context.id, onReloadPresented, reloadTarget, revision],
+    [context.id, onReloadPresented, reloadTarget],
   )
   useEffect(() => {
     if (
       reloadTarget !== undefined &&
-      revision >= reloadTarget.revision &&
+      reloadTargetIsNoLongerPending(context, reloadTarget) &&
       context.view === null
     ) {
       onReloadPresented(context.id, reloadTarget.fingerprint)
     }
-  }, [context.id, context.view, onReloadPresented, reloadTarget, revision])
+  }, [
+    context.id,
+    context.pendingVersion,
+    context.view,
+    onReloadPresented,
+    reloadTarget,
+  ])
   return (
     <section
       className={`context-region${wide ? " context-region--wide" : ""}${
@@ -405,19 +421,20 @@ export function TendApp({
 
   /* Presentation acknowledgement cannot depend on a currently mounted search
      result. An id-changing reload removes the old region; an intentionally
-     filtered target is also safe to settle once the exact receipt revision
-     carries its default view or immutable fingerprint. A mismatched custom
-     view remains fenced so unfiltering can never expose stale controls. */
+     filtered target is also safe to settle once this fingerprint is no longer
+     pending and the canvas carries its default view or immutable fingerprint.
+     A mismatched custom view remains fenced so unfiltering can never expose
+     stale controls. */
   useEffect(() => {
     if (snapshot === undefined) return
     const visibleContextIds = new Set(
       visibleContexts.map((context) => context.id),
     )
     for (const [contextId, target] of reloadTargets) {
-      if (snapshot.revision < target.revision) continue
       const context = snapshot.contexts.find(
         (candidate) => candidate.id === contextId,
       )
+      if (!reloadTargetIsNoLongerPending(context, target)) continue
       if (context === undefined) {
         completeReloadPresentation(contextId, target.fingerprint)
         continue

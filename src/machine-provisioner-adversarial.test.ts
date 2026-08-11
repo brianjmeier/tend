@@ -4,9 +4,11 @@ import {
   link,
   mkdir,
   mkdtemp,
+  readFile,
   realpath,
   readdir,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises"
@@ -18,6 +20,11 @@ import {
   createRemoteDaemonProvisioner,
   GLIBC_LOADER_VERSION_AWK,
 } from "./machine-provisioner"
+import {
+  artifactManifestBytes,
+  deriveArtifactGeneration,
+  describeLinuxArtifact,
+} from "./artifact-generation"
 
 const answer = (exitCode: number, stdout = ""): SshCommandResult => ({
   exitCode,
@@ -25,59 +32,118 @@ const answer = (exitCode: number, stdout = ""): SshCommandResult => ({
   stderr: "",
 })
 
+const transactionCommandArgv = (argv: readonly string[]): readonly string[] =>
+  argv[3] === "tend-transaction-command" ? argv.slice(10) : argv
+
+const exactTransactionGateAssertion = `[ "$gate" = "$root/provision.gate" ]
+[ -f "$gate" ]
+[ ! -L "$gate" ]
+[ "$(stat -c %u "$gate")" = "$expected_uid" ]
+[ "$(stat -c %a "$gate")" = 600 ]
+[ "$(stat -c %s "$gate")" = 0 ]
+[ "$(stat -c %h "$gate")" = 1 ]`
+
+const expectExactTransactionGate = (script: string | undefined): void => {
+  expect(script).toContain(exactTransactionGateAssertion)
+}
+
+const canonicalTransactionPidAssertion =
+  "grep -Eq '^[1-9][0-9]{0,9}$'"
+
+const testArtifacts = (daemon = "daemon") => {
+  const runtime = new Uint8Array([1])
+  const runtimeArchive = Bun.gzipSync(runtime)
+  const daemonBundle = new TextEncoder().encode(daemon)
+  return {
+    runtime,
+    runtimeArchive,
+    daemonBundle,
+    descriptor: describeLinuxArtifact({
+      runtime,
+      runtimeArchive,
+      daemonBundle,
+    }),
+  }
+}
+
+const artifactHealth = (
+  buildId = "0.1.7",
+  artifacts = testArtifacts(),
+) =>
+  JSON.stringify({
+    protocolVersion: 1,
+    daemonInstanceId: "remote",
+    buildId,
+    artifactGeneration: deriveArtifactGeneration(
+      artifacts.descriptor.runtime.sha256,
+      artifacts.descriptor.daemonBundle.sha256,
+    ),
+    status: "ready",
+  })
+
 const connectionWith = (
   run: (
     argv: readonly string[],
+    stdin?: Uint8Array | string,
+    signal?: AbortSignal,
   ) => SshCommandResult | Promise<SshCommandResult>,
   sharedLock: { token?: string } = {},
   loginEnvironment: SshCommandResult = answer(
     0,
     "tend-user-environment-ready\n",
   ),
+  gateInspection: SshCommandResult = answer(0),
 ): {
   connection: SshConnection
   calls: string[][]
+  rawCalls: string[][]
   activeLock: () => string | undefined
 } => {
   const calls: string[][] = []
+  const rawCalls: string[][] = []
   return {
     calls,
+    rawCalls,
     activeLock: () => sharedLock.token,
     connection: {
       id: "brian@dev.internal",
       host: "dev-brian",
       controlPath: "/tmp/tend-ssh-501/master.ctl",
       ensureMaster: async () => {},
-      runRemote: async (argv) => {
-        calls.push([...argv])
-        if (argv.includes("tend-user-environment-probe")) {
+      runRemote: async (argv, options) => {
+        rawCalls.push([...argv])
+        const command = transactionCommandArgv(argv)
+        calls.push([...command])
+        if (command.includes("tend-user-environment-probe")) {
           return loginEnvironment
         }
-        if (argv[3] === "tend-root-inspect") return answer(0)
-        if (argv[3] === "tend-lock-inspect") {
+        if (command[3] === "tend-root-inspect") return answer(0)
+        if (command[3] === "tend-gate-inspect") return gateInspection
+        if (command[3] === "tend-lock-inspect") {
           return answer(
             0,
             sharedLock.token === undefined
               ? "missing\n"
-              : sharedLock.token === argv[7]
+              : sharedLock.token === command[7]
                 ? "mine\n"
                 : "busy\n",
           )
         }
-        if (argv[3] === "tend-lock-holder-inspect") {
+        if (command[3] === "tend-lock-holder-inspect") {
           return answer(
             0,
-            sharedLock.token === argv[7] ? "present\n" : "missing\n",
+            sharedLock.token === command[7] ? "present\n" : "missing\n",
           )
         }
-        const response = await run(argv)
-        return argv[3] === "tend-start" &&
+        const response = await run(command, options?.stdin, options?.signal)
+        return command[3] === "tend-start" &&
           response.exitCode === 0 &&
           response.stdout === ""
           ? { ...response, stdout: "4242\n" }
           : response
       },
       spawnRemote: async (argv) => {
+        rawCalls.push([...argv])
         calls.push([...argv])
         const token = argv[7]!
         const owns = sharedLock.token === undefined
@@ -90,6 +156,10 @@ const connectionWith = (
           : Promise.resolve(75)
         return {
           exited,
+          releaseStdin: () => {
+            if (sharedLock.token === token) sharedLock.token = undefined
+            if (owns) finishLock(0)
+          },
           kill: () => {
             if (sharedLock.token === token) sharedLock.token = undefined
             if (owns) finishLock(0)
@@ -102,16 +172,63 @@ const connectionWith = (
   }
 }
 
-const provisionerFor = (connection: SshConnection) =>
-  createRemoteDaemonProvisioner({
+const provisionerFor = (
+  connection: SshConnection,
+  sleep: (milliseconds: number) => Promise<void> = async () => {},
+) => {
+  const artifacts = testArtifacts()
+  return createRemoteDaemonProvisioner({
     connection,
     buildId: "0.1.7",
     bunVersion: "1.3.5",
     localSocketPath: "/tmp/tend-ssh-501/remote.sock",
-    readRuntimeArchive: async () => Bun.gzipSync(new Uint8Array([1])),
-    readDaemonBundle: async () => new TextEncoder().encode("daemon"),
-    sleep: async () => {},
+    readArtifactDescriptor: async () => artifacts.descriptor,
+    readRuntimeArchive: async () => artifacts.runtimeArchive,
+    readDaemonBundle: async () => artifacts.daemonBundle,
+    sleep,
   })
+}
+
+const captureProvisionScripts = async (
+  gateInspection: SshCommandResult = answer(0),
+) => {
+  let started = false
+  const fake = connectionWith(
+    (argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s")
+        return answer(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m")
+        return answer(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return answer(0, "1000\n")
+      if (argv[3] === "tend-preflight" || argv[3] === "tend-prepare") {
+        return answer(0)
+      }
+      if (argv[3] === "tend-gate-prepare") return answer(0)
+      if (argv[3] === "tend-recovery-mutation-check") return answer(0)
+      if (argv[3] === "tend-recover") return answer(0, "missing\n")
+      if (argv[0] === "curl") {
+        return started ? answer(0, artifactHealth()) : answer(7)
+      }
+      if (argv[0] === "test") return answer(1)
+      if (argv[3] === "tend-artifact-state") return answer(2)
+      if (argv[3] === "tend-start") started = true
+      return answer(0)
+    },
+    {},
+    answer(0, "tend-user-environment-ready\n"),
+    gateInspection,
+  )
+  await provisionerFor(fake.connection).deploy()
+  return fake
+}
+
+const waitForPath = async (path: string): Promise<void> => {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    if (await Bun.file(path).exists()) return
+    await Bun.sleep(5)
+  }
+  throw new Error(`Timed out waiting for ${path}.`)
+}
 
 const retainedRemoteHolderFixture = (
   stop: (
@@ -138,12 +255,7 @@ const retainedRemoteHolderFixture = (
     if (argv[0] === "curl") {
       return answer(
         0,
-        JSON.stringify({
-          protocolVersion: 1,
-          daemonInstanceId: "remote",
-          buildId: "0.1.7",
-          status: "ready",
-        }),
+        artifactHealth(),
       )
     }
     if (argv[3] === "tend-lock-stop") return stop(argv, sharedLock)
@@ -156,6 +268,7 @@ const retainedRemoteHolderFixture = (
       exited: new Promise((resolve) => {
         finishLocal = resolve
       }),
+      releaseStdin: () => finishLocal(0),
       kill: () => finishLocal(0),
     }
   }
@@ -174,7 +287,238 @@ const parseGlibcLoaderBanner = (banner: string) =>
     stderr: "pipe",
   })
 
+const heldMutationDuringStop = () => {
+  let mutationEntered!: () => void
+  const mutationStarted = new Promise<void>((resolve) => {
+    mutationEntered = resolve
+  })
+  let releaseEntered!: () => void
+  const releaseStarted = new Promise<void>((resolve) => {
+    releaseEntered = resolve
+  })
+  let finishRelease!: (answer: SshCommandResult) => void
+  let failRelease!: (error: unknown) => void
+  const release = new Promise<SshCommandResult>((resolve, reject) => {
+    finishRelease = resolve
+    failRelease = reject
+  })
+  let mutationFinished = false
+  let rejectMutation: ((error: unknown) => void) | undefined
+  let releaseSignal: AbortSignal | undefined
+  let forwards = 0
+  const fake = connectionWith((argv) => {
+    if (argv[0] === "uname" && argv[1] === "-s") return answer(0, "Linux\n")
+    if (argv[0] === "uname" && argv[1] === "-m") return answer(0, "x86_64\n")
+    if (argv[0] === "id" && argv[1] === "-u") return answer(0, "1000\n")
+    if (
+      argv[3] === "tend-preflight" ||
+      argv[3] === "tend-recovery-mutation-check"
+    ) {
+      return answer(0)
+    }
+    throw new Error(`unexpected command: ${argv.join(" ")}`)
+  })
+  const runRemote = fake.connection.runRemote
+  fake.connection.runRemote = (argv, options) => {
+    const command = transactionCommandArgv(argv)
+    if (argv[3] === "tend-transaction-command" && command[3] === "tend-recover") {
+      mutationEntered()
+      return new Promise<SshCommandResult>((_resolve, reject) => {
+        rejectMutation = reject
+        options?.signal?.addEventListener(
+          "abort",
+          () => {
+            mutationFinished = true
+            reject(options.signal?.reason)
+          },
+          { once: true },
+        )
+      })
+    }
+    if (mutationFinished && argv[3] === "tend-lock-inspect") {
+      releaseSignal = options?.signal
+      releaseEntered()
+      return release
+    }
+    return runRemote(argv, options)
+  }
+  fake.connection.forward = async () => {
+    forwards += 1
+  }
+  return {
+    provisioner: provisionerFor(fake.connection),
+    mutationStarted,
+    releaseStarted,
+    finishRelease,
+    failRelease,
+    failMutation: (error: unknown) => {
+      mutationFinished = true
+      rejectMutation?.(error)
+    },
+    releaseSignal: () => releaseSignal,
+    forwards: () => forwards,
+  }
+}
+
 describe("remote provision transaction invariants", () => {
+  test("stop aborts an admitted mutation but drains exact holder release before settling", async () => {
+    const fixture = heldMutationDuringStop()
+    const deploying = fixture.provisioner.deploy()
+    await fixture.mutationStarted
+
+    const stopping = fixture.provisioner.stop()
+    await fixture.releaseStarted
+    expect(fixture.releaseSignal()).toBeUndefined()
+    let stopSettled = false
+    void stopping.then(
+      () => {
+        stopSettled = true
+      },
+      () => {
+        stopSettled = true
+      },
+    )
+    await Promise.resolve()
+    expect(stopSettled).toBe(false)
+
+    fixture.finishRelease(answer(0, "missing\n"))
+    await expect(deploying).rejects.toThrow(
+      'The machine "brian@dev.internal" is unreachable.',
+    )
+    await expect(stopping).resolves.toBeUndefined()
+    expect(fixture.forwards()).toBe(0)
+  })
+
+  test("an exact holder release failure remains visible through stop", async () => {
+    const fixture = heldMutationDuringStop()
+    const releaseFailure = new Error("exact holder release failed")
+    const deploying = fixture.provisioner.deploy()
+    await fixture.mutationStarted
+
+    const stopping = fixture.provisioner.stop()
+    await fixture.releaseStarted
+    const deploymentFailure = deploying.catch((error: unknown) => error)
+    const stopFailure = stopping.catch((error: unknown) => error)
+    fixture.failRelease(releaseFailure)
+
+    expect(await deploymentFailure).toBe(releaseFailure)
+    expect(await stopFailure).toBe(releaseFailure)
+    expect(fixture.forwards()).toBe(0)
+  })
+
+  test("a primary command failure settled before stop remains visible after exact release", async () => {
+    const fixture = heldMutationDuringStop()
+    const primaryFailure = new Error("primary remote mutation failed")
+    const deploying = fixture.provisioner
+      .deploy()
+      .catch((error: unknown) => error)
+    await fixture.mutationStarted
+
+    fixture.failMutation(primaryFailure)
+    const stopping = fixture.provisioner.stop().catch((error: unknown) => error)
+    await fixture.releaseStarted
+    fixture.finishRelease(answer(0, "missing\n"))
+
+    expect(await deploying).toBe(primaryFailure)
+    expect(await stopping).toBe(primaryFailure)
+    expect(fixture.forwards()).toBe(0)
+  })
+
+  test("stop cancellation does not wrap a sole acquisition-release failure", async () => {
+    const releaseFailure = new Error("acquisition holder release failed")
+    let inspectionEntered!: () => void
+    const inspectionStarted = new Promise<void>((resolve) => {
+      inspectionEntered = resolve
+    })
+    let acquisitionCancelled = false
+    const fake = connectionWith((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return answer(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return answer(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return answer(0, "1000\n")
+      if (argv[3] === "tend-preflight") return answer(0)
+      throw new Error(`unexpected command: ${argv.join(" ")}`)
+    })
+    const runRemote = fake.connection.runRemote
+    fake.connection.runRemote = async (argv, options) => {
+      if (argv[3] === "tend-lock-inspect") {
+        if (acquisitionCancelled) throw releaseFailure
+        inspectionEntered()
+        return new Promise<SshCommandResult>((_resolve, reject) => {
+          options?.signal?.addEventListener(
+            "abort",
+            () => {
+              acquisitionCancelled = true
+              reject(options.signal?.reason)
+            },
+            { once: true },
+          )
+        })
+      }
+      return runRemote(argv, options)
+    }
+    const provisioner = provisionerFor(fake.connection)
+    const deploying = provisioner.deploy().catch((error: unknown) => error)
+    await inspectionStarted
+
+    const stopping = provisioner.stop().catch((error: unknown) => error)
+
+    expect(await deploying).toBe(releaseFailure)
+    expect(await stopping).toBe(releaseFailure)
+  })
+
+  test("stop during busy-holder release cannot spawn a retry holder", async () => {
+    const sharedLock = { token: "f".repeat(32) }
+    let graceEntered!: () => void
+    const graceStarted = new Promise<void>((resolve) => {
+      graceEntered = resolve
+    })
+    let releaseGrace!: () => void
+    const graceReleased = new Promise<void>((resolve) => {
+      releaseGrace = resolve
+    })
+    let sleepCalls = 0
+    const fake = connectionWith(
+      (argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") {
+          return answer(0, "Linux\n")
+        }
+        if (argv[0] === "uname" && argv[1] === "-m") {
+          return answer(0, "x86_64\n")
+        }
+        if (argv[0] === "id" && argv[1] === "-u") {
+          return answer(0, "1000\n")
+        }
+        if (argv[3] === "tend-preflight") return answer(0)
+        throw new Error(`unexpected command: ${argv.join(" ")}`)
+      },
+      sharedLock,
+    )
+    let holderSpawns = 0
+    const spawnRemote = fake.connection.spawnRemote
+    fake.connection.spawnRemote = (argv) => {
+      holderSpawns += 1
+      return spawnRemote(argv)
+    }
+    const provisioner = provisionerFor(fake.connection, async () => {
+      sleepCalls += 1
+      if (sleepCalls === 1) {
+        graceEntered()
+        await graceReleased
+      }
+    })
+    const deploying = provisioner.deploy().catch((error: unknown) => error)
+    await graceStarted
+
+    const stopping = provisioner.stop()
+    releaseGrace()
+
+    expect(await deploying).toEqual(
+      new Error('The machine "brian@dev.internal" is unreachable.'),
+    )
+    await expect(stopping).resolves.toBeUndefined()
+    expect(holderSpawns).toBe(1)
+  })
+
   test.each([
     "ld.so (GNU libc) stable release version 2.25.\nCopyright notice\n",
     "ld.so (Ubuntu GLIBC 2.39-0ubuntu8) stable release version 2.39.\n",
@@ -210,7 +554,7 @@ describe("remote provision transaction invariants", () => {
       throw new Error(`mutation reached: ${argv.join(" ")}`)
     })
 
-    await expect(provisionerFor(fake.connection).ensure()).rejects.toThrow(
+    await expect(provisionerFor(fake.connection).deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" does not support Tend\'s Linux/x64 runtime.',
     )
     const preflight = fake.calls.find((argv) => argv[3] === "tend-preflight")
@@ -227,10 +571,133 @@ describe("remote provision transaction invariants", () => {
     expect(preflight?.[2]).toContain(
       `LC_ALL=C "$loader" --version | LC_ALL=C awk '${GLIBC_LOADER_VERSION_AWK}' >/dev/null`,
     )
+    expect(preflight?.[2]).toContain("printf xy | head -c 1")
+    expect(preflight?.[2]).toContain("command -v flock")
+    expect(preflight?.[2]).toContain("flock -s")
+    expect(preflight?.[2]).toContain("flock -n -x")
+    expect(preflight?.[2]).toContain("flock -u")
     expect(preflight?.[2]).not.toMatch(/\b(?:avx|avx2|musl)\b/)
-    expect(preflight?.[2]).not.toMatch(/\b(?:head|date)\b/)
+    expect(preflight?.[2]).not.toMatch(/\bdate\b/)
     expect(fake.calls.some((argv) => argv[3] === "tend-prepare")).toBe(false)
   })
+
+  test.each([
+    {
+      name: "descriptor-understated expansion",
+      expandedBytes: 8_194,
+      describedBytes: 8_192,
+      observedBytes: 8_193,
+    },
+    {
+      name: "truncated expansion",
+      expandedBytes: 8_191,
+      describedBytes: 8_192,
+      observedBytes: 8_191,
+    },
+  ])(
+    "bounded remote runtime expansion rejects $name and cleans its stage",
+    async ({ expandedBytes, describedBytes, observedBytes }) => {
+      const root = await mkdtemp("/tmp/tend-expansion-proof-")
+      const expandedRuntime = new Uint8Array(expandedBytes)
+      const describedRuntime = new Uint8Array(describedBytes)
+      const runtimeArchive = Bun.gzipSync(expandedRuntime)
+      const daemonBundle = new TextEncoder().encode("daemon")
+      const descriptor = describeLinuxArtifact({
+        runtimeArchive,
+        runtime: describedRuntime,
+        daemonBundle,
+      })
+      let stage: string | undefined
+      let expandedSize: number | undefined
+      let cleaned = false
+      const shell = (argv: readonly string[]): SshCommandResult => {
+        const child = Bun.spawnSync([...argv], {
+          stdout: "pipe",
+          stderr: "pipe",
+        })
+        return {
+          exitCode: child.exitCode,
+          stdout: new TextDecoder().decode(child.stdout),
+          stderr: new TextDecoder().decode(child.stderr),
+        }
+      }
+      const fake = connectionWith(async (argv, stdin) => {
+        if (argv[0] === "uname" && argv[1] === "-s")
+          return answer(0, "Linux\n")
+        if (argv[0] === "uname" && argv[1] === "-m")
+          return answer(0, "x86_64\n")
+        if (argv[0] === "id" && argv[1] === "-u")
+          return answer(0, `${process.getuid?.() ?? 0}\n`)
+        if (argv[3] === "tend-preflight") return answer(0)
+        if (argv[3] === "tend-recovery-mutation-check") return answer(0)
+        if (argv[3] === "tend-recover") return answer(0, "valid\n")
+        if (argv[0] === "test") return answer(1)
+        if (argv[0] === "curl") return answer(7)
+        if (argv[3] === "tend-artifact-state") {
+          return argv[5]?.endsWith("/runtime") ? answer(2) : answer(0)
+        }
+        if (argv[3] === "tend-prepare") {
+          await mkdir(argv[4]!, { recursive: true, mode: 0o700 })
+          await chmod(argv[4]!, 0o700)
+          return answer(0)
+        }
+        if (argv[3] === "tend-stage-runtime") {
+          stage = argv[4]!
+          await mkdir(stage, { mode: 0o700 })
+          return answer(0)
+        }
+        if (argv[3] === "tend-upload-runtime") {
+          if (!(stdin instanceof Uint8Array)) throw new Error("missing archive")
+          await writeFile(argv[4]!, stdin, { mode: 0o600 })
+          return answer(0)
+        }
+        if (argv[3] === "tend-install-runtime") {
+          expect(argv[2]).toContain(
+            'gzip -cd -- "$2" | head -c "$(( $8 + 1 ))" > "$3"',
+          )
+          expect(argv[2]).toContain('[ "$(stat -c %s "$3")" = "$8" ]')
+          expect(argv[2]).toContain('[ "$actual" = "$6" ]')
+          const maximum = Number(argv[11]) + 1
+          const bounded = Bun.gunzipSync(runtimeArchive).slice(0, maximum)
+          await writeFile(argv[6]!, bounded, { mode: 0o700 })
+          expandedSize = bounded.byteLength
+          return answer(1)
+        }
+        if (argv[3] === "tend-clean-artifact") {
+          const cleanup = shell(argv)
+          cleaned = cleanup.exitCode === 0
+          return cleanup
+        }
+        throw new Error(`unexpected remote command: ${argv.join(" ")}`)
+      })
+      const provisioner = createRemoteDaemonProvisioner({
+        connection: fake.connection,
+        buildId: "0.1.7",
+        bunVersion: "1.3.5",
+        localSocketPath: "/tmp/tend-expansion-proof.sock",
+        remoteRoot: root,
+        readArtifactDescriptor: async () => descriptor,
+        readRuntimeArchive: async () => runtimeArchive,
+        readDaemonBundle: async () => daemonBundle,
+        sleep: async () => {},
+      })
+
+      try {
+        await expect(provisioner.deploy()).rejects.toThrow(
+          'The machine "brian@dev.internal" is unreachable.',
+        )
+        expect(fake.calls.map((argv) => argv[3] ?? argv[0])).toContain(
+          "tend-install-runtime",
+        )
+        expect(expandedSize).toBe(observedBytes)
+        expect(cleaned).toBe(true)
+        expect(stage).toBeDefined()
+        await expect(stat(stage!)).rejects.toThrow()
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    },
+  )
 
   test("a malformed login-environment probe is refused before remote state or artifacts are touched", async () => {
     let artifactRead = false
@@ -256,6 +723,10 @@ describe("remote provision transaction invariants", () => {
       buildId: "0.1.7",
       bunVersion: "1.3.5",
       localSocketPath: "/tmp/tend-ssh-501/remote.sock",
+      readArtifactDescriptor: async () => {
+        artifactRead = true
+        return testArtifacts().descriptor
+      },
       readRuntimeArchive: async () => {
         artifactRead = true
         return Bun.gzipSync(new Uint8Array([1]))
@@ -267,7 +738,7 @@ describe("remote provision transaction invariants", () => {
       sleep: async () => {},
     })
 
-    await expect(provisioner.ensure()).rejects.toThrow(
+    await expect(provisioner.deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" does not support Tend\'s Linux/x64 runtime.',
     )
     expect(artifactRead).toBe(false)
@@ -294,12 +765,7 @@ describe("remote provision transaction invariants", () => {
         return started
           ? answer(
               0,
-              JSON.stringify({
-                protocolVersion: 1,
-                daemonInstanceId: "remote",
-                buildId: "0.1.7",
-                status: "ready",
-              }),
+              artifactHealth(),
             )
           : answer(7)
       }
@@ -309,7 +775,7 @@ describe("remote provision transaction invariants", () => {
       return answer(0)
     })
 
-    await provisionerFor(fake.connection).ensure()
+    await provisionerFor(fake.connection).deploy()
 
     const labels = fake.calls.map((argv) =>
       argv[3]?.startsWith("tend-") ? argv[3] : argv[0]!,
@@ -326,6 +792,116 @@ describe("remote provision transaction invariants", () => {
     expect(labels.filter((label) => label === "tend-lock-holder")).toHaveLength(
       1,
     )
+    expect(fake.activeLock()).toBeUndefined()
+  })
+
+  test("successful provisioning releases holder input without signaling its process", async () => {
+    const sharedLock: { token?: string } = {}
+    const fake = connectionWith((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return answer(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return answer(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return answer(0, "1000\n")
+      if (
+        argv[3] === "tend-preflight" ||
+        argv[3] === "tend-recovery-mutation-check" ||
+        argv[3] === "tend-gc"
+      ) {
+        return answer(0)
+      }
+      if (argv[3] === "tend-recover") return answer(0, "valid\n")
+      if (argv[0] === "curl") return answer(0, artifactHealth())
+      throw new Error(`unexpected command: ${argv.join(" ")}`)
+    }, sharedLock)
+    const holderEvents: string[] = []
+    fake.connection.spawnRemote = async (argv) => {
+      fake.rawCalls.push([...argv])
+      fake.calls.push([...argv])
+      const token = argv[7]!
+      sharedLock.token = token
+      let finish!: (exitCode: number) => void
+      let finished = false
+      const finishOnce = () => {
+        if (finished) return
+        finished = true
+        sharedLock.token = undefined
+        finish(0)
+      }
+      return {
+        exited: new Promise<number>((resolve) => {
+          finish = resolve
+        }),
+        releaseStdin: () => {
+          holderEvents.push("release-stdin")
+          finishOnce()
+        },
+        kill: (signal = "SIGTERM") => {
+          holderEvents.push(signal)
+          finishOnce()
+        },
+      }
+    }
+
+    await provisionerFor(fake.connection).deploy()
+
+    expect(holderEvents).toEqual(["release-stdin"])
+    expect(fake.activeLock()).toBeUndefined()
+  })
+
+  test("a holder that ignores EOF is released through the exact remote fallback and joined", async () => {
+    const sharedLock: { token?: string } = {}
+    const holderEvents: string[] = []
+    let finishHolder!: (exitCode: number) => void
+    const fake = connectionWith((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return answer(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return answer(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return answer(0, "1000\n")
+      if (
+        argv[3] === "tend-preflight" ||
+        argv[3] === "tend-recovery-mutation-check" ||
+        argv[3] === "tend-gc"
+      ) {
+        return answer(0)
+      }
+      if (argv[3] === "tend-recover") return answer(0, "valid\n")
+      if (argv[0] === "curl") return answer(0, artifactHealth())
+      if (argv[3] === "tend-lock-stop") {
+        holderEvents.push("exact-stop")
+        sharedLock.token = undefined
+        finishHolder(0)
+        return answer(0)
+      }
+      throw new Error(`unexpected command: ${argv.join(" ")}`)
+    }, sharedLock)
+    fake.connection.spawnRemote = async (argv) => {
+      fake.rawCalls.push([...argv])
+      fake.calls.push([...argv])
+      sharedLock.token = argv[7]
+      return {
+        exited: new Promise<number>((resolve) => {
+          finishHolder = resolve
+        }).then((exitCode) => {
+          holderEvents.push("joined")
+          return exitCode
+        }),
+        releaseStdin: () => {
+          holderEvents.push("release-stdin")
+        },
+        kill: (signal = "SIGTERM") => {
+          holderEvents.push(signal)
+        },
+      }
+    }
+
+    await provisionerFor(fake.connection, async (milliseconds) => {
+      holderEvents.push(`wait-${milliseconds}`)
+    }).deploy()
+
+    expect(holderEvents).toEqual([
+      "release-stdin",
+      "wait-1000",
+      "exact-stop",
+      "joined",
+    ])
     expect(fake.activeLock()).toBeUndefined()
   })
 
@@ -351,7 +927,7 @@ describe("remote provision transaction invariants", () => {
       return answer(0)
     })
 
-    await expect(provisionerFor(fake.connection).ensure()).rejects.toThrow(
+    await expect(provisionerFor(fake.connection).deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
     )
     expect(fake.calls.some((argv) => argv[3] === "tend-start-retire")).toBe(
@@ -364,6 +940,8 @@ describe("remote provision transaction invariants", () => {
       | "runtime-term"
       | "runtime-kill"
       | "runtime-changes-after-term"
+      | "runtime-wrong-generation"
+      | "runtime-absent-generation"
       | "launcher-term"
       | "near-match"
       | "cleanup-transport-failure"
@@ -442,6 +1020,7 @@ ${signalBehavior}
       })
       let cleanupCall: readonly string[] | undefined
       let cleanupResult: SshCommandResult | undefined
+      let started = false
       const cleanupFailure = new Error("cleanup transport failed")
       const fake = connectionWith(async (argv) => {
         if (argv[0] === "uname" && argv[1] === "-s") {
@@ -457,11 +1036,38 @@ ${signalBehavior}
           return answer(0)
         }
         if (argv[3] === "tend-recover") return answer(0, "missing\n")
-        if (argv[0] === "curl") return answer(7)
+        if (argv[0] === "curl") {
+          if (!started) return answer(7)
+          if (state === "runtime-wrong-generation") {
+            return answer(
+              0,
+              JSON.stringify({
+                protocolVersion: 1,
+                daemonInstanceId: "remote",
+                buildId: "0.1.7",
+                artifactGeneration: "a".repeat(64),
+                status: "ready",
+              }),
+            )
+          }
+          if (state === "runtime-absent-generation") {
+            return answer(
+              0,
+              JSON.stringify({
+                protocolVersion: 1,
+                daemonInstanceId: "remote",
+                buildId: "0.1.7",
+                status: "ready",
+              }),
+            )
+          }
+          return answer(7)
+        }
         if (argv[0] === "test") return answer(1)
         if (argv[3] === "tend-artifact-state") return answer(2)
         if (argv[3] === "tend-start") {
           await initializeProcess(argv)
+          started = true
           return answer(0)
         }
         if (argv[3] === "tend-start-retire") {
@@ -491,7 +1097,7 @@ ${signalBehavior}
 
       let observed: unknown
       try {
-        await provisionerFor(fake.connection).ensure()
+        await provisionerFor(fake.connection).deploy()
       } catch (error) {
         observed = error
       }
@@ -509,12 +1115,23 @@ ${signalBehavior}
       return outcome
     }
 
-    for (const state of ["runtime-term", "launcher-term"] as const) {
+    for (const state of [
+      "runtime-term",
+      "launcher-term",
+      "runtime-wrong-generation",
+      "runtime-absent-generation",
+    ] as const) {
       const exact = await run(state)
       const signalIndex = exact.cleanupCall?.indexOf("kill") ?? -1
       expect(
         exact.cleanupCall?.slice(signalIndex - 1, signalIndex + 1),
       ).toEqual(["/proc", "kill"])
+      expect(exact.cleanupCall?.[2]).toContain(
+        '--artifact-manifest-path "$manifest"',
+      )
+      expect(exact.cleanupCall).toContain(
+        "/tmp/tend-daemon-1000/active/manifest",
+      )
       expect(exact.cleanupResult).toEqual(answer(0))
       expect(exact.signalContents).toBe("-TERM\n")
       expect(exact.observed).toBeInstanceOf(Error)
@@ -574,6 +1191,7 @@ ${signalBehavior}
         exited: new Promise((resolve) => {
           finish = resolve
         }),
+        releaseStdin: () => {},
         kill: (signal = "SIGTERM") => {
           holderSignals.push(signal)
           if (signal === "SIGKILL") finish(0)
@@ -581,7 +1199,7 @@ ${signalBehavior}
       }
     }
 
-    await expect(provisionerFor(fake.connection).ensure()).rejects.toThrow(
+    await expect(provisionerFor(fake.connection).deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
     )
     expect(holders).toBe(1)
@@ -624,12 +1242,7 @@ ${signalBehavior}
         return started
           ? answer(
               0,
-              JSON.stringify({
-                protocolVersion: 1,
-                daemonInstanceId: "remote",
-                buildId: "0.1.7",
-                status: "ready",
-              }),
+              artifactHealth(),
             )
           : answer(7)
       }
@@ -665,6 +1278,10 @@ ${signalBehavior}
         exited: new Promise((resolve) => {
           finish = resolve
         }),
+        releaseStdin: () => {
+          firstHolderRetired = true
+          finish(0)
+        },
         kill: () => {
           firstHolderRetired = true
           finish(0)
@@ -676,14 +1293,14 @@ ${signalBehavior}
     }
     const provisioner = provisionerFor(fake.connection)
 
-    await expect(provisioner.ensure()).rejects.toThrow(
+    await expect(provisioner.deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
     )
     expect(fake.calls.some((argv) => argv[3] === "tend-artifact-state")).toBe(
       false,
     )
     expect(latePublicationObserved).toBe(true)
-    await expect(provisioner.ensure()).resolves.toEqual({
+    await expect(provisioner.deploy()).resolves.toEqual({
       machineId: "brian@dev.internal",
       socketPath: "/tmp/tend-ssh-501/remote.sock",
     })
@@ -722,11 +1339,12 @@ ${signalBehavior}
         exited: new Promise((resolve) => {
           finish = resolve
         }),
+        releaseStdin: () => {},
         kill: () => finish(0),
       }
     }
 
-    await expect(provisionerFor(fake.connection).ensure()).rejects.toThrow(
+    await expect(provisionerFor(fake.connection).deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
     )
     expect(holderInspections).toBe(50)
@@ -738,16 +1356,23 @@ ${signalBehavior}
       throw new Error("holder inspection was not issued")
     }
     const command: string[] = holderInspectCommand
+    expectExactTransactionGate(command[2])
     expect(command[9]).toBe("/proc")
+    expect(command[10]).toBe("/tmp/tend-daemon-1000/provision.gate")
+    if (process.platform !== "linux") return
     const directory = await mkdtemp(join(tmpdir(), "tend-holder-inspect-"))
     const procRoot = join(directory, "proc")
     const procPid = join(procRoot, "4242")
+    const lock = join(directory, "provision.lock")
+    const gate = join(directory, "provision.gate")
+    const uid = String(process.getuid?.() ?? 0)
     try {
       await mkdir(procRoot)
       await mkdir(procPid)
+      await writeFile(gate, "", { mode: 0o600 })
       await writeFile(
         join(procPid, "status"),
-        `Name:\tholder\nUid:\t${command[6]}\t${command[6]}\t${command[6]}\t${command[6]}\n`,
+        `Name:\tholder\nUid:\t${uid}\t${uid}\t${uid}\t${uid}\n`,
       )
       const expectedArgv =
         [
@@ -755,10 +1380,11 @@ ${signalBehavior}
           "-c",
           command[8]!,
           "tend-lock-holder",
-          command[4]!,
-          command[5]!,
-          command[6]!,
+          directory,
+          lock,
+          uid,
           command[7]!,
+          gate,
         ].join("\0") + "\0"
       await writeFile(join(procPid, "cmdline"), expectedArgv)
       const inspect = (script: string) =>
@@ -767,12 +1393,13 @@ ${signalBehavior}
           "-c",
           script,
           command[3]!,
-          command[4]!,
-          command[5]!,
-          command[6]!,
+          directory,
+          lock,
+          uid,
           command[7]!,
           command[8]!,
           procRoot,
+          gate,
         ])
       const present = inspect(command[2]!)
       expect(present.stderr.toString()).toBe("")
@@ -818,11 +1445,12 @@ ${signalBehavior}
         exited: new Promise((resolve) => {
           finish = resolve
         }),
+        releaseStdin: () => {},
         kill: () => finish(0),
       }
     }
 
-    await expect(provisionerFor(fake.connection).ensure()).rejects.toThrow(
+    await expect(provisionerFor(fake.connection).deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
     )
     expect(holderInspections).toBe(50)
@@ -865,12 +1493,7 @@ ${signalBehavior}
           return started
             ? answer(
                 0,
-                JSON.stringify({
-                  protocolVersion: 1,
-                  daemonInstanceId: "remote",
-                  buildId: "0.1.7",
-                  status: "ready",
-                }),
+                artifactHealth(),
               )
             : answer(7)
         }
@@ -907,7 +1530,7 @@ ${signalBehavior}
     ): Promise<{ readonly error: unknown }> => {
       let captured: { readonly error: unknown } | undefined
       try {
-        await provisioner.ensure()
+        await provisioner.deploy()
       } catch (error) {
         captured = { error }
       }
@@ -918,7 +1541,7 @@ ${signalBehavior}
     const retryable = fixture(false)
     expect((await capture(retryable.provisioner)).error).toBeUndefined()
     expect(retryable.sharedLock.token).toBeUndefined()
-    await expect(retryable.provisioner.ensure()).resolves.toEqual({
+    await expect(retryable.provisioner.deploy()).resolves.toEqual({
       machineId: "brian@dev.internal",
       socketPath: "/tmp/tend-ssh-501/remote.sock",
     })
@@ -949,11 +1572,12 @@ ${signalBehavior}
       fake.calls.push([...argv])
       return {
         exited: new Promise(() => {}),
+        releaseStdin: () => {},
         kill: (signal = "SIGTERM") => holderSignals.push(signal),
       }
     }
 
-    await expect(provisionerFor(fake.connection).ensure()).rejects.toThrow(
+    await expect(provisionerFor(fake.connection).deploy()).rejects.toThrow(
       "An SSH process could not be stopped.",
     )
     expect(holderSignals).toEqual(["SIGTERM", "SIGKILL"])
@@ -989,6 +1613,7 @@ ${signalBehavior}
         exited: new Promise((resolve) => {
           finish = resolve
         }),
+        releaseStdin: () => {},
         kill: (signal = "SIGTERM") => {
           holderSignals.push(signal)
           finish(0)
@@ -996,7 +1621,7 @@ ${signalBehavior}
       }
     }
 
-    await expect(provisionerFor(fake.connection).ensure()).rejects.toThrow(
+    await expect(provisionerFor(fake.connection).deploy()).rejects.toThrow(
       "the multiplexed transport was lost",
     )
     expect(holderSignals).toEqual(["SIGTERM"])
@@ -1013,55 +1638,55 @@ ${signalBehavior}
       controlPath: "/tmp/tend-ssh-501/master.ctl",
       ensureMaster: async () => {},
       runRemote: async (argv) => {
-        calls.push([...argv])
-        if (argv.includes("tend-user-environment-probe")) {
+        const command = transactionCommandArgv(argv)
+        calls.push([...command])
+        if (command.includes("tend-user-environment-probe")) {
           return answer(0, "tend-user-environment-ready\n")
         }
-        if (argv[0] === "uname" && argv[1] === "-s") {
+        if (command[0] === "uname" && command[1] === "-s") {
           return answer(0, "Linux\n")
         }
-        if (argv[0] === "uname" && argv[1] === "-m") {
+        if (command[0] === "uname" && command[1] === "-m") {
           return answer(0, "x86_64\n")
         }
-        if (argv[0] === "id" && argv[1] === "-u") {
+        if (command[0] === "id" && command[1] === "-u") {
           return answer(0, "1000\n")
         }
-        if (argv[3] === "tend-lock-inspect") {
+        if (command[3] === "tend-gate-inspect") return answer(0)
+        if (command[3] === "tend-lock-inspect") {
           return answer(
             0,
             stale
               ? "stale\n"
               : ownedToken === undefined
                 ? "missing\n"
-                : ownedToken === argv[7]
+                : ownedToken === command[7]
                   ? "mine\n"
                   : "busy\n",
           )
         }
-        if (argv[3] === "tend-lock-holder-inspect") {
-          return answer(0, ownedToken === argv[7] ? "present\n" : "missing\n")
+        if (command[3] === "tend-lock-holder-inspect") {
+          return answer(
+            0,
+            ownedToken === command[7] ? "present\n" : "missing\n",
+          )
         }
-        if (argv[3] === "tend-lock-recover") {
+        if (command[3] === "tend-lock-recover") {
           stale = false
           return answer(0)
         }
-        if (argv[3] === "tend-recover") return answer(0, "missing\n")
-        if (argv[0] === "curl") {
+        if (command[3] === "tend-recover") return answer(0, "missing\n")
+        if (command[0] === "curl") {
           return started
             ? answer(
                 0,
-                JSON.stringify({
-                  protocolVersion: 1,
-                  daemonInstanceId: "remote",
-                  buildId: "0.1.7",
-                  status: "ready",
-                }),
+                artifactHealth(),
               )
             : answer(7)
         }
-        if (argv[0] === "test") return answer(1)
-        if (argv[3] === "tend-artifact-state") return answer(2)
-        if (argv[3] === "tend-start") {
+        if (command[0] === "test") return answer(1)
+        if (command[3] === "tend-artifact-state") return answer(2)
+        if (command[3] === "tend-start") {
           started = true
           return answer(0, "4242\n")
         }
@@ -1071,7 +1696,11 @@ ${signalBehavior}
         calls.push([...argv])
         const token = argv[7]!
         if (stale) {
-          return { exited: Promise.resolve(75), kill: () => {} }
+          return {
+            exited: Promise.resolve(75),
+            releaseStdin: () => {},
+            kill: () => {},
+          }
         }
         ownedToken = token
         let finish!: (code: number) => void
@@ -1079,6 +1708,10 @@ ${signalBehavior}
           exited: new Promise((resolve) => {
             finish = resolve
           }),
+          releaseStdin: () => {
+            ownedToken = undefined
+            finish(0)
+          },
           kill: () => {
             ownedToken = undefined
             finish(0)
@@ -1089,28 +1722,39 @@ ${signalBehavior}
       wrapAttach: (command) => command,
     }
 
-    await provisionerFor(connection).ensure()
+    await provisionerFor(connection).deploy()
 
     const holders = calls.filter((argv) => argv[3] === "tend-lock-holder")
     const recovery = calls.find((argv) => argv[3] === "tend-lock-recover")
     expect(holders).toHaveLength(2)
-    expect(holders[0]?.[2]).toContain("while :; do sleep 1; done")
+    expect(holders[0]?.[2]).toContain("IFS= read -r _ || true")
+    expect(holders[0]?.[2]).not.toContain("cat >/dev/null")
     expect(holders[0]?.[2]).not.toMatch(/\b(?:lease|expires|date)\b/)
     expect(recovery?.[2]).toContain('"/proc/$pid/status"')
     expect(recovery?.[2]).toContain('"/proc/$pid/cmdline"')
+    expect(recovery?.[2]).toContain("flock -x 9")
+    expect(recovery?.[2]).toContain("*[!0-9a-f]*|'') exit 1")
+    expect(recovery?.[2]).toContain('[ "${#token}" = 32 ]')
+    expect(recovery?.[2]).toContain(canonicalTransactionPidAssertion)
+    expect(recovery?.[2]).toContain('stat -c %u "$candidate"')
+    expect(recovery?.[2]).toContain('stat -c %a "$candidate"')
+    expect(recovery?.[2]).toContain('stat -c %s "$candidate"')
     expect(ownedToken).toBeUndefined()
+    if (process.platform !== "linux" || Bun.which("flock") === null) return
 
     const directory = await mkdtemp(join(tmpdir(), "tend-lock-holder-"))
     const fakeBin = join(directory, "bin")
     const lockRoot = join(directory, "state")
     const lockPath = join(lockRoot, "provision.lock")
+    const gatePath = join(lockRoot, "provision.gate")
     const token = "0123456789abcdef0123456789abcdef"
     const uid = String(process.getuid?.() ?? 0)
     await mkdir(fakeBin)
     await mkdir(lockRoot)
+    await writeFile(gatePath, "", { mode: 0o600 })
     await writeFile(
       join(fakeBin, "stat"),
-      '#!/bin/sh\nprintf "%s\\n" "$TEND_TEST_UID"\n',
+      '#!/bin/sh\nexec /usr/bin/stat "$@"\n',
     )
     await writeFile(join(fakeBin, "sync"), "#!/bin/sh\nexit 0\n")
     await chmod(join(fakeBin, "stat"), 0o700)
@@ -1125,6 +1769,7 @@ ${signalBehavior}
         lockPath,
         uid,
         token,
+        gatePath,
       ],
       {
         env: {
@@ -1167,6 +1812,327 @@ ${signalBehavior}
     }
   })
 
+  test.skipIf(process.platform !== "linux" || Bun.which("flock") === null)(
+    "stale recovery re-proves replacement ownership, canonical PIDs, and closing markers under the exclusive gate",
+    async () => {
+      const stopAfterCapture = new Error("captured stale recovery")
+      let recoveryScript: string | undefined
+      let holderScript: string | undefined
+      const connection: SshConnection = {
+        id: "brian@dev.internal",
+        host: "dev-brian",
+        controlPath: "/tmp/tend-ssh-501/master.ctl",
+        ensureMaster: async () => {},
+        runRemote: async (argv) => {
+          const command = transactionCommandArgv(argv)
+          if (command.includes("tend-user-environment-probe")) {
+            return answer(0, "tend-user-environment-ready\n")
+          }
+          if (command[0] === "uname" && command[1] === "-s") {
+            return answer(0, "Linux\n")
+          }
+          if (command[0] === "uname" && command[1] === "-m") {
+            return answer(0, "x86_64\n")
+          }
+          if (command[0] === "id" && command[1] === "-u") {
+            return answer(0, "1000\n")
+          }
+          if (
+            command[3] === "tend-preflight" ||
+            command[3] === "tend-root-inspect" ||
+            command[3] === "tend-gate-inspect"
+          ) {
+            return answer(0)
+          }
+          if (command[3] === "tend-lock-inspect") {
+            return answer(0, "stale\n")
+          }
+          if (command[3] === "tend-lock-holder-inspect") {
+            return answer(0, "missing\n")
+          }
+          if (command[3] === "tend-lock-recover") {
+            recoveryScript = command[2]
+            throw stopAfterCapture
+          }
+          throw new Error(`unexpected command: ${command.join(" ")}`)
+        },
+        spawnRemote: async (argv) => {
+          holderScript = argv[2]
+          return {
+            exited: Promise.resolve(75),
+            releaseStdin: () => {},
+            kill: () => {},
+          }
+        },
+        forward: async () => {},
+        wrapAttach: (command) => command,
+      }
+      await expect(provisionerFor(connection).deploy()).rejects.toThrow(
+        "captured stale recovery",
+      )
+      expect(recoveryScript).toBeDefined()
+      expect(holderScript).toBeDefined()
+      if (recoveryScript === undefined || holderScript === undefined) return
+      expectExactTransactionGate(recoveryScript)
+      expect(recoveryScript).toContain(canonicalTransactionPidAssertion)
+
+      const root = await mkdtemp(join(tmpdir(), "tend-stale-reproof-"))
+      const gate = join(root, "provision.gate")
+      const lock = join(root, "provision.lock")
+      const ready = join(root, "shared-ready")
+      const validToken = "0123456789abcdef0123456789abcdef"
+      const validCandidate = join(root, `provision.owner-${validToken}`)
+      const uid = String(process.getuid?.() ?? 0)
+      await writeFile(gate, "", { mode: 0o600 })
+      await writeFile(validCandidate, `${validToken} 999999999 ${uid}\n`, {
+        mode: 0o600,
+      })
+      await link(validCandidate, lock)
+
+      const blocker = Bun.spawn(
+        [
+          "flock",
+          "-s",
+          gate,
+          "sh",
+          "-c",
+          'printf ready > "$1"; cat >/dev/null',
+          "tend-test-shared-gate",
+          ready,
+        ],
+        { stdin: "pipe", stdout: "ignore", stderr: "pipe" },
+      )
+      let recovery: ReturnType<typeof Bun.spawn> | undefined
+      try {
+        await waitForPath(ready)
+        recovery = Bun.spawn(
+          [
+            "sh",
+            "-c",
+            recoveryScript,
+            "tend-lock-recover",
+            root,
+            lock,
+            uid,
+            holderScript,
+            gate,
+          ],
+          { stdout: "ignore", stderr: "pipe" },
+        )
+        await Bun.sleep(50)
+        expect(recovery.exitCode).toBeNull()
+
+        await rm(lock)
+        await rm(validCandidate)
+        const replacementToken = "not-a-hex-token"
+        const replacementCandidate = join(
+          root,
+          `provision.owner-${replacementToken}`,
+        )
+        await writeFile(
+          replacementCandidate,
+          `${replacementToken} 999999999 ${uid}\n`,
+          { mode: 0o600 },
+        )
+        await link(replacementCandidate, lock)
+
+        blocker.stdin.end()
+        expect(await blocker.exited).toBe(0)
+        expect(await recovery.exited).not.toBe(0)
+        expect(await Bun.file(lock).exists()).toBe(true)
+        expect(await Bun.file(replacementCandidate).exists()).toBe(true)
+      } finally {
+        blocker.kill()
+        recovery?.kill()
+        await blocker.exited.catch(() => undefined)
+        await recovery?.exited.catch(() => undefined)
+        await rm(root, { recursive: true, force: true })
+      }
+
+      const liveRoot = await mkdtemp(join(tmpdir(), "tend-live-closing-"))
+      const liveGate = join(liveRoot, "provision.gate")
+      const liveLock = join(liveRoot, "provision.lock")
+      const liveCandidate = join(liveRoot, `provision.owner-${validToken}`)
+      const liveClosing = join(liveRoot, `provision.closing-${validToken}`)
+      const fakeBin = join(liveRoot, "bin")
+      const fakeFlock = join(fakeBin, "flock")
+      const flockReady = join(liveRoot, "flock-ready")
+      const flockRelease = join(liveRoot, "flock-release")
+      const realFlock = Bun.which("flock")
+      if (realFlock === null) return
+      await mkdir(fakeBin)
+      await writeFile(liveGate, "", { mode: 0o600 })
+      await writeFile(
+        fakeFlock,
+        `#!/bin/sh
+if [ "$1" = -x ] && [ "$2" = 9 ]; then
+  printf ready > "$TEND_FLOCK_READY"
+  while [ ! -e "$TEND_FLOCK_RELEASE" ]; do sleep 0.01; done
+fi
+exec ${realFlock} "$@"
+`,
+      )
+      await chmod(fakeFlock, 0o700)
+      const liveHolder = Bun.spawn(
+        [
+          "sh",
+          "-c",
+          holderScript,
+          "tend-lock-holder",
+          liveRoot,
+          liveLock,
+          uid,
+          validToken,
+          liveGate,
+        ],
+        {
+          env: {
+            ...process.env,
+            PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
+            TEND_FLOCK_READY: flockReady,
+            TEND_FLOCK_RELEASE: flockRelease,
+          },
+          stdin: "pipe",
+          stdout: "ignore",
+          stderr: "pipe",
+        },
+      )
+      try {
+        await waitForPath(liveLock)
+        liveHolder.stdin.end()
+        await waitForPath(flockReady)
+        const refused = Bun.spawnSync(
+          [
+            "sh",
+            "-c",
+            recoveryScript,
+            "tend-lock-recover",
+            liveRoot,
+            liveLock,
+            uid,
+            holderScript,
+            liveGate,
+          ],
+          { stdout: "pipe", stderr: "pipe" },
+        )
+        expect(refused.exitCode).toBe(75)
+        for (const path of [liveLock, liveCandidate, liveClosing]) {
+          expect(await Bun.file(path).exists()).toBe(true)
+        }
+
+        await writeFile(flockRelease, "release\n")
+        expect(await liveHolder.exited).toBe(0)
+        for (const path of [liveLock, liveCandidate, liveClosing]) {
+          expect(await Bun.file(path).exists()).toBe(false)
+        }
+      } finally {
+        liveHolder.stdin.end()
+        liveHolder.kill()
+        await liveHolder.exited.catch(() => undefined)
+        await rm(liveRoot, { recursive: true, force: true })
+      }
+
+      const deadRoot = await mkdtemp(join(tmpdir(), "tend-dead-closing-"))
+      const deadGate = join(deadRoot, "provision.gate")
+      const deadLock = join(deadRoot, "provision.lock")
+      const deadToken = "fedcba9876543210fedcba9876543210"
+      const deadCandidate = join(deadRoot, `provision.owner-${deadToken}`)
+      const deadClosing = join(deadRoot, `provision.closing-${deadToken}`)
+      const deadLine = `${deadToken} 999999999 ${uid}\n`
+      try {
+        await writeFile(deadGate, "", { mode: 0o600 })
+        await writeFile(deadCandidate, deadLine, { mode: 0o600 })
+        await link(deadCandidate, deadLock)
+        await writeFile(deadClosing, deadLine, { mode: 0o600 })
+        const recovered = Bun.spawnSync(
+          [
+            "sh",
+            "-c",
+            recoveryScript,
+            "tend-lock-recover",
+            deadRoot,
+            deadLock,
+            uid,
+            holderScript,
+            deadGate,
+          ],
+          { stdout: "pipe", stderr: "pipe" },
+        )
+        expect(recovered.exitCode).toBe(0)
+        for (const path of [deadLock, deadCandidate, deadClosing]) {
+          expect(await Bun.file(path).exists()).toBe(false)
+        }
+      } finally {
+        await rm(deadRoot, { recursive: true, force: true })
+      }
+
+      for (const pid of ["0", "00"]) {
+        for (const withClosing of [false, true]) {
+          const invalidRoot = await mkdtemp(
+            join(tmpdir(), "tend-invalid-owner-pid-"),
+          )
+          const invalidGate = join(invalidRoot, "provision.gate")
+          const invalidLock = join(invalidRoot, "provision.lock")
+          const invalidToken = "abcdef0123456789abcdef0123456789"
+          const invalidCandidate = join(
+            invalidRoot,
+            `provision.owner-${invalidToken}`,
+          )
+          const invalidClosing = join(
+            invalidRoot,
+            `provision.closing-${invalidToken}`,
+          )
+          const invalidLine = `${invalidToken} ${pid} ${uid}\n`
+          try {
+            await writeFile(invalidGate, "", { mode: 0o600 })
+            await writeFile(invalidCandidate, invalidLine, { mode: 0o600 })
+            await link(invalidCandidate, invalidLock)
+            if (withClosing) {
+              await writeFile(invalidClosing, invalidLine, { mode: 0o600 })
+            }
+            const beforeCandidate = await stat(invalidCandidate)
+            const beforeLock = await stat(invalidLock)
+
+            const refused = Bun.spawnSync(
+              [
+                "sh",
+                "-c",
+                recoveryScript,
+                "tend-lock-recover",
+                invalidRoot,
+                invalidLock,
+                uid,
+                holderScript,
+                invalidGate,
+              ],
+              { stdout: "pipe", stderr: "pipe" },
+            )
+            expect(refused.exitCode).not.toBe(0)
+            expect(await Bun.file(invalidLock).exists()).toBe(true)
+            expect(await Bun.file(invalidCandidate).exists()).toBe(true)
+            expect(await readFile(invalidLock, "utf8")).toBe(invalidLine)
+            expect(await readFile(invalidCandidate, "utf8")).toBe(invalidLine)
+            const afterCandidate = await stat(invalidCandidate)
+            const afterLock = await stat(invalidLock)
+            expect({ dev: afterCandidate.dev, ino: afterCandidate.ino }).toEqual(
+              { dev: beforeCandidate.dev, ino: beforeCandidate.ino },
+            )
+            expect({ dev: afterLock.dev, ino: afterLock.ino }).toEqual({
+              dev: beforeLock.dev,
+              ino: beforeLock.ino,
+            })
+            expect(await Bun.file(invalidClosing).exists()).toBe(withClosing)
+            if (withClosing) {
+              expect(await readFile(invalidClosing, "utf8")).toBe(invalidLine)
+            }
+          } finally {
+            await rm(invalidRoot, { recursive: true, force: true })
+          }
+        }
+      }
+    },
+  )
+
   test("a proved orphan socket is recovered only under the exact transaction lock", async () => {
     let staleSocket = true
     let started = false
@@ -1182,12 +2148,7 @@ ${signalBehavior}
         return started
           ? answer(
               0,
-              JSON.stringify({
-                protocolVersion: 1,
-                daemonInstanceId: "remote",
-                buildId: "0.1.7",
-                status: "ready",
-              }),
+              artifactHealth(),
             )
           : answer(7)
       }
@@ -1201,7 +2162,7 @@ ${signalBehavior}
       return answer(0)
     })
 
-    await expect(provisionerFor(fake.connection).ensure()).resolves.toEqual({
+    await expect(provisionerFor(fake.connection).deploy()).resolves.toEqual({
       machineId: "brian@dev.internal",
       socketPath: "/tmp/tend-ssh-501/remote.sock",
     })
@@ -1215,6 +2176,8 @@ ${signalBehavior}
     expect(acquire).toBeGreaterThanOrEqual(0)
     expect(recover).toBeGreaterThan(acquire)
     const recoveryScript = fake.calls[recover]?.[2]
+    expectExactTransactionGate(recoveryScript)
+    expect(recoveryScript).toContain(canonicalTransactionPidAssertion)
     expect(recoveryScript).toContain('[ -S "$socket" ]')
     expect(recoveryScript).toContain('stat -c %u "$socket"')
     expect(recoveryScript).toContain('"/proc/$pid"')
@@ -1238,7 +2201,7 @@ ${signalBehavior}
       throw new Error(`mutation reached: ${argv.join(" ")}`)
     })
 
-    await expect(provisionerFor(fake.connection).ensure()).rejects.toThrow(
+    await expect(provisionerFor(fake.connection).deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
     )
     const labels = fake.calls.map((argv) => argv[3] ?? argv[0]!)
@@ -1269,7 +2232,7 @@ ${signalBehavior}
       return answer(0)
     })
 
-    await expect(provisionerFor(fake.connection).ensure()).rejects.toThrow(
+    await expect(provisionerFor(fake.connection).deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
     )
     const acquire = fake.calls.find((argv) => argv[3] === "tend-lock-holder")
@@ -1305,7 +2268,7 @@ ${signalBehavior}
 
     let observed: unknown
     try {
-      await provisionerFor(fake.connection).ensure()
+      await provisionerFor(fake.connection).deploy()
     } catch (error) {
       observed = error
     }
@@ -1352,7 +2315,7 @@ ${signalBehavior}
       }
       let captured: { readonly error: unknown } | undefined
       try {
-        await provisionerFor(fake.connection).ensure()
+        await provisionerFor(fake.connection).deploy()
       } catch (error) {
         captured = { error }
       }
@@ -1388,12 +2351,7 @@ ${signalBehavior}
         return started
           ? answer(
               0,
-              JSON.stringify({
-                protocolVersion: 1,
-                daemonInstanceId: "remote",
-                buildId: "0.1.7",
-                status: "ready",
-              }),
+              artifactHealth(),
             )
           : answer(7)
       }
@@ -1408,6 +2366,11 @@ ${signalBehavior}
       const holder = await spawnRemote(argv)
       return {
         exited: holder.exited,
+        releaseStdin: () => {
+          const releasedMine = sharedLock.token === token
+          holder.releaseStdin()
+          if (releasedMine) sharedLock.token = successor
+        },
         kill: (signal) => {
           const releasedMine = sharedLock.token === token
           holder.kill(signal)
@@ -1416,7 +2379,7 @@ ${signalBehavior}
       }
     }
 
-    await expect(provisionerFor(fake.connection).ensure()).resolves.toEqual({
+    await expect(provisionerFor(fake.connection).deploy()).resolves.toEqual({
       machineId: "brian@dev.internal",
       socketPath: "/tmp/tend-ssh-501/remote.sock",
     })
@@ -1446,12 +2409,7 @@ ${signalBehavior}
       if (argv[0] === "curl") {
         return answer(
           0,
-          JSON.stringify({
-            protocolVersion: 1,
-            daemonInstanceId: "remote",
-            buildId: "0.1.7",
-            status: "ready",
-          }),
+          artifactHealth(),
         )
       }
       if (argv[3] === "tend-lock-stop") {
@@ -1468,16 +2426,30 @@ ${signalBehavior}
         exited: new Promise((resolve) => {
           finishLocal = resolve
         }),
+        releaseStdin: () => finishLocal(0),
         kill: () => finishLocal(0),
       }
     }
 
-    await provisionerFor(fake.connection).ensure()
+    await provisionerFor(fake.connection).deploy()
     if (stopCommand === undefined) throw new Error("lock stop was not issued")
     const command: string[] = stopCommand
     const stopScript = command[2]!
+    expect(stopScript).toContain(
+      '[ "$gate" = "$root/provision.gate" ] || return 1',
+    )
     const holderScript = command[8]!
-    expect(command.slice(9)).toEqual(["/proc", "kill"])
+    expect(command.slice(9)).toEqual([
+      "/proc",
+      "kill",
+      "/tmp/tend-daemon-1000/provision.gate",
+    ])
+    expect(stopScript).toContain("flock -x 9")
+    expect(stopScript).toContain(
+      `${canonicalTransactionPidAssertion} || return 1`,
+    )
+    expect(stopScript).toMatch(/flock -x 9[\s\S]*ownership_is_exact/)
+    if (process.platform !== "linux" || Bun.which("flock") === null) return
 
     const token = "0123456789abcdef0123456789abcdef"
     const otherToken = "fedcba9876543210fedcba9876543210"
@@ -1505,6 +2477,7 @@ ${signalBehavior}
       const directory = await mkdtemp(join(tmpdir(), "tend-lock-stop-"))
       const root = join(directory, "state")
       const lock = join(root, "provision.lock")
+      const gate = join(root, "provision.gate")
       const candidate = join(root, `provision.owner-${token}`)
       const procRoot = join(directory, "proc")
       const procPid = join(procRoot, pid)
@@ -1512,9 +2485,13 @@ ${signalBehavior}
       const signalLog = join(directory, "signals")
       const graceEntered = join(directory, "grace-entered")
       const graceRelease = join(directory, "grace-release")
+      const sharedEntered = join(directory, "shared-entered")
+      const sharedRelease = join(directory, "shared-release")
       const signalCommand = join(fakeBin, "signal")
+      let sharedGate: ReturnType<typeof Bun.spawn> | undefined
       try {
         await mkdir(root)
+        await writeFile(gate, "", { mode: 0o600 })
         await mkdir(procRoot)
         await mkdir(procPid)
         await mkdir(fakeBin)
@@ -1549,6 +2526,7 @@ ${signalBehavior}
           lock,
           uid,
           token,
+          gate,
           "",
         ].join("\0")
         await writeFile(
@@ -1605,6 +2583,23 @@ done
 `,
           { mode: 0o700 },
         )
+        if (signalMode === "kill-success") {
+          sharedGate = Bun.spawn(
+            [
+              "flock",
+              "-s",
+              gate,
+              "/bin/sh",
+              "-c",
+              ': > "$1"; while [ ! -e "$2" ]; do /bin/sleep 0.01; done',
+              "tend-test-shared-gate",
+              sharedEntered,
+              sharedRelease,
+            ],
+            { stdout: "pipe", stderr: "pipe" },
+          )
+          await waitForPath(sharedEntered)
+        }
         const child = Bun.spawn(
           [
             "sh",
@@ -1618,6 +2613,7 @@ done
             holderScript,
             procRoot,
             signalCommand,
+            gate,
           ],
           {
             env: {
@@ -1639,6 +2635,7 @@ done
         let enteredTermGrace: boolean | undefined
         let runningDuringTermGrace: boolean | undefined
         let lockAbsentDuringTermGrace: boolean | undefined
+        let killWaitedForShared: boolean | undefined
         if (signalMode === "pathless-live") {
           for (let attempt = 0; attempt < 500; attempt += 1) {
             if (child.exitCode !== null) break
@@ -1654,6 +2651,16 @@ done
             await writeFile(graceRelease, "release\n")
           }
         }
+        if (signalMode === "kill-success") {
+          await Bun.sleep(2_250)
+          const signals = (await Bun.file(signalLog).exists())
+            ? await Bun.file(signalLog).text()
+            : ""
+          killWaitedForShared =
+            child.exitCode === null && signals === "-TERM\n"
+          await writeFile(sharedRelease, "release\n")
+          await sharedGate?.exited
+        }
         const [exitCode, stdout, stderr] = await Promise.all([
           child.exited,
           new Response(child.stdout).text(),
@@ -1666,12 +2673,14 @@ done
           enteredTermGrace,
           runningDuringTermGrace,
           lockAbsentDuringTermGrace,
+          killWaitedForShared,
           signals: (await Bun.file(signalLog).exists())
             ? await Bun.file(signalLog).text()
             : "",
           lockExists: await Bun.file(lock).exists(),
         }
       } finally {
+        sharedGate?.kill()
         await rm(directory, { recursive: true, force: true })
       }
     }
@@ -1716,6 +2725,7 @@ done
       exitCode: 0,
       signals: "-TERM\n-KILL\n",
       lockExists: true,
+      killWaitedForShared: true,
     })
     expect(await runStop("none", "survive")).toMatchObject({
       exitCode: 1,
@@ -1732,7 +2742,7 @@ done
     })
 
     await expect(
-      provisionerFor(fixture.fake.connection).ensure(),
+      provisionerFor(fixture.fake.connection).deploy(),
     ).resolves.toEqual({
       machineId: "brian@dev.internal",
       socketPath: "/tmp/tend-ssh-501/remote.sock",
@@ -1773,7 +2783,7 @@ done
     }
 
     await expect(
-      provisionerFor(fixture.fake.connection).ensure(),
+      provisionerFor(fixture.fake.connection).deploy(),
     ).resolves.toEqual({
       machineId: "brian@dev.internal",
       socketPath: "/tmp/tend-ssh-501/remote.sock",
@@ -1789,7 +2799,7 @@ done
     const fixture = retainedRemoteHolderFixture(() => answer(1))
 
     await expect(
-      provisionerFor(fixture.fake.connection).ensure(),
+      provisionerFor(fixture.fake.connection).deploy(),
     ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
     expect(fixture.sharedLock.token).toBeDefined()
     expect(fixture.forwards()).toBe(0)
@@ -1803,11 +2813,15 @@ done
     fixture.fake.connection.spawnRemote = async (argv) => {
       fixture.fake.calls.push([...argv])
       fixture.sharedLock.token = argv[7]
-      return { exited: new Promise(() => {}), kill: () => {} }
+      return {
+        exited: new Promise(() => {}),
+        releaseStdin: () => {},
+        kill: () => {},
+      }
     }
 
     await expect(
-      provisionerFor(fixture.fake.connection).ensure(),
+      provisionerFor(fixture.fake.connection).deploy(),
     ).rejects.toThrow("An SSH process could not be stopped.")
     expect(
       fixture.fake.calls.filter((argv) => argv[3] === "tend-lock-stop"),
@@ -1823,7 +2837,7 @@ done
       throw transportFailure
     })
 
-    await expect(provisionerFor(fixture.fake.connection).ensure()).rejects.toBe(
+    await expect(provisionerFor(fixture.fake.connection).deploy()).rejects.toBe(
       transportFailure,
     )
     expect(fixture.forwards()).toBe(0)
@@ -1840,13 +2854,13 @@ done
       fixture.fake.connection,
     )
     fixture.fake.connection.runRemote = async (argv, options) => {
-      if (argv[3] === "tend-recover") throw primary
+      if (transactionCommandArgv(argv)[3] === "tend-recover") throw primary
       return runRemote(argv, options)
     }
 
     let observed: unknown
     try {
-      await provisionerFor(fixture.fake.connection).ensure()
+      await provisionerFor(fixture.fake.connection).deploy()
     } catch (error) {
       observed = error
     }
@@ -1871,12 +2885,7 @@ done
         return started
           ? answer(
               0,
-              JSON.stringify({
-                protocolVersion: 1,
-                daemonInstanceId: "remote",
-                buildId: "0.1.7",
-                status: "ready",
-              }),
+              artifactHealth(),
             )
           : answer(7)
       }
@@ -1898,6 +2907,10 @@ done
       const holder = await spawnRemote(argv)
       return {
         exited: holder.exited,
+        releaseStdin: () => {
+          releasing = true
+          holder.releaseStdin()
+        },
         kill: (signal) => {
           releasing = true
           holder.kill(signal)
@@ -1905,7 +2918,7 @@ done
       }
     }
 
-    await expect(provisionerFor(fake.connection).ensure()).rejects.toThrow(
+    await expect(provisionerFor(fake.connection).deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
     )
     expect(
@@ -1936,12 +2949,7 @@ done
           return running
             ? answer(
                 0,
-                JSON.stringify({
-                  protocolVersion: 1,
-                  daemonInstanceId: "remote",
-                  buildId: "0.1.7",
-                  status: "ready",
-                }),
+                artifactHealth(),
               )
             : answer(7)
         }
@@ -1955,7 +2963,7 @@ done
         return answer(0)
       })
 
-      await provisionerFor(fake.connection).ensure()
+      await provisionerFor(fake.connection).deploy()
 
       const labels = fake.calls.map((argv) =>
         argv[3]?.startsWith("tend-") ? argv[3] : argv[0]!,
@@ -1969,6 +2977,12 @@ done
       expect(activate).toBeGreaterThan(retire)
       expect(start).toBeGreaterThan(activate)
       expect(fake.calls[retire]?.[2]).toContain('cmp -s - "/proc/$pid/cmdline"')
+      expect(fake.calls[retire]?.[2]).toContain(
+        '--artifact-manifest-path "$manifest"',
+      )
+      expect(fake.calls[retire]).toContain(
+        "/tmp/tend-daemon-1000/active/manifest",
+      )
       expect(fake.calls[retire]?.[2]).toContain("$runtime (deleted)")
       expect(fake.calls[retire]?.[2]).toContain(`kill -KILL "$pid"
   attempt=0
@@ -2010,12 +3024,7 @@ done
       if (argv[0] === "curl") {
         return answer(
           0,
-          JSON.stringify({
-            protocolVersion: 1,
-            daemonInstanceId: "remote",
-            buildId: "0.1.7",
-            status: "ready",
-          }),
+          artifactHealth(),
         )
       }
       return answer(0)
@@ -2026,6 +3035,7 @@ done
       buildId: "0.1.7",
       bunVersion: "1.3.5",
       localSocketPath: "/tmp/tend-ssh-501/remote.sock",
+      readArtifactDescriptor: async () => testArtifacts().descriptor,
       readRuntimeArchive: async () => {
         events.push("runtime-read")
         throw new Error("carried runtime is unreadable")
@@ -2038,8 +3048,8 @@ done
       sleep: async () => {},
     })
 
-    await expect(provisioner.ensure()).rejects.toThrow(
-      "carried runtime is unreadable",
+    await expect(provisioner.deploy()).rejects.toThrow(
+      'The machine "brian@dev.internal" is unreachable.',
     )
 
     const labels = fake.calls.map((argv) =>
@@ -2077,6 +3087,10 @@ done
 
   test("two independent provisioners serialize different builds and the waiter re-probes", async () => {
     const sharedLock: { token?: string } = {}
+    const artifactsByBuild = new Map<
+      string,
+      ReturnType<typeof testArtifacts>
+    >()
     let activeBuild: string | undefined
     let stagedBuild: string | undefined
     let firstMutationEntered!: () => void
@@ -2103,17 +3117,10 @@ done
         return answer(0, activeBuild === undefined ? "missing\n" : "valid\n")
       }
       if (argv[0] === "curl") {
-        return activeBuild === undefined
-          ? answer(7)
-          : answer(
-              0,
-              JSON.stringify({
-                protocolVersion: 1,
-                daemonInstanceId: "remote",
-                buildId: activeBuild,
-                status: "ready",
-              }),
-            )
+        if (activeBuild === undefined) return answer(7)
+        const artifacts = artifactsByBuild.get(activeBuild)
+        if (artifacts === undefined) throw new Error("missing build artifacts")
+        return answer(0, artifactHealth(activeBuild, artifacts))
       }
       if (argv[0] === "test") return answer(1)
       if (argv[3] === "tend-artifact-state") {
@@ -2149,23 +3156,27 @@ done
     }
     const first = connectionWith(remote, sharedLock)
     const second = connectionWith(remote, sharedLock)
-    const make = (connection: SshConnection, buildId: string) =>
-      createRemoteDaemonProvisioner({
+    const make = (connection: SshConnection, buildId: string) => {
+      const artifacts = testArtifacts(buildId)
+      artifactsByBuild.set(buildId, artifacts)
+      return createRemoteDaemonProvisioner({
         connection,
         buildId,
         bunVersion: "1.3.5",
         localSocketPath: `/tmp/${buildId}.sock`,
-        readRuntimeArchive: async () => Bun.gzipSync(new Uint8Array([1])),
-        readDaemonBundle: async () => new TextEncoder().encode(buildId),
+        readArtifactDescriptor: async () => artifacts.descriptor,
+        readRuntimeArchive: async () => artifacts.runtimeArchive,
+        readDaemonBundle: async () => artifacts.daemonBundle,
         sleep: async () => Bun.sleep(1),
       })
+    }
 
-    const firstEnsure = make(first.connection, "0.1.7-a").ensure()
+    const firstDeployment = make(first.connection, "0.1.7-a").deploy()
     await firstMutation
-    const secondEnsure = make(second.connection, "0.1.7-b").ensure()
+    const secondDeployment = make(second.connection, "0.1.7-b").deploy()
     await Promise.resolve()
     releaseFirstMutation()
-    await Promise.all([firstEnsure, secondEnsure])
+    await Promise.all([firstDeployment, secondDeployment])
 
     expect(starts).toEqual(["0.1.7-a", "0.1.7-b"])
     const secondLabels = second.calls.map((argv) =>
@@ -2194,11 +3205,14 @@ done
       controlPath: "/tmp/tend-ssh-501/master.ctl",
       ensureMaster: async () => {},
       runRemote: async (argv) => {
-        calls.push([...argv])
-        if (argv.includes("tend-user-environment-probe")) {
+        const command = transactionCommandArgv(argv)
+        calls.push([...command])
+        if (command.includes("tend-user-environment-probe")) {
           return answer(0, "tend-user-environment-ready\n")
         }
-        const label = argv[3]?.startsWith("tend-") ? argv[3] : argv[0]!
+        const label = command[3]?.startsWith("tend-")
+          ? command[3]
+          : command[0]!
         if (
           holderExited &&
           label !== "tend-lock-inspect" &&
@@ -2206,10 +3220,12 @@ done
         ) {
           labelsAfterLoss.push(label)
         }
-        if (argv[0] === "uname" && argv[1] === "-s") return answer(0, "Linux\n")
-        if (argv[0] === "uname" && argv[1] === "-m")
+        if (command[0] === "uname" && command[1] === "-s")
+          return answer(0, "Linux\n")
+        if (command[0] === "uname" && command[1] === "-m")
           return answer(0, "x86_64\n")
-        if (argv[0] === "id" && argv[1] === "-u") return answer(0, "1000\n")
+        if (command[0] === "id" && command[1] === "-u")
+          return answer(0, "1000\n")
         if (label === "tend-preflight" || label === "tend-prepare") {
           return answer(0)
         }
@@ -2220,7 +3236,7 @@ done
               ? "stale\n"
               : lockToken === undefined
                 ? "missing\n"
-                : lockToken === argv[7]
+                  : lockToken === command[7]
                   ? "mine\n"
                   : "busy\n",
           )
@@ -2248,6 +3264,10 @@ done
         })
         return {
           exited,
+          releaseStdin: () => {
+            lockToken = undefined
+            finishHolder(0)
+          },
           kill: () => {
             lockToken = undefined
             finishHolder(0)
@@ -2260,7 +3280,7 @@ done
       wrapAttach: (command) => command,
     }
 
-    await expect(provisionerFor(connection).ensure()).rejects.toThrow(
+    await expect(provisionerFor(connection).deploy()).rejects.toThrow(
       'The machine "brian@dev.internal" is unreachable.',
     )
     expect(
@@ -2273,6 +3293,645 @@ done
     expect(labelsAfterLoss).toEqual([])
     expect(forwarded).toBe(false)
   })
+
+  test("every transaction command is admitted through the stable shared gate without changing launcher identity", async () => {
+    const fake = await captureProvisionScripts()
+    const holder = fake.rawCalls.find(
+      (argv) => argv[3] === "tend-lock-holder",
+    )
+    const gated = fake.rawCalls.find(
+      (argv) => argv[3] === "tend-transaction-command",
+    )
+    const inspectLock = fake.calls.find(
+      (argv) => argv[3] === "tend-lock-inspect",
+    )
+    const start = fake.calls.find((argv) => argv[3] === "tend-start")
+    const gatedStart = fake.rawCalls.find(
+      (argv) =>
+        argv[3] === "tend-transaction-command" &&
+        transactionCommandArgv(argv)[3] === "tend-start",
+    )
+
+    expect(holder).toBeDefined()
+    expect(holder?.[2]).toContain("IFS= read -r _ || true")
+    expect(holder?.[2]).not.toContain("cat >/dev/null")
+    expect(holder?.[2]).toContain('flock -x 9')
+    expect(holder?.[2]).toContain("provision.closing-$token")
+    expect(holder?.[8]).toBe("/tmp/tend-daemon-1000/provision.gate")
+    expect(gated).toBeDefined()
+    expectExactTransactionGate(gated?.[2])
+    expectExactTransactionGate(inspectLock?.[2])
+    expect(gated?.[2]).toContain("[1-9][0-9]{0,9}")
+    expect(inspectLock?.[2]).toContain(canonicalTransactionPidAssertion)
+    expect(gated?.[2]).toContain('exec 9<"$gate"')
+    expect(gated?.[2]).toContain('flock -s 9')
+    expect(gated?.[2]).toContain('[ ! -e "$closing" ]')
+    expect(gated?.[2]).toContain('"/proc/$$/fd/9" -ef "$gate"')
+    expect(gated?.[2]).toContain('"$candidate" -ef "$lock"')
+    expect(gated?.[2]).toContain('cmp -s - "/proc/$pid/cmdline"')
+    expect(gated?.[2]).toContain('exec "$@"')
+    expect(gatedStart).toBeDefined()
+    expect(start).toBeDefined()
+    if (gatedStart === undefined || start === undefined) return
+    expect(transactionCommandArgv(gatedStart)).toEqual(start)
+    expect(start[2]).toContain(
+      '(\n  exec 9>&-\n  exec nohup "$@" </dev/null >/dev/null 2>&1\n) &',
+    )
+  })
+
+  test("the daemon child cannot inherit the transaction gate descriptor", async () => {
+    const fake = await captureProvisionScripts()
+    const startScript = fake.calls.find(
+      (argv) => argv[3] === "tend-start",
+    )?.[2]
+    expect(startScript).toBeDefined()
+    if (startScript === undefined) return
+
+    const directory = await mkdtemp(join(tmpdir(), "tend-daemon-gate-fd-"))
+    const gate = join(directory, "provision.gate")
+    const observed = join(directory, "observed")
+    await writeFile(gate, "", { mode: 0o600 })
+    try {
+      const launcher = Bun.spawn(
+        [
+          "/bin/sh",
+          "-c",
+          'exec 9<"$1"; shift; exec "$@"',
+          "tend-test-gate-opener",
+          gate,
+          "/bin/sh",
+          "-c",
+          startScript,
+          "tend-start",
+          "/bin/sh",
+          "-c",
+          'if [ -e "/proc/$$/fd/9" ] || [ -e "/dev/fd/9" ]; then printf open > "$1"; else printf closed > "$1"; fi',
+          "tend-test-daemon-child",
+          observed,
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+      const [exitCode, stdout, stderr] = await Promise.all([
+        launcher.exited,
+        new Response(launcher.stdout).text(),
+        new Response(launcher.stderr).text(),
+      ])
+      expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" })
+      expect(stdout).toMatch(/^[1-9][0-9]*\n$/)
+      await waitForPath(observed)
+      expect(await readFile(observed, "utf8")).toBe("closed")
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  test.skipIf(process.platform !== "linux" || Bun.which("flock") === null)(
+    "daemon launch keeps cleanup behind the fork while only the persistent child closes the gate",
+    async () => {
+      const fake = await captureProvisionScripts()
+      const holderScript = fake.rawCalls.find(
+        (argv) => argv[3] === "tend-lock-holder",
+      )?.[2]
+      const transactionScript = fake.rawCalls.find(
+        (argv) => argv[3] === "tend-transaction-command",
+      )?.[2]
+      const startScript = fake.calls.find(
+        (argv) => argv[3] === "tend-start",
+      )?.[2]
+      expect(holderScript).toBeDefined()
+      expect(transactionScript).toBeDefined()
+      expect(startScript).toBeDefined()
+      if (
+        holderScript === undefined ||
+        transactionScript === undefined ||
+        startScript === undefined
+      ) {
+        return
+      }
+
+      const root = await mkdtemp(join(tmpdir(), "tend-start-gate-fork-"))
+      const lock = join(root, "provision.lock")
+      const gate = join(root, "provision.gate")
+      const admitted = join(root, "admitted")
+      const releaseFork = join(root, "release-fork")
+      const childReady = join(root, "child-ready")
+      const childGate = join(root, "child-gate")
+      const releaseChild = join(root, "release-child")
+      const token = "0123456789abcdef0123456789abcdef"
+      const uid = String(process.getuid?.() ?? 0)
+      const closing = join(root, `provision.closing-${token}`)
+      await writeFile(gate, "", { mode: 0o600 })
+      const holder = Bun.spawn(
+        [
+          "sh",
+          "-c",
+          holderScript,
+          "tend-lock-holder",
+          root,
+          lock,
+          uid,
+          token,
+          gate,
+        ],
+        { stdin: "pipe", stdout: "ignore", stderr: "pipe" },
+      )
+      let childPid: string | undefined
+      let start: ReturnType<typeof Bun.spawn> | undefined
+      try {
+        await waitForPath(lock)
+        const order: string[] = []
+        const started = Bun.spawn(
+          [
+            "sh",
+            "-c",
+            transactionScript,
+            "tend-transaction-command",
+            root,
+            lock,
+            gate,
+            uid,
+            token,
+            holderScript,
+            "/bin/sh",
+            "-c",
+            'printf admitted > "$1"; while [ ! -e "$2" ]; do sleep 0.01; done; shift 2; exec "$@"',
+            "tend-test-start-admission",
+            admitted,
+            releaseFork,
+            "/bin/sh",
+            "-c",
+            startScript,
+            "tend-start",
+            "/bin/sh",
+            "-c",
+            'if [ -e "/proc/$$/fd/9" ]; then printf open > "$1"; else printf closed > "$1"; fi; printf ready > "$2"; while [ ! -e "$3" ]; do sleep 0.01; done',
+            "tend-test-daemon-child",
+            childGate,
+            childReady,
+            releaseChild,
+          ],
+          { stdout: "pipe", stderr: "pipe" },
+        )
+        start = started
+        const startExit = started.exited.then((exitCode) => {
+          order.push("start")
+          return exitCode
+        })
+        const holderExit = holder.exited.then((exitCode) => {
+          order.push("holder")
+          return exitCode
+        })
+        await waitForPath(admitted)
+        holder.stdin.end()
+        await waitForPath(closing)
+        expect(holder.exitCode).toBeNull()
+        expect(await Bun.file(lock).exists()).toBe(true)
+
+        await writeFile(releaseFork, "release\n")
+        await waitForPath(childReady)
+        const [startCode, holderCode, stdout, stderr] = await Promise.all([
+          startExit,
+          holderExit,
+          new Response(started.stdout).text(),
+          new Response(started.stderr).text(),
+        ])
+        expect({ startCode, holderCode, stderr }).toEqual({
+          startCode: 0,
+          holderCode: 0,
+          stderr: "",
+        })
+        expect(order).toEqual(["start", "holder"])
+        expect(await readFile(childGate, "utf8")).toBe("closed")
+        childPid = stdout.trim()
+        expect(childPid).toMatch(/^[1-9][0-9]*$/)
+        expect(
+          Bun.spawnSync([
+            "/bin/sh",
+            "-c",
+            'kill -0 "$1"',
+            "tend-test-child-probe",
+            childPid!,
+          ]).exitCode,
+        ).toBe(0)
+        expect(await Bun.file(lock).exists()).toBe(false)
+        expect(await Bun.file(closing).exists()).toBe(false)
+
+        await writeFile(releaseChild, "release\n")
+        let childRetired = false
+        for (let attempt = 0; attempt < 200; attempt += 1) {
+          const statusPath = `/proc/${childPid}/status`
+          if (!(await Bun.file(statusPath).exists())) {
+            childRetired = true
+            break
+          }
+          if (/^State:\s+Z/m.test(await Bun.file(statusPath).text())) {
+            childRetired = true
+            break
+          }
+          await Bun.sleep(5)
+        }
+        expect(childRetired).toBe(true)
+      } finally {
+        holder.stdin.end()
+        holder.kill()
+        start?.kill()
+        if (childPid !== undefined && /^[1-9][0-9]*$/.test(childPid)) {
+          Bun.spawnSync([
+            "/bin/sh",
+            "-c",
+            'kill -KILL "$1"',
+            "tend-test-child-retire",
+            childPid,
+          ])
+        }
+        await holder.exited.catch(() => undefined)
+        await start?.exited.catch(() => undefined)
+        await rm(root, { recursive: true, force: true })
+      }
+    },
+  )
+
+  test("the private gate is created once and protected by recovery and GC inventories", async () => {
+    const fake = await captureProvisionScripts(answer(2))
+    const inspect = fake.calls.find(
+      (argv) => argv[3] === "tend-gate-inspect",
+    )
+    const prepare = fake.calls.find(
+      (argv) => argv[3] === "tend-gate-prepare",
+    )
+    const recover = fake.calls.find((argv) => argv[3] === "tend-recover")
+    const recoveryCheck = fake.calls.find(
+      (argv) => argv[3] === "tend-recovery-mutation-check",
+    )
+    const gc = fake.calls.find((argv) => argv[3] === "tend-gc")
+
+    expectExactTransactionGate(recoveryCheck?.[2])
+
+    expect(inspect?.[4]).toBe("/tmp/tend-daemon-1000/provision.gate")
+    for (const command of [inspect, prepare]) {
+      expect(command?.[2]).toContain("provision.lock")
+      expect(command?.[2]).toContain("provision.owner-*")
+      expect(command?.[2]).toContain("provision.closing-*")
+    }
+    for (const command of [inspect, recover, recoveryCheck, gc]) {
+      expect(command?.[2]).toContain('stat -c %h')
+    }
+    for (const command of [recover, recoveryCheck, gc]) {
+      expect(command?.[2]).toContain("provision.gate")
+    }
+    expect(prepare).toBeDefined()
+    if (prepare === undefined || process.platform !== "linux") return
+
+    const directory = await mkdtemp(join(tmpdir(), "tend-provision-gate-"))
+    const gate = join(directory, "provision.gate")
+    const uid = String(process.getuid?.() ?? 0)
+    try {
+      await writeFile(join(directory, "provision.lock"), "legacy\n", {
+        mode: 0o600,
+      })
+      const legacyInspection = Bun.spawnSync(
+        ["/bin/sh", "-c", inspect?.[2] ?? "exit 1", "tend-gate-inspect", gate, uid],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+      expect(legacyInspection.exitCode).toBe(3)
+      const legacyPreparation = Bun.spawnSync(
+        ["/bin/sh", "-c", prepare[2]!, "tend-gate-prepare", gate, uid],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+      expect(legacyPreparation.exitCode).not.toBe(0)
+      expect(await Bun.file(gate).exists()).toBe(false)
+      await rm(join(directory, "provision.lock"))
+
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const created = Bun.spawnSync(
+          ["/bin/sh", "-c", prepare[2]!, "tend-gate-prepare", gate, uid],
+          { stdout: "pipe", stderr: "pipe" },
+        )
+        expect(created.exitCode).toBe(0)
+      }
+      const first = await stat(gate)
+      const checked = Bun.spawnSync(
+        ["/bin/sh", "-c", inspect?.[2] ?? "exit 1", "tend-gate-inspect", gate, uid],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+      expect(checked.exitCode).toBe(0)
+      const second = await stat(gate)
+      expect({ dev: second.dev, ino: second.ino }).toEqual({
+        dev: first.dev,
+        ino: first.ino,
+      })
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
+  test("a missing gate with visible pre-gate ownership fails closed before acquisition", async () => {
+    const fake = connectionWith(
+      (argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") {
+          return answer(0, "Linux\n")
+        }
+        if (argv[0] === "uname" && argv[1] === "-m") {
+          return answer(0, "x86_64\n")
+        }
+        if (argv[0] === "id" && argv[1] === "-u") {
+          return answer(0, "1000\n")
+        }
+        if (argv[3] === "tend-preflight") return answer(0)
+        throw new Error(`unexpected command: ${argv.join(" ")}`)
+      },
+      {},
+      answer(0, "tend-user-environment-ready\n"),
+      answer(3),
+    )
+
+    await expect(provisionerFor(fake.connection).deploy()).rejects.toThrow(
+      'The machine "brian@dev.internal" is unreachable.',
+    )
+    expect(
+      fake.rawCalls.some((argv) => argv[3] === "tend-gate-prepare"),
+    ).toBe(false)
+    expect(
+      fake.rawCalls.some((argv) => argv[3] === "tend-lock-holder"),
+    ).toBe(false)
+  })
+
+  test.skipIf(process.platform !== "linux" || Bun.which("flock") === null)(
+    "holder EOF waits for an admitted mutation and a late old-token mutation is refused",
+    async () => {
+      const fake = await captureProvisionScripts()
+      const holderScript = fake.rawCalls.find(
+        (argv) => argv[3] === "tend-lock-holder",
+      )?.[2]
+      const transactionScript = fake.rawCalls.find(
+        (argv) => argv[3] === "tend-transaction-command",
+      )?.[2]
+      expect(holderScript).toBeDefined()
+      expect(transactionScript).toBeDefined()
+      if (holderScript === undefined || transactionScript === undefined) return
+
+      const root = await mkdtemp(join(tmpdir(), "tend-gate-drain-"))
+      const lock = join(root, "provision.lock")
+      const gate = join(root, "provision.gate")
+      const entered = join(root, "entered")
+      const release = join(root, "release")
+      const late = join(root, "late")
+      const token = "0123456789abcdef0123456789abcdef"
+      const uid = String(process.getuid?.() ?? 0)
+      const closing = join(root, `provision.closing-${token}`)
+      await writeFile(gate, "", { mode: 0o600 })
+      const holder = Bun.spawn(
+        [
+          "sh",
+          "-c",
+          holderScript,
+          "tend-lock-holder",
+          root,
+          lock,
+          uid,
+          token,
+          gate,
+        ],
+        { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+      )
+      let first: ReturnType<typeof Bun.spawn> | undefined
+      let lateAttempt: ReturnType<typeof Bun.spawn> | undefined
+      try {
+        await waitForPath(lock)
+        first = Bun.spawn(
+          [
+            "sh",
+            "-c",
+            transactionScript,
+            "tend-transaction-command",
+            root,
+            lock,
+            gate,
+            uid,
+            token,
+            holderScript,
+            "/bin/sh",
+            "-c",
+            'printf entered > "$1"; while [ ! -e "$2" ]; do sleep 0.01; done; printf drained >> "$1"',
+            "tend-test-mutation",
+            entered,
+            release,
+          ],
+          { stdout: "pipe", stderr: "pipe" },
+        )
+        await waitForPath(entered)
+        holder.stdin.end()
+        await waitForPath(closing)
+        expect(await Bun.file(lock).exists()).toBe(true)
+
+        lateAttempt = Bun.spawn(
+          [
+            "sh",
+            "-c",
+            transactionScript,
+            "tend-transaction-command",
+            root,
+            lock,
+            gate,
+            uid,
+            token,
+            holderScript,
+            "/bin/sh",
+            "-c",
+            'printf late > "$1"',
+            "tend-test-late-mutation",
+            late,
+          ],
+          { stdout: "pipe", stderr: "pipe" },
+        )
+        expect(await lateAttempt.exited).not.toBe(0)
+        expect(await Bun.file(late).exists()).toBe(false)
+
+        await writeFile(release, "release\n")
+        expect(await first.exited).toBe(0)
+        expect(await holder.exited).toBe(0)
+        expect(await readFile(entered, "utf8")).toBe("entereddrained")
+        expect(await Bun.file(late).exists()).toBe(false)
+        expect(await Bun.file(lock).exists()).toBe(false)
+        expect(await Bun.file(closing).exists()).toBe(false)
+      } finally {
+        first?.kill()
+        lateAttempt?.kill()
+        holder.kill()
+        await rm(root, { recursive: true, force: true })
+      }
+    },
+  )
+
+  test.skipIf(process.platform !== "linux" || Bun.which("flock") === null)(
+    "holder TERM publishes closing while its custody input remains open",
+    async () => {
+      const fake = await captureProvisionScripts()
+      const holderScript = fake.rawCalls.find(
+        (argv) => argv[3] === "tend-lock-holder",
+      )?.[2]
+      const transactionScript = fake.rawCalls.find(
+        (argv) => argv[3] === "tend-transaction-command",
+      )?.[2]
+      expect(holderScript).toBeDefined()
+      expect(transactionScript).toBeDefined()
+      if (holderScript === undefined || transactionScript === undefined) return
+
+      const root = await mkdtemp(join(tmpdir(), "tend-gate-term-drain-"))
+      const lock = join(root, "provision.lock")
+      const gate = join(root, "provision.gate")
+      const entered = join(root, "entered")
+      const release = join(root, "release")
+      const token = "0123456789abcdef0123456789abcdef"
+      const uid = String(process.getuid?.() ?? 0)
+      const closing = join(root, `provision.closing-${token}`)
+      await writeFile(gate, "", { mode: 0o600 })
+      const holder = Bun.spawn(
+        [
+          "sh",
+          "-c",
+          holderScript,
+          "tend-lock-holder",
+          root,
+          lock,
+          uid,
+          token,
+          gate,
+        ],
+        { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+      )
+      let admitted: ReturnType<typeof Bun.spawn> | undefined
+      try {
+        await waitForPath(lock)
+        admitted = Bun.spawn(
+          [
+            "sh",
+            "-c",
+            transactionScript,
+            "tend-transaction-command",
+            root,
+            lock,
+            gate,
+            uid,
+            token,
+            holderScript,
+            "/bin/sh",
+            "-c",
+            'printf entered > "$1"; while [ ! -e "$2" ]; do sleep 0.01; done',
+            "tend-test-term-admission",
+            entered,
+            release,
+          ],
+          { stdout: "pipe", stderr: "pipe" },
+        )
+        await waitForPath(entered)
+
+        holder.kill("SIGTERM")
+        await waitForPath(closing)
+        expect(await Bun.file(lock).exists()).toBe(true)
+
+        await writeFile(release, "release\n")
+        expect(await admitted.exited).toBe(0)
+        expect(await holder.exited).toBe(0)
+        expect(await Bun.file(lock).exists()).toBe(false)
+        expect(await Bun.file(closing).exists()).toBe(false)
+      } finally {
+        await writeFile(release, "release\n").catch(() => undefined)
+        holder.stdin.end()
+        holder.kill("SIGKILL")
+        admitted?.kill()
+        await admitted?.exited.catch(() => undefined)
+        await holder.exited.catch(() => undefined)
+        await rm(root, { recursive: true, force: true })
+      }
+    },
+  )
+
+  test.skipIf(process.platform !== "linux")(
+    "artifact GC is inert below its boundary and preserves active hard links while pruning",
+    async () => {
+      const fake = await captureProvisionScripts()
+      const gc = fake.calls.find((argv) => argv[3] === "tend-gc")
+      expect(gc).toBeDefined()
+      const uid = String(process.getuid?.() ?? 0)
+      for (const unreferenced of [2, 3]) {
+        const root = await mkdtemp(join(tmpdir(), "tend-live-artifact-gc-"))
+        const artifacts = join(root, "artifacts")
+        const active = join(root, "active")
+        const createGeneration = async (
+          kind: "bun" | "daemon",
+          digestCharacter: string,
+          activeName?: "runtime" | "daemon.mjs",
+        ) => {
+          const version = kind === "bun" ? "1.3.5" : "0.1.7"
+          const fileName = kind === "bun" ? "runtime" : "daemon.mjs"
+          const directory = join(
+            artifacts,
+            `${kind}-${version}-${digestCharacter.repeat(64)}`,
+          )
+          await mkdir(directory, { mode: 0o700 })
+          const file = join(directory, fileName)
+          await writeFile(file, digestCharacter, {
+            mode: kind === "bun" ? 0o700 : 0o600,
+          })
+          if (activeName !== undefined) {
+            await link(file, join(active, activeName))
+          }
+        }
+        try {
+          await mkdir(artifacts, { mode: 0o700 })
+          await mkdir(active, { mode: 0o700 })
+          await writeFile(join(root, "provision.gate"), "", { mode: 0o600 })
+          await createGeneration("bun", "a", "runtime")
+          await createGeneration("daemon", "1", "daemon.mjs")
+          for (const character of ["b", "c", "d"].slice(0, unreferenced)) {
+            await createGeneration("bun", character)
+          }
+          for (const character of ["2", "3", "4"].slice(0, unreferenced)) {
+            await createGeneration("daemon", character)
+          }
+          const before = (await readdir(artifacts)).sort()
+          const activeRuntimeBefore = await stat(join(active, "runtime"))
+          const activeDaemonBefore = await stat(join(active, "daemon.mjs"))
+
+          const executed = Bun.spawnSync(
+            [
+              "/bin/sh",
+              "-c",
+              gc?.[2] ?? "exit 1",
+              "tend-live-artifact-gc",
+              root,
+              uid,
+              active,
+            ],
+            { stdout: "pipe", stderr: "pipe" },
+          )
+
+          expect(executed.exitCode).toBe(0)
+          const remaining = (await readdir(artifacts)).sort()
+          if (unreferenced === 2) expect(remaining).toEqual(before)
+          expect(
+            remaining.filter((name) => name.startsWith("bun-")),
+          ).toHaveLength(3)
+          expect(
+            remaining.filter((name) => name.startsWith("daemon-")),
+          ).toHaveLength(3)
+          const activeRuntimeAfter = await stat(join(active, "runtime"))
+          const activeDaemonAfter = await stat(join(active, "daemon.mjs"))
+          expect({
+            dev: activeRuntimeAfter.dev,
+            ino: activeRuntimeAfter.ino,
+          }).toEqual({ dev: activeRuntimeBefore.dev, ino: activeRuntimeBefore.ino })
+          expect({
+            dev: activeDaemonAfter.dev,
+            ino: activeDaemonAfter.ino,
+          }).toEqual({ dev: activeDaemonBefore.dev, ino: activeDaemonBefore.ino })
+        } finally {
+          await rm(root, { recursive: true, force: true })
+        }
+      }
+    },
+  )
 
   test("crash recovery validates exact generations before mutation and GC never unlinks the active pair", async () => {
     let started = false
@@ -2294,12 +3953,7 @@ done
         return started
           ? answer(
               0,
-              JSON.stringify({
-                protocolVersion: 1,
-                daemonInstanceId: "remote",
-                buildId: "0.1.7",
-                status: "ready",
-              }),
+              artifactHealth(),
             )
           : answer(7)
       }
@@ -2309,9 +3963,12 @@ done
       return answer(0)
     })
 
-    await provisionerFor(fake.connection).ensure()
+    await provisionerFor(fake.connection).deploy()
 
     const recover = fake.calls.find((argv) => argv[3] === "tend-recover")
+    const recoveryCheck = fake.calls.find(
+      (argv) => argv[3] === "tend-recovery-mutation-check",
+    )
     const artifact = fake.calls.findIndex(
       (argv) => argv[3] === "tend-artifact-state",
     )
@@ -2338,6 +3995,14 @@ done
     expect(recover?.[2]).toContain("bun-*|daemon-*)")
     expect(recover?.[2]).toContain("provision.owner-")
     expect(recover?.[2]).toContain("provision.owner-*)")
+    expect(recover?.[2]).toContain("provision.closing-")
+    expect(recover?.[2]).toContain("provision.closing-*)")
+    expect(recoveryCheck?.[2]).toContain("provision.closing-*")
+    expect(
+      recover?.[2].match(
+        /grep -Eq '\^\[1-9\]\[0-9\]\{0,9\}\$'/g,
+      ),
+    ).toHaveLength(4)
     expect(recover?.[2]).toContain(
       "grep -q '^provision\\.owner-[0-9a-f]\\{32\\}$'",
     )
@@ -2351,9 +4016,51 @@ done
     const manifestPublish = fake.calls.find(
       (argv) => argv[3] === "tend-active-manifest-publish",
     )
+    const promote = fake.calls.find(
+      (argv) => argv[3] === "tend-active-promote",
+    )
     expect(manifestWrite?.[2]).toContain("manifest.incoming")
     expect(manifestWrite?.[2]).toContain("sync -f")
     expect(manifestPublish?.[2]).toContain("mv -T")
+    const canonicalManifest = artifactManifestBytes(
+      manifestWrite?.[6] ?? "",
+      manifestWrite?.[7] ?? "",
+    )
+    expect(recover?.[2]).toContain(
+      `[ "$(stat -c %s "$manifest")" = ${canonicalManifest.byteLength} ]`,
+    )
+    expect(promote?.[2]).toContain(
+      `[ "$(stat -c %s "$stage/manifest")" = ${canonicalManifest.byteLength} ]`,
+    )
+    expect(promote?.[2]).toContain(
+      '[ "$(cat "$stage/manifest")" = "runtime $runtime\ndaemon $bundle" ]',
+    )
+    const manifestStage = await mkdtemp(join(tmpdir(), "tend-manifest-writer-"))
+    try {
+      const printfCommand = manifestWrite?.[2].match(
+        /printf 'runtime %s\ndaemon %s\n' "\$3" "\$4" > "\$stage\/manifest[.]incoming"/,
+      )?.[0]
+      expect(printfCommand).toBeDefined()
+      const written = Bun.spawnSync(
+        [
+          "/bin/sh",
+          "-c",
+          `stage=$1\n${printfCommand}`,
+          "tend-manifest-writer-proof",
+          manifestStage,
+          String(process.getuid?.() ?? 0),
+          manifestWrite?.[6] ?? "",
+          manifestWrite?.[7] ?? "",
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+      expect(written.exitCode).toBe(0)
+      expect(
+        new Uint8Array(await readFile(join(manifestStage, "manifest.incoming"))),
+      ).toEqual(canonicalManifest)
+    } finally {
+      await rm(manifestStage, { recursive: true, force: true })
+    }
     const gc = fake.calls.find((argv) => argv[3] === "tend-gc")
     expect(gc).toBeDefined()
     expect(gc?.[2]).toContain("-ef")

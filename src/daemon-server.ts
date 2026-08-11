@@ -31,7 +31,11 @@ import type { StateWriter } from "./state-writer"
 import type { SnapshotSource } from "./snapshot-merge"
 import { CONTEXT_VIEW_ROUTE_PATTERN } from "./context-view-surface"
 import { TEND_TOOL_DEFINITIONS } from "./tend/index"
-import { isRecord, TEND_BUILD_ID } from "./wire-vocabulary"
+import {
+  isRecord,
+  TEND_BUILD_ID,
+  type ArtifactGeneration,
+} from "./wire-vocabulary"
 
 const WIRE_PROTOCOL_VERSION = 1
 
@@ -122,6 +126,8 @@ const invocationRecord = (
 
 export const startDaemonServer = async (options: {
   socketPath: string
+  /** Present only for a daemon launched from a validated Linux active pair. */
+  artifactGeneration?: ArtifactGeneration
   writer: StateWriter
   /** The reading daemon may project a merged multi-machine canvas. The writer
    *  remains the invocation/durability owner; only snapshot publication is
@@ -159,6 +165,10 @@ export const startDaemonServer = async (options: {
         writer.subscribe((document) => subscriber(projectSnapshot(document))),
     }
   const daemonInstanceId = crypto.randomUUID()
+  const deploymentIdentity =
+    options.artifactGeneration === undefined
+      ? {}
+      : { artifactGeneration: options.artifactGeneration }
   const inFlightInvocations = new Map<string, Promise<StoredInvocationAnswer>>()
   /* A completed procedure owns its answer even when persistence fails. */
   const completedInvocations = new Map<string, StoredInvocationAnswer>()
@@ -294,7 +304,13 @@ export const startDaemonServer = async (options: {
     }
     return new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(line({ type: "hello", buildId: TEND_BUILD_ID }))
+        controller.enqueue(
+          line({
+            type: "hello",
+            buildId: TEND_BUILD_ID,
+            ...deploymentIdentity,
+          }),
+        )
         controller.enqueue(line({ type: "status", status: "ready" }))
         enqueueSnapshot(controller, snapshots.current())
         unsubscribe = snapshots.subscribe((snapshot) => {
@@ -634,10 +650,14 @@ export const startDaemonServer = async (options: {
     return response
   }
 
-  const server = Bun.serve({
+  const serverOptions = {
     unix: socketPath,
     development: false,
-    async fetch(request, bunServer) {
+    /* A canvas response is intentionally quiet between committed snapshots.
+       The private UDS server therefore has no idle timeout; shutdown still
+       force-closes every accepted connection. */
+    idleTimeout: 0,
+    async fetch(request: Request) {
       const { pathname } = new URL(request.url)
       if (request.method === "GET") {
         if (pathname === "/v1/health") {
@@ -645,6 +665,7 @@ export const startDaemonServer = async (options: {
             protocolVersion: WIRE_PROTOCOL_VERSION,
             daemonInstanceId,
             buildId: TEND_BUILD_ID,
+            ...deploymentIdentity,
             status: "ready",
           })
         }
@@ -662,7 +683,6 @@ export const startDaemonServer = async (options: {
           })
         }
         if (pathname === "/v1/canvas/stream") {
-          bunServer.timeout(request, 0)
           return new Response(canvasStream(), {
             headers: {
               "cache-control": "no-store",
@@ -678,7 +698,14 @@ export const startDaemonServer = async (options: {
       }
       return new Response(null, { status: 404 })
     },
-  })
+  } satisfies Bun.Serve.UnixServeOptions<undefined> & {
+    idleTimeout: number
+    fetch(request: Request): Promise<Response>
+  }
+  /* Bun 1.3.5's types omit the runtime-supported Unix idleTimeout field. */
+  const server = Bun.serve(
+    serverOptions as unknown as Bun.Serve.Options<undefined>,
+  )
 
   let stopping: Promise<void> | undefined
   return {

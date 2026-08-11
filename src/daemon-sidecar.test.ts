@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test"
-import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises"
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -29,6 +38,8 @@ test("a directly launched daemon creates its missing state root privately", asyn
       join(root, "unused-linux-runtime.gz"),
       "--linux-daemon-bundle-path",
       join(root, "unused-linux-daemon.mjs"),
+      "--linux-artifact-descriptor-path",
+      join(root, "unused-linux-artifact.json"),
     ],
     { stdout: "pipe", stderr: "pipe" },
   )
@@ -58,11 +69,208 @@ test("a directly launched daemon creates its missing state root privately", asyn
     }
 
     expect(health?.ok).toBe(true)
+    expect(await health?.json()).not.toHaveProperty("artifactGeneration")
     expect((await lstat(stateDirectory)).mode & 0o777).toBe(0o700)
   } finally {
     child.kill("SIGTERM")
     await child.exited
     await rm(root, { recursive: true, force: true })
+  }
+})
+
+const activeManifest = (runtime: string, daemon: string): string =>
+  `runtime ${runtime}\ndaemon ${daemon}\n`
+
+const readFirstLine = async (response: Response): Promise<unknown> => {
+  const reader = response.body?.getReader()
+  if (reader === undefined) throw new Error("The daemon stream has no body.")
+  const decoder = new TextDecoder()
+  let buffered = ""
+  try {
+    for (;;) {
+      const next = await reader.read()
+      if (next.done) throw new Error("The daemon stream closed before hello.")
+      buffered += decoder.decode(next.value, { stream: true })
+      const newline = buffered.indexOf("\n")
+      if (newline !== -1) return JSON.parse(buffered.slice(0, newline))
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+}
+
+test("a remote daemon captures its private active generation before serving", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-remote-generation-"))
+  const stateDirectory = join(root, "state")
+  const contextsDirectory = join(root, "contexts")
+  const activeDirectory = join(root, "active")
+  const manifestPath = join(activeDirectory, "manifest")
+  const replacement = join(root, "replacement")
+  const socketPath = join(stateDirectory, "tend.sock")
+  await Promise.all([
+    mkdir(contextsDirectory, { mode: 0o700 }),
+    mkdir(activeDirectory, { mode: 0o700 }),
+  ])
+  await writeFile(
+    manifestPath,
+    activeManifest("a".repeat(64), "b".repeat(64)),
+    { mode: 0o600 },
+  )
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      new URL("./daemon-sidecar.ts", import.meta.url).pathname,
+      "--socket-path",
+      socketPath,
+      "--contexts-directory",
+      contextsDirectory,
+      "--machine-id",
+      "brian@dev.internal",
+      "--artifact-manifest-path",
+      manifestPath,
+    ],
+    { stdout: "pipe", stderr: "pipe" },
+  )
+  const stderr = new Response(child.stderr).text()
+  const unixFetch = fetch as typeof fetch &
+    ((url: string, init: RequestInit & { readonly unix: string }) => Promise<Response>)
+  const expected =
+    "f350d42541caada8bddfe459eb61a206f8c3a412992492d22be5c028598023dc"
+
+  try {
+    let health: Response | undefined
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      health = await unixFetch("http://tend.local/v1/health", {
+        unix: socketPath,
+      }).catch(() => undefined)
+      if (health?.ok) break
+      const exitCode = await Promise.race([
+        child.exited,
+        Bun.sleep(20).then(() => undefined),
+      ])
+      if (exitCode !== undefined) {
+        throw new Error(`The remote daemon exited ${exitCode}: ${await stderr}`)
+      }
+    }
+
+    expect(await health?.json()).toMatchObject({ artifactGeneration: expected })
+    const hello = await readFirstLine(
+      await unixFetch("http://tend.local/v1/canvas/stream", {
+        unix: socketPath,
+      }),
+    )
+    expect(hello).toMatchObject({ type: "hello", artifactGeneration: expected })
+
+    await writeFile(
+      replacement,
+      activeManifest("c".repeat(64), "d".repeat(64)),
+      { mode: 0o600 },
+    )
+    await rename(replacement, manifestPath)
+    expect(
+      await unixFetch("http://tend.local/v1/health", { unix: socketPath }).then(
+        (response) => response.json(),
+      ),
+    ).toMatchObject({ artifactGeneration: expected })
+    expect(
+      await readFirstLine(
+        await unixFetch("http://tend.local/v1/canvas/stream", {
+          unix: socketPath,
+        }),
+      ),
+    ).toMatchObject({ type: "hello", artifactGeneration: expected })
+  } finally {
+    child.kill("SIGTERM")
+    await child.exited
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("remote manifest startup failures happen before server publication", async () => {
+  const scenarios = [
+    "missing flag",
+    "relative path",
+    "missing file",
+    "empty file",
+    "null file",
+    "malformed file",
+    "public mode",
+    "symlink",
+  ] as const
+
+  for (const scenario of scenarios) {
+    const root = await mkdtemp(join(tmpdir(), "tend-remote-generation-refusal-"))
+    const stateDirectory = join(root, "state")
+    const contextsDirectory = join(root, "contexts")
+    const activeDirectory = join(root, "active")
+    const manifestPath = join(activeDirectory, "manifest")
+    const targetPath = join(root, "manifest-target")
+    const socketPath = join(stateDirectory, "tend.sock")
+    await Promise.all([
+      mkdir(contextsDirectory, { mode: 0o700 }),
+      mkdir(activeDirectory, { mode: 0o700 }),
+    ])
+    if (scenario === "empty file") {
+      await writeFile(manifestPath, "", { mode: 0o600 })
+    } else if (scenario === "null file") {
+      await writeFile(manifestPath, "null\n", { mode: 0o600 })
+    } else if (scenario === "malformed file") {
+      await writeFile(manifestPath, "runtime malformed\n", { mode: 0o600 })
+    } else if (scenario === "public mode") {
+      await writeFile(
+        manifestPath,
+        activeManifest("a".repeat(64), "b".repeat(64)),
+        { mode: 0o600 },
+      )
+      await chmod(manifestPath, 0o644)
+    } else if (scenario === "symlink") {
+      await writeFile(
+        targetPath,
+        activeManifest("a".repeat(64), "b".repeat(64)),
+        { mode: 0o600 },
+      )
+      await symlink(targetPath, manifestPath)
+    }
+    const manifestArguments =
+      scenario === "missing flag"
+        ? []
+        : [
+            "--artifact-manifest-path",
+            scenario === "relative path" ? "active/manifest" : manifestPath,
+          ]
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        new URL("./daemon-sidecar.ts", import.meta.url).pathname,
+        "--socket-path",
+        socketPath,
+        "--contexts-directory",
+        contextsDirectory,
+        "--machine-id",
+        "brian@dev.internal",
+        ...manifestArguments,
+      ],
+      { stdout: "pipe", stderr: "pipe" },
+    )
+    const stderr = new Response(child.stderr).text()
+
+    try {
+      const exitCode = await Promise.race([
+        child.exited,
+        Bun.sleep(1_000).then(() => undefined),
+      ])
+      expect(exitCode, scenario).not.toBeUndefined()
+      expect(await stderr, scenario).toContain(
+        scenario === "missing flag" || scenario === "relative path"
+          ? "The remote Tend daemon needs an absolute --artifact-manifest-path."
+          : "The remote Tend artifact manifest is invalid.",
+      )
+      expect(await Bun.file(socketPath).exists(), scenario).toBe(false)
+    } finally {
+      child.kill("SIGTERM")
+      await child.exited
+      await rm(root, { recursive: true, force: true })
+    }
   }
 })
 
@@ -117,6 +325,9 @@ test("failed startup drains every constructed owner before removing lock and soc
     new URL("./daemon-sidecar.ts", import.meta.url),
   ).text()
   expect(production).toContain("const boot = bootDaemonWithRollback({")
+  expect(production.indexOf("await claimDaemonLock({")).toBeLessThan(
+    production.indexOf("await materializeProgramAdapters({"),
+  )
   expect(production).toContain("custody.addFinalOwner(() => writer.close())")
   expect(production).toContain("custody.addOwner(() => sessions.stop())")
   expect(production).toContain("custody.addOwner(() => hosting.stop())")
@@ -258,12 +469,16 @@ test("production installs the one signal owner before slow boot begins", async (
   const termHandler = source.indexOf('process.once("SIGTERM"')
   const intHandler = source.indexOf('process.once("SIGINT"')
   const boot = source.indexOf("const boot = bootDaemonWithRollback({")
+  const generationCapture = source.indexOf(
+    "await captureRemoteArtifactGeneration(artifactManifestPath)",
+  )
 
   expect(signalOwner).toBeGreaterThanOrEqual(0)
   expect(shutdownOwner).toBeGreaterThan(signalOwner)
   expect(termHandler).toBeGreaterThan(shutdownOwner)
   expect(intHandler).toBeGreaterThan(shutdownOwner)
   expect(boot).toBeGreaterThan(intHandler)
+  expect(generationCapture).toBeGreaterThan(boot)
   expect(source).toContain("signal: startupShutdown.signal")
   expect(source).toContain("startupShutdown.abort()")
   expect(source).toContain("custody.checkpoint()")
@@ -335,18 +550,22 @@ test("startup rollback preserves lock and socket endpoints replaced by a success
   expect(production).toContain("await lockEndpoint.capture()")
 })
 
-test("the recovery barrier finishes before the daemon starts serving", async () => {
+test("local recovery gates serving and remote polling starts only after endpoint capture", async () => {
   const source = await Bun.file(
     new URL("./daemon-sidecar.ts", import.meta.url),
   ).text()
   const recoveryBarrier = source.indexOf("await reconcileDaemonBeforeServing({")
   const serverStart = source.indexOf("await startDaemonServer(")
+  const socketCapture = source.indexOf("await socketEndpoint.capture()")
+  const pollingStart = source.indexOf("hosting.startPolling()")
 
   expect(recoveryBarrier).toBeGreaterThanOrEqual(0)
   expect(serverStart).toBeGreaterThan(recoveryBarrier)
+  expect(socketCapture).toBeGreaterThan(serverStart)
+  expect(pollingStart).toBeGreaterThan(socketCapture)
 })
 
-test("the local daemon requires the shell-carried linux runtime and daemon bundle paths", async () => {
+test("the local daemon requires every shell-carried linux artifact path", async () => {
   const source = await Bun.file(
     new URL("./daemon-sidecar.ts", import.meta.url),
   ).text()
@@ -358,6 +577,10 @@ test("the local daemon requires the shell-carried linux runtime and daemon bundl
   expect(source).toContain('argumentValue("--linux-daemon-bundle-path")')
   expect(source).toContain(
     '"The Tend daemon needs an absolute --linux-daemon-bundle-path."',
+  )
+  expect(source).toContain('argumentValue("--linux-artifact-descriptor-path")')
+  expect(source).toContain(
+    '"The Tend daemon needs an absolute --linux-artifact-descriptor-path."',
   )
 })
 
