@@ -14,15 +14,18 @@ import type { ReactNode } from "react"
 import type {
   TendCanvasContext,
   TendCanvasSession,
+  TendMailboxPage,
   TendSessionMessage,
 } from "./client"
 import {
+  ActionButton,
   Chip,
   DefaultContextView,
   Disclosure,
   EmptyState,
   ExternalLink,
   GroupedSections,
+  PullRequestStack,
   RegionFrame,
   RegionTitle,
   Section,
@@ -538,6 +541,29 @@ describe("the card's mail", () => {
     })
   }
 
+  /** A mailbox that answers only when the test says so, one page at a time —
+   *  the way two reads end up in the air at once. */
+  const heldMailbox = () => {
+    const answers: Array<(page: TendMailboxPage) => void> = []
+    const messages: SessionAffordances["messages"] = () =>
+      new Promise<TendMailboxPage>((resolve) => {
+        answers.push(resolve)
+      })
+    const settle = async (index: number, page: TendMailboxPage) => {
+      await act(async () => {
+        answers[index]!(page)
+      })
+    }
+    /* A read that has been retired stops asking for the next page, so the
+       call may not be there at all; answering it when it is proves that even
+       a fully finished stale read lands nowhere. */
+    const settleIfAsked = async (index: number, page: TendMailboxPage) => {
+      if (answers[index] === undefined) return
+      await settle(index, page)
+    }
+    return { answers, messages, settle, settleIfAsked }
+  }
+
   test("counts the revisions the card's own cursor has not seen", () => {
     const view = inRegion(
       <SessionMail session={withMail(3, 3)} />,
@@ -758,6 +784,69 @@ describe("the card's mail", () => {
     )
     /* The line stays where it was typed, so nothing anyone wrote is lost. */
     expect(input.value).toBe("one more")
+  })
+
+  test("a read that lands after the drawer closed leaves the mail unread", async () => {
+    const mailbox = heldMailbox()
+    const view = inRegion(
+      <SessionMail session={withMail(2, 2)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({ messages: mailbox.messages }),
+    )
+
+    await openMail(view, "Mail for PR #15 — 2 unread of 2")
+    /* Closed again before the mailbox answered. */
+    await openMail(view, "Mail for PR #15 — 2 unread of 2")
+    await mailbox.settle(0, {
+      messages: [
+        aMessage(1, { kind: "user" }, "one"),
+        aMessage(2, { kind: "user" }, "two"),
+      ],
+      nextRevision: 2,
+    })
+    await mailbox.settleIfAsked(1, { messages: [], nextRevision: 2 })
+
+    /* Nothing reached the screen, so nothing was read. */
+    expect(
+      view.getByRole("button", { name: "Mail for PR #15 — 2 unread of 2" }),
+    ).toBeDefined()
+    expect(view.container.querySelector(".session-card__mail-drawer")).toBeNull()
+  })
+
+  test("a slow read cannot overwrite the drawer a newer read filled", async () => {
+    const mailbox = heldMailbox()
+    const view = inRegion(
+      <SessionMail session={withMail(5, 5)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({ messages: mailbox.messages }),
+    )
+
+    await openMail(view, "Mail for PR #15 — 5 unread of 5")
+    await openMail(view, "Mail for PR #15 — 5 unread of 5")
+    await openMail(view, "Mail for PR #15 — 5 unread of 5")
+    /* Two reads are in the air: the first open's, and the reopen's. */
+    expect(mailbox.answers).toHaveLength(2)
+
+    await mailbox.settle(1, {
+      messages: [aMessage(5, { kind: "user" }, "the newer read")],
+      nextRevision: 5,
+    })
+    await mailbox.settle(2, { messages: [], nextRevision: 5 })
+    expect(view.getByText("the newer read")).toBeDefined()
+
+    await mailbox.settle(0, {
+      messages: [aMessage(1, { kind: "user" }, "the older read")],
+      nextRevision: 1,
+    })
+    await mailbox.settleIfAsked(3, { messages: [], nextRevision: 1 })
+
+    expect(view.queryByText("the older read")).toBeNull()
+    expect(view.getByText("the newer read")).toBeDefined()
+    expect(
+      view.getByRole("button", { name: "Mail for PR #15 — 0 unread of 5" }),
+    ).toBeDefined()
   })
 
   test("an empty line is not speech — nothing is sent", async () => {
@@ -999,6 +1088,50 @@ describe("the default region draw", () => {
 
     expect(view.getByText("REG-12 · wheel picker snaps")).toBeDefined()
     expect(view.getByText("moved in from another context")).toBeDefined()
+  })
+
+  test("a drawn section's plate carries the fire its session card wears", () => {
+    const draw = {
+      sections: [
+        {
+          label: "Registro",
+          items: [
+            {
+              key: "REG-12",
+              title: "REG-12 · wheel picker snaps",
+              tone: "neutral",
+              sessionId: "sess-15",
+            },
+          ],
+        },
+      ],
+    }
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({
+        draw,
+        sessions: [
+          {
+            ...aSession("sess-15", "Plan REG-12"),
+            card: {
+              context: { title: "planning" },
+              agent: { title: "the branch will not rebase", tone: "critical" },
+            },
+          },
+        ],
+      }),
+    )
+
+    /* The context slot is quiet and the agent's is not; the section speaks
+       for the card that is actually under it. */
+    expect(
+      view.container.querySelector('[data-session-id="sess-15"]')?.className,
+    ).toContain("session-card--critical")
+    expect(
+      view
+        .getByRole("button", { name: "Stack Registro" })
+        .querySelector(".card-stack__fire--critical"),
+    ).not.toBeNull()
   })
 
   test("a refused CTA prints the daemon's sentence until the next success", async () => {
@@ -1341,5 +1474,133 @@ describe("the high middle", () => {
     expect(seen!.unplaced([40, 42]).map(({ id }) => id)).toEqual([
       "sess-keyless",
     ])
+  })
+
+  test("useSessionIndex leaves the session that lost a shared key in the tail", () => {
+    const withKey = (id: string, key: string): TendCanvasSession => ({
+      ...aSession(id, `${id} · both drawn #40`),
+      card: { context: { key }, agent: null },
+    })
+    let seen: {
+      sessionFor: (key: string | number) => TendCanvasSession | undefined
+      unplaced: (known: Iterable<string | number>) => TendCanvasSession[]
+    } | null = null
+    const Probe = () => {
+      seen = useSessionIndex()
+      return null
+    }
+    inRegion(
+      <Probe />,
+      aContext({ sessions: [withKey("sess-a", "40"), withKey("sess-b", "40")] }),
+    )
+
+    /* One of them stands for #40; the other has no card anywhere, so it must
+       still be reachable at the tail — otherwise it cannot be killed, moved
+       or archived at all. */
+    const placed = seen!.sessionFor(40)
+    expect(placed).toBeDefined()
+    const tail = seen!.unplaced([40]).map(({ id }) => id)
+    expect(tail).toHaveLength(1)
+    expect(tail[0]).not.toBe(placed!.id)
+    expect(new Set([placed!.id, ...tail])).toEqual(
+      new Set(["sess-a", "sess-b"]),
+    )
+  })
+
+  test("a stacked card keeps its own state when the stack grows above it", () => {
+    let dispatches = 0
+    /* A dispatch that never settles: the button stays in flight, which is the
+       state a remount would throw away. */
+    const hang = () => {
+      dispatches += 1
+      return new Promise<object>(() => {})
+    }
+    const stack = (children: ReactNode) => (
+      <TendViewProvider
+        runtime={{
+          context: aContext(),
+          titleId: "context-title-0",
+          dispatch: hang,
+        }}
+      >
+        <Section label="Registro">{children}</Section>
+      </TendViewProvider>
+    )
+    const twelve = (
+      <ActionButton key="REG-12" action="plan" input={{ identifier: "REG-12" }}>
+        Plan REG-12
+      </ActionButton>
+    )
+    const view = render(stack(twelve))
+
+    fireEvent.click(view.getByRole("button", { name: "Plan REG-12" }))
+    expect(dispatches).toBe(1)
+
+    /* A snapshot draws a new item above it — the cards move, they do not
+       re-deal. */
+    view.rerender(
+      stack([
+        <ActionButton
+          key="REG-9"
+          action="plan"
+          input={{ identifier: "REG-9" }}
+        >
+          Plan REG-9
+        </ActionButton>,
+        twelve,
+      ]),
+    )
+
+    const inFlight = view.getByRole("button", { name: "Plan REG-12" })
+    expect(inFlight.getAttribute("aria-busy")).toBe("true")
+    expect((inFlight as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(inFlight)
+    expect(dispatches).toBe(1)
+    /* And the new card is the one that is free to act. */
+    const fresh = view.getByRole("button", { name: "Plan REG-9" })
+    expect((fresh as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  test("a PR stack's plate carries the fire its session card wears", () => {
+    const aPullRequest = (
+      number: number,
+      baseRefName: string,
+    ): Parameters<typeof PullRequestStack>[0]["pullRequests"][number] => ({
+      number,
+      title: `PR #${number}`,
+      url: `https://github.com/tend/tend/pull/${number}`,
+      headRefName: `pr-${number}`,
+      baseRefName,
+      isCrossRepository: false,
+      checks: { state: "passing", failing: [] },
+    })
+    const babysitter: TendCanvasSession = {
+      ...aSession("sess-41", "#41 · babysitting"),
+      card: {
+        context: null,
+        agent: { title: "CodeRabbit will not re-review", tone: "critical" },
+      },
+    }
+    const view = inRegion(
+      <PullRequestStack
+        pullRequests={[aPullRequest(40, "main"), aPullRequest(41, "pr-40")]}
+        act="babysit"
+        cta="Babysit"
+        empty="No open pull requests."
+        dispatch={() => Promise.resolve({})}
+      />,
+      aContext({ sessions: [babysitter] }),
+    )
+
+    /* The card is critical although CI is green — the plate has to say the
+       same thing, or stacking hides the agent that is stuck. */
+    expect(
+      view.container.querySelector('[data-session-id="sess-41"]')?.className,
+    ).toContain("session-card--critical")
+    expect(
+      view
+        .getByRole("button", { name: "Stack #40" })
+        .querySelector(".card-stack__fire--critical"),
+    ).not.toBeNull()
   })
 })

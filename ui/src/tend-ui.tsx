@@ -30,6 +30,7 @@ import {
   Children,
   Fragment,
   createContext,
+  isValidElement,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -590,6 +591,20 @@ export function CardStack({
   const itemsRef = useRef<HTMLDivElement | null>(null)
   const items = Children.toArray(children)
   const edges = Math.min(items.length, 3)
+  /* A card's identity is its own key, never the slot it happens to sit in: a
+     snapshot that inserts, removes or reorders items must move the cards, not
+     re-deal what is inside them — a dispatch in flight, a refusal on screen, a
+     rename half typed all belong to the card, and remounting would hand a
+     running action's disabled state to whoever inherited its position. Only a
+     child that named nothing falls back to its position, and so does a
+     repeated name, since two cards cannot be the same card. */
+  const claimed = new Set<string>()
+  const keys = items.map((item, index) => {
+    const own = isValidElement(item) ? item.key : null
+    const key = own === null || claimed.has(own) ? `at ${index}` : own
+    claimed.add(key)
+    return key
+  })
 
   /* The two measured numbers, read from the real layout every render so
      cards that grow or reorder keep landing exactly: the body's natural
@@ -677,7 +692,7 @@ export function CardStack({
           <div className="card-stack__items" ref={itemsRef}>
             {items.map((item, index) => (
               <div
-                key={index}
+                key={keys[index]}
                 className="card-stack__item"
                 data-stack-item="true"
                 style={
@@ -1013,8 +1028,18 @@ export const useSessionIndex = (
     sessionFor: (key) => index.get(String(key)),
     unplaced: (known) => {
       const drawn = new Set([...known].map(String))
+      /* Two sessions may carry one key — an author's mistake, a stale draw, a
+         second babysitter on the same PR. Only the one the join actually
+         answers with has been placed; the other has no card standing for it
+         anywhere, so it belongs in the tail. Nothing hidden means nothing
+         hidden even when the keys collide. */
       return keyed
-        .filter(([key]) => key === undefined || !drawn.has(key))
+        .filter(
+          ([key, session]) =>
+            key === undefined ||
+            !drawn.has(key) ||
+            index.get(key) !== session,
+        )
         .map(([, session]) => session)
     },
   }
@@ -1106,6 +1131,22 @@ export function PullRequestStack({
     (pullRequest) => byHead.get(pullRequest.baseRefName)?.number,
   )
 
+  /* A row's fire is whatever that row actually wears. Where a session stands
+     in for the pull request, the card is drawn from both of its slots, so the
+     CI state alone would let a collapsed stack swallow an agent shouting for
+     help under green checks — the plate must speak for the card, not for a
+     part of it. */
+  const toneFor = (pullRequest: PullRequest): DefaultCardDraw["tone"] => {
+    const session = sessionFor(pullRequest.number)
+    return session === undefined
+      ? prTone(pullRequest)
+      : strongestToneOf([
+          prTone(pullRequest),
+          readCardSlot(session.card.context).tone,
+          readCardSlot(session.card.agent).tone,
+        ])
+  }
+
   const row = (pullRequest: PullRequest) => {
     const session = sessionFor(pullRequest.number)
     const link = <ExternalLink href={pullRequest.url}>GitHub</ExternalLink>
@@ -1138,7 +1179,7 @@ export function PullRequestStack({
       nodes={nodes}
       row={row}
       speechFor={(pullRequest) => `#${pullRequest.number}`}
-      toneOf={prTone}
+      toneOf={toneFor}
       unplaced={loose}
     />
   )
@@ -1548,6 +1589,13 @@ export function SessionMail({
   const [drawer, setDrawer] = useState<MailDrawerState | null>(null)
   const [sending, setSending] = useState(false)
   const [sendFailure, setSendFailure] = useState<string | undefined>()
+  /* Which read the drawer is waiting on. A read is several awaited pages, so
+     two of them can be in the air at once — a close and a reopen, a send that
+     asks for the mailbox back while the first read still pages. Only the
+     latest may speak: an older one landing last would paint the drawer with
+     what it found before, and worse, move the cursor over mail that was never
+     on screen. Closing the drawer retires the read the same way. */
+  const readGeneration = useRef(0)
   if (affordances === undefined) return null
 
   const title = titleOf(session)
@@ -1557,6 +1605,8 @@ export function SessionMail({
   )
 
   const read = () => {
+    const generation = (readGeneration.current += 1)
+    const standing = () => readGeneration.current === generation
     setDrawer({ status: "loading" })
     void (async () => {
       try {
@@ -1564,6 +1614,7 @@ export function SessionMail({
         let cursor = 0
         while (collected.length < MAILBOX_MESSAGE_LIMIT) {
           const page = await affordances.messages(session, cursor)
+          if (!standing()) return
           if (page.messages.length === 0) break
           collected.push(...page.messages)
           if (page.nextRevision <= cursor) break
@@ -1572,8 +1623,9 @@ export function SessionMail({
         setDrawer({ status: "ready", messages: collected })
         /* The cursor advances over what was shown, never over what was
            merely announced — a read that failed leaves the summary unread. */
-        setSeenRevision((standing) => Math.max(standing, cursor))
+        setSeenRevision((seen) => Math.max(seen, cursor))
       } catch (failure) {
+        if (!standing()) return
         setDrawer({
           status: "failed",
           message: speakableRefusal(
@@ -1585,6 +1637,13 @@ export function SessionMail({
     })()
   }
 
+  /* Closing retires whatever is in the air: what the drawer never showed is
+     not read, and a reopen starts its own. */
+  const close = () => {
+    readGeneration.current += 1
+    setOpen(false)
+  }
+
   return (
     <div
       className="session-card__mail"
@@ -1592,7 +1651,7 @@ export function SessionMail({
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !open) return
         event.stopPropagation()
-        setOpen(false)
+        close()
       }}
     >
       <button
@@ -1604,9 +1663,12 @@ export function SessionMail({
         aria-expanded={open}
         aria-label={`Mail for ${title} — ${unread} unread of ${session.mail.count}`}
         onClick={() => {
-          const opening = !open
-          setOpen(opening)
-          if (opening) read()
+          if (open) {
+            close()
+            return
+          }
+          setOpen(true)
+          read()
         }}
       >
         <Mail size={14} aria-hidden="true" />
@@ -2029,14 +2091,17 @@ export function DefaultContextView() {
             key={section.label}
             label={section.label}
             count={rows.length}
-            tone={strongestCardTone(
-              ...rows.map(({ item, session }) =>
+            /* The plate speaks for the cards under it, and a session's card
+               is drawn from both slots — reading only the context slot would
+               let a stacked section hide the agent's own alarm. */
+            tone={strongestToneOf(
+              rows.map(({ item, session }) =>
                 session === undefined
-                  ? {
-                      chips: [],
-                      ...(item.tone === undefined ? {} : { tone: item.tone }),
-                    }
-                  : readCardSlot(session.card.context),
+                  ? item.tone
+                  : strongestCardTone(
+                      readCardSlot(session.card.context),
+                      readCardSlot(session.card.agent),
+                    ),
               ),
             )}
           >
