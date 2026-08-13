@@ -118,37 +118,37 @@
 	   at the row's end and only speak on hover; the fire is a 3px left
 	   rail. 22 rows per screen instead of 6 cards.
 	   ================================================================ */
-	.ledger .plate {
+	#v-ledger .plate {
 		position: sticky; top: 47px; z-index: 10;
 		display: flex; align-items: baseline; gap: 10px;
 		padding: 8px 10px 6px; margin-top: 14px;
 		background: rgb(25 23 18 / 94%);
 		border-bottom: 1px solid var(--line);
 	}
-	.ledger .plate h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
-	.ledger .plate .count { color: var(--muted); font-size: 11.5px; }
-	.ledger .plate .fires { margin-left: auto; display: flex; gap: 5px; align-items: center; }
-	.ledger .row {
+	#v-ledger .plate h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+	#v-ledger .plate .count { color: var(--muted); font-size: 11.5px; }
+	#v-ledger .plate .fires { margin-left: auto; display: flex; gap: 5px; align-items: center; }
+	#v-ledger .row {
 		display: grid;
 		grid-template-columns: 3px 16px minmax(240px, 1fr) auto auto;
 		gap: 10px; align-items: center;
 		min-height: 34px; padding: 0 10px 0 0;
 		border-bottom: 1px solid rgb(196 185 168 / 14%);
 	}
-	.ledger .row:hover { background: var(--surface); }
-	.ledger .rail { align-self: stretch; }
-	.ledger .row.bad .rail { background: var(--danger); }
-	.ledger .row.run .rail { background: var(--warning-dot); }
-	.ledger .title {
+	#v-ledger .row:hover { background: var(--surface); }
+	#v-ledger .rail { align-self: stretch; }
+	#v-ledger .row.bad .rail { background: var(--danger); }
+	#v-ledger .row.run .rail { background: var(--warning-dot); }
+	#v-ledger .title {
 		overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 		font-size: 13px;
 	}
-	.ledger .title .num { color: var(--muted); margin-right: 8px; font-size: 12px; }
-	.ledger .meta { display: flex; gap: 5px; justify-content: flex-end; }
-	.ledger .tail { display: flex; gap: 6px; visibility: hidden; }
-	.ledger .row:hover .tail { visibility: visible; }
-	.ledger .row.session { background: rgb(216 171 102 / 4%); }
-	.ledger .row.session .title::after {
+	#v-ledger .title .num { color: var(--muted); margin-right: 8px; font-size: 12px; }
+	#v-ledger .meta { display: flex; gap: 5px; justify-content: flex-end; }
+	#v-ledger .tail { display: flex; gap: 6px; visibility: hidden; }
+	#v-ledger .row:hover .tail { visibility: visible; }
+	#v-ledger .row.session { background: rgb(216 171 102 / 4%); }
+	#v-ledger .row.session .title::after {
 		content: " · " attr(data-word);
 		font-family: var(--hand); font-size: 15px; color: var(--accent-hover);
 	}
@@ -159,33 +159,33 @@
 	   job needs. The half-empty right side of the shipped canvas IS
 	   this variant's argument.
 	   ================================================================ */
-	.columns { display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; }
-	.columns .col {
+	#v-columns .columns { display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; }
+	#v-columns .col {
 		flex: 1 1 0; min-width: 250px; max-width: 420px;
 		background: var(--region-bg);
 		border: 1px solid var(--line); border-radius: 12px;
 		max-height: calc(100vh - 150px); display: flex; flex-direction: column;
 	}
-	.columns .col > header {
+	#v-columns .col > header {
 		display: flex; align-items: baseline; gap: 8px;
 		padding: 9px 12px; border-bottom: 1px solid var(--hairline);
 	}
-	.columns .col h2 { margin: 0; font-size: 12.5px; font-weight: 600; }
-	.columns .col .count { color: var(--muted); font-size: 11px; margin-left: auto; }
-	.columns .list { overflow-y: auto; padding: 6px; }
-	.columns .mini {
+	#v-columns .col h2 { margin: 0; font-size: 12.5px; font-weight: 600; }
+	#v-columns .col .count { color: var(--muted); font-size: 11px; margin-left: auto; }
+	#v-columns .list { overflow-y: auto; padding: 6px; }
+	#v-columns .mini {
 		border: 1px solid rgb(196 185 168 / 22%); border-radius: 8px;
 		background: var(--card-bg); padding: 6px 8px; margin-bottom: 6px;
 	}
-	.columns .mini.bad { border-left: 3px solid var(--danger); }
-	.columns .mini.run { border-left: 3px solid var(--warning-dot); }
-	.columns .mini .t {
+	#v-columns .mini.bad { border-left: 3px solid var(--danger); }
+	#v-columns .mini.run { border-left: 3px solid var(--warning-dot); }
+	#v-columns .mini .t {
 		font-size: 12px; line-height: 1.35;
 		display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 	}
-	.columns .mini .b { display: flex; gap: 5px; margin-top: 4px; align-items: center; }
-	.columns .mini .b .act { visibility: hidden; margin-left: auto; padding: 1px 8px; }
-	.columns .mini:hover .act { visibility: visible; }
+	#v-columns .mini .b { display: flex; gap: 5px; margin-top: 4px; align-items: center; }
+	#v-columns .mini .b .act { visibility: hidden; margin-left: auto; padding: 1px 8px; }
+	#v-columns .mini:hover .act { visibility: visible; }
 
 	/* ================================================================
 	   V3 TRIAGE — Superhuman / Mail.app. A dense list owns the left
@@ -193,43 +193,43 @@
 	   session's live line, the actions at working size. The empty half
 	   of the shipped canvas becomes the place work actually happens.
 	   ================================================================ */
-	.triage { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 14px; }
-	.triage .queue {
+	#v-triage .triage { display: grid; grid-template-columns: minmax(300px, 380px) 1fr; gap: 14px; }
+	#v-triage .queue {
 		border: 1px solid var(--line); border-radius: 12px; background: var(--region-bg);
 		max-height: calc(100vh - 150px); overflow-y: auto;
 	}
-	.triage .q-plate {
+	#v-triage .q-plate {
 		position: sticky; top: 0; background: var(--region-bg);
 		padding: 7px 10px 5px; font-size: 11px; letter-spacing: 0.06em;
 		text-transform: uppercase; color: var(--muted);
 		border-bottom: 1px solid var(--hairline);
 	}
-	.triage .q-row {
+	#v-triage .q-row {
 		display: flex; gap: 8px; align-items: center;
 		padding: 6px 10px; cursor: pointer;
 		border-bottom: 1px solid rgb(196 185 168 / 12%);
 	}
-	.triage .q-row:hover { background: var(--surface); }
-	.triage .q-row.sel { background: var(--accent-wash); box-shadow: inset 2px 0 0 var(--accent); }
-	.triage .q-row .t {
+	#v-triage .q-row:hover { background: var(--surface); }
+	#v-triage .q-row.sel { background: var(--accent-wash); box-shadow: inset 2px 0 0 var(--accent); }
+	#v-triage .q-row .t {
 		font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 	}
-	.triage .stage {
+	#v-triage .stage {
 		border: 1px solid var(--line); border-radius: 12px; background: var(--region-bg);
 		padding: 22px 26px; min-height: 420px;
 	}
-	.triage .stage h2 { margin: 0 0 4px; font-size: 19px; font-weight: 600; line-height: 1.3; }
-	.triage .stage .chips { display: flex; gap: 6px; margin: 10px 0 18px; flex-wrap: wrap; }
-	.triage .stage .body {
+	#v-triage .stage h2 { margin: 0 0 4px; font-size: 19px; font-weight: 600; line-height: 1.3; }
+	#v-triage .stage .chips { display: flex; gap: 6px; margin: 10px 0 18px; flex-wrap: wrap; }
+	#v-triage .stage .body {
 		font-family: var(--sans); font-size: 13.5px; color: var(--muted); max-width: 640px;
 	}
-	.triage .stage .session-line {
+	#v-triage .stage .session-line {
 		margin: 18px 0; padding: 12px 14px;
 		background: var(--card-bg); border: 1px solid var(--hairline); border-radius: 10px;
 		display: flex; align-items: center; gap: 10px;
 	}
-	.triage .stage .acts { display: flex; gap: 10px; margin-top: 22px; }
-	.triage .stage .acts .act { font-size: 13px; padding: 7px 18px; }
+	#v-triage .stage .acts { display: flex; gap: 10px; margin-top: 22px; }
+	#v-triage .stage .acts .act { font-size: 13px; padding: 7px 18px; }
 
 	/* ================================================================
 	   V4 WEATHER — the dashboard's hero rule, spoken in Tend's fires:
@@ -238,29 +238,29 @@
 	   flowing multi-column mass below. 400 calm sessions cost almost
 	   nothing; three fires cost exactly three cards.
 	   ================================================================ */
-	.weather .storm { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
-	.weather .stormcard {
+	#v-weather .storm { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+	#v-weather .stormcard {
 		background: var(--card-bg); border: 1px solid var(--danger);
 		border-radius: 12px; padding: 12px 14px;
 		box-shadow: 0 6px 18px var(--shadow);
 	}
-	.weather .stormcard.run { border-color: var(--warning-dot); }
-	.weather .stormcard .t { font-size: 14px; margin-bottom: 6px; }
-	.weather .stormcard .b { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-	.weather .stormcard .acts { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
-	.weather .calm-plate {
+	#v-weather .stormcard.run { border-color: var(--warning-dot); }
+	#v-weather .stormcard .t { font-size: 14px; margin-bottom: 6px; }
+	#v-weather .stormcard .b { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+	#v-weather .stormcard .acts { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
+	#v-weather .calm-plate {
 		margin: 20px 0 6px; font-size: 11px; letter-spacing: 0.06em;
 		text-transform: uppercase; color: var(--muted);
 		border-bottom: 1px solid var(--hairline); padding-bottom: 4px;
 	}
-	.weather .calm { columns: 3 320px; column-gap: 26px; }
-	.weather .whisper {
+	#v-weather .calm { columns: 3 320px; column-gap: 26px; }
+	#v-weather .whisper {
 		display: flex; gap: 8px; align-items: center;
 		break-inside: avoid; padding: 3px 0; font-size: 12.5px; color: var(--muted);
 	}
-	.weather .whisper:hover { color: var(--ink); }
-	.weather .whisper .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.weather .whisper .ctx { margin-left: auto; font-size: 10.5px; color: var(--muted); opacity: 0.7; }
+	#v-weather .whisper:hover { color: var(--ink); }
+	#v-weather .whisper .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	#v-weather .whisper .ctx { margin-left: auto; font-size: 10.5px; color: var(--muted); opacity: 0.7; }
 
 	/* ================================================================
 	   V5 LENS — the tmux monocle idea. Everything is a one-line row;
@@ -268,27 +268,27 @@
 	   full card, and collapses when the lens moves on. The canvas is a
 	   list you sweep, not a wall you scroll.
 	   ================================================================ */
-	.lens .plate { margin: 14px 0 4px; font-size: 11px; letter-spacing: 0.06em;
+	#v-lens .plate { margin: 14px 0 4px; font-size: 11px; letter-spacing: 0.06em;
 		text-transform: uppercase; color: var(--muted); }
-	.lens .row {
+	#v-lens .row {
 		border-bottom: 1px solid rgb(196 185 168 / 12%);
 		transition: background 140ms var(--ease);
 	}
-	.lens .row .line {
+	#v-lens .row .line {
 		display: flex; gap: 9px; align-items: center; min-height: 30px; cursor: pointer;
 		font-size: 12.5px;
 	}
-	.lens .row .line .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.lens .row .line .num { color: var(--muted); font-size: 11.5px; }
-	.lens .row .open {
+	#v-lens .row .line .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	#v-lens .row .line .num { color: var(--muted); font-size: 11.5px; }
+	#v-lens .row .open {
 		display: none; padding: 10px 12px 14px 24px;
 	}
-	.lens .row.focus { background: var(--surface); border-radius: 10px; border-color: transparent; }
-	.lens .row.focus .open { display: block; }
-	.lens .row.focus .line { font-size: 13.5px; }
-	.lens .open .chips { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
-	.lens .open .acts { display: flex; gap: 8px; }
-	.lens kbd {
+	#v-lens .row.focus { background: var(--surface); border-radius: 10px; border-color: transparent; }
+	#v-lens .row.focus .open { display: block; }
+	#v-lens .row.focus .line { font-size: 13.5px; }
+	#v-lens .open .chips { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+	#v-lens .open .acts { display: flex; gap: 8px; }
+	#v-lens kbd {
 		font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--hairline);
 		border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--muted);
 	}
@@ -307,11 +307,11 @@
 </div>
 <div class="blurb" id="blurb"></div>
 <main>
-	<section class="variant ledger on" id="v-ledger"></section>
-	<section class="variant columns" id="v-columns"></section>
-	<section class="variant triage" id="v-triage"></section>
-	<section class="variant weather" id="v-weather"></section>
-	<section class="variant lens" id="v-lens"></section>
+	<section class="variant on" id="v-ledger"></section>
+	<section class="variant" id="v-columns"></section>
+	<section class="variant" id="v-triage"></section>
+	<section class="variant" id="v-weather"></section>
+	<section class="variant" id="v-lens"></section>
 </main>
 
 <script>
@@ -419,6 +419,7 @@ const stageFor = (item) => `
 	The stage is where the full card earns its size: the mailbox mounts here, the terminal attaches here, the refusal prints here at reading size.</div>
 	<div class="acts">${acts(item)}</div>`;
 const triage = document.getElementById("v-triage");
+const queueOrder = CONTEXTS.flatMap((name) => byCtx(name));
 triage.innerHTML = `<div class="triage">
 	<div class="queue">${CONTEXTS.map((name) => `
 		<div class="q-plate">${name} · ${byCtx(name).length}</div>
@@ -427,7 +428,7 @@ triage.innerHTML = `<div class="triage">
 			<span class="dot ${item.ci === "good" && !item.session ? "calm" : item.ci}"></span>
 			<span class="t">${item.t}</span>
 		</div>`).join("")}`).join("")}</div>
-	<div class="stage" id="stage">${stageFor(BOARD[0])}</div>
+	<div class="stage" id="stage">${stageFor(queueOrder[0])}</div>
 </div>`;
 triage.querySelectorAll(".q-row").forEach((row, index) => {
 	if (index === 0) row.classList.add("sel");
