@@ -667,13 +667,18 @@ export function CardStack({
     }
   })
 
+  /* An empty stack renders nothing at all, so a stack whose first cards
+     arrive in a later snapshot mounts its body only then — both effects key
+     on that emptiness flipping, or the height would stay unset and the
+     first fold would jump instead of glide. */
+  const empty = items.length === 0
   useLayoutEffect(() => {
     const body = bodyRef.current
     body?.parentElement?.style.setProperty(
       "--stack-height",
       `${body.offsetHeight}px`,
     )
-  }, [])
+  }, [empty])
 
   /* The body's height is a live number between renders too: a nested stack
      dealing open, or any card growing, resizes the body without this
@@ -690,7 +695,7 @@ export function CardStack({
     })
     follow.observe(body)
     return () => follow.disconnect()
-  }, [])
+  }, [empty])
 
   if (items.length === 0) return null
   const bare = label === undefined
@@ -1908,18 +1913,29 @@ const readRegionDraw = (draw: unknown): RegionDrawReading | null => {
 
 /**
  * The strongest attention anywhere in a region: the same one-strength fold
- * the plates use, one level up — both card slots of every session, and the
- * tones of a default draw's items. Only warning and critical are attention;
- * anything else is the region standing as it stands, and answers
- * `undefined`. The shell marks a region closed into its title bar with
- * this, so a closed context can still call for help; a view that folds
- * something of its own can ask the same question.
+ * the plates use, one level up — the frame Tend itself is showing, both
+ * card slots of every session, and the tones of a default draw's items.
+ * Only warning and critical are attention; anything else is the region
+ * standing as it stands, and answers `undefined`. The shell marks a region
+ * closed into its title bar with this, so a closed context can still call
+ * for help; a view that folds something of its own can ask the same
+ * question.
+ *
+ * The draw is read only for the default view: an authored view's draw is
+ * its own payload (§8), and a coincidental `sections` field must not
+ * fabricate a fire on the shell. Card slots and the frame are wire
+ * vocabulary either way, so they always count — a reconnecting frame
+ * sealed inside the fold still marks the title it folded under.
  */
 export const attentionToneOf = (
   context: TendCanvasContext,
 ): "warning" | "critical" | undefined => {
-  const reading = readRegionDraw(context.draw ?? null)
+  const reading =
+    context.view === null ? readRegionDraw(context.draw ?? null) : null
+  const frame =
+    context.frame === null ? undefined : frameTone[context.frame.kind]
   const tone = strongestToneOf([
+    frame === "warning" || frame === "critical" ? frame : undefined,
     ...context.sessions.map(sessionTone),
     ...(reading === null
       ? []

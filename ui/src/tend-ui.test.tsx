@@ -1602,6 +1602,55 @@ describe("the strongest attention in a whole region", () => {
     ).toBe("critical")
   })
 
+  test("the frame Tend is showing marks the closed title too", () => {
+    expect(
+      attentionToneOf(
+        aContext({
+          frame: { kind: "reconnecting", detail: "The machine went away." },
+        }),
+      ),
+    ).toBe("warning")
+    expect(
+      attentionToneOf(
+        aContext({
+          frame: { kind: "loop-failing", detail: "The loop threw." },
+        }),
+      ),
+    ).toBe("critical")
+    /* Provisioning is the region standing as it stands, not attention. */
+    expect(
+      attentionToneOf(
+        aContext({
+          frame: { kind: "provisioning", detail: "Bringing the machine up." },
+        }),
+      ),
+    ).toBeUndefined()
+  })
+
+  test("an authored view's draw is its own payload — no fire is read from it", () => {
+    expect(
+      attentionToneOf(
+        aContext({
+          view: { href: "blob:authored", fingerprint: "f1" },
+          draw: {
+            sections: [
+              { label: "Coincidence", items: [{ title: "X", tone: "critical" }] },
+            ],
+          },
+        }),
+      ),
+    ).toBeUndefined()
+    /* The card slots stay wire vocabulary even under an authored view. */
+    expect(
+      attentionToneOf(
+        aContext({
+          view: { href: "blob:authored", fingerprint: "f1" },
+          sessions: [aDrawnSession({ agent: { title: "stuck", tone: "warning" } })],
+        }),
+      ),
+    ).toBe("warning")
+  })
+
   test("an object row the context drew calls just as loudly as a session", () => {
     expect(
       attentionToneOf(

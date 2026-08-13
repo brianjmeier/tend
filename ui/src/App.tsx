@@ -282,8 +282,10 @@ function ContextRegion({
   useMeasuredHeight(foldBody, "--region-height")
   /* A closed context still receives every snapshot, so it can still call:
      the strongest warning or critical inside rides its title bar as a fire.
-     Open, the cards say it themselves — the same rule the plates keep. */
-  const fire = collapsed ? attentionToneOf(context) : undefined
+     Open, the cards say it themselves — the same rule the plates keep. The
+     WHOLE context is asked, not the search-narrowed copy — a query matching
+     one calm session must not hide another's alarm. */
+  const fire = collapsed ? attentionToneOf(wholeContext) : undefined
   return (
     <section
       className={`context-region${wide ? " context-region--wide" : ""}${
@@ -528,11 +530,17 @@ export function TendApp({
      is the very object the shell already ordered. */
   const contextsInCardOrder = new Map(
     (snapshot?.contexts ?? []).map((context) => {
-      const sessions = applyCardOrder(
-        context.sessions,
-        (session) => session.id,
-        preferences.cardOrders.get(context.id),
-      )
+      /* Only the default view honors the dragged order — an authored view
+         owns its interior (§8), and a preference left behind by a former
+         default view must not quietly rewrite the sessions it receives. */
+      const sessions =
+        context.view === null
+          ? applyCardOrder(
+              context.sessions,
+              (session) => session.id,
+              preferences.cardOrders.get(context.id),
+            )
+          : context.sessions
       return [
         context.id,
         sessions === context.sessions ? context : { ...context, sessions },

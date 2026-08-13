@@ -2376,6 +2376,30 @@ describe("closing a context into its title bar", () => {
     fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
     expect(regionOf(view, "workers").querySelector("[data-region-fire]")).toBeNull()
   })
+
+  test("search cannot hide a closed context's alarm — the whole context answers", () => {
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [
+          aDrawnSession("sess-calm", "Calm worker", "active"),
+          aDrawnSession("sess-loud", "Broken worker", "critical"),
+        ]),
+      ]),
+    )
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
+
+    /* The query matches only the calm session; the narrowed copy is what the
+       region renders, but the fire still speaks for what search hid. */
+    fireEvent.input(view.getByRole("searchbox", { name: "Search canvas" }), {
+      target: { value: "Calm" },
+    })
+    expect(
+      regionOf(view, "workers")
+        .querySelector("[data-region-fire]")
+        ?.getAttribute("data-region-fire"),
+    ).toBe("critical")
+  })
 })
 
 describe("dragging a card inside its own region", () => {

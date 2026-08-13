@@ -31,10 +31,17 @@ export const installExternalLinkPort = (port?: ExternalLinkPort): void => {
  * Hands the address to the shell, and answers whether it took the click.
  * `false` is the browser harness: nobody is listening, so the anchor's own
  * navigation is the right behaviour and must not be prevented.
+ *
+ * The shell's answer arrives after this function has already prevented the
+ * anchor, so a refusal cannot be given back to the click — it is spoken to
+ * the console instead of becoming an unhandled rejection, and the link
+ * simply does nothing, which is also what a refused address deserves.
  */
 export const openExternalHref = (href: string): boolean => {
   if (installed === undefined) return false
-  void installed.open(href)
+  installed.open(href).catch((failure: unknown) => {
+    console.error(`[tend] the shell did not open "${href}":`, failure)
+  })
   return true
 }
 
