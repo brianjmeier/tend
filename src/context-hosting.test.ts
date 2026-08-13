@@ -60,10 +60,7 @@ const openWorld = async () => {
     pollIntervalMs: 0,
     sessions,
   })
-  sessions.wireHosting({
-    declaredFacts: (contextId) => host.declaredFacts(contextId),
-    runArrival: (contextId, session) => host.runArrival(contextId, session),
-  })
+  sessions.wireHosting(host)
   running.push({ host, writer })
   return { contextsRoot, stateDirectory, writer, host, sessions }
 }
@@ -242,7 +239,7 @@ export default defineContext({
 })
 `
 
-const commandContextSource = (
+const actionContextSource = (
   id: string,
   title: string,
   answer: string,
@@ -260,7 +257,7 @@ export default defineContext({
   id: ${JSON.stringify(id)},
   title: ${JSON.stringify(title)},
   machine: local({ terminal }),
-  commands: {
+  actions: {
     version: {
       description: "Answer the active version",
       input: {},
@@ -642,7 +639,7 @@ describe("the walking skeleton", () => {
     const directory = await writeContextDirectory(
       contextsRoot,
       "workers",
-      commandContextSource("workers", "Workers one", "one"),
+      actionContextSource("workers", "Workers one", "one"),
     )
     await host.tick()
     await host.stop()
@@ -650,7 +647,7 @@ describe("the walking skeleton", () => {
 
     await writeFile(
       join(directory, "tend.context.ts"),
-      commandContextSource("workers", "Workers two", "two"),
+      actionContextSource("workers", "Workers two", "two"),
     )
     await host.tick()
     expect(writer.current().revision).toBe(revision)
@@ -658,7 +655,7 @@ describe("the walking skeleton", () => {
       host.reload("workers", "any-fingerprint"),
     ).rejects.toThrow('The context "workers" is not running.')
     await expect(
-      host.invokeCommand("workers", "version", {}),
+      host.invokeAction("workers", "version", {}),
     ).rejects.toThrow('The context "workers" is not running.')
     await expect(
       host.runArrival("workers", {
@@ -1219,13 +1216,13 @@ describe("the walking skeleton", () => {
     expect(host.views.get("alpha", pending)).toBeUndefined()
   })
 
-  test("a removed directory keeps its published commands and view until removal commits", async () => {
+  test("a removed directory keeps its published actions and view until removal commits", async () => {
     const { contextsRoot, writer, host, holdNextWrite } =
       await openGatedWorld()
     const alpha = await writeContextDirectory(
       contextsRoot,
       "alpha",
-      commandContextSource("alpha", "Alpha", "one"),
+      actionContextSource("alpha", "Alpha", "one"),
     )
     await writeFile(
       join(alpha, "tend.view.tsx"),
@@ -1238,11 +1235,11 @@ describe("the walking skeleton", () => {
     await rm(alpha, { recursive: true })
     const removing = host.tick()
     await held.entered
-    let command: unknown
+    let action: unknown
     let source: string | undefined
     try {
-      command = await host
-        .invokeCommand("alpha", "version", {})
+      action = await host
+        .invokeAction("alpha", "version", {})
         .catch((error) => error)
       source = host.views.get("alpha", fingerprint)
     } finally {
@@ -1250,9 +1247,9 @@ describe("the walking skeleton", () => {
       await removing
     }
 
-    expect(command).toEqual({ answer: "one" })
+    expect(action).toEqual({ answer: "one" })
     expect(source).toContain("alpha")
-    await expect(host.invokeCommand("alpha", "version", {})).rejects.toThrow(
+    await expect(host.invokeAction("alpha", "version", {})).rejects.toThrow(
       'The context "alpha" is not running.',
     )
     expect(host.views.get("alpha", fingerprint)).toBeUndefined()
@@ -1341,12 +1338,12 @@ describe("the walking skeleton", () => {
       const directory = await writeContextDirectory(
         contextsRoot,
         "workers",
-        commandContextSource("workers", "Workers one", "one"),
+        actionContextSource("workers", "Workers one", "one"),
       )
       await host.tick()
       await writeFile(
         join(directory, "tend.context.ts"),
-        commandContextSource(
+        actionContextSource(
           nextId,
           nextTitle,
           "two",
@@ -1372,7 +1369,7 @@ describe("the walking skeleton", () => {
       expect(contextsOf(writer)[0].id).toBe("workers")
       expect(contextsOf(writer)[0].title).toBe("Workers one")
       expect(contextsOf(writer)[0].pendingVersion).not.toBeNull()
-      expect(await host.invokeCommand("workers", "version", {})).toEqual({
+      expect(await host.invokeAction("workers", "version", {})).toEqual({
         answer: "one",
       })
       expect(publicationFailures).toEqual([])
@@ -1423,12 +1420,12 @@ describe("the walking skeleton", () => {
       const directory = await writeContextDirectory(
         contextsRoot,
         "workers",
-        commandContextSource("workers", "Workers one", "one"),
+        actionContextSource("workers", "Workers one", "one"),
       )
       await host.tick()
       await writeFile(
         join(directory, "tend.context.ts"),
-        commandContextSource(
+        actionContextSource(
           "workers",
           "Workers two",
           "two",
@@ -1497,12 +1494,12 @@ describe("the walking skeleton", () => {
     const directory = await writeContextDirectory(
       contextsRoot,
       "workers",
-      commandContextSource("workers", "Workers one", "one"),
+      actionContextSource("workers", "Workers one", "one"),
     )
     await host.tick()
     await writeFile(
       join(directory, "tend.context.ts"),
-      commandContextSource(
+      actionContextSource(
         "workers",
         "Workers two",
         "two",
@@ -1523,7 +1520,7 @@ describe("the walking skeleton", () => {
     expect(events).toEqual(["subscriber", "receipt"])
     expect(receipt.revision).toBe(writer.current().revision)
     expect(contextsOf(writer)[0]!.title).toBe("Workers two")
-    expect(await host.invokeCommand("workers", "version", {})).toEqual({
+    expect(await host.invokeAction("workers", "version", {})).toEqual({
       answer: "two",
     })
     await eventually(() =>
@@ -1549,7 +1546,7 @@ describe("the walking skeleton", () => {
     )
   })
 
-  test("old commands keep dispatching until reload, then the new command answers", async () => {
+  test("old actions keep dispatching until reload, then the new action answers", async () => {
     const { contextsRoot, host } = await openWorld()
     const source = (answer: string) => `
       import { defineContext, local, type Terminal } from "tend"
@@ -1559,7 +1556,7 @@ describe("the walking skeleton", () => {
       }
       export default defineContext({
         id: "workers", title: "Workers", machine: local({ terminal }),
-        commands: {
+        actions: {
           version: {
             description: "Answer the active version", input: {},
             async run() { return { answer: ${JSON.stringify(answer)} } },
@@ -1573,37 +1570,37 @@ describe("the walking skeleton", () => {
       source("old"),
     )
     await host.tick()
-    expect(await host.invokeCommand("workers", "version", {})).toEqual({
+    expect(await host.invokeAction("workers", "version", {})).toEqual({
       answer: "old",
     })
 
     await writeFile(join(directory, "tend.context.ts"), source("new"))
     await host.tick()
-    expect(await host.invokeCommand("workers", "version", {})).toEqual({
+    expect(await host.invokeAction("workers", "version", {})).toEqual({
       answer: "old",
     })
 
     await host.reload("workers")
-    expect(await host.invokeCommand("workers", "version", {})).toEqual({
+    expect(await host.invokeAction("workers", "version", {})).toEqual({
       answer: "new",
     })
   })
 
   test.each(["toString", "constructor", "__proto__"])(
-    "prototype-named command %s is absent unless the context owns it",
-    async (commandName) => {
+    "prototype-named action %s is absent unless the context owns it",
+    async (actionName) => {
       const { contextsRoot, host } = await openWorld()
       await writeContextDirectory(
         contextsRoot,
         "workers",
-        commandContextSource("workers", "Workers", "one"),
+        actionContextSource("workers", "Workers", "one"),
       )
       await host.tick()
 
       await expect(
-        host.invokeCommand("workers", commandName, {}),
+        host.invokeAction("workers", actionName, {}),
       ).rejects.toThrow(
-        `The context "workers" has no command "${commandName}".`,
+        `The context "workers" has no action "${actionName}".`,
       )
     },
   )
@@ -2846,19 +2843,16 @@ describe("the walking skeleton", () => {
         reconcileSources: async () => {},
       },
     })
-    realSessions.wireHosting({
-      declaredFacts: (contextId) => host.declaredFacts(contextId),
-      runArrival: (contextId, session) => host.runArrival(contextId, session),
-    })
+    realSessions.wireHosting(host)
     running.push({ host, writer })
     const directory = await writeContextDirectory(
       contextsRoot,
       "workers-home",
-      commandContextSource("workers", "Workers local", "local"),
+      actionContextSource("workers", "Workers local", "local"),
     )
     await host.tick()
     expect(registeredAdapters.has("workers")).toBe(true)
-    expect(await host.invokeCommand("workers", "version", {})).toEqual({
+    expect(await host.invokeAction("workers", "version", {})).toEqual({
       answer: "local",
     })
     const retained = await realSessions.verbsFor("workers").spawn({
@@ -2883,7 +2877,7 @@ describe("the walking skeleton", () => {
     expect(merger.machineForContext("workers")).toBe("local")
     expect(merger.machineForSession(retained.id)).toBe("local")
     await expect(
-      host.invokeCommand("workers", "version", {}),
+      host.invokeAction("workers", "version", {}),
     ).rejects.toThrow('The context "workers" is not running.')
 
     await expect(host.tick()).resolves.toBeUndefined()
@@ -2939,7 +2933,7 @@ describe("the walking skeleton", () => {
           sessions: [],
         }),
       },
-      localCommand: (name) => localProcedure(name, { local: name }),
+      localAction: (name) => localProcedure(name, { local: name }),
       merger,
       remote: {
         activate: async (_contextId, fingerprint) => ({
@@ -2967,8 +2961,8 @@ describe("the walking skeleton", () => {
       }),
     ).resolves.toEqual({ remote: "sessions.spawn" })
     await expect(
-      routed.resolveProcedure("commands.workers.version")!({}),
-    ).resolves.toEqual({ remote: "commands.workers.version" })
+      routed.resolveProcedure("actions.workers.version")!({}),
+    ).resolves.toEqual({ remote: "actions.workers.version" })
     await expect(
       routed.procedures["sessions.kill"]!({ id: retained.id }),
     ).resolves.toEqual({ local: "sessions.kill" })
@@ -2983,7 +2977,7 @@ describe("the walking skeleton", () => {
           launch: { executable: "sh" },
         },
       },
-      { name: "commands.workers.version", input: {} },
+      { name: "actions.workers.version", input: {} },
     ])
     expect(
       localCalls.filter(({ name }) => name !== "sessions.archived"),
@@ -3448,7 +3442,7 @@ describe("the walking skeleton", () => {
     expect(session.token.length).toBeGreaterThan(0)
   })
 
-  test("a command runs with validated input, the handle, and fresh props", async () => {
+  test("an action runs with validated input, the handle, and fresh props", async () => {
     const { contextsRoot, writer, host } = await openWorld()
     await writeContextDirectory(
       contextsRoot,
@@ -3466,7 +3460,7 @@ describe("the walking skeleton", () => {
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
-        commands: {
+        actions: {
           "hello": {
             description: "Say hello and paint it.",
             input: { name: "string", shout: { type: "boolean", optional: true } },
@@ -3483,7 +3477,7 @@ describe("the walking skeleton", () => {
       `,
     )
     await host.tick()
-    const result = await host.invokeCommand("workers", "hello", {
+    const result = await host.invokeAction("workers", "hello", {
       name: "brian",
       shout: true,
     })
@@ -3491,20 +3485,91 @@ describe("the walking skeleton", () => {
     expect(contextsOf(writer)[0].draw).toEqual({ greeted: "brian" })
 
     await expect(
-      host.invokeCommand("workers", "hello", { shout: true }),
+      host.invokeAction("workers", "hello", { shout: true }),
     ).rejects.toThrow(/name/)
     await expect(
-      host.invokeCommand("workers", "hello", { name: "x", extra: 1 }),
+      host.invokeAction("workers", "hello", { name: "x", extra: 1 }),
     ).rejects.toThrow(/extra/)
     await expect(
-      host.invokeCommand("workers", "nope", {}),
+      host.invokeAction("workers", "nope", {}),
     ).rejects.toThrow(/nope/)
-    await expect(host.invokeCommand("ghost", "hello", {})).rejects.toThrow(
+    await expect(host.invokeAction("ghost", "hello", {})).rejects.toThrow(
       /ghost/,
     )
   })
 
-  test("a hosted command advertises and receives nested prototype fields as inert own data", async () => {
+  test("an action knows its caller, and a user-only action is the user's alone", async () => {
+    const { contextsRoot, writer, host, sessions } = await openWorld()
+    await writeContextDirectory(
+      contextsRoot,
+      "workers",
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        actions: {
+          who: {
+            description: "Name the caller.",
+            input: {},
+            run(_tend, _input, ctx) {
+              return { caller: ctx.caller }
+            },
+          },
+          "shut-down": {
+            description: "Only the user shuts the shop.",
+            input: {},
+            access: "user",
+            run() {
+              return { closed: true }
+            },
+          },
+        },
+      })
+      `,
+    )
+    await host.tick()
+
+    expect(await host.invokeAction("workers", "who", {})).toEqual({
+      caller: { kind: "user" },
+    })
+    expect(await host.invokeAction("workers", "shut-down", {})).toEqual({
+      closed: true,
+    })
+
+    const { id } = await sessions.userVerbs().spawnInto("workers", {
+      displayName: "Agent",
+      launch: { executable: "sh" },
+    })
+    const token = contextsOf(writer)[0].sessions[0]!.token
+    expect(await host.invokeAction("workers", "who", {}, token)).toEqual({
+      caller: { kind: "agent", sessionId: id },
+    })
+    await expect(
+      host.invokeAction("workers", "shut-down", {}, token),
+    ).rejects.toThrow(
+      'The action "shut-down" is the user\'s; the Tend session credential cannot reach it.',
+    )
+
+    expect(
+      host.actionTools({ kind: "user" }).map((tool) => tool.name),
+    ).toEqual(["actions.workers.who", "actions.workers.shut-down"])
+    expect(
+      host
+        .actionTools({ kind: "agent", contextId: "workers" })
+        .map((tool) => tool.name),
+    ).toEqual(["actions.workers.who"])
+  })
+
+  test("a hosted action advertises and receives nested prototype fields as inert own data", async () => {
     const { contextsRoot, host } = await openWorld()
     await writeContextDirectory(
       contextsRoot,
@@ -3527,7 +3592,7 @@ describe("the walking skeleton", () => {
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
-        commands: {
+        actions: {
           inspect: {
             description: "Inspect inert input.",
             input: {
@@ -3569,7 +3634,7 @@ describe("the walking skeleton", () => {
         "toString":"nested string"
       }
     }`)
-    const [tool] = host.commandTools("workers")
+    const [tool] = host.actionTools({ kind: "user" })
 
     expect(Object.keys(tool!.input.properties!)).toEqual([
       "__proto__",
@@ -3577,7 +3642,7 @@ describe("the walking skeleton", () => {
       "toString",
       "nested",
     ])
-    const result = await host.invokeCommand("workers", "inspect", input) as {
+    const result = await host.invokeAction("workers", "inspect", input) as {
       rootPrototypeIsNull: boolean
       nestedPrototypeIsNull: boolean
       rootKeys: string[]
@@ -3593,12 +3658,12 @@ describe("the walking skeleton", () => {
     })
     expect(Object.keys(result.echoed)).toEqual(Object.keys(input))
     expect(Object.keys(result.echoed.nested)).toEqual(Object.keys(input.nested))
-    await expect(host.invokeCommand("workers", "cycle", {})).rejects.toThrow(
-      "the command result cannot be carried as JSON — it contains a cycle.",
+    await expect(host.invokeAction("workers", "cycle", {})).rejects.toThrow(
+      "the action result cannot be carried as JSON — it contains a cycle.",
     )
   })
 
-  test("a hosted command result receives JSON's toJSON property keys", async () => {
+  test("a hosted action result receives JSON's toJSON property keys", async () => {
     const { contextsRoot, host } = await openWorld()
     await writeContextDirectory(
       contextsRoot,
@@ -3616,7 +3681,7 @@ describe("the walking skeleton", () => {
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
-        commands: {
+        actions: {
           keys: {
             description: "Return key-sensitive JSON.",
             input: {},
@@ -3655,7 +3720,7 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
 
-    expect(await host.invokeCommand("workers", "keys", {})).toEqual({
+    expect(await host.invokeAction("workers", "keys", {})).toEqual({
       rootKey: "",
       nested: { key: "nested" },
       list: [{ key: "0" }],
@@ -3667,7 +3732,7 @@ describe("the walking skeleton", () => {
     })
   })
 
-  test("a hosted command carries boxed primitives and ignores array hooks", async () => {
+  test("a hosted action carries boxed primitives and ignores array hooks", async () => {
     const { contextsRoot, host } = await openWorld()
     await writeContextDirectory(
       contextsRoot,
@@ -3685,7 +3750,7 @@ describe("the walking skeleton", () => {
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
-        commands: {
+        actions: {
           boxed: {
             description: "Return boxed JSON.",
             input: {},
@@ -3713,16 +3778,16 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
 
-    expect(await host.invokeCommand("workers", "boxed", {})).toEqual({
+    expect(await host.invokeAction("workers", "boxed", {})).toEqual({
       number: 7,
       boolean: false,
       string: "ab",
       list: [3, true, "x"],
     })
     await expect(
-      host.invokeCommand("workers", "boxed-bigint", {}),
+      host.invokeAction("workers", "boxed-bigint", {}),
     ).rejects.toThrow(
-      "the command result.value is a bigint, which JSON cannot carry.",
+      "the action result.value is a bigint, which JSON cannot carry.",
     )
   })
 
@@ -3942,5 +4007,115 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
     expect(contextsOf(writer)[0].draw).toEqual({ mark: "v1" })
+  })
+})
+
+describe("session lifecycle dispatch (§6)", () => {
+  const keeperSource = (log: string, mark: string) => `
+import { defineContext, local, type Terminal } from "tend"
+import { appendFile } from "node:fs/promises"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineContext({
+  id: "keepers",
+  title: "Keepers",
+  machine: local({ terminal }),
+  sessionLifecycle: {
+    async remove(_tend, event, ctx) {
+      await appendFile(
+        ${JSON.stringify(log)},
+        ${JSON.stringify(mark)} + ":" + event.reason + ":" + ctx.sessions.length + "\\n",
+      )
+    },
+  },
+})
+`
+
+  test("the hook that runs is the owner's current activation, not the code that spawned the session", async () => {
+    const { contextsRoot, writer, host, sessions } = await openWorld()
+    const log = join(await mkdtemp(join(tmpdir(), "tend-keepers-")), "hooks")
+    const directory = await writeContextDirectory(
+      contextsRoot,
+      "keepers",
+      keeperSource(log, "v1"),
+    )
+    await host.tick()
+    const { id } = await sessions.verbsFor("keepers").spawn({
+      displayName: "Kept",
+      launch: { executable: "sh" },
+    })
+
+    /* A newer version takes over before the session is ever archived. */
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      keeperSource(log, "v2"),
+    )
+    await host.tick()
+    await host.reload("keepers", contextsOf(writer)[0].pendingVersion!.fingerprint)
+
+    await sessions.userVerbs().archive(id)
+
+    /* v2's hook ran, and its props were the owner's own — the one session
+       it still had while the disposition waited. */
+    expect((await Bun.file(log).text()).trim()).toBe("v2:archive:1")
+  })
+
+  test("an owner that declares no restore hook simply has nothing to run", async () => {
+    const { contextsRoot, host, sessions } = await openWorld()
+    const log = join(await mkdtemp(join(tmpdir(), "tend-keepers-")), "hooks")
+    await writeContextDirectory(contextsRoot, "keepers", keeperSource(log, "v1"))
+    await host.tick()
+    const { id } = await sessions.verbsFor("keepers").spawn({
+      displayName: "Kept",
+      launch: { executable: "sh" },
+    })
+
+    await sessions.userVerbs().archive(id)
+    await sessions.userVerbs().restore(id)
+
+    expect((await Bun.file(log).text()).trim()).toBe("v1:archive:1")
+  })
+
+  test("a session that moved away is still released by the context that made it", async () => {
+    const { contextsRoot, host, sessions } = await openWorld()
+    const log = join(await mkdtemp(join(tmpdir(), "tend-keepers-")), "hooks")
+    await writeContextDirectory(contextsRoot, "keepers", keeperSource(log, "v1"))
+    await writeContextDirectory(
+      contextsRoot,
+      "parkers",
+      `
+import { defineContext, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineContext({
+  id: "parkers",
+  title: "Parkers",
+  machine: local({ terminal }),
+})
+`,
+    )
+    await host.tick()
+    const { id } = await sessions.verbsFor("keepers").spawn({
+      displayName: "Kept",
+      launch: { executable: "sh" },
+    })
+
+    await sessions.userVerbs().move(id, "parkers")
+    await sessions.userVerbs().archive(id)
+
+    /* "keepers" ran the hook although the session now sits in "parkers" —
+       and its props are its OWN sessions, which no longer include it. The
+       event carries the session it is being asked to release. */
+    expect((await Bun.file(log).text()).trim()).toBe("v1:archive:0")
   })
 })

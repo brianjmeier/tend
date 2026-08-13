@@ -45,6 +45,7 @@ describe("the Workers view", () => {
       alive: true,
       machine: "local",
       terminal: "zellij",
+      mail: { revision: 0, count: 0 },
       card: {
         context: {
           title: "working",

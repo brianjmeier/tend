@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test"
 import type { Tend } from "tend"
 
 import context, {
+  observeReviewRequests,
+  removeReviewCheckout,
   startReview,
-  synchronizeReviewers,
 } from "./tend.context"
 import type { PullRequest, ReviewerCard, ReviewerRegion } from "./types"
 import type { ReviewWorkspaces } from "./workspaces"
@@ -24,6 +25,7 @@ const recordingTend = () => {
   const spawned: unknown[] = []
   const drawn: Array<[string, ReviewerCard]> = []
   const killed: string[] = []
+  const archived: string[] = []
   const renamed: Array<[string, string]> = []
   const revived: string[] = []
   const tend = {
@@ -44,249 +46,53 @@ const recordingTend = () => {
       kill: async (id: string) => {
         killed.push(id)
       },
+      archive: async (id: string) => {
+        archived.push(id)
+      },
       revive: async (id: string) => {
         revived.push(id)
       },
     },
   } as unknown as Tend<ReviewerRegion, ReviewerCard>
-  return { tend, regions, spawned, drawn, killed, renamed, revived }
+  return { tend, regions, spawned, drawn, killed, archived, renamed, revived }
 }
 
 const recordingWorkspaces = () => {
   const prepares: number[] = []
-  const starts: number[] = []
   const removals: number[] = []
-  const started = new Set<number>()
   const workspaces: ReviewWorkspaces = {
     prepare: async (number) => {
       prepares.push(number)
-      return {
-        checkout: `/state/pr-${number}`,
-        signal: `/state/pr-${number}/.tend-review`,
-      }
+      return { checkout: `/state/pr-${number}` }
     },
-    start: async (number) => {
-      starts.push(number)
-      started.add(number)
-    },
-    started: async (number) => started.has(number),
     remove: async (number) => {
       removals.push(number)
     },
   }
-  return { workspaces, prepares, starts, removals, started }
+  return { workspaces, prepares, removals }
 }
 
 describe("the PR Reviewers context", () => {
-  test("spawns one incoming PR session waiting in its checkout", async () => {
+  test("draws the incoming review requests and prepares nothing", async () => {
     const recording = recordingTend()
-    const workspace = recordingWorkspaces()
 
-    await synchronizeReviewers(
+    await observeReviewRequests(
       recording.tend,
       { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
       async () => [pullRequest],
-      workspace.workspaces,
     )
 
-    expect(recording.spawned).toEqual([
-      {
-        displayName: "#42 · Ship canvas",
-        launch: {
-          executable: "/bin/sh",
-          args: [
-            "-c",
-            'while [ ! -f "$TEND_REVIEW_START" ]; do sleep 1; done; exec "$@"',
-            "tend-review",
-            "pi",
-            "Review pull request https://github.com/brianjmeier/michiadas/pull/42.",
-          ],
-          cwd: "/state/pr-42",
-          env: { TEND_REVIEW_START: "/state/pr-42/.tend-review" },
-        },
-      },
-    ])
-    expect(recording.drawn).toEqual([
-      [
-        "reviewer-1",
-        { title: "waiting", chips: ["#42", "CI running"], tone: "active" },
-      ],
-    ])
-  })
-
-  test("Review signals the same waiting session and redraws it", async () => {
-    const recording = recordingTend()
-    const workspace = recordingWorkspaces()
-    const props = {
-      id: "pr-reviewers",
-      title: "PR Reviewers",
-      sessions: [
-        { id: "reviewer-live", displayName: "#42 · Ship canvas", alive: true },
-      ],
-    }
-
-    await expect(
-      startReview(
-        recording.tend,
-        props,
-        42,
-        async () => [pullRequest],
-        workspace.workspaces,
-      ),
-    ).resolves.toEqual({ id: "reviewer-live" })
-    expect(workspace.prepares).toEqual([42])
-    expect(workspace.starts).toEqual([42])
-    expect(recording.spawned).toEqual([])
-    expect(recording.drawn).toEqual([
-      [
-        "reviewer-live",
-        { title: "reviewing", chips: ["#42", "CI running"], tone: "active" },
-      ],
-    ])
-  })
-
-  test("Review keeps working after an open PR leaves the review-request feed", async () => {
-    const recording = recordingTend()
-    const workspace = recordingWorkspaces()
-    const props = {
-      id: "pr-reviewers",
-      title: "PR Reviewers",
-      sessions: [
-        { id: "reviewer-live", displayName: "#42 · Ship canvas", alive: true },
-      ],
-    }
-
-    await expect(
-      startReview(
-        recording.tend,
-        props,
-        42,
-        async () => [],
-        workspace.workspaces,
-        async () => pullRequest,
-      ),
-    ).resolves.toEqual({ id: "reviewer-live" })
-    expect(workspace.starts).toEqual([42])
-  })
-
-  test("merged PRs kill and clear waiting and reviewing checkouts alike", async () => {
-    const recording = recordingTend()
-    const workspace = recordingWorkspaces()
-    workspace.started.add(41)
-
-    await synchronizeReviewers(
-      recording.tend,
-      {
-        id: "pr-reviewers",
-        title: "PR Reviewers",
-        sessions: [
-          { id: "waiting", displayName: "#40 · Waiting", alive: true },
-          { id: "reviewing", displayName: "#41 · Reviewing", alive: true },
-          { id: "manual", displayName: "scratch", alive: true },
-        ],
-      },
-      async () => [],
-      workspace.workspaces,
-      async (number) => ({
-        ...pullRequest,
-        number,
-        state: "MERGED",
-      }),
-    )
-
-    expect(recording.killed).toEqual(["waiting", "reviewing"])
-    expect(workspace.removals).toEqual([40, 41])
-  })
-
-  test("keeps a merged session until its checkout cleanup succeeds", async () => {
-    const recording = recordingTend()
-    const workspace = recordingWorkspaces()
-    workspace.workspaces.remove = async (number) => {
-      workspace.removals.push(number)
-      throw new Error("cleanup failed")
-    }
-
-    await expect(
-      synchronizeReviewers(
-        recording.tend,
-        {
-          id: "pr-reviewers",
-          title: "PR Reviewers",
-          sessions: [
-            { id: "merged", displayName: "#42 · Ship canvas", alive: true },
-          ],
-        },
-        async () => [],
-        workspace.workspaces,
-        async () => ({ ...pullRequest, state: "MERGED" }),
-      ),
-    ).rejects.toThrow("cleanup failed")
-
-    expect(workspace.removals).toEqual([42])
-    expect(recording.killed).toEqual([])
-  })
-
-  test("keeps an open PR after its review request is satisfied", async () => {
-    const recording = recordingTend()
-    const workspace = recordingWorkspaces()
-    workspace.started.add(42)
-
-    await synchronizeReviewers(
-      recording.tend,
-      {
-        id: "pr-reviewers",
-        title: "PR Reviewers",
-        sessions: [
-          { id: "reviewed", displayName: "#42 · Ship canvas", alive: true },
-        ],
-      },
-      async () => [],
-      workspace.workspaces,
-      async () => pullRequest,
-    )
-
-    expect(recording.killed).toEqual([])
-    expect(workspace.removals).toEqual([])
-    expect(recording.drawn).toContainEqual([
-      "reviewed",
-      { title: "reviewing", chips: ["#42", "CI running"], tone: "active" },
-    ])
     expect(recording.regions).toEqual([{ pullRequests: [pullRequest] }])
+    expect(recording.spawned).toEqual([])
+    expect(recording.drawn).toEqual([])
+    expect(recording.revived).toEqual([])
+    expect(recording.archived).toEqual([])
   })
 
-  test("bounds Unicode PR names and renames a short title to a long one", async () => {
-    const workspace = recordingWorkspaces()
-    const spawned = recordingTend()
-    await synchronizeReviewers(
-      spawned.tend,
-      { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
-      async () => [{ ...pullRequest, title: "🧵".repeat(60) }],
-      workspace.workspaces,
-    )
-    const name = (spawned.spawned[0] as { displayName: string }).displayName
-    expect(name.length).toBeLessThanOrEqual(80)
-    expect(name.startsWith("#42 · ")).toBe(true)
-
-    const existing = recordingTend()
-    await synchronizeReviewers(
-      existing.tend,
-      {
-        id: "pr-reviewers",
-        title: "PR Reviewers",
-        sessions: [
-          { id: "reviewer-live", displayName: "#42 · Short", alive: true },
-        ],
-      },
-      async () => [{ ...pullRequest, title: "x".repeat(100) }],
-      workspace.workspaces,
-    )
-    expect(existing.renamed[0]?.[0]).toBe("reviewer-live")
-    expect(existing.renamed[0]?.[1].length).toBeLessThanOrEqual(80)
-  })
-
-  test("revives the stable reviewer for an incoming open PR", async () => {
+  test("leaves a resting reviewer resting", async () => {
     const recording = recordingTend()
-    await synchronizeReviewers(
+
+    await observeReviewRequests(
       recording.tend,
       {
         id: "pr-reviewers",
@@ -296,20 +102,220 @@ describe("the PR Reviewers context", () => {
         ],
       },
       async () => [pullRequest],
-      recordingWorkspaces().workspaces,
     )
 
-    expect(recording.revived).toEqual(["reviewer-dead"])
+    expect(recording.revived).toEqual([])
     expect(recording.spawned).toEqual([])
   })
 
-  test("declares the automatic loop and Review command", () => {
+  test("Review point-reads, prepares the checkout, then spawns one session", async () => {
+    const recording = recordingTend()
+    const workspace = recordingWorkspaces()
+    const order: string[] = []
+    workspace.workspaces.prepare = async (number) => {
+      order.push("prepare")
+      workspace.prepares.push(number)
+      return { checkout: `/state/pr-${number}` }
+    }
+
+    await expect(
+      startReview(
+        recording.tend,
+        { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+        42,
+        workspace.workspaces,
+        async (number) => {
+          order.push(`read:${number}`)
+          return pullRequest
+        },
+      ),
+    ).resolves.toEqual({ id: "reviewer-1" })
+
+    expect(order).toEqual(["read:42", "prepare"])
+    expect(workspace.prepares).toEqual([42])
+    expect(recording.spawned).toEqual([
+      {
+        displayName: "#42 · Ship canvas",
+        launch: {
+          executable: "pi",
+          args: [
+            "Review pull request https://github.com/brianjmeier/michiadas/pull/42.",
+          ],
+          cwd: "/state/pr-42",
+        },
+      },
+    ])
+    expect(recording.drawn).toEqual([
+      [
+        "reviewer-1",
+        { title: "reviewing", chips: ["#42", "CI running"], tone: "active" },
+      ],
+    ])
+  })
+
+  test("Review refuses a pull request that is no longer open, before preparing", async () => {
+    const recording = recordingTend()
+    const workspace = recordingWorkspaces()
+
+    await expect(
+      startReview(
+        recording.tend,
+        { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+        42,
+        workspace.workspaces,
+        async () => ({ ...pullRequest, state: "MERGED" }),
+      ),
+    ).rejects.toThrow("Pull request #42 is no longer open.")
+    expect(workspace.prepares).toEqual([])
+    expect(recording.spawned).toEqual([])
+  })
+
+  test("Review refuses a pull request number GitHub cannot be asked for", async () => {
+    const recording = recordingTend()
+    const workspace = recordingWorkspaces()
+
+    await expect(
+      startReview(
+        recording.tend,
+        { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+        0,
+        workspace.workspaces,
+        async () => pullRequest,
+      ),
+    ).rejects.toThrow("The pull request number is invalid.")
+    expect(workspace.prepares).toEqual([])
+    expect(recording.spawned).toEqual([])
+  })
+
+  test("Review returns the session it already started, reviving it at rest", async () => {
+    const recording = recordingTend()
+    const workspace = recordingWorkspaces()
+
+    await expect(
+      startReview(
+        recording.tend,
+        {
+          id: "pr-reviewers",
+          title: "PR Reviewers",
+          sessions: [
+            { id: "reviewer-live", displayName: "#42 · Short", alive: false },
+          ],
+        },
+        42,
+        workspace.workspaces,
+        async () => ({ ...pullRequest, title: "x".repeat(100) }),
+      ),
+    ).resolves.toEqual({ id: "reviewer-live" })
+
+    expect(workspace.prepares).toEqual([])
+    expect(recording.spawned).toEqual([])
+    expect(recording.revived).toEqual(["reviewer-live"])
+    expect(recording.renamed[0]?.[1].length).toBeLessThanOrEqual(80)
+  })
+
+  test("Review bounds a Unicode pull request title", async () => {
+    const recording = recordingTend()
+    await startReview(
+      recording.tend,
+      { id: "pr-reviewers", title: "PR Reviewers", sessions: [] },
+      42,
+      recordingWorkspaces().workspaces,
+      async () => ({ ...pullRequest, title: "🧵".repeat(60) }),
+    )
+    const name = (recording.spawned[0] as { displayName: string }).displayName
+    expect(name.length).toBeLessThanOrEqual(80)
+    expect(name.startsWith("#42 · ")).toBe(true)
+  })
+
+  test("a merged pull request's session leaves through archive, not kill", async () => {
+    const recording = recordingTend()
+
+    await observeReviewRequests(
+      recording.tend,
+      {
+        id: "pr-reviewers",
+        title: "PR Reviewers",
+        sessions: [
+          { id: "reviewing", displayName: "#41 · Reviewing", alive: true },
+          { id: "manual", displayName: "scratch", alive: true },
+        ],
+      },
+      async () => [],
+      async (number) => ({ ...pullRequest, number, state: "MERGED" }),
+    )
+
+    expect(recording.archived).toEqual(["reviewing"])
+    expect(recording.killed).toEqual([])
+  })
+
+  test("the lifecycle hook removes the checkout of the session leaving", async () => {
+    const recording = recordingTend()
+    const workspace = recordingWorkspaces()
+
+    await removeReviewCheckout(
+      recording.tend,
+      { displayName: "#42 · Ship canvas" },
+      workspace.workspaces,
+    )
+    expect(workspace.removals).toEqual([42])
+
+    await removeReviewCheckout(
+      recording.tend,
+      { displayName: "scratch" },
+      workspace.workspaces,
+    )
+    expect(workspace.removals).toEqual([42])
+  })
+
+  test("a failed checkout removal refuses the archive", async () => {
+    const recording = recordingTend()
+    const workspace = recordingWorkspaces()
+    workspace.workspaces.remove = async () => {
+      throw new Error("cleanup failed")
+    }
+
+    await expect(
+      removeReviewCheckout(
+        recording.tend,
+        { displayName: "#42 · Ship canvas" },
+        workspace.workspaces,
+      ),
+    ).rejects.toThrow("cleanup failed")
+  })
+
+  test("keeps an open PR after its review request is satisfied", async () => {
+    const recording = recordingTend()
+
+    await observeReviewRequests(
+      recording.tend,
+      {
+        id: "pr-reviewers",
+        title: "PR Reviewers",
+        sessions: [
+          { id: "reviewed", displayName: "#42 · Ship canvas", alive: true },
+        ],
+      },
+      async () => [],
+      async () => pullRequest,
+    )
+
+    expect(recording.archived).toEqual([])
+    expect(recording.drawn).toContainEqual([
+      "reviewed",
+      { title: "reviewing", chips: ["#42", "CI running"], tone: "active" },
+    ])
+    expect(recording.regions).toEqual([{ pullRequests: [pullRequest] }])
+  })
+
+  test("declares the automatic loop, the user-only Review action, and its lifecycle hook", () => {
     expect(context.id).toBe("pr-reviewers")
     expect(context.title).toBe("PR Reviewers")
     expect(context.loop?.every).toBe("30s")
-    expect(Object.keys(context.commands ?? {})).toEqual(["review"])
-    expect(context.commands?.review?.description).toBe(
-      "Start the waiting review session for an incoming pull request.",
+    expect(Object.keys(context.actions ?? {})).toEqual(["review"])
+    expect(context.actions?.review?.access).toBe("user")
+    expect(context.actions?.review?.description).toBe(
+      "Start the review session for an incoming pull request.",
     )
+    expect(typeof context.sessionLifecycle?.remove).toBe("function")
   })
 })

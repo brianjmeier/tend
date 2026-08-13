@@ -94,18 +94,25 @@ const decodeSession = (value: unknown, where: string): TendCanvasSession => {
   const record = value
   expectExactKeys(
     record,
-    ["id", "displayName", "alive", "machine", "terminal", "card"],
+    ["id", "displayName", "alive", "machine", "terminal", "mail", "card"],
     where,
   )
   if (!isRecord(record.card)) refuse(`${where}.card must be an object`)
   const card = record.card
   expectExactKeys(card, ["context", "agent"], `${where}.card`)
+  if (!isRecord(record.mail)) refuse(`${where}.mail must be an object`)
+  const mail = record.mail
+  expectExactKeys(mail, ["revision", "count"], `${where}.mail`)
   return {
     id: expectString(record.id, `${where}.id`),
     displayName: expectString(record.displayName, `${where}.displayName`),
     alive: expectBoolean(record.alive, `${where}.alive`),
     machine: expectString(record.machine, `${where}.machine`),
     terminal: expectString(record.terminal, `${where}.terminal`),
+    mail: {
+      revision: expectRevision(mail.revision, `${where}.mail.revision`),
+      count: expectRevision(mail.count, `${where}.mail.count`),
+    },
     card: { context: card.context, agent: card.agent },
   }
 }

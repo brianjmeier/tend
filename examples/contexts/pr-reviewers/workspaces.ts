@@ -22,17 +22,14 @@ import {
 
 export type PreparedReview = {
   checkout: string
-  signal: string
 }
 
 export interface ReviewWorkspaces {
   prepare(number: number): Promise<PreparedReview>
-  start(number: number): Promise<void>
-  started(number: number): Promise<boolean>
   remove(number: number): Promise<void>
 }
 
-type MutationPhase = "ready" | "review" | "cleanup" | "quarantine"
+type MutationPhase = "ready" | "cleanup" | "quarantine"
 
 type FileIdentity = {
   dev: number
@@ -443,74 +440,6 @@ const readReadyMetadata = async (
   }
 }
 
-const createEmptyControl = async (
-  root: OwnedRoot,
-  checkout: string,
-  checkoutIdentity: FileIdentity,
-  path: string,
-): Promise<void> => {
-  await verifyRoot(root)
-  await assertOwnedDirectory(root, checkout, checkoutIdentity)
-  const existing = await assertOwnedControl(path)
-  if (existing !== undefined) {
-    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
-    try {
-      const info = await handle.stat()
-      if (
-        !sameIdentity(existing, identityOf(info)) ||
-        info.size !== 0 ||
-        !privateMode(info.mode)
-      ) {
-        throw new Error(OWNED_STATE_ERROR)
-      }
-      return
-    } finally {
-      await handle.close()
-    }
-  }
-  let handle
-  try {
-    handle = await open(
-      path,
-      constants.O_WRONLY |
-        constants.O_CREAT |
-        constants.O_EXCL |
-        constants.O_NOFOLLOW,
-      0o600,
-    )
-  } catch (error) {
-    if (
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error.code === "EEXIST" || error.code === "ELOOP")
-    ) {
-      throw new Error(OWNED_STATE_ERROR)
-    }
-    throw error
-  }
-  try {
-    const info = await handle.stat()
-    if (
-      !info.isFile() ||
-      !isOwner(info.uid) ||
-      !privateMode(info.mode) ||
-      info.nlink !== 1
-    ) {
-      throw new Error(OWNED_STATE_ERROR)
-    }
-    await handle.sync()
-    await verifyRoot(root)
-    await assertOwnedDirectory(root, checkout, checkoutIdentity)
-    const landed = await assertOwnedControl(path)
-    if (landed === undefined || !sameIdentity(identityOf(info), landed)) {
-      throw new Error(OWNED_STATE_ERROR)
-    }
-  } finally {
-    await handle.close()
-  }
-}
-
 const writeReadyMetadata = async (
   root: OwnedRoot,
   checkout: string,
@@ -619,10 +548,6 @@ export const createReviewWorkspaces = ({
     await verifyRoot(owned)
     return {
       checkout: assertInsideRoot(owned.path, join(owned.path, `pr-${number}`)),
-      signal: assertInsideRoot(
-        owned.path,
-        join(owned.path, `.pr-${number}-review`),
-      ),
     }
   }
   const readyFor = async (number: number): Promise<string> => {
@@ -829,41 +754,6 @@ export const createReviewWorkspaces = ({
 
   return {
     prepare,
-    start: async (number) => {
-      const owned = await rootFor()
-      const { checkout, signal } = await pathsFor(number)
-      const checkoutIdentity = await assertOwnedDirectory(owned, checkout)
-      await beforeMutation("review")
-      await createEmptyControl(
-        owned,
-        checkout,
-        checkoutIdentity,
-        signal,
-      )
-    },
-    started: async (number) => {
-      const owned = await rootFor()
-      const { checkout, signal } = await pathsFor(number)
-      const checkoutIdentity = await assertOwnedDirectory(owned, checkout)
-      const control = await assertOwnedControl(signal)
-      if (control === undefined) return false
-      const handle = await open(signal, constants.O_RDONLY | constants.O_NOFOLLOW)
-      try {
-        const info = await handle.stat()
-        if (
-          !sameIdentity(control, identityOf(info)) ||
-          info.size !== 0 ||
-          !privateMode(info.mode)
-        ) {
-          throw new Error(OWNED_STATE_ERROR)
-        }
-        await verifyRoot(owned)
-        await assertOwnedDirectory(owned, checkout, checkoutIdentity)
-        return true
-      } finally {
-        await handle.close()
-      }
-    },
     remove: async (number) => {
       const owned = await rootFor()
       const paths = await pathsFor(number)
@@ -886,14 +776,12 @@ export const createReviewWorkspaces = ({
         throw new Error(OWNED_STATE_ERROR)
       }
       const readyIdentity = await assertOwnedControl(ready)
-      const signalIdentity = await assertOwnedControl(paths.signal)
 
       await beforeMutation("cleanup")
       await verifyRoot(owned)
       await assertUnchangedDirectory(owned, paths.checkout, checkoutIdentity)
       await assertUnchangedDirectory(owned, quarantine, quarantineIdentity)
       await assertUnchangedControl(ready, readyIdentity)
-      await assertUnchangedControl(paths.signal, signalIdentity)
 
       const cleanupIdentity = checkoutIdentity ?? quarantineIdentity
       if (cleanupIdentity !== undefined) {
@@ -928,18 +816,13 @@ export const createReviewWorkspaces = ({
         }
       }
 
-      for (const [path, identity] of [
-        [ready, readyIdentity],
-        [paths.signal, signalIdentity],
-      ] as const) {
-        if (identity === undefined) {
-          if ((await existingInfo(path)) !== undefined) {
-            throw new Error(OWNED_STATE_ERROR)
-          }
-          continue
+      if (readyIdentity === undefined) {
+        if ((await existingInfo(ready)) !== undefined) {
+          throw new Error(OWNED_STATE_ERROR)
         }
-        await assertOwnedControl(path, identity)
-        await unlink(path)
+      } else {
+        await assertOwnedControl(ready, readyIdentity)
+        await unlink(ready)
       }
       await verifyRoot(owned)
     },

@@ -48,6 +48,22 @@ describe("discoverContextDirectories", () => {
     ])
   })
 
+  test("discovers a direct context-directory symlink by its canvas name", async () => {
+    const root = await temporaryRoot()
+    const contexts = join(root, "contexts")
+    const source = await contextDirectory(join(root, "versioned"), "planner")
+    await mkdir(contexts)
+    await symlink(source, join(contexts, "planner"))
+
+    expect(await discoverContextDirectories(contexts)).toEqual([
+      {
+        name: "planner",
+        directory: join(contexts, "planner"),
+        entryPath: join(contexts, "planner", "tend.context.ts"),
+      },
+    ])
+  })
+
   test("one level deep — a nested context dir is not discovered", async () => {
     const root = await temporaryRoot()
     await contextDirectory(root, "outer")

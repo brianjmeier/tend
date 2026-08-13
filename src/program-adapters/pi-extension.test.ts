@@ -91,7 +91,7 @@ describe("the shipped Pi program adapter", () => {
         },
       },
       {
-        name: "commands.workers.work",
+        name: "actions.workers.work",
         description: "Do the assigned work.",
         input: {
           type: "object",
@@ -145,9 +145,9 @@ describe("the shipped Pi program adapter", () => {
       ),
     ).toBe(true)
     expect(
-      piToolNameFor(`commands.${"long_context_".repeat(8)}.work`).length,
+      piToolNameFor(`actions.${"long_context_".repeat(8)}.work`).length,
     ).toBeLessThanOrEqual(64)
-    expect(piToolNameFor("commands.workers.work").split("_").at(-1)).toHaveLength(
+    expect(piToolNameFor("actions.workers.work").split("_").at(-1)).toHaveLength(
       32,
     )
     expect(registrations[1]!.parameters).toEqual(descriptors[1]!.input)
@@ -164,7 +164,7 @@ describe("the shipped Pi program adapter", () => {
     )
     expect(calls).toEqual([
       {
-        name: "commands.workers.work",
+        name: "actions.workers.work",
         input: { note: "ship it" },
         invocationId: "pi-call-7",
       },
@@ -187,7 +187,7 @@ describe("the shipped Pi program adapter", () => {
         input: { type: "object", additionalProperties: false },
       },
       {
-        name: "commands.workers.work",
+        name: "actions.workers.work",
         description: "Work here.",
         input: { type: "object", additionalProperties: false },
       },
@@ -221,7 +221,7 @@ describe("the shipped Pi program adapter", () => {
         input: { type: "object", additionalProperties: false },
       },
       {
-        name: "commands.reviewers.review",
+        name: "actions.reviewers.review",
         description: "Review here.",
         input: { type: "object", additionalProperties: false },
       },
@@ -232,16 +232,68 @@ describe("the shipped Pi program adapter", () => {
     const lastActive = active.at(-1)!
     expect(lastActive).toContain("read")
     expect(lastActive).not.toContain(
-      piToolNameFor("commands.workers.work"),
+      piToolNameFor("actions.workers.work"),
     )
     expect(lastActive).toContain(
-      piToolNameFor("commands.reviewers.review"),
+      piToolNameFor("actions.reviewers.review"),
     )
     expect(
       registrations.filter(
         ({ name }) => name === piToolNameFor("sessions.kill"),
       ),
     ).toHaveLength(1)
+  })
+
+  test("a successful action does not resolve before its current scoped tools are visible", async () => {
+    let descriptors = [
+      {
+        name: "actions.intake.advance",
+        description: "Advance from Intake.",
+        input: { type: "object", additionalProperties: false },
+      },
+    ]
+    let listCalls = 0
+    const wire: TendPiWire = {
+      listTools: async () => {
+        listCalls += 1
+        return { tools: descriptors }
+      },
+      invoke: async () => {
+        descriptors = [
+          {
+            name: "actions.inspect.advance",
+            description: "Advance from Inspect.",
+            input: { type: "object", additionalProperties: false },
+          },
+        ]
+        return {}
+      },
+      watch: () => () => {},
+    }
+    const handlers: PiHandlers = {}
+    const registrations: PiToolDefinition[] = []
+    const active = [["read"]]
+    createTendPiExtension({
+      environment: {
+        TEND_SOCKET: "/tmp/tend.sock",
+        TEND_SESSION_TOKEN: "fedcba9876543210fedcba9876543210",
+      },
+      connect: () => wire,
+    })(fakePi(handlers, registrations, active))
+    await handlers.session_start?.()
+
+    const intake = registrations.find(
+      ({ label }) => label === "actions.intake.advance",
+    )!
+    await intake.execute("move-alpha", {}, undefined)
+
+    expect(listCalls).toBe(2)
+    expect(active.at(-1)).not.toContain(
+      piToolNameFor("actions.intake.advance"),
+    )
+    expect(active.at(-1)).toContain(
+      piToolNameFor("actions.inspect.advance"),
+    )
   })
 
   test("coalesces stream revisions while a tool refresh is in flight", async () => {
@@ -252,7 +304,7 @@ describe("the shipped Pi program adapter", () => {
         input: { type: "object", additionalProperties: false },
       },
       {
-        name: "commands.workers.work",
+        name: "actions.workers.work",
         description: "Work here.",
         input: { type: "object", additionalProperties: false },
       },
@@ -289,7 +341,7 @@ describe("the shipped Pi program adapter", () => {
     descriptors = [
       descriptors[0]!,
       {
-        name: "commands.reviewers.review",
+        name: "actions.reviewers.review",
         description: "Review here.",
         input: { type: "object", additionalProperties: false },
       },
@@ -318,7 +370,7 @@ describe("the shipped Pi program adapter", () => {
         input: { type: "object", additionalProperties: false },
       },
       {
-        name: "commands.workers.work",
+        name: "actions.workers.work",
         description: "Work here.",
         input: { type: "object", additionalProperties: false },
       },
@@ -351,7 +403,7 @@ describe("the shipped Pi program adapter", () => {
     descriptors = [
       descriptors[0]!,
       {
-        name: "commands.reviewers.review",
+        name: "actions.reviewers.review",
         description: "Review here.",
         input: { type: "object", additionalProperties: false },
       },
@@ -365,10 +417,10 @@ describe("the shipped Pi program adapter", () => {
     expect(listCalls).toBe(3)
     expect(active.at(-1)).toContain("read")
     expect(active.at(-1)).not.toContain(
-      piToolNameFor("commands.workers.work"),
+      piToolNameFor("actions.workers.work"),
     )
     expect(active.at(-1)).toContain(
-      piToolNameFor("commands.reviewers.review"),
+      piToolNameFor("actions.reviewers.review"),
     )
     await handlers.session_shutdown?.()
   })
@@ -382,7 +434,7 @@ describe("the shipped Pi program adapter", () => {
     let failRefresh = true
     const descriptors = [
       {
-        name: "commands.reviewers.review",
+        name: "actions.reviewers.review",
         description: "Review here.",
         input: { type: "object", additionalProperties: false },
       },
@@ -447,7 +499,7 @@ describe("the shipped Pi program adapter", () => {
     expect(active.at(-1)).toEqual([
       "read",
       "bash",
-      piToolNameFor("commands.reviewers.review"),
+      piToolNameFor("actions.reviewers.review"),
     ])
 
     failRefresh = true
@@ -471,7 +523,7 @@ describe("the shipped Pi program adapter", () => {
           return Promise.resolve({
             tools: [
               {
-                name: "commands.workers.work",
+                name: "actions.workers.work",
                 description: "Work here.",
                 input: { type: "object", additionalProperties: false },
               },
@@ -574,7 +626,7 @@ describe("the shipped Pi program adapter", () => {
         return {
           tools: [
             {
-              name: "commands.workers.work",
+              name: "actions.workers.work",
               description: "Stale work.",
               input: { type: "object", additionalProperties: false },
             },
@@ -588,7 +640,7 @@ describe("the shipped Pi program adapter", () => {
       listTools: async () => ({
         tools: [
           {
-            name: "commands.reviewers.review",
+            name: "actions.reviewers.review",
             description: "Current review.",
             input: { type: "object", additionalProperties: false },
           },
@@ -615,16 +667,16 @@ describe("the shipped Pi program adapter", () => {
     expect(oldSignal?.aborted).toBe(true)
     expect(active.at(-1)).toEqual([
       "read",
-      piToolNameFor("commands.reviewers.review"),
+      piToolNameFor("actions.reviewers.review"),
     ])
 
     releaseOld?.()
     await firstStart
     expect(
       registrations.map(({ label }) => label),
-    ).toEqual(["commands.reviewers.review"])
+    ).toEqual(["actions.reviewers.review"])
     expect(active.at(-1)).not.toContain(
-      piToolNameFor("commands.workers.work"),
+      piToolNameFor("actions.workers.work"),
     )
     await handlers.session_shutdown?.()
   })

@@ -12,6 +12,7 @@ import type {
   TendArchivedSession,
   TendCanvasContext,
   TendClientState,
+  TendSessionMessage,
   TendSessionVerbsPort,
   TendSettings,
 } from "./client"
@@ -34,6 +35,7 @@ const session = (
   alive,
   machine: "local",
   terminal: "zellij",
+  mail: { revision: 0, count: 0 },
   card: { context: null, agent: null },
 })
 
@@ -153,6 +155,61 @@ const cardContexts: readonly TendCanvasContext[] = [
   ]),
 ]
 
+/* The default card's mail affordances (§9): one card carrying unread mail
+   whose drawer holds all three author voices, one card with a single unread
+   line, and one whose mailbox has never been spoken to. Open the drawer from
+   the card's mail button — the bodies come from this fixture's client
+   options, never from the snapshot. */
+const mailContexts: readonly TendCanvasContext[] = [
+  context("workers", "Workers", [
+    {
+      ...session("sess-w1", "TICKET-114 · wheel focus ring"),
+      mail: { revision: 4, count: 4 },
+      card: {
+        context: { title: "review requested", chips: ["4 messages"] },
+        agent: { title: "waiting on your call about the ring offset" },
+      },
+    },
+    {
+      ...session("sess-w2", "TICKET-118 · journal export"),
+      mail: { revision: 1, count: 1 },
+      card: { context: null, agent: { title: "exporting the last month" } },
+    },
+    session("sess-w3", "TICKET-121 · idle since Tuesday", false),
+  ]),
+]
+
+const mailbox: readonly TendSessionMessage[] = [
+  {
+    id: "msg-1",
+    revision: 1,
+    from: { kind: "user" },
+    body: "Use the 3px ring — the 2px one disappears on the dark theme.",
+    createdAt: "2026-08-12T09:14:00.000Z",
+  },
+  {
+    id: "msg-2",
+    revision: 2,
+    from: { kind: "agent", sessionId: "sess-w1" },
+    body: "Got it. Bumping the ring and re-running the focus tests.",
+    createdAt: "2026-08-12T09:15:20.000Z",
+  },
+  {
+    id: "msg-3",
+    revision: 3,
+    from: { kind: "context", contextId: "workers" },
+    body: "Reviewer sess-w4 finished; its notes are on the board.",
+    createdAt: "2026-08-12T09:31:02.000Z",
+  },
+  {
+    id: "msg-4",
+    revision: 4,
+    from: { kind: "agent", sessionId: "sess-w1" },
+    body: "Tests are green — want me to open the PR, or hold?",
+    createdAt: "2026-08-12T09:44:47.000Z",
+  },
+]
+
 const denseContexts: readonly TendCanvasContext[] = Array.from(
   { length: 6 },
   (_, contextIndex) =>
@@ -202,6 +259,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "frames-dark": ready(framedContexts, "dark"),
   cards: ready(cardContexts),
   "cards-dark": ready(cardContexts, "dark"),
+  mail: ready(mailContexts),
+  "mail-dark": ready(mailContexts, "dark"),
   dense: ready(denseContexts),
   "dense-dark": ready(denseContexts, "dark"),
   /* The Session-history drawer's world: open it from the app bar's box; the
@@ -257,19 +316,47 @@ const archivedEntries: readonly TendArchivedSession[] = [
 const refuseSpeakably = () =>
   Promise.reject(new Error("There is no daemon behind this canvas."))
 
-const archivedSessionVerbs: TendSessionVerbsPort = {
+const unstagedVerbs = {
   kill: refuseSpeakably,
   revive: refuseSpeakably,
   move: refuseSpeakably,
   archive: refuseSpeakably,
   rename: refuseSpeakably,
+  restore: refuseSpeakably,
+  send: refuseSpeakably,
+  messages: (_id: string, afterRevision: number) =>
+    Promise.resolve({ messages: [], nextRevision: afterRevision }),
+  archived: () => Promise.resolve([]),
+} satisfies TendSessionVerbsPort
+
+const archivedSessionVerbs: TendSessionVerbsPort = {
+  ...unstagedVerbs,
   restore: () => Promise.resolve(),
   archived: () => Promise.resolve(archivedEntries),
+}
+
+/* The mail state's daemon: one session's mailbox answered a page at a time,
+   ascending, exactly as `sessions.messages` does — every other mailbox is
+   empty, and sending resolves so the drawer's form can be exercised. */
+const mailSessionVerbs: TendSessionVerbsPort = {
+  ...unstagedVerbs,
+  send: () => Promise.resolve(),
+  messages: (id, afterRevision) => {
+    const held =
+      id === "sess-w1" ? mailbox : id === "sess-w2" ? mailbox.slice(0, 1) : []
+    const page = held.filter((message) => message.revision > afterRevision)
+    return Promise.resolve({
+      messages: page,
+      nextRevision: page[page.length - 1]?.revision ?? afterRevision,
+    })
+  },
 }
 
 const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   archived: { sessions: archivedSessionVerbs },
   "archived-dark": { sessions: archivedSessionVerbs },
+  mail: { sessions: mailSessionVerbs },
+  "mail-dark": { sessions: mailSessionVerbs },
   /* Held deliberately: browser QA can inspect the committed inert/loading
      state after clicking the global action without a daemon racing it away. */
   pending: { reloadContext: () => new Promise(() => {}) },

@@ -27,6 +27,7 @@ import {
   isRecord,
   type FrameKind,
 } from "./wire-vocabulary"
+import type { MessageAuthor, SessionMessage } from "./tend/index"
 
 // ---------------------------------------------------------------------------
 // The document
@@ -41,6 +42,19 @@ export type LaunchRecord = {
 }
 
 export type FrameCondition = { kind: FrameKind; detail: string }
+
+/**
+ * A session's mailbox (§5): durable, ordered, author-stamped speech. The
+ * document keeps the bodies; the wire carries only the summary. `bytes` is
+ * the retained UTF-8 weight the bound is judged on, kept beside the messages
+ * so a send never has to re-measure the whole mailbox.
+ */
+export type MailboxRecord = {
+  /** Per-mailbox, monotonic from 1 — the revision of the newest message. */
+  revision: number
+  bytes: number
+  messages: SessionMessage[]
+}
 
 /**
  * A session as the document knows it: the wire facts plus the recorded
@@ -61,7 +75,20 @@ export type SessionRecord = {
   token: string
   launch: LaunchRecord
   card: { context: unknown; agent: unknown }
+  /** Absent is an empty mailbox: a session that has never been spoken to
+   *  carries nothing, and every document written before mail existed
+   *  restores unchanged. */
+  mail?: MailboxRecord
+  /** The context recorded at spawn when it declared a `sessionLifecycle`
+   *  section (§6) — the durable dispatch address archive, kill and restore
+   *  reach. Absent means no owner: those verbs behave as they always did.
+   *  It never changes on move and rides the archived record. */
+  lifecycleOwner?: SessionLifecycleOwner
 }
+
+/** Narrow by design: the address of the code owning a session's external
+ *  resources, and nothing else. */
+export type SessionLifecycleOwner = { contextId: string }
 
 export type ContextRecord = {
   id: string
@@ -93,7 +120,7 @@ export type StateDocument = {
   contexts: ContextRecord[]
   /** The archive (amendment 01): restorable records, never on the canvas. */
   archived: ArchivedSessionRecord[]
-  /** Stored command answers by invocation id — retries are safe everywhere (§6). */
+  /** Stored action answers by invocation id — retries are safe everywhere (§6). */
   invocations: Record<string, StoredInvocationAnswer>
   /** Answers held past the ordinary replay window until their owner acks. */
   retainedInvocations: string[]
@@ -143,6 +170,8 @@ export type WireSession = {
   alive: boolean
   machine: string
   terminal: string
+  /** The whole mail summary (§7) — bodies never ride the snapshot. */
+  mail: { revision: number; count: number }
   card: { context: unknown; agent: unknown }
 }
 
@@ -179,6 +208,10 @@ export const projectContext = (context: ContextRecord): WireContext => ({
     alive: session.alive,
     machine: session.machine,
     terminal: session.terminal,
+    mail: {
+      revision: session.mail?.revision ?? 0,
+      count: session.mail?.messages.length ?? 0,
+    },
     card: { context: session.card.context, agent: session.card.agent },
   })),
   frame: frameOf(context.conditions),
@@ -324,10 +357,92 @@ const decodeCard = (
   return { context: record.context, agent: record.agent }
 }
 
-const decodeSession = (value: unknown, where: string): SessionRecord => {
+const decodeAuthor = (value: unknown, where: string): MessageAuthor => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
+  if (record.kind === "user") {
+    expectExactKeys(record, ["kind"], where)
+    return { kind: "user" }
+  }
+  if (record.kind === "agent") {
+    expectExactKeys(record, ["kind", "sessionId"], where)
+    return {
+      kind: "agent",
+      sessionId: expectString(record.sessionId, `${where}.sessionId`),
+    }
+  }
+  if (record.kind === "context") {
+    expectExactKeys(record, ["kind", "contextId"], where)
+    return {
+      kind: "context",
+      contextId: expectString(record.contextId, `${where}.contextId`),
+    }
+  }
+  refuse(`${where}.kind must be "user", "agent", or "context"`)
+}
+
+const decodeMessage = (value: unknown, where: string): SessionMessage => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   expectExactKeys(
+    record,
+    ["id", "revision", "from", "body", "createdAt"],
+    where,
+  )
+  const revision = expectRevision(record.revision, `${where}.revision`)
+  if (revision === 0) refuse(`${where}.revision must be a positive integer`)
+  return {
+    id: expectString(record.id, `${where}.id`),
+    revision,
+    from: decodeAuthor(record.from, `${where}.from`),
+    body: expectString(record.body, `${where}.body`),
+    createdAt: expectString(record.createdAt, `${where}.createdAt`),
+  }
+}
+
+const decodeMailbox = (value: unknown, where: string): MailboxRecord => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
+  expectExactKeys(record, ["revision", "bytes", "messages"], where)
+  if (!Array.isArray(record.messages)) {
+    refuse(`${where}.messages must be an array`)
+  }
+  const messages = record.messages.map((message: unknown, index: number) =>
+    decodeMessage(message, `${where}.messages[${index}]`),
+  )
+  const revision = expectRevision(record.revision, `${where}.revision`)
+  for (let index = 1; index < messages.length; index += 1) {
+    if (messages[index]!.revision <= messages[index - 1]!.revision) {
+      refuse(`${where}.messages are not in ascending revision order`)
+    }
+  }
+  const newest = messages[messages.length - 1]
+  if (newest !== undefined && newest.revision > revision) {
+    refuse(`${where}.revision is older than its newest message`)
+  }
+  return {
+    revision,
+    bytes: expectRevision(record.bytes, `${where}.bytes`),
+    messages,
+  }
+}
+
+const decodeLifecycleOwner = (
+  value: unknown,
+  where: string,
+): SessionLifecycleOwner => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["contextId"], where)
+  return { contextId: expectString(value.contextId, `${where}.contextId`) }
+}
+
+const decodeSession = (value: unknown, where: string): SessionRecord => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const record = value
+  /* `mail` and `lifecycleOwner` are optional exactly like `updatedRevision`
+     above: a document written before either existed must restore, not
+     refuse. */
+  expectKeys(
     record,
     [
       "id",
@@ -340,6 +455,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "launch",
       "card",
     ],
+    ["mail", "lifecycleOwner"],
     where,
   )
   return {
@@ -355,6 +471,17 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     token: expectString(record.token, `${where}.token`),
     launch: decodeLaunch(record.launch, `${where}.launch`),
     card: decodeCard(record.card, `${where}.card`),
+    ...(Object.hasOwn(record, "mail")
+      ? { mail: decodeMailbox(record.mail, `${where}.mail`) }
+      : {}),
+    ...(Object.hasOwn(record, "lifecycleOwner")
+      ? {
+          lifecycleOwner: decodeLifecycleOwner(
+            record.lifecycleOwner,
+            `${where}.lifecycleOwner`,
+          ),
+        }
+      : {}),
   }
 }
 

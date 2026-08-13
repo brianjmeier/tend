@@ -46,7 +46,8 @@ const sessions: RegionProps<ReviewerRegion, ReviewerCard>["sessions"] = [
     alive: true,
     machine: "local",
     terminal: "zellij",
-    card: { context: { title: "waiting", chips: ["#40"] }, agent: null },
+    mail: { revision: 0, count: 0 },
+    card: { context: { title: "reviewing", chips: ["#40"] }, agent: null },
   },
   {
     id: "review-42",
@@ -54,9 +55,10 @@ const sessions: RegionProps<ReviewerRegion, ReviewerCard>["sessions"] = [
     alive: true,
     machine: "local",
     terminal: "zellij",
+    mail: { revision: 0, count: 0 },
     card: {
       context: {
-        title: "waiting",
+        title: "reviewing",
         chips: ["#42", "CI failing", "test"],
         tone: "critical",
       },
@@ -83,22 +85,28 @@ const affordances: SessionAffordances = {
   move: () => {},
   archive: () => {},
   rename: async () => {},
+  messages: async (_session, afterRevision) => ({
+    messages: [],
+    nextRevision: afterRevision,
+  }),
+  send: async () => {},
   onPointerDown: () => {},
   isDragging: () => false,
   failureFor: () => undefined,
 }
 
 describe("the PR Reviewers view", () => {
-  test("shows stacks, CI, Review, and a separate GitHub link", async () => {
+  test("shows stacks, CI, Review, and a separate GitHub link before any session", async () => {
     const dispatched: Array<[string, object]> = []
+    const empty = { ...context, sessions: [] }
     const view = render(
-      <TendViewProvider runtime={{ context, titleId: "reviewers-title" }}>
+      <TendViewProvider runtime={{ context: empty, titleId: "reviewers-title" }}>
         <PrReviewersView
           draw={region}
-          sessions={sessions}
+          sessions={[]}
           frame={null}
-          dispatch={async (command, input) => {
-            dispatched.push([command, input])
+          dispatch={async (action, input) => {
+            dispatched.push([action, input])
             return {}
           }}
         />
@@ -123,6 +131,23 @@ describe("the PR Reviewers view", () => {
     )
   })
 
+  test("a reviewed pull request wears its session card instead of the call to action", () => {
+    const view = render(
+      <TendViewProvider runtime={{ context, titleId: "reviewers-title" }}>
+        <PrReviewersView
+          draw={region}
+          sessions={sessions}
+          frame={null}
+          dispatch={async () => ({})}
+        />
+      </TendViewProvider>,
+    )
+
+    expect(view.queryByRole("button", { name: "Review" })).toBeNull()
+    expect(view.getByText("#42 · Top")).toBeDefined()
+    expect(view.getByText("CI failing").closest(".session-card--critical")).not.toBeNull()
+  })
+
   test("shows the approved empty state", () => {
     const empty = { ...context, draw: { pullRequests: [] }, sessions: [] }
     const view = render(
@@ -144,11 +169,12 @@ describe("the PR Reviewers view", () => {
     const pending = new Promise<object>((_, fail) => {
       reject = fail
     })
+    const empty = { ...context, sessions: [] }
     const view = render(
-      <TendViewProvider runtime={{ context, titleId: "reviewers-title" }}>
+      <TendViewProvider runtime={{ context: empty, titleId: "reviewers-title" }}>
         <PrReviewersView
           draw={region}
-          sessions={sessions}
+          sessions={[]}
           frame={null}
           dispatch={() => pending}
         />
@@ -159,8 +185,10 @@ describe("the PR Reviewers view", () => {
     fireEvent.click(button)
     expect(button.hasAttribute("disabled")).toBe(true)
     expect(button.getAttribute("aria-busy")).toBe("true")
-    reject(new Error("review failed"))
-    expect((await view.findByRole("alert")).textContent).toBe("review failed")
+    reject(new Error("Pull request #42 is no longer open."))
+    expect((await view.findByRole("alert")).textContent).toBe(
+      "Pull request #42 is no longer open.",
+    )
     expect(button.hasAttribute("disabled")).toBe(false)
   })
 
@@ -186,11 +214,12 @@ describe("the PR Reviewers view", () => {
     ).map((element) => element.getAttribute("aria-label") ?? element.textContent)
     expect(focusOrder).toEqual([
       "Open #42 · Top",
-      "Review",
       "GitHub ↗",
       "Rename #42 · Top",
       "Archive #42 · Top",
       "Kill #42 · Top",
+      /* The card's own mail summary closes the row, after Tend's icons. */
+      "Mail for #42 · Top — 0 unread of 0",
     ])
   })
 
@@ -211,21 +240,12 @@ describe("the PR Reviewers view", () => {
         isCrossRepository: false,
       },
     ]
-    const isolatedSessions = pullRequests.map((pullRequest) => ({
-      ...sessions[0]!,
-      id: `review-${pullRequest.number}`,
-      displayName: `#${pullRequest.number} · ${pullRequest.title}`,
-    }))
-    const isolatedContext = {
-      ...context,
-      draw: { pullRequests },
-      sessions: isolatedSessions,
-    }
+    const isolatedContext = { ...context, draw: { pullRequests }, sessions: [] }
     const view = render(
       <TendViewProvider runtime={{ context: isolatedContext, titleId: "reviewers-title" }}>
         <PrReviewersView
           draw={{ pullRequests }}
-          sessions={isolatedSessions}
+          sessions={[]}
           frame={null}
           dispatch={async () => ({})}
         />

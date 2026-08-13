@@ -39,6 +39,11 @@ const sessionVerbs = (
   archive: async () => {},
   restore: async () => {},
   rename: async () => {},
+  send: async () => {},
+  messages: async (_id, afterRevision) => ({
+    messages: [],
+    nextRevision: afterRevision,
+  }),
   archived: async () => [],
   ...overrides,
 })
@@ -60,6 +65,7 @@ const aSession = (
   alive,
   machine: "local",
   terminal: "zellij",
+  mail: { revision: 0, count: 0 },
   card: { context: null, agent: null },
 })
 
@@ -1023,7 +1029,7 @@ describe("explicit reload", () => {
           `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
           `export default (props) => runtime.createElement("button", {`,
           `  onClick: () => props.dispatch(${JSON.stringify(
-            href.endsWith("ui-gap-a") ? "old-command" : "new-command",
+            href.endsWith("ui-gap-a") ? "old-action" : "new-action",
           )}, {}),`,
           `}, ${JSON.stringify(href.endsWith("ui-gap-a") ? "old A" : "new B")})`,
         ].join("\n")
@@ -1033,8 +1039,8 @@ describe("explicit reload", () => {
               finishBundle = resolve
             })
       },
-      dispatchCommand: async (_contextId, command) => {
-        dispatched.push(command)
+      dispatchAction: async (_contextId, action) => {
+        dispatched.push(action)
         return {}
       },
       reloadContext: async () => {
@@ -1051,7 +1057,7 @@ describe("explicit reload", () => {
     await waitFor(() => expect(view.getByText("old A")).toBeDefined())
 
     fireEvent.click(view.getByText("old A"))
-    await waitFor(() => expect(dispatched).toEqual(["old-command"]))
+    await waitFor(() => expect(dispatched).toEqual(["old-action"]))
     fireEvent.click(
       view.getByRole("button", { name: "Reload all contexts" }),
     )
@@ -1062,7 +1068,7 @@ describe("explicit reload", () => {
     )!
     expect(oldInterior.getAttribute("aria-busy")).toBe("true")
     fireEvent.click(view.getByText("old A"))
-    expect(dispatched).toEqual(["old-command"])
+    expect(dispatched).toEqual(["old-action"])
 
     act(() =>
       client.publish({
@@ -1078,14 +1084,14 @@ describe("explicit reload", () => {
         .hasAttribute("inert"),
     ).toBe(true)
     fireEvent.click(view.getByText("old A"))
-    expect(dispatched).toEqual(["old-command"])
+    expect(dispatched).toEqual(["old-action"])
 
     await act(async () =>
       finishBundle(
         [
           `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
           `export default (props) => runtime.createElement("button", {`,
-          `  onClick: () => props.dispatch("new-command", {}),`,
+          `  onClick: () => props.dispatch("new-action", {}),`,
           `}, "new B")`,
         ].join("\n"),
       ),
@@ -1100,7 +1106,7 @@ describe("explicit reload", () => {
     )
     fireEvent.click(view.getByText("new B"))
     await waitFor(() =>
-      expect(dispatched).toEqual(["old-command", "new-command"]),
+      expect(dispatched).toEqual(["old-action", "new-action"]),
     )
   })
 
@@ -1740,6 +1746,65 @@ describe("session affordances", () => {
     expect(view.getByRole("alert").textContent).toBe(
       "The session is already archived.",
     )
+  })
+
+  test("the card's mail drawer reads and sends through the client's own routes", async () => {
+    const reads: Array<{ id: string; afterRevision: number }> = []
+    const sends: Array<{ id: string; body: string }> = []
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [
+          {
+            ...aSession("sess-w1", "Worker one"),
+            mail: { revision: 1, count: 1 },
+          },
+        ]),
+      ]),
+      {
+        sessions: sessionVerbs({
+          messages: async (id, afterRevision) => {
+            reads.push({ id, afterRevision })
+            return afterRevision > 0
+              ? { messages: [], nextRevision: afterRevision }
+              : {
+                  messages: [
+                    {
+                      id: "msg-1",
+                      revision: 1,
+                      from: { kind: "agent", sessionId: "sess-w1" },
+                      body: "the ring offset is wrong",
+                      createdAt: "2026-08-12T09:00:00.000Z",
+                    },
+                  ],
+                  nextRevision: 1,
+                }
+          },
+          send: async (id, body) => {
+            sends.push({ id, body })
+          },
+        }),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+
+    /* Nothing is fetched while the drawer is shut — bodies never ride the
+       snapshot, and the card does not ask for them on render. */
+    expect(reads).toEqual([])
+    await act(async () => {
+      fireEvent.click(
+        view.getByRole("button", { name: "Mail for Worker one — 1 unread of 1" }),
+      )
+    })
+    expect(reads[0]).toEqual({ id: "sess-w1", afterRevision: 0 })
+    expect(view.getByText("the ring offset is wrong")).toBeDefined()
+
+    fireEvent.input(view.getByLabelText("Message Worker one"), {
+      target: { value: "use 3px" },
+    })
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Send to Worker one" }))
+    })
+    expect(sends).toEqual([{ id: "sess-w1", body: "use 3px" }])
   })
 
   test("the pencil renames through the client's verb", async () => {

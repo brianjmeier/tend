@@ -21,6 +21,7 @@ const wireContext = (overrides: Record<string, unknown> = {}) => ({
       alive: true,
       machine: "local",
       terminal: "zellij",
+      mail: { revision: 0, count: 0 },
       card: { context: { title: "PR #15" }, agent: null },
     },
   ],
@@ -166,6 +167,59 @@ describe("createCanvasStreamConsumer", () => {
     expect(world.failures[0]).toContain("surprise")
   })
 
+  test("the mail summary is decoded, and a line without one is refused loudly", () => {
+    const world = collect()
+    const consumer = createCanvasStreamConsumer(world.handlers)
+    opening(consumer)
+
+    consumer.receive(
+      snapshotLine(
+        {
+          revision: 1,
+          contexts: [
+            wireContext({
+              sessions: [
+                {
+                  id: "sess-a1",
+                  displayName: "PR #15",
+                  alive: true,
+                  machine: "local",
+                  terminal: "zellij",
+                  mail: { revision: 4, count: 3 },
+                  card: { context: null, agent: null },
+                },
+              ],
+            }),
+          ],
+        },
+        2,
+      ),
+    )
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0]!.contexts[0]!.sessions[0]!.mail).toEqual({
+      revision: 4,
+      count: 3,
+    })
+
+    const withoutMail = wireContext()
+    delete (withoutMail.sessions[0] as Record<string, unknown>).mail
+    consumer.receive(
+      snapshotLine({ revision: 2, contexts: [withoutMail] }, 3),
+    )
+    expect(world.snapshots).toHaveLength(1)
+    expect(world.failures[0]).toContain('contexts[0].sessions[0] is missing "mail"')
+
+    const negative = wireContext()
+    ;(negative.sessions[0] as Record<string, unknown>).mail = {
+      revision: -1,
+      count: 0,
+    }
+    consumer.receive(snapshotLine({ revision: 3, contexts: [negative] }, 4))
+    expect(world.failures[1]).toContain(
+      "contexts[0].sessions[0].mail.revision must be a non-negative integer",
+    )
+  })
+
   test("draw and both card slots are exempt — any JSON shape rides through", () => {
     const world = collect()
     const consumer = createCanvasStreamConsumer(world.handlers)
@@ -185,6 +239,7 @@ describe("createCanvasStreamConsumer", () => {
                   alive: false,
                   machine: "local",
                   terminal: "tmux",
+                  mail: { revision: 0, count: 0 },
                   card: { context: oddDraw, agent: oddDraw },
                 },
               ],

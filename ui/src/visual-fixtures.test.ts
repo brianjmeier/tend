@@ -129,6 +129,18 @@ describe("the states themselves", () => {
     /* And one card must be dead, so the revive affordance shows. */
     expect(sessions.some((session) => !session.alive)).toBe(true)
   })
+
+  test("mail stages an unread card, a quiet one, and a mailbox never spoken to", () => {
+    const sessions = (getVisualState("mail").snapshot?.contexts ?? []).flatMap(
+      (context) => context.sessions,
+    )
+
+    expect(sessions.map((session) => session.mail)).toEqual([
+      { revision: 4, count: 4 },
+      { revision: 1, count: 1 },
+      { revision: 0, count: 0 },
+    ])
+  })
 })
 
 describe("the client options", () => {
@@ -143,6 +155,27 @@ describe("the client options", () => {
         expect(typeof entry.id).toBe("string")
         expect(typeof entry.displayName).toBe("string")
       }
+    }
+  })
+
+  test("the mail states answer the drawer's read, ascending and paged", async () => {
+    for (const name of ["mail", "mail-dark"]) {
+      const verbs = getVisualClientOptions(name)?.sessions
+      expect(verbs).toBeDefined()
+
+      const whole = await verbs!.messages("sess-w1", 0)
+      expect(whole.messages.map((message) => message.revision)).toEqual([
+        1, 2, 3, 4,
+      ])
+      /* All three author kinds, so both themes can be eyeballed at once. */
+      expect(
+        new Set(whole.messages.map((message) => message.from.kind)),
+      ).toEqual(new Set(["user", "agent", "context"]))
+      expect(whole.nextRevision).toBe(4)
+
+      const rest = await verbs!.messages("sess-w1", whole.nextRevision)
+      expect(rest.messages).toEqual([])
+      expect((await verbs!.messages("sess-w3", 0)).messages).toEqual([])
     }
   })
 

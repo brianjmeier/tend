@@ -15,7 +15,7 @@
  * left — the canvas survives retirement, draws included.
  *
  * Updates are synchronous pure functions. Anything that needs to wait — a
- * terminal spawn, a command body — waits *outside* the writer and enters only
+ * terminal spawn, an action body — waits *outside* the writer and enters only
  * when it has something to say. That is what keeps "applied in order" a fact
  * about this queue rather than a promise about the whole daemon.
  *

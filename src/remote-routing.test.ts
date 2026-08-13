@@ -38,6 +38,7 @@ const localSource: SnapshotSource = {
             alive: true,
             machine: "local",
             terminal: "fake",
+            mail: { revision: 0, count: 0 },
             card: { context: null, agent: null },
           },
         ],
@@ -76,6 +77,7 @@ const world = (options?: {
             alive: true,
             machine: "brian@dev.internal",
             terminal: "zellij",
+            mail: { revision: 0, count: 0 },
             card: { context: null, agent: null },
           },
         ],
@@ -83,10 +85,20 @@ const world = (options?: {
       },
     ],
   })
-  const remoteCalls: Array<{ name: string; input: Record<string, unknown> }> = []
+  const remoteCalls: Array<{
+    name: string
+    input: Record<string, unknown>
+    deadlineMs?: number
+  }> = []
   const client: DaemonChannelClient = {
-    rpc: async (name, input) => {
-      remoteCalls.push({ name, input })
+    rpc: async (name, input, callOptions) => {
+      remoteCalls.push({
+        name,
+        input,
+        ...(callOptions?.deadlineMs === undefined
+          ? {}
+          : { deadlineMs: callOptions.deadlineMs }),
+      })
       if (options?.remoteRpc !== undefined) {
         return options.remoteRpc(name, input)
       }
@@ -120,6 +132,9 @@ const world = (options?: {
       "sessions.archive",
       "sessions.restore",
       "sessions.rename",
+      "sessions.send",
+      "sessions.messages",
+      "sessions.await",
       "sessions.archived",
       "sessions.attach",
       "tools",
@@ -156,8 +171,8 @@ const world = (options?: {
   }
   const routed = createRemoteProcedureRouter({
     local,
-    localCommand: (name) =>
-      name === "commands.local.run" ? local["draw"] : undefined,
+    localAction: (name) =>
+      name === "actions.local.run" ? local["draw"] : undefined,
     merger,
     remote,
     localFacts: (contextId) =>
@@ -167,7 +182,7 @@ const world = (options?: {
 }
 
 const expectLostResponseReplay = async (options: {
-  readonly name: "sessions.spawn" | "sessions.kill" | "commands.workers.run"
+  readonly name: "sessions.spawn" | "sessions.kill" | "actions.workers.run"
   readonly input: Record<string, unknown>
   readonly invocationId: string
   readonly retainAnswer?: true
@@ -192,7 +207,7 @@ const expectLostResponseReplay = async (options: {
       "sessions.kill": mutate,
     },
     resolveProcedure: (name) =>
-      name === "commands.workers.run" ? mutate : undefined,
+      name === "actions.workers.run" ? mutate : undefined,
   })
   let loseNextResponse = true
   const unixFetch = fetch as typeof fetch & {
@@ -234,6 +249,7 @@ const expectLostResponseReplay = async (options: {
             alive: true,
             machine: machineId,
             terminal: "zellij",
+            mail: { revision: 0, count: 0 },
             card: { context: null, agent: null },
           },
         ],
@@ -251,8 +267,8 @@ const expectLostResponseReplay = async (options: {
   }
   const routed = createRemoteProcedureRouter({
     local,
-    localCommand: () => {
-      throw new Error("local command must not run")
+    localAction: () => {
+      throw new Error("local action must not run")
     },
     merger,
     remote: {
@@ -310,7 +326,7 @@ const expectLostResponseReplay = async (options: {
   }
 }
 
-test("remote verbs and commands cross the tunnel with the retained invocation id", async () => {
+test("remote verbs and actions cross the tunnel with the retained invocation id", async () => {
   const { localCalls, remoteCalls, routed } = world()
   const execution = {
     retainedInvocationId: "invocation-1",
@@ -321,7 +337,7 @@ test("remote verbs and commands cross the tunnel with the retained invocation id
     { contextId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
     execution,
   )
-  await routed.resolveProcedure("commands.workers.run")!({ value: 1 }, execution)
+  await routed.resolveProcedure("actions.workers.run")!({ value: 1 }, execution)
 
   expect(localCalls).toEqual([])
   expect(remoteCalls).toEqual([
@@ -335,7 +351,7 @@ test("remote verbs and commands cross the tunnel with the retained invocation id
       },
     },
     {
-      name: "commands.workers.run",
+      name: "actions.workers.run",
       input: { value: 1, invocationId: "invocation-1" },
     },
   ])
@@ -352,7 +368,7 @@ test("ordinary replay-capable remote calls carry their stable invocation identit
     { contextId: "workers", displayName: "Ticket", launch: { executable: "pi" } },
     execution,
   )
-  await routed.resolveProcedure("commands.workers.run")!({ value: 1 }, execution)
+  await routed.resolveProcedure("actions.workers.run")!({ value: 1 }, execution)
 
   expect(remoteCalls.map(({ input }) => input.invocationId)).toEqual([
     '["user","ordinary-1"]',
@@ -418,19 +434,19 @@ test("a lost retained remote session response replays without applying twice", a
   })
 })
 
-test("a lost ordinary remote command response replays without running twice", async () => {
+test("a lost ordinary remote action response replays without running twice", async () => {
   await expectLostResponseReplay({
-    name: "commands.workers.run",
+    name: "actions.workers.run",
     input: { value: 1 },
-    invocationId: "command-ordinary",
+    invocationId: "action-ordinary",
   })
 })
 
-test("a lost retained remote command response replays without running twice", async () => {
+test("a lost retained remote action response replays without running twice", async () => {
   await expectLostResponseReplay({
-    name: "commands.workers.run",
+    name: "actions.workers.run",
     input: { value: 1 },
-    invocationId: "command-retained",
+    invocationId: "action-retained",
     retainAnswer: true,
   })
 })
@@ -445,7 +461,7 @@ test("an unreachable declared remote context never falls through to local execut
         return { local: true }
       },
     },
-    localCommand: () => undefined,
+    localAction: () => undefined,
     merger: createSnapshotMerger({ local: localSource }),
     remote: {
       activate: async () => {
@@ -494,6 +510,7 @@ test("an unreachable retained remote session never falls through to local execut
             alive: true,
             machine: machineId,
             terminal: "zellij",
+            mail: { revision: 0, count: 0 },
             card: { context: null, agent: null },
           },
         ],
@@ -508,7 +525,7 @@ test("an unreachable retained remote session never falls through to local execut
         localCalls += 1
       },
     },
-    localCommand: () => undefined,
+    localAction: () => undefined,
     merger,
     remote: {
       activate: async () => {
@@ -541,7 +558,7 @@ test("session routing fails closed while an archive-owning machine is unavailabl
         localKills += 1
       },
     },
-    localCommand: () => undefined,
+    localAction: () => undefined,
     merger: createSnapshotMerger({ local: localSource }),
     remote: {
       activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
@@ -657,7 +674,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
         throw new Error("local reload must not run")
       },
     },
-    localCommand: () => undefined,
+    localAction: () => undefined,
     merger,
     remote,
     localFacts: () => undefined,
@@ -725,7 +742,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
   }
 })
 
-test("ambiguous context and command routes execute on neither claimant", async () => {
+test("ambiguous context and action routes execute on neither claimant", async () => {
   const { localCalls, merger, remoteCalls, routed } = world()
   merger.setContextCollision(
     "workers",
@@ -740,7 +757,7 @@ test("ambiguous context and command routes execute on neither claimant", async (
     }),
   ).rejects.toThrow('The context "workers" has duplicate declarations.')
   await expect(
-    routed.resolveProcedure("commands.workers.run")!({}),
+    routed.resolveProcedure("actions.workers.run")!({}),
   ).rejects.toThrow('The context "workers" has duplicate declarations.')
   await expect(
     routed.procedures["sessions.kill"]!({ id: "session-remote" }),
@@ -762,11 +779,73 @@ test("session-id verbs route by the owning machine while local sessions stay loc
     {
       name: "sessions.kill",
       input: { id: "session-remote" },
+      /* A kill may be holding the owner's lifecycle hook over there. */
+      deadlineMs: 70_000,
     },
   ])
   expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual(
     [{ name: "sessions.kill", input: { id: "session-local" } }],
   )
+})
+
+test("mail follows the session it addresses, and a parked wait names its own deadline", async () => {
+  const { localCalls, remoteCalls, routed } = world()
+
+  await routed.procedures["sessions.send"]!({
+    id: "session-remote",
+    body: "over the tunnel",
+  })
+  await routed.procedures["sessions.messages"]!({ id: "session-remote" })
+  await routed.procedures["sessions.await"]!({
+    session: { id: "session-remote", until: "gone" },
+    timeoutMs: 60_000,
+  })
+  await routed.procedures["sessions.send"]!({
+    id: "session-local",
+    body: "stays home",
+  })
+  /* A mail wait names no session: it belongs to whichever daemon holds the
+     credential, so it never routes. */
+  await routed.procedures["sessions.await"]!({ message: { afterRevision: 0 } })
+
+  expect(
+    remoteCalls.filter(({ name }) => name !== "sessions.archived"),
+  ).toEqual([
+    { name: "sessions.send", input: { id: "session-remote", body: "over the tunnel" } },
+    { name: "sessions.messages", input: { id: "session-remote" } },
+    {
+      name: "sessions.await",
+      input: {
+        session: { id: "session-remote", until: "gone" },
+        timeoutMs: 60_000,
+      },
+      /* The wait's own bound plus the margin — the flat five-second unary
+         deadline would kill it long before its answer. */
+      deadlineMs: 70_000,
+    },
+  ])
+  expect(localCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
+    { name: "sessions.send", input: { id: "session-local", body: "stays home" } },
+    { name: "sessions.await", input: { message: { afterRevision: 0 } } },
+  ])
+})
+
+test("a forwarded wait without a stated bound still outlives the unary deadline", async () => {
+  const { remoteCalls, routed } = world()
+
+  await routed.procedures["sessions.await"]!({
+    session: { id: "session-remote", until: "resting" },
+  })
+  await routed.procedures["sessions.await"]!({
+    session: { id: "session-remote", until: "resting" },
+    timeoutMs: 9 * 60 * 60 * 1000,
+  })
+
+  expect(
+    remoteCalls
+      .filter(({ name }) => name === "sessions.await")
+      .map(({ deadlineMs }) => deadlineMs),
+  ).toEqual([10 * 60 * 1000 + 10_000, 2 * 60 * 60 * 1000 + 10_000])
 })
 
 test("every session-addressed route refuses a remote live session colliding with a local archive", async () => {
@@ -833,6 +912,7 @@ test("a session id present on multiple machines executes nowhere", async () => {
             alive: true,
             machine: "brian@two.internal",
             terminal: "zellij",
+            mail: { revision: 0, count: 0 },
             card: { context: null, agent: null },
           },
         ],
@@ -907,6 +987,7 @@ test("remote archives merge into the global read and restore routes back to thei
   expect(remoteCalls.at(-1)).toEqual({
     name: "sessions.restore",
     input: { id: "archived-remote" },
+    deadlineMs: 70_000,
   })
 })
 
@@ -947,7 +1028,7 @@ test("archive refresh starts every remote read together and collects in stable m
     local: {
       "sessions.archived": async () => ({ sessions: [] }),
     },
-    localCommand: () => undefined,
+    localAction: () => undefined,
     merger,
     remote: {
       activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
@@ -1018,7 +1099,7 @@ test("tool discovery starts every remote read together and preserves machine ord
     local: {
       tools: async () => ({ tools: [{ name: "local" }] }),
     },
-    localCommand: () => undefined,
+    localAction: () => undefined,
     merger,
     remote: {
       activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
@@ -1088,7 +1169,7 @@ test("archive refresh drains every started machine read before reporting the fir
     local: {
       "sessions.archived": async () => ({ sessions: [] }),
     },
-    localCommand: () => undefined,
+    localAction: () => undefined,
     merger,
     remote: {
       activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
@@ -1214,6 +1295,7 @@ test("duplicate rows of one archive identity keep a stable drawer representative
     {
       name: "sessions.restore",
       input: { id: "duplicate-archive" },
+      deadlineMs: 70_000,
     },
   ])
 })
@@ -1313,7 +1395,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
         return { restored: true }
       },
     },
-    localCommand: () => undefined,
+    localAction: () => undefined,
     merger: createSnapshotMerger({ local: localSource }),
     remote: {
       activate: async (_contextId, fingerprint) => ({ fingerprint, revision: 1 }),
@@ -1364,4 +1446,30 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
     routed.procedures["sessions.restore"]!({ id: "duplicate-archive" }),
   ).resolves.toEqual({ restored: true })
   expect(localRestores).toBe(1)
+})
+
+test("a forwarded archive, kill or restore outlives the owner's bounded lifecycle hook", async () => {
+  const { remoteCalls, routed } = world()
+
+  await routed.procedures["sessions.archive"]!({ id: "session-remote" })
+  await routed.procedures["sessions.kill"]!({ id: "session-remote" })
+  await routed.procedures["sessions.restore"]!({ id: "session-remote" })
+  await routed.procedures["sessions.rename"]!({
+    id: "session-remote",
+    displayName: "Renamed",
+  })
+
+  /* The hook's own sixty-second bound plus the margin: the flat five-second
+     unary deadline would abandon a cleanup the far side is still running,
+     while a rename — which dispatches nothing — keeps the plain deadline. */
+  expect(
+    remoteCalls
+      .filter(({ name }) => name !== "sessions.archived")
+      .map(({ name, deadlineMs }) => ({ name, deadlineMs })),
+  ).toEqual([
+    { name: "sessions.archive", deadlineMs: 70_000 },
+    { name: "sessions.kill", deadlineMs: 70_000 },
+    { name: "sessions.restore", deadlineMs: 70_000 },
+    { name: "sessions.rename", deadlineMs: undefined },
+  ])
 })

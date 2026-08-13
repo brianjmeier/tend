@@ -176,7 +176,7 @@ const startSessionDaemon = async (
     procedures: buildProcedures({
       sessions,
       drawContext: async () => {},
-      commandTools: () => [],
+      actionTools: () => [],
       reloadContext: async () => ({ fingerprint: "unused", revision: 0 }),
     }),
     resolveAgent: (token) => sessions.resolveAgent(token),
@@ -526,14 +526,14 @@ describe("POST /v1/rpc/<name>", () => {
 
   test("a throwing procedure answers its speakable message", async () => {
     const { socketPath } = await startTestDaemon({
-      "commands.c.explode": async () => {
-        throw new Error("The command could not complete.")
+      "actions.c.explode": async () => {
+        throw new Error("The action could not complete.")
       },
     })
-    const response = await rpc(socketPath, "commands.c.explode")
+    const response = await rpc(socketPath, "actions.c.explode")
     expect(response.status).toBe(400)
     expect((await response.json()).error).toEqual({
-      message: "The command could not complete.",
+      message: "The action could not complete.",
     })
   })
 
@@ -615,19 +615,16 @@ describe("starting agent authorization", () => {
     await world.sessions.pollOnce()
     await verbs.revive(id)
 
+    const directReach = [
+      expect.objectContaining({ name: "sessions.kill" }),
+      expect.objectContaining({ name: "sessions.draw" }),
+      expect.objectContaining({ name: "sessions.send" }),
+      expect.objectContaining({ name: "sessions.messages" }),
+      expect.objectContaining({ name: "sessions.await" }),
+    ]
     expect(discoveries).toEqual([
-      {
-        tools: [
-          expect.objectContaining({ name: "sessions.kill" }),
-          expect.objectContaining({ name: "sessions.draw" }),
-        ],
-      },
-      {
-        tools: [
-          expect.objectContaining({ name: "sessions.kill" }),
-          expect.objectContaining({ name: "sessions.draw" }),
-        ],
-      },
+      { tools: directReach },
+      { tools: directReach },
     ])
     expect(
       world.writer.current().contexts[0]!.sessions[0]!.terminalSessionId,
@@ -1023,7 +1020,7 @@ describe("invocation ids", () => {
         return { sessionId: "sess-agent", contextId: "workers" }
       },
       resolveProcedure: (name) =>
-        name === "commands.workers.work"
+        name === "actions.workers.work"
           ? (events.push("procedure dispatch"),
             async () => ({ accepted: true }))
           : undefined,
@@ -1033,7 +1030,7 @@ describe("invocation ids", () => {
 
     const response = await call(
       socketPath,
-      "/v1/rpc/commands.workers.work",
+      "/v1/rpc/actions.workers.work",
       {
         method: "POST",
         headers: {
@@ -1372,9 +1369,9 @@ describe("invocation ids", () => {
     })
     await rpc(socketPath, "observe", { invocationId: "inv-5", url: "u" })
     expect(seen).toEqual({ url: "u" })
-    expect(execution).toEqual({
-      invocationId: userInvocationKey("inv-5"),
-    })
+    expect(execution?.invocationId).toBe(userInvocationKey("inv-5"))
+    expect(execution?.retainedInvocationId).toBeUndefined()
+    expect(execution?.caller).toBeUndefined()
   })
 
   test("replay-control fields never reach the procedure's input", async () => {
@@ -1393,10 +1390,11 @@ describe("invocation ids", () => {
       url: "u",
     })
     expect(seen).toEqual({ url: "u" })
-    expect(execution).toEqual({
-      invocationId: userInvocationKey("retained-input"),
-      retainedInvocationId: userInvocationKey("retained-input"),
-    })
+    expect(execution?.invocationId).toBe(userInvocationKey("retained-input"))
+    expect(execution?.retainedInvocationId).toBe(
+      userInvocationKey("retained-input"),
+    )
+    expect(execution?.caller).toBeUndefined()
   })
 
   test("a call without replay metadata gets no invocation identity", async () => {
@@ -1410,7 +1408,13 @@ describe("invocation ids", () => {
 
     await rpc(socketPath, "observe", { url: "u" })
 
-    expect(execution).toBeUndefined()
+    /* The user's identity is the socket, so nothing identifies this call —
+       only the caller's own cancellation rides, and a bounded wait (§5) is
+       what needs it. */
+    expect(execution?.invocationId).toBeUndefined()
+    expect(execution?.retainedInvocationId).toBeUndefined()
+    expect(execution?.caller).toBeUndefined()
+    expect(execution?.signal).toBeInstanceOf(AbortSignal)
   })
 })
 
@@ -1518,15 +1522,12 @@ describe("when the answer cannot be stored", () => {
         pollIntervalMs: 0,
         sessions,
       })
-      sessions.wireHosting({
-        declaredFacts: (contextId) => host.declaredFacts(contextId),
-        runArrival: (contextId, session) => host.runArrival(contextId, session),
-      })
+      sessions.wireHosting(host)
       await host.tick()
       const procedures = buildProcedures({
         sessions,
         drawContext: (contextId, view) => host.drawContext(contextId, view),
-        commandTools: (contextId) => host.commandTools(contextId),
+        actionTools: (audience) => host.actionTools(audience),
         reloadContext: async (
           contextId,
           expectedFingerprint,

@@ -80,6 +80,7 @@ const wireContext = (overrides: Record<string, unknown> = {}) => ({
       alive: true,
       machine: "local",
       terminal: "zellij",
+      mail: { revision: 0, count: 0 },
       card: { context: { title: "PR #15" }, agent: null },
     },
   ],
@@ -887,13 +888,13 @@ describe("the view bundle read", () => {
   })
 })
 
-describe("the command dispatcher", () => {
-  test("dispatch rides the context's own command route and answers the JSON", async () => {
+describe("the action dispatcher", () => {
+  test("dispatch rides the context's own action route and answers the JSON", async () => {
     const world = createHarness({
       daemonRequest: () => ({ status: 200, body: { sessionId: "sess-9" } }),
     })
 
-    const answer = await world.client.dispatchCommand(
+    const answer = await world.client.dispatchAction(
       "pr-babysitters",
       "babysit-pr",
       { url: "https://example.test/pr/15" },
@@ -903,7 +904,7 @@ describe("the command dispatcher", () => {
     const request = (
       world.calls[0]?.args as { request: { path: string; body: number[] } }
     ).request
-    expect(request.path).toBe("/v1/rpc/commands.pr-babysitters.babysit-pr")
+    expect(request.path).toBe("/v1/rpc/actions.pr-babysitters.babysit-pr")
     expect(JSON.parse(new TextDecoder().decode(Uint8Array.from(request.body)))).toEqual({
       url: "https://example.test/pr/15",
     })
@@ -913,13 +914,108 @@ describe("the command dispatcher", () => {
     const world = createHarness({
       daemonRequest: () => ({
         status: 400,
-        body: { error: { message: "The command needs its url." } },
+        body: { error: { message: "The action needs its url." } },
       }),
     })
 
     expect(
-      world.client.dispatchCommand("pr-babysitters", "babysit-pr", {}),
-    ).rejects.toThrow("The command needs its url.")
+      world.client.dispatchAction("pr-babysitters", "babysit-pr", {}),
+    ).rejects.toThrow("The action needs its url.")
+  })
+})
+
+describe("the mail routes", () => {
+  test("send rides sessions.send with the id and the body, and nothing else", async () => {
+    const world = createHarness({ daemonRequest: () => ({ status: 200, body: {} }) })
+
+    await world.client.sessions.send("sess-15", "use the 3px ring")
+
+    const request = (
+      world.calls[0]?.args as { request: { path: string; body: number[] } }
+    ).request
+    expect(request.path).toBe("/v1/rpc/sessions.send")
+    expect(
+      JSON.parse(new TextDecoder().decode(Uint8Array.from(request.body))),
+    ).toEqual({ id: "sess-15", body: "use the 3px ring" })
+  })
+
+  test("messages rides the read with its cursor and decodes the page", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({
+        status: 200,
+        body: {
+          messages: [
+            {
+              id: "msg-2",
+              revision: 2,
+              from: { kind: "agent", sessionId: "sess-15" },
+              body: "on it",
+              createdAt: "2026-08-12T09:00:00.000Z",
+            },
+          ],
+          nextRevision: 2,
+        },
+      }),
+    })
+
+    const page = await world.client.sessions.messages("sess-15", 1)
+
+    const request = (
+      world.calls[0]?.args as { request: { path: string; body: number[] } }
+    ).request
+    expect(request.path).toBe("/v1/rpc/sessions.messages")
+    expect(
+      JSON.parse(new TextDecoder().decode(Uint8Array.from(request.body))),
+    ).toEqual({ id: "sess-15", afterRevision: 1 })
+    expect(page).toEqual({
+      messages: [
+        {
+          id: "msg-2",
+          revision: 2,
+          from: { kind: "agent", sessionId: "sess-15" },
+          body: "on it",
+          createdAt: "2026-08-12T09:00:00.000Z",
+        },
+      ],
+      nextRevision: 2,
+    })
+  })
+
+  test("an author nobody can name is a malformed page, not a rendered guess", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({
+        status: 200,
+        body: {
+          messages: [
+            {
+              id: "msg-2",
+              revision: 2,
+              from: { kind: "agent" },
+              body: "on it",
+              createdAt: "2026-08-12T09:00:00.000Z",
+            },
+          ],
+          nextRevision: 2,
+        },
+      }),
+    })
+
+    expect(world.client.sessions.messages("sess-15", 0)).rejects.toThrow(
+      "The daemon answered a malformed mailbox page.",
+    )
+  })
+
+  test("a refusal rejects with the daemon's own sentence", async () => {
+    const world = createHarness({
+      daemonRequest: () => ({
+        status: 400,
+        body: { error: { message: "A message needs a body." } },
+      }),
+    })
+
+    expect(world.client.sessions.send("sess-15", "")).rejects.toThrow(
+      "A message needs a body.",
+    )
   })
 })
 

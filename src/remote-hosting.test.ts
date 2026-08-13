@@ -66,10 +66,7 @@ const openWorld = async () => {
     machineId,
     pollIntervalMs: 0,
   })
-  sessions.wireHosting({
-    declaredFacts: host.declaredFacts,
-    runArrival: host.runArrival,
-  })
+  sessions.wireHosting(host)
   const controller = startRemoteHostingController({
     stateDirectory,
     contextsRoot,

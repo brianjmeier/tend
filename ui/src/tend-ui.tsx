@@ -16,7 +16,7 @@
  * The dispatch surface (§8's `RegionProps.dispatch`) arrives with views.
  */
 
-import { Archive, Check, Pencil, Play, X } from "lucide-react"
+import { Archive, Check, Mail, Pencil, Play, Send, X } from "lucide-react"
 import {
   createContext,
   useContext,
@@ -27,14 +27,26 @@ import {
 
 import { IconActionButton } from "./controls"
 
-import type { TendCanvasContext, TendCanvasSession } from "./client"
+import type {
+  TendCanvasContext,
+  TendCanvasSession,
+  TendMailboxPage,
+  TendMessageAuthor,
+  TendSessionMessage,
+} from "./client"
 import type { FrameKind } from "../../src/wire-vocabulary"
 
 /* The atoms and facts this library leans on are part of its surface: a copy
    of this file (§9) imports them back from "tend/ui" instead of reaching
    into the app's private layout. */
 export { IconActionButton } from "./controls"
-export type { TendCanvasContext, TendCanvasSession } from "./client"
+export type {
+  TendCanvasContext,
+  TendCanvasSession,
+  TendMailboxPage,
+  TendMessageAuthor,
+  TendSessionMessage,
+} from "./client"
 export type { FrameKind } from "../../src/wire-vocabulary"
 
 export type TendTone = "neutral" | "positive" | "warning" | "critical"
@@ -42,7 +54,7 @@ export type TendTone = "neutral" | "positive" | "warning" | "critical"
 /**
  * §8, pinned: a custom view receives the whole region as props — the
  * context's draw, the sessions with their facts and both card slots, the
- * frame — plus a dispatcher for its own context's commands, which rejects
+ * frame — plus a dispatcher for its own context's actions, which rejects
  * with the daemon's speakable sentence. Generic over the same draw types
  * the context declared, imported type-only, so the compiler checks both
  * halves of the contract.
@@ -55,11 +67,14 @@ export type RegionProps<Region = unknown, Card = unknown> = {
     alive: boolean
     machine: string
     terminal: string
+    /** The snapshot's mail summary — the same fact the default card reads;
+     *  bodies are fetched, never carried (§5). */
+    mail: { revision: number; count: number }
     /** The agent's shape is its own. */
     card: { context: Card | null; agent: unknown }
   }>
   frame: { kind: string; detail: string } | null
-  dispatch: (command: string, input: object) => Promise<object>
+  dispatch: (action: string, input: object) => Promise<object>
 }
 
 /**
@@ -80,6 +95,20 @@ export interface SessionAffordances {
   readonly rename: (
     session: TendCanvasSession,
     displayName: string,
+  ) => Promise<void>
+  /** The mail read (§5), reached only when a drawer opens — bodies are
+   *  fetched on demand precisely so they never ride the snapshot. */
+  readonly messages: (
+    session: TendCanvasSession,
+    afterRevision: number,
+  ) => Promise<TendMailboxPage>
+  /** The user speaking into a session's mailbox. The author is stamped by
+   *  the daemon from the call's credential, so this card offers no choice of
+   *  who is talking. Rejects with the daemon's sentence, which the drawer
+   *  prints where the person is typing. */
+  readonly send: (
+    session: TendCanvasSession,
+    body: string,
   ) => Promise<void>
   /** The card hands the shell its pointer so the shell can run the drag. */
   readonly onPointerDown: (
@@ -126,6 +155,13 @@ export const useContextView = (): TendCanvasContext => useRuntime().context
 
 const titleOf = (session: TendCanvasSession) =>
   session.displayName.length > 0 ? session.displayName : session.id
+
+/* A refusal is printed in the daemon's own words wherever there are any;
+   the fallback exists only for a failure that said nothing. */
+const speakableRefusal = (failure: unknown, fallback: string): string =>
+  failure instanceof Error && failure.message.length > 0
+    ? failure.message
+    : fallback
 
 /* ————— the default card's pinned shape (§9) ————— */
 
@@ -421,9 +457,10 @@ function RenameForm({
           (failure) => {
             setPending(false)
             setError(
-              failure instanceof Error && failure.message.length > 0
-                ? failure.message
-                : "Tend could not rename this session. Retry to try again.",
+              speakableRefusal(
+                failure,
+                "Tend could not rename this session. Retry to try again.",
+              ),
             )
           },
         )
@@ -550,6 +587,209 @@ export function SessionActions({
   )
 }
 
+/* ————— the card's mail (§9, amendment 2026-08-12) ————— */
+
+/* A mailbox retains at most 1,000 messages (§5), so reading it forward can
+   never run further than that however small the daemon's pages are. The
+   drawer pages ascending because that is the only direction the read
+   speaks; it stops at the first empty page. */
+const MAILBOX_MESSAGE_LIMIT = 1_000
+
+type MailDrawerState =
+  | { readonly status: "loading" }
+  | {
+      readonly status: "ready"
+      readonly messages: readonly TendSessionMessage[]
+    }
+  | { readonly status: "failed"; readonly message: string }
+
+/* Authorship is wire truth, and the voice follows it: the agent's speech
+   wears the same hand its card slot does, everyone else prints (§2, §9). */
+const authorOf = (
+  from: TendMessageAuthor,
+): { readonly voice: "print" | "hand"; readonly name: string } =>
+  from.kind === "agent"
+    ? { voice: "hand", name: from.sessionId }
+    : from.kind === "context"
+      ? { voice: "print", name: from.contextId }
+      : { voice: "print", name: "you" }
+
+/**
+ * The default card's mail affordances (§9): the snapshot's summary as an
+ * unread count, a drawer that fetches bodies only once it is opened, and the
+ * user's own line into the mailbox.
+ *
+ * The read cursor is this renderer's presentation and nothing else (§11,
+ * decision 6): unread is whatever the mailbox's revision has run past what
+ * this card has actually put on screen. It lives in component state — no
+ * write leaves the app, and nobody else's idea of "read" is touched.
+ */
+export function SessionMail({
+  session,
+}: {
+  readonly session: TendCanvasSession
+}) {
+  const { affordances } = useRuntime()
+  const [open, setOpen] = useState(false)
+  const [seenRevision, setSeenRevision] = useState(0)
+  const [drawer, setDrawer] = useState<MailDrawerState | null>(null)
+  const [sending, setSending] = useState(false)
+  const [sendFailure, setSendFailure] = useState<string | undefined>()
+  if (affordances === undefined) return null
+
+  const title = titleOf(session)
+  const unread = Math.max(
+    0,
+    Math.min(session.mail.count, session.mail.revision - seenRevision),
+  )
+
+  const read = () => {
+    setDrawer({ status: "loading" })
+    void (async () => {
+      try {
+        const collected: TendSessionMessage[] = []
+        let cursor = 0
+        while (collected.length < MAILBOX_MESSAGE_LIMIT) {
+          const page = await affordances.messages(session, cursor)
+          if (page.messages.length === 0) break
+          collected.push(...page.messages)
+          if (page.nextRevision <= cursor) break
+          cursor = page.nextRevision
+        }
+        setDrawer({ status: "ready", messages: collected })
+        /* The cursor advances over what was shown, never over what was
+           merely announced — a read that failed leaves the summary unread. */
+        setSeenRevision((standing) => Math.max(standing, cursor))
+      } catch (failure) {
+        setDrawer({
+          status: "failed",
+          message: speakableRefusal(
+            failure,
+            "Tend could not read this mailbox. Open it again to retry.",
+          ),
+        })
+      }
+    })()
+  }
+
+  return (
+    <div
+      className="session-card__mail"
+      onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !open) return
+        event.stopPropagation()
+        setOpen(false)
+      }}
+    >
+      <button
+        className={`session-card__mail-toggle${
+          unread === 0 ? "" : " session-card__mail-toggle--unread"
+        }`}
+        type="button"
+        title="Mail"
+        aria-expanded={open}
+        aria-label={`Mail for ${title} — ${unread} unread of ${session.mail.count}`}
+        onClick={() => {
+          const opening = !open
+          setOpen(opening)
+          if (opening) read()
+        }}
+      >
+        <Mail size={14} aria-hidden="true" />
+        <span className="session-card__mail-count">{session.mail.count}</span>
+        {unread === 0 ? null : (
+          <span className="session-card__mail-unread">{unread} unread</span>
+        )}
+      </button>
+      {!open ? null : (
+        <div className="session-card__mail-drawer">
+          {drawer === null ? null : drawer.status === "loading" ? (
+            <p className="session-card__mail-note">Reading the mailbox…</p>
+          ) : drawer.status === "failed" ? (
+            <p className="session-card__mail-error" role="alert">
+              {drawer.message}
+            </p>
+          ) : drawer.messages.length === 0 ? (
+            <p className="session-card__mail-note">
+              Nothing has been said to this session yet.
+            </p>
+          ) : (
+            <ol className="session-card__mail-messages">
+              {drawer.messages.map((message) => {
+                const author = authorOf(message.from)
+                return (
+                  <li
+                    key={message.id}
+                    className={`session-card__message session-card__message--${author.voice}`}
+                    data-author-kind={message.from.kind}
+                  >
+                    <span className="session-card__message-author">
+                      {author.name}
+                    </span>
+                    <span className="session-card__message-body">
+                      {message.body}
+                    </span>
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+          <form
+            className="session-card__mail-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (sending) return
+              const form = event.currentTarget
+              const body = String(new FormData(form).get("body") ?? "").trim()
+              if (body.length === 0) return
+              setSending(true)
+              setSendFailure(undefined)
+              void affordances.send(session, body).then(
+                () => {
+                  setSending(false)
+                  form.reset()
+                  /* The mailbox is the truth about what was said — read it
+                     back rather than pretending the send is the record. */
+                  read()
+                },
+                (failure) => {
+                  setSending(false)
+                  setSendFailure(
+                    speakableRefusal(
+                      failure,
+                      "Tend could not send this message. Try again.",
+                    ),
+                  )
+                },
+              )
+            }}
+          >
+            <label className="path-field session-card__mail-label">
+              <span>Message {title}</span>
+              <input aria-label={`Message ${title}`} name="body" />
+            </label>
+            <button
+              className="compact-action session-card__mail-send"
+              type="submit"
+              aria-label={`Send to ${title}`}
+              disabled={sending}
+            >
+              <Send size={15} aria-hidden="true" />
+              {sending ? "Sending…" : "Send"}
+            </button>
+            {sendFailure === undefined ? null : (
+              <span className="session-card__mail-error" role="alert">
+                {sendFailure}
+              </span>
+            )}
+          </form>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /**
  * A session's tile in 0.1.7's shape: the body is the take-over button —
  * clicking the title attaches — with the author's trailing slot followed by
@@ -623,6 +863,7 @@ export function SessionCard({
             <span>{failure}</span>
           </div>
         )}
+        <SessionMail session={session} />
       </article>
     </SessionEditContext.Provider>
   )

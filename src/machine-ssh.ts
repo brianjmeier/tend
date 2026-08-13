@@ -1021,6 +1021,11 @@ export const createSshConnectionPool = (options: {
             "ssh",
             "-S",
             controlPath,
+            /* The local native PTY is not automatically forwarded through
+               an explicit SSH remote command. Zellij requires a remote TTY
+               to enter raw mode, so interactive attachments must request
+               one rather than inheriting the non-interactive RPC channel. */
+            "-tt",
             "--",
             host,
             remoteCommand(remoteUserCommand(remoteArgv)),

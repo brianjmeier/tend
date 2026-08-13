@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { digestEncodedContextTransferFiles } from "./context-transfer"
-import { buildProcedures, makeCommandProcedureResolver } from "./procedures"
+import { buildProcedures, makeActionProcedureResolver } from "./procedures"
 import { createSessionHost } from "./session-host"
 import type { ContextRecord } from "./state-document"
 import { openStateWriter } from "./state-writer"
@@ -59,7 +59,7 @@ const openWorld = async () => {
           ),
         }))
       },
-      commandTools: () => [],
+      actionTools: () => [],
       reloadContext: async (
         contextId: string,
         expectedFingerprint: string,
@@ -92,26 +92,26 @@ const openWorld = async () => {
   }
 }
 
-describe("the hosted command procedure namespace", () => {
+describe("the hosted action procedure namespace", () => {
   test("one resolver owns the three-segment grammar and agent token forwarding", async () => {
     const calls: unknown[][] = []
-    const resolve = makeCommandProcedureResolver(
-      async (contextId, commandName, input, agentToken) => {
-        calls.push([contextId, commandName, input, agentToken])
+    const resolve = makeActionProcedureResolver(
+      async (contextId, actionName, input, agentToken) => {
+        calls.push([contextId, actionName, input, agentToken])
         return "ran"
       },
     )
 
     for (const name of [
-      "commands",
-      "commands.workers",
-      "commands.workers.run.extra",
-      "command.workers.run",
+      "actions",
+      "actions.workers",
+      "actions.workers.run.extra",
+      "action.workers.run",
     ]) {
       expect(resolve(name)).toBeUndefined()
     }
 
-    const procedure = resolve("commands.workers.run")
+    const procedure = resolve("actions.workers.run")
     expect(procedure).toBeDefined()
     expect(
       await procedure?.(
@@ -138,7 +138,7 @@ describe("the hosted command procedure namespace", () => {
 })
 
 describe("the user's session procedures", () => {
-  test("all nine advertised definitions own one implementation arm", async () => {
+  test("every advertised verb and read owns one implementation arm", async () => {
     const { writer, procedures } = await openWorld()
     expect(Object.getPrototypeOf(procedures)).toBeNull()
     expect(
@@ -270,6 +270,94 @@ describe("the user's session procedures", () => {
       procedures["sessions.draw"]({ id: spawned.id, card: null }),
     ).resolves.toBeUndefined()
     expect(writer.current().contexts[0].sessions[0].card.context).toBeNull()
+    await writer.close()
+  })
+})
+
+describe("the mail procedures", () => {
+  const agentCaller = (sessionId: string) =>
+    ({
+      caller: {
+        kind: "agent" as const,
+        sessionId,
+        contextId: "workers",
+        token: "0123456789abcdef0123456789abcdef",
+      },
+    })
+
+  const spawned = async (
+    procedures: Record<string, (input: unknown, execution?: never) => unknown>,
+    displayName: string,
+  ) =>
+    (
+      (await procedures["sessions.spawn"]!({
+        contextId: "workers",
+        displayName,
+        launch: { executable: "sh" },
+      })) as { id: string }
+    ).id
+
+  test("the user's send stamps the user, an agent's stamps its session", async () => {
+    const { writer, procedures } = await openWorld()
+    const first = await spawned(procedures, "First")
+    const second = await spawned(procedures, "Second")
+
+    await procedures["sessions.send"]({ id: first, body: "from the app" })
+    await procedures["sessions.send"](
+      { id: first, body: "from a session" },
+      agentCaller(second),
+    )
+
+    const page = (await procedures["sessions.messages"]({ id: first })) as {
+      messages: Array<{ body: string; from: unknown }>
+      nextRevision: number
+    }
+    expect(page.messages.map(({ body, from }) => [body, from])).toEqual([
+      ["from the app", { kind: "user" }],
+      ["from a session", { kind: "agent", sessionId: second }],
+    ])
+    expect(page.nextRevision).toBe(2)
+    await writer.close()
+  })
+
+  test("an agent's inbox read needs no id and refuses another's", async () => {
+    const { writer, procedures } = await openWorld()
+    const mine = await spawned(procedures, "Mine")
+    const yours = await spawned(procedures, "Yours")
+    await procedures["sessions.send"]({ id: mine, body: "mine" })
+
+    expect(
+      ((await procedures["sessions.messages"]({}, agentCaller(mine))) as {
+        messages: unknown[]
+      }).messages,
+    ).toHaveLength(1)
+    await expect(
+      procedures["sessions.messages"]({ id: yours }, agentCaller(mine)),
+    ).rejects.toThrow("A session credential reads only its own inbox.")
+    await writer.close()
+  })
+
+  test("a wait answers what already stands and refuses a mail wait without an inbox", async () => {
+    const { writer, procedures } = await openWorld()
+    const id = await spawned(procedures, "Worker")
+    await procedures["sessions.send"]({ id, body: "already said" })
+
+    expect(
+      await procedures["sessions.await"](
+        { message: { afterRevision: 0 } },
+        agentCaller(id),
+      ),
+    ).toEqual({ kind: "message", revision: 1 })
+    expect(
+      await procedures["sessions.await"]({
+        session: { id, until: "alive" },
+      }),
+    ).toEqual({ kind: "session", state: "alive" })
+    await expect(
+      procedures["sessions.await"]({ message: { afterRevision: 0 } }),
+    ).rejects.toThrow(
+      "A mail wait belongs to a session's own inbox; only a session credential holds one.",
+    )
     await writer.close()
   })
 })

@@ -155,7 +155,7 @@ export function RegionView({
   onPresentationSettled,
 }: {
   readonly context: TendCanvasContext
-  readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchCommand">
+  readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchAction">
   /** The snapshot's monotonic revision — a loader retry/reset signal, never
    *  part of the context-authored RegionProps. */
   readonly revision: number
@@ -287,8 +287,8 @@ export function RegionView({
         ? lastCompatible.current
         : loaded
   const renderedContext = compatible.context
-  const dispatch: RegionProps["dispatch"] = (command, input) =>
-    client.dispatchCommand(renderedContext.id, command, input)
+  const dispatch: RegionProps["dispatch"] = (action, input) =>
+    client.dispatchAction(renderedContext.id, action, input)
 
   const props: RegionProps = {
     draw: renderedContext.draw ?? null,
@@ -298,6 +298,7 @@ export function RegionView({
       alive: session.alive,
       machine: session.machine,
       terminal: session.terminal,
+      mail: { revision: session.mail.revision, count: session.mail.count },
       card: {
         context: session.card.context ?? null,
         agent: session.card.agent,

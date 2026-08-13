@@ -398,6 +398,9 @@ export const createTendPiExtension = (
                   toolCallId,
                   signal,
                 )
+                if (descriptor.name.startsWith("actions.")) {
+                  await refresh(active, true)
+                }
                 return {
                   content: [{ type: "text", text: JSON.stringify(result) }],
                   details: result,

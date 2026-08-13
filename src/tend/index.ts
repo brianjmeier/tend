@@ -9,7 +9,7 @@
  * leaks through this module.
  *
  * Everything is explicit. `id`, `title`, `machine` are required; `loop`,
- * `commands`, `arrival` are the optional sections, and absence means the
+ * `actions`, `arrival` are the optional sections, and absence means the
  * context does not have one — never a silent default choice. `machine` is
  * always written whole: `local({ terminal })` or `ssh({ host, terminal })`,
  * both parts named every time, because a default machine is a decision Tend
@@ -23,16 +23,16 @@
 import {
   decodeToolInput,
   validateInputSchema,
-  type CommandInputSchema,
+  type ActionInputSchema,
   type ToolJsonSchema,
-} from "./command-schema"
+} from "./action-schema"
 
 export type {
-  CommandInputSchema,
-  InferCommandInput,
+  ActionInputSchema,
+  InferActionInput,
   SchemaNode,
   ToolJsonSchema,
-} from "./command-schema"
+} from "./action-schema"
 
 // ---------------------------------------------------------------------------
 // The SDK handle (§5) — passed into every closure Tend calls.
@@ -50,6 +50,50 @@ export type Launch = {
 export type ManagedWork<T> = {
   readonly result: Promise<T>
   teardown(): void | Promise<void>
+}
+
+/** Who spoke (§5). Stamped from the caller's credential at the wire
+ *  boundary, never read from a message body. */
+export type MessageAuthor =
+  | { kind: "user" }
+  | { kind: "agent"; sessionId: string }
+  | { kind: "context"; contextId: string }
+
+/** One message in a session's mailbox — durable, ordered, author-stamped. */
+export type SessionMessage = {
+  id: string
+  /** Per-mailbox, monotonic from 1. */
+  revision: number
+  from: MessageAuthor
+  body: string
+  createdAt: string
+}
+
+/** What a mail wait answers when it stops parking (§5). */
+export type SessionAwaitAnswer =
+  | { kind: "message"; revision: number }
+  | { kind: "session"; state: SessionAwaitState }
+  | { kind: "timeout" }
+
+/** The lifecycle states a wait may name. `gone` is off the canvas — killed
+ *  or archived; either way the session is no longer there. */
+export type SessionAwaitState = "resting" | "alive" | "gone"
+
+export type SessionMessagesInput = {
+  id?: string
+  afterRevision?: number
+  limit?: number
+}
+
+export type SessionMessagesAnswer = {
+  messages: SessionMessage[]
+  nextRevision: number
+}
+
+export type SessionAwaitInput = {
+  message?: { afterRevision: number }
+  session?: { id: string; until: SessionAwaitState }
+  timeoutMs?: number
 }
 
 /**
@@ -90,6 +134,18 @@ export interface Tend<Region = unknown, Card = unknown> {
     restore(id: string): Promise<void>
     /** Verb: rename a session — the display name, validated like spawn's. */
     rename(id: string, displayName: string): Promise<void>
+    /** Verb: send a message to a session's mailbox. The author is stamped
+     *  from the caller's credential, never from input. Sending never
+     *  revives, executes, or authorizes anything. */
+    send(input: { id: string; body: string }): Promise<void>
+    /** Read: a mailbox page in revision order. An agent reads only its own
+     *  inbox (its `id` is implied and another is refused); the user and
+     *  context code may address any session. */
+    messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
+    /** Read: park until mail arrives past a revision, a session's lifecycle
+     *  reaches a state, or the bounded wait times out. Never polls, never
+     *  holds the state writer. */
+    await(input: SessionAwaitInput): Promise<SessionAwaitAnswer>
   }
 }
 
@@ -105,22 +161,36 @@ type MethodName<Value, Prefix extends string = ""> = {
       : never
 }[keyof Value & string]
 
-/** Public lifecycle machinery is explicit and excluded from the verb paths. */
+/** Public lifecycle machinery is explicit and excluded from the call paths. */
 type TendLifecycleOnlyKey = "manage"
 
-/** The nine public verb paths, derived from the whole interface rather than copied. */
-export type TendVerbName<Handle = Tend> = MethodName<
+/** Every catalogue entry's path — the ten verbs and the two reads —
+ *  derived from the whole interface rather than copied. */
+export type TendToolName<Handle = Tend> = MethodName<
   Omit<Handle, TendLifecycleOnlyKey>
 >
 
+/** The two reads (§4): they change nothing and are projected with the same
+ *  one-list discipline as the verbs. */
+export type TendReadName = "sessions.messages" | "sessions.await"
+
+/** The ten public verb paths: every call path that is not a read. */
+export type TendVerbName<Handle = Tend> = Exclude<
+  TendToolName<Handle>,
+  TendReadName
+>
+
 export type TendToolDefinition = {
-  readonly name: TendVerbName
+  readonly name: TendToolName
+  /** Which half of the catalogue this entry is (§4): a write, or a read
+   *  that changes nothing. One list, read twice. */
+  readonly kind: "verb" | "read"
   readonly description: string
   readonly input: ToolJsonSchema & {
     readonly type: "object"
     readonly additionalProperties: false
   }
-  /** A session credential implies its own id. Only verbs carrying this
+  /** A session credential implies its own id. Only entries carrying this
    *  projection are in an agent's direct reach. */
   readonly agent?: { readonly omit: readonly string[] }
 }
@@ -153,14 +223,25 @@ const displayNameToolSchema = {
     "^(?![\\s\\S]*[\\u0000-\\u001f\\u007f\\u0085\\u2028\\u2029])\\S(?:[\\s\\S]*\\S)?$",
 } as const satisfies ToolJsonSchema
 
+const messageBodyToolSchema = {
+  type: "string",
+  minLength: 1,
+} as const satisfies ToolJsonSchema
+
+const revisionToolSchema = {
+  type: "number",
+} as const satisfies ToolJsonSchema
+
 /**
- * The SDK's verb schemas, written once beside its interface (§5). The
- * procedure table and `tools` read both consume this list; agent scope only
- * filters it and removes targets already implied by the credential.
+ * The SDK's schemas, written once beside its interface (§5) — the ten verbs
+ * and the two reads, each wearing its `kind`. The procedure table and the
+ * `tools` read both consume this one list; agent scope only filters it and
+ * removes targets already implied by the credential.
  */
 export const TEND_TOOL_DEFINITIONS = [
   {
     name: "draw",
+    kind: "verb",
     description: "Draw to a context's region.",
     input: {
       type: "object",
@@ -171,6 +252,7 @@ export const TEND_TOOL_DEFINITIONS = [
   },
   {
     name: "sessions.spawn",
+    kind: "verb",
     description: "Spawn a session in a context.",
     input: {
       type: "object",
@@ -185,6 +267,7 @@ export const TEND_TOOL_DEFINITIONS = [
   },
   {
     name: "sessions.kill",
+    kind: "verb",
     description: "Kill a session and remove it from the canvas.",
     input: {
       type: "object",
@@ -196,6 +279,7 @@ export const TEND_TOOL_DEFINITIONS = [
   },
   {
     name: "sessions.revive",
+    kind: "verb",
     description: "Revive a dead session from its recorded launch.",
     input: {
       type: "object",
@@ -206,6 +290,7 @@ export const TEND_TOOL_DEFINITIONS = [
   },
   {
     name: "sessions.move",
+    kind: "verb",
     description: "Move a session to another context.",
     input: {
       type: "object",
@@ -219,6 +304,7 @@ export const TEND_TOOL_DEFINITIONS = [
   },
   {
     name: "sessions.draw",
+    kind: "verb",
     description: "Draw to a session's card.",
     input: {
       type: "object",
@@ -230,6 +316,7 @@ export const TEND_TOOL_DEFINITIONS = [
   },
   {
     name: "sessions.archive",
+    kind: "verb",
     description: "Archive a session off the canvas.",
     input: {
       type: "object",
@@ -240,6 +327,7 @@ export const TEND_TOOL_DEFINITIONS = [
   },
   {
     name: "sessions.restore",
+    kind: "verb",
     description: "Restore an archived session to the canvas.",
     input: {
       type: "object",
@@ -250,6 +338,7 @@ export const TEND_TOOL_DEFINITIONS = [
   },
   {
     name: "sessions.rename",
+    kind: "verb",
     description: "Rename a session.",
     input: {
       type: "object",
@@ -261,20 +350,114 @@ export const TEND_TOOL_DEFINITIONS = [
       },
     },
   },
+  {
+    name: "sessions.send",
+    kind: "verb",
+    description:
+      "Send a message to a session's mailbox. The author is stamped from your credential.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "body"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        body: messageBodyToolSchema,
+      },
+    },
+    /* The target stays explicit: an agent may speak to any session on its
+       hosting daemon, so nothing here is implied by the credential. */
+    agent: { omit: [] },
+  },
+  {
+    name: "sessions.messages",
+    kind: "read",
+    description:
+      "Read a mailbox page in revision order. A session credential reads only its own inbox.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        afterRevision: revisionToolSchema,
+        limit: revisionToolSchema,
+      },
+    },
+    /* `id` stays advertised so the refusal for another session's inbox is
+       the daemon's own sentence rather than an unknown-key complaint. */
+    agent: { omit: [] },
+  },
+  {
+    name: "sessions.await",
+    kind: "read",
+    description:
+      "Park until mail arrives past a revision, a session reaches a lifecycle state, or the wait times out.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {
+        message: {
+          type: "object",
+          additionalProperties: false,
+          required: ["afterRevision"],
+          properties: { afterRevision: revisionToolSchema },
+        },
+        session: {
+          type: "object",
+          additionalProperties: false,
+          required: ["id", "until"],
+          properties: {
+            id: nonEmptyStringToolSchema,
+            until: { type: "string", enum: ["resting", "alive", "gone"] },
+          },
+        },
+        timeoutMs: revisionToolSchema,
+      },
+    },
+    agent: { omit: [] },
+  },
 ] as const satisfies readonly TendToolDefinition[]
 
-type DefinedTendVerbName = (typeof TEND_TOOL_DEFINITIONS)[number]["name"]
-const toolDefinitionsCoverEveryTendVerb: Exclude<
+type DefinedTendEntry = (typeof TEND_TOOL_DEFINITIONS)[number]
+type DefinedTendVerbName = Extract<DefinedTendEntry, { kind: "verb" }>["name"]
+type DefinedTendReadName = Extract<DefinedTendEntry, { kind: "read" }>["name"]
+
+/* The catalogue is pinned to the interface in both directions and on both
+   kinds: a missing entry, a read filed as a verb, or a verb filed as a read
+   all fail to compile here rather than at some caller's expense. */
+const everyVerbIsCatalogued: Exclude<
   TendVerbName,
   DefinedTendVerbName
 > extends never
   ? true
   : never = true
-void toolDefinitionsCoverEveryTendVerb
+const everyCataloguedVerbIsAVerb: Exclude<
+  DefinedTendVerbName,
+  TendVerbName
+> extends never
+  ? true
+  : never = true
+const everyReadIsCatalogued: Exclude<
+  TendReadName,
+  DefinedTendReadName
+> extends never
+  ? true
+  : never = true
+const everyCataloguedReadIsARead: Exclude<
+  DefinedTendReadName,
+  TendReadName
+> extends never
+  ? true
+  : never = true
+void everyVerbIsCatalogued
+void everyCataloguedVerbIsAVerb
+void everyReadIsCatalogued
+void everyCataloguedReadIsARead
 
 /** Project targets implied by the caller without maintaining another shape. */
 export const tendToolInputSchema = (
-  name: TendVerbName,
+  name: TendToolName,
   omit: readonly string[] = [],
 ): TendToolDefinition["input"] => {
   const definition = TEND_TOOL_DEFINITIONS.find(
@@ -297,7 +480,7 @@ export const tendToolInputSchema = (
 
 /** Decode any built-in call from the adjacent advertised contract. */
 export const decodeTendToolInput = (
-  name: TendVerbName,
+  name: TendToolName,
   input: unknown,
   omit: readonly string[] = [],
 ): Record<string, unknown> =>
@@ -457,18 +640,36 @@ export type LoopSection<Region, Card> = {
   run(tend: Tend<Region, Card>, ctx: ContextProps): Promise<void> | void
 }
 
-export type CommandSection<Region, Card> = {
+/** Who invoked this action, resolved from the verified wire credential and
+ *  never from input (§6). Only the principals that authenticate an action
+ *  route appear: the user through the app, and one agent session. */
+export type ActionCaller =
+  | { kind: "user" }
+  | { kind: "agent"; sessionId: string }
+
+/** Who may reach an action. Absent means `"all"` — the same
+ *  absent-means-required discipline the schema language uses. */
+export type ActionAccess = "all" | "user"
+
+/** An action's reads: the loop's props, plus the caller it is running for. */
+export type ActionProps = ContextProps & { caller: ActionCaller }
+
+export type ActionSection<Region, Card> = {
   /** Read by people and served verbatim as the derived tool's description. */
   description: string
   /** Declared schema — it is also the tool schema (§5). Annotate `run`'s
-   *  input with `InferCommandInput<typeof schema>` (or your own shape) —
+   *  input with `InferActionInput<typeof schema>` (or your own shape) —
    *  the runtime validates every invocation against this declaration
    *  before `run` is called either way. */
-  input: CommandInputSchema
+  input: ActionInputSchema
+  /** `"user"` keeps this action out of every agent's served tools and
+   *  refuses a session credential at the daemon boundary. Absent is
+   *  `"all"`: the user and the context's agents both reach it. */
+  access?: ActionAccess
   run(
     tend: Tend<Region, Card>,
     input: never,
-    ctx: ContextProps,
+    ctx: ActionProps,
   ): Promise<unknown> | unknown
 }
 
@@ -480,25 +681,64 @@ export type ArrivalSection<Region, Card> = {
   ): Promise<void> | void
 }
 
+/** Why a session is leaving the canvas — the two dispositions the one
+ *  archive/kill implementation commits (§6). */
+export type SessionRemovalReason = "archive" | "kill"
+
+/**
+ * A context whose sessions own external resources — a managed clone, a
+ * checkout — declares this one section (§6). Declaring it records the
+ * context as the session's lifecycle owner at spawn; the one archive/kill
+ * implementation then dispatches `remove` after terminal custody stops and
+ * before the disposition commits, and `restore` before an archived record
+ * returns. A hook that throws or exceeds its bound refuses the verb, so
+ * hooks are written idempotent and are always safe to retry.
+ */
+export type SessionLifecycleSection<Region, Card> = {
+  remove(
+    tend: Tend<Region, Card>,
+    event: {
+      reason: SessionRemovalReason
+      session: { id: string; displayName: string; alive: boolean }
+    },
+    ctx: ContextProps,
+  ): Promise<void> | void
+
+  restore?(
+    tend: Tend<Region, Card>,
+    session: { id: string; displayName: string },
+    ctx: ContextProps,
+  ): Promise<void> | void
+}
+
 export type ContextConfig<Region = unknown, Card = unknown> = {
   /** Identity is declared, not located (§11). */
   id: string
   title: string
   machine: MachineDeclaration
   loop?: LoopSection<Region, Card>
-  commands?: Record<string, CommandSection<Region, Card>>
+  actions?: Record<string, ActionSection<Region, Card>>
   arrival?: ArrivalSection<Region, Card>
+  sessionLifecycle?: SessionLifecycleSection<Region, Card>
 }
 
 /**
- * Names that ride the `commands.<contextId>.<command>` route namespace and
+ * Names that ride the `actions.<contextId>.<action>` route namespace and
  * the canvas: one line, no dots (the route separator), no spaces. The rule
  * is mechanical, not aesthetic — a dotted id cannot be parsed back off the
  * wire.
  */
 const wellFormedName = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
 
-const CONFIG_KEYS = ["id", "title", "machine", "loop", "commands", "arrival"]
+const CONFIG_KEYS = [
+  "id",
+  "title",
+  "machine",
+  "loop",
+  "actions",
+  "arrival",
+  "sessionLifecycle",
+]
 
 export const parseEvery = (every: unknown): number => {
   if (typeof every === "string") {
@@ -519,6 +759,13 @@ export const defineContext = <Region = unknown, Card = unknown>(
     speakably("defineContext needs a configuration object.")
   }
   for (const key of Object.keys(config)) {
+    /* The rename is named where the author meets it: a pre-rename config
+       hears what its section became, not the generic unknown-key refusal. */
+    if (key === "commands") {
+      speakably(
+        'defineContext does not know the key "commands" anymore — context commands became actions; rename the section to "actions".',
+      )
+    }
     if (!CONFIG_KEYS.includes(key)) {
       speakably(`defineContext does not know the key "${key}".`)
     }
@@ -560,44 +807,56 @@ export const defineContext = <Region = unknown, Card = unknown>(
       speakably("loop needs its run(tend, ctx) closure.")
     }
   }
-  if (config.commands !== undefined) {
-    if (typeof config.commands !== "object" || config.commands === null) {
-      speakably("commands must be an object of named commands.")
+  if (config.actions !== undefined) {
+    if (typeof config.actions !== "object" || config.actions === null) {
+      speakably("actions must be an object of named actions.")
     }
-    for (const [name, command] of Object.entries(config.commands)) {
+    for (const [name, action] of Object.entries(config.actions)) {
       if (!wellFormedName.test(name)) {
         speakably(
-          `The command name "${name}" cannot ride the route namespace: letters, digits, hyphens or underscores — no dots, no spaces.`,
+          `The action name "${name}" cannot ride the route namespace: letters, digits, hyphens or underscores — no dots, no spaces.`,
         )
       }
-      if (typeof command !== "object" || command === null) {
-        speakably(`The command "${name}" must be an object.`)
+      if (typeof action !== "object" || action === null) {
+        speakably(`The action "${name}" must be an object.`)
       }
-      for (const key of Object.keys(command)) {
-        if (key !== "description" && key !== "input" && key !== "run") {
-          speakably(`The command "${name}" does not know the key "${key}".`)
+      for (const key of Object.keys(action)) {
+        if (
+          key !== "description" &&
+          key !== "input" &&
+          key !== "access" &&
+          key !== "run"
+        ) {
+          speakably(`The action "${name}" does not know the key "${key}".`)
         }
       }
       if (
-        typeof command.description !== "string" ||
-        command.description.trim().length === 0
+        action.access !== undefined &&
+        action.access !== "all" &&
+        action.access !== "user"
+      ) {
+        speakably(`The action "${name}" access must be "all" or "user".`)
+      }
+      if (
+        typeof action.description !== "string" ||
+        action.description.trim().length === 0
       ) {
         speakably(
-          `The command "${name}" needs a description — it is served verbatim as the tool's.`,
+          `The action "${name}" needs a description — it is served verbatim as the tool's.`,
         )
       }
-      if (typeof command.input !== "object" || command.input === null) {
-        speakably(`The command "${name}" needs its declared input schema.`)
+      if (typeof action.input !== "object" || action.input === null) {
+        speakably(`The action "${name}" needs its declared input schema.`)
       }
       try {
-        validateInputSchema(command.input)
+        validateInputSchema(action.input)
       } catch (error) {
         speakably(
-          `The command "${name}"'s ${error instanceof Error ? error.message : String(error)}`,
+          `The action "${name}"'s ${error instanceof Error ? error.message : String(error)}`,
         )
       }
-      if (typeof command.run !== "function") {
-        speakably(`The command "${name}" needs its run(tend, input, ctx) closure.`)
+      if (typeof action.run !== "function") {
+        speakably(`The action "${name}" needs its run(tend, input, ctx) closure.`)
       }
     }
   }
@@ -613,6 +872,31 @@ export const defineContext = <Region = unknown, Card = unknown>(
       if (key !== "run") {
         speakably(`arrival does not know the key "${key}".`)
       }
+    }
+  }
+  if (config.sessionLifecycle !== undefined) {
+    const section = config.sessionLifecycle as {
+      remove?: unknown
+      restore?: unknown
+    }
+    if (
+      typeof section !== "object" ||
+      section === null ||
+      typeof section.remove !== "function"
+    ) {
+      speakably(
+        "sessionLifecycle must be an object with a remove(tend, event, ctx) closure.",
+      )
+    }
+    for (const key of Object.keys(section)) {
+      if (key !== "remove" && key !== "restore") {
+        speakably(`sessionLifecycle does not know the key "${key}".`)
+      }
+    }
+    if (section.restore !== undefined && typeof section.restore !== "function") {
+      speakably(
+        "sessionLifecycle's restore must be a restore(tend, session, ctx) closure.",
+      )
     }
   }
   return Object.freeze(config)

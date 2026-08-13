@@ -9,7 +9,7 @@
  * out, and an error is status 400 carrying the speakable message, nothing
  * more.
  *
- * The procedure table is handed in, not owned: verbs, commands, and reads
+ * The procedure table is handed in, not owned: verbs, actions, and reads
  * join it as they are built, and this module stays what it is — framing.
  * What it does own is the invocation store (§6): a call carrying an
  * `invocationId` has its answer written into the state document before the
@@ -60,6 +60,9 @@ export type ProcedureExecutionContext = {
   readonly invocationId?: string
   readonly retainedInvocationId?: string
   readonly caller?: ProcedureCaller
+  /** The caller's own cancellation: a bounded wait (§5) ends when the
+   *  connection behind it goes away rather than parking for nobody. */
+  readonly signal?: AbortSignal
 }
 
 type ProcedureAuthorization =
@@ -135,7 +138,7 @@ export const startDaemonServer = async (options: {
   snapshots?: SnapshotSource
   procedures: Record<string, Procedure>
   views?: ViewStore
-  /** Consulted when the static table misses — commands live and die with
+  /** Consulted when the static table misses — actions live and die with
    *  their contexts, so their arms resolve at call time. */
   resolveProcedure?: (name: string) => Procedure | undefined
   /** Resolve only against the durable current document. A supplied but
@@ -261,7 +264,7 @@ export const startDaemonServer = async (options: {
     const segments = name.split(".")
     return (
       segments.length === 3 &&
-      segments[0] === "commands" &&
+      segments[0] === "actions" &&
       segments[1] === caller.contextId
     )
   }
@@ -426,19 +429,25 @@ export const startDaemonServer = async (options: {
 
   const executionFor = (
     caller: ProcedureCaller,
+    signal: AbortSignal | undefined,
     invocationId?: string,
     retainAnswer = false,
   ): ProcedureExecutionContext | undefined => {
+    const cancellation = signal === undefined ? {} : { signal }
     if (caller.kind === "user") {
-      return invocationId === undefined
+      return invocationId === undefined && signal === undefined
         ? undefined
         : {
-            invocationId,
-            ...(retainAnswer ? { retainedInvocationId: invocationId } : {}),
+            ...cancellation,
+            ...(invocationId === undefined ? {} : { invocationId }),
+            ...(retainAnswer && invocationId !== undefined
+              ? { retainedInvocationId: invocationId }
+              : {}),
           }
     }
     return {
       caller,
+      ...cancellation,
       ...(invocationId === undefined ? {} : { invocationId }),
       ...(retainAnswer ? { retainedInvocationId: invocationId } : {}),
     }
@@ -467,6 +476,7 @@ export const startDaemonServer = async (options: {
     name: string,
     body: Record<string, unknown>,
     authorization: ProcedureAuthorization,
+    signal: AbortSignal | undefined,
   ): Promise<Response> => {
     const { invocationId, retainAnswer, acknowledgeAnswer, ...input } = body
     const hasRetainAnswer = Object.hasOwn(body, "retainAnswer")
@@ -501,7 +511,7 @@ export const startDaemonServer = async (options: {
         return errorResponse(`The procedure "${name}" does not exist.`)
       }
       return answerResponse(
-        await runProcedure(procedure, input, executionFor(caller)),
+        await runProcedure(procedure, input, executionFor(caller, signal)),
       )
     }
     if (typeof invocationId !== "string" || invocationId.length === 0) {
@@ -579,6 +589,7 @@ export const startDaemonServer = async (options: {
         input,
         executionFor(
           caller,
+          signal,
           storedInvocationId,
           hasRetainAnswer,
         ),
@@ -632,7 +643,7 @@ export const startDaemonServer = async (options: {
     }
     /* Procedure refusals are exact stored answers. Infrastructure that
        prevents storing one stays transport-ambiguous. */
-    return callProcedure(name, body, authorization).catch(
+    return callProcedure(name, body, authorization, request.signal).catch(
       infrastructureResponse,
     )
   }

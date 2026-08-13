@@ -10,7 +10,7 @@ export default defineContext({
   id: "shells",
   title: "Shells",
   machine: local({ terminal: zellij() }),
-  commands: {
+  actions: {
     "open-shell": {
       description: "Open a plain shell session.",
       input: {},

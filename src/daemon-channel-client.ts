@@ -20,7 +20,12 @@ export type DaemonChannelClient = {
   rpc(
     name: string,
     input: Record<string, unknown>,
-    options?: { readonly signal?: AbortSignal },
+    options?: {
+      readonly signal?: AbortSignal
+      /** A deliberately parked call (`sessions.await`) outlives the flat
+       *  unary deadline; only such a call may name its own. */
+      readonly deadlineMs?: number
+    },
   ): Promise<unknown>
   view(
     contextId: string,
@@ -75,15 +80,21 @@ const decodeSession = (value: unknown): WireSession => {
     "alive",
     "machine",
     "terminal",
+    "mail",
     "card",
   ])
   const card = exact(record.card, ["context", "agent"])
+  const mail = exact(record.mail, ["revision", "count"])
   return {
     id: expectString(record.id),
     displayName: expectString(record.displayName),
     alive: expectBoolean(record.alive),
     machine: expectString(record.machine),
     terminal: expectString(record.terminal),
+    mail: {
+      revision: expectRevision(mail.revision),
+      count: expectRevision(mail.count),
+    },
     card: { context: card.context, agent: card.agent },
   }
 }
@@ -183,12 +194,13 @@ export const createDaemonChannelClient = (options: {
   const bounded = async <T>(
     callerSignal: AbortSignal | undefined,
     operation: (signal: AbortSignal) => Promise<T>,
+    deadlineMs: number = requestTimeoutMs,
   ): Promise<T> => {
     const controller = new AbortController()
     const abort = () => controller.abort()
     if (callerSignal?.aborted) abort()
     else callerSignal?.addEventListener("abort", abort, { once: true })
-    const timeout = setTimeout(abort, requestTimeoutMs)
+    const timeout = setTimeout(abort, deadlineMs)
     try {
       return await operation(controller.signal)
     } finally {
@@ -200,37 +212,48 @@ export const createDaemonChannelClient = (options: {
   return {
     rpc: async (name, input, callOptions) => {
       if (!namePattern.test(name) || !isRecord(input)) throw unavailable()
-      return bounded(callOptions?.signal, async (signal) => {
-        const response = await request(`/v1/rpc/${name}`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(input),
-          signal,
-        })
-        if (contentType(response) !== "application/json") throw unavailable()
-        let answer: unknown
-        try {
-          answer = await response.json()
-        } catch {
-          throw unavailable()
-        }
-        if (response.status === 200) return answer
-        if (response.status === 400) {
-          try {
-            const outer = exact(answer, ["error"])
-            const error = exact(outer.error, ["message"])
-            const message = expectString(error.message)
-            if (message.length === 0 || message.length > 1_024) {
-              throw unavailable()
-            }
-            throw new Error(message)
-          } catch (error) {
-            if (error instanceof ProtocolRefusal) throw unavailable()
-            throw error
-          }
-        }
+      const deadlineMs = callOptions?.deadlineMs
+      if (
+        deadlineMs !== undefined &&
+        (!Number.isSafeInteger(deadlineMs) || deadlineMs <= 0)
+      ) {
         throw unavailable()
-      })
+      }
+      return bounded(
+        callOptions?.signal,
+        async (signal) => {
+          const response = await request(`/v1/rpc/${name}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(input),
+            signal,
+          })
+          if (contentType(response) !== "application/json") throw unavailable()
+          let answer: unknown
+          try {
+            answer = await response.json()
+          } catch {
+            throw unavailable()
+          }
+          if (response.status === 200) return answer
+          if (response.status === 400) {
+            try {
+              const outer = exact(answer, ["error"])
+              const error = exact(outer.error, ["message"])
+              const message = expectString(error.message)
+              if (message.length === 0 || message.length > 1_024) {
+                throw unavailable()
+              }
+              throw new Error(message)
+            } catch (error) {
+              if (error instanceof ProtocolRefusal) throw unavailable()
+              throw error
+            }
+          }
+          throw unavailable()
+        },
+        deadlineMs,
+      )
     },
     view: async (contextId, fingerprint, callOptions) => {
       if (!contextPattern.test(contextId) || !fingerprintPattern.test(fingerprint)) {

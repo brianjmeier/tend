@@ -25,27 +25,20 @@ const numberFrom = (displayName: string): number | undefined => {
   return match == null ? undefined : Number(match[1])
 }
 
+const displayNameFor = (pullRequest: PullRequest): string =>
+  boundedDisplayName(`#${pullRequest.number}`, pullRequest.title)
+
 const launchFor = (
   pullRequest: PullRequest,
   prepared: PreparedReview,
 ): Launch => ({
-  executable: "/bin/sh",
-  args: [
-    "-c",
-    'while [ ! -f "$TEND_REVIEW_START" ]; do sleep 1; done; exec "$@"',
-    "tend-review",
-    ...agentArgv,
-    `Review pull request ${pullRequest.url}.`,
-  ],
+  executable: agentArgv[0],
+  args: [...agentArgv.slice(1), `Review pull request ${pullRequest.url}.`],
   cwd: prepared.checkout,
-  env: { TEND_REVIEW_START: prepared.signal },
 })
 
-const cardFor = (
-  pullRequest: PullRequest,
-  reviewing: boolean,
-): ReviewerCard => ({
-  title: reviewing ? "reviewing" : "waiting",
+const cardFor = (pullRequest: PullRequest): ReviewerCard => ({
+  title: "reviewing",
   chips: [
     `#${pullRequest.number}`,
     ...(pullRequest.checks.state === "running" ? ["CI running"] : []),
@@ -60,97 +53,114 @@ const cardFor = (
       : {}),
 })
 
-export const synchronizeReviewers = async (
+/**
+ * Discovery draws objects only (§13): the incoming review requests with their
+ * stack and CI facts. No checkout is prepared and no session is spawned here —
+ * the loop takes no workspace at all. A merged pull request's session leaves
+ * through the one `sessions.archive` implementation, whose lifecycle hook
+ * removes the checkout before the archive commits.
+ */
+export const observeReviewRequests = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
   ctx: ContextProps,
   readPullRequests: () => Promise<PullRequest[]> = () =>
     incomingPullRequests(createCommandRunner(tend)),
-  workspaces: ReviewWorkspaces = createReviewWorkspaces({
-    runner: createCommandRunner(tend),
-  }),
   readPullRequest: (number: number) => Promise<PullRequest> = (number) =>
     pullRequestByNumber(number, createCommandRunner(tend)),
 ): Promise<void> => {
-  const incoming = await readPullRequests()
-  const trackedByNumber = new Map(
-    incoming.map((pullRequest) => [pullRequest.number, pullRequest]),
+  const byNumber = new Map(
+    (await readPullRequests()).map((pullRequest) => [
+      pullRequest.number,
+      pullRequest,
+    ]),
   )
+  /* A review request is satisfied the moment the review is submitted, so a
+     session outliving the feed is ordinary: ask GitHub about its pull request
+     before concluding anything. */
   for (const session of ctx.sessions) {
     const number = numberFrom(session.displayName)
-    if (number === undefined || trackedByNumber.has(number)) continue
+    if (number === undefined || byNumber.has(number)) continue
     const tracked = await readPullRequest(number)
     if (tracked.state === "MERGED") {
-      await workspaces.remove(number)
-      await tend.sessions.kill(session.id)
+      await tend.sessions.archive(session.id)
     } else {
-      trackedByNumber.set(number, tracked)
+      byNumber.set(number, tracked)
     }
   }
-  const pullRequests = [...trackedByNumber.values()]
-  const sessionByNumber = new Map(
-    ctx.sessions.flatMap((session) => {
-      const number = numberFrom(session.displayName)
-      return number === undefined ? [] : [[number, session] as const]
-    }),
-  )
 
-  for (const pullRequest of pullRequests) {
-    const prepared = await workspaces.prepare(pullRequest.number)
-    const reviewing = await workspaces.started(pullRequest.number)
-    const displayName = boundedDisplayName(
-      `#${pullRequest.number}`,
-      pullRequest.title,
-    )
-    const existing = sessionByNumber.get(pullRequest.number)
-    if (existing !== undefined) {
-      if (!existing.alive) await tend.sessions.revive(existing.id)
-      if (existing.displayName !== displayName) {
-        await tend.sessions.rename(existing.id, displayName)
-      }
-      await tend.sessions.draw(existing.id, cardFor(pullRequest, reviewing))
-      continue
+  for (const session of ctx.sessions) {
+    const number = numberFrom(session.displayName)
+    const pullRequest = number === undefined ? undefined : byNumber.get(number)
+    if (pullRequest === undefined) continue
+    const displayName = displayNameFor(pullRequest)
+    if (session.displayName !== displayName) {
+      await tend.sessions.rename(session.id, displayName)
     }
-    const spawned = await tend.sessions.spawn({
-      displayName,
-      launch: launchFor(pullRequest, prepared),
-    })
-    sessionByNumber.set(pullRequest.number, {
-      id: spawned.id,
-      displayName,
-      alive: true,
-    })
-    await tend.sessions.draw(spawned.id, cardFor(pullRequest, reviewing))
+    await tend.sessions.draw(session.id, cardFor(pullRequest))
   }
 
-  await tend.draw({ pullRequests })
+  await tend.draw({ pullRequests: [...byNumber.values()] })
 }
 
+/**
+ * The user's word (§13): point-read the chosen pull request, refuse a stale
+ * identity, prepare its private checkout, and spawn the session that reviews
+ * it — in that order. Choosing Review again returns the session already here.
+ */
 export const startReview = async (
   tend: Tend<ReviewerRegion, ReviewerCard>,
   ctx: ContextProps,
   number: number,
-  readPullRequests: () => Promise<PullRequest[]> = () =>
-    incomingPullRequests(createCommandRunner(tend)),
   workspaces: ReviewWorkspaces = createReviewWorkspaces({
     runner: createCommandRunner(tend),
   }),
-  readPullRequest: (number: number) => Promise<PullRequest> = (number) =>
-    pullRequestByNumber(number, createCommandRunner(tend)),
+  readPullRequest: (number: number) => Promise<PullRequest> = (candidate) =>
+    pullRequestByNumber(candidate, createCommandRunner(tend)),
 ): Promise<{ id: string }> => {
-  const incoming = (await readPullRequests()).find(
-    (candidate) => candidate.number === number,
-  )
-  const pullRequest = incoming ?? (await readPullRequest(number))
-  const session = ctx.sessions.find(
-    (candidate) => candidate.alive && numberFrom(candidate.displayName) === number,
-  )
-  if (pullRequest.state !== "OPEN" || session === undefined) {
-    throw new Error("GitHub returned an invalid response.")
+  if (!Number.isSafeInteger(number) || number < 1) {
+    throw new Error("The pull request number is invalid.")
   }
-  await workspaces.prepare(number)
-  await workspaces.start(number)
-  await tend.sessions.draw(session.id, cardFor(pullRequest, true))
-  return { id: session.id }
+  const pullRequest = await readPullRequest(number)
+  if (pullRequest.state !== "OPEN") {
+    throw new Error(`Pull request #${number} is no longer open.`)
+  }
+  const displayName = displayNameFor(pullRequest)
+  const existing = ctx.sessions.find(
+    (session) => numberFrom(session.displayName) === number,
+  )
+  if (existing !== undefined) {
+    if (!existing.alive) await tend.sessions.revive(existing.id)
+    if (existing.displayName !== displayName) {
+      await tend.sessions.rename(existing.id, displayName)
+    }
+    await tend.sessions.draw(existing.id, cardFor(pullRequest))
+    return { id: existing.id }
+  }
+  const prepared = await workspaces.prepare(number)
+  const spawned = await tend.sessions.spawn({
+    displayName,
+    launch: launchFor(pullRequest, prepared),
+  })
+  await tend.sessions.draw(spawned.id, cardFor(pullRequest))
+  return { id: spawned.id }
+}
+
+/**
+ * The context owns the checkout it prepared, so Tend's one archive/kill path
+ * calls this before it commits (§6). A session with no pull request identity
+ * never had a checkout; a removal that fails refuses the archive, and the
+ * session stays visible and recoverable.
+ */
+export const removeReviewCheckout = async (
+  tend: Tend<ReviewerRegion, ReviewerCard>,
+  session: { displayName: string },
+  workspaces: ReviewWorkspaces = createReviewWorkspaces({
+    runner: createCommandRunner(tend),
+  }),
+): Promise<void> => {
+  const number = numberFrom(session.displayName)
+  if (number === undefined) return
+  await workspaces.remove(number)
 }
 
 export default defineContext<ReviewerRegion, ReviewerCard>({
@@ -159,12 +169,16 @@ export default defineContext<ReviewerRegion, ReviewerCard>({
   machine: local({ terminal: zellij() }),
   loop: {
     every: "30s",
-    run: synchronizeReviewers,
+    run: observeReviewRequests,
   },
-  commands: {
+  sessionLifecycle: {
+    remove: (tend, event) => removeReviewCheckout(tend, event.session),
+  },
+  actions: {
     review: {
-      description: "Start the waiting review session for an incoming pull request.",
+      description: "Start the review session for an incoming pull request.",
       input: { number: "number" },
+      access: "user",
       run: (tend, input: { number: number }, ctx) =>
         startReview(tend, ctx, input.number),
     },

@@ -32,6 +32,7 @@ const session = (
   alive: true,
   machine: "local",
   terminal: "zellij",
+  mail: { revision: 0, count: 0 },
   card: { context: contextDraw, agent: null },
 })
 
@@ -196,6 +197,11 @@ const affordances: SessionAffordances = {
   move: () => {},
   archive: () => {},
   rename: async () => {},
+  messages: async (_session, afterRevision) => ({
+    messages: [],
+    nextRevision: afterRevision,
+  }),
+  send: async () => {},
   onPointerDown: () => {},
   isDragging: () => false,
   failureFor: () => undefined,

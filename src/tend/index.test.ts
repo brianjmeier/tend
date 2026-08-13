@@ -8,6 +8,7 @@ import {
   TEND_TOOL_DEFINITIONS,
   type ManagedWork,
   type Tend,
+  type TendToolName,
   type TendVerbName,
   type Terminal,
 } from "./index"
@@ -46,7 +47,7 @@ void futureTopLevelVerb
 const lifecycleIsNotAVerb: TendVerbName = "manage"
 void lifecycleIsNotAVerb
 
-test("the public tool data names every Tend verb exactly once", () => {
+test("the public tool data names every Tend verb and read exactly once", () => {
   const names = TEND_TOOL_DEFINITIONS.map(({ name }) => name)
 
   expect(names).toEqual([
@@ -59,6 +60,9 @@ test("the public tool data names every Tend verb exactly once", () => {
     "sessions.archive",
     "sessions.restore",
     "sessions.rename",
+    "sessions.send",
+    "sessions.messages",
+    "sessions.await",
   ])
   expect(new Set(names).size).toBe(names.length)
   expect(names).not.toContain("manage")
@@ -69,6 +73,38 @@ test("the public tool data names every Tend verb exactly once", () => {
     ),
   ).toBe(true)
 })
+
+test("the catalogue is ten writes and two reads, each wearing its kind", () => {
+  const kinds = new Map(
+    TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
+  )
+
+  expect(
+    [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
+  ).toHaveLength(10)
+  expect(
+    [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
+  ).toEqual(["sessions.messages", "sessions.await"])
+})
+
+test("mail's direct reach is served to agents with nothing implied away", () => {
+  const mailEntries = TEND_TOOL_DEFINITIONS.filter(({ name }) =>
+    ["sessions.send", "sessions.messages", "sessions.await"].includes(name),
+  )
+
+  expect(mailEntries).toHaveLength(3)
+  for (const entry of mailEntries) {
+    /* An agent may speak to any session and must hear its own refusal for
+       another's inbox — so nothing is omitted from the served schema. */
+    expect("agent" in entry && entry.agent.omit).toEqual([])
+  }
+})
+
+// @ts-expect-error A read is not a verb; the two names are disjoint.
+const readIsNotAVerb: TendVerbName = "sessions.messages"
+void readIsNotAVerb
+const readIsACallName: TendToolName = "sessions.await"
+void readIsACallName
 
 test("the advertised spawn schema expresses the runtime string laws", () => {
   const spawn = TEND_TOOL_DEFINITIONS[1]
@@ -105,12 +141,29 @@ describe("defineContext", () => {
     ).toThrow(/extras/)
   })
 
+  test("the pre-rename commands key is refused with its own migration sentence", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        commands: {
+          "babysit-pr": {
+            description: "Watch a PR in a new session.",
+            input: { url: "string" },
+            run: async () => ({ ok: true }),
+          },
+        },
+      } as never),
+    ).toThrow(
+      'defineContext does not know the key "commands" anymore — context commands became actions; rename the section to "actions".',
+    )
+  })
+
   test("a missing required field is refused, named", () => {
     const { id: _, ...withoutId } = minimalConfig()
     expect(() => defineContext(withoutId as never)).toThrow(/id/)
   })
 
-  test("an id with a dot cannot name a command route", () => {
+  test("an id with a dot cannot name an action route", () => {
     expect(() =>
       defineContext({ ...minimalConfig(), id: "pr.babysitters" }),
     ).toThrow(/id/)
@@ -154,21 +207,21 @@ describe("defineContext", () => {
     expect(context.loop?.every).toBe("30s")
   })
 
-  test("a command needs description, input, and run", () => {
+  test("an action needs description, input, and run", () => {
     expect(() =>
       defineContext({
         ...minimalConfig(),
-        commands: {
+        actions: {
           "babysit-pr": { input: {}, run: async () => ({}) } as never,
         },
       }),
     ).toThrow(/description/)
   })
 
-  test("a whole command is accepted", () => {
+  test("a whole action is accepted", () => {
     const context = defineContext({
       ...minimalConfig(),
-      commands: {
+      actions: {
         "babysit-pr": {
           description: "Watch a PR in a new session.",
           input: { url: "string" },
@@ -176,14 +229,62 @@ describe("defineContext", () => {
         },
       },
     })
-    expect(Object.keys(context.commands ?? {})).toEqual(["babysit-pr"])
+    expect(Object.keys(context.actions ?? {})).toEqual(["babysit-pr"])
   })
 
-  test("a command name with a dot cannot ride the route namespace", () => {
+  test("an action may declare who reaches it, and nothing else", () => {
+    const context = defineContext({
+      ...minimalConfig(),
+      actions: {
+        "babysit-pr": {
+          description: "Watch a PR in a new session.",
+          input: { url: "string" },
+          access: "user",
+          run: async () => ({ ok: true }),
+        },
+        review: {
+          description: "Review a PR.",
+          input: {},
+          access: "all",
+          run: async () => ({ ok: true }),
+        },
+      },
+    })
+    expect(context.actions?.["babysit-pr"]?.access).toBe("user")
+    expect(context.actions?.review?.access).toBe("all")
     expect(() =>
       defineContext({
         ...minimalConfig(),
-        commands: {
+        actions: {
+          "babysit-pr": {
+            description: "Watch a PR in a new session.",
+            input: {},
+            access: "agent",
+            run: async () => ({}),
+          },
+        },
+      } as never),
+    ).toThrow('The action "babysit-pr" access must be "all" or "user".')
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        actions: {
+          "babysit-pr": {
+            description: "Watch a PR in a new session.",
+            input: {},
+            reach: "user",
+            run: async () => ({}),
+          },
+        },
+      } as never),
+    ).toThrow('The action "babysit-pr" does not know the key "reach".')
+  })
+
+  test("an action name with a dot cannot ride the route namespace", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        actions: {
           "babysit.pr": {
             description: "d",
             input: {},
@@ -208,11 +309,54 @@ describe("defineContext", () => {
     expect(typeof context.arrival?.run).toBe("function")
   })
 
+  test("a sessionLifecycle needs its remove, and takes restore beside it", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        sessionLifecycle: (async () => {}) as never,
+      }),
+    ).toThrow(
+      "sessionLifecycle must be an object with a remove(tend, event, ctx) closure.",
+    )
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        sessionLifecycle: { restore: async () => {} } as never,
+      }),
+    ).toThrow(
+      "sessionLifecycle must be an object with a remove(tend, event, ctx) closure.",
+    )
+    const context = defineContext({
+      ...minimalConfig(),
+      sessionLifecycle: { remove: async () => {}, restore: async () => {} },
+    })
+    expect(typeof context.sessionLifecycle?.remove).toBe("function")
+    expect(typeof context.sessionLifecycle?.restore).toBe("function")
+  })
+
+  test("sessionLifecycle refuses an unknown key and a restore that is not a closure", () => {
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        sessionLifecycle: { remove: async () => {}, cleanup: async () => {} } as never,
+      }),
+    ).toThrow('sessionLifecycle does not know the key "cleanup".')
+    expect(() =>
+      defineContext({
+        ...minimalConfig(),
+        sessionLifecycle: { remove: async () => {}, restore: "later" } as never,
+      }),
+    ).toThrow(
+      "sessionLifecycle's restore must be a restore(tend, session, ctx) closure.",
+    )
+  })
+
   test("a section that is absent is simply not there — no silent default", () => {
     const context = defineContext(minimalConfig())
     expect(context.loop).toBeUndefined()
-    expect(context.commands).toBeUndefined()
+    expect(context.actions).toBeUndefined()
     expect(context.arrival).toBeUndefined()
+    expect(context.sessionLifecycle).toBeUndefined()
   })
 })
 

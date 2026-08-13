@@ -20,7 +20,7 @@ const context = (sessions: TendCanvasContext["sessions"] = []) => ({
 })
 
 describe("the Shells view", () => {
-  test("offers one button for the command and keeps its label while pending", async () => {
+  test("offers one button for the action and keeps its label while pending", async () => {
     let finish!: (value: object) => void
     const dispatched: Array<[string, object]> = []
     const pending = new Promise<object>((resolve) => {
@@ -30,8 +30,8 @@ describe("the Shells view", () => {
       draw: null,
       sessions: [],
       frame: null,
-      dispatch: (command: string, input: object) => {
-        dispatched.push([command, input])
+      dispatch: (action: string, input: object) => {
+        dispatched.push([action, input])
         return pending
       },
     }
@@ -62,6 +62,7 @@ describe("the Shells view", () => {
       alive: true,
       machine: "local",
       terminal: "zellij",
+      mail: { revision: 0, count: 0 },
       card: { context: null, agent: null },
     }
     const canvasContext = context([shell])
@@ -80,7 +81,7 @@ describe("the Shells view", () => {
     expect(view.queryByText("No shell sessions.")).toBeNull()
   })
 
-  test("prints a command failure and allows another attempt", async () => {
+  test("prints an action failure and allows another attempt", async () => {
     const view = render(
       <TendViewProvider runtime={{ context: context(), titleId: "shells-title" }}>
         <ShellsView

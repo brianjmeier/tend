@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import {
   pullRequestByNumber,
-  watchedPullRequests,
+  authoredPullRequests,
   type CommandRunner,
 } from "./github"
 
@@ -99,7 +99,7 @@ describe("the PR Babysitters GitHub feed", () => {
       },
     }
 
-    await expect(watchedPullRequests(runner)).resolves.toEqual([
+    await expect(authoredPullRequests(runner)).resolves.toEqual([
       {
         number: 42,
         title: "Ship canvas",
@@ -126,7 +126,7 @@ describe("the PR Babysitters GitHub feed", () => {
       ),
       graphQLPage([validPullRequest(101)]),
     ]
-    const pullRequests = await watchedPullRequests({
+    const pullRequests = await authoredPullRequests({
       run: async (argv) => {
         calls.push([...argv])
         return { exitCode: 0, stderr: "", stdout: pages[calls.length - 1]! }
@@ -141,7 +141,7 @@ describe("the PR Babysitters GitHub feed", () => {
   test("fails the complete snapshot when a later GitHub page fails", async () => {
     let call = 0
     await expect(
-      watchedPullRequests({
+      authoredPullRequests({
         run: async () =>
           call++ === 0
             ? {
@@ -175,7 +175,7 @@ describe("the PR Babysitters GitHub feed", () => {
     ]
     for (const stdout of malformed) {
       await expect(
-        watchedPullRequests({
+        authoredPullRequests({
           run: async () => ({ exitCode: 0, stderr: "", stdout }),
         }),
       ).rejects.toThrow("GitHub returned an invalid response.")
@@ -185,7 +185,7 @@ describe("the PR Babysitters GitHub feed", () => {
   test("rejects a repeated pagination cursor", async () => {
     let call = 0
     await expect(
-      watchedPullRequests({
+      authoredPullRequests({
         run: async () => ({
           exitCode: 0,
           stderr: "",
@@ -201,7 +201,7 @@ describe("the PR Babysitters GitHub feed", () => {
   test("fails closed on an unbounded sequence of unique cursors", async () => {
     let calls = 0
     await expect(
-      watchedPullRequests({
+      authoredPullRequests({
         run: async () => {
           calls += 1
           if (calls > 1_000) throw new Error("read past pagination bound")
@@ -221,12 +221,12 @@ describe("the PR Babysitters GitHub feed", () => {
 
   test("speaks the approved failures", async () => {
     await expect(
-      watchedPullRequests({
+      authoredPullRequests({
         run: async () => ({ exitCode: 4, stdout: "", stderr: "auth failed" }),
       }),
     ).rejects.toThrow("gh exited with status 4. auth failed")
     await expect(
-      watchedPullRequests({
+      authoredPullRequests({
         run: async () => ({ exitCode: 0, stdout: "{}", stderr: "" }),
       }),
     ).rejects.toThrow("GitHub returned an invalid response.")
@@ -284,7 +284,7 @@ describe("the PR Babysitters GitHub feed", () => {
 
   test("refuses a non-integral pull request identity", async () => {
     await expect(
-      watchedPullRequests({
+      authoredPullRequests({
         run: async () => ({
           exitCode: 0,
           stderr: "",
@@ -311,7 +311,7 @@ describe("the PR Babysitters GitHub feed", () => {
       { state: "UNKNOWN" },
     ]) {
       await expect(
-        watchedPullRequests({
+        authoredPullRequests({
           run: async () => ({
             exitCode: 0,
             stderr: "",
@@ -359,7 +359,7 @@ describe("the PR Babysitters GitHub feed", () => {
       [valid, valid],
     ]) {
       await expect(
-        watchedPullRequests({
+        authoredPullRequests({
           run: async () => ({
             exitCode: 0,
             stderr: "",
@@ -388,7 +388,7 @@ describe("the PR Babysitters GitHub feed", () => {
       [{ __typename: "CheckRun", name: "test", status: "IN_PROGRESS", conclusion: "SUCCESS" }],
     ]) {
       await expect(
-        watchedPullRequests({
+        authoredPullRequests({
           run: async () => ({
             exitCode: 0,
             stderr: "",

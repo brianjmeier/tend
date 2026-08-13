@@ -52,8 +52,8 @@ describe("the Planner view", () => {
           draw={region}
           sessions={[]}
           frame={null}
-          dispatch={async (command, input) => {
-            dispatched.push([command, input])
+          dispatch={async (action, input) => {
+            dispatched.push([action, input])
             return {}
           }}
         />

@@ -11,6 +11,11 @@ import {
   duplicateSessionMessage,
   machineUnreachableMessage,
 } from "./product-copy"
+import { SESSION_LIFECYCLE_HOOK_TIMEOUT_MS } from "./session-host"
+import {
+  MAIL_DEFAULT_TIMEOUT_MS,
+  MAIL_MAX_TIMEOUT_MS,
+} from "./session-mail"
 import type { SnapshotMerger } from "./snapshot-merge"
 import type { AttachCommand } from "./tend/index"
 import { hasExactKeys, isRecord } from "./wire-vocabulary"
@@ -52,6 +57,38 @@ const contextIdOf = (input: unknown): string | undefined =>
 
 const sessionIdOf = (input: unknown): string | undefined =>
   isRecord(input) && typeof input.id === "string" ? input.id : undefined
+
+/** `sessions.await` names its session one level in; a mail wait names none
+ *  and belongs to whichever daemon holds the credential. */
+const awaitedSessionIdOf = (input: unknown): string | undefined =>
+  isRecord(input) ? sessionIdOf(input.session) : undefined
+
+/** The forwarded wait must outlive this client's flat unary deadline, or
+ *  the parked call dies at five seconds on the wrong side of the tunnel. */
+const AWAIT_FORWARD_MARGIN_MS = 10_000
+
+/** The three verbs that may dispatch a session's lifecycle hook (§6) on the
+ *  hosting daemon. The hook is bounded there, but the flat unary deadline
+ *  here is five seconds — it would abandon a cleanup still in progress and
+ *  report a failure the far side never had. */
+const LIFECYCLE_VERBS = new Set([
+  "sessions.archive",
+  "sessions.kill",
+  "sessions.restore",
+])
+const LIFECYCLE_FORWARD_DEADLINE_MS =
+  SESSION_LIFECYCLE_HOOK_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
+const awaitDeadlineOf = (input: unknown): number => {
+  const asked =
+    isRecord(input) && typeof input.timeoutMs === "number"
+      ? input.timeoutMs
+      : MAIL_DEFAULT_TIMEOUT_MS
+  const bounded =
+    Number.isSafeInteger(asked) && asked > 0
+      ? Math.min(asked, MAIL_MAX_TIMEOUT_MS)
+      : MAIL_DEFAULT_TIMEOUT_MS
+  return bounded + AWAIT_FORWARD_MARGIN_MS
+}
 
 const ambiguousContext = (contextId: string): Error =>
   new Error(duplicateContextMessage(contextId))
@@ -146,7 +183,7 @@ const settleInOrder = async <Value>(
 
 export const createRemoteProcedureRouter = (options: {
   readonly local: Record<string, Procedure>
-  readonly localCommand: (name: string) => Procedure | undefined
+  readonly localAction: (name: string) => Procedure | undefined
   readonly merger: SnapshotMerger
   readonly remote: RemoteRoutingPort
   readonly localFacts: (
@@ -223,10 +260,16 @@ export const createRemoteProcedureRouter = (options: {
     name: string,
     input: unknown,
     execution?: ProcedureExecutionContext,
+    callOptions?: { readonly deadlineMs?: number },
   ): Promise<unknown> => {
     const client = requireClient(target)
     try {
-      return await client.rpc(name, remoteInput(input, execution))
+      return await client.rpc(name, remoteInput(input, execution), {
+        ...(execution?.signal === undefined ? {} : { signal: execution.signal }),
+        ...(callOptions?.deadlineMs === undefined
+          ? {}
+          : { deadlineMs: callOptions.deadlineMs }),
+      })
     } catch (error) {
       if (
         invocationIdOf(execution) !== undefined &&
@@ -253,7 +296,15 @@ export const createRemoteProcedureRouter = (options: {
       const target = await clientForSession(input)
       return target === undefined
         ? local(input, execution)
-        : callRemote(target, name, input, execution)
+        : callRemote(
+            target,
+            name,
+            input,
+            execution,
+            LIFECYCLE_VERBS.has(name)
+              ? { deadlineMs: LIFECYCLE_FORWARD_DEADLINE_MS }
+              : undefined,
+          )
     }
 
   const procedures = { ...options.local }
@@ -267,9 +318,28 @@ export const createRemoteProcedureRouter = (options: {
     "sessions.draw",
     "sessions.archive",
     "sessions.rename",
+    /* Mail lives in the recipient's document, so send and the mailbox read
+       follow the session like every other session-addressed call. */
+    "sessions.send",
+    "sessions.messages",
   ] as const) {
     const local = options.local[name]
     if (local !== undefined) procedures[name] = forwardSession(name, local)
+  }
+
+  const localAwait = options.local["sessions.await"]
+  if (localAwait !== undefined) {
+    procedures["sessions.await"] = async (input, execution) => {
+      if (execution?.caller?.kind === "agent") return localAwait(input, execution)
+      const sessionId = awaitedSessionIdOf(input)
+      if (sessionId === undefined) return localAwait(input, execution)
+      const target = await clientForSession({ id: sessionId })
+      return target === undefined
+        ? localAwait(input, execution)
+        : callRemote(target, "sessions.await", input, execution, {
+            deadlineMs: awaitDeadlineOf(input),
+          })
+    }
   }
 
   const localMove = options.local["sessions.move"]
@@ -454,7 +524,9 @@ export const createRemoteProcedureRouter = (options: {
             }
       return target === undefined
         ? localRestore(input, execution)
-        : callRemote(target, "sessions.restore", input, execution)
+        : callRemote(target, "sessions.restore", input, execution, {
+            deadlineMs: LIFECYCLE_FORWARD_DEADLINE_MS,
+          })
     }
   }
 
@@ -547,8 +619,8 @@ export const createRemoteProcedureRouter = (options: {
     procedures,
     resolveProcedure: (name) => {
       const segments = name.split(".")
-      if (segments.length !== 3 || segments[0] !== "commands") {
-        return options.localCommand(name)
+      if (segments.length !== 3 || segments[0] !== "actions") {
+        return options.localAction(name)
       }
       const contextId = segments[1]!
       if (options.merger.contextIsAmbiguous(contextId)) {
@@ -558,7 +630,7 @@ export const createRemoteProcedureRouter = (options: {
       }
       const machineId = options.remote.machineForContext(contextId)
       if (machineId === undefined || machineId === "local") {
-        return options.localCommand(name)
+        return options.localAction(name)
       }
       const client = options.remote.clientForContext(contextId)
       if (client === undefined) {

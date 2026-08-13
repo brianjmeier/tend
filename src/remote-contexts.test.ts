@@ -2906,6 +2906,7 @@ test("remote stream recovery keeps the last-good canvas and narrates provisionin
                   alive: true,
                   machine: machineId,
                   terminal: "fake",
+                  mail: { revision: 0, count: 0 },
                   card: { context: null, agent: null },
                 },
               ]

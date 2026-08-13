@@ -38,6 +38,10 @@ export interface TendCanvasSession {
   readonly machine: string
   /** The adapter's self-declared terminal id — same deal. */
   readonly terminal: string
+  /** The whole mail summary (§7): how far the mailbox has been spoken to
+   *  and how much it holds. Bodies never ride the snapshot — they are
+   *  fetched through `sessions.messages` when someone opens the drawer. */
+  readonly mail: { readonly revision: number; readonly count: number }
   /** Two independent draws; both opaque paint. */
   readonly card: { readonly context: unknown; readonly agent: unknown }
 }
@@ -144,6 +148,29 @@ export type TendClientState =
       readonly settings?: TendSettings
     }
 
+/** Who spoke, as the wire stamped it (§5) — never as input claimed it. */
+export type TendMessageAuthor =
+  | { readonly kind: "user" }
+  | { readonly kind: "agent"; readonly sessionId: string }
+  | { readonly kind: "context"; readonly contextId: string }
+
+/** One message out of a mailbox, exactly as `sessions.messages` answers it. */
+export interface TendSessionMessage {
+  readonly id: string
+  /** Per-mailbox, monotonic from 1 — what a read cursor is compared against. */
+  readonly revision: number
+  readonly from: TendMessageAuthor
+  readonly body: string
+  readonly createdAt: string
+}
+
+/** One page of a mailbox: at most 32 messages and the cursor to ask again
+ *  from. A page shorter than asked for is the end of the mailbox. */
+export interface TendMailboxPage {
+  readonly messages: readonly TendSessionMessage[]
+  readonly nextRevision: number
+}
+
 /** One archived record, as the read procedure answers it (amendment 01). */
 export interface TendArchivedSession {
   readonly contextId: string
@@ -167,6 +194,16 @@ export interface TendSessionVerbsPort {
   readonly archive: (id: string) => Promise<void>
   readonly restore: (id: string) => Promise<void>
   readonly rename: (id: string, displayName: string) => Promise<void>
+  /** The mail verb (§5): the user speaking into a session's mailbox. The
+   *  author is stamped by the daemon from this call's credential — the app
+   *  never says who it is. */
+  readonly send: (id: string, body: string) => Promise<void>
+  /** The mail read (§5): one page past `afterRevision`, ascending. Bodies
+   *  are fetched here precisely so they never ride the snapshot. */
+  readonly messages: (
+    id: string,
+    afterRevision: number,
+  ) => Promise<TendMailboxPage>
   /** The document's archive, read whole — what the Session-history drawer lists. */
   readonly archived: () => Promise<readonly TendArchivedSession[]>
 }
@@ -190,12 +227,12 @@ export interface TendClientPort {
    *  `view.href`, immutable per fingerprint — the source the loader
    *  blob-imports. */
   readonly fetchViewBundle: (href: string) => Promise<string>
-  /** A view's hand on its own context's commands (§8): rides
-   *  `commands.<contextId>.<command>` and rejects with the daemon's
+  /** A view's hand on its own context's actions (§8): rides
+   *  `actions.<contextId>.<action>` and rejects with the daemon's
    *  speakable sentence. */
-  readonly dispatchCommand: (
+  readonly dispatchAction: (
     contextId: string,
-    command: string,
+    action: string,
     input: object,
   ) => Promise<object>
 }
@@ -216,9 +253,9 @@ export interface FakeTendClientOptions {
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
   readonly fetchViewBundle?: (href: string) => Promise<string>
-  readonly dispatchCommand?: (
+  readonly dispatchAction?: (
     contextId: string,
-    command: string,
+    action: string,
     input: object,
   ) => Promise<object>
 }
@@ -259,17 +296,21 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
     Promise.reject(new Error("There is no daemon behind this canvas.")),
   rename: () =>
     Promise.reject(new Error("There is no daemon behind this canvas.")),
-  /* A read, not a write: a daemonless canvas has an empty archive, the same
-     way it has an empty snapshot — the drawer renders its empty state. */
+  send: () => Promise.reject(new Error("There is no daemon behind this canvas.")),
+  /* Reads, not writes: a daemonless canvas has an empty archive and empty
+     mailboxes, the same way it has an empty snapshot — each drawer renders
+     its empty state. */
+  messages: (_id, afterRevision) =>
+    Promise.resolve({ messages: [], nextRevision: afterRevision }),
   archived: () => Promise.resolve([]),
 }
 
 /* The reads a view rides refuse the same way: no daemon, no bundle, no
-   command route — a test that renders a custom view passes its own. */
+   action route — a test that renders a custom view passes its own. */
 const fetchViewBundleUnavailable = (): Promise<string> =>
   Promise.reject(new Error("There is no daemon behind this canvas."))
 
-const dispatchCommandUnavailable = (): Promise<object> =>
+const dispatchActionUnavailable = (): Promise<object> =>
   Promise.reject(new Error("There is no daemon behind this canvas."))
 
 const reloadContextUnavailable = (): Promise<TendReloadReceipt> =>
@@ -323,7 +364,7 @@ export const createFakeTendClient = (
     sessions: options.sessions ?? sessionVerbsUnavailable,
     attachment: options.attachment ?? attachmentUnavailable,
     fetchViewBundle: options.fetchViewBundle ?? fetchViewBundleUnavailable,
-    dispatchCommand: options.dispatchCommand ?? dispatchCommandUnavailable,
+    dispatchAction: options.dispatchAction ?? dispatchActionUnavailable,
     publish,
   }
 }

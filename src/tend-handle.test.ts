@@ -6,7 +6,31 @@ import { runInNewContext } from "node:vm"
 
 import type { ContextRecord } from "./state-document"
 import { openStateWriter, type StateWriter } from "./state-writer"
-import { makeTendHandle, toJsonPaint } from "./tend-handle"
+import { createManagedWorkScope } from "./managed-work"
+import {
+  makeTendHandle,
+  retiredActivationError,
+  toJsonPaint,
+  type SessionVerbs,
+} from "./tend-handle"
+
+/** Every verb refuses; the mail tests replace only what they exercise. */
+const sessionVerbsRefusing = (): SessionVerbs => {
+  const refuse = () => Promise.reject(new Error("not exercised"))
+  return {
+    spawn: refuse,
+    kill: refuse,
+    revive: refuse,
+    move: refuse,
+    draw: refuse,
+    archive: refuse,
+    restore: refuse,
+    rename: refuse,
+    send: refuse,
+    messages: refuse,
+    await: refuse,
+  }
+}
 
 const bareContext = (id: string): ContextRecord => ({
   id,
@@ -176,34 +200,34 @@ describe("the shared JSON carrying boundary", () => {
       list: [new Number(4), new Boolean(true), new String("z")],
     }
 
-    expect(toJsonPaint(new Number(9), "the command result")).toBe(9)
-    expect(toJsonPaint(new Boolean(false), "the command result")).toBe(false)
-    expect(toJsonPaint(new String("root"), "the command result")).toBe(
+    expect(toJsonPaint(new Number(9), "the action result")).toBe(9)
+    expect(toJsonPaint(new Boolean(false), "the action result")).toBe(false)
+    expect(toJsonPaint(new String("root"), "the action result")).toBe(
       "root",
     )
-    expect(toJsonPaint(value, "the command result")).toEqual(
+    expect(toJsonPaint(value, "the action result")).toEqual(
       JSON.parse(JSON.stringify(value)),
     )
     expect(
-      toJsonPaint({ overridden }, "the command result"),
+      toJsonPaint({ overridden }, "the action result"),
     ).toEqual({ overridden: 8 })
   })
 
   test("boxed unsupported primitives keep the explicit refusal boundary", () => {
     for (const value of [Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() =>
-        toJsonPaint(Object(value), "the command result"),
-      ).toThrow(`the command result is ${value}, which JSON cannot carry.`)
+        toJsonPaint(Object(value), "the action result"),
+      ).toThrow(`the action result is ${value}, which JSON cannot carry.`)
     }
     expect(() =>
-      toJsonPaint(Object(1n), "the command result"),
-    ).toThrow("the command result is a bigint, which JSON cannot carry.")
+      toJsonPaint(Object(1n), "the action result"),
+    ).toThrow("the action result is a bigint, which JSON cannot carry.")
     expect(() =>
-      toJsonPaint({ nested: Object(2n) }, "the command result"),
+      toJsonPaint({ nested: Object(2n) }, "the action result"),
     ).toThrow(
-      "the command result.nested is a bigint, which JSON cannot carry.",
+      "the action result.nested is a bigint, which JSON cannot carry.",
     )
-    expect(toJsonPaint(Object(Symbol("kept native")), "the command result"))
+    expect(toJsonPaint(Object(Symbol("kept native")), "the action result"))
       .toEqual(JSON.parse(JSON.stringify(Object(Symbol("kept native")))))
   })
 
@@ -234,7 +258,7 @@ describe("the shared JSON carrying boundary", () => {
     })
     const expected = JSON.parse(JSON.stringify(value))
 
-    expect(toJsonPaint(value, "the command result")).toEqual(expected)
+    expect(toJsonPaint(value, "the action result")).toEqual(expected)
     expect({ mapReads, iteratorReads, speciesReads }).toEqual({
       mapReads: 0,
       iteratorReads: 0,
@@ -251,7 +275,7 @@ describe("the shared JSON carrying boundary", () => {
         return Reflect.get(target, property, receiver)
       },
     })
-    expect(toJsonPaint(changingLength, "the command result")).toEqual([1, 2])
+    expect(toJsonPaint(changingLength, "the action result")).toEqual([1, 2])
     expect(lengthReads).toBe(1)
   })
 
@@ -265,7 +289,7 @@ describe("the shared JSON carrying boundary", () => {
     })
 
     expect(JSON.parse(JSON.stringify(value))).toEqual([1, 2])
-    expect(toJsonPaint(value, "the command result")).toEqual([1, 2])
+    expect(toJsonPaint(value, "the action result")).toEqual([1, 2])
     expect(hasReads).toBe(0)
   })
 
@@ -279,37 +303,37 @@ describe("the shared JSON carrying boundary", () => {
     Object.setPrototypeOf(sparse, prototype)
     sparse[1] = "own"
 
-    const normalized = toJsonPaint(sparse, "the command result") as unknown[]
+    const normalized = toJsonPaint(sparse, "the action result") as unknown[]
     expect(JSON.stringify(normalized)).toBe(JSON.stringify(sparse))
     expect(normalized[0]).toBe("inherited")
     expect(Object.hasOwn(normalized, 0)).toBe(true)
     expect(Object.hasOwn(normalized, 2)).toBe(false)
     expect(() =>
-      toJsonPaint([undefined], "the command result"),
+      toJsonPaint([undefined], "the action result"),
     ).toThrow(
-      "the command result[0] is a undefined, which JSON cannot carry.",
+      "the action result[0] is a undefined, which JSON cannot carry.",
     )
   })
 
-  test("a cyclic command result gets the same speakable refusal as draw", () => {
+  test("a cyclic action result gets the same speakable refusal as draw", () => {
     const cycle: Record<string, unknown> = {}
     cycle.self = cycle
 
-    expect(() => toJsonPaint(cycle, "the command result")).toThrow(
-      "the command result cannot be carried as JSON — it contains a cycle.",
+    expect(() => toJsonPaint(cycle, "the action result")).toThrow(
+      "the action result cannot be carried as JSON — it contains a cycle.",
     )
   })
 
-  test("non-cycle command refusals keep their path and toJSON error", () => {
+  test("non-cycle action refusals keep their path and toJSON error", () => {
     expect(() =>
-      toJsonPaint({ value: 1n }, "the command result"),
+      toJsonPaint({ value: 1n }, "the action result"),
     ).toThrow(
-      "the command result.value is a bigint, which JSON cannot carry.",
+      "the action result.value is a bigint, which JSON cannot carry.",
     )
     expect(() =>
-      toJsonPaint({ nested: { run: () => {} } }, "the command result"),
+      toJsonPaint({ nested: { run: () => {} } }, "the action result"),
     ).toThrow(
-      "the command result.nested.run is a function, which JSON cannot carry.",
+      "the action result.nested.run is a function, which JSON cannot carry.",
     )
     expect(() =>
       toJsonPaint(
@@ -318,7 +342,7 @@ describe("the shared JSON carrying boundary", () => {
             throw new Error("toJSON exploded")
           },
         },
-        "the command result",
+        "the action result",
       ),
     ).toThrow("toJSON exploded")
   })
@@ -331,11 +355,11 @@ describe("the shared JSON carrying boundary", () => {
       },
     }
 
-    expect(toJsonPaint(selfReturning, "the command result")).toEqual({
+    expect(toJsonPaint(selfReturning, "the action result")).toEqual({
       value: 1,
     })
     expect(
-      toJsonPaint(new Date("2026-08-04T12:00:00.000Z"), "the command result"),
+      toJsonPaint(new Date("2026-08-04T12:00:00.000Z"), "the action result"),
     ).toBe("2026-08-04T12:00:00.000Z")
     expect(
       toJsonPaint(
@@ -345,7 +369,7 @@ describe("the shared JSON carrying boundary", () => {
             return { carried: "yes" }
           },
         },
-        "the command result",
+        "the action result",
       ),
     ).toEqual({ carried: "yes" })
     let replacementHookCalled = false
@@ -363,7 +387,7 @@ describe("the shared JSON carrying boundary", () => {
             return replacement
           },
         },
-        "the command result",
+        "the action result",
       ),
     ).toEqual({ value: 1 })
     expect(replacementHookCalled).toBe(false)
@@ -372,7 +396,7 @@ describe("the shared JSON carrying boundary", () => {
       toJSON(): { fromHook: boolean }
     }
     boxedWithHook.toJSON = () => ({ fromHook: true })
-    expect(toJsonPaint(boxedWithHook, "the command result")).toEqual({
+    expect(toJsonPaint(boxedWithHook, "the action result")).toEqual({
       fromHook: true,
     })
 
@@ -389,7 +413,7 @@ describe("the shared JSON carrying boundary", () => {
             return boxedReplacement
           },
         },
-        "the command result",
+        "the action result",
       ),
     ).toBe(6)
   })
@@ -438,7 +462,7 @@ describe("the shared JSON carrying boundary", () => {
 
     expect(native).toEqual(expected)
     expect(
-      toJsonPaint(makeResult(normalizedCalls), "the command result"),
+      toJsonPaint(makeResult(normalizedCalls), "the action result"),
     ).toEqual(expected)
     expect(normalizedCalls).toEqual(expected.calls)
   })
@@ -459,7 +483,7 @@ describe("the shared JSON carrying boundary", () => {
       }
     }
 
-    expect(toJsonPaint(result(), "the command result")).toEqual(
+    expect(toJsonPaint(result(), "the action result")).toEqual(
       JSON.parse(JSON.stringify(result())),
     )
   })
@@ -481,7 +505,7 @@ describe("the shared JSON carrying boundary", () => {
             return replacement
           },
         },
-        "the command result",
+        "the action result",
       ),
     ).toEqual({ value: 1 })
     expect(replacementHookReads).toBe(0)
@@ -497,7 +521,7 @@ describe("the shared JSON carrying boundary", () => {
     }
 
     expect(
-      toJsonPaint({ first: shared, second: shared }, "the command result"),
+      toJsonPaint({ first: shared, second: shared }, "the action result"),
     ).toEqual({
       first: { key: "first" },
       second: { key: "second" },
@@ -517,6 +541,83 @@ describe("session verbs before sessions land", () => {
     await expect(tend.sessions.revive("s")).rejects.toThrow(/not built/)
     await expect(tend.sessions.move("s", "c")).rejects.toThrow(/not built/)
     await expect(tend.sessions.draw("s", {})).rejects.toThrow(/not built/)
+    await expect(tend.sessions.send({ id: "s", body: "hi" })).rejects.toThrow(
+      /not built/,
+    )
+    await expect(tend.sessions.messages()).rejects.toThrow(/not built/)
+    await expect(
+      tend.sessions.await({ session: { id: "s", until: "gone" } }),
+    ).rejects.toThrow(/not built/)
+    await writer.close()
+  })
+})
+
+describe("the mail reads on the handle", () => {
+  /** A wait that never answers on its own — only cancellation can end it. */
+  const parkingVerbs = () => {
+    const cancellations: AbortSignal[] = []
+    return {
+      cancellations,
+      verbs: {
+        ...sessionVerbsRefusing(),
+        await: (_input: unknown, options?: { signal?: AbortSignal }) => {
+          if (options?.signal !== undefined) cancellations.push(options.signal)
+          return new Promise<never>((_resolve, reject) => {
+            options?.signal?.addEventListener("abort", () => {
+              reject(new Error("The wait was cancelled before it had an answer."))
+            })
+          })
+        },
+      } as SessionVerbs,
+    }
+  }
+
+  test("a retired activation's parked wait is cancelled with the activation", async () => {
+    const writer = await openSeededWriter()
+    const managedWork = createManagedWorkScope()
+    const { verbs, cancellations } = parkingVerbs()
+    const tend = makeTendHandle({
+      contextId: "pr-babysitters",
+      writer,
+      sessionVerbs: verbs,
+      managedWork,
+    })
+
+    const parked = tend.sessions.await({
+      session: { id: "sess-1", until: "gone" },
+    })
+    await Promise.resolve()
+    expect(cancellations).toHaveLength(1)
+    expect(cancellations[0]!.aborted).toBe(false)
+
+    await managedWork.retire(retiredActivationError("pr-babysitters"))
+
+    expect(cancellations[0]!.aborted).toBe(true)
+    await expect(parked).rejects.toThrow(/retired activation/)
+    await writer.close()
+  })
+
+  test("a read from a retired activation refuses before it reaches the seam", async () => {
+    const writer = await openSeededWriter()
+    let revoked = false
+    const { verbs } = parkingVerbs()
+    const tend = makeTendHandle({
+      contextId: "pr-babysitters",
+      writer,
+      sessionVerbs: verbs,
+      revoked: () => revoked,
+    })
+    revoked = true
+
+    await expect(tend.sessions.messages({ id: "s" })).rejects.toThrow(
+      /retired activation/,
+    )
+    await expect(
+      tend.sessions.send({ id: "s", body: "hi" }),
+    ).rejects.toThrow(/retired activation/)
+    await expect(
+      tend.sessions.await({ session: { id: "s", until: "gone" } }),
+    ).rejects.toThrow(/retired activation/)
     await writer.close()
   })
 })
