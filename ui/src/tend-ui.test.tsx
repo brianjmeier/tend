@@ -18,7 +18,12 @@ import type {
   TendSessionMessage,
 } from "./client"
 import {
+  installExternalLinkPort,
+  openExternalHref,
+} from "./external-links"
+import {
   ActionButton,
+  attentionToneOf,
   Chip,
   DefaultContextView,
   Disclosure,
@@ -99,6 +104,7 @@ const inRegion = (
   titleId = "context-title-0",
   affordances?: SessionAffordances,
   dispatch?: (action: string, input: object) => Promise<object>,
+  cardOrder?: readonly string[],
 ) =>
   render(
     <TendViewProvider
@@ -107,6 +113,7 @@ const inRegion = (
         titleId,
         ...(affordances === undefined ? {} : { affordances }),
         ...(dispatch === undefined ? {} : { dispatch }),
+        ...(cardOrder === undefined ? {} : { cardOrder }),
       }}
     >
       {children}
@@ -1129,7 +1136,7 @@ describe("the default region draw", () => {
     expect(
       view
         .getByRole("button", { name: "Stack Registro" })
-        .querySelector(".card-stack__fire--critical"),
+        .querySelector(".tend-fire--critical"),
     ).not.toBeNull()
   })
 
@@ -1236,7 +1243,7 @@ describe("the authored middle", () => {
     expect(
       view
         .getByRole("button", { name: "Unstack Canvas" })
-        .querySelector(".card-stack__fire--critical"),
+        .querySelector(".tend-fire--critical"),
     ).not.toBeNull()
   })
 
@@ -1402,7 +1409,7 @@ describe("the high middle", () => {
     expect(view.getByText("ticket 44").closest("[inert]")).not.toBeNull()
     const plate = view.getByRole("button", { name: "Unstack #43" })
     expect(plate.textContent).toContain("2")
-    expect(plate.querySelector(".card-stack__fire--critical")).not.toBeNull()
+    expect(plate.querySelector(".tend-fire--critical")).not.toBeNull()
     fireEvent.click(plate)
     expect(view.getByText("ticket 44").closest("[inert]")).toBeNull()
     /* The section speaks for the whole tree. */
@@ -1558,5 +1565,198 @@ describe("the high middle", () => {
     /* And the new card is the one that is free to act. */
     const fresh = view.getByRole("button", { name: "Plan REG-9" })
     expect((fresh as HTMLButtonElement).disabled).toBe(false)
+  })
+})
+
+describe("the strongest attention in a whole region", () => {
+  test("a region with nothing the matter answers nothing", () => {
+    expect(
+      attentionToneOf(
+        aContext({
+          sessions: [aDrawnSession({ context: { title: "green", tone: "active" } })],
+        }),
+      ),
+    ).toBeUndefined()
+  })
+
+  test("either card slot's fire is the region's fire, and critical outranks warning", () => {
+    expect(
+      attentionToneOf(
+        aContext({
+          sessions: [aDrawnSession({ agent: { title: "stuck", tone: "warning" } })],
+        }),
+      ),
+    ).toBe("warning")
+    expect(
+      attentionToneOf(
+        aContext({
+          sessions: [
+            aDrawnSession({ context: { title: "waiting", tone: "warning" } }),
+            {
+              ...aSession("sess-16", "PR #16"),
+              card: { context: { title: "broke", tone: "critical" }, agent: null },
+            },
+          ],
+        }),
+      ),
+    ).toBe("critical")
+  })
+
+  test("an object row the context drew calls just as loudly as a session", () => {
+    expect(
+      attentionToneOf(
+        aContext({
+          draw: {
+            sections: [
+              { label: "Registro", items: [{ title: "REG-12", tone: "warning" }] },
+            ],
+          },
+        }),
+      ),
+    ).toBe("warning")
+  })
+})
+
+describe("the card order inside a drawn section", () => {
+  const twoSessions = [
+    aSession("sess-a", "Alpha"),
+    aSession("sess-b", "Bravo"),
+  ]
+  const drawnAs = (sessions: readonly TendCanvasSession[]) =>
+    aContext({
+      sessions,
+      draw: {
+        sections: [
+          {
+            label: "Registro",
+            items: [
+              { title: "An object row", key: "object" },
+              ...sessions.map((session) => ({
+                title: session.displayName,
+                sessionId: session.id,
+              })),
+            ],
+          },
+        ],
+      },
+    })
+
+  const drawnTitles = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll(".session-card__title")).map(
+      (title) => title.textContent,
+    )
+
+  test("with no order of the user's own, the section stands as the context drew it", () => {
+    const view = inRegion(<DefaultContextView />, drawnAs(twoSessions))
+
+    expect(drawnTitles(view.container)).toEqual([
+      "An object row",
+      "Alpha",
+      "Bravo",
+    ])
+  })
+
+  test("the user's order moves the session cards, and only them", () => {
+    const view = inRegion(
+      <DefaultContextView />,
+      drawnAs(twoSessions),
+      "context-title-0",
+      undefined,
+      undefined,
+      ["sess-b", "sess-a"],
+    )
+
+    /* The object row keeps the slot the context gave it; the two session
+       cards swap the slots they already occupied. */
+    expect(drawnTitles(view.container)).toEqual([
+      "An object row",
+      "Bravo",
+      "Alpha",
+    ])
+  })
+
+  test("a session the order has never seen sits after the ones it has", () => {
+    const sessions = [
+      aSession("sess-a", "Alpha"),
+      aSession("sess-new", "Newcomer"),
+      aSession("sess-b", "Bravo"),
+    ]
+    const view = inRegion(
+      <DefaultContextView />,
+      drawnAs(sessions),
+      "context-title-0",
+      undefined,
+      undefined,
+      ["sess-b", "sess-a"],
+    )
+
+    expect(drawnTitles(view.container)).toEqual([
+      "An object row",
+      "Bravo",
+      "Alpha",
+      "Newcomer",
+    ])
+  })
+})
+
+describe("a link that leaves Tend", () => {
+  /* The shell's opener is installed once, module-level; the runtime field is
+     only how it reaches a kit that may not import it, so both halves are
+     driven here the way the app drives them. */
+  const linkIn = (opened?: string[]) => {
+    installExternalLinkPort(
+      opened === undefined
+        ? undefined
+        : {
+            open: async (href) => {
+              opened.push(href)
+            },
+          },
+    )
+    return render(
+      <TendViewProvider
+        runtime={{
+          context: aContext(),
+          titleId: "context-title-0",
+          openExternal: openExternalHref,
+        }}
+      >
+        <ExternalLink href="https://github.com/michiadas/tend/pull/40">
+          Open
+        </ExternalLink>
+      </TendViewProvider>,
+    )
+  }
+
+  afterEach(() => installExternalLinkPort())
+
+  test("is handed to the shell, because a webview swallows the navigation", () => {
+    const opened: string[] = []
+    const view = linkIn(opened)
+
+    /* `fireEvent` answers false when something called preventDefault — the
+       navigation the webview would have swallowed never starts. */
+    const navigated = fireEvent.click(view.getByRole("link", { name: "Open" }))
+
+    expect(opened).toEqual(["https://github.com/michiadas/tend/pull/40"])
+    expect(navigated).toBe(false)
+  })
+
+  test("still carries the address it points at, for anyone reading it", () => {
+    const view = linkIn([])
+
+    const link = view.getByRole("link", { name: "Open" }) as HTMLAnchorElement
+    expect(link.getAttribute("href")).toBe(
+      "https://github.com/michiadas/tend/pull/40",
+    )
+    expect(link.getAttribute("target")).toBe("_blank")
+  })
+
+  test("outside a shell the anchor is left to be an anchor", () => {
+    const view = linkIn()
+
+    const navigated = fireEvent.click(view.getByRole("link", { name: "Open" }))
+
+    expect(navigated).toBe(true)
   })
 })

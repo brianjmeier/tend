@@ -150,6 +150,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "StatusNote",
     "TendViewProvider",
     "TreeStack",
+    "attentionToneOf",
     "isCriticalFrameKind",
     "tokens",
     "treeOf",

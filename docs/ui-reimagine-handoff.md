@@ -104,6 +104,15 @@ only warning/critical mark a fold, narrowed inside Section.
 - Fires bubble (strongest warning/critical marks the pressed plate);
   active never bubbles. Counts ride the plate. Nothing hidden: unplaced
   sessions always render; unreachable tree items still root.
+- Two homes for preferences, and the split is by what they are about:
+  the settings document holds canvas-wide preferences the daemon serves
+  (`contextOrder`, `appearance`, the directories), while the renderer's
+  own storage — one JSON document under `tend.canvas`
+  (`ui/src/canvas-preferences.ts`) — holds the per-context drawing
+  preferences the daemon has no business knowing: which regions are
+  closed into their title bar, the card order a person dragged into
+  each one, and the appearance stand-in that keeps the first frame of a
+  launch from flashing the wrong ramp.
 
 ## Gates
 

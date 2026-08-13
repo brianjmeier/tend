@@ -73,6 +73,9 @@
   /* Motion: subtle and non-blocking; killed under prefers-reduced-motion. */
   --motion-fast: 140ms;
   --motion-med: 220ms;
+  /* Everything that folds — a stack of cards under its plate, a region
+     into its title bar — glides for exactly this long. */
+  --fold-duration: 340ms;
   --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
   /* Shared hover settle for quiet controls. */
   --transition-hover:
@@ -688,7 +691,6 @@ select:focus-visible {
   align-items: flex-start;
   justify-content: space-between;
   gap: 18px;
-  margin-bottom: 28px;
 }
 
 .context-region__title {
@@ -741,6 +743,67 @@ select:focus-visible {
 
 .context-region__frame--critical {
   color: var(--critical-text);
+}
+
+/* ————— the region's own fold —————
+   Closed, a context is its title bar and nothing else: the same stacked-
+   cards grammar one level up. The body glides between 0 and its measured
+   height — pixels, never `fr` — and stays sealed while closed (the shell
+   marks it `inert`), so a closed region keeps receiving every snapshot
+   without offering anything to tab into. */
+.context-region__fold-slot {
+  height: 0;
+  overflow: hidden;
+  transition: height var(--fold-duration) var(--ease-out);
+}
+
+.context-region:not(.context-region--collapsed) > .context-region__fold-slot {
+  height: var(--region-height, auto);
+}
+
+/* The gap under the title bar belongs to what is folding, not to the title
+   bar: put it inside the slot and a closed region needs no override rule to
+   take it back — it collapses with everything else the slot measures. */
+.context-region__fold-body {
+  padding-top: 28px;
+}
+
+/* The one handle on the fold, on the one thing a closed region keeps. */
+.context-region__fold {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: var(--transition-hover);
+}
+
+.context-region__fold:hover {
+  color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.context-region__fold-caret {
+  transition: transform var(--motion-med) var(--ease-out);
+}
+
+.context-region--collapsed .context-region__fold .context-region__fold-caret {
+  transform: rotate(-90deg);
+}
+
+/* The fire a closed context calls with is the plate's own dot, worn on the
+   title bar. It widens the handle so the two sit side by side. */
+.context-region__fold:has(.tend-fire) {
+  width: auto;
+  padding: 0 7px;
 }
 
 /* While the loop is failing, the interior grays from the chrome outside
@@ -966,6 +1029,7 @@ select:focus-visible {
 }
 
 .session-card {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 64px;
@@ -1002,6 +1066,25 @@ select:focus-visible {
   color: inherit;
   cursor: grab;
   text-align: left;
+}
+
+/* The card is drawn as one tile and reads as one button, so the button is
+   the whole tile: the take-over target stretches over the card's drawn box,
+   its padding included, instead of stopping at the text inside it. Every
+   other child rides above that reach — the icons, the drawer, the refusal
+   keep their own clicks — and the drag still starts anywhere on the card,
+   because the pointer listener is the article's. */
+.session-card__open::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  border-radius: inherit;
+  inset: 0;
+}
+
+.session-card > :not(.session-card__open) {
+  position: relative;
+  z-index: 1;
 }
 
 .session-card__open:disabled {
@@ -1174,10 +1257,15 @@ select:focus-visible {
    context knows and Tend does not. Firm print like every other configured
    surface (ticket 15): the hand stays the agent's. */
 .tend-chip {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   /* An authored string can be anything; the card must survive it. The chip
-     truncates rather than crushing the title beside it out of the row. */
-  max-width: 180px;
+     truncates rather than crushing the title beside it out of the row —
+     a CI check named DOCKER-BUILD-APPS-AND-PUSH is a glance token, not a
+     sentence, so it ends in an ellipsis well before it can set the card's
+     width. The tracking is tight enough that the cap still fits real
+     names inside it. */
+  max-width: 128px;
+  min-width: 0;
   overflow: hidden;
   padding: 3px 7px;
   border: 1px solid transparent;
@@ -1187,7 +1275,7 @@ select:focus-visible {
   font-family: var(--sans);
   font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.13em;
+  letter-spacing: 0.08em;
   line-height: 1;
   text-overflow: ellipsis;
   text-transform: uppercase;
@@ -2550,8 +2638,8 @@ select:focus-visible {
     padding: 22px 28px 24px;
   }
 
-  .context-region__header {
-    margin-bottom: 20px;
+  .context-region__fold-body {
+    padding-top: 20px;
   }
 
   .session-grid {
@@ -3109,18 +3197,20 @@ select:focus-visible {
   color: var(--ink);
 }
 
-.card-stack__fire {
+/* One dot, wherever something folded is still calling for help: the plate of
+   a pressed stack, the title bar of a closed region. */
+.tend-fire {
   width: 5px;
   height: 5px;
   flex: 0 0 auto;
   border-radius: 50%;
 }
 
-.card-stack__fire--warning {
+.tend-fire--warning {
   background: var(--warning-dot);
 }
 
-.card-stack__fire--critical {
+.tend-fire--critical {
   background: var(--danger);
 }
 
@@ -3179,7 +3269,7 @@ select:focus-visible {
 .card-stack__body-slot {
   height: 0;
   overflow: hidden;
-  transition: height 340ms var(--ease-out) 60ms;
+  transition: height var(--fold-duration) var(--ease-out) 60ms;
 }
 
 .card-stack--open > .card-stack__body-slot {

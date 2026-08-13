@@ -17,6 +17,8 @@ import {
 } from "@testing-library/react"
 
 import { TendApp } from "./App"
+import { reloadCanvasPreferences } from "./canvas-preferences"
+import { installExternalLinkPort } from "./external-links"
 import {
   createFakeTendClient,
   type TendArchivedSession,
@@ -28,6 +30,31 @@ import {
 } from "./client"
 
 afterEach(cleanup)
+/* The canvas preferences are this renderer's own memory; no test inherits
+   another's folded regions or card order. */
+afterEach(() => {
+  window.localStorage.clear()
+  reloadCanvasPreferences()
+})
+/* And the shell's door out is the shell's: no test inherits another's. */
+afterEach(() => installExternalLinkPort())
+
+/** The one canvas-preferences document, as storage holds it. */
+const rememberedCanvas = (): {
+  appearance?: string
+  collapsed?: string[]
+  orders?: Record<string, string[]>
+} => JSON.parse(window.localStorage.getItem("tend.canvas") ?? "{}")
+
+/** What a previous run left behind, ready for the next render. */
+const canvasLeftAs = (document: {
+  appearance?: string
+  collapsed?: string[]
+  orders?: Record<string, string[]>
+}) => {
+  window.localStorage.setItem("tend.canvas", JSON.stringify(document))
+  reloadCanvasPreferences()
+}
 
 /** A whole verbs port from the overrides a test cares about. */
 const sessionVerbs = (
@@ -2251,5 +2278,373 @@ describe("dragging a session between regions", () => {
     })
 
     expect(moves).toEqual([])
+  })
+})
+
+describe("closing a context into its title bar", () => {
+  const aDrawnSession = (
+    id: string,
+    displayName: string,
+    tone: string,
+  ): TendCanvasSession => ({
+    ...aSession(id, displayName),
+    card: { context: { title: displayName, tone }, agent: null },
+  })
+
+  const foldSlotOf = (view: RenderResult, contextId: string) =>
+    regionOf(view, contextId).querySelector(
+      ".context-region__fold-slot",
+    ) as HTMLElement
+
+  test("the fold seals the interior, keeps the title, and is remembered for next time", () => {
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+      ]),
+    )
+    const view = render(<TendApp client={client} />)
+
+    expect(foldSlotOf(view, "workers").hasAttribute("inert")).toBe(false)
+    fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
+
+    /* The title bar is what is left, and the cards are sealed rather than
+       removed — a closed context still receives every snapshot. */
+    expect(view.getByRole("heading", { name: "Workers" })).toBeDefined()
+    expect(view.getByText("1 session")).toBeDefined()
+    expect(foldSlotOf(view, "workers").hasAttribute("inert")).toBe(true)
+    expect(foldSlotOf(view, "workers").getAttribute("aria-hidden")).toBe("true")
+    expect(view.getByText("Worker one").closest("[inert]")).not.toBeNull()
+    expect(regionOf(view, "workers").className).toContain(
+      "context-region--collapsed",
+    )
+    expect(rememberedCanvas().collapsed).toEqual(["workers"])
+
+    fireEvent.click(view.getByRole("button", { name: "Unstack Workers" }))
+    expect(foldSlotOf(view, "workers").hasAttribute("inert")).toBe(false)
+    expect(rememberedCanvas().collapsed).toEqual([])
+  })
+
+  test("a context closed in an earlier run opens closed", () => {
+    canvasLeftAs({ collapsed: ["workers"] })
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+        aContext("reviewers", "Reviewers"),
+      ]),
+    )
+    const view = render(<TendApp client={client} />)
+
+    expect(foldSlotOf(view, "workers").hasAttribute("inert")).toBe(true)
+    expect(view.getByRole("button", { name: "Unstack Workers" })).toBeDefined()
+    /* One context's preference is its own. */
+    expect(foldSlotOf(view, "reviewers").hasAttribute("inert")).toBe(false)
+  })
+
+  test("a closed context still calls for help — the strongest fire rides its title", () => {
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [
+          aDrawnSession("sess-w1", "Worker one", "warning"),
+          aDrawnSession("sess-w2", "Worker two", "critical"),
+        ]),
+      ]),
+    )
+    const view = render(<TendApp client={client} />)
+
+    /* Open, the cards say it themselves — only the fold wears the fire. */
+    expect(
+      regionOf(view, "workers").querySelector("[data-region-fire]"),
+    ).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
+    expect(
+      regionOf(view, "workers")
+        .querySelector("[data-region-fire]")
+        ?.getAttribute("data-region-fire"),
+    ).toBe("critical")
+  })
+
+  test("a calm context's title carries no fire", () => {
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [
+          aDrawnSession("sess-w1", "Worker one", "active"),
+        ]),
+      ]),
+    )
+    const view = render(<TendApp client={client} />)
+
+    fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
+    expect(regionOf(view, "workers").querySelector("[data-region-fire]")).toBeNull()
+  })
+})
+
+describe("dragging a card inside its own region", () => {
+  const twoWorkers = () =>
+    ready([
+      aContext("workers", "Workers", [
+        aSession("sess-w1", "Worker one"),
+        aSession("sess-w2", "Worker two"),
+      ]),
+      aContext("reviewers", "Reviewers"),
+    ])
+
+  const cardOf = (view: RenderResult, name: string) =>
+    view.getByText(name).closest("article") as HTMLElement
+
+  test("a drop on another card takes that card's slot, and the order is remembered", async () => {
+    const moves: string[] = []
+    const client = createFakeTendClient(twoWorkers(), {
+      sessions: sessionVerbs({
+        move: async (id) => {
+          moves.push(id)
+        },
+      }),
+    })
+    const view = render(<TendApp client={client} />)
+    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
+      "Worker one",
+      "Worker two",
+    ])
+
+    fireEvent.pointerDown(cardOf(view, "Worker two"), {
+      pointerId: 31,
+      button: 0,
+      clientX: 100,
+      clientY: 200,
+    })
+    fireEvent.pointerMove(window, { pointerId: 31, clientX: 100, clientY: 150 })
+    await act(async () => {
+      fireEvent.pointerUp(cardOf(view, "Worker one"), {
+        pointerId: 31,
+        clientX: 100,
+        clientY: 120,
+      })
+    })
+
+    /* A drop inside the card's own region is a placement, never a move. */
+    expect(moves).toEqual([])
+    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
+      "Worker two",
+      "Worker one",
+    ])
+    expect(rememberedCanvas().orders).toEqual({
+      workers: ["sess-w2", "sess-w1"],
+    })
+  })
+
+  test("the order a previous run left is the order the cards open in", () => {
+    canvasLeftAs({ orders: { workers: ["sess-w2", "sess-w1"] } })
+    const view = render(<TendApp client={createFakeTendClient(twoWorkers())} />)
+
+    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
+      "Worker two",
+      "Worker one",
+    ])
+  })
+
+  test("a drop on the region's own empty ground leaves the order alone", async () => {
+    const view = render(<TendApp client={createFakeTendClient(twoWorkers())} />)
+
+    fireEvent.pointerDown(cardOf(view, "Worker two"), {
+      pointerId: 32,
+      button: 0,
+      clientX: 100,
+      clientY: 200,
+    })
+    fireEvent.pointerMove(window, { pointerId: 32, clientX: 100, clientY: 150 })
+    await act(async () => {
+      fireEvent.pointerUp(regionOf(view, "workers"), {
+        pointerId: 32,
+        clientX: 100,
+        clientY: 150,
+      })
+    })
+
+    expect(rememberedCanvas().orders ?? {}).toEqual({})
+    expect(sessionNamesIn(regionOf(view, "workers"))).toEqual([
+      "Worker one",
+      "Worker two",
+    ])
+  })
+
+  /* A region drawing its own view sorts its own sessions, so a drop inside it
+     is a gesture nothing would honour. Rather than remember an order the
+     screen will never show, the shell declines to write one — while the move
+     out of the region, which the daemon does honour, still stands. */
+  test("a region with its own view keeps the move and refuses the placement", async () => {
+    const authored = (): TendCanvasContext => ({
+      ...aContext("workers", "Workers", [
+        aSession("sess-w1", "Worker one"),
+        aSession("sess-w2", "Worker two"),
+      ]),
+      view: { href: "/v1/views/workers/own", fingerprint: "own" },
+    })
+    const moves: Array<[string, string]> = []
+    const client = createFakeTendClient(
+      ready([authored(), aContext("reviewers", "Reviewers")]),
+      {
+        sessions: sessionVerbs({
+          move: async (id, contextId) => {
+            moves.push([id, contextId])
+          },
+        }),
+        fetchViewBundle: async () =>
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]`,
+            `export default (props) =>`,
+            `  runtime.createElement("div", { "data-own-view": "" },`,
+            `    props.sessions.map((session) =>`,
+            `      runtime.createElement(ui.SessionCard, { key: session.id, session })))`,
+          ].join("\n"),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    await waitFor(() =>
+      expect(
+        regionOf(view, "workers").querySelector("[data-own-view]"),
+      ).not.toBeNull(),
+    )
+
+    fireEvent.pointerDown(cardOf(view, "Worker two"), {
+      pointerId: 41,
+      button: 0,
+      clientX: 100,
+      clientY: 200,
+    })
+    fireEvent.pointerMove(window, { pointerId: 41, clientX: 100, clientY: 150 })
+    await act(async () => {
+      fireEvent.pointerUp(cardOf(view, "Worker one"), {
+        pointerId: 41,
+        clientX: 100,
+        clientY: 120,
+      })
+    })
+
+    expect(rememberedCanvas().orders ?? {}).toEqual({})
+    expect(moves).toEqual([])
+
+    /* The same drag, out of the region: still a move. */
+    fireEvent.pointerDown(cardOf(view, "Worker two"), {
+      pointerId: 42,
+      button: 0,
+      clientX: 100,
+      clientY: 200,
+    })
+    fireEvent.pointerMove(window, { pointerId: 42, clientX: 400, clientY: 150 })
+    await act(async () => {
+      fireEvent.pointerUp(regionOf(view, "reviewers"), {
+        pointerId: 42,
+        clientX: 400,
+        clientY: 150,
+      })
+    })
+
+    expect(moves).toEqual([["sess-w2", "reviewers"]])
+  })
+})
+
+describe("links that leave Tend", () => {
+  /* The default draw's own object rows carry the links a context knows —
+     a pull request on GitHub, an issue on Linear. */
+  const withLinks = (): TendCanvasContext => ({
+    ...aContext("pr-babysitters", "PR Babysitters"),
+    draw: {
+      sections: [
+        {
+          label: "Open",
+          items: [
+            {
+              key: "pr-40",
+              title: "PR #40 · the fold",
+              href: "https://github.com/michiadas/tend/pull/40",
+            },
+            {
+              key: "REG-12",
+              title: "REG-12 · wheel picker snaps",
+              href: "https://linear.app/registro/issue/REG-12",
+            },
+          ],
+        },
+      ],
+    },
+  })
+
+  test("go to the shell's opener — GitHub and Linear alike", () => {
+    const opened: string[] = []
+    installExternalLinkPort({
+      open: async (href) => {
+        opened.push(href)
+      },
+    })
+    const view = render(
+      <TendApp client={createFakeTendClient(ready([withLinks()]))} />,
+    )
+
+    const [github, linear] = view.getAllByRole("link", { name: "Open" })
+    expect(fireEvent.click(github as HTMLElement)).toBe(false)
+    expect(fireEvent.click(linear as HTMLElement)).toBe(false)
+
+    expect(opened).toEqual([
+      "https://github.com/michiadas/tend/pull/40",
+      "https://linear.app/registro/issue/REG-12",
+    ])
+  })
+
+  test("are left to the browser when no shell is behind the canvas", () => {
+    const view = render(
+      <TendApp client={createFakeTendClient(ready([withLinks()]))} />,
+    )
+
+    expect(
+      fireEvent.click(view.getAllByRole("link", { name: "Open" })[0] as HTMLElement),
+    ).toBe(true)
+  })
+})
+
+describe("the appearance across a restart", () => {
+  test("the canvas opens in the ramp it last stood in, before the shell answers", () => {
+    canvasLeftAs({ appearance: "light" })
+    /* No settings yet — exactly the frame a launch paints before bootstrap
+       comes back. Without the memory this is Tend's default dark. */
+    const client = createFakeTendClient({ status: "connecting" })
+
+    render(<TendApp client={client} />)
+
+    expect(document.documentElement.dataset.appearance).toBe("light")
+  })
+
+  test("the appearance the shell serves is what the next launch remembers", () => {
+    const client = createFakeTendClient(
+      ready([], { ...someSettings, appearance: "dark" }),
+    )
+    const applied: string[] = []
+
+    render(
+      <TendApp
+        client={client}
+        nativeAppearance={{
+          apply: async (appearance) => {
+            applied.push(appearance)
+          },
+        }}
+      />,
+    )
+
+    expect(document.documentElement.dataset.appearance).toBe("dark")
+    expect(applied).toEqual(["dark"])
+    expect(rememberedCanvas().appearance).toBe("dark")
+  })
+
+  test("the settings document still outranks the memory", () => {
+    canvasLeftAs({ appearance: "dark" })
+    const client = createFakeTendClient(
+      ready([], { ...someSettings, appearance: "light" }),
+    )
+
+    render(<TendApp client={client} />)
+
+    expect(document.documentElement.dataset.appearance).toBe("light")
+    expect(rememberedCanvas().appearance).toBe("light")
   })
 })

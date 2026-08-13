@@ -214,6 +214,91 @@ fn native_settings_update(
     Ok(settings)
 }
 
+/* ————— the one door out —————
+   A canvas link is drawn by a context and clicked by a person, but a webview
+   swallows a new-window navigation, so the address has to reach the browser
+   through the shell. This is that hand-off, and it is deliberately one
+   command rather than a shell permission: the only thing the canvas may ask
+   the operating system to do is open a web address. A file, a scheme that
+   runs something, an address with a shell's idea of whitespace in it — each
+   is refused here, in Rust, before anything is spawned. */
+const EXTERNAL_LINK_REFUSED_MESSAGE: &str = "Tend opens only http and https links.";
+const EXTERNAL_LINK_UNAVAILABLE_MESSAGE: &str =
+    "Tend could not hand this link to your browser.";
+const MAXIMUM_EXTERNAL_URL_BYTES: usize = 2048;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExternalLinkIssue {
+    code: &'static str,
+    message: &'static str,
+}
+
+impl ExternalLinkIssue {
+    fn refused() -> Self {
+        Self {
+            code: "external-link-refused",
+            message: EXTERNAL_LINK_REFUSED_MESSAGE,
+        }
+    }
+
+    fn unavailable() -> Self {
+        Self {
+            code: "external-link-unavailable",
+            message: EXTERNAL_LINK_UNAVAILABLE_MESSAGE,
+        }
+    }
+}
+
+/// Whether this is an address Tend will open: short enough to be a link
+/// rather than a payload, http or https, with a host after the scheme, and no
+/// control characters or whitespace anywhere. The length is checked first, so
+/// a megabyte of nonsense is refused without ever being walked.
+fn is_openable_web_url(url: &str) -> bool {
+    if url.len() > MAXIMUM_EXTERNAL_URL_BYTES {
+        return false;
+    }
+    let Some(rest) = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+    else {
+        return false;
+    };
+    /* Whatever stands before the first `/`, `?` or `#` is the host, so a host
+       exists exactly when the remainder is neither empty nor one of those. */
+    !rest.is_empty()
+        && !rest.starts_with(['/', '?', '#'])
+        && !url
+            .chars()
+            .any(|character| character.is_whitespace() || character.is_control())
+}
+
+/// Hands a validated web address to the operating system's own opener. The
+/// address travels as one argument of an argv — never through a shell — so
+/// the scheme check above is the whole gate.
+#[tauri::command]
+fn native_open_external(url: String) -> Result<(), ExternalLinkIssue> {
+    if !is_openable_web_url(&url) {
+        return Err(ExternalLinkIssue::refused());
+    }
+    let opener = if cfg!(target_os = "macos") {
+        "/usr/bin/open"
+    } else {
+        "xdg-open"
+    };
+    let mut child = std::process::Command::new(opener)
+        .arg(&url)
+        .spawn()
+        .map_err(|_| ExternalLinkIssue::unavailable())?;
+    /* The opener exits as soon as it has handed the address to the browser,
+       and nothing here waits on it — so a thread reaps it, and a person
+       clicking links all day leaves no zombies behind. */
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
 const DIRECTORY_SUGGESTION_LIMIT: usize = 12;
 
 /// Complete a partially typed absolute (or ~-prefixed) path to existing
@@ -422,6 +507,7 @@ pub fn run() {
             native_bootstrap,
             native_settings_get,
             native_settings_update,
+            native_open_external,
             native_directory_suggestions,
             native_daemon_request,
             native_canvas_stream,
@@ -491,10 +577,49 @@ mod tests {
 
     use super::{
         MAIN_WINDOW_VISIBILITY_EVENT, NativeBootstrap, TendSettings,
-        hide_main_window_with_visibility, main_window_visibility_event,
+        hide_main_window_with_visibility, is_openable_web_url, main_window_visibility_event,
         prepare_private_data_directory, replace_canvas_stream_cancellation,
     };
     use crate::daemon::{DaemonBootstrap, DaemonStatus};
+
+    #[test]
+    fn the_canvas_may_open_a_web_address() {
+        for address in [
+            "https://github.com/michiadas/tend/pull/40",
+            "http://localhost:5173/template-visual.html",
+            "https://linear.app/registro/issue/REG-12",
+            "https://example.com",
+        ] {
+            assert!(is_openable_web_url(address), "refused {address}");
+        }
+    }
+
+    /// The scheme check is the whole gate, so it is the whole test: nothing
+    /// that could run something, read a file, or carry a shell's whitespace
+    /// reaches the operating system's opener.
+    #[test]
+    fn the_canvas_may_open_nothing_else() {
+        for refused in [
+            "file:///Users/brian/.ssh/id_ed25519",
+            "javascript:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "tend://internal",
+            "https://",
+            "http:///no-host",
+            "https://example.com/a b",
+            "https://example.com/\nopen -a Calculator",
+            "  https://example.com",
+            "",
+        ] {
+            assert!(!is_openable_web_url(refused), "accepted {refused:?}");
+        }
+    }
+
+    #[test]
+    fn an_address_longer_than_a_link_is_refused() {
+        let payload = format!("https://example.com/{}", "a".repeat(2048));
+        assert!(!is_openable_web_url(&payload));
+    }
 
     #[test]
     fn bootstrap_serialization_includes_the_login_autostart_contract() {

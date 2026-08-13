@@ -21,6 +21,7 @@
 import {
   Archive,
   ArrowUpDown,
+  ChevronDown,
   Leaf,
   RotateCcw,
   Search,
@@ -38,6 +39,16 @@ import {
 
 import { trapTabKey, useRestoreFocus } from "./a11y"
 import type { NativeAppearancePort } from "./appearance"
+import { applyCardOrder, reorderedKeys } from "./card-order"
+import {
+  pruneCanvasPreferences,
+  readCanvasPreferences,
+  rememberAppearance,
+  setContextCardOrder,
+  setContextCollapsed,
+  subscribeCanvasPreferences,
+} from "./canvas-preferences"
+import { useMeasuredHeight } from "./fold"
 import {
   AttachmentWindowManager,
   type AttachmentWindowManagerHandle,
@@ -50,11 +61,13 @@ import type {
   TendSettings,
 } from "./client"
 import type { DirectorySuggestionsPort } from "./directory-suggestions"
+import { openExternalHref } from "./external-links"
 import type { MainWindowVisibilityPort } from "./main-window-visibility"
 import { PathField } from "./PathField"
 import { RegionView } from "./RegionView"
 import { SessionMoveTransitionLayer } from "./SessionMoveTransitionLayer"
 import {
+  attentionToneOf,
   DefaultContextView,
   isCriticalFrameKind,
   RegionFrame,
@@ -175,6 +188,9 @@ function ContextRegion({
   wide,
   client,
   affordances,
+  cardOrder,
+  collapsed,
+  onCollapsedChange,
   dragVisual,
   dragTargetId,
   onDragTargetChange,
@@ -191,6 +207,12 @@ function ContextRegion({
   readonly wide: boolean
   readonly client: TendClientPort
   readonly affordances?: SessionAffordances
+  /** The order this person dragged these cards into, if they have. */
+  readonly cardOrder?: readonly string[]
+  /** Closed into its title bar — the user's own preference, remembered by
+   *  the renderer and never anything the daemon hears about. */
+  readonly collapsed: boolean
+  readonly onCollapsedChange: (contextId: string, collapsed: boolean) => void
   readonly dragVisual: DragVisual | null
   readonly dragTargetId: string | null
   readonly onDragTargetChange: (
@@ -208,6 +230,11 @@ function ContextRegion({
     context,
     titleId: `context-title-${index}`,
     ...(affordances === undefined ? {} : { affordances }),
+    ...(cardOrder === undefined ? {} : { cardOrder }),
+    /* The canvas's one door out, installed once by whoever booted the
+       renderer. It is on the runtime only because the kit travels as one
+       owned file and so cannot import it; nothing is threaded to get here. */
+    openExternal: openExternalHref,
     /* The default interior's hand on this context's actions — the same
        dispatcher a custom view receives as props (§8), so a CTA the draw
        asks for needs no authored view behind it. */
@@ -247,6 +274,16 @@ function ContextRegion({
     onReloadPresented,
     reloadTarget,
   ])
+  /* The fold's one measured number, in the same grammar the card stacks
+     fold on: the body's real height in pixels, so a region closing into its
+     title bar glides instead of jumping — and one that grows while open
+     keeps gliding. */
+  const foldBody = useRef<HTMLDivElement | null>(null)
+  useMeasuredHeight(foldBody, "--region-height")
+  /* A closed context still receives every snapshot, so it can still call:
+     the strongest warning or critical inside rides its title bar as a fire.
+     Open, the cards say it themselves — the same rule the plates keep. */
+  const fire = collapsed ? attentionToneOf(context) : undefined
   return (
     <section
       className={`context-region${wide ? " context-region--wide" : ""}${
@@ -255,7 +292,7 @@ function ContextRegion({
         isDropEligible && dragTargetId === context.id
           ? " context-region--drop-target"
           : ""
-      }`}
+      }${collapsed ? " context-region--collapsed" : ""}`}
       aria-labelledby={runtime.titleId}
       data-context-id={context.id}
       onPointerEnter={(event) => {
@@ -270,43 +307,74 @@ function ContextRegion({
       <TendViewProvider runtime={runtime}>
         <header className="context-region__header">
           <RegionTitle />
-        </header>
-        <RegionFrame />
-        <div
-          className={`context-region__interior${
-            failing ? " context-region__interior--failing" : ""
-          }`}
-          inert={reloading}
-          aria-busy={reloading || undefined}
-          onClickCapture={(event) => {
-            if (!reloading) return
-            event.preventDefault()
-            event.stopPropagation()
-          }}
-          onPointerDownCapture={(event) => {
-            if (!reloading) return
-            event.preventDefault()
-            event.stopPropagation()
-          }}
-        >
-          {/* A snapshot carrying a view renders the context's own React
-              (§8); absent or broken, the interior stands exactly as it
-              always did. The graying above applies to both — a custom
-              view grays from the chrome outside it too (§6). */}
-          {context.view === null ? (
-            <DefaultContextView />
-          ) : (
-            <RegionView
-              context={wholeContext}
-              client={client}
-              revision={revision}
-              titleId={runtime.titleId}
-              affordances={affordances}
-              onPresentationSettled={
-                reloadTarget === undefined ? undefined : presentationSettled
-              }
+          {/* The one handle on the region's fold: the title bar is what a
+              closed context keeps, so the toggle lives on it. The fire rides
+              here too — closed, it is the only thing left to call with. */}
+          <button
+            className="context-region__fold"
+            type="button"
+            aria-expanded={!collapsed}
+            aria-label={`${collapsed ? "Unstack" : "Stack"} ${context.title}`}
+            title={`${collapsed ? "Unstack" : "Stack"} ${context.title}`}
+            onClick={() => onCollapsedChange(context.id, !collapsed)}
+          >
+            {fire === undefined ? null : (
+              <span
+                className={`tend-fire tend-fire--${fire}`}
+                data-region-fire={fire}
+              />
+            )}
+            <ChevronDown
+              className="context-region__fold-caret"
+              size={16}
+              aria-hidden="true"
             />
-          )}
+          </button>
+        </header>
+        <div
+          className="context-region__fold-slot"
+          inert={collapsed}
+          aria-hidden={collapsed || undefined}
+        >
+          <div className="context-region__fold-body" ref={foldBody}>
+            <RegionFrame />
+            <div
+              className={`context-region__interior${
+                failing ? " context-region__interior--failing" : ""
+              }`}
+              inert={reloading}
+              aria-busy={reloading || undefined}
+              onClickCapture={(event) => {
+                if (!reloading) return
+                event.preventDefault()
+                event.stopPropagation()
+              }}
+              onPointerDownCapture={(event) => {
+                if (!reloading) return
+                event.preventDefault()
+                event.stopPropagation()
+              }}
+            >
+              {/* A snapshot carrying a view renders the context's own React
+                  (§8); absent or broken, the interior stands exactly as it
+                  always did. The graying above applies to both — a custom
+                  view grays from the chrome outside it too (§6). */}
+              {context.view === null ? (
+                <DefaultContextView />
+              ) : (
+                <RegionView
+                  context={wholeContext}
+                  client={client}
+                  revision={revision}
+                  titleId={runtime.titleId}
+                  affordances={affordances}
+                  onPresentationSettled={
+                    reloadTarget === undefined ? undefined : presentationSettled
+                  }
+                />
+              )}
+            </div>
+          </div>
         </div>
       </TendViewProvider>
     </section>
@@ -337,10 +405,34 @@ export function TendApp({
     client.getState,
     client.getState,
   )
+  /* How this person left the canvas: which regions are closed, and the card
+     order they dragged into each one. Renderer-side preference, read like
+     any other external store. */
+  const preferences = useSyncExternalStore(
+    subscribeCanvasPreferences,
+    readCanvasPreferences,
+    readCanvasPreferences,
+  )
   const snapshot = state.snapshot
   const availableSettings = state.settings
-  /* Dark is Tend's default face; light is the choice. */
-  const appearance = availableSettings?.appearance ?? "dark"
+  /* Dark is Tend's default face; light is the choice. Until the shell has
+     answered with the settings document — the source of truth — the canvas
+     stands in the appearance it last stood in, so a launch opens in the
+     person's own ramp instead of flashing dark on the way to it. */
+  const appearance =
+    availableSettings?.appearance ?? preferences.appearance ?? "dark"
+  /* A preference is about something this person is looking at. When the
+     canvas the daemon serves no longer holds a context, whatever was
+     remembered about how it was drawn goes with it — keyed on the id set
+     itself, so this runs when the canvas gains or loses a context and not
+     on every tick of the ones it kept. */
+  const liveContextIds = snapshot?.contexts.map((context) => context.id)
+  const liveContextKey = liveContextIds?.join("\u0000")
+  useEffect(() => {
+    /* The id set is the whole dependency: the ids this effect closes over
+       are exactly the ones its key stands for. */
+    if (liveContextIds !== undefined) pruneCanvasPreferences(liveContextIds)
+  }, [liveContextKey])
 
   const [canvasSearch, setCanvasSearch] = useState("")
   const [appVisible, setAppVisible] = useState(true)
@@ -415,6 +507,8 @@ export function TendApp({
 
   useEffect(() => {
     document.documentElement.dataset.appearance = appearance
+    /* What the canvas is standing in now is what the next launch opens in. */
+    rememberAppearance(appearance)
     nativeAppearance?.apply(appearance)
   }, [appearance, nativeAppearance])
 
@@ -427,11 +521,29 @@ export function TendApp({
     }
   }, [mainWindowVisibility])
 
+  /* The cards stand in the order this person dragged them into — applied
+     once per snapshot, before any ordering, filtering or view sees them, so
+     an authored view that maps its sessions inherits the order without
+     knowing the preference exists, and the region an author receives whole
+     is the very object the shell already ordered. */
+  const contextsInCardOrder = new Map(
+    (snapshot?.contexts ?? []).map((context) => {
+      const sessions = applyCardOrder(
+        context.sessions,
+        (session) => session.id,
+        preferences.cardOrders.get(context.id),
+      )
+      return [
+        context.id,
+        sessions === context.sessions ? context : { ...context, sessions },
+      ]
+    }),
+  )
   const orderedContexts =
     snapshot === undefined
       ? []
       : orderCanvasContexts(
-          snapshot.contexts,
+          [...contextsInCardOrder.values()],
           availableSettings?.contextOrder ?? "recent",
           frozenContextOrder,
         )
@@ -622,9 +734,44 @@ export function TendApp({
         ?.closest<HTMLElement>("[data-context-id]")
         ?.dataset.contextId
       const releaseSnapshot = client.getState().snapshot
-      const sourceSession = releaseSnapshot?.contexts
-        .find((context) => context.id === candidate.sourceContextId)
-        ?.sessions.find((session) => session.id === candidate.sessionId)
+      const sourceContext = releaseSnapshot?.contexts.find(
+        (context) => context.id === candidate.sourceContextId,
+      )
+      const sourceSession = sourceContext?.sessions.find(
+        (session) => session.id === candidate.sessionId,
+      )
+      /* A drop inside the card's own region is not a move — it is this
+         person saying where they want the card to sit, and the dragged card
+         takes the slot of the card it landed on. Only a region drawing the
+         default interior honours a remembered order: an authored view sorts
+         its own sessions, so persisting one there would be a gesture that
+         changes nothing on screen. */
+      if (
+        candidate.dragging &&
+        sourceSession !== undefined &&
+        sourceContext?.view === null &&
+        destinationContextId === candidate.sourceContextId
+      ) {
+        const targetSessionId = releaseElement
+          ?.closest<HTMLElement>("[data-session-id]")
+          ?.dataset.sessionId
+        /* The order the region stands in: the snapshot's sessions as this
+           person last arranged them — the same rule the canvas drew with. */
+        const standing = applyCardOrder(
+          sourceContext.sessions.map((session) => session.id),
+          (id) => id,
+          readCanvasPreferences().cardOrders.get(candidate.sourceContextId),
+        )
+        const reordered =
+          targetSessionId === undefined
+            ? null
+            : reorderedKeys(standing, candidate.sessionId, targetSessionId)
+        if (reordered !== null) {
+          setContextCardOrder(candidate.sourceContextId, reordered)
+        }
+      }
+      /* Any other region is the move; the same-region drop above already
+         answered for its own, and this find excludes it. */
       const destination =
         candidate.dragging && sourceSession !== undefined
           ? releaseSnapshot?.contexts.find(
@@ -1053,9 +1200,7 @@ export function TendApp({
                 key={context.id}
                 context={context}
                 wholeContext={
-                  snapshot.contexts.find(
-                    (candidate) => candidate.id === context.id,
-                  ) ?? context
+                  contextsInCardOrder.get(context.id) ?? context
                 }
                 revision={snapshot.revision}
                 index={index}
@@ -1065,6 +1210,9 @@ export function TendApp({
                 }
                 client={client}
                 affordances={affordancesFor(context)}
+                cardOrder={preferences.cardOrders.get(context.id)}
+                collapsed={preferences.collapsedContextIds.has(context.id)}
+                onCollapsedChange={setContextCollapsed}
                 dragVisual={dragVisual}
                 dragTargetId={dragTargetId}
                 onDragTargetChange={changeDragTarget}

@@ -17,6 +17,7 @@ import { StrictMode } from "react"
 
 import { buildContextViewModule } from "../../src/context-view"
 import type { TendCanvasContext, TendCanvasSession } from "./client"
+import { installExternalLinkPort } from "./external-links"
 import { RegionView } from "./RegionView"
 import { TendViewProvider } from "./tend-ui"
 
@@ -587,5 +588,53 @@ describe("RegionView", () => {
     expect(
       world.fetched.filter((href) => href.endsWith("/bounded-0")),
     ).toHaveLength(1)
+  })
+})
+
+/* The door out is the shell's, installed once at startup — never lent to a
+   region. An authored view importing `ExternalLink` from `tend/ui` must reach
+   the very same opener the default interior reaches, which is exactly what a
+   runtime-threaded hand used to get wrong: the view had no runtime of the
+   shell's making, so its links quietly navigated nowhere inside the webview. */
+describe("a link an authored view draws", () => {
+  const linkingView = () =>
+    recordingClient(() =>
+      Promise.resolve(
+        globalsReactSource(
+          `const ui = globalThis[globalThis.Symbol.for("tend.view.tend/ui")]
+           export default () => runtime.createElement(ui.ExternalLink,
+             { href: "https://github.com/michiadas/tend/pull/40" }, "Open")`,
+        ),
+      ),
+    )
+
+  afterEach(() => installExternalLinkPort())
+
+  test("opens through the shell's installed port", async () => {
+    const opened: string[] = []
+    installExternalLinkPort({
+      open: async (href) => {
+        opened.push(href)
+      },
+    })
+    const world = linkingView()
+
+    const view = renderRegion(aContext("authored-link", "fp1"), world.client)
+
+    await waitFor(() => expect(view.getByRole("link", { name: "Open" })))
+    const navigated = fireEvent.click(view.getByRole("link", { name: "Open" }))
+
+    expect(opened).toEqual(["https://github.com/michiadas/tend/pull/40"])
+    expect(navigated).toBe(false)
+  })
+
+  test("is left to the browser when no shell installed one", async () => {
+    const world = linkingView()
+
+    const view = renderRegion(aContext("authored-link-bare", "fp1"), world.client)
+
+    await waitFor(() => expect(view.getByRole("link", { name: "Open" })))
+
+    expect(fireEvent.click(view.getByRole("link", { name: "Open" }))).toBe(true)
   })
 })

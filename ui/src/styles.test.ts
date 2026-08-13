@@ -1,0 +1,91 @@
+/**
+ * The stylesheet's own promises, read as text.
+ *
+ * A string gate cannot see a rendered pixel, so this file holds only the
+ * rules a browser pass proved and a future edit could silently undo: what
+ * the drawn box of a control is, and what it may cost the layout around it.
+ * Everything here was measured in a real browser first — `elementFromPoint`
+ * at the drawn corners, and the chip's clamped width — and is pinned here so
+ * it stays measured.
+ */
+
+import { describe, expect, test } from "bun:test"
+
+import { declaration } from "./stylesheet-reading"
+
+describe("the drawn box is the target", () => {
+  /* The card is drawn as one tile and reads as one button. Before this, the
+     take-over button stopped at the text — 13px of drawn card above and
+     below it, 19px to its left, all of it dead to a click. */
+  test("the take-over target reaches the card's whole drawn box", () => {
+    expect(declaration(".session-card", "position")).toBe("relative")
+    expect(declaration(".session-card__open::before", "position")).toBe(
+      "absolute",
+    )
+    expect(declaration(".session-card__open::before", "inset")).toBe("0")
+  })
+
+  test("everything else on the card rides above that reach", () => {
+    expect(
+      declaration(".session-card > :not(.session-card__open)", "z-index"),
+    ).toBe("1")
+    expect(
+      declaration(".session-card > :not(.session-card__open)", "position"),
+    ).toBe("relative")
+  })
+
+  /* Both text controls wear the same box, and the box is on the element that
+     answers the click — no wrapper draws a pill bigger than its button. */
+  test("a CTA and a link out carry their own padding", () => {
+    for (const selector of [".action-button", ".quiet-link"]) {
+      expect(declaration(selector, "display")).toBe("inline-flex")
+      expect(declaration(selector, "padding")).toBe("7px 16px")
+      expect(declaration(selector, "min-height")).toBe("34px")
+    }
+  })
+})
+
+describe("a chip is a glance token", () => {
+  /* An authored chip can be a whole CI check name; it truncates rather than
+     setting the width of the card it sits on. */
+  test("clamps its width and ends in an ellipsis", () => {
+    expect(declaration(".tend-chip", "max-width")).toBe("128px")
+    expect(declaration(".tend-chip", "overflow")).toBe("hidden")
+    expect(declaration(".tend-chip", "text-overflow")).toBe("ellipsis")
+    expect(declaration(".tend-chip", "white-space")).toBe("nowrap")
+  })
+
+  test("gives the clamp room by keeping its tracking tight", () => {
+    expect(declaration(".tend-chip", "letter-spacing")).toBe("0.08em")
+  })
+})
+
+describe("a region closed into its title bar", () => {
+  test("glides between nothing and its measured height", () => {
+    expect(declaration(".context-region__fold-slot", "height")).toBe("0")
+    expect(declaration(".context-region__fold-slot", "overflow")).toBe("hidden")
+    expect(
+      declaration(
+        ".context-region:not(.context-region--collapsed) > .context-region__fold-slot",
+        "height",
+      ),
+    ).toBe("var(--region-height, auto)")
+  })
+
+  /* Two things fold on this canvas and they fold as one: the same slot
+     grammar, the same duration token, so a future edit cannot leave a region
+     and a stack of cards gliding at two different speeds. */
+  test("folds for exactly as long as a stack of cards does", () => {
+    for (const slot of [".context-region__fold-slot", ".card-stack__body-slot"]) {
+      expect(declaration(slot, "transition")).toContain("var(--fold-duration)")
+    }
+    expect(declaration(":root", "--fold-duration")).toBe("340ms")
+  })
+
+  /* The gap under the title bar is inside the thing that collapses, which is
+     why a closed region needs no override rule to take it back. */
+  test("keeps its header gap inside the collapsing slot", () => {
+    expect(declaration(".context-region__fold-body", "padding-top")).toBe("28px")
+    expect(() => declaration(".context-region__header", "margin-bottom")).toThrow()
+  })
+})

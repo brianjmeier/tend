@@ -695,6 +695,34 @@ describe("createTauriTendClient", () => {
     expect(state.snapshot?.revision).toBe(3)
   })
 
+  test("the next canvas tick keeps the settings the person just chose", async () => {
+    const chosen: TendSettings = { ...settings, appearance: "dark" }
+    const world = await started({ settingsUpdate: () => chosen })
+
+    await world.client.updateSettings(chosen)
+    expect(settingsOf(world.client.getState()).appearance).toBe("dark")
+
+    /* A snapshot arrives on every canvas tick. Republishing the settings the
+       stream opened with is how a chosen appearance used to snap back. */
+    world.streams[0].emit(snapshotLine(canvas(4), 3))
+    await settle()
+
+    const state = world.client.getState()
+    expect(state.snapshot?.revision).toBe(4)
+    expect(settingsOf(state)).toEqual(chosen)
+  })
+
+  test("a stream that dies after a settings change reports it against the new settings", async () => {
+    const chosen: TendSettings = { ...settings, appearance: "dark" }
+    const world = await started({ settingsUpdate: () => chosen })
+
+    await world.client.updateSettings(chosen)
+    world.streams[0].close()
+    await settle()
+
+    expect(settingsOf(world.client.getState()).appearance).toBe("dark")
+  })
+
   test("settings written before ordering default to recent", async () => {
     const { contextOrder: _, ...legacy } = settings
     const world = await started({ settingsUpdate: () => legacy })

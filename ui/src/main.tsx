@@ -2,7 +2,12 @@ import { createRoot } from "react-dom/client"
 
 import { TendApp } from "./App"
 import { createTauriNativeAppearancePort } from "./appearance"
+import { applyRememberedAppearance } from "./canvas-preferences"
 import { createTauriDirectorySuggestionsPort } from "./directory-suggestions"
+import {
+  createTauriExternalLinkPort,
+  installExternalLinkPort,
+} from "./external-links"
 import { createTauriMainWindowVisibilityPort } from "./main-window-visibility"
 import { createTauriTendClient } from "./tauri-client"
 
@@ -15,6 +20,15 @@ if (rootElement === null) {
 // The overlay title bar insets macOS traffic lights into the app bar. Only
 // this Tauri entry marks the shell; the browser harness keeps native chrome.
 document.documentElement.dataset.shell = "tauri"
+
+// The ramp this canvas last stood in, before the first frame is drawn: the
+// settings the shell answers with still decide, a breath later.
+applyRememberedAppearance()
+
+// The canvas's one door out. A webview swallows a new-window navigation, so
+// every link that leaves Tend goes through the shell — installed once, here,
+// rather than lent to each region.
+installExternalLinkPort(createTauriExternalLinkPort())
 
 // The visibility port the App's attachment windows read.
 const mainWindowVisibility = createTauriMainWindowVisibilityPort()

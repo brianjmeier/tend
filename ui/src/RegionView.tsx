@@ -29,6 +29,7 @@ import {
 } from "react"
 
 import type { TendCanvasContext, TendClientPort } from "./client"
+import { openExternalHref } from "./external-links"
 import {
   DefaultContextView,
   TendViewProvider,
@@ -320,6 +321,9 @@ export function RegionView({
         context: renderedContext,
         titleId,
         ...(affordances === undefined ? {} : { affordances }),
+        /* The shell's one door out, reached module-level; the runtime is
+           only how it gets to a kit that may not import it. */
+        openExternal: openExternalHref,
         dispatch,
       }}
     >

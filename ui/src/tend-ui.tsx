@@ -194,6 +194,18 @@ export interface TendViewRuntime {
   readonly context: TendCanvasContext
   readonly titleId: string
   readonly affordances?: SessionAffordances
+  /** The order this person dragged the region's cards into, by session id —
+   *  a preference the shell remembers for them, absent until they move one.
+   *  The sessions arrive already in it; a drawn section applies it to its
+   *  session cards without disturbing the object rows the context drew. */
+  readonly cardOrder?: readonly string[]
+  /** The shell's hand on a link that leaves Tend, answering whether it took
+   *  the click. A webview swallows a new-window navigation, so `ExternalLink`
+   *  offers the address to the shell first; `false` — no shell behind the
+   *  canvas, or none installed — leaves the anchor to be an anchor. The
+   *  shell's own opener is installed once (`ui/src/external-links.ts`); this
+   *  is only how it reaches a file that may not import it. */
+  readonly openExternal?: (href: string) => boolean
   /** This context's action dispatcher — the same one `RegionProps` carries,
    *  lent to the runtime so the default interior can offer a CTA without an
    *  authored view. Optional so a harness can render without a daemon. */
@@ -335,6 +347,15 @@ const strongestCardTone = (
   ...readings: readonly CardSlotReading[]
 ): CardTone | undefined => strongestToneOf(readings.map(({ tone }) => tone))
 
+/* A session's own tone: the strongest thing either of its two slots drew.
+   Reading only the context slot would let a card — or a plate speaking for
+   a pile of them, or a closed region's title bar — hide the agent's alarm. */
+const sessionTone = (session: TendCanvasSession): CardTone | undefined =>
+  strongestCardTone(
+    readCardSlot(session.card.context),
+    readCardSlot(session.card.agent),
+  )
+
 /* ————— atoms ————— */
 
 /**
@@ -396,7 +417,16 @@ export function ChipRow({ children }: { readonly children: ReactNode }) {
   return <span className="chip-row">{children}</span>
 }
 
-/** A link that leaves Tend — opens outside, wears the leaving mark. */
+/**
+ * A link that leaves Tend — opens outside, wears the leaving mark.
+ *
+ * Inside the shell the anchor's own navigation goes nowhere: a webview
+ * swallows a new window, which is a link that looks alive and is not. So the
+ * address is offered to the shell first, and the click is handed over when
+ * the shell takes it. Outside the shell — the visual harness in a real
+ * browser — nobody takes it and the anchor behaves the way an anchor
+ * behaves.
+ */
 export function ExternalLink({
   href,
   children,
@@ -404,8 +434,19 @@ export function ExternalLink({
   readonly href: string
   readonly children: ReactNode
 }) {
+  /* Read directly, not through `useRuntime`: a link is the one component an
+     author might reach for outside a region, and it must not throw there. */
+  const openExternal = useContext(RuntimeContext)?.openExternal
   return (
-    <a className="quiet-link" href={href} target="_blank" rel="noreferrer">
+    <a
+      className="quiet-link"
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(event) => {
+        if (openExternal?.(href) === true) event.preventDefault()
+      }}
+    >
       {children}
       <ArrowUpRight size={12} aria-hidden="true" />
     </a>
@@ -606,18 +647,19 @@ export function CardStack({
     return key
   })
 
-  /* The two measured numbers, read from the real layout every render so
-     cards that grow or reorder keep landing exactly: the body's natural
-     height (the slot glides between it and 0), and each card's offset to
-     the pile at the container's top. */
+  /* The two measured numbers, read from the real layout: the body's natural
+     height (the slot glides between it and 0) and each card's offset to the
+     pile at the container's top. The lifts change whenever the cards
+     reorder, so they are read every render; the height is read once here and
+     kept honest by the observer below.
+
+     The shell folds a region on this exact grammar (`ui/src/fold.ts`), and
+     the two are deliberately not one function: this file is copied whole
+     into a context that owns it (§9), so everything it reaches for has to be
+     either a public `tend/ui` export or spelled here. */
   useLayoutEffect(() => {
-    const body = bodyRef.current
     const rows = itemsRef.current
-    if (body === null || rows === null) return
-    body.parentElement?.style.setProperty(
-      "--stack-height",
-      `${body.offsetHeight}px`,
-    )
+    if (rows === null) return
     for (const child of Array.from(rows.children)) {
       if (child instanceof HTMLElement && child.dataset.stackItem === "true") {
         child.style.setProperty("--stack-lift", `${-child.offsetTop}px`)
@@ -625,19 +667,26 @@ export function CardStack({
     }
   })
 
-  /* The body's height is a live number between renders too: a nested
-     stack dealing open, or any card growing, resizes the body without
-     this component rendering — the observer keeps the slot's measured
-     height honest, and the height transition turns the update into a
-     glide. Still no clock: the observer speaks only when layout does. */
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    body?.parentElement?.style.setProperty(
+      "--stack-height",
+      `${body.offsetHeight}px`,
+    )
+  }, [])
+
+  /* The body's height is a live number between renders too: a nested stack
+     dealing open, or any card growing, resizes the body without this
+     component rendering. Still no clock — the observer speaks only when
+     layout does — and it holds the slot and the body it measures, nothing
+     more. */
   useEffect(() => {
     const body = bodyRef.current
     if (body === null || typeof ResizeObserver === "undefined") return
+    const slot = body.parentElement
+    if (slot === null) return
     const follow = new ResizeObserver(() => {
-      body.parentElement?.style.setProperty(
-        "--stack-height",
-        `${body.offsetHeight}px`,
-      )
+      slot.style.setProperty("--stack-height", `${body.offsetHeight}px`)
     })
     follow.observe(body)
     return () => follow.disconnect()
@@ -666,7 +715,7 @@ export function CardStack({
           )}
           <span className="card-stack__edge">
             {fire === undefined ? null : (
-              <span className={`card-stack__fire card-stack__fire--${fire}`} />
+              <span className={`tend-fire tend-fire--${fire}`} />
             )}
             {edge ?? String(items.length)}
           </span>
@@ -1660,7 +1709,7 @@ export function SessionCard({
   const title = titleOf(session)
   const contextSlot = readCardSlot(session.card.context)
   const agentSlot = readCardSlot(session.card.agent)
-  const cardTone = strongestCardTone(contextSlot, agentSlot)
+  const cardTone = sessionTone(session)
   return (
     <SessionEditContext.Provider value={scope}>
       <article
@@ -1857,6 +1906,63 @@ const readRegionDraw = (draw: unknown): RegionDrawReading | null => {
   return { ...(note === undefined ? {} : { note }), sections: sections ?? [] }
 }
 
+/**
+ * The strongest attention anywhere in a region: the same one-strength fold
+ * the plates use, one level up — both card slots of every session, and the
+ * tones of a default draw's items. Only warning and critical are attention;
+ * anything else is the region standing as it stands, and answers
+ * `undefined`. The shell marks a region closed into its title bar with
+ * this, so a closed context can still call for help; a view that folds
+ * something of its own can ask the same question.
+ */
+export const attentionToneOf = (
+  context: TendCanvasContext,
+): "warning" | "critical" | undefined => {
+  const reading = readRegionDraw(context.draw ?? null)
+  const tone = strongestToneOf([
+    ...context.sessions.map(sessionTone),
+    ...(reading === null
+      ? []
+      : reading.sections.flatMap((section) =>
+          section.items.map((item) => item.tone),
+        )),
+  ])
+  return tone === "warning" || tone === "critical" ? tone : undefined
+}
+
+/* The user's card order, applied inside a drawn section: only the rows that
+   stand for a session may move, so an object row the context drew keeps the
+   place the context gave it, and a card the order does not name sits after
+   the ones it does. The shell applies the very same rule to a region's whole
+   session list (`ui/src/card-order.ts`); the two are spelled separately
+   because this file is copied whole into a context that owns it (§9). */
+const orderSessionRows = <
+  Row extends { readonly session: TendCanvasSession | undefined },
+>(
+  rows: readonly Row[],
+  order: readonly string[] | undefined,
+): readonly Row[] => {
+  if (order === undefined || order.length === 0) return rows
+  const slots = rows.flatMap((row, index) =>
+    row.session === undefined ? [] : [index],
+  )
+  if (slots.length < 2) return rows
+  /* Ranked once, by key, rather than searched per comparison. */
+  const rank = new Map(order.map((key, index) => [key, index]))
+  const ranked = slots.map((slot) => ({
+    slot,
+    rank: rank.get(rows[slot].session?.id ?? "") ?? Number.POSITIVE_INFINITY,
+  }))
+  const sorted = [...ranked].sort((left, right) =>
+    left.rank === right.rank ? left.slot - right.slot : left.rank - right.rank,
+  )
+  const next = [...rows]
+  slots.forEach((slot, position) => {
+    next[slot] = rows[sorted[position].slot]
+  })
+  return next
+}
+
 /* One drawn item: the live session's whole card when it stands for one, an
    object row in the card's shell otherwise. */
 function DefaultRegionItemRow({
@@ -1903,7 +2009,7 @@ function DefaultRegionItemRow({
  * outside it.
  */
 export function DefaultContextView() {
-  const { context } = useRuntime()
+  const { context, cardOrder } = useRuntime()
   const reading = readRegionDraw(context.draw ?? null)
   if (reading === null) return <SessionList />
 
@@ -1924,16 +2030,19 @@ export function DefaultContextView() {
         <p className="region-note">{reading.note}</p>
       )}
       {reading.sections.map((section, index) => {
-        const rows = section.items.map((item, itemIndex) => ({
-          item,
-          key: item.key ?? item.sessionId ?? `${index}-${itemIndex}`,
-          session:
-            item.sessionId === undefined
-              ? undefined
-              : context.sessions.find(
-                  (session) => session.id === item.sessionId,
-                ),
-        }))
+        const rows = orderSessionRows(
+          section.items.map((item, itemIndex) => ({
+            item,
+            key: item.key ?? item.sessionId ?? `${index}-${itemIndex}`,
+            session:
+              item.sessionId === undefined
+                ? undefined
+                : context.sessions.find(
+                    (session) => session.id === item.sessionId,
+                  ),
+          })),
+          cardOrder,
+        )
         /* A nameless section cannot fold — the stack's speech needs a name. */
         if (section.label === undefined) {
           return (
@@ -1956,12 +2065,7 @@ export function DefaultContextView() {
                let a stacked section hide the agent's own alarm. */
             tone={strongestToneOf(
               rows.map(({ item, session }) =>
-                session === undefined
-                  ? item.tone
-                  : strongestCardTone(
-                      readCardSlot(session.card.context),
-                      readCardSlot(session.card.agent),
-                    ),
+                session === undefined ? item.tone : sessionTone(session),
               ),
             )}
           >

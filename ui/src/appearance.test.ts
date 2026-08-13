@@ -1,18 +1,13 @@
 import { describe, expect, test } from "bun:test"
 
-const stylesheet = await Bun.file(new URL("./styles.css", import.meta.url)).text()
+import { declaration, rule, stylesheet } from "./stylesheet-reading"
 
-const themeVariables = (selector: string) => {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  const block = stylesheet.match(new RegExp(`${escaped}\\s*\\{([^}]+)\\}`))?.[1]
-  if (block === undefined) throw new Error(`Missing ${selector} theme block`)
-  return new Map(
-    [...block.matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6})/gi)].map((match) => [
-      match[1],
-      match[2],
-    ]),
+const themeVariables = (selector: string) =>
+  new Map(
+    [...rule(selector).matchAll(/(--[\w-]+):\s*(#[0-9a-f]{6})/gi)].map(
+      (match) => [match[1], match[2]],
+    ),
   )
-}
 
 const luminance = (hex: string) => {
   const channels = hex
@@ -32,26 +27,11 @@ const contrast = (foreground: string, background: string) => {
   return (lighter + 0.05) / (darker + 0.05)
 }
 
+/** A stacking order, whether the rule spells it or names a token for it. */
 const zIndex = (selector: string) => {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  const block = stylesheet.match(
-    new RegExp(`^\\s*${escaped}\\s*\\{([^}]+)\\}`, "m"),
-  )?.[1]
-  const raw = block?.match(/z-index:\s*([^;]+)/)?.[1]?.trim()
-  if (raw === undefined) throw new Error(`Missing ${selector} z-index`)
+  const raw = declaration(selector, "z-index")
   const token = raw.match(/^var\((--[\w-]+)\)$/)?.[1]
-  if (token === undefined) return Number(raw)
-  const rootBlock = stylesheet.match(/:root\s*\{([^}]+)\}/)?.[1]
-  const value = rootBlock?.match(new RegExp(`${token}:\\s*(\\d+)`))?.[1]
-  if (value === undefined) throw new Error(`Missing ${token} z-index token`)
-  return Number(value)
-}
-
-const declarations = (selector: string) => {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-  const block = stylesheet.match(new RegExp(`${escaped}\\s*\\{([^}]+)\\}`))?.[1]
-  if (block === undefined) throw new Error(`Missing ${selector} declarations`)
-  return block
+  return Number(token === undefined ? raw : declaration(":root", token))
 }
 
 describe("appearance tokens", () => {
@@ -85,7 +65,7 @@ describe("appearance tokens", () => {
   })
 
   test("uses paper ink for the current session in floating window chrome", () => {
-    expect(declarations(".session-window__session")).toMatch(
+    expect(rule(".session-window__session")).toMatch(
       /\bcolor:\s*var\(--ink\)\s*;/,
     )
   })
@@ -95,6 +75,6 @@ describe("appearance tokens", () => {
     expect(zIndex(".dialog-layer")).toBeGreaterThan(
       zIndex(".session-window-layer"),
     )
-    expect(declarations(".dialog-layer")).toMatch(/\binset:\s*0\s*;/)
+    expect(rule(".dialog-layer")).toMatch(/\binset:\s*0\s*;/)
   })
 })

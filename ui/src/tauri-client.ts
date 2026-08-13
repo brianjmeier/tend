@@ -736,13 +736,19 @@ export const createTauriTendClient = (
     const isCurrent = () => attempt === streamAttempt
     const channel = (options.createChannel ?? createTauriChannel)()
     let receivedEvent = false
+    /* The settings as they stand now, not as they stood when this stream
+       opened. A snapshot arrives on every canvas tick, and republishing the
+       booted-with settings under it silently undid whatever the person had
+       just saved — the appearance they chose snapped back a tick later. The
+       stream's own copy remains the fallback for a state that has none. */
+    const currentSettings = () => state.settings ?? settings
     const consumer = createNativeCanvasTransportDecoder({
       onSnapshot: (snapshot) => {
         if (!isCurrent()) return
         lastSnapshot = snapshot
         connectionRecoveryAttempts = 0
         finishAutomaticRecovery()
-        publish({ status: "ready", settings, snapshot })
+        publish({ status: "ready", settings: currentSettings(), snapshot })
       },
       onProtocolFailure: (detail) => {
         if (!isCurrent()) return
@@ -753,7 +759,7 @@ export const createTauriTendClient = (
               code: "protocol-unavailable",
               message: `Tend received invalid canvas data (${detail}). Retry to reconnect.`,
             },
-            settings,
+            currentSettings(),
           ),
         )
       },
@@ -772,15 +778,15 @@ export const createTauriTendClient = (
            heard over it. */
         streamAttempt += 1
         finishAutomaticRecovery()
-        publish(unavailableState(LOCAL_BUILD_SKEW_ISSUE, settings))
+        publish(unavailableState(LOCAL_BUILD_SKEW_ISSUE, currentSettings()))
       },
       onClosed: () => {
         if (!isCurrent()) return
         if (lastSnapshot !== undefined) {
-          void scheduleAutomaticRecovery(settings)
+          void scheduleAutomaticRecovery(currentSettings())
           return
         }
-        publish(unavailableState(lostConnectionIssue(), settings))
+        publish(unavailableState(lostConnectionIssue(), currentSettings()))
       },
     })
     channel.onmessage = (event) => {
