@@ -2,13 +2,13 @@ import { Leaf } from "lucide-react"
 import { createRoot } from "react-dom/client"
 import type { ComponentType } from "react"
 
-import PlannerView from "../../examples/contexts/planner/tend.view"
 import PrBabysittersView from "../../examples/contexts/pr-babysitters/tend.view"
 import PrReviewersView from "../../examples/contexts/pr-reviewers/tend.view"
 import ShellsView from "../../examples/contexts/shells/tend.view"
 import WorkersView from "../../examples/contexts/workers/tend.view"
 import type { TendCanvasContext } from "./client"
 import {
+  DefaultContextView,
   RegionFrame,
   RegionTitle,
   TendViewProvider,
@@ -107,30 +107,53 @@ const contexts: Array<{
       id: "planner",
       title: "Planner",
       updatedRevision: 1,
-      draw: {
-        tickets: empty
-          ? []
-          : [
+      /* The planner ships no view: its loop draws the default components'
+         own region shape and the default view renders it whole. */
+      draw: empty
+        ? { note: "No assigned tickets.", sections: [] }
+        : {
+            sections: [
               {
-                identifier: "TEN-15",
-                title: "Ship workers",
-                url: "https://linear.app/tend/issue/TEN-15",
-                project: "Canvas",
+                label: "Canvas",
+                items: [
+                  {
+                    key: "TEN-15",
+                    title: "Ship workers",
+                    chips: ["TEN-15"],
+                    href: "https://linear.app/tend/issue/TEN-15",
+                    sessionId: "plan-15",
+                  },
+                  {
+                    key: "TEN-16",
+                    title: "Ship planner",
+                    chips: ["TEN-16"],
+                    href: "https://linear.app/tend/issue/TEN-16",
+                    action: {
+                      label: "Plan",
+                      name: "plan",
+                      input: { identifier: "TEN-16" },
+                    },
+                  },
+                ],
               },
               {
-                identifier: "TEN-16",
-                title: "Ship planner",
-                url: "https://linear.app/tend/issue/TEN-16",
-                project: "Canvas",
-              },
-              {
-                identifier: "TEN-17",
-                title: "Polish templates",
-                url: "https://linear.app/tend/issue/TEN-17",
-                project: null,
+                label: "No project",
+                items: [
+                  {
+                    key: "TEN-17",
+                    title: "Polish templates",
+                    chips: ["TEN-17"],
+                    href: "https://linear.app/tend/issue/TEN-17",
+                    action: {
+                      label: "Plan",
+                      name: "plan",
+                      input: { identifier: "TEN-17" },
+                    },
+                  },
+                ],
               },
             ],
-      },
+          },
       view: null,
       pendingVersion: null,
       sessions: empty
@@ -138,7 +161,7 @@ const contexts: Array<{
         : [session("plan-15", "TEN-15 · Ship workers", null)],
       frame: null,
     },
-    View: PlannerView,
+    View: DefaultContextView,
   },
   {
     context: {
@@ -218,7 +241,14 @@ function TemplateRegion({
 }) {
   const titleId = `template-context-${index}`
   return (
-    <TendViewProvider runtime={{ context, titleId, affordances }}>
+    <TendViewProvider
+      runtime={{
+        context,
+        titleId,
+        affordances,
+        dispatch: () => new Promise(() => {}),
+      }}
+    >
       <section
         className={`context-region${index === contexts.length - 1 ? " context-region--wide" : ""}`}
         aria-labelledby={titleId}

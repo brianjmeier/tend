@@ -25,12 +25,53 @@ const launchFor = (ticket: LinearTicket): Launch => ({
   ],
 })
 
+/* The loop restates the region as the default components' own shape
+   (`PlannerRegion` mirrors tend/ui's `DefaultRegionDraw`): tickets grouped
+   the way Linear groups them, each with its facts, its link out, and either
+   the user-only Plan CTA or — once one exists — its live session's card
+   standing in the ticket's place. No view file exists; the default view
+   renders all of it. */
 export const refreshPlanner = async (
   tend: Tend<PlannerRegion>,
+  ctx: ContextProps,
   readTickets: () => Promise<LinearTicket[]> = () =>
     assignedLinearTickets(createCommandRunner(tend)),
 ): Promise<void> => {
-  await tend.draw({ tickets: await readTickets() })
+  const tickets = await readTickets()
+  if (tickets.length === 0) {
+    await tend.draw({ note: "No assigned tickets.", sections: [] })
+    return
+  }
+  const groups = new Map<string | null, LinearTicket[]>()
+  for (const ticket of tickets) {
+    groups.set(ticket.project, [...(groups.get(ticket.project) ?? []), ticket])
+  }
+  await tend.draw({
+    sections: [...groups].map(([project, members]) => ({
+      label: project ?? "No project",
+      items: members.map((ticket) => {
+        const session = ctx.sessions.find(
+          (candidate) =>
+            identifierFrom(candidate.displayName) === ticket.identifier,
+        )
+        return {
+          key: ticket.identifier,
+          title: ticket.title,
+          chips: [ticket.identifier],
+          href: ticket.url,
+          ...(session === undefined
+            ? {
+                action: {
+                  label: "Plan",
+                  name: "plan",
+                  input: { identifier: ticket.identifier },
+                },
+              }
+            : { sessionId: session.id }),
+        }
+      }),
+    })),
+  })
 }
 
 export const planTicket = async (
@@ -83,7 +124,7 @@ export default defineContext<PlannerRegion>({
   machine: local({ terminal: zellij() }),
   loop: {
     every: "30s",
-    run: (tend) => refreshPlanner(tend),
+    run: (tend, ctx) => refreshPlanner(tend, ctx),
   },
   actions: {
     plan: {

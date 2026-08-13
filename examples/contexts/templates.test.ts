@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { existsSync } from "node:fs"
 import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve, sep } from "node:path"
@@ -88,9 +89,13 @@ describe("the copied context templates", () => {
           directoryName: id,
           stateDirectory,
         })
-        const view = await buildContextViewModule(
-          join(copiedDirectory, "tend.view.tsx"),
-        )
+        /* A view is optional (§8): a template that draws the default region
+           shape ships none, and the default view is its face. When one
+           exists it must build through the real pipeline. */
+        const viewPath = join(copiedDirectory, "tend.view.tsx")
+        const view = existsSync(viewPath)
+          ? await buildContextViewModule(viewPath)
+          : null
         const sourceFiles = await Array.fromAsync(
           new Bun.Glob("**/*.{ts,tsx}").scan({
             cwd: copiedDirectory,
@@ -120,7 +125,7 @@ describe("the copied context templates", () => {
         if (userOnly !== undefined) {
           expect(context.actions?.[userOnly]?.access).toBe("user")
         }
-        expect(view.length).toBeGreaterThan(0)
+        if (view !== null) expect(view.length).toBeGreaterThan(0)
         expect(testFiles.length).toBeGreaterThan(0)
         expect(tests.success).toBe(true)
         if (id !== "shells") {

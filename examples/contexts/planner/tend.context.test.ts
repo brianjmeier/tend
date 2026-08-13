@@ -37,15 +37,74 @@ const recordingTend = () => {
 }
 
 describe("the Planner context", () => {
-  test("draws assigned tickets and starts nothing", async () => {
+  test("draws assigned tickets in the default region shape and starts nothing", async () => {
     const recording = recordingTend()
 
-    await refreshPlanner(recording.tend, async () => [ticket])
+    await refreshPlanner(
+      recording.tend,
+      { id: "planner", title: "Planner", sessions: [] },
+      async () => [ticket],
+    )
 
-    expect(recording.regions).toEqual([{ tickets: [ticket] }])
+    expect(recording.regions).toEqual([
+      {
+        sections: [
+          {
+            label: "Canvas",
+            items: [
+              {
+                key: "TEN-16",
+                title: "Ship planner",
+                chips: ["TEN-16"],
+                href: "https://linear.app/tend/issue/TEN-16",
+                action: {
+                  label: "Plan",
+                  name: "plan",
+                  input: { identifier: "TEN-16" },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ])
     expect(recording.spawned).toEqual([])
     expect(recording.revived).toEqual([])
     expect(recording.renamed).toEqual([])
+  })
+
+  test("a ticket whose session exists draws the session standing in its place", async () => {
+    const recording = recordingTend()
+
+    await refreshPlanner(
+      recording.tend,
+      {
+        id: "planner",
+        title: "Planner",
+        sessions: [
+          { id: "plan-live", displayName: "TEN-16 · Ship planner", alive: true },
+        ],
+      },
+      async () => [ticket],
+    )
+
+    const item = recording.regions[0]?.sections?.[0]?.items?.[0]
+    expect(item?.sessionId).toBe("plan-live")
+    expect(item?.action).toBeUndefined()
+  })
+
+  test("no assigned tickets draws the empty note, not an empty grid", async () => {
+    const recording = recordingTend()
+
+    await refreshPlanner(
+      recording.tend,
+      { id: "planner", title: "Planner", sessions: [] },
+      async () => [],
+    )
+
+    expect(recording.regions).toEqual([
+      { note: "No assigned tickets.", sections: [] },
+    ])
   })
 
   test("Plan names one new session for the refetched ticket", async () => {

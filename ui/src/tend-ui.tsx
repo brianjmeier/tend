@@ -1385,7 +1385,7 @@ export function DefaultContextView() {
         </section>
       ))}
       {loose.length === 0 ? (
-        drewNothing ? (
+        drewNothing && reading.note === undefined ? (
           <EmptyState />
         ) : null
       ) : (
