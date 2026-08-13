@@ -62,8 +62,30 @@ scratchpad `codex-review-{44f59213,00d44c2d}.log`.
    from another. context-discovery.ts is the other session's dirty file —
    hands off until coordinated.
 
-## Standing triage
+## Outcomes (Brian's triage, applied same day)
 
-Fix-now candidates awaiting Brian's go: merge 1–3 (kit-local) and SDK 1
-(session-host reservation). Brian decisions: merge 4, merge 5, SDK 2.
-Coordinate with the other session: merge 6. Polish queue: SDK 3, SDK 4.
+All ten findings closed:
+
+- **SDK 1** → `848b31d9`: an owned removal holds the session id across
+  custody stop → hook → commit; move/revive/second-removal refuse while
+  held, a queued move re-judges the hold inside its own commit.
+- **SDK 2** → `80700ade` (examples) + brian-setup (uncommitted there —
+  tree still untracked): all three reactive specialist contexts gained
+  restore; brian-setup got `specialist-recipes.ts` (durable per-slot
+  recipe before the clone, kept past reclamation) since a clone's
+  metadata died with it. Personal suite 136/0.
+- **SDK 3** → in `848b31d9`: `requireRestorableCanvas` judged before the
+  restore hook and again at commit.
+- **SDK 4, merge 1–3** → `ff8864ef`: generation-guarded mail reads,
+  duplicate-key sessions fall to the tail, child-keyed stack items,
+  plates fold both card slots.
+- **merge 4** → `c38084a0`: Brian ruled AGAINST remounting — the law now
+  publishes `SessionMail` instead of imposing it.
+- **merge 5** → `54528eb9`: Brian ruled the policy OUT of the kit —
+  PullRequestStack + PullRequest moved to `examples/ui/`, imported as
+  `@ui/pull-request-stack`; ratchet sweeps the shared layer; his
+  personal views never imported it. Rule of record: workflow policy is
+  source we give the user with a template, never a `tend/ui` export.
+- **merge 6** → `8cb9ef9c`: shared-ui root follows the logical context
+  directory (the protected-file concern dissolved — its dirty state had
+  been committed in `44f59213`).
