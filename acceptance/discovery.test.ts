@@ -42,7 +42,6 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     headRefName: FIXTURE_BRANCH,
     state: "OPEN" as const,
     checks: "failing" as const,
-    reviewRequested: true,
   }
 
   describe("A1 — discovery draws objects and starts nothing", () => {

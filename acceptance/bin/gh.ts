@@ -19,7 +19,6 @@ type Fixture = {
     headRefName: string
     state: "OPEN" | "CLOSED" | "MERGED"
     checks: "passing" | "running" | "failing"
-    reviewRequested?: boolean
     authored?: boolean
   }>
 }
@@ -65,9 +64,11 @@ if (argv[0] === "api" && argv[1] === "graphql") {
   if (argv.some((argument) => argument.startsWith("after="))) {
     refuse("the fixture never reports another page")
   }
-  const wanted = search!.includes("review-requested:@me")
-    ? (candidate: Fixture["pullRequests"][number]) =>
-        candidate.reviewRequested === true
+  /* The minus form must be judged first: "-author:@me" contains "author:@me",
+     and matching the substring would silently answer the reviewers' question
+     with the babysitters' list. */
+  const wanted = search!.includes("-author:@me")
+    ? (candidate: Fixture["pullRequests"][number]) => candidate.authored !== true
     : search!.includes("author:@me")
       ? (candidate: Fixture["pullRequests"][number]) => candidate.authored === true
       : refuse(`unknown search ${search}`)
