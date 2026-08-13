@@ -228,6 +228,81 @@ describe("the PR Reviewers view", () => {
     ])
   })
 
+  test("a branching tree becomes multiple stacks — a fork can't share one", () => {
+    const tree = [
+      region.pullRequests[0]!,
+      region.pullRequests[1]!,
+      {
+        ...region.pullRequests[0]!,
+        number: 43,
+        title: "Fork",
+        headRefName: "fork",
+        baseRefName: "base",
+      },
+      {
+        ...region.pullRequests[0]!,
+        number: 44,
+        title: "Fork top",
+        headRefName: "fork-top",
+        baseRefName: "fork",
+      },
+      {
+        ...region.pullRequests[1]!,
+        number: 45,
+        title: "Trunk top",
+        headRefName: "trunk-top",
+        baseRefName: "top",
+        checks: { state: "passing" as const, failing: [] },
+      },
+    ]
+    const treeContext = { ...context, draw: { pullRequests: tree }, sessions: [] }
+    const view = render(
+      <TendViewProvider runtime={{ context: treeContext, titleId: "reviewers-title" }}>
+        <PrReviewersView
+          draw={{ pullRequests: tree }}
+          sessions={[]}
+          frame={null}
+          dispatch={async () => ({})}
+        />
+      </TendViewProvider>,
+    )
+
+    /* One tree, one section: the lowest child carries the line on, and the
+       fork folds into a nested stack in place, its plate saying #43. */
+    const labels = Array.from(
+      view.container.querySelectorAll(".section-label"),
+    ).map((label) => label.textContent)
+    expect(labels).toEqual(["Stack #40", "#43"])
+    expect(
+      view.getByRole("button", { name: "Stack Stack #40" }).textContent,
+    ).toContain("5")
+
+    /* The side branch starts sealed — navigation, not a second stack. */
+    expect(view.getByText("Fork").closest("[inert]")).not.toBeNull()
+    expect(view.getByText("Fork top").closest("[inert]")).not.toBeNull()
+    const forkPlate = view.getByRole("button", { name: "Unstack #43" })
+    expect(forkPlate.textContent).toContain("2")
+    /* The failing #42 lives on the trunk, not in the branch. */
+    expect(forkPlate.querySelector(".card-stack__fire--critical")).toBeNull()
+
+    /* Dealing the branch opens its own line: 43 on 40, then 44 on 43. */
+    fireEvent.click(forkPlate)
+    expect(view.getByText("Fork").closest("[inert]")).toBeNull()
+    expect(view.getByText("Fork top").closest("[inert]")).toBeNull()
+    const crumbs = view
+      .getAllByText(/^on #/)
+      .map((crumb) => crumb.textContent)
+    expect(crumbs).toEqual(["on #40", "on #43", "on #40", "on #42"])
+
+    /* Pressing the whole section flat carries the trunk's fire. */
+    fireEvent.click(view.getByRole("button", { name: "Stack Stack #40" }))
+    expect(
+      view
+        .getByRole("button", { name: "Unstack Stack #40" })
+        .querySelector(".card-stack__fire--critical"),
+    ).not.toBeNull()
+  })
+
   test("does not stack a fork branch that collides with a base branch name", () => {
     const pullRequests = [
       {

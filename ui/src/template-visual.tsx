@@ -96,6 +96,38 @@ const pullRequests = [
     isCrossRepository: false,
     checks: { state: "failing" as const, failing: ["test"] },
   },
+  /* The tree is not linear: #43 forks off #40 beside #42, and each branch
+     grows on — two stacks that share a base. */
+  {
+    number: 43,
+    title: "Board drag",
+    url: "https://github.com/brianjmeier/michiadas/pull/43",
+    state: "OPEN",
+    headRefName: "board-drag",
+    baseRefName: "canvas-base",
+    isCrossRepository: false,
+    checks: { state: "passing" as const, failing: [] },
+  },
+  {
+    number: 44,
+    title: "Board drop",
+    url: "https://github.com/brianjmeier/michiadas/pull/44",
+    state: "OPEN",
+    headRefName: "board-drop",
+    baseRefName: "board-drag",
+    isCrossRepository: false,
+    checks: { state: "running" as const, failing: [] },
+  },
+  {
+    number: 45,
+    title: "Template polish",
+    url: "https://github.com/brianjmeier/michiadas/pull/45",
+    state: "OPEN",
+    headRefName: "template-polish",
+    baseRefName: "template-views",
+    isCrossRepository: false,
+    checks: { state: "passing" as const, failing: [] },
+  },
 ]
 
 const contexts: Array<{

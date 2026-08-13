@@ -1,6 +1,9 @@
+import type { ReactNode } from "react"
+
 import {
   ActionButton,
   CardShell,
+  CardStack,
   EmptyState,
   ExternalLink,
   Section,
@@ -46,55 +49,56 @@ const chipsFor = (pullRequest: PullRequest): string[] => [
     : []),
 ]
 
-const stackInfo = (pullRequests: PullRequest[]) => {
+type StackNode = {
+  pullRequest: PullRequest
+  children: StackNode[]
+}
+
+/* Pull requests chain into a tree by branch names — not always a line.
+   The tree stays one stack you navigate: a linear run flows flat, and at
+   a fork each side branch folds into a stack of its own, in place, dealt
+   open as you walk down. A fork's head lives in another repo, so a
+   cross-repository pull request never parents by branch name; and one
+   the walk cannot reach (a branch-name cycle) is still drawn — nothing
+   hidden. */
+const treeInfo = (pullRequests: PullRequest[]): StackNode[] => {
   const byHead = new Map(
     pullRequests
       .filter((pullRequest) => !pullRequest.isCrossRepository)
       .map((pullRequest) => [pullRequest.headRefName, pullRequest]),
   )
-  const parentOf = (pullRequest: PullRequest): PullRequest | undefined =>
-    byHead.get(pullRequest.baseRefName)
-  const rootOf = (pullRequest: PullRequest): PullRequest => {
-    let current = pullRequest
-    const visited = new Set<number>()
-    while (!visited.has(current.number)) {
-      visited.add(current.number)
-      const parent = parentOf(current)
-      if (parent === undefined) break
-      current = parent
-    }
-    return current
-  }
-  const depthOf = (pullRequest: PullRequest): number => {
-    let depth = 0
-    let current = pullRequest
-    const visited = new Set<number>()
-    while (!visited.has(current.number)) {
-      visited.add(current.number)
-      const parent = parentOf(current)
-      if (parent === undefined) break
-      depth += 1
-      current = parent
-    }
-    return depth
-  }
-  const groups = new Map<number, PullRequest[]>()
-  for (const pullRequest of pullRequests) {
-    const root = rootOf(pullRequest).number
-    groups.set(root, [...(groups.get(root) ?? []), pullRequest])
-  }
-  return [...groups]
-    .sort(([left], [right]) => left - right)
-    .map(([root, members]) => ({
-      root,
-      members: members.sort(
-        (left, right) =>
-          depthOf(left) - depthOf(right) || left.number - right.number,
+  const childrenOf = (parent: PullRequest): PullRequest[] =>
+    parent.isCrossRepository
+      ? []
+      : pullRequests
+          .filter((child) => child.baseRefName === parent.headRefName)
+          .sort((left, right) => left.number - right.number)
+
+  const placed = new Set<number>()
+  const build = (pullRequest: PullRequest): StackNode => {
+    placed.add(pullRequest.number)
+    return {
+      pullRequest,
+      children: childrenOf(pullRequest).flatMap((child) =>
+        placed.has(child.number) ? [] : [build(child)],
       ),
-      parentOf,
-      depthOf,
-    }))
+    }
+  }
+  const inOrder = [...pullRequests].sort(
+    (left, right) => left.number - right.number,
+  )
+  const roots: StackNode[] = []
+  for (const root of inOrder.filter(
+    (pullRequest) => byHead.get(pullRequest.baseRefName) === undefined,
+  ))
+    if (!placed.has(root.number)) roots.push(build(root))
+  for (const leftover of inOrder)
+    if (!placed.has(leftover.number)) roots.push(build(leftover))
+  return roots
 }
+
+const sizeOf = (node: StackNode): number =>
+  1 + node.children.reduce((sum, child) => sum + sizeOf(child), 0)
 
 /**
  * The region is the world, not the work: every authored pull request is
@@ -155,50 +159,74 @@ export default function PrBabysittersView({
     )
   }
 
+  const crumb = (number: number) => (
+    <p
+      style={{
+        margin: 0,
+        color: tokens.color.muted,
+        fontFamily: tokens.font.sans,
+        fontSize: 10,
+      }}
+    >
+      {`on #${number}`}
+    </p>
+  )
+
+  const anyCritical = (node: StackNode): boolean =>
+    checkTone(node.pullRequest) === "critical" ||
+    node.children.some(anyCritical)
+
+  /* One stack, navigated: the run flows flat, and at a fork each side
+     branch folds into its own stack right where it leaves — the lowest
+     number carries the line on. */
+  const branchRows = (
+    node: StackNode,
+    depth: number,
+    parent?: number,
+  ): ReactNode[] => {
+    const { pullRequest, children } = node
+    const [runsOn, ...forks] = children
+    return [
+      <div
+        key={pullRequest.number}
+        style={{ display: "grid", gap: 2, paddingLeft: depth * 22 }}
+      >
+        {parent === undefined ? null : crumb(parent)}
+        {row(pullRequest)}
+      </div>,
+      ...forks.map((fork) => (
+        <div
+          key={`fork-${fork.pullRequest.number}`}
+          style={{ paddingLeft: (depth + 1) * 22 }}
+        >
+          <CardStack
+            speech={`#${fork.pullRequest.number}`}
+            label={`#${fork.pullRequest.number}`}
+            edge={String(sizeOf(fork))}
+            {...(anyCritical(fork) ? { fire: "critical" as const } : {})}
+          >
+            {branchRows(fork, 0, pullRequest.number)}
+          </CardStack>
+        </div>
+      )),
+      ...(runsOn === undefined
+        ? []
+        : branchRows(runsOn, depth + 1, pullRequest.number)),
+    ]
+  }
+
   return (
     <SessionList>
-      {stackInfo(pullRequests).map((stack) => {
-        if (stack.members.length === 1) return row(stack.members[0]!)
+      {treeInfo(pullRequests).map((root) => {
+        if (sizeOf(root) === 1) return row(root.pullRequest)
         return (
           <Section
-            key={stack.root}
-            label={`Stack #${stack.root}`}
-            count={stack.members.length}
-            tone={
-              stack.members.some(
-                (pullRequest) => checkTone(pullRequest) === "critical",
-              )
-                ? "critical"
-                : undefined
-            }
+            key={root.pullRequest.number}
+            label={`Stack #${root.pullRequest.number}`}
+            count={sizeOf(root)}
+            tone={anyCritical(root) ? "critical" : undefined}
           >
-            {stack.members.map((pullRequest) => {
-              const parent = stack.parentOf(pullRequest)
-              return (
-                <div
-                  key={pullRequest.number}
-                  style={{
-                    display: "grid",
-                    gap: 2,
-                    paddingLeft: stack.depthOf(pullRequest) * 22,
-                  }}
-                >
-                  {parent === undefined ? null : (
-                    <p
-                      style={{
-                        margin: 0,
-                        color: tokens.color.muted,
-                        fontFamily: tokens.font.sans,
-                        fontSize: 10,
-                      }}
-                    >
-                      {`on #${parent.number}`}
-                    </p>
-                  )}
-                  {row(pullRequest)}
-                </div>
-              )
-            })}
+            {branchRows(root, 0)}
           </Section>
         )
       })}

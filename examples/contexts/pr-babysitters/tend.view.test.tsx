@@ -186,6 +186,52 @@ describe("the PR Babysitters view", () => {
     expect(view.getByText("No open pull requests you authored.")).toBeDefined()
   })
 
+  test("a branching tree becomes multiple stacks — a fork can't share one", () => {
+    const tree = [
+      region.pullRequests[0]!,
+      region.pullRequests[1]!,
+      {
+        ...region.pullRequests[0]!,
+        number: 43,
+        title: "Fork",
+        headRefName: "fork",
+        baseRefName: "base",
+      },
+      {
+        ...region.pullRequests[0]!,
+        number: 44,
+        title: "Fork top",
+        headRefName: "fork-top",
+        baseRefName: "fork",
+      },
+    ]
+    const treeContext = { ...context, draw: { pullRequests: tree }, sessions: [] }
+    const view = render(
+      <TendViewProvider runtime={{ context: treeContext, titleId: "babysitters-title" }}>
+        <PrBabysittersView
+          draw={{ pullRequests: tree }}
+          sessions={[]}
+          frame={null}
+          dispatch={async () => ({})}
+        />
+      </TendViewProvider>,
+    )
+
+    /* One tree, one section: the lowest child carries the line on, and the
+       fork folds into a nested stack in place. Its side starts sealed —
+       navigation, not a second stack — and deals open on its own. */
+    const labels = Array.from(
+      view.container.querySelectorAll(".section-label"),
+    ).map((label) => label.textContent)
+    expect(labels).toEqual(["Stack #40", "#43"])
+    expect(view.getByText("Fork").closest("[inert]")).not.toBeNull()
+    expect(view.getByText("Fork top").closest("[inert]")).not.toBeNull()
+    const forkPlate = view.getByRole("button", { name: "Unstack #43" })
+    expect(forkPlate.textContent).toContain("2")
+    fireEvent.click(forkPlate)
+    expect(view.getByText("Fork top").closest("[inert]")).toBeNull()
+  })
+
   test("does not stack a fork branch that collides with a base branch name", () => {
     const pullRequests = [
       {
