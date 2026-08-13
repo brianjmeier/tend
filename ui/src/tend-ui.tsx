@@ -20,7 +20,6 @@ import {
   Archive,
   ArrowUpRight,
   Check,
-  ChevronRight,
   Mail,
   Pencil,
   Play,
@@ -28,10 +27,13 @@ import {
   X,
 } from "lucide-react"
 import {
+  Children,
   createContext,
   useContext,
-  useId,
+  useLayoutEffect,
+  useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react"
@@ -514,47 +516,166 @@ export function Stack({ children }: { readonly children: ReactNode }) {
   return <div className="tend-stack">{children}</div>
 }
 
-/* ————— the fold —————
-   One collapse grammar for everything that holds more. The fold mark is the
-   handle — chevron and count in one small pill, the same pill at every
-   scale — and two dresses wear it: `Section`, a named group that folds to
-   its header (a room: open by default), and `Disclosure`, a card that holds
-   its contents underneath (a drawer: closed by default). Same mark, same
-   motion, same speech; only the dress differs. A fire inside a fold stays
-   visible: the strongest warning or critical tone inside marks the pill. */
+/* ————— the fold: stacked cards —————
+   One containment primitive for everything that holds more: a stack of
+   cards. Closed, the cards ARE the component — pressed flat into their
+   edges, one edge per card up to three, the count and any fire riding the
+   top edge. The stack itself is the only handle: clicking it deals the
+   cards out, each rising from the pile into its slot; the hand-drawn
+   arrow at the foot stacks them back, bottom card first. Nothing floats
+   anywhere else — the thing you click is the thing that moves. Every
+   travel distance and both heights are measured from the real layout,
+   never guessed, so the motion is exact for any mix of cards and rows.
+   Open state is component state — a snapshot tick never re-stacks what
+   the user dealt out. */
 
-/** The fold's handle: the chevron, the count, and the bubbled-up fire. */
-function FoldMark({
-  open,
-  count,
-  tone,
-}: {
-  readonly open: boolean
-  readonly count?: number
-  readonly tone?: CardTone
-}) {
-  const fire = tone === "warning" || tone === "critical" ? tone : undefined
+/** The arrow the hand drew — bowed shaft, open head. Stacks the cards back. */
+function DrawnUpArrow() {
   return (
-    <span
-      className={`fold-badge${open ? " fold-badge--open" : ""}${
-        fire === undefined ? "" : ` fold-badge--${fire}`
-      }`}
-    >
-      <ChevronRight size={12} aria-hidden="true" />
-      {count === undefined ? null : (
-        <span className="fold-badge__count">{count}</span>
-      )}
-    </span>
+    <svg width="15" height="18" viewBox="0 0 15 18" aria-hidden="true">
+      <path
+        d="M7.8 16.2 C 7.1 12.6, 8.1 8.6, 7.4 4.3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+      <path
+        d="M4.2 8.1 C 5.3 6.7, 6.4 5.4, 7.4 4 C 8.6 5.6, 9.9 6.9, 11.2 7.9"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   )
 }
 
 /**
- * A named group that folds: the eyebrow row is the handle — the label, the
- * rule, and the fold mark — and one click folds the group to its header.
- * The count keeps speaking while folded so nothing is silently gone, and a
- * warning or critical inside marks the fold itself. Open by default: a
- * section is a room, not a drawer. Open state is component state — a
- * snapshot tick never folds a section the user opened.
+ * The stack of cards. `speech` names it whole — "Unstack <speech>" /
+ * "Stack <speech>"; the top edge says `edge` (the card count unless told
+ * otherwise) and wears the fire while pressed, so stacking never hides one
+ * silently.
+ *
+ * The state is one synchronous fact — open or pressed — and every bit of
+ * motion is a CSS transition between those two class states: the two slots
+ * trade their `grid-template-rows` (0fr ↔ 1fr, so no height is ever
+ * measured for the container), and each card slides between its slot and
+ * the pile with its own delay — travel first, press second, bottom card
+ * leading the gather. Transitions, not phases: a click mid-flight simply
+ * reverses, and no clock runs anywhere. Pressed cards are not removed;
+ * they are sealed — `inert` and hidden from the tree — which is what the
+ * tests assert. The only measurement is each card's travel distance, a
+ * layout read after render. Open state is component state — a snapshot
+ * tick never re-stacks what the user dealt out.
+ */
+export function CardStack({
+  speech,
+  edge,
+  fire,
+  defaultOpen = false,
+  children,
+}: {
+  /** The stack's name, spoken whole: "Unstack <speech>" / "Stack <speech>". */
+  readonly speech: string
+  /** What the pressed stack's top edge prints; defaults to the card count. */
+  readonly edge?: string
+  /** The strongest state pressed inside, marked on the edge. */
+  readonly fire?: "warning" | "critical"
+  readonly defaultOpen?: boolean
+  readonly children: ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  const itemsRef = useRef<HTMLDivElement | null>(null)
+  const items = Children.toArray(children)
+
+  /* Each card's travel is its real offset to the pile at the container's
+     top — a layout read, no clock. Re-measured every render, so cards that
+     grow or reorder keep landing exactly. */
+  useLayoutEffect(() => {
+    const rows = itemsRef.current
+    if (rows === null) return
+    for (const child of Array.from(rows.children)) {
+      if (child instanceof HTMLElement && child.dataset.stackItem === "true") {
+        child.style.setProperty("--stack-lift", `${-child.offsetTop}px`)
+      }
+    }
+  })
+
+  if (items.length === 0) return null
+  return (
+    <div className={`card-stack${open ? " card-stack--open" : ""}`}>
+      <div
+        className="card-stack__face-slot"
+        inert={open}
+        aria-hidden={open || undefined}
+      >
+        <button
+          className="card-stack__face"
+          type="button"
+          aria-expanded={false}
+          aria-label={`Unstack ${speech}`}
+          onClick={() => setOpen(true)}
+        >
+          {Array.from({ length: Math.min(items.length, 3) }, (_, index) => (
+            <span
+              key={index}
+              className={`card-stack__line card-stack__line--${index + 1}`}
+            />
+          ))}
+          <span className="card-stack__edge">
+            {fire === undefined ? null : (
+              <span className={`card-stack__fire card-stack__fire--${fire}`} />
+            )}
+            {edge ?? String(items.length)}
+          </span>
+        </button>
+      </div>
+      <div
+        className="card-stack__body-slot"
+        inert={!open}
+        aria-hidden={!open || undefined}
+      >
+        <div className="card-stack__body">
+          <div className="card-stack__items" ref={itemsRef}>
+            {items.map((item, index) => (
+              <div
+                key={index}
+                className="card-stack__item"
+                data-stack-item="true"
+                style={
+                  {
+                    "--stack-index": index,
+                    "--stack-rindex": items.length - 1 - index,
+                  } as CSSProperties
+                }
+              >
+                <div className="card-stack__press">{item}</div>
+              </div>
+            ))}
+          </div>
+          <button
+            className="card-stack__up"
+            type="button"
+            aria-expanded={true}
+            aria-label={`Stack ${speech}`}
+            onClick={() => setOpen(false)}
+          >
+            <DrawnUpArrow />
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A named group of stacked cards: the eyebrow names the place, the stack
+ * under it carries the whole interaction. Open by default — a section is
+ * a room, not a drawer; folded, the section is literally its cards
+ * pressed flat, the count and any warning or critical still speaking
+ * from the top edge.
  */
 export function Section({
   label,
@@ -565,41 +686,33 @@ export function Section({
 }: {
   readonly label: string
   readonly count?: number
-  /** The strongest state inside — only warning and critical mark the fold. */
+  /** The strongest state inside — only warning and critical mark the stack. */
   readonly tone?: DefaultCardDraw["tone"]
   readonly defaultOpen?: boolean
   readonly children: ReactNode
 }) {
-  const [open, setOpen] = useState(defaultOpen)
-  const innerId = useId()
   return (
     <section className="tend-section">
-      <button
-        className="tend-section__head"
-        type="button"
-        aria-expanded={open}
-        aria-controls={innerId}
-        onClick={() => setOpen((standing) => !standing)}
-      >
+      <span className="tend-section__head">
         <span className="section-label">{label}</span>
-        <FoldMark open={open} count={count} tone={tone} />
-      </button>
-      {!open ? null : (
-        <div className="tend-section__body" id={innerId}>
-          {children}
-        </div>
-      )}
+      </span>
+      <CardStack
+        speech={label}
+        {...(count === undefined ? {} : { edge: String(count) })}
+        {...(tone === "warning" || tone === "critical" ? { fire: tone } : {})}
+        defaultOpen={defaultOpen}
+      >
+        {children}
+      </CardStack>
     </section>
   )
 }
 
 /**
- * A folder: a summary row that visibly holds more, and one click that
- * reveals it. Closed, the holder's card sits on peeking sheets with the
- * fold mark on its edge; open, the interior is an inset column behind a
- * hairline. The same fold grammar as `Section`, in the drawer dress. Open
- * state is component state — a snapshot tick never closes a folder the
- * user opened.
+ * A folder: the holder's card sitting on its own pressed stack. Closed by
+ * default — a drawer, not a room; the same stacked-cards grammar as
+ * `Section`, fed rows instead of cards. Open state is component state — a
+ * snapshot tick never re-stacks a folder the user dealt out.
  */
 export function Disclosure({
   label,
@@ -609,50 +722,27 @@ export function Disclosure({
   summary,
   children,
 }: {
-  /** What opening reveals, spoken whole: "Show <label>" / "Hide <label>". */
+  /** What unstacking reveals, spoken whole: "Unstack <label>" / "Stack <label>". */
   readonly label: string
   readonly count?: number
-  /** The strongest state inside — only warning and critical mark the fold. */
+  /** The strongest state inside — only warning and critical mark the stack. */
   readonly tone?: DefaultCardDraw["tone"]
   readonly defaultOpen?: boolean
   /** The always-visible layer — typically the holder's own card. */
   readonly summary: ReactNode
   readonly children: ReactNode
 }) {
-  const [open, setOpen] = useState(defaultOpen)
-  const innerId = useId()
   return (
-    <div className={`disclosure${open ? " disclosure--open" : ""}`}>
-      <div className="disclosure__deck">
-        {summary}
-        {open ? null : (
-          <>
-            <span
-              className="disclosure__sheet disclosure__sheet--one"
-              aria-hidden="true"
-            />
-            <span
-              className="disclosure__sheet disclosure__sheet--two"
-              aria-hidden="true"
-            />
-          </>
-        )}
-        <button
-          className="disclosure__badge"
-          type="button"
-          aria-expanded={open}
-          aria-controls={innerId}
-          aria-label={`${open ? "Hide" : "Show"} ${label}`}
-          onClick={() => setOpen((standing) => !standing)}
-        >
-          <FoldMark open={open} count={count} tone={tone} />
-        </button>
-      </div>
-      {!open ? null : (
-        <div className="disclosure__rows" id={innerId}>
-          {children}
-        </div>
-      )}
+    <div className="disclosure">
+      {summary}
+      <CardStack
+        speech={label}
+        {...(count === undefined ? {} : { edge: String(count) })}
+        {...(tone === "warning" || tone === "critical" ? { fire: tone } : {})}
+        defaultOpen={defaultOpen}
+      >
+        {children}
+      </CardStack>
     </div>
   )
 }
@@ -1525,18 +1615,15 @@ export function DefaultContextView() {
                   (session) => session.id === item.sessionId,
                 ),
         }))
-        const body = (
-          <div className="session-grid">
-            {rows.map(({ item, key, session }) => (
-              <DefaultRegionItemRow key={key} item={item} session={session} />
-            ))}
-          </div>
-        )
-        /* A nameless section cannot fold — the fold's speech needs a name. */
+        /* A nameless section cannot fold — the stack's speech needs a name. */
         if (section.label === undefined) {
           return (
             <section className="region-section" key={index}>
-              {body}
+              <div className="session-grid">
+                {rows.map(({ item, key, session }) => (
+                  <DefaultRegionItemRow key={key} item={item} session={session} />
+                ))}
+              </div>
             </section>
           )
         }
@@ -1556,7 +1643,9 @@ export function DefaultContextView() {
               ),
             )}
           >
-            {body}
+            {rows.map(({ item, key, session }) => (
+              <DefaultRegionItemRow key={key} item={item} session={session} />
+            ))}
           </Section>
         )
       })}

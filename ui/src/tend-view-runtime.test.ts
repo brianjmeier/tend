@@ -133,7 +133,6 @@ describe("the complete view runtime surface", () => {
       "Archive",
       "ArrowUpRight",
       "Check",
-      "ChevronRight",
       "Mail",
       "Pencil",
       "Play",

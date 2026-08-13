@@ -100,25 +100,36 @@ describe("the Workers view", () => {
       </TendViewProvider>,
     )
 
-    const heads = view.getAllByRole("button", { name: /Canvas|No project/ })
-    expect(heads.map((head) => head.textContent)).toEqual([
-      "Canvas1",
-      "No project1",
-    ])
+    /* The named project files first; the projectless gather last. */
+    const labels = Array.from(
+      view.container.querySelectorAll(".section-label"),
+    ).map((label) => label.textContent)
+    expect(labels).toEqual(["Canvas", "No project"])
     expect(view.getByText("TEN-15 · Ship workers")).toBeDefined()
 
     /* The project is the section, not a chip on the card. */
     expect(view.queryByText("Canvas", { selector: ".tend-chip" })).toBeNull()
 
-    /* The projectless worker's fire marks its section's fold. */
+    /* Stacking a project seals its cards; the count keeps speaking and
+       the other section stands untouched. */
+    fireEvent.click(view.getByRole("button", { name: "Stack Canvas" }))
     expect(
-      heads[1]?.querySelector(".fold-badge--critical"),
+      view.getByText("TEN-15 · Ship workers").closest("[inert]"),
     ).not.toBeNull()
+    expect(
+      view.getByRole("button", { name: "Unstack Canvas" }).textContent,
+    ).toContain("1")
+    expect(
+      view.getByText("TEN-17 · Polish templates").closest("[inert]"),
+    ).toBeNull()
 
-    /* Folding a project leaves its header and count speaking. */
-    fireEvent.click(heads[0]!)
-    expect(view.queryByText("TEN-15 · Ship workers")).toBeNull()
-    expect(view.getByText("TEN-17 · Polish templates")).toBeDefined()
+    /* The projectless worker's fire marks its pressed stack. */
+    fireEvent.click(view.getByRole("button", { name: "Stack No project" }))
+    expect(
+      view
+        .getByRole("button", { name: "Unstack No project" })
+        .querySelector(".card-stack__fire--critical"),
+    ).not.toBeNull()
   })
 
   test("with no project anywhere, the plain list stands — no noise header", () => {

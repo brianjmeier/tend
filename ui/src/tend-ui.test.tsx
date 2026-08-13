@@ -940,17 +940,22 @@ describe("the default region draw", () => {
     ])
   })
 
-  test("a drawn section folds to its header — the count keeps speaking", () => {
+  test("a drawn section stacks flat — the count keeps speaking", () => {
     const view = inRegion(
       <DefaultContextView />,
       aContext({ draw: aRegionDraw(), sessions: [] }),
     )
 
-    const head = view.getByRole("button", { name: /Registro/ })
-    expect(head.getAttribute("aria-expanded")).toBe("true")
-    fireEvent.click(head)
-    expect(view.queryByText("REG-12 · wheel picker snaps")).toBeNull()
-    expect(view.getByText("1")).toBeDefined()
+    const arrow = view.getByRole("button", { name: "Stack Registro" })
+    expect(arrow.getAttribute("aria-expanded")).toBe("true")
+    fireEvent.click(arrow)
+    /* Pressed cards are sealed, not removed. */
+    expect(
+      view.getByText("REG-12 · wheel picker snaps").closest("[inert]"),
+    ).not.toBeNull()
+    const pressed = view.getByRole("button", { name: "Unstack Registro" })
+    expect(pressed.getAttribute("aria-expanded")).toBe("false")
+    expect(pressed.textContent).toContain("1")
   })
 
   test("an item a session stands for renders the live card, not a row", () => {
@@ -1028,16 +1033,24 @@ describe("the authored middle", () => {
       </Disclosure>,
     )
 
-    expect(view.queryByText("idempotency worker")).toBeNull()
-    expect(view.getByText("2")).toBeDefined()
-    const spine = view.getByRole("button", {
-      name: "Show the 2 workers inside checkout",
+    /* Closed by default: the worker is sealed under the pressed stack. */
+    expect(
+      view.getByText("idempotency worker").closest("[inert]"),
+    ).not.toBeNull()
+    const pressed = view.getByRole("button", {
+      name: "Unstack the 2 workers inside checkout",
     })
-    fireEvent.click(spine)
-    expect(view.getByText("idempotency worker")).toBeDefined()
-    expect(spine.getAttribute("aria-expanded")).toBe("true")
+    expect(pressed.getAttribute("aria-expanded")).toBe("false")
+    expect(pressed.textContent).toContain("2")
+    fireEvent.click(pressed)
+    expect(view.getByText("idempotency worker").closest("[inert]")).toBeNull()
+    expect(
+      view
+        .getByRole("button", { name: "Stack the 2 workers inside checkout" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true")
 
-    /* A snapshot tick re-renders the region; the folder stays open. */
+    /* A snapshot tick re-renders the region; the stack stays dealt out. */
     view.rerender(
       <TendViewProvider
         runtime={{ context: aContext(), titleId: "context-title-0" }}
@@ -1047,38 +1060,47 @@ describe("the authored middle", () => {
         </Disclosure>
       </TendViewProvider>,
     )
-    expect(view.getByText("idempotency worker")).toBeDefined()
+    expect(view.getByText("idempotency worker").closest("[inert]")).toBeNull()
   })
 
-  test("a section folds to its header, and the count keeps speaking", () => {
+  test("a section stacks flat, and the count keeps speaking", () => {
     const view = inRegion(
       <Section label="Canvas" count={2}>
         <p>idempotency worker</p>
+        <p>payment worker</p>
       </Section>,
     )
 
-    /* A section is a room: open by default. */
-    expect(view.getByText("idempotency worker")).toBeDefined()
-    const head = view.getByRole("button", { name: /Canvas/ })
-    expect(head.getAttribute("aria-expanded")).toBe("true")
+    /* A section is a room: open by default, nothing sealed. */
+    expect(view.getByText("idempotency worker").closest("[inert]")).toBeNull()
+    const arrow = view.getByRole("button", { name: "Stack Canvas" })
+    expect(arrow.getAttribute("aria-expanded")).toBe("true")
 
-    fireEvent.click(head)
-    expect(view.queryByText("idempotency worker")).toBeNull()
-    expect(head.getAttribute("aria-expanded")).toBe("false")
-    expect(view.getByText("2")).toBeDefined()
+    fireEvent.click(arrow)
+    expect(
+      view.getByText("idempotency worker").closest("[inert]"),
+    ).not.toBeNull()
+    const pressed = view.getByRole("button", { name: "Unstack Canvas" })
+    expect(pressed.getAttribute("aria-expanded")).toBe("false")
+    expect(pressed.textContent).toContain("2")
+
+    /* And the pressed stack deals back out. */
+    fireEvent.click(pressed)
+    expect(view.getByText("payment worker").closest("[inert]")).toBeNull()
   })
 
-  test("a fire inside a fold marks the fold itself", () => {
+  test("a fire pressed inside marks the stack's edge", () => {
     const view = inRegion(
-      <Section label="Canvas" count={1} tone="critical">
+      <Section label="Canvas" count={1} tone="critical" defaultOpen={false}>
         <p>failing worker</p>
       </Section>,
     )
 
+    expect(view.getByText("failing worker").closest("[inert]")).not.toBeNull()
     expect(
       view
-        .getByRole("button", { name: /Canvas/ })
-        .querySelector(".fold-badge--critical"),
+        .getByRole("button", { name: "Unstack Canvas" })
+        .querySelector(".card-stack__fire--critical"),
     ).not.toBeNull()
   })
 

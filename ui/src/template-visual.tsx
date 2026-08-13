@@ -54,25 +54,21 @@ function WorkersProjectsView({ sessions }: RegionProps) {
   return (
     <Stack>
       <Section label="Canvas" count={1}>
-        <SessionList>
-          <Disclosure
-            label={`the ${inside.length} workers inside ${head.displayName}`}
-            count={inside.length}
-            summary={<SessionCard session={head} />}
-          >
-            {inside.map((worker) => (
-              <SessionRow key={worker.id} session={worker} />
-            ))}
-          </Disclosure>
-        </SessionList>
+        <Disclosure
+          label={`the ${inside.length} workers inside ${head.displayName}`}
+          count={inside.length}
+          summary={<SessionCard session={head} />}
+        >
+          {inside.map((worker) => (
+            <SessionRow key={worker.id} session={worker} />
+          ))}
+        </Disclosure>
       </Section>
       {loose.length === 0 ? null : (
         <Section label="No project" count={loose.length}>
-          <SessionList>
-            {loose.map((worker) => (
-              <SessionCard key={worker.id} session={worker} />
-            ))}
-          </SessionList>
+          {loose.map((worker) => (
+            <SessionCard key={worker.id} session={worker} />
+          ))}
         </Section>
       )}
     </Stack>

@@ -116,7 +116,6 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "Archive",
     "ArrowUpRight",
     "Check",
-    "ChevronRight",
     "Mail",
     "Pencil",
     "Play",
@@ -126,6 +125,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
   "tend/ui": Object.freeze([
     "ActionButton",
     "CardShell",
+    "CardStack",
     "Chip",
     "ChipRow",
     "DefaultContextView",

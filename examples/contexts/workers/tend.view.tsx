@@ -54,11 +54,9 @@ export default function WorkersView({
           count={members.length}
           tone={strongestTone(members)}
         >
-          <SessionList>
-            {members.map((session) => (
-              <SessionCard key={session.id} session={session} />
-            ))}
-          </SessionList>
+          {members.map((session) => (
+            <SessionCard key={session.id} session={session} />
+          ))}
         </Section>
       ))}
     </Stack>

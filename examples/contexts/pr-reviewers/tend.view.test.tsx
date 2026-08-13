@@ -113,11 +113,8 @@ describe("the PR Reviewers view", () => {
       </TendViewProvider>,
     )
 
-    const stackHead = view.getByRole("button", { name: /Stack #40/ })
-    expect(stackHead.getAttribute("aria-expanded")).toBe("true")
-    expect(view.getByText("2")).toBeDefined()
-    /* The failing CI inside marks the stack's fold itself. */
-    expect(stackHead.querySelector(".fold-badge--critical")).not.toBeNull()
+    const stackArrow = view.getByRole("button", { name: "Stack Stack #40" })
+    expect(stackArrow.getAttribute("aria-expanded")).toBe("true")
     expect(view.getByText("on #40")).toBeDefined()
     expect(view.getByText("CI failing").closest(".session-card--critical")).not.toBeNull()
     const links = view.getAllByRole("link", { name: "GitHub" })
@@ -133,6 +130,12 @@ describe("the PR Reviewers view", () => {
         ),
       ).toBe(false),
     )
+
+    /* Pressing the stack flat leaves the count and the fire speaking. */
+    fireEvent.click(stackArrow)
+    const pressed = view.getByRole("button", { name: "Unstack Stack #40" })
+    expect(pressed.textContent).toContain("2")
+    expect(pressed.querySelector(".card-stack__fire--critical")).not.toBeNull()
   })
 
   test("a reviewed pull request wears its session card instead of the call to action", () => {
