@@ -164,6 +164,28 @@ export const removeReviewCheckout = async (
   await workspaces.remove(number)
 }
 
+/**
+ * The other half of the same ownership (§6): a restore returns the archived
+ * record, and the record's retained launch still points at the checkout this
+ * context prepared and then removed — so the owner reprovisions before the
+ * record comes back. Restoring takes the one path spawn took, `prepare`, which
+ * re-reads the pull request and lands the same `pr-<number>` checkout; it is
+ * idempotent, so a restore retried after a refusal succeeds. A session with no
+ * pull request identity never had a checkout. A failure here speaks for itself
+ * and refuses the restore, leaving the session archived and safe to retry.
+ */
+export const restoreReviewCheckout = async (
+  tend: Tend<ReviewerRegion, ReviewerCard>,
+  session: { displayName: string },
+  workspaces: ReviewWorkspaces = createReviewWorkspaces({
+    runner: createCommandRunner(tend),
+  }),
+): Promise<void> => {
+  const number = numberFrom(session.displayName)
+  if (number === undefined) return
+  await workspaces.prepare(number)
+}
+
 export default defineContext<ReviewerRegion, ReviewerCard>({
   id: reviewerContextId,
   title: "PR Reviewers",
@@ -174,6 +196,7 @@ export default defineContext<ReviewerRegion, ReviewerCard>({
   },
   sessionLifecycle: {
     remove: (tend, event) => removeReviewCheckout(tend, event.session),
+    restore: (tend, session) => restoreReviewCheckout(tend, session),
   },
   actions: {
     review: {

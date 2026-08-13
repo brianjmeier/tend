@@ -4,6 +4,7 @@ import type { Tend } from "tend"
 import context, {
   observeReviewRequests,
   removeReviewCheckout,
+  restoreReviewCheckout,
   startReview,
 } from "./tend.context"
 import type { PullRequest, ReviewerCard, ReviewerRegion } from "./types"
@@ -283,6 +284,54 @@ describe("the PR Reviewers context", () => {
     ).rejects.toThrow("cleanup failed")
   })
 
+  test("the lifecycle hook re-prepares the checkout of the session returning", async () => {
+    const recording = recordingTend()
+    const workspace = recordingWorkspaces()
+
+    await restoreReviewCheckout(
+      recording.tend,
+      { displayName: "#42 · Ship canvas" },
+      workspace.workspaces,
+    )
+    expect(workspace.prepares).toEqual([42])
+
+    await restoreReviewCheckout(
+      recording.tend,
+      { displayName: "scratch" },
+      workspace.workspaces,
+    )
+    expect(workspace.prepares).toEqual([42])
+  })
+
+  test("a restore retried after a refusal re-prepares the same checkout", async () => {
+    const recording = recordingTend()
+    const workspace = recordingWorkspaces()
+    let refuse = true
+    const prepare = workspace.workspaces.prepare
+    workspace.workspaces.prepare = async (number) => {
+      if (refuse) {
+        refuse = false
+        throw new Error("The review checkout is not clean.")
+      }
+      return prepare(number)
+    }
+
+    await expect(
+      restoreReviewCheckout(
+        recording.tend,
+        { displayName: "#42 · Ship canvas" },
+        workspace.workspaces,
+      ),
+    ).rejects.toThrow("The review checkout is not clean.")
+
+    await restoreReviewCheckout(
+      recording.tend,
+      { displayName: "#42 · Ship canvas" },
+      workspace.workspaces,
+    )
+    expect(workspace.prepares).toEqual([42])
+  })
+
   test("keeps an open PR after its review request is satisfied", async () => {
     const recording = recordingTend()
 
@@ -317,5 +366,6 @@ describe("the PR Reviewers context", () => {
       "Start the review session for an incoming pull request.",
     )
     expect(typeof context.sessionLifecycle?.remove).toBe("function")
+    expect(typeof context.sessionLifecycle?.restore).toBe("function")
   })
 })

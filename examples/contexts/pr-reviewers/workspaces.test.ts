@@ -329,6 +329,30 @@ describe("review workspaces", () => {
     ).rejects.toThrow()
   })
 
+  test("re-prepares the checkout a removal deleted, so a restore can return it", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-reviewers-"))
+    roots.push(root)
+    const workspaces = createReviewWorkspaces({
+      root,
+      runner: repositoryRunner({ head: "a".repeat(40) }),
+    })
+
+    const prepared = await workspaces.prepare(42)
+    await workspaces.remove(42)
+    await expect(stat(prepared.checkout)).rejects.toThrow()
+
+    const restored = await workspaces.prepare(42)
+    expect(restored.checkout).toBe(prepared.checkout)
+    expect((await stat(restored.checkout)).isDirectory()).toBe(true)
+    expect((await stat(join(restored.checkout, ".git"))).isDirectory()).toBe(
+      true,
+    )
+    /* Idempotent: the restore that already landed prepares the same checkout
+       again without disturbing it. */
+    expect((await workspaces.prepare(42)).checkout).toBe(prepared.checkout)
+    expect((await stat(restored.checkout)).isDirectory()).toBe(true)
+  })
+
   test("retries cleanup after an interruption in quarantine", async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-reviewers-"))
     roots.push(root)
