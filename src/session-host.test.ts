@@ -3536,6 +3536,91 @@ describe("session lifecycle hooks (§6)", () => {
     await world.writer.close()
   })
 
+  test("a move cannot win while the owner is releasing the session", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Contested")
+    let entered!: () => void
+    const running = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    world.hooks.onRemove = async () => {
+      entered()
+      await held
+    }
+
+    const archive = world.host.verbsFor("workers").archive(id)
+    await running
+    /* The hook may already have deleted the session's workspace, so the move
+       must not be able to leave it living somewhere else. */
+    const moved = await world.host
+      .userVerbs()
+      .move(id, "planner")
+      .then(() => undefined, (error: unknown) => error)
+    release()
+    await archive
+
+    expect((moved as Error).message).toBe(
+      `The session "${id}" is being archived; it can be moved once that finishes.`,
+    )
+    expect(sessionsOf(world.writer, "planner")).toEqual([])
+    expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
+      id,
+    ])
+    await world.writer.close()
+  })
+
+  test("a move already queued when the archive begins refuses at its commit", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Overtaken")
+    /* The move passes its own precheck first and only then reaches the
+       writer's queue; the archive claims the session before it gets there. */
+    const moved = world.host
+      .userVerbs()
+      .move(id, "planner")
+      .then(() => undefined, (error: unknown) => error)
+    const archive = world.host.verbsFor("workers").archive(id)
+
+    expect((await moved) instanceof Error).toBe(true)
+    expect(((await moved) as Error).message).toBe(
+      `The session "${id}" is being archived; it can be moved once that finishes.`,
+    )
+    await archive
+    expect(world.hooks.removals.map((call) => call.contextId)).toEqual([
+      "workers",
+    ])
+    expect(sessionsOf(world.writer, "planner")).toEqual([])
+    expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
+      id,
+    ])
+    await world.writer.close()
+  })
+
+  test("a restore whose context left the canvas never reaches the owner's hook", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Homeless")
+    await world.host.userVerbs().archive(id)
+    await world.writer.write((document) => ({
+      ...document,
+      contexts: document.contexts.filter((context) => context.id !== "workers"),
+    }))
+
+    await expect(world.host.userVerbs().restore(id)).rejects.toThrow(
+      `The context "workers" is not on the canvas; restore after it returns.`,
+    )
+
+    /* Reprovisioning is expensive; a restore that could never commit must
+       not have asked for it. */
+    expect(world.hooks.restores).toEqual([])
+    expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
+      id,
+    ])
+    await world.writer.close()
+  })
+
   test("a remove hook may archive the other sessions it owns — nested calls take the same one path", async () => {
     const world = await lifecycleWorld()
     const first = await spawnOwned(world, "First")

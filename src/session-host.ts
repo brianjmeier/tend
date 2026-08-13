@@ -1064,6 +1064,34 @@ export const createSessionHost = (options: {
     }
   }
 
+  /** §6's window is wider than the hook it dispatches: a `remove` hook may
+   *  take the session's workspace with it, and the fail-closed commit that
+   *  follows protects only the record. So an owned archive or kill holds the
+   *  session from the custody stop through its own commit, and every verb
+   *  that would compete for that custody refuses while the hold stands — a
+   *  move that won mid-hook would leave a live session on the canvas whose
+   *  resources the hook had already released. */
+  const heldForRemoval = new Map<string, SessionRemovalReason>()
+
+  const holdForRemoval = (
+    id: string,
+    reason: SessionRemovalReason,
+  ): (() => void) => {
+    heldForRemoval.set(id, reason)
+    return () => {
+      if (heldForRemoval.get(id) === reason) heldForRemoval.delete(id)
+    }
+  }
+
+  /** `clause` names what the caller wanted, in the verb's own voice. */
+  const refuseHeldForRemoval = (id: string, clause: string): void => {
+    const reason = heldForRemoval.get(id)
+    if (reason === undefined) return
+    speakably(
+      `The session "${id}" is being ${reason === "archive" ? "archived" : "killed"}; ${clause} once that finishes.`,
+    )
+  }
+
   const dispatchRemoval = (
     id: string,
     owner: string,
@@ -1195,73 +1223,83 @@ export const createSessionHost = (options: {
     )
     const lifecycleOwner = found.session.lifecycleOwner?.contextId
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
-    const adapter = adapterFor(found.contextId, found.session.terminal)
-    const terminalSessionId = found.session.terminalSessionId
-    const expected = incarnationOf(found.session)
-    let killedExternally = false
-    /* §11: the user must be able to kill what a removed context left
-       behind. A gone adapter means the terminal side is beyond reach —
-       the record still leaves, loudly noted, like archive's stance. */
-    if (adapter === undefined) {
-      console.error(
-        `[tend] the "${found.session.terminal}" adapter behind "${id}" is gone; removing the record — its terminal session, if any, is beyond reach.`,
-      )
-    } else if (terminalSessionId !== null) {
-      await throughAdapter(
-        found.contextId,
-        () => adapter.kill(terminalSessionId),
-        {
-          lease,
-          compensate: async () => markTerminalDead(id, terminalSessionId),
-        },
-      )
-      killedExternally = true
-    }
+    refuseHeldForRemoval(id, "it can be killed")
+    /* Only an owned kill dispatches a hook, so only an owned kill has side
+       effects the commit cannot take back — an unowned one keeps its old,
+       narrower span. */
+    const releaseHold =
+      lifecycleOwner === undefined ? () => {} : holdForRemoval(id, "kill")
     try {
-      /* §5's ordering: custody is stopped above, the owner's hook runs here —
-         outside the writer lock — and only its success reaches the commit
-         below. A refusal leaves the stopped session resting on the canvas. */
-      if (lifecycleOwner !== undefined) {
-        await dispatchRemoval(id, lifecycleOwner, "kill", found.session)
-      }
-      await writer.write((document: StateDocument) => {
-        lease?.assertLive()
-        const current = requireCurrentIncarnation(
-          document,
-          id,
-          expected,
-          `The session "${id}" left the canvas mid-kill.`,
-          isIncarnationOrItsDeath,
+      const adapter = adapterFor(found.contextId, found.session.terminal)
+      const terminalSessionId = found.session.terminalSessionId
+      const expected = incarnationOf(found.session)
+      let killedExternally = false
+      /* §11: the user must be able to kill what a removed context left
+         behind. A gone adapter means the terminal side is beyond reach —
+         the record still leaves, loudly noted, like archive's stance. */
+      if (adapter === undefined) {
+        console.error(
+          `[tend] the "${found.session.terminal}" adapter behind "${id}" is gone; removing the record — its terminal session, if any, is beyond reach.`,
         )
-        if (
-          credentialToken !== undefined &&
-          current.session.token !== credentialToken
-        ) {
-          speakably("The Tend session credential is invalid.")
-        }
-        requireOwnership(
-          id,
-          current.contextId,
-          withinContextId,
-          "a context kills only its own sessions",
+      } else if (terminalSessionId !== null) {
+        await throughAdapter(
+          found.contextId,
+          () => adapter.kill(terminalSessionId),
+          {
+            lease,
+            compensate: async () => markTerminalDead(id, terminalSessionId),
+          },
         )
-        return {
-          ...document,
-          contexts: document.contexts.map((candidate) => ({
-            ...candidate,
-            sessions: candidate.sessions.filter(
-              (session) => session.id !== id,
-            ),
-          })),
-        }
-      })
-    } catch (error) {
-      if (killedExternally && terminalSessionId !== null) {
-        await markTerminalDead(id, terminalSessionId)
+        killedExternally = true
       }
-      throw error
+      try {
+        /* §5's ordering: custody is stopped above, the owner's hook runs here —
+           outside the writer lock — and only its success reaches the commit
+           below. A refusal leaves the stopped session resting on the canvas. */
+        if (lifecycleOwner !== undefined) {
+          await dispatchRemoval(id, lifecycleOwner, "kill", found.session)
+        }
+        await writer.write((document: StateDocument) => {
+          lease?.assertLive()
+          const current = requireCurrentIncarnation(
+            document,
+            id,
+            expected,
+            `The session "${id}" left the canvas mid-kill.`,
+            isIncarnationOrItsDeath,
+          )
+          if (
+            credentialToken !== undefined &&
+            current.session.token !== credentialToken
+          ) {
+            speakably("The Tend session credential is invalid.")
+          }
+          requireOwnership(
+            id,
+            current.contextId,
+            withinContextId,
+            "a context kills only its own sessions",
+          )
+          return {
+            ...document,
+            contexts: document.contexts.map((candidate) => ({
+              ...candidate,
+              sessions: candidate.sessions.filter(
+                (session) => session.id !== id,
+              ),
+            })),
+          }
+        })
+      } catch (error) {
+        if (killedExternally && terminalSessionId !== null) {
+          await markTerminalDead(id, terminalSessionId)
+        }
+        throw error
+      }
+      pruneAdapterRegistry()
+    } finally {
+      releaseHold()
     }
-    pruneAdapterRegistry()
   }
 
   const reviveSession = async (
@@ -1278,6 +1316,9 @@ export const createSessionHost = (options: {
       "a context revives only its own sessions",
     )
     if (found.session.alive) return
+    /* A revive during a removal would hand the owner's hook a session whose
+       custody it just released — the same interleaving move is refused for. */
+    refuseHeldForRemoval(id, "it can be revived")
     const expected = incarnationOf(found.session)
     const adapter = adapterFor(found.contextId, found.session.terminal)
     if (adapter === undefined) {
@@ -1366,6 +1407,7 @@ export const createSessionHost = (options: {
       withinContextId,
       "move belongs to the current owner, and to the user",
     )
+    refuseHeldForRemoval(id, "it can be moved")
     const destination = hostingPort?.declaredFacts(targetContextId)
     if (destination === undefined) {
       speakably(`The context "${targetContextId}" is not running.`)
@@ -1385,6 +1427,11 @@ export const createSessionHost = (options: {
     }
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
+      /* A removal that began after this move's precheck is already stopping
+         the session's custody and may already have run its owner's hook. The
+         hold is judged here too, so the queue cannot hand this move a win
+         over resources that no longer exist. */
+      refuseHeldForRemoval(id, "it can be moved")
       const current = requireCurrentIncarnation(
         document,
         id,
@@ -1502,72 +1549,102 @@ export const createSessionHost = (options: {
     )
     const lifecycleOwner = found.session.lifecycleOwner?.contextId
     if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
-    /* The record survives; the terminal's session does not. A gone adapter
-       still archives — the record is the point, and the terminal side is
-       already beyond reach. */
-    const adapter = adapterFor(found.contextId, found.session.terminal)
-    const terminalSessionId = found.session.terminalSessionId
-    const expected = incarnationOf(found.session)
-    let killedExternally = false
-    if (adapter !== undefined && terminalSessionId !== null) {
-      await throughAdapter(
-        found.contextId,
-        () => adapter.kill(terminalSessionId),
-        {
-          lease,
-          compensate: async () => markTerminalDead(id, terminalSessionId),
-        },
-      )
-      killedExternally = true
-    }
+    refuseHeldForRemoval(id, "it can be archived")
+    const releaseHold =
+      lifecycleOwner === undefined ? () => {} : holdForRemoval(id, "archive")
     try {
-      /* §5's ordering, archive's half: custody stopped, then the owner's
-         hook outside the writer lock, and only then the disposition. */
-      if (lifecycleOwner !== undefined) {
-        await dispatchRemoval(id, lifecycleOwner, "archive", found.session)
-      }
-      await writer.write((document: StateDocument) => {
-        lease?.assertLive()
-        /* The world may have moved while the adapter call was in flight — a
-           kill, a move, a rename. The commit archives what stands NOW, or
-           refuses when nothing does; the outer capture is only the wall's
-           precheck. */
-        const current = requireCurrentIncarnation(
-          document,
-          id,
-          expected,
-          `The session "${id}" left the canvas mid-archive.`,
-          isIncarnationOrItsDeath,
+      /* The record survives; the terminal's session does not. A gone adapter
+         still archives — the record is the point, and the terminal side is
+         already beyond reach. */
+      const adapter = adapterFor(found.contextId, found.session.terminal)
+      const terminalSessionId = found.session.terminalSessionId
+      const expected = incarnationOf(found.session)
+      let killedExternally = false
+      if (adapter !== undefined && terminalSessionId !== null) {
+        await throughAdapter(
+          found.contextId,
+          () => adapter.kill(terminalSessionId),
+          {
+            lease,
+            compensate: async () => markTerminalDead(id, terminalSessionId),
+          },
         )
-        if (
-          withinContextId !== undefined &&
-          current.contextId !== withinContextId
-        ) {
-          speakably(
-            `The session "${id}" changed owners mid-archive; it now belongs to "${current.contextId}".`,
-          )
-        }
-        const fresh = current.session
-        return {
-          ...document,
-          contexts: document.contexts.map((candidate) => ({
-            ...candidate,
-            sessions: candidate.sessions.filter((session) => session.id !== id),
-          })),
-          archived: [
-            ...document.archived,
-            {
-              contextId: current.contextId,
-              session: { ...fresh, alive: false },
-            },
-          ],
-        }
-      })
-    } catch (error) {
-      if (killedExternally && terminalSessionId !== null) {
-        await markTerminalDead(id, terminalSessionId)
+        killedExternally = true
       }
-      throw error
+      try {
+        /* §5's ordering, archive's half: custody stopped, then the owner's
+           hook outside the writer lock, and only then the disposition. */
+        if (lifecycleOwner !== undefined) {
+          await dispatchRemoval(id, lifecycleOwner, "archive", found.session)
+        }
+        await writer.write((document: StateDocument) => {
+          lease?.assertLive()
+          /* The world may have moved while the adapter call was in flight — a
+             kill, a move, a rename. The commit archives what stands NOW, or
+             refuses when nothing does; the outer capture is only the wall's
+             precheck. */
+          const current = requireCurrentIncarnation(
+            document,
+            id,
+            expected,
+            `The session "${id}" left the canvas mid-archive.`,
+            isIncarnationOrItsDeath,
+          )
+          if (
+            withinContextId !== undefined &&
+            current.contextId !== withinContextId
+          ) {
+            speakably(
+              `The session "${id}" changed owners mid-archive; it now belongs to "${current.contextId}".`,
+            )
+          }
+          const fresh = current.session
+          return {
+            ...document,
+            contexts: document.contexts.map((candidate) => ({
+              ...candidate,
+              sessions: candidate.sessions.filter(
+                (session) => session.id !== id,
+              ),
+            })),
+            archived: [
+              ...document.archived,
+              {
+                contextId: current.contextId,
+                session: { ...fresh, alive: false },
+              },
+            ],
+          }
+        })
+      } catch (error) {
+        if (killedExternally && terminalSessionId !== null) {
+          await markTerminalDead(id, terminalSessionId)
+        }
+        throw error
+      }
+    } finally {
+      releaseHold()
+    }
+  }
+
+  /** Where a restored record would land: nowhere else may already hold the
+   *  id, and the owning context must be on the canvas to receive it. */
+  const requireRestorableCanvas = (
+    document: StateDocument,
+    id: string,
+    contextId: string,
+  ): void => {
+    if (
+      document.contexts.some((candidate) =>
+        candidate.sessions.some((session) => session.id === id),
+      )
+    ) {
+      speakably(`The session "${id}" is already on the canvas.`)
+    }
+    if (!document.contexts.some((candidate) => candidate.id === contextId)) {
+      speakably(
+        `The context "${contextId}" is not on the canvas; restore after it returns.`,
+      )
     }
   }
 
@@ -1594,6 +1671,11 @@ export const createSessionHost = (options: {
     const lifecycleOwner = entry.session.lifecycleOwner?.contextId
     if (lifecycleOwner !== undefined) {
       refuseNestedDispatch(id, lifecycleOwner)
+      /* Reprovisioning can cost a whole checkout, so the destination is
+         judged against the document as it stands before the hook runs.
+         Authority still lives at the commit below — this only spares the
+         owner work for a restore that was already doomed. */
+      requireRestorableCanvas(writer.current(), id, entry.contextId)
       await dispatchLifecycleHook(
         id,
         lifecycleOwner,
@@ -1625,22 +1707,7 @@ export const createSessionHost = (options: {
         withinContextId,
         "a context restores only its own sessions",
       )
-      if (
-        document.contexts.some((candidate) =>
-          candidate.sessions.some((session) => session.id === id),
-        )
-      ) {
-        speakably(`The session "${id}" is already on the canvas.`)
-      }
-      if (
-        !document.contexts.some(
-          (candidate) => candidate.id === committed.contextId,
-        )
-      ) {
-        speakably(
-          `The context "${committed.contextId}" is not on the canvas; restore after it returns.`,
-        )
-      }
+      requireRestorableCanvas(document, id, committed.contextId)
       return {
         ...document,
         contexts: document.contexts.map((candidate) =>
