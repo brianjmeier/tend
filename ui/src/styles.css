@@ -2927,6 +2927,7 @@ select:focus-visible {
   font-weight: 700;
   letter-spacing: 0.13em;
   text-transform: uppercase;
+  transition: color var(--motion-fast) var(--ease-out);
 }
 
 /* The landing's short rule after an eyebrow — a quiet full stop. */
@@ -2945,21 +2946,33 @@ select:focus-visible {
   gap: 6px;
 }
 
+/* The one dress every text control wears: the same box as .action-button,
+   so "Plan" and "Open" sit on a row as equals. What still tells them apart
+   is the mark, not the weight — a link out carries the leaving arrow. */
 .quiet-link {
   display: inline-flex;
   width: fit-content;
+  min-height: 34px;
   align-items: center;
-  gap: 3px;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-field);
   color: var(--accent);
   font-family: var(--sans);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
+  line-height: 1.2;
   text-decoration: none;
-  transition: var(--transition-hover);
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
 }
 
 .quiet-link:hover {
-  text-decoration: underline;
+  color: var(--accent-hover);
+  background: var(--accent-wash);
 }
 
 .action-button {
@@ -3015,11 +3028,96 @@ select:focus-visible {
   margin-left: auto;
 }
 
-/* The folder as a deck: closed, the holder's card sits on two sheets
-   peeking from underneath with a small count badge on its edge — the
-   containment is visible, the contents are not. One click unfolds the
-   contents inside the holder's footprint as compact rows. Layers, not
-   display: nothing inside is rendered until asked for. */
+/* ————— the fold —————
+   One collapse grammar for everything that holds more. The fold mark is
+   the single handle — chevron, count, and the bubbled-up fire in one small
+   pill — worn by the section's header and the deck's edge alike, so "this
+   holds more" reads identically at every scale. */
+.fold-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 9px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--paper-deep);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1;
+  transition: var(--transition-hover);
+}
+
+/* One chevron, rotated — a turn, not a swap, so the fold visibly hinges. */
+.fold-badge svg {
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.fold-badge--open svg {
+  transform: rotate(90deg);
+}
+
+/* The fire inside a fold stays visible on the handle. */
+.fold-badge--warning::before,
+.fold-badge--critical::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+.fold-badge--warning::before {
+  background: var(--warning-dot);
+}
+
+.fold-badge--critical::before {
+  background: var(--danger);
+}
+
+button:hover > .fold-badge,
+.tend-section__head:hover .fold-badge {
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+/* The section dress: a named group that folds to its eyebrow. The whole
+   header row is one button — label, rule, mark — and the folded header
+   keeps the count speaking, so nothing is silently gone. */
+.tend-section {
+  display: grid;
+  gap: 10px;
+}
+
+.tend-section__head {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tend-section__head:hover .section-label {
+  color: var(--ink);
+}
+
+.tend-section__body {
+  display: grid;
+  gap: 10px;
+  animation: fold-unfold var(--motion-med) var(--ease-out);
+}
+
+/* The deck dress: closed, the holder's card sits on two sheets peeking
+   from underneath with the fold mark on its edge — the containment is
+   visible, the contents are not. One click unfolds the contents inside
+   the holder's footprint as compact rows. Layers, not display: nothing
+   inside is rendered until asked for. */
 .disclosure {
   display: grid;
   gap: 6px;
@@ -3052,33 +3150,18 @@ select:focus-visible {
   opacity: 0.65;
 }
 
+/* The deck's badge is a bare button holding the shared mark on the card's
+   edge; the pill itself is .fold-badge. */
 .disclosure__badge {
   position: absolute;
   z-index: 2;
   right: 14px;
   bottom: -10px;
   display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px 9px;
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  background: var(--paper-deep);
-  color: var(--muted);
+  padding: 0;
+  border: 0;
+  background: transparent;
   cursor: pointer;
-  font-family: var(--mono);
-  font-size: 10px;
-  line-height: 1;
-  transition: var(--transition-hover);
-}
-
-.disclosure__badge:hover {
-  border-color: var(--line);
-  color: var(--ink);
-}
-
-.disclosure__count {
-  font-family: var(--mono);
 }
 
 .disclosure__rows {
@@ -3087,10 +3170,10 @@ select:focus-visible {
   margin-left: 16px;
   padding: 10px 0 4px 12px;
   border-left: 1px solid var(--hairline);
-  animation: disclosure-unfold var(--motion-med) var(--ease-out);
+  animation: fold-unfold var(--motion-med) var(--ease-out);
 }
 
-@keyframes disclosure-unfold {
+@keyframes fold-unfold {
   from {
     opacity: 0;
     transform: translateY(-4px);

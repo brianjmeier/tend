@@ -52,6 +52,8 @@ describe("the copied context templates", () => {
       "session-row",
       "region-section",
       "section-label",
+      "tend-section",
+      "fold-badge",
       "chip-row",
       "quiet-link",
       "action-button",

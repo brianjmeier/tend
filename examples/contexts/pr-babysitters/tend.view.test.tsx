@@ -88,7 +88,7 @@ describe("the PR Babysitters view", () => {
       </TendViewProvider>,
     )
 
-    expect(view.getByText("Stack #40 · 2 PRs")).toBeDefined()
+    expect(view.getByRole("button", { name: /Stack #40/ })).toBeDefined()
     expect(view.getByText("Top")).toBeDefined()
     expect(view.getByText("CI failing").closest(".session-card--critical")).not.toBeNull()
     expect(view.getAllByRole("button", { name: "Babysit" })).toHaveLength(2)
@@ -163,7 +163,7 @@ describe("the PR Babysitters view", () => {
       </TendViewProvider>,
     )
 
-    expect(view.getByText("Stack #40 · 2 PRs")).toBeDefined()
+    expect(view.getByRole("button", { name: /Stack #40/ })).toBeDefined()
     expect(view.getByText("on #40")).toBeDefined()
     expect(view.queryByRole("button", { name: "Babysit" })).toBeNull()
     expect(view.getByText("#42 · Top")).toBeDefined()

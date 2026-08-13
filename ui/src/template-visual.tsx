@@ -11,9 +11,11 @@ import {
   Disclosure,
   RegionFrame,
   RegionTitle,
+  Section,
   SessionCard,
   SessionList,
   SessionRow,
+  Stack,
   TendViewProvider,
   type RegionProps,
   type SessionAffordances,
@@ -40,23 +42,40 @@ const session = (
   card: { context: contextDraw, agent: agentDraw },
 })
 
-/* The Workers region demonstrates the deck: the frontline session's card
-   holds its delegated workers as compact rows, one click away. */
-function WorkersDeckView({ sessions }: RegionProps) {
-  const [head, ...inside] = sessions
+/* The Workers region demonstrates the fold at both scales: projects are
+   sections that fold to their headers, and inside one, the frontline
+   session's card is a deck holding its delegated workers — the same mark
+   on the section's eyebrow and the card's edge. */
+function WorkersProjectsView({ sessions }: RegionProps) {
+  const [head, ...rest] = sessions
   if (head === undefined) return <SessionList />
+  const inside = rest.slice(0, -1)
+  const loose = rest.slice(-1)
   return (
-    <SessionList>
-      <Disclosure
-        label={`the ${inside.length} workers inside ${head.displayName}`}
-        count={inside.length}
-        summary={<SessionCard session={head} />}
-      >
-        {inside.map((worker) => (
-          <SessionRow key={worker.id} session={worker} />
-        ))}
-      </Disclosure>
-    </SessionList>
+    <Stack>
+      <Section label="Canvas" count={1}>
+        <SessionList>
+          <Disclosure
+            label={`the ${inside.length} workers inside ${head.displayName}`}
+            count={inside.length}
+            summary={<SessionCard session={head} />}
+          >
+            {inside.map((worker) => (
+              <SessionRow key={worker.id} session={worker} />
+            ))}
+          </Disclosure>
+        </SessionList>
+      </Section>
+      {loose.length === 0 ? null : (
+        <Section label="No project" count={loose.length}>
+          <SessionList>
+            {loose.map((worker) => (
+              <SessionCard key={worker.id} session={worker} />
+            ))}
+          </SessionList>
+        </Section>
+      )}
+    </Stack>
   )
 }
 
@@ -114,7 +133,7 @@ const contexts: Array<{
             session(
               "worker-15",
               "Checkout implementation",
-              { key: "TEN-15", chips: ["TEN-15", "CANVAS"], tone: "active" },
+              { key: "TEN-15", chips: ["TEN-15"], tone: "active" },
               { title: "reconciling the payment retry path" },
             ),
             session(
@@ -132,7 +151,7 @@ const contexts: Array<{
           ],
       frame: null,
     },
-    View: WorkersDeckView,
+    View: WorkersProjectsView,
   },
   {
     context: {

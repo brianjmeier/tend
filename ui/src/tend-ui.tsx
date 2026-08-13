@@ -20,7 +20,6 @@ import {
   Archive,
   ArrowUpRight,
   Check,
-  ChevronDown,
   ChevronRight,
   Mail,
   Pencil,
@@ -515,16 +514,97 @@ export function Stack({ children }: { readonly children: ReactNode }) {
   return <div className="tend-stack">{children}</div>
 }
 
+/* ————— the fold —————
+   One collapse grammar for everything that holds more. The fold mark is the
+   handle — chevron and count in one small pill, the same pill at every
+   scale — and two dresses wear it: `Section`, a named group that folds to
+   its header (a room: open by default), and `Disclosure`, a card that holds
+   its contents underneath (a drawer: closed by default). Same mark, same
+   motion, same speech; only the dress differs. A fire inside a fold stays
+   visible: the strongest warning or critical tone inside marks the pill. */
+
+/** The fold's handle: the chevron, the count, and the bubbled-up fire. */
+function FoldMark({
+  open,
+  count,
+  tone,
+}: {
+  readonly open: boolean
+  readonly count?: number
+  readonly tone?: CardTone
+}) {
+  const fire = tone === "warning" || tone === "critical" ? tone : undefined
+  return (
+    <span
+      className={`fold-badge${open ? " fold-badge--open" : ""}${
+        fire === undefined ? "" : ` fold-badge--${fire}`
+      }`}
+    >
+      <ChevronRight size={12} aria-hidden="true" />
+      {count === undefined ? null : (
+        <span className="fold-badge__count">{count}</span>
+      )}
+    </span>
+  )
+}
+
+/**
+ * A named group that folds: the eyebrow row is the handle — the label, the
+ * rule, and the fold mark — and one click folds the group to its header.
+ * The count keeps speaking while folded so nothing is silently gone, and a
+ * warning or critical inside marks the fold itself. Open by default: a
+ * section is a room, not a drawer. Open state is component state — a
+ * snapshot tick never folds a section the user opened.
+ */
+export function Section({
+  label,
+  count,
+  tone,
+  defaultOpen = true,
+  children,
+}: {
+  readonly label: string
+  readonly count?: number
+  /** The strongest state inside — only warning and critical mark the fold. */
+  readonly tone?: DefaultCardDraw["tone"]
+  readonly defaultOpen?: boolean
+  readonly children: ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  const innerId = useId()
+  return (
+    <section className="tend-section">
+      <button
+        className="tend-section__head"
+        type="button"
+        aria-expanded={open}
+        aria-controls={innerId}
+        onClick={() => setOpen((standing) => !standing)}
+      >
+        <span className="section-label">{label}</span>
+        <FoldMark open={open} count={count} tone={tone} />
+      </button>
+      {!open ? null : (
+        <div className="tend-section__body" id={innerId}>
+          {children}
+        </div>
+      )}
+    </section>
+  )
+}
+
 /**
  * A folder: a summary row that visibly holds more, and one click that
- * reveals it. The spine carries the chevron the W3 view had to design
- * around, the count of what is inside, and the aria wiring; the interior is
- * an inset column behind a hairline. Open state is component state — a
- * snapshot tick never closes a folder the user opened.
+ * reveals it. Closed, the holder's card sits on peeking sheets with the
+ * fold mark on its edge; open, the interior is an inset column behind a
+ * hairline. The same fold grammar as `Section`, in the drawer dress. Open
+ * state is component state — a snapshot tick never closes a folder the
+ * user opened.
  */
 export function Disclosure({
   label,
   count,
+  tone,
   defaultOpen = false,
   summary,
   children,
@@ -532,6 +612,8 @@ export function Disclosure({
   /** What opening reveals, spoken whole: "Show <label>" / "Hide <label>". */
   readonly label: string
   readonly count?: number
+  /** The strongest state inside — only warning and critical mark the fold. */
+  readonly tone?: DefaultCardDraw["tone"]
   readonly defaultOpen?: boolean
   /** The always-visible layer — typically the holder's own card. */
   readonly summary: ReactNode
@@ -563,14 +645,7 @@ export function Disclosure({
           aria-label={`${open ? "Hide" : "Show"} ${label}`}
           onClick={() => setOpen((standing) => !standing)}
         >
-          {open ? (
-            <ChevronDown size={12} aria-hidden="true" />
-          ) : (
-            <ChevronRight size={12} aria-hidden="true" />
-          )}
-          {count === undefined ? null : (
-            <span className="disclosure__count">{count}</span>
-          )}
+          <FoldMark open={open} count={count} tone={tone} />
         </button>
       </div>
       {!open ? null : (
@@ -1392,7 +1467,7 @@ function DefaultRegionItemRow({
           </ActionButton>
         )}
         {item.href === undefined ? null : (
-          <ExternalLink href={item.href}>open</ExternalLink>
+          <ExternalLink href={item.href}>Open</ExternalLink>
         )}
       </>
     )
@@ -1439,28 +1514,52 @@ export function DefaultContextView() {
       {reading.note === undefined ? null : (
         <p className="region-note">{reading.note}</p>
       )}
-      {reading.sections.map((section, index) => (
-        <section className="region-section" key={section.label ?? index}>
-          {section.label === undefined ? null : (
-            <SectionLabel>{section.label}</SectionLabel>
-          )}
+      {reading.sections.map((section, index) => {
+        const rows = section.items.map((item, itemIndex) => ({
+          item,
+          key: item.key ?? item.sessionId ?? `${index}-${itemIndex}`,
+          session:
+            item.sessionId === undefined
+              ? undefined
+              : context.sessions.find(
+                  (session) => session.id === item.sessionId,
+                ),
+        }))
+        const body = (
           <div className="session-grid">
-            {section.items.map((item, itemIndex) => (
-              <DefaultRegionItemRow
-                key={item.key ?? item.sessionId ?? `${index}-${itemIndex}`}
-                item={item}
-                session={
-                  item.sessionId === undefined
-                    ? undefined
-                    : context.sessions.find(
-                        (session) => session.id === item.sessionId,
-                      )
-                }
-              />
+            {rows.map(({ item, key, session }) => (
+              <DefaultRegionItemRow key={key} item={item} session={session} />
             ))}
           </div>
-        </section>
-      ))}
+        )
+        /* A nameless section cannot fold — the fold's speech needs a name. */
+        if (section.label === undefined) {
+          return (
+            <section className="region-section" key={index}>
+              {body}
+            </section>
+          )
+        }
+        return (
+          <Section
+            key={section.label}
+            label={section.label}
+            count={rows.length}
+            tone={strongestCardTone(
+              ...rows.map(({ item, session }) =>
+                session === undefined
+                  ? {
+                      chips: [],
+                      ...(item.tone === undefined ? {} : { tone: item.tone }),
+                    }
+                  : readCardSlot(session.card.context),
+              ),
+            )}
+          >
+            {body}
+          </Section>
+        )
+      })}
       {loose.length === 0 ? (
         drewNothing && reading.note === undefined ? (
           <EmptyState />

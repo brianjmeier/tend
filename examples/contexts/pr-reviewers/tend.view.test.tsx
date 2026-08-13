@@ -113,7 +113,11 @@ describe("the PR Reviewers view", () => {
       </TendViewProvider>,
     )
 
-    expect(view.getByText("Stack #40 · 2 PRs")).toBeDefined()
+    const stackHead = view.getByRole("button", { name: /Stack #40/ })
+    expect(stackHead.getAttribute("aria-expanded")).toBe("true")
+    expect(view.getByText("2")).toBeDefined()
+    /* The failing CI inside marks the stack's fold itself. */
+    expect(stackHead.querySelector(".fold-badge--critical")).not.toBeNull()
     expect(view.getByText("on #40")).toBeDefined()
     expect(view.getByText("CI failing").closest(".session-card--critical")).not.toBeNull()
     const links = view.getAllByRole("link", { name: "GitHub" })

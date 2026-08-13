@@ -42,9 +42,10 @@ export const CONTEXT_VIEW_ROUTE_PATTERN =
  * shared half of the §9 deal: what the copy affordance drops there is
  * owned once and imported by every context, instead of forked per
  * directory. Resolution, fingerprinting, and the missing-file refusal live
- * in `context-view.ts`; shared files do not yet travel to ssh machines —
- * a remote context importing the alias refuses speakably rather than
- * rendering stale.
+ * in `context-view.ts`; the transfer carries every shared file a view
+ * reaches inside the tree under `.tend-ui/`, which resolution probes
+ * first — so a remote context imports the alias the same way a local one
+ * does.
  */
 export const SHARED_UI_ALIAS = "@ui/"
 
@@ -115,7 +116,6 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "Archive",
     "ArrowUpRight",
     "Check",
-    "ChevronDown",
     "ChevronRight",
     "Mail",
     "Pencil",
@@ -135,6 +135,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "IconActionButton",
     "RegionFrame",
     "RegionTitle",
+    "Section",
     "SectionLabel",
     "SessionActions",
     "SessionCard",

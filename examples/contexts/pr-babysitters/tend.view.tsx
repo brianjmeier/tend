@@ -3,7 +3,7 @@ import {
   CardShell,
   EmptyState,
   ExternalLink,
-  SectionLabel,
+  Section,
   SessionCard,
   SessionList,
   tokens,
@@ -101,7 +101,7 @@ const stackInfo = (pullRequests: PullRequest[]) => {
  * drawn whether or not a session is babysitting it. A pull request the user
  * has not started wears its CI state and a Babysit call to action; the one
  * they started wears its session's card instead. Everything visual here is
- * the kit — the shell, the chips, the CTA, the link, the section label —
+ * the kit — the shell, the chips, the CTA, the link, the folding stack —
  * and the file keeps only what this context actually knows: what a stack
  * is, and which pull request a session serves.
  */
@@ -160,13 +160,18 @@ export default function PrBabysittersView({
       {stackInfo(pullRequests).map((stack) => {
         if (stack.members.length === 1) return row(stack.members[0]!)
         return (
-          <section
+          <Section
             key={stack.root}
-            style={{ display: "grid", gap: tokens.space[3] }}
+            label={`Stack #${stack.root}`}
+            count={stack.members.length}
+            tone={
+              stack.members.some(
+                (pullRequest) => checkTone(pullRequest) === "critical",
+              )
+                ? "critical"
+                : undefined
+            }
           >
-            <SectionLabel>
-              {`Stack #${stack.root} · ${stack.members.length} PRs`}
-            </SectionLabel>
             {stack.members.map((pullRequest) => {
               const parent = stack.parentOf(pullRequest)
               return (
@@ -194,7 +199,7 @@ export default function PrBabysittersView({
                 </div>
               )
             })}
-          </section>
+          </Section>
         )
       })}
       {unplaced.map((session) => (

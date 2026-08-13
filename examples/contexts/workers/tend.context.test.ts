@@ -64,7 +64,7 @@ describe("the Workers context", () => {
     expect(recording.drawn).toEqual([
       [
         "worker-1",
-        { title: "working", chips: ["TEN-15", "Canvas"], tone: "active" },
+        { title: "working", chips: ["TEN-15"], tone: "active", project: "Canvas" },
       ],
     ])
   })
@@ -117,7 +117,7 @@ describe("the Workers context", () => {
     expect(recording.drawn).toEqual([
       [
         "worker-1",
-        { title: "working", chips: ["TEN-15", "Canvas"], tone: "active" },
+        { title: "working", chips: ["TEN-15"], tone: "active", project: "Canvas" },
       ],
     ])
   })

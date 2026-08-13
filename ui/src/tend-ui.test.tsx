@@ -24,6 +24,7 @@ import {
   ExternalLink,
   RegionFrame,
   RegionTitle,
+  Section,
   SessionCard,
   SessionList,
   SessionMail,
@@ -926,7 +927,7 @@ describe("the default region draw", () => {
     expect(view.getByText("Registro")).toBeDefined()
     expect(view.getByText("REG-12 · wheel picker snaps")).toBeDefined()
     expect(view.getByText("In Progress")).toBeDefined()
-    const link = view.getByRole("link", { name: /open/ })
+    const link = view.getByRole("link", { name: "Open" })
     expect(link.getAttribute("href")).toBe(
       "https://linear.app/registro/REG-12",
     )
@@ -937,6 +938,19 @@ describe("the default region draw", () => {
     expect(calls).toEqual([
       { action: "plan", input: { identifier: "REG-12" } },
     ])
+  })
+
+  test("a drawn section folds to its header — the count keeps speaking", () => {
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({ draw: aRegionDraw(), sessions: [] }),
+    )
+
+    const head = view.getByRole("button", { name: /Registro/ })
+    expect(head.getAttribute("aria-expanded")).toBe("true")
+    fireEvent.click(head)
+    expect(view.queryByText("REG-12 · wheel picker snaps")).toBeNull()
+    expect(view.getByText("1")).toBeDefined()
   })
 
   test("an item a session stands for renders the live card, not a row", () => {
@@ -1034,6 +1048,38 @@ describe("the authored middle", () => {
       </TendViewProvider>,
     )
     expect(view.getByText("idempotency worker")).toBeDefined()
+  })
+
+  test("a section folds to its header, and the count keeps speaking", () => {
+    const view = inRegion(
+      <Section label="Canvas" count={2}>
+        <p>idempotency worker</p>
+      </Section>,
+    )
+
+    /* A section is a room: open by default. */
+    expect(view.getByText("idempotency worker")).toBeDefined()
+    const head = view.getByRole("button", { name: /Canvas/ })
+    expect(head.getAttribute("aria-expanded")).toBe("true")
+
+    fireEvent.click(head)
+    expect(view.queryByText("idempotency worker")).toBeNull()
+    expect(head.getAttribute("aria-expanded")).toBe("false")
+    expect(view.getByText("2")).toBeDefined()
+  })
+
+  test("a fire inside a fold marks the fold itself", () => {
+    const view = inRegion(
+      <Section label="Canvas" count={1} tone="critical">
+        <p>failing worker</p>
+      </Section>,
+    )
+
+    expect(
+      view
+        .getByRole("button", { name: /Canvas/ })
+        .querySelector(".fold-badge--critical"),
+    ).not.toBeNull()
   })
 
   test("a session row is the session in miniature — dot, name, the agent's word", () => {

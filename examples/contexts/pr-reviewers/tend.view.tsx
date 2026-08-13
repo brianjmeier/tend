@@ -3,7 +3,7 @@ import {
   CardShell,
   EmptyState,
   ExternalLink,
-  SectionLabel,
+  Section,
   SessionCard,
   SessionList,
   tokens,
@@ -156,13 +156,18 @@ export default function PrReviewersView({
       {stackInfo(pullRequests).map((stack) => {
         if (stack.members.length === 1) return row(stack.members[0]!)
         return (
-          <section
+          <Section
             key={stack.root}
-            style={{ display: "grid", gap: tokens.space[3] }}
+            label={`Stack #${stack.root}`}
+            count={stack.members.length}
+            tone={
+              stack.members.some(
+                (pullRequest) => checkTone(pullRequest) === "critical",
+              )
+                ? "critical"
+                : undefined
+            }
           >
-            <SectionLabel>
-              {`Stack #${stack.root} · ${stack.members.length} PRs`}
-            </SectionLabel>
             {stack.members.map((pullRequest) => {
               const parent = stack.parentOf(pullRequest)
               return (
@@ -190,7 +195,7 @@ export default function PrReviewersView({
                 </div>
               )
             })}
-          </section>
+          </Section>
         )
       })}
       {unplaced.map((session) => (
