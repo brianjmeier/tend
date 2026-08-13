@@ -20,10 +20,84 @@
  * refusing drift between the table and every real renderer namespace.
  */
 
+import { stat } from "node:fs/promises"
+import { dirname, join, resolve } from "node:path"
+
 import {
   CONTEXT_VIEW_MODULES,
   MAXIMUM_CONTEXT_VIEW_BYTES,
+  SHARED_UI_ALIAS,
 } from "./context-view-surface"
+
+/**
+ * Where a context's shared components live: the `ui` directory beside the
+ * contexts root. A context directory is one level under that root, so the
+ * rule is one derivation everywhere — discovery, hosting, and the editor
+ * types all agree by construction.
+ */
+export const sharedUiRootFor = (contextDirectory: string): string =>
+  resolve(contextDirectory, "..", "..", "ui")
+
+const isFile = async (path: string): Promise<boolean> => {
+  try {
+    return (await stat(path)).isFile()
+  } catch {
+    return false
+  }
+}
+
+/** The probe order for a context's shared components: the carried copy a
+ *  transfer materialized inside the tree first, then the authored root
+ *  beside the contexts directory. */
+export const sharedUiProbeRootsFor = (
+  contextDirectory: string,
+): readonly string[] => [
+  join(contextDirectory, ".tend-ui"),
+  sharedUiRootFor(contextDirectory),
+]
+
+/**
+ * Resolves one `@ui/…` specifier to a real file under the first probe root
+ * that holds it, or throws the speakable sentence the build surfaces. The
+ * alias accepts plain descending paths only — no `..`, no absolute
+ * segments — so a view can never alias its way out of the shared directory.
+ */
+export const resolveSharedUiModule = async (
+  specifier: string,
+  probeRoots: readonly string[],
+): Promise<string> => {
+  const rest = specifier.slice(SHARED_UI_ALIAS.length)
+  const segments = rest.split("/")
+  if (
+    rest.length === 0 ||
+    segments.some(
+      (segment) => segment === "" || segment === "." || segment === "..",
+    )
+  ) {
+    throw new Error(
+      `"${specifier}" is not a shared component path — the alias takes a plain path inside the shared ui directory, like "@ui/button".`,
+    )
+  }
+  for (const root of probeRoots) {
+    const base = join(root, ...segments)
+    for (const candidate of [
+      base,
+      `${base}.tsx`,
+      `${base}.ts`,
+      join(base, "index.tsx"),
+      join(base, "index.ts"),
+    ]) {
+      if (await isFile(candidate)) return candidate
+    }
+  }
+  const authored = probeRoots[probeRoots.length - 1] ?? "the shared ui directory"
+  throw new Error(
+    `The view imports "${specifier}", but ${join(
+      authored,
+      ...segments,
+    )}.tsx (or .ts) does not exist in the shared ui directory.`,
+  )
+}
 
 const viewRuntimeSymbol = (specifier: string) => `tend.view.${specifier}`
 
@@ -74,6 +148,22 @@ export const contextViewBuildPlugin: Bun.BunPlugin = {
   },
 }
 
+/** The user's component layer: `@ui/…` resolves into the shared ui roots —
+ *  real files, bundled into the view like its own local modules. */
+export const sharedUiResolvePlugin = (
+  probeRoots: readonly string[],
+): Bun.BunPlugin => ({
+  name: "tend-context-view-shared-ui",
+  setup(build) {
+    build.onResolve(
+      { filter: new RegExp(`^${SHARED_UI_ALIAS.replace("/", "\\/")}`) },
+      async ({ path }) => ({
+        path: await resolveSharedUiModule(path, probeRoots),
+      }),
+    )
+  },
+})
+
 /**
  * Bundles one context view into browser JavaScript, or rejects with what the
  * bundler actually said. Bun names the file, the line and the symbol — a view
@@ -89,7 +179,10 @@ export const buildContextViewModule = async (
       entrypoints: [viewPath],
       format: "esm",
       packages: "bundle",
-      plugins: [contextViewBuildPlugin],
+      plugins: [
+        contextViewBuildPlugin,
+        sharedUiResolvePlugin(sharedUiProbeRootsFor(dirname(viewPath))),
+      ],
       splitting: false,
       sourcemap: "none",
       target: "browser",

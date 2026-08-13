@@ -11,7 +11,11 @@ import { join } from "node:path"
 
 import { CONTEXT_VIEW_MODULES } from "./context-view-surface"
 import { buildContextViewModule } from "./context-view"
-import { copyDefaultSource, DROPPABLE_SOURCES } from "./droppable-source"
+import {
+  copyDefaultSource,
+  copyDefaultSourceToSharedUi,
+  DROPPABLE_SOURCES,
+} from "./droppable-source"
 
 const aTargetDirectory = () => mkdtempSync(join(tmpdir(), "tend-droppable-"))
 
@@ -139,6 +143,17 @@ describe("copyDefaultSource", () => {
     expect(() =>
       copyDefaultSource("tend/ui", join(aTargetDirectory(), "not-here")),
     ).toThrow("does not exist — copying writes into a directory you already own.")
+  })
+
+  test("a prompted copy lands in the shared ui layer beside the contexts root", () => {
+    const root = mkdtempSync(join(tmpdir(), "tend-shared-copy-"))
+    const contextsRoot = join(root, "contexts")
+    mkdirSync(contextsRoot, { recursive: true })
+
+    const { writtenPath } = copyDefaultSourceToSharedUi("tend/ui", contextsRoot)
+
+    expect(writtenPath).toBe(join(root, "ui", "tend-ui.tsx"))
+    expect(readFileSync(writtenPath, "utf8")).toContain("tend/ui")
   })
 
   test("the catalog names every source it copies from truthfully", () => {

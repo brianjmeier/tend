@@ -15,8 +15,8 @@
  * longer matches the source is a drifted catalog and refuses loudly.
  */
 
-import { existsSync, statSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs"
+import { join, resolve } from "node:path"
 
 import { readRepositorySource } from "./read-source.macro" with { type: "macro" }
 
@@ -98,4 +98,20 @@ export const copyDefaultSource = (
   }
   writeFileSync(writtenPath, source)
   return { writtenPath }
+}
+
+/**
+ * Where a prompted copy lands (amendment, 2026-08-13): the shared ui
+ * directory beside the contexts root — owned once, imported by every
+ * context as `@ui/…`, instead of forked per context directory. Creating
+ * the directory is part of the prompted act; the copy itself keeps
+ * `copyDefaultSource`'s refusals.
+ */
+export const copyDefaultSourceToSharedUi = (
+  name: string,
+  contextsRoot: string,
+): { writtenPath: string } => {
+  const sharedUi = resolve(contextsRoot, "..", "ui")
+  mkdirSync(sharedUi, { recursive: true })
+  return copyDefaultSource(name, sharedUi)
 }

@@ -203,6 +203,44 @@ Executed against screenshots of both surfaces:
   `round2-dark.png` / `round2-light.png` / `after-dark-deck-open.png`
   at the worktree root (untracked).
 
+### 2.4 One vocabulary, one source, enforced — Brian's direction, 2026-08-13
+
+Directive: users create components and share them among their contexts'
+UIs; templates work the same way; never repeat a visual decision. Both
+open decisions were made: the copy affordance targets the shared layer,
+and the alias is first-class core surface from the start.
+
+- **The visual law, stated once.** Three dresses, one meaning each:
+  *act* (accent-outlined `ActionButton`, at most one per row), *look*
+  (quiet `ExternalLink` with the leaving mark), *machine edge*
+  (`IconActionButton` ghosts, clustered right). The bug was never that
+  they differ — it is the same meaning in two dresses, which is exactly
+  what the two holdout templates did.
+- **The kit closed its gaps** (`CardShell` grew `title`/`chips`; `Stack`
+  joined) and **all five templates now build only from `tend/ui`** —
+  shells and pr-reviewers rebuilt, the bordered `artifact-action`
+  dialect gone. A templates ratchet fails any template source reaching
+  for a class name instead of a component, private and kit classes
+  alike: views compose, only the design system touches pixels.
+- **The shared component layer, first-class** (core amendment): imports
+  beginning **`@ui/`** resolve into the `ui` directory beside the
+  contexts root (`~/.config/tend/ui/`). One derivation everywhere
+  (`sharedUiRootFor`); the view bundler and the discovery graph resolve
+  the alias identically, so the fingerprint follows shared bytes — edit
+  a shared component and every dependent view rebundles. The transfer
+  snapshot carries reached shared files *inside* the tree under
+  `.tend-ui/` (the node_modules-projection idiom), and resolution
+  probes the carried copy first — so a promoted remote tree answers the
+  alias from itself and ssh contexts work end-to-end. The alias accepts
+  plain descending paths only; a missing component refuses with the
+  speakable sentence. Editor types ride along (`@ui/*` in the installed
+  tsconfig), and `copyDefaultSourceToSharedUi` retargets the §9 copy:
+  what you copy lands in the shared layer, owned once, imported
+  everywhere — instead of forked per context.
+- The 48-line PR-stack graph stays duplicated between the two PR
+  templates deliberately — shipped templates stand alone when copied —
+  and is the canonical case for the user's own `@ui/stacks`.
+
 ## 3. The rest of the plan (proposal, in order)
 
 ### 3.1 Publish the visual contract; split the stylesheet

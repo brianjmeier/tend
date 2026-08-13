@@ -35,6 +35,19 @@ export const MAXIMUM_RECENT_CONTEXT_VIEWS = 16
 export const CONTEXT_VIEW_ROUTE_PATTERN =
   "^/v1/views/([A-Za-z0-9][A-Za-z0-9_-]{0,79})/([A-Za-z0-9]+)$"
 
+/**
+ * The user's own component layer (amendment, 2026-08-13): an import
+ * beginning with this alias resolves into the `ui` directory beside the
+ * contexts root — `~/.config/tend/ui/` in the ordinary layout. It is the
+ * shared half of the §9 deal: what the copy affordance drops there is
+ * owned once and imported by every context, instead of forked per
+ * directory. Resolution, fingerprinting, and the missing-file refusal live
+ * in `context-view.ts`; shared files do not yet travel to ssh machines —
+ * a remote context importing the alias refuses speakably rather than
+ * rendering stale.
+ */
+export const SHARED_UI_ALIAS = "@ui/"
+
 export const CONTEXT_VIEW_MODULES: Readonly<
   Record<string, readonly string[]>
 > = Object.freeze({

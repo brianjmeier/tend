@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import * as LucideReact from "lucide-react"
@@ -11,6 +11,7 @@ import ts from "typescript"
 
 import { CONTEXT_VIEW_MODULES } from "../../src/context-view-surface"
 import { buildContextViewModule } from "../../src/context-view"
+import { collectContextTransferSnapshotInProcess } from "../../src/context-discovery"
 import * as tendUi from "./tend-ui"
 import { publishContextViewRuntime } from "./tend-view-runtime"
 
@@ -151,5 +152,108 @@ describe("the complete view runtime surface", () => {
     expect(Object.keys(published).sort()).toEqual(
       [...CONTEXT_VIEW_MODULES["lucide-react"]].sort(),
     )
+  })
+})
+
+describe("the shared component layer", () => {
+  const writeLayout = (withShared = true) => {
+    const root = mkdtempSync(join(tmpdir(), "tend-shared-ui-"))
+    const contextDirectory = join(root, "contexts", "demo")
+    mkdirSync(contextDirectory, { recursive: true })
+    if (withShared) {
+      mkdirSync(join(root, "ui"), { recursive: true })
+      writeFileSync(
+        join(root, "ui", "button.tsx"),
+        [
+          `import { Chip } from "tend/ui"`,
+          `export const SHARED_MARKER = "shared-button-source"`,
+          `export function Button() { return <Chip>{SHARED_MARKER}</Chip> }`,
+        ].join("\n"),
+      )
+    }
+    writeFileSync(
+      join(contextDirectory, "tend.view.tsx"),
+      [
+        `import { Button } from "@ui/button"`,
+        `export default function View() { return <Button /> }`,
+      ].join("\n"),
+    )
+    return { root, contextDirectory }
+  }
+
+  test("a view bundles the component it imports from the shared layer", async () => {
+    const { contextDirectory } = writeLayout()
+    const built = await buildContextViewModule(
+      join(contextDirectory, "tend.view.tsx"),
+    )
+    expect(built).toContain("shared-button-source")
+  })
+
+  test("a missing shared component refuses with the speakable sentence", async () => {
+    const { contextDirectory } = writeLayout(false)
+    await expect(
+      buildContextViewModule(join(contextDirectory, "tend.view.tsx")),
+    ).rejects.toThrow("does not exist in the shared ui directory")
+  })
+
+  test("the alias never escapes the shared directory", async () => {
+    const { contextDirectory } = writeLayout()
+    writeFileSync(
+      join(contextDirectory, "tend.view.tsx"),
+      [
+        `import { Button } from "@ui/../secrets"`,
+        `export default function View() { return <Button /> }`,
+      ].join("\n"),
+    )
+    await expect(
+      buildContextViewModule(join(contextDirectory, "tend.view.tsx")),
+    ).rejects.toThrow("not a shared component path")
+  })
+
+  test("a carried .tend-ui copy answers the alias — the promoted-tree layout", async () => {
+    const { contextDirectory } = writeLayout(false)
+    mkdirSync(join(contextDirectory, ".tend-ui"), { recursive: true })
+    writeFileSync(
+      join(contextDirectory, ".tend-ui", "button.tsx"),
+      [
+        `export const SHARED_MARKER = "carried-button-source"`,
+        `export function Button() { return <p>{SHARED_MARKER}</p> }`,
+      ].join("\n"),
+    )
+    const built = await buildContextViewModule(
+      join(contextDirectory, "tend.view.tsx"),
+    )
+    expect(built).toContain("carried-button-source")
+  })
+
+  test("the fingerprint follows shared bytes, and the transfer carries them", async () => {
+    const { root, contextDirectory } = writeLayout()
+    writeFileSync(
+      join(contextDirectory, "tend.context.ts"),
+      [
+        `import { defineContext, local } from "tend"`,
+        `import { zellij } from "tend/terminals"`,
+        `export default defineContext({`,
+        `  id: "demo",`,
+        `  title: "Demo",`,
+        `  machine: local({ terminal: zellij() }),`,
+        `})`,
+      ].join("\n"),
+    )
+
+    const first = await collectContextTransferSnapshotInProcess(contextDirectory)
+    expect(first.files.map((file: { path: string }) => file.path)).toContain(
+      ".tend-ui/button.tsx",
+    )
+
+    writeFileSync(
+      join(root, "ui", "button.tsx"),
+      [
+        `export const SHARED_MARKER = "shared-button-source-v2"`,
+        `export function Button() { return <p>{SHARED_MARKER}</p> }`,
+      ].join("\n"),
+    )
+    const second = await collectContextTransferSnapshotInProcess(contextDirectory)
+    expect(second.fingerprint.whole).not.toBe(first.fingerprint.whole)
   })
 })

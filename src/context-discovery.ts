@@ -45,7 +45,15 @@ import {
   resolve,
 } from "node:path"
 
-import { CONTEXT_VIEW_MODULES } from "./context-view-surface"
+import {
+  CONTEXT_VIEW_MODULES,
+  SHARED_UI_ALIAS,
+} from "./context-view-surface"
+import {
+  resolveSharedUiModule,
+  sharedUiProbeRootsFor,
+  sharedUiRootFor,
+} from "./context-view"
 import { invokeContextDiscoveryWorker } from "./context-discovery-worker-client"
 import { digestEncodedContextTransferFiles } from "./context-transfer"
 
@@ -227,6 +235,9 @@ const collectResolvedGraph = async (
   readModule: (
     path: string,
   ) => Promise<{ readonly realPath: string; readonly bytes: Uint8Array }>,
+  /** View graphs resolve the `@ui/…` shared-component alias against these
+   *  probe roots (amendment, 2026-08-13); entry graphs pass none. */
+  sharedUiProbeRoots?: readonly string[],
 ): Promise<ResolvedGraph> => {
   const loadedPaths = new Map<string, string>()
   let captureFailure: unknown
@@ -243,7 +254,7 @@ const collectResolvedGraph = async (
   const graphPlugin: Bun.BunPlugin = {
     name,
     setup(build) {
-      build.onResolve({ filter: /.*/ }, (args) => {
+      build.onResolve({ filter: /.*/ }, async (args) => {
         if (args.importer.length > 0) {
           collectedEdges.push({
             importer: args.importer,
@@ -255,6 +266,14 @@ const collectResolvedGraph = async (
         /* Runtime-provided modules are synthesized by the actual build. */
         if (externalSpecifiers.has(args.path)) {
           return { path: args.path, external: true }
+        }
+        /* The shared-component alias resolves exactly as the view build
+           resolves it, so the fingerprint follows the same bytes. */
+        if (
+          sharedUiProbeRoots !== undefined &&
+          args.path.startsWith(SHARED_UI_ALIAS)
+        ) {
+          return { path: await resolveSharedUiModule(args.path, sharedUiProbeRoots) }
         }
         return undefined
       })
@@ -449,6 +468,7 @@ export const collectContextTransferSnapshotInProcess = async (
         "tend-context-transfer-view-graph",
         "browser",
         capture,
+        sharedUiProbeRootsFor(canonicalDirectory),
       )
     }
   } catch (error) {
@@ -463,6 +483,13 @@ export const collectContextTransferSnapshotInProcess = async (
       posix.isAbsolute(identity)
     )
   }
+  const authoredSharedUiRoot = await (async () => {
+    try {
+      return stablePath(await realpath(sharedUiRootFor(canonicalDirectory)))
+    } catch {
+      return undefined
+    }
+  })()
   const projectPackageBoundaries = async (
     loadedPath: string,
     projectedPaths: ReadonlySet<string>,
@@ -522,6 +549,34 @@ export const collectContextTransferSnapshotInProcess = async (
       let logicalBase: string
       if (outsideContext(module.path)) {
         const physicalPath = stablePath(module.path)
+        /* A shared component the view reached through the alias is carried
+           inside the tree under `.tend-ui/` — the same idiom as the
+           node_modules projection below, and the layout a promoted remote
+           tree answers the alias from. */
+        if (
+          authoredSharedUiRoot !== undefined &&
+          physicalPath.startsWith(`${authoredSharedUiRoot}/`)
+        ) {
+          projected = posix.join(
+            ".tend-ui",
+            physicalPath.slice(authoredSharedUiRoot.length + 1),
+          )
+          logicalBase = ".tend-ui"
+          if (
+            projected === ".." ||
+            projected.startsWith("../") ||
+            posix.isAbsolute(projected)
+          ) {
+            throw new Error("The context transfer layout is ambiguous.")
+          }
+          await addFile(projected, module.realPath)
+          await projectPackageBoundaries(
+            module.path,
+            new Set([projected]),
+            logicalBase,
+          )
+          continue
+        }
         const marker = "/node_modules/"
         const markerIndex = physicalPath.lastIndexOf(marker)
         if (markerIndex < 0) continue
@@ -592,6 +647,7 @@ export const collectContextTransferSnapshotInProcess = async (
           "tend-context-transfer-view-component",
           "browser",
           capture,
+          sharedUiProbeRootsFor(canonicalDirectory),
         ),
       )
     }
@@ -963,6 +1019,10 @@ export const collectContextTransferSnapshotInProcess = async (
         "tend-context-snapshot-view-graph",
         "browser",
         readSnapshotModule,
+        /* The rebuilt snapshot resolves the alias against the carried copy
+           it holds itself — the same probe order a promoted remote tree
+           answers with. */
+        [join(snapshotRoot, ".tend-ui")],
       )
     }
     if (

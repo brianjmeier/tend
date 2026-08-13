@@ -195,7 +195,16 @@ const editorTsconfig = () => ({
       "react-dom": ["./types/vendor/react-dom/index.d.ts"],
       "lucide-react": ["./types/modules/lucide-react.d.ts"],
       csstype: ["./types/vendor/csstype/index.d.ts"],
+      /* The shared component layer (amendment, 2026-08-13): `@ui/…`
+         resolves into the ui directory beside the contexts root, exactly
+         as the daemon's view build resolves it. */
+      "@ui/*": ["./ui/*"],
     },
   },
-  include: ["contexts/**/*.ts", "contexts/**/*.tsx"],
+  include: [
+    "contexts/**/*.ts",
+    "contexts/**/*.tsx",
+    "ui/**/*.ts",
+    "ui/**/*.tsx",
+  ],
 })
