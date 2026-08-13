@@ -113,7 +113,7 @@ describe("the PR Reviewers view", () => {
       </TendViewProvider>,
     )
 
-    const stackArrow = view.getByRole("button", { name: "Stack Stack #40" })
+    const stackArrow = view.getByRole("button", { name: "Stack #40" })
     expect(stackArrow.getAttribute("aria-expanded")).toBe("true")
     expect(view.getByText("on #40")).toBeDefined()
     expect(view.getByText("CI failing").closest(".session-card--critical")).not.toBeNull()
@@ -133,7 +133,7 @@ describe("the PR Reviewers view", () => {
 
     /* Pressing the stack flat leaves the count and the fire speaking. */
     fireEvent.click(stackArrow)
-    const pressed = view.getByRole("button", { name: "Unstack Stack #40" })
+    const pressed = view.getByRole("button", { name: "Unstack #40" })
     expect(pressed.textContent).toContain("2")
     expect(pressed.querySelector(".card-stack__fire--critical")).not.toBeNull()
   })
@@ -274,7 +274,7 @@ describe("the PR Reviewers view", () => {
     ).map((label) => label.textContent)
     expect(labels).toEqual(["Stack #40", "#43"])
     expect(
-      view.getByRole("button", { name: "Stack Stack #40" }).textContent,
+      view.getByRole("button", { name: "Stack #40" }).textContent,
     ).toContain("5")
 
     /* The side branch starts sealed — navigation, not a second stack. */
@@ -295,10 +295,10 @@ describe("the PR Reviewers view", () => {
     expect(crumbs).toEqual(["on #40", "on #43", "on #40", "on #42"])
 
     /* Pressing the whole section flat carries the trunk's fire. */
-    fireEvent.click(view.getByRole("button", { name: "Stack Stack #40" }))
+    fireEvent.click(view.getByRole("button", { name: "Stack #40" }))
     expect(
       view
-        .getByRole("button", { name: "Unstack Stack #40" })
+        .getByRole("button", { name: "Unstack #40" })
         .querySelector(".card-stack__fire--critical"),
     ).not.toBeNull()
   })

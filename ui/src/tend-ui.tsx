@@ -706,12 +706,17 @@ export function CardStack({
  */
 export function Section({
   label,
+  speech = label,
   count,
   tone,
   defaultOpen = true,
   children,
 }: {
   readonly label: string
+  /** How the fold speaks of it — "Stack <speech>" / "Unstack <speech>";
+   *  the label unless told. A label that already says what the pile is
+   *  ("Stack #40") passes the bare name here so the verb never stutters. */
+  readonly speech?: string
   readonly count?: number
   /** The strongest state inside — only warning and critical mark the stack. */
   readonly tone?: DefaultCardDraw["tone"]
@@ -721,7 +726,7 @@ export function Section({
   return (
     <section className="tend-section">
       <CardStack
-        speech={label}
+        speech={speech}
         label={label}
         {...(count === undefined ? {} : { edge: String(count) })}
         {...(tone === "warning" || tone === "critical" ? { fire: tone } : {})}
@@ -909,6 +914,7 @@ export function TreeStack<T>({
           <Section
             key={root.key}
             label={`Stack ${speechFor(root.item)}`}
+            speech={speechFor(root.item)}
             count={treeSizeOf(root)}
             tone={toneIn(root)}
           >
@@ -1012,6 +1018,130 @@ export const useSessionIndex = (
         .map(([, session]) => session)
     },
   }
+}
+
+/**
+ * The pull request as the kit draws it — the fields the stack policy
+ * reads, nothing more. A context's own draw shape may carry extra fields
+ * freely; this is the structural floor.
+ */
+export type PullRequest = {
+  readonly number: number
+  readonly title: string
+  readonly url: string
+  readonly headRefName: string
+  readonly baseRefName: string
+  readonly isCrossRepository: boolean
+  readonly checks: {
+    readonly state: "passing" | "running" | "failing"
+    readonly failing: readonly string[]
+  }
+}
+
+const prTone = (
+  pullRequest: PullRequest,
+): "neutral" | "active" | "critical" =>
+  pullRequest.checks.state === "failing"
+    ? "critical"
+    : pullRequest.checks.state === "running"
+      ? "active"
+      : "neutral"
+
+const prChips = (pullRequest: PullRequest): string[] => [
+  `#${pullRequest.number}`,
+  ...(pullRequest.checks.state === "running" ? ["CI running"] : []),
+  ...(pullRequest.checks.state === "failing"
+    ? ["CI failing", ...pullRequest.checks.failing]
+    : []),
+]
+
+/* The fallback join only: a session whose card has not been drawn yet is
+   matched by the number in its display name. Once the loop draws the card,
+   the slot's own `key` is the correlation and the name is just a name. */
+const prNumberFrom = (session: TendCanvasSession): number | undefined => {
+  const match = session.displayName.match(/^#([1-9][0-9]*) · /)
+  return match === null ? undefined : Number(match[1])
+}
+
+/**
+ * GitHub pull requests as stacks you navigate — the whole policy, one
+ * component. Every pull request is drawn with its CI state, a call to
+ * action dispatching `act`, and a link out; one with a session wears the
+ * session's card instead. They chain into trees by branch names — a
+ * fork's head lives in another repo, so a cross-repository pull request
+ * never parents — and the tree renders through `TreeStack`: runs flow
+ * flat, side branches fold in place, sessions the draw does not know
+ * still render at the tail.
+ */
+export function PullRequestStack({
+  pullRequests,
+  act,
+  cta,
+  empty,
+  dispatch,
+}: {
+  readonly pullRequests: readonly PullRequest[]
+  /** The context action a card's button dispatches, fed `{ number }`. */
+  readonly act: string
+  /** The word on that button. */
+  readonly cta: string
+  /** The sentence when nothing is drawn and no session stands. */
+  readonly empty: string
+  readonly dispatch: (action: string, input: object) => Promise<object>
+}) {
+  const { sessionFor, unplaced } = useSessionIndex(prNumberFrom)
+  const loose = unplaced(pullRequests.map(({ number }) => number))
+  if (pullRequests.length === 0 && loose.length === 0) {
+    return <EmptyState>{empty}</EmptyState>
+  }
+
+  const byHead = new Map(
+    pullRequests
+      .filter((pullRequest) => !pullRequest.isCrossRepository)
+      .map((pullRequest) => [pullRequest.headRefName, pullRequest]),
+  )
+  const nodes = treeOf(
+    [...pullRequests].sort((left, right) => left.number - right.number),
+    (pullRequest) => pullRequest.number,
+    (pullRequest) => byHead.get(pullRequest.baseRefName)?.number,
+  )
+
+  const row = (pullRequest: PullRequest) => {
+    const session = sessionFor(pullRequest.number)
+    const link = <ExternalLink href={pullRequest.url}>GitHub</ExternalLink>
+    if (session !== undefined) {
+      return <SessionCard session={session} trailing={link} />
+    }
+    return (
+      <CardShell
+        tone={prTone(pullRequest)}
+        title={pullRequest.title}
+        chips={prChips(pullRequest)}
+        trailing={
+          <>
+            <ActionButton
+              action={act}
+              input={{ number: pullRequest.number }}
+              dispatch={dispatch}
+            >
+              {cta}
+            </ActionButton>
+            {link}
+          </>
+        }
+      />
+    )
+  }
+
+  return (
+    <TreeStack
+      nodes={nodes}
+      row={row}
+      speechFor={(pullRequest) => `#${pullRequest.number}`}
+      toneOf={prTone}
+      unplaced={loose}
+    />
+  )
 }
 
 /**

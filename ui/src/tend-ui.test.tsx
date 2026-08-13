@@ -1275,7 +1275,7 @@ describe("the high middle", () => {
     expect(view.getByText("ticket 44").closest("[inert]")).toBeNull()
     /* The section speaks for the whole tree. */
     expect(
-      view.getByRole("button", { name: "Stack Stack #40" }).textContent,
+      view.getByRole("button", { name: "Stack #40" }).textContent,
     ).toContain("4")
   })
 
