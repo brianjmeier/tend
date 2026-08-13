@@ -30,6 +30,7 @@ import {
   Children,
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -590,6 +591,24 @@ export function CardStack({
       }
     }
   })
+
+  /* The body's height is a live number between renders too: a nested
+     stack dealing open, or any card growing, resizes the body without
+     this component rendering — the observer keeps the slot's measured
+     height honest, and the height transition turns the update into a
+     glide. Still no clock: the observer speaks only when layout does. */
+  useEffect(() => {
+    const body = bodyRef.current
+    if (body === null || typeof ResizeObserver === "undefined") return
+    const follow = new ResizeObserver(() => {
+      body.parentElement?.style.setProperty(
+        "--stack-height",
+        `${body.offsetHeight}px`,
+      )
+    })
+    follow.observe(body)
+    return () => follow.disconnect()
+  }, [])
 
   if (items.length === 0) return null
   const bare = label === undefined

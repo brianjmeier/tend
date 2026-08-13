@@ -14,7 +14,6 @@ import {
   Section,
   SessionCard,
   SessionList,
-  SessionRow,
   Stack,
   TendViewProvider,
   type RegionProps,
@@ -60,7 +59,9 @@ function WorkersProjectsView({ sessions }: RegionProps) {
           summary={<SessionCard session={head} />}
         >
           {inside.map((worker) => (
-            <SessionRow key={worker.id} session={worker} />
+            <div key={worker.id} style={{ paddingLeft: 22 }}>
+              <SessionCard session={worker} />
+            </div>
           ))}
         </Disclosure>
       </Section>
@@ -169,6 +170,12 @@ const contexts: Array<{
               "checkout-tests",
               null,
               { title: "rebasing onto main — tests green so far" },
+            ),
+            session(
+              "worker-18",
+              "checkout-perf",
+              { chips: ["TEN-15"], tone: "active" },
+              { title: "profiling the hot path" },
             ),
             {
               ...session("worker-17", "api-docs", null, {
