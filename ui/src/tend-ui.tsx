@@ -1009,12 +1009,6 @@ export function SessionMail({
       <button
         className={`session-card__mail-toggle${
           unread === 0 ? "" : " session-card__mail-toggle--unread"
-        }${
-          /* An empty, unopened mailbox is an affordance, not news — it
-             surfaces with the card's other machine controls on hover. */
-          session.mail.count === 0 && !open
-            ? " session-card__mail-toggle--quiet"
-            : ""
         }`}
         type="button"
         title="Mail"
@@ -1184,10 +1178,12 @@ export function SessionCard({
           </span>
           <SessionState session={session} />
         </button>
-        {trailing === undefined ? null : (
-          <div className="session-card__trailing">{trailing}</div>
-        )}
-        <SessionActions session={session} />
+        <span className="session-card__side">
+          {trailing === undefined ? null : (
+            <div className="session-card__trailing">{trailing}</div>
+          )}
+          <SessionActions session={session} />
+        </span>
         {failure === undefined ? null : (
           <div className="session-card__mutation-error" role="alert">
             <span>{failure}</span>

@@ -989,25 +989,6 @@ select:focus-visible {
   opacity: 0.32;
 }
 
-/* Layers, not display: a card at rest shows its facts and its voices; the
-   machine affordances (icons, an empty mailbox) surface when the hand or
-   the keyboard arrives. Anything with news — unread mail, a refusal —
-   stays visible on its own. */
-.session-card .icon-action,
-.session-card .session-card__mail-toggle--quiet {
-  opacity: 0;
-  transition:
-    opacity var(--motion-fast) var(--ease-out),
-    var(--transition-hover);
-}
-
-.session-card:hover .icon-action,
-.session-card:focus-within .icon-action,
-.session-card:hover .session-card__mail-toggle--quiet,
-.session-card:focus-within .session-card__mail-toggle--quiet {
-  opacity: 1;
-}
-
 .session-card__open {
   display: flex;
   min-width: 0;
@@ -1029,6 +1010,17 @@ select:focus-visible {
 
 .session-card__trailing {
   display: contents;
+}
+
+/* The card's machine edge: the authored trailing content and Tend's icon
+   affordances travel as one cluster pinned to the row's end — they wrap
+   together or not at all, never one icon at a time. */
+.session-card__side {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .session-card__open:hover .session-card__title {
@@ -3176,12 +3168,6 @@ select:focus-visible {
 .session-row > .icon-action {
   width: 30px;
   height: 30px;
-  opacity: 0;
-}
-
-.session-row:hover > .icon-action,
-.session-row:focus-within > .icon-action {
-  opacity: 1;
 }
 
 .region-sections {
