@@ -35,6 +35,7 @@ const launchFor = (pullRequest: PullRequest): Launch => ({
 })
 
 const cardFor = (pullRequest: PullRequest): BabysitterCard => ({
+  key: String(pullRequest.number),
   title: "babysitting",
   chips: [
     `#${pullRequest.number}`,

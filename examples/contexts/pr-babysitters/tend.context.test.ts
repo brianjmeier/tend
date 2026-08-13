@@ -106,6 +106,7 @@ describe("the PR Babysitters context", () => {
       [
         "babysitter-live",
         {
+          key: "42",
           title: "babysitting",
           chips: ["#42", "CI failing", "test"],
           tone: "critical",
@@ -146,6 +147,7 @@ describe("the PR Babysitters context", () => {
       [
         "babysitter-1",
         {
+          key: "42",
           title: "babysitting",
           chips: ["#42", "CI failing", "test"],
           tone: "critical",

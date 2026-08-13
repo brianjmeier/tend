@@ -93,7 +93,7 @@ describe("the PR Babysitters view", () => {
     expect(view.getByText("CI failing").closest(".session-card--critical")).not.toBeNull()
     expect(view.getAllByRole("button", { name: "Babysit" })).toHaveLength(2)
     expect(
-      view.getAllByRole("link", { name: "GitHub ↗" })[1]?.getAttribute("href"),
+      view.getAllByRole("link", { name: "GitHub" })[1]?.getAttribute("href"),
     ).toBe("https://github.com/brianjmeier/michiadas/pull/42")
   })
 

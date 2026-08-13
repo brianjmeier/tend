@@ -22,4 +22,7 @@ export type BabysitterCard = {
   title?: string
   chips?: string[]
   tone?: "neutral" | "active" | "warning" | "critical"
+  /** The pull request number this session serves — the view's join, so a
+   *  rename never breaks the pairing (`DefaultCardDraw.key`). */
+  key?: string
 }
