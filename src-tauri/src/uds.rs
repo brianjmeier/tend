@@ -132,7 +132,7 @@ fn is_view_path(path: &str) -> bool {
 }
 
 /// The §12 allowlist, whole: the probe, the procedure namespace every verb
-/// and command rides, and the §8 view bundles the renderer imports. The
+/// and action rides, and the §8 view bundles the renderer imports. The
 /// canvas stream is deliberately absent — it rides `native_canvas_stream`'s
 /// own channel, not this unary bridge — and every old-world route is gone
 /// with the wire that spoke it.
@@ -376,7 +376,7 @@ mod tests {
             ),
             (
                 DaemonMethod::Post,
-                "/v1/rpc/commands.pr-babysitters.babysit-pr",
+                "/v1/rpc/actions.pr-babysitters.babysit-pr",
                 Some(br#"{"url":"https://example.test/pr/15"}"#.as_slice()),
             ),
             (
@@ -499,7 +499,7 @@ mod tests {
 
         let accepted = DaemonRequest {
             method: DaemonMethod::Post,
-            path: "/v1/rpc/commands.a_context.do-thing".into(),
+            path: "/v1/rpc/actions.a_context.do-thing".into(),
             body,
         };
         assert_eq!(validate_request(&accepted), Ok(()));
@@ -529,7 +529,7 @@ mod tests {
 
     #[test]
     fn bridge_forwards_procedure_payloads_exactly() {
-        let path = "/v1/rpc/commands.pr-babysitters.babysit-pr";
+        let path = "/v1/rpc/actions.pr-babysitters.babysit-pr";
         let body = br#"{"url":"https://example.test/pr/15","invocationId":"inv-1"}"#.as_slice();
         let request = DaemonRequest {
             method: DaemonMethod::Post,

@@ -1,3 +1,3 @@
 # Shells
 
-One command and one button open the same plain login shell.
+One action and one button open the same plain login shell.

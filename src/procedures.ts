@@ -11,19 +11,26 @@
  */
 
 import type { Procedure } from "./daemon-server"
-import type { CommandTool, ContextReloadReceipt } from "./context-hosting"
+import type {
+  ActionTool,
+  ActionToolAudience,
+  ContextReloadReceipt,
+} from "./context-hosting"
 import type { SessionHost } from "./session-host"
 import type {
   HostActivateInput,
   HostSyncInput,
   RemoteHostingController,
 } from "./remote-hosting"
+import type { MailCaller } from "./session-mail"
 import { isRecord } from "./wire-vocabulary"
 import {
   decodeTendToolInput,
   tendToolInputSchema,
   TEND_TOOL_DEFINITIONS,
   type Launch,
+  type TendReadName,
+  type TendToolName,
   type TendVerbName,
 } from "./tend/index"
 
@@ -61,23 +68,23 @@ const expectOnly = (
   return body
 }
 
-/** Resolve the live command namespace without teaching wire callers how
- * command authority is forwarded into hosting. Context and command names are
+/** Resolve the live action namespace without teaching wire callers how
+ * action authority is forwarded into hosting. Context and action names are
  * dot-free by the declaration grammar, so exactly three segments is the
  * complete route grammar. */
-export const makeCommandProcedureResolver = (
-  invokeCommand: (
+export const makeActionProcedureResolver = (
+  invokeAction: (
     contextId: string,
-    commandName: string,
+    actionName: string,
     input: unknown,
     agentToken?: string,
   ) => Promise<unknown>,
 ): ((name: string) => Procedure | undefined) => {
   return (name) => {
     const segments = name.split(".")
-    if (segments.length !== 3 || segments[0] !== "commands") return undefined
+    if (segments.length !== 3 || segments[0] !== "actions") return undefined
     return (input, execution) =>
-      invokeCommand(
+      invokeAction(
         segments[1]!,
         segments[2]!,
         input,
@@ -91,7 +98,7 @@ export const makeCommandProcedureResolver = (
 export const buildProcedures = (options: {
   sessions: SessionHost
   drawContext(contextId: string, view: unknown): Promise<void>
-  commandTools(contextId?: string): CommandTool[]
+  actionTools(audience: ActionToolAudience): ActionTool[]
   reloadContext(
     contextId: string,
     expectedFingerprint: string,
@@ -119,6 +126,12 @@ export const buildProcedures = (options: {
       speakably("The Tend session credential cannot reach that procedure.")
     }
   }
+  /* A call without a token is the user (§5); a session credential carries
+     the one inbox the mail reads are scoped to. */
+  const mailCaller = (execution: Parameters<Procedure>[1]): MailCaller =>
+    execution?.caller?.kind === "agent"
+      ? { kind: "agent", sessionId: execution.caller.sessionId }
+      : { kind: "user" }
   const verbs = {
     draw: async (input, execution) => {
       requireUser(execution)
@@ -178,14 +191,37 @@ export const buildProcedures = (options: {
         body.displayName as string,
       )
     },
+    /* Mail widens where the other verbs wall (§5): an agent may speak to
+       any session on its daemon. What it may never do is speak as someone
+       else — the author is stamped here, from the verified credential. */
+    "sessions.send": async (input, execution) => {
+      const body = input as Record<string, unknown>
+      await options.sessions.mail.send(
+        { id: body.id as string, body: body.body as string },
+        execution?.caller?.kind === "agent"
+          ? { kind: "agent", sessionId: execution.caller.sessionId }
+          : { kind: "user" },
+      )
+    },
   } satisfies Record<TendVerbName, Procedure>
 
+  const reads = {
+    "sessions.messages": async (input, execution) =>
+      options.sessions.mail.messages(input, mailCaller(execution)),
+    "sessions.await": async (input, execution) =>
+      options.sessions.mail.await(input, mailCaller(execution), {
+        ...(execution?.signal === undefined ? {} : { signal: execution.signal }),
+      }),
+  } satisfies Record<TendReadName, Procedure>
+
+  const calls: Record<TendToolName, Procedure> = { ...verbs, ...reads }
+
   const procedures = Object.create(null) as Record<string, Procedure>
-  /* The verb namespace is read from the same public list as `tools`; the
-     implementations are compile-time exhaustive over that list's interface-
-     derived names. */
+  /* The verb and read namespaces are read from the same public list as
+     `tools`; the implementations are compile-time exhaustive over that
+     list's interface-derived names, kind by kind. */
   for (const definition of TEND_TOOL_DEFINITIONS) {
-    const implementation = verbs[definition.name]
+    const implementation = calls[definition.name]
     procedures[definition.name] = async (input, execution) =>
       implementation(
         decodeTendToolInput(
@@ -204,11 +240,17 @@ export const buildProcedures = (options: {
     const caller = execution?.caller
     if (caller?.kind === "agent") {
       return {
-        tools: [...agentTools, ...options.commandTools(caller.contextId)],
+        tools: [
+          ...agentTools,
+          ...options.actionTools({
+            kind: "agent",
+            contextId: caller.contextId,
+          }),
+        ],
       }
     }
     return {
-      tools: [...userTools, ...options.commandTools()],
+      tools: [...userTools, ...options.actionTools({ kind: "user" })],
     }
   }
   Object.assign(procedures, {

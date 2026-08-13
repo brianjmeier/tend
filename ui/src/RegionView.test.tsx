@@ -28,6 +28,7 @@ const aSession = (id: string, displayName: string): TendCanvasSession => ({
   alive: true,
   machine: "local",
   terminal: "zellij",
+  mail: { revision: 0, count: 0 },
   card: { context: { title: "watching" }, agent: { title: "on it" } },
 })
 
@@ -57,7 +58,7 @@ const recordingClient = (sourceFor: (href: string) => Promise<string>) => {
   const fetched: string[] = []
   const dispatched: Array<{
     contextId: string
-    command: string
+    action: string
     input: object
   }> = []
   return {
@@ -68,12 +69,12 @@ const recordingClient = (sourceFor: (href: string) => Promise<string>) => {
         fetched.push(href)
         return sourceFor(href)
       },
-      dispatchCommand: async (
+      dispatchAction: async (
         contextId: string,
-        command: string,
+        action: string,
         input: object,
       ) => {
-        dispatched.push({ contextId, command, input })
+        dispatched.push({ contextId, action, input })
         return { ok: true }
       },
     },
@@ -174,6 +175,7 @@ describe("RegionView", () => {
           alive: true,
           machine: "local",
           terminal: "zellij",
+          mail: { revision: 0, count: 0 },
           card: { context: { title: "watching" }, agent: { title: "on it" } },
         },
       ],
@@ -182,7 +184,7 @@ describe("RegionView", () => {
     })
   })
 
-  test("dispatch rides the context's own command route and answers the JSON", async () => {
+  test("dispatch rides the context's own action route and answers the JSON", async () => {
     const world = recordingClient(() =>
       Promise.resolve(
         globalsReactSource(
@@ -205,7 +207,7 @@ describe("RegionView", () => {
 
     await waitFor(() => expect(view.getByText('{"ok":true}')).toBeDefined())
     expect(world.dispatched).toEqual([
-      { contextId: "dispatching", command: "do-thing", input: { n: 1 } },
+      { contextId: "dispatching", action: "do-thing", input: { n: 1 } },
     ])
   })
 
@@ -227,8 +229,8 @@ describe("RegionView", () => {
     )
     const client = {
       fetchViewBundle: world.client.fetchViewBundle,
-      dispatchCommand: () =>
-        Promise.reject(new Error("The command needs its url.")),
+      dispatchAction: () =>
+        Promise.reject(new Error("The action needs its url.")),
     }
     const view = renderRegion(aContext("refused-dispatch", "fp1"), client)
 
@@ -236,7 +238,7 @@ describe("RegionView", () => {
     fireEvent.click(view.getByText("Go"))
 
     await waitFor(() =>
-      expect(view.getByText("The command needs its url.")).toBeDefined(),
+      expect(view.getByText("The action needs its url.")).toBeDefined(),
     )
   })
 
@@ -449,7 +451,7 @@ describe("RegionView", () => {
         const runtimeContext = tendUi.useContextView()
         const [status, setStatus] = runtime.useState("ready")
         return runtime.createElement("button", {
-          onClick: () => props.dispatch("old-command", {}).then(
+          onClick: () => props.dispatch("old-action", {}).then(
             () => setStatus("sent"),
             () => setStatus("failed"),
           ),
@@ -473,7 +475,7 @@ describe("RegionView", () => {
     fireEvent.click(view.getByText("A/A:ready"))
     await waitFor(() => expect(view.getByText("A/A:sent")).toBeDefined())
     expect(world.dispatched).toEqual([
-      { contextId: "paired-loading", command: "old-command", input: {} },
+      { contextId: "paired-loading", action: "old-action", input: {} },
     ])
 
     /* The explicit reload publishes one new code/view pair. While its

@@ -1,26 +1,204 @@
 # Rebuild progress — plain terms
 
-Updated 2026-08-03, fourth build session, arc-C amendment implementation.
+Updated 2026-08-12, native Tend cutover and installed-app E2E pass.
 The law is
 `docs/rebuild-plan.md` (NINE verbs since amendment 01). The ticket
 ledger is `issues/` here; every resolved ticket carries an `## Answer`
 with its decisions. Gate reports: `gate-arc-a.md`, `gate-arc-b.md`.
 
-Current operating rule (Brian, 2026-08-03): use Sol xhigh for all
-delegated work. Every arc gets one builder, then a simplification pass
-and an independent adversarial review before the next arc. The root
-agent verifies all four gates itself, makes explicit-path commits, and
-does not push. Never touch `~/.config/tend/`; Brian owns the cutover.
+Current operating rule: one primary Claude Code builder receives
+`.scratch/workers-collaboration/plan.md`, implements its serial arcs test-first,
+and simplifies/reviews between arcs. Codex independently reviews the finished
+diff and evidence afterward. Do not push. Beehive remains strictly read-only
+migration history and never a Tend runtime dependency.
+
+## Current migration work (2026-08-11)
+
+**Superseded design note.** The first map correctly identified the devbox and
+Pi launch constraints, but incorrectly proposed a permanent Beehive-reading
+context. Brian rejected that boundary: Tend replaces Beehive rather than
+presenting it. The uninstalled reader/controller/view are being removed; none
+of that work reached the live contexts directory.
+
+The real devbox is the SSH alias `dev-brian`. Brian's normal entrypoint is his
+global `work` script: autossh through gcloud IAP, login-shell reconnect,
+`nix develop`, then attach/create a default Zellij session. The current
+Beehive catalog has one `ai-sharing` workspace and eight Theo-monorepo
+workspaces.
+
+The corrected boundary is a one-time importer plus native contexts. A frozen
+manifest records only current workspace identity, repository/branch, and the
+newest Pi session id/name. It creates Tend-owned shallow clones and forks the
+saved Pi conversations into them. Steady-state context code knows nothing
+about Beehive. The nine old directories and all Pi history remain untouched as
+rollback. The corrected contract is `docs/devbox-tend-cutover.md`.
+
+Pi's implementation confirms that `--continue` is cwd-scoped and
+`--fork <session-id>` copies history into the target cwd. Read-only devbox
+inspection found a resolvable newest Pi history for all nine current
+workspaces. Eight legacy checkouts still have `.git`; `workspaces` no longer
+does. `ai-sharing/main` has 47 tracked changes and `comments-bugs` has 3, so
+the importer must never imply that moving conversation history also moved
+uncommitted code. Those directories remain recovery sources.
+
+The shipped Tend examples only partially implement the desired isolation: PR
+Reviewers uses a partial clone, while Workers launches `pi` with no clone at
+all. The native Workers port therefore owns shallow, partial clones and admits
+at most ten live delegated workers. Imported conversations remain visible but
+do not consume that delegation capacity.
+
+The disposable smoke-test configuration will not be migrated. The clean
+portfolio is Shells, Workers, Planner, PR Babysitters, and PR Reviewers. There
+is no Beehive or compatibility context. Pi keeps native/pi-subagent behavior
+as the default and adds explicit Tend orchestration; model routing remains a
+separate concern. In Tend mode, agents delegate only through current-context
+Tend commands, with no silent Pi-subagent fallback and no public-interface
+widening.
+
+**Active goal — reversible Pi profile + native Tend cutover: COMPLETE.** The
+source lives in Brian's `ai-sharing/brian-setup`. Pi has a separate
+`native|tend` workflow flag, environment route, and slash command; native
+returns no prompt override, while Tend appends `AGENTS.tend.md`, forbids
+Pi-subagent fallback, and uses current-context Tend commands. Model routing is
+untouched. The bootstrap has dedicated Pi and Tend profiles.
+
+The native source portfolio is now complete:
+
+- **Shells** opens a devbox login shell in Tend's private Zellij universe.
+- **Workers** admits ten live delegated sessions and excludes migrated
+  conversations from that capacity.
+- **Planner**, **PR Reviewers**, and **PR Babysitters** open visible Pi
+  sessions in Tend-owned clones and reuse Brian's installed Pi skills instead
+  of duplicating external integrations.
+- One shared managed-workspace seam validates private ownership, containment,
+  repository/branch input, origin, metadata, atomic publication, and exact
+  shallow/partial clone argv. One shared devbox launcher reconstructs Tend's
+  Pi adapter handshake inside Nix and returns to a normal resting shell.
+- The frozen nine-conversation importer preflights every destination, forks
+  through Workers, moves the two specialist conversations, and can repair
+  placement without duplicating sessions. It contains no Beehive path or
+  message body.
+
+The specialist arc's red-green-refactor and simplification gate are complete.
+Repeated clone/launch wiring was collapsed behind a context-neutral
+`startDevboxSpecialist` seam while the lower session seam remains directly
+testable. Current personal-setup evidence: 28 focused Bun tests pass (85
+expectations), the strict personal-context TypeScript project passes,
+`diff --check` passes, all five context and view bundles build, and every exact
+transfer reconstruction builds again. Fable could not perform the requested
+independent pass because the Claude CLI is logged out; local architecture
+review found no reason to widen Tend's public interface.
+
+Live install exposed one core sharp edge before migration: the bootstrap's
+default link mode creates context-directory symlinks, but top-level discovery
+ignored them even though amendment 02 permits symlinks throughout authored
+contexts. The TDD regression reproduced the empty live canvas, then a minimal
+discovery change admitted only symlinks whose resolved target is a directory;
+dangling/cyclic links remain skipped and unexpected inspection failures remain
+loud. Exact and adjacent tests went red → green.
+
+The Pi overlay and five context links are now installed. The disposable old
+Shells directory and old `/Applications/Tend.app` bundle were removed exactly;
+the freshly built 0.1.8 app is installed, signature-valid, and its native and
+daemon binaries hash-identically to the reviewed build. Post-fix evidence:
+1,309 Bun pass / 5 intentional skip / 0 fail, all three TypeScript projects
+clean, 72 Cargo pass / 0 fail, and the signed production bundle built.
+
+The replacement daemon then loaded the linked source successfully: the local
+canvas reached revision 123 with exactly `planner`, `pr-babysitters`,
+`pr-reviewers`, `shells`, and `workers`; every context had
+`pendingVersion: null`, `frame: null`, and zero sessions before migration. The
+fourteen specifically enumerated obsolete Tend backup bundles have also been
+removed. A fresh `/Applications` inventory now contains only
+`/Applications/Tend.app`; no wildcard or broad deletion was used, and the
+removed backup bundles are not recoverable from that directory.
+
+The one-time importer has now completed: nine saved Pi histories are native
+Tend records (seven Workers, one PR Reviewer, one PR Babysitter), with no
+Beehive path or message body retained. An interrupted response exposed the
+intended ambiguous-transport case: the remote fork had committed while the
+local reading daemon returned HTTP 500. The importer now retries a bounded
+number of times with the exact same stable invocation id, so the daemon's
+stored answer makes replay idempotent instead of cloning or forking twice.
+The regression is pinned and the focused migration suite passes 5/5. Beehive
+remains untouched.
+
+The first real Shell attachment then exposed an architectural SSH defect,
+not a context-specific patch: Tend requested an interactive remote Zellij
+attach through an SSH explicit command without allocating a remote PTY.
+Zellij therefore failed at raw-mode setup and the window disappeared. A TDD
+regression now pins `ssh -tt` at the single `SshConnection.wrapAttach` seam;
+the same argv rendered a normal remote prompt, and no public interface changed.
+The production app was rebuilt, installed, signature-checked, and restarted
+with a fresh daemon that reprovisioned the five contexts and restored all nine
+migrated records.
+
+The devbox then received the smallest reversible Pi-profile install: one
+owner-private `AGENTS.tend.md`, one directory-packaged `workflow-profile`
+extension, and exact symlinks from the existing Pi home. Pi auto-loads every
+top-level TypeScript extension file, so the initial split helper layout was
+wrong: the helper was interpreted as an extension factory. The source and
+install now use `workflow-profile/{index.ts,config.ts}`, preserving native Pi
+byte-for-byte while `pi --workflow-profile tend` explicitly appends the Tend
+orchestration contract. The real devbox loader advertises the flag and starts
+without an extension error.
+
+Installed-app Computer Use has now proved the fixed remote Shell in its normal
+resting state, the full-screen default and shrink-to-floating behavior, and a
+migrated Pi conversation with its original transcript/history still present
+and live in a Tend-owned checkout. A disposable four-context workflow
+(`Intake -> Inspect -> Prove -> Done`) launched one Terra/medium coordinator
+and three visible Terra/medium peers without Pi subagents. The first run
+exposed a real adapter ordering race: a context command returned before Pi's
+scoped tool surface had caught up with the committed move.
+
+The adapter regression is pinned at the one process-adapter seam. After a
+successful context command, the Pi tool call now awaits one forced scoped-tool
+refresh before returning to the model. Direct verbs such as draw and kill stay
+off that path, avoiding unnecessary discovery and avoiding rediscovery after
+credential retirement. The focused adapter suite is 11/11 green. The rebuilt
+and installed 0.1.8 app carries the exact reviewed adapter bytes.
+
+Current verification evidence is **1,310 Bun pass / 5 intentional skip / 0
+fail**, all three Tend TypeScript projects clean, the strict personal-context
+TypeScript project clean, **28 personal migration/profile/context tests pass**,
+72 Cargo pass / 0 fail from the unchanged Rust shell, and clean diff checks in
+both repositories. The final reuse/quality/efficiency simplification pass found
+no worthwhile widening or refactor: the command barrier belongs at the single
+adapter execution seam, `ssh -tt` belongs at the single remote attachment seam,
+and link resolution belongs at discovery.
+
+The final installed-app replay is now green. All three fresh peers traversed
+`Intake -> Inspect -> Prove -> Done`; no peer remained in an intermediate
+context. The coordinator terminal showed Terra/medium and Pi's own idle-agent
+status, proving ordinary visible Tend sessions rather than Pi subagents. All
+five native context views rendered their personal copy. A revived migrated
+conversation retained its transcript and compaction state. From that native
+Workers session, the current delegate command created one visible worker in a
+Tend-owned shallow `ai-sharing` clone; after an operator `GO`, Terra/medium
+reported the checkout's `main` branch and stopped. Workers returned to its
+seven migrated records and zero live delegated workers.
+
+The four workflow sessions, delegated worker record, four temporary context
+links, local temporary workflow/build trees, and the two exact remote
+Tend-owned disposable workspace roots were then removed. The canvas retired
+every E2E context while preserving the native portfolio and migrated records.
+
+Shutdown is complete and triple-verified. The exact remote daemon PID stopped
+before disconnect; the installed Tend app reports `isRunning: false`; no local
+`tend-daemon` process or Unix socket remains; and `dev-brian` reports
+`TERMINATED` after the requested `gcloud compute instances stop`. The local
+daemon did not exit after `TERM` and required an exact-PID `KILL`; this is a
+lifecycle sharp edge to revisit, not an acceptance gap in the tested flows.
+Beehive remains untouched throughout, and no push was made.
 
 ## How to continue (Brian's operating rule for the next session)
 
-Keep the MAIN session's context small: spawn **one Sol xhigh subagent
-per arc** to do the building; the main session only briefs it (point it
-at the plan + this file + the arc's tickets), reviews its report, runs
-the between-arcs gate (separate Sol xhigh simplify + review subagents),
-and asks Brian the questions. Each subagent creates and closes its own
-goal. Test-first evidence and the independent gate are mandatory; a
-builder's self-review is not the between-arcs review.
+Do not spawn subagents unless Brian asks for them. Keep goals scoped to
+one arc, use test-first evidence, and run an explicit simplification plus
+review gate between arcs. Fable reviews use separate Claude Code sessions
+when requested; its CLI currently needs Brian to log in again before the
+website and board sessions.
 
 ## Done
 
@@ -9914,3 +10092,628 @@ warning; and the Tend diff passes `git diff --check`.
 Status: **the complete installed/Fable-reviewed 0.1.8 Tend state is committed on
 local main. No unrelated sibling-app change was staged, and no push was
 performed.**
+
+## 2026-08-12 — Workers collaboration and reactive-context planning
+
+Two read-only Fable 5 / high architecture passes reviewed the rebuild law, the
+current Tend core and shipped contexts, and Brian's current Workers/Pi profile.
+The second pass added the approved frontline/background Worker distinction and
+worked its roster, hierarchy, lifecycle, messaging, workspace, and UI
+consequences to implementation depth. No product, SDK, config, install, or
+runtime state changed.
+
+Their reconciled plan is recorded at
+`.scratch/workers-collaboration/plan.md`. It keeps caller identity, permissioned
+commands, generic context-owned session lifecycle dispatch, and durable bounded
+mail in Tend core; keeps Worker roles, hierarchy, workspace policy, reactive
+objects, and Pi-profile behavior in user-owned configuration; specifies a
+Workers UI grounded in Tend's existing design system; and delays Tend-profile
+subagent removal until the complete visible Worker collaboration replacement
+has passed E2E. The plan originally had three blocking product decisions and
+five non-blocking implementation/product choices.
+
+Status: **the initial design was complete and recorded; implementation remained
+paused for Brian's decisions and approval.**
+
+Brian resolved the three blocking product semantics: agents may send to any
+session on their hosting daemon while reading only their own inbox; background
+Workers report, rest, and wait for explicit Dismiss without timed
+auto-archival; and supervisor loss cancels and archives the supervised
+background subtree instead of creating orphans. Worker archival must also
+reclaim every Tend-managed isolated shallow clone so collaboration cannot grow
+disk usage indefinitely. The plan now specifies a durable cleanup queue,
+safe managed-root boundaries, descendant cascade behavior, and clone
+reprovisioning before restoring a Worker.
+
+Brian then reaffirmed a core Tend invariant: the UI and agents use the same SDK,
+so archive cannot have a Workers-only UI route or a cleanup implementation that
+only some callers reach. The plan now adds a generic context-owned session
+lifecycle seam inside the single core kill/archive/restore implementations.
+The session durably remembers only its lifecycle-owner context; core stops the
+terminal and dispatches the context cleanup before committing removal, while
+the Workers context alone knows which managed clone is safe to delete. Move
+preserves that lifecycle owner. Cleanup failure leaves a stopped, visible,
+retryable session instead of leaking disk or pretending archive succeeded.
+
+Status: **the blocking decisions are recorded; implementation remains paused
+until Brian approves the resulting plan.**
+
+Brian approved renaming context-authored `commands` to **actions**. The plan
+now distinguishes Tend verbs, context actions, agent-facing tools, and actual
+terminal commands. The pre-1.0 migration is intentionally clean rather than
+dual-surfaced: `ContextConfig.actions`, `ActionSection`, and
+`actions.<context>.<action>` replace the old SDK/config, type, and route/tool
+names end to end. The implementation arc includes app dispatch, errors, tests,
+shipped and personal context source, architecture/user documentation, and
+website copy; stale copied contexts receive one targeted rename error rather
+than a permanent compatibility alias. `CommandCaller`/command access in the
+design are correspondingly renamed to `ActionCaller`/action access, with
+context provenance remaining separate from authenticated action principals.
+
+Brian initially requested a separate Fable implementation-planning pass plus
+model-routed builders and reviewers. Before that pass produced output, he
+superseded the choreography in favor of one primary Claude Code builder and one
+later Codex review. The active plan now begins with a self-contained
+implementation handoff: objective, repositories, dirty-worktree cautions,
+binding decisions, safety boundaries, read order, arc method, and stop
+conditions. The same builder implements the serial arcs and performs the
+required between-arc red/green, simplification, self-review, second-green, and
+progress updates; Codex independently reviews the finished diff and evidence.
+No private Fable report, ticket pass, model routing, or reviewer relay is a
+prerequisite.
+
+The attempted Fable planning process was stopped before it returned a report or
+changed source. No builder or implementation change was made during this
+planning simplification.
+
+The plan's new top-level handoff is sufficient on its own: it names the local
+Tend/site root, remote personal-config source, Beehive and live-config safety
+boundaries, dirty-worktree files to preserve, binding decisions (including no
+workspace `lifetime` field), one-SDK invariant, serial red/green/refactor/review
+method, exact final Tend gates, the unrelated SIGTERM RED-test exception, and
+the final Codex review boundary. CP-0 and the five formerly recommended
+defaults are recorded as approved so the builder is not forced into another
+planning round.
+
+Status: **the self-contained plan is ready to paste into one Claude Code
+session; no implementation has started.**
+
+## 2026-08-12 — Arc D: the collaboration amendment is law
+
+Brian handed `.scratch/workers-collaboration/plan.md` to one builder session
+and resolved the final open choices before work began: the editable
+personal-config source is the local `~/dev/ai-sharing/brian-setup` clone
+(freshly pulled to `e40be9e`; four dirty local pi files are preserved in the
+ai-sharing stash `workers-collab: local pi files superseded by devbox push`
+for Arc P reconciliation); in-place personal-context edits may break the
+installed 0.1.8 app's context loading until cutover; lifecycle-cleanup failure
+stays a caller-visible speakable refusal with no new frame kind; and the
+`await` bound rose to a 10-minute default with a 2-hour per-call maximum
+because agents legitimately wait on slow model turns.
+
+`docs/rebuild-plan.md` now admits the approved public contract dated
+2026-08-12: `sessions.send` as the tenth verb with `sessions.messages` and
+`sessions.await` as catalogue reads (`kind: "verb" | "read"`, still one list
+read twice); the end-to-end `commands` → `actions` rename with a single
+targeted migration error and no alias; `ctx.caller` (`ActionCaller`) and
+`access: "user"` enforcement at both tool projection and the daemon boundary;
+bounded mail (16 KiB bodies; a mailbox retains at most 1,000 messages and
+1 MiB and refuses further send speakably; snapshots carry only
+`mail: { revision, count }`; pages cap at 32; the read cursor is
+client-owned); the `sessionLifecycle` authoring section with the recorded
+`SessionLifecycleOwner` dispatch fact and the custody-stop → hook → commit
+ordering (60-second per-invocation bound, fail-closed, move never reruns or
+rewrites it); the projections-never-fork invariant in §4; objects-before-
+sessions for the pr-babysitters and pr-reviewers templates; and the §11
+doctrine entries "Roles are userland" and "Observation is not execution".
+The mailbox byte cap deliberately landed at 1 MiB rather than the 4 MiB
+floated in planning: the one writer persists the whole document per write,
+and mail must never recreate the memory incident.
+
+`src/rebuild-plan.test.ts` was the arc's red/green: the old nine-verb ratchet
+failed against the amendment and now pins the ten-verb list, the mail reads,
+the actions namespace, the caller/access contract, `SessionLifecycleOwner`,
+the one-implementation sentence, and the userland-roles doctrine (2 pass /
+0 fail). `git diff --check` is clean. No code, config, or install changed;
+the intentionally RED SIGTERM sidecar test remains untouched and unrelated.
+
+Status: **the law admits the collaboration contract; implementation may now
+reach the public interfaces, starting with the Arc N rename.**
+
+## 2026-08-12 — Arc N: context commands are actions, end to end
+
+An Opus implementer executed the rename under this session's review, guided by
+an exploration pass that mapped all four route-literal parse sites
+(`procedures.ts`, `daemon-server.ts` agent scope, `remote-routing.ts`, the pi
+extension's refresh barrier), both construction sites, and the false-positive
+hazards (the Tauri-native `invokeCommand`, `AttachCommand`, SSH command
+machinery, and the templates' shell `command.ts` runners — all untouched).
+
+`ContextConfig.actions` / `ActionSection` / `ActionInputSchema` /
+`InferActionInput` replace the command names; `src/tend/command-schema.ts`
+moved by git mv to `action-schema.ts` with its test; the wire and tool
+namespace is `actions.<contextId>.<action>` with no alias or dual
+registration; the app dispatcher is `dispatchAction` and `RegionProps.dispatch`
+names an action; every speakable error, shipped template, view, test, the
+architecture document, and the website sentence renamed. Brian's personal
+contexts under `~/dev/ai-sharing/brian-setup/tend` renamed too (that tree is
+untracked in ai-sharing — no git baseline exists; worth committing later). A
+pre-rename config now hears the one targeted migration error:
+`defineContext does not know the key "commands" anymore — context commands
+became actions; rename the section to "actions".` — written red-first in
+`src/tend/index.test.ts`.
+
+Gates, re-run independently by the reviewing session: Bun **1312 pass /
+5 intentional skips / 1 fail**, and the one failure is verified by name to be
+the intentionally RED `SIGTERM bounds a real daemon even when admitted context
+code never settles` from the separate paused shutdown goal — zero unexpected
+failures. Core/UI/examples TypeScript checks pass; renderer build passes with
+the known informational chunk-size warning; sidecar artifacts build; Rust
+**72 / 0**; Brian's personal tend suite **22 / 0**; a repo-wide straggler
+sweep for the old names returns nothing; `git diff --check` is clean. The
+simplification pass found a pure surgical rename with nothing to simplify.
+Brian's protected dirty files (`machine-ssh.*`, `context-discovery.*`, the RED
+sidecar test) are byte-identical to their pre-arc state.
+
+Status: **the public actions concept is real end to end; Arc B1 (caller
+identity and action access) is next.**
+
+## 2026-08-12 — Arc B1: actions know their caller; user-only actions are real
+
+An Opus implementer built the arc red-first under this session's review. The
+SDK exports `ActionCaller` (`{kind:"user"} | {kind:"agent", sessionId}` — the
+token never rides it), `ActionAccess`, and `ActionProps = ContextProps &
+{ caller }`; an action's `run` now receives `ActionProps` while loop and
+arrival ctx are unchanged. `ActionSection` gained the optional
+`access: "all" | "user"` field, validated closed with the speakable
+`The action "<name>" access must be "all" or "user".` Absent means "all", so
+every existing action behaves identically.
+
+Enforcement is double-walled from one config fact: each activation builds its
+full tool list and an agent list that omits `access: "user"` actions, and
+hosting's `actionTools({kind})` projects by audience, so the `tools` read and
+therefore the pi adapter never show an agent a user-only action; and
+`invokeAction` — after re-resolving the credential and deriving the caller —
+refuses an agent with `The action "<name>" is the user's; the Tend session
+credential cannot reach it.` before `run` executes. The walking-skeleton E2E
+proves all four matrix rows over the real socket: agent tools omit, user tools
+include, the Bearer-credential POST answers the pinned 400 refusal, and
+`ctx.caller` stamps `{kind:"agent", sessionId}` / `{kind:"user"}` from the
+wire truth alone.
+
+Gates, re-run by the reviewing session: Bun **1315 / 5 skips / 1 fail** with
+the one failure verified to be the intentionally RED SIGTERM sidecar test;
+TypeScript core/UI/examples pass; Rust **72 / 0**; Brian's personal tend
+suite **22 / 0**; `git diff --check` clean. Deferred deliberately: one
+consolidated `docs/architecture.md` update covering B1–B4 lands after B4.
+
+Status: **caller identity and action access are enforced at both projection
+and invocation; Arc B2 (durable mail and bounded waiting) is next.**
+
+## 2026-08-12 — Arc B2: durable mail and bounded waiting are real
+
+An Opus implementer landed the tenth verb and the two reads under this
+session's review. `sessions.send` commits author-stamped, bounded mail through
+the one writer (16 KiB bodies; 1,000 messages / 1 MiB per mailbox with
+speakable backpressure refusals; per-mailbox revisions from 1; retry dedupe on
+the existing invocation store; sending never revives a resting session and an
+archived recipient refuses). `sessions.messages` pages ascending by revision
+(≤ 32 per page), reads live-then-archived so the preserved archive mailbox is
+readable, and scopes a session credential to exactly its own inbox.
+`sessions.await` parks in a waiter registry outside the document
+(`src/session-mail.ts`), fed by one writer subscription — no polling, no
+writer occupancy — with one guarded settle path for all five outcomes
+(standing answer, commit wake, timeout, caller abort via the new
+`ProcedureExecutionContext.signal`, shutdown drain that rejects every parked
+wait before retirement proceeds); handle-side waits ride `tend.manage`, so
+activation retirement cancels them. "Gone" means off the canvas — killed or
+archived — and message-awaits belong only to session credentials; both pinned
+by test.
+
+The catalogue is now twelve descriptors with `kind: "verb" | "read"` and four
+compile-time pins (missing OR mis-kinded entries fail to compile);
+`TendVerbName` stays the ten writes. The remote landmine is closed:
+send/messages joined the forwarded session verbs and await forwards with a
+per-call deadline override (clamped timeout + 10 s) on the daemon channel
+client. Every strict decoder now admits the session `mail` summary
+(state document optional-decode for old files; required on the live wire
+through daemon-channel-client, canvas-stream, client, snapshot-merge), and
+`RegionProps.sessions` carries it — the law's §8 block was amended to match,
+with the ratchet still green.
+
+Gates, re-run by the reviewing session: Bun **1360 / 5 skips / 1 fail** (the
+intentional RED SIGTERM test — 0 unexpected); TypeScript all three projects;
+Rust **72 / 0** with zero Rust changes; renderer + sidecar builds; Brian's
+personal suite **22 / 0**; `git diff --check` clean. New coverage includes 30
+session-mail tests, document-compat, revocation-cancels-wait, deadline
+override, and a two-agent walking-skeleton E2E (send, own-inbox refusal,
+parked wake, retry-once, summary through the renderer decoder).
+
+Status: **mail and bounded waiting are law-conformant end to end; Arc B3
+(default mail affordances) is next.**
+
+## 2026-08-12 — Arc B3: the default card speaks mail
+
+An Opus implementer landed the affordances red-first; this session reviewed
+the diff, re-ran every gate, and the implementer verified both themes live
+(vite harness + browser: drawer opened in the `mail` and `mail-dark` fixture
+states, user/context bodies in print and agent bodies in the hand, a real
+send driven end to end). The default card now carries the quiet mail toggle
+with its unread summary (client-owned cursor: per-card seen-revision state
+advancing only past successfully rendered mail), a drawer that fetches
+nothing until opened and then pages `sessions.messages` forward to the end of
+the bounded mailbox, and a send affordance whose author is stamped by the
+daemon — the input imposes no local cap because the 16 KiB bound has one
+owner. `TendSessionVerbsPort` gained `send`/`messages` with a strict
+`decodeMailboxPage`; `SessionAffordances` mirrors kill/rename; the view
+surface pins grew `SessionMail` plus the Mail/Send lucide icons in both
+directions of the cross-process ratchet; droppable-source specifiers are
+unchanged. Flagged, deliberately untouched: dead `.session-card__reply-*`
+CSS from 0.1.7 awaits a later consolidated cleanup.
+
+Gates, re-run by the reviewing session: Bun **1378 / 5 skips / 1 fail** (the
+intentional RED SIGTERM test — 0 unexpected); TypeScript all three projects;
+renderer + sidecar builds; Rust **72 / 0** untouched; Brian's personal suite
+**22 / 0**; `git diff --check` clean.
+
+Status: **default mail affordances are live in the droppable source; Arc B4
+(one-path session lifecycle) is next.**
+
+## 2026-08-12 — Arc B4: one path through archive, kill, and restore
+
+An Opus implementer landed the lifecycle seam red-first; this session
+reviewed the dispatch code and re-ran every gate. `defineContext` accepts the
+closed `sessionLifecycle` section; spawn records the document-internal
+`lifecycleOwner` only when the spawning context's active config declares it;
+move never rewrites it; old documents decode (optional-key compat). The one
+archive/kill implementation now runs: same-id in-flight guard → terminal
+custody stop → the owner's `remove` hook on its CURRENT activation, outside
+the writer lock, bounded at 60 s through the Timers seam → only then the one
+committed disposition; restore dispatches the owner's `restore` hook before
+the record returns. Every failure — hook error, timeout, unavailable owner —
+refuses speakably, leaves the stopped session resting and visible, and
+retries safely; fail-closed extends to restore (the safe half is staying
+archived). Cascades to other owned sessions re-enter the same verb path;
+archiving the very session a hook is handling is refused, not recursed. A
+moved-away session is still released by the context that made it — on the
+owner's current activation, with the session arriving only as the event
+summary. The walking-skeleton E2E proves user wire call, context closure,
+agent-credentialed action, and restore all reach the same hook, falsified in
+both directions. The implementer also closed a real remote gap: forwarded
+archive/kill/restore now carry a 70 s channel deadline so a slow remote hook
+is not abandoned by the flat 5 s unary bound.
+
+Gates, re-run by the reviewing session: Bun **1399 / 5 skips / 1 fail** (the
+intentional RED SIGTERM test — 0 unexpected); TypeScript all three projects;
+renderer + sidecar builds; Rust **72 / 0**; Brian's personal suite **22 / 0**;
+`git diff --check` clean.
+
+Status: **the core collaboration primitives (caller identity, mail, bounded
+waiting, lifecycle dispatch) are complete; the Workers arcs in Brian's
+configuration begin, alongside one consolidated architecture-doc update.**
+
+## 2026-08-12 — Arc W1: the durable Workers roster replaces the cap
+
+An Opus implementer rebuilt Brian's workers context around the plan's §5.2
+roster; this session reviewed the code directly (the brian-setup tree is
+untracked, so review was by reading, not diffing). `MAX_LIVE_WORKERS` and the
+in-memory `pendingWorkers` counter are gone repo-wide. New userland modules
+`lib/worker-roster.ts` (private 0700 state directory, 0600 temp-plus-rename
+atomic writes, lstat/symlink refusal, exact-shape validation, intent-before-
+spawn) and `lib/worker-delegation.ts` carry both roles with the plan's
+workspace defaults over the existing validated `managed-workspaces` module.
+`delegate` and `inspect` are agent-callable actions; origin is stamped from
+`ctx.caller` wire truth (`originFromCaller`), never input. The personal
+suite grew 22 → **43 pass / 0 fail**.
+
+The reviewing session added the missing build gate: all five personal
+contexts (workers, planner, pr-reviewers, pr-babysitters, shells) build and
+validate through Tend's real `context-build` against the amended SDK —
+workers answering `delegate, inspect, resume-conversation`. W1 scope
+deliberately excludes mail adoption, cascade, dismiss/stopTree, and clone
+reclamation — that is Arc W2.
+
+Status: **the roster is durable, intent-first, uncapped, and caller-
+authenticated; Arc W2 (collaboration and lifecycle) is next.**
+
+## 2026-08-12 — Arc W2: Workers collaborate, cascade, and clean up after themselves
+
+An Opus implementer landed the collaboration arc in Brian's configuration;
+this session verified the suite, the five-context build gate, and the restore
+path directly. The workers context now declares the B4 `sessionLifecycle`
+hooks: `remove` persists a durable cleanup intent (`cleanup.json`, same
+private-list discipline as the roster) before side effects, walks supervision
+and archives every supervised background descendant deepest-first through
+the one `tend.sessions.archive` path (each nested call re-entering core and
+its own hook), reclaims only its validated isolated clone after proving it
+via the new `ManagedWorkspaces.list()`, and drops the intent last; `restore`
+reprovisions the recorded repository/branch at the same managed path and
+refuses if the clone is not where the roster recorded it. Frontline Workers
+are structurally unsweepable (never anyone's child); moved-out Workers
+detach themselves and their subtrees. The implementer's own testing surfaced
+and fixed a real hazard: the activation drain now never deletes the
+workspace of a still-visible Worker whose archive refused — the queued
+intent waits for the retry. `dismiss` and `stopTree` are user-only actions
+riding the same verb (partial stopTree answers {stopped, spared, failures});
+delegation briefs carry the supervisor's sessionId so Workers report over
+`sessions.send` and coordinators wait on `sessions.await`; `inspect` joins
+an exact mail summary by paging the public read, while the loop draw
+deliberately omits a per-tick unread count rather than fake one (F1 may
+revisit). The draw is the grouped `WorkersProjection` with cleanup failures
+drawn explicitly.
+
+Gates, re-run by the reviewing session: personal suite **59 / 0** (was 43);
+all five contexts build through real `context-build` (workers answering
+`delegate, inspect, dismiss, stopTree, resume-conversation`); the michiadas
+tree is untouched by this arc. Judgment calls accepted, including
+no-synthesized `outcome` (reports are mail) and permissive dismiss (the CTA
+is the user's; state is drawn).
+
+Status: **collaboration, cascade cancellation, crash-safe reclamation, and
+restore reprovisioning are real and tested; W3/F1/F2 (the Workers UI) is
+next, with installed-app Computer Use deferred to the Arc A live phase.**
+
+### W2 addendum — the W1 flags folded in (62/0)
+
+The W2 implementer checked all six W1-report flags against its shipped work.
+Two produced real changes, re-verified by the reviewing session (personal
+suite **62 / 0**, five contexts OK, tsc exit 0 over the whole personal tree):
+`discardPending` now lets an explicit user dismiss-by-slot reclaim a
+crash-orphaned pending delegation's prepared clone (never the activation
+sweep — a pending entry cannot prove its session absent elsewhere), with
+`dismiss` taking exactly one of sessionId or slot; and supervisor loss keeps
+a Worker in its tree while the tree's frontline head is still present,
+dropping only the supervisor link. Recorded subtleties: `settle()` is
+deliberately two atomic writes (roster archived, then intent dropped —
+a crash between re-drains to a validated no-op), so any future cross-context
+lock must cover both files; and `inspect`'s reconcile now also drains the
+cleanup queue, so it can trigger idempotent reclamation. The pending-card
+dismiss CTA and the intact-tree grouping were handed to the W3 UI arc as
+binding states.
+
+## 2026-08-12 — UI descoped; SDK firmness reviewed
+
+Brian stopped all UI work mid-W3: context UI is user configuration and stays
+flexible, and he will build it himself later. The W3 folder-model rework
+(spec + view, personal suite 79/0, both themes browser-verified, zero
+public-interface change) remains in the tree as input, not a deliverable.
+The plan carries a dated amendment; Arc A narrows to the functional E2E.
+
+In its place, the lead session wrote the evidence-based SDK-firmness review
+(`.scratch/workers-collaboration/sdk-firmness.md`). Verdict: the SDK
+supports everything asked — every behavior maps to a shipped mechanism with
+tests, and the whole Workers model including the folder UI landed without
+any core change beyond the approved law amendments. Named honestly: the
+mailbox ceiling is the one real future risk (bounded conversation never
+drains while a session lives — a long-lived coordinator will eventually make
+its senders refuse; watch at CP-3, amend with a drain affordance if daily
+use hits it); pinned view imports, no loop-side mail summary, spawn-time
+card slots, and the userland roster lock are known, designed-around limits.
+
+Status: **SDK firm; Arcs P and R proceed; Arc A becomes the functional live
+proof.**
+
+## 2026-08-12 — Arc P: the Tend profile cannot create hidden Pi subagents
+
+An Opus implementer landed the profile enforcement in brian-setup/pi under
+this session's review. In the `tend` workflow profile: the two subagent
+tools are withheld from the served set AND blocked at tool_call (Pi's API
+has no unregisterTool, so withhold-plus-block is the registration-level
+equivalent — the model is never served the tool and a resumed transcript
+cannot call it); the MCP code-mode `agent()` helper and generic tool proxy
+refuse with one sentence defined once (`The Tend workflow profile does not
+create hidden Pi subagents — delegate through this context's Tend actions,
+or switch back with /workflow-profile native.`); child launches strip
+TEND_SOCKET/TEND_SESSION_TOKEN under tend only; the pi-subagents skill and
+docs are profile-conditioned. Keying is the LIVE profile (module singleton
+written on every selection; env only a pre-selection fallback): a
+mid-session /workflow-profile switch changes the surface both ways with no
+restart, and a rejected profile name changes nothing. Native is proven
+unchanged at four levels, including real subagent process-tree suites
+(77/1 skip/0 fail) and byte-identical tool-array round-trips.
+
+The stash reconciliation folded Brian's unpushed bootstrap_tend function,
+README workflow-profiles documentation, and AGENTS.tend.md wiring into the
+pushed tree (stash left intact), while keeping the pushed model settings.
+The committed AGENTS.tend.md dangling symlink (devbox-absolute) was
+materialized as real content — the pre-existing red in pi/tests is gone.
+The reviewing session removed the stale `.gitignore` rule that made the
+whole workflow-profile directory invisible to git (it was a machine-specific
+symlink until today; it is now real source, visible as untracked). Noted
+for deploy: the devbox checkout still has the symlink and will need it
+replaced by the real files when this commits and pulls.
+
+Gates: pi/tests 21/0 (was red); extensions suite 328 pass / 1 skip / 7
+environmental failures proven pre-existing against a HEAD-restored copy
+(missing monorepo checkout, Linux /proc, custom core, node_modules);
+personal tend suite 79/0 re-verified; bootstrap dry-run clean; strict tsc
+over the changed surface exit 0. Deferred to live acceptance: one manual
+/workflow-profile tend tool-list check in a real pi session.
+
+Status: **the supported Pi subagent surfaces are enforced away in the Tend
+profile with native byte-identical; Arc R (object-first reactive contexts)
+is next.**
+
+## 2026-08-12 — Arc R: seeing is automatic, starting is the user's
+
+An Opus implementer converted both trees to object-first discovery; this
+session re-ran every gate and fixed the stale architecture.md flow bullets
+it flagged. Shipped templates: planner's `plan` is user-only with a stale-
+identity refusal; pr-babysitters draws authored PRs and never spawns or
+auto-revives (revive is execution) — the user-only `babysit` re-reads and
+spawns one focused session; pr-reviewers draws review requests with NO
+checkout or waiting session structurally (the loop takes no workspaces
+argument), `review` point-reads → prepares → spawns in pinned order, a
+merged PR leaves through the one archive path with a `sessionLifecycle`
+hook deleting the managed checkout before commit (failed removal refuses,
+session stays recoverable), and the whole waiting-shell signal-file
+protocol was deleted rather than left dead. A hosting-level test proves the
+agent tool projection carries none of the three CTAs. Brian's copies follow
+the same shape onto devbox/Pi specifics with new bounded gh/linear readers
+(pagination-to-exhaustion, repeated-cursor and foreign-URL refusals),
+`subject:slot` display-name identity joining objects to sessions and
+lifecycle hooks reclaiming exactly the named clone.
+
+Gates, re-verified: core Bun **1410 / 5 skips / 1 fail** (the intentional
+RED SIGTERM test only; two load-induced timing flakes in intermediate runs
+passed in isolation and in the final run); TypeScript all three projects;
+personal suite **116 / 0** (was 79); five contexts + five views build; both
+repos `git diff --check` clean; michiadas changes confined to examples/.
+Accepted judgment calls: loops reconcile (archive-on-closed/merged) but
+never create; merged-only archive for reviewers; no `restore` hook on
+pr-reviewers (restore would need a network re-prepare — flagged to Brian);
+Brian's Linear decoder pins no team key; `linear`/`gh` presence on
+dev-brian is unverified and joins the Arc A live checklist.
+
+Status: **reactive contexts are object-first in both trees; Arc A
+(ai-pr-review adoption, then the functional live E2E) is the last arc.**
+
+## 2026-08-12 — Arc A (source side): ai-pr-review speaks Tend
+
+An Opus implementer gave the ai-pr-review skill its Tend execution mode;
+this session verified the gates and reviewed the skill content. Selection is
+profile-conditioned exactly like Arc P's pattern: SKILL.md gains one
+additive "Workflow Profile Routing" section (native mode byte-unchanged
+below it) routing the `tend` profile to a new `tend-mode.md`, which changes
+only Phase 4's mechanism — each review lane runs as a visible background
+Tend Worker delegated through `actions.workers.delegate`, reports fan in
+over `sessions.send`/`sessions.await`, and synthesis stays with the
+coordinator. The mode never probes the withheld subagent tools ("a refusal
+is noise, not information") and handles the context-scoping truth honestly:
+a session spawned by PR Reviewers' Review button holds no delegate action,
+and the skill says so and offers the two real options (delegate a frontline
+Worker with the review as its goal, or a labelled single-pass review with
+Brian's agreement) rather than silently degrading — no hidden fallback
+exists in either direction.
+
+The live-acceptance runbook is written at
+brian-setup/tend/docs/live-acceptance.md: preflight P1–P3 (source gates,
+installed build identity, Arc R's linear/gh-on-devbox check) and A1–A17
+covering the full functional matrix — discovery-without-creation, approval
+→ prepare → spawn, closed-PR refusal, frontline + nested background
+delegation, model-route verification, shared-checkout discipline, peer
+inspect, bidirectional mail with a parked wait, report → rest → dismiss,
+confirmation-gated posting, supervisor cascade + reclamation, stopTree
+sparing frontline, daemon-restart reconciliation, move/revive, the
+no-hidden-subagent tool-list check, and native-unchanged.
+
+Gates, verified by the reviewing session: pi/tests **31 / 0** (was 21),
+personal tend suite **123 / 0** (was 116), five contexts + five views
+build, ai-sharing `git diff --check` clean, michiadas untouched by this
+arc. The build phase of the workers-collaboration plan is complete; the
+LIVE phase (install ritual, devbox, real Pi sessions) awaits Brian's
+explicit go, following the runbook, with the Codex review after.
+
+### Arc A addendum — the full source-side report
+
+Details beyond the reviewing session's independent verification, now on the
+record: (1) `delegate` gained an optional validated `model` input (the
+skill's per-lane model routing is a non-negotiable and every lane would
+otherwise launch on the profile default) — spread into the recorded launch,
+deliberately NOT persisted to the roster so revive replays the route and the
+strict decoder is untouched; six red-first tests including refusals before
+clone and intent. (2) AGENTS.tend.md's "do not wait for a child result"
+flatly contradicted the mandated send/await fan-in; the bullet now permits
+bounded waiting on durable visible artifacts (session mail included) while
+still forbidding private channels — the old sentence's absence is pinned by
+test. (3) The shared-checkout choice is named with both hazards: dismissal
+never reclaims shared paths (deliberate, outside the isolated namespace),
+and two concurrent Tend-mode reviews of one branch must not share the
+checkout. (4) The extensions-suite drift (326/9 vs the 328/7 baseline) is
+environmental (missing ~/monorepo on this Mac); no failing file reads
+anything this arc changed.
+
+Two flags for Brian: the Workers view has no Delegate CTA (UI descoped), so
+the first Worker of a fresh tree starts via the user RPC on the socket —
+runbook covers it, a CTA belongs to his later UI work; and a pre-existing
+drift in poll-for-reviews.ts:436 references a nonexistent "Programmatic
+Runs" SKILL.md section — left unfixed because fixing it changes native
+behavior, wants its own decision.
+
+### Arc A follow-up — the Programmatic Runs drift is fixed
+
+Brian approved fixing the drift the Arc A implementer found:
+`poll-for-reviews.ts` instructs its background reviewer to follow the
+skill's "Programmatic Runs section", which did not exist. The section now
+does — added to ai-pr-review/SKILL.md above "Authored PR feedback",
+defining exactly the adaptation the extension's contract already
+compresses (no Phase 1; one reviewer pass plus verifier discipline; draft
+only with Phase 7 never running; Phase 8 cleanup still applies; the
+caller's task text wins on schema/path). The extension needed no change —
+its reference is now accurate — and a new ratchet test pins both halves
+together so the reference cannot drift again. pi/tests: **32 / 0**;
+`git diff --check` clean. The remaining Arc A flags (no Delegate CTA,
+untracked brian-setup/tend, no committed personal tsconfig) stay noted per
+Brian.
+
+## 2026-08-13 — the live acceptance is an integration suite
+
+Per Brian's direction, the manual runbook became `tend/acceptance/` — an
+opt-in suite (`TEND_ACCEPTANCE=1 bun test acceptance/`, five files, ~30-45 s)
+running the real daemon over a real socket, real state directories, real
+roster/cleanup files, real git clones over the real ssh transport (local
+bare fixture repos via GIT_SSH_COMMAND), real lifecycle hooks deleting real
+directories — with deterministic scripted agents holding real credentials in
+place of LLMs, and Brian's actual controllers/lifecycle/roster code under
+test via copied fixture contexts whose only test-owned line is the machine
+declaration. Coverage maps A1–A15 plus A11's choreography mechanics;
+A16/A17 point at Arc P's suites; the runbook is now an Automated section
+plus the residual live checklist (install identity, devbox CLIs, real
+model-route pgrep, real review quality, real pi tool list, one native
+subagent run).
+
+The suite earned its keep immediately: **it found a shipping-blocking
+defect** — `validOrigin` validated the wire-stamped Tend session id against
+Pi's conversation-UUID shape, so every agent-delegated lane would have
+refused live (`The Pi session id is invalid.`) while every unit test's UUID
+fixture passed. Fixed with a separate `validTendSessionId` (Pi's validator
+still guards resume) plus regression tests; the reviewing session verified
+the fix and the suite red/green around it.
+
+One flake was then driven out rather than tolerated: A9's park timed out on
+~half of loaded-machine runs. Root cause was scripted-agent cursor drift —
+the sync loop could burn a park waiting for mail it already held, and the
+final park raced its own cursor; `src/session-mail.ts` is untouched and its
+standing-check → register → re-read ordering was verified correct by the
+reviewing session. The agents now read the whole mailbox before deciding to
+park (`awaitUntil`) and re-park on expiry per the law's own pattern without
+ever dressing a timeout as a wake (`parkForMessage`); the park-proof elapsed
+assertion survives. Evidence: a **10/10 loop** of the full acceptance suite
+on the reviewing session's machine.
+
+Gate note: a concurrent session's adversarial run plus Spotlight churn
+pushed the machine to load ~40, where the default suite's 30 s/6 s
+timing-bounded tests (remote-hosting, context-transfer, walking-skeleton
+reload fences) flake in aggregate; all pass in isolation even under that
+load, and the default suite's quiet-machine profile remains 1410 pass /
+10 skips (5 + 5 acceptance) / 1 intentional RED. Personal suites: 125/0
+(tend, +2 session-id regressions) and 32/0 (pi).
+
+Status: **the acceptance suite is reliable and has already paid for
+itself; the residual live checklist (P1–P3, L1–L4) and the Codex review
+remain, both on Brian's word.**
+
+### Acceptance-suite addendum — the full A9 root-cause report
+
+The harness author's deterministic reproduction confirmed and enriched the
+reviewing session's verdict. Core was exonerated by direct probe: a re-park
+after a timed-out park wakes on the next send, and the standing check
+answers a stale cursor in one millisecond — no waiter-registry miss exists.
+The flake was two compounding test-side defects: `awaitMail` cursor drift
+(a peer's hello swallowed into the introduction read left the sync loop
+parking 20 s for mail already held — one burn per peer, the exact ~48 s
+signature) and the test's readiness barrier legitimately outrunning alpha's
+single park bound. Fixed at the source (`awaitUntil` judges the whole
+conversation before parking; `parkForMessage` re-parks under guard and
+never dresses a timeout as a wake), and — the find that mattered most —
+the same class was fixed pre-emptively in `coordinator.ts`, where it would
+not have flaked but *silently synthesized from fewer reports than were
+sent*: a wrong quiet answer, now a loud guard failure. A separate A11
+sequencing flake (asserting a lane's rest before the lane rested) was
+fixed by waiting for the end being asserted. A9 now also pins the exact
+woken revision, both clocks' elapsed, `parks === 1`, and a `synced−sent
+< 5 s` regression guard the old burn fails outright. Evidence: 10/10 green
+under deliberate 16-way load with the run-time spread collapsed to
+37–45 s (no hidden waits remain), matching the reviewing session's own
+independent 10/10 loop; default suite unchanged at 1410 / 10 skips / 1
+intentional RED.

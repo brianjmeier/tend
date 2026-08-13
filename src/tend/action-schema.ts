@@ -9,8 +9,8 @@
  *
  * One declaration drives every consumer: `validateInputSchema` gates a
  * context at activation, `expandToJsonSchema` produces the exact schema
- * adapters receive, and `validateCommandInput` enforces it before `run`.
- * `InferCommandInput` derives the TypeScript shape the same declaration
+ * adapters receive, and `validateActionInput` enforces it before `run`.
+ * `InferActionInput` derives the TypeScript shape the same declaration
  * promises; `decodeToolInput` executes the built-in tool schemas.
  */
 
@@ -37,11 +37,11 @@ export type SchemaNode =
       description?: string
     }
 
-export type CommandInputSchema = Record<string, SchemaNode>
+export type ActionInputSchema = Record<string, SchemaNode>
 
 /** The TypeScript shape a declared schema promises. `enum` narrows only
  *  when the author writes the array `as const`; a plain literal widens. */
-export type InferCommandInput<Schema extends CommandInputSchema> =
+export type InferActionInput<Schema extends ActionInputSchema> =
   InferProperties<Schema>
 
 type InferProperties<Properties> = {
@@ -167,7 +167,7 @@ const validateNode = (node: unknown, path: string): void => {
 }
 
 /** Gate a declaration: the whole grammar, refused with the path named. */
-export const validateInputSchema = (schema: CommandInputSchema): void => {
+export const validateInputSchema = (schema: ActionInputSchema): void => {
   if (typeof schema !== "object" || schema === null || Array.isArray(schema)) {
     speakably("The input schema must be an object of named fields.")
   }
@@ -215,7 +215,7 @@ const decodeArrayItems = (
   return decoded
 }
 
-const decodeCommandNode = (
+const decodeActionNode = (
   node: SchemaNode,
   value: unknown,
   path: string,
@@ -224,11 +224,11 @@ const decodeCommandNode = (
   if (shape.type === "array") {
     if (!Array.isArray(value)) speakably(`${path} must be an array.`)
     return decodeArrayItems(value, (entry, index) =>
-      decodeCommandNode(shape.items, entry, `${path}[${index}]`),
+      decodeActionNode(shape.items, entry, `${path}[${index}]`),
     )
   }
   if (shape.type === "object") {
-    return decodeCommandProperties(shape.properties, value, path)
+    return decodeActionProperties(shape.properties, value, path)
   }
   if (typeof value !== shape.type) {
     speakably(`${path} must be a ${shape.type}.`)
@@ -241,14 +241,14 @@ const decodeCommandNode = (
   return value
 }
 
-const decodeCommandProperties = (
-  schema: CommandInputSchema,
+const decodeActionProperties = (
+  schema: ActionInputSchema,
   value: unknown,
   path?: string,
 ): Record<string, unknown> => {
   if (!isPlainRecord(value)) {
     if (path === undefined) {
-      speakably("The command input must be a JSON object.")
+      speakably("The action input must be a JSON object.")
     }
     speakably(`${path} must be an object.`)
   }
@@ -270,7 +270,7 @@ const decodeCommandProperties = (
       }
       continue
     }
-    decoded[key] = decodeCommandNode(node, value[key], propertyPath)
+    decoded[key] = decodeActionNode(node, value[key], propertyPath)
   }
   return decoded
 }
@@ -457,11 +457,11 @@ const expandProperties = (
 }
 
 /** The mechanical JSON Schema expansion adapters serve (§5, §6). */
-export const expandToJsonSchema = (schema: CommandInputSchema): ToolJsonSchema =>
+export const expandToJsonSchema = (schema: ActionInputSchema): ToolJsonSchema =>
   expandProperties(schema)
 
-/** Execute the same command schema adapters receive. */
-export const validateCommandInput = (
-  schema: CommandInputSchema,
+/** Execute the same action schema adapters receive. */
+export const validateActionInput = (
+  schema: ActionInputSchema,
   value: unknown,
-): Record<string, unknown> => decodeCommandProperties(schema, value)
+): Record<string, unknown> => decodeActionProperties(schema, value)

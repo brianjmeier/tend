@@ -131,8 +131,10 @@ describe("the complete view runtime surface", () => {
     expect(CONTEXT_VIEW_MODULES["lucide-react"]).toEqual([
       "Archive",
       "Check",
+      "Mail",
       "Pencil",
       "Play",
+      "Send",
       "X",
     ])
   })

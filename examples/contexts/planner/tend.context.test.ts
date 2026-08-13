@@ -37,13 +37,15 @@ const recordingTend = () => {
 }
 
 describe("the Planner context", () => {
-  test("draws assigned tickets without spawning sessions", async () => {
+  test("draws assigned tickets and starts nothing", async () => {
     const recording = recordingTend()
 
     await refreshPlanner(recording.tend, async () => [ticket])
 
     expect(recording.regions).toEqual([{ tickets: [ticket] }])
     expect(recording.spawned).toEqual([])
+    expect(recording.revived).toEqual([])
+    expect(recording.renamed).toEqual([])
   })
 
   test("Plan names one new session for the refetched ticket", async () => {
@@ -84,7 +86,7 @@ describe("the Planner context", () => {
     expect(recording.spawned).toEqual([])
     await expect(
       planTicket(recording.tend, props, "TEN-99", async () => [ticket]),
-    ).rejects.toThrow("Linear returned an invalid response.")
+    ).rejects.toThrow("TEN-99 is no longer an assigned ticket.")
   })
 
   test("Plan revives the stable dead ticket session instead of duplicating it", async () => {
@@ -149,12 +151,13 @@ describe("the Planner context", () => {
     expect(existing.renamed[0]?.[1].length).toBeLessThanOrEqual(80)
   })
 
-  test("declares only the polling loop and the Plan command", () => {
+  test("declares the polling loop and the user-only Plan action", () => {
     expect(context.id).toBe("planner")
     expect(context.title).toBe("Planner")
     expect(context.loop?.every).toBe("30s")
-    expect(Object.keys(context.commands ?? {})).toEqual(["plan"])
-    expect(context.commands?.plan?.description).toBe(
+    expect(Object.keys(context.actions ?? {})).toEqual(["plan"])
+    expect(context.actions?.plan?.access).toBe("user")
+    expect(context.actions?.plan?.description).toBe(
       "Start a planning session for an assigned Linear ticket.",
     )
   })

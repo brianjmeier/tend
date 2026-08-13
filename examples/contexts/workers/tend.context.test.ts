@@ -245,10 +245,10 @@ describe("the Workers context", () => {
     expect(recording.spawned).toEqual([])
   })
 
-  test("declares the active assignment loop and no manual command", () => {
+  test("declares the active assignment loop and no manual action", () => {
     expect(context.id).toBe("workers")
     expect(context.title).toBe("Workers")
     expect(context.loop?.every).toBe("30s")
-    expect(context.commands).toBeUndefined()
+    expect(context.actions).toBeUndefined()
   })
 })

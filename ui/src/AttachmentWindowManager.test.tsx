@@ -42,6 +42,7 @@ const snapshot = (
             alive: true,
             machine: "here",
             terminal: "zellij",
+            mail: { revision: 0, count: 0 },
             card: { context: null, agent: null },
           },
         ],

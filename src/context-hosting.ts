@@ -56,8 +56,8 @@ import {
 } from "./loop-host"
 import {
   expandToJsonSchema,
-  validateCommandInput,
-} from "./tend/command-schema"
+  validateActionInput,
+} from "./tend/action-schema"
 import { createManagedWorkScope } from "./managed-work"
 import { duplicateContextMessage } from "./product-copy"
 import { retiredActivationError, toJsonPaint } from "./tend-handle"
@@ -68,7 +68,13 @@ import type {
 } from "./state-document"
 import type { StateWriter } from "./state-writer"
 import { makeTendHandle } from "./tend-handle"
-import { parseEvery, type ContextConfig, type ContextProps } from "./tend/index"
+import {
+  parseEvery,
+  type ActionCaller,
+  type ContextConfig,
+  type ContextProps,
+  type SessionRemovalReason,
+} from "./tend/index"
 import type {
   AdapterRegistryUpdate,
   PreparedAdapterRegistry,
@@ -88,9 +94,11 @@ type Activation = {
   /** The whole code/view pair currently published on the snapshot. */
   versionFingerprint: string
   config: ContextConfig
-  commandTools: readonly CommandTool[]
+  actionTools: readonly ActionTool[]
+  /** The same list without the actions declared `access: "user"` (§6). */
+  agentActionTools: readonly ActionTool[]
   loop: LoopHost | null
-  /** The activation's own handle — commands and arrivals run with it. */
+  /** The activation's own handle — actions and arrivals run with it. */
   handle: import("./tend/index").Tend
   /** Retires this activation's handle and drains its bounded managed work. */
   retire: () => Promise<void>
@@ -111,11 +119,18 @@ export type ContextReloadReceipt = {
   revision: number
 }
 
-export type CommandTool = {
+export type ActionTool = {
   readonly name: string
   readonly description: string
   readonly input: ReturnType<typeof expandToJsonSchema>
 }
+
+/** Who the action tools are being read for (§6). The user's projection is
+ *  every running context's every action; an agent's is its own context's
+ *  actions minus the ones declared `access: "user"`. */
+export type ActionToolAudience =
+  | { readonly kind: "user" }
+  | { readonly kind: "agent"; readonly contextId: string }
 
 type DirectoryState = {
   name: string
@@ -213,21 +228,22 @@ export type ContextHost = {
   ): Promise<ContextReloadReceipt>
   /** The §8 view store the wire serves — built bundles per fingerprint. */
   views: import("./daemon-server").ViewStore
-  /** Run a context's command (§6): validated input in, JSON answer out.
+  /** Run a context's action (§6): validated input in, JSON answer out.
    *  Runs whenever called, mid-loop included — verbs serialize at the
    *  writer, and userland state between closures is the author's to guard. */
-  invokeCommand(
+  invokeAction(
     contextId: string,
-    commandName: string,
+    actionName: string,
     input: unknown,
     agentToken?: string,
   ): Promise<unknown>
   /** The user's region draw — the same handle implementation without an
    *  activation lease, because app identity survives context reloads. */
   drawContext(contextId: string, view: unknown): Promise<void>
-  /** Live commands as tool data. Omit `contextId` for the user's view of all
-   *  contexts; pass one for an agent's current owner. */
-  commandTools(contextId?: string): CommandTool[]
+  /** Live actions as tool data, projected for who is asking: the user sees
+   *  every running context's actions, an agent its current owner's reachable
+   *  ones. */
+  actionTools(audience: ActionToolAudience): ActionTool[]
   /** A running context's declared facts, for move legality (§5). */
   declaredFacts(
     contextId: string,
@@ -237,6 +253,25 @@ export type ContextHost = {
   runArrival(
     contextId: string,
     session: { id: string; displayName: string; alive: boolean },
+  ): Promise<void>
+  /** Whether this context's activation declares a `sessionLifecycle`
+   *  section (§6) — the fact spawn records an owner on. */
+  declaresSessionLifecycle(contextId: string): boolean
+  /** The owner's `remove` hook on its current activation (§6), with its
+   *  ordinary context-scoped handle. A hook that throws refuses the verb
+   *  that called it — no narration, no frame. */
+  runSessionRemoval(
+    contextId: string,
+    event: {
+      reason: SessionRemovalReason
+      session: { id: string; displayName: string; alive: boolean }
+    },
+  ): Promise<void>
+  /** The owner's `restore` hook, dispatched before an archived record
+   *  returns. Absent section or absent hook is nothing to do. */
+  runSessionRestore(
+    contextId: string,
+    session: { id: string; displayName: string },
   ): Promise<void>
   stop(): Promise<void>
 }
@@ -416,18 +451,26 @@ export const startContextHosting = (options: {
        host cannot become an accepted activation merely because construction
        happened to succeed. */
     const startLoop = preparedLoop?.prepareStart()
-    const commandTools = Object.entries(config.commands ?? {}).map(
-      ([name, command]) => ({
-        name: `commands.${config.id}.${name}`,
-        description: command.description,
-        input: expandToJsonSchema(command.input),
-      }),
-    )
+    /* Both projections are decided once, here, from the same declaration the
+       boundary refusal reads: a user-only action is never a tool any agent
+       could have seen (§6). */
+    const actionTools: ActionTool[] = []
+    const agentActionTools: ActionTool[] = []
+    for (const [name, action] of Object.entries(config.actions ?? {})) {
+      const tool: ActionTool = {
+        name: `actions.${config.id}.${name}`,
+        description: action.description,
+        input: expandToJsonSchema(action.input),
+      }
+      actionTools.push(tool)
+      if (action.access !== "user") agentActionTools.push(tool)
+    }
     const next: Activation = {
       activationFingerprint: ready.activationFingerprint,
       versionFingerprint: ready.versionFingerprint,
       config,
-      commandTools,
+      actionTools,
+      agentActionTools,
       loop: preparedLoop?.host ?? null,
       handle,
       retire: () => {
@@ -540,12 +583,56 @@ export const startContextHosting = (options: {
     }
   }
 
-  const invokeCommand = async (
+  const declaresSessionLifecycle = (contextId: string): boolean =>
+    activationOf(contextId)?.config.sessionLifecycle !== undefined
+
+  /** The owner's activation, or the refusal that keeps §6 fail-closed: a
+   *  session whose owner is not here cannot be removed or returned. */
+  const requireLifecycleActivation = (contextId: string): Activation => {
+    const activation = stopped ? undefined : activationOf(contextId)
+    if (activation === undefined) {
+      throw new Error(`The context "${contextId}" is not running.`)
+    }
+    return activation
+  }
+
+  const runSessionRemoval = async (
     contextId: string,
-    commandName: string,
+    event: {
+      reason: SessionRemovalReason
+      session: { id: string; displayName: string; alive: boolean }
+    },
+  ): Promise<void> => {
+    const activation = requireLifecycleActivation(contextId)
+    const section = activation.config.sessionLifecycle
+    if (section === undefined) return
+    await section.remove(
+      activation.handle,
+      event,
+      contextProps(activation.config)(),
+    )
+  }
+
+  const runSessionRestore = async (
+    contextId: string,
+    session: { id: string; displayName: string },
+  ): Promise<void> => {
+    const activation = requireLifecycleActivation(contextId)
+    const restore = activation.config.sessionLifecycle?.restore
+    if (restore === undefined) return
+    await restore(activation.handle, session, contextProps(activation.config)())
+  }
+
+  const invokeAction = async (
+    contextId: string,
+    actionName: string,
     input: unknown,
     agentToken?: string,
   ): Promise<unknown> => {
+    /* The caller is resolved from the credential the wire verified, never
+       from input: the token re-resolves here, and only what it proves
+       reaches `run`. */
+    let caller: ActionCaller = { kind: "user" }
     if (agentToken !== undefined) {
       const identity = options.sessions?.resolveAgent?.(agentToken)
       if (identity === undefined || identity.contextId !== contextId) {
@@ -553,6 +640,7 @@ export const startContextHosting = (options: {
           "The Tend session credential cannot reach that procedure.",
         )
       }
+      caller = { kind: "agent", sessionId: identity.sessionId }
     }
     if (stopped) {
       throw new Error(`The context "${contextId}" is not running.`)
@@ -561,34 +649,45 @@ export const startContextHosting = (options: {
     if (activation === undefined) {
       throw new Error(`The context "${contextId}" is not running.`)
     }
-    const commands = activation.config.commands
-    const command =
-      commands !== undefined && Object.hasOwn(commands, commandName)
-        ? commands[commandName]
+    const actions = activation.config.actions
+    const action =
+      actions !== undefined && Object.hasOwn(actions, actionName)
+        ? actions[actionName]
         : undefined
-    if (command === undefined) {
+    if (action === undefined) {
       throw new Error(
-        `The context "${contextId}" has no command "${commandName}".`,
+        `The context "${contextId}" has no action "${actionName}".`,
       )
     }
-    const decoded = validateCommandInput(command.input, input ?? {})
-    const result = await command.run(
+    if (action.access === "user" && caller.kind === "agent") {
+      throw new Error(
+        `The action "${actionName}" is the user's; the Tend session credential cannot reach it.`,
+      )
+    }
+    const decoded = validateActionInput(action.input, input ?? {})
+    const result = await action.run(
       activation.handle,
       decoded as never,
-      contextProps(activation.config)(),
+      { ...contextProps(activation.config)(), caller },
     )
     /* A JSON result (§6): normalized by the same walk a draw takes, so a
        value JSON cannot carry refuses with its path named. */
-    return result === undefined ? {} : toJsonPaint(result, "the command result")
+    return result === undefined ? {} : toJsonPaint(result, "the action result")
   }
 
-  const commandTools = (onlyContextId?: string) => {
-    const tools: CommandTool[] = []
+  const actionTools = (audience: ActionToolAudience) => {
+    const tools: ActionTool[] = []
     for (const context of writer.current().contexts) {
-      if (onlyContextId !== undefined && context.id !== onlyContextId) continue
+      if (audience.kind === "agent" && context.id !== audience.contextId) {
+        continue
+      }
       const activation = activationOf(context.id)
       if (activation !== undefined) {
-        tools.push(...activation.commandTools)
+        tools.push(
+          ...(audience.kind === "agent"
+            ? activation.agentActionTools
+            : activation.actionTools),
+        )
       }
     }
     return tools
@@ -1127,7 +1226,7 @@ export const startContextHosting = (options: {
       },
       () => {
         /* Persistence is complete and writer.current() is the new document,
-           but stream subscribers have not seen it yet. Switch every command,
+           but stream subscribers have not seen it yet. Switch every action,
            arrival, adapter and loop lookup in this synchronous handoff. */
         registry?.commit()
         for (const state of retiring) {
@@ -1715,12 +1814,15 @@ export const startContextHosting = (options: {
       }
     },
     views,
-    invokeCommand,
+    invokeAction,
     drawContext: (contextId, view) =>
       makeTendHandle({ contextId, writer }).draw(view),
-    commandTools,
+    actionTools,
     declaredFacts,
     runArrival,
+    declaresSessionLifecycle,
+    runSessionRemoval,
+    runSessionRestore,
     stop: () => {
       if (stopPromise !== undefined) return stopPromise
       stopped = true

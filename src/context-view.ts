@@ -6,7 +6,7 @@
  * served over the daemon socket per fingerprint; the renderer imports it inside
  * an error boundary and falls back to the default view when it throws.
  *
- * React, `tend/ui`, and the five lucide icons that design system uses are
+ * React, `tend/ui`, and the lucide icons that design system uses are
  * **external**, in the same idiom `context-module.ts` externalises `effect`
  * and `tend`: the plugin synthesizes each specifier as a module that reads the
  * renderer's own namespace off a global symbol. That is what makes the

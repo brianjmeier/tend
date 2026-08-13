@@ -146,6 +146,42 @@ test("ordinary RPC and view requests time out against an accepted silent channel
   }
 })
 
+test("only a parked call may name a deadline past the flat unary one", async () => {
+  const client = createDaemonChannelClient({
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    requestTimeoutMs: 20,
+    fetch: async (_url, init) =>
+      await new Promise<Response>((resolve, reject) => {
+        init.signal?.addEventListener(
+          "abort",
+          () => reject(new DOMException("aborted", "AbortError")),
+          { once: true },
+        )
+        setTimeout(
+          () =>
+            resolve(
+              new Response(JSON.stringify({ kind: "timeout" }), {
+                headers: { "content-type": "application/json" },
+              }),
+            ),
+          60,
+        )
+      }),
+  })
+
+  /* The ordinary deadline would kill this answer at twenty milliseconds. */
+  await expect(client.rpc("sessions.await", {})).rejects.toThrow(
+    'The machine "brian@dev.internal" is unreachable.',
+  )
+  expect(
+    await client.rpc("sessions.await", {}, { deadlineMs: 5_000 }),
+  ).toEqual({ kind: "timeout" })
+  await expect(
+    client.rpc("sessions.await", {}, { deadlineMs: -1 }),
+  ).rejects.toThrow('The machine "brian@dev.internal" is unreachable.')
+})
+
 test("caller cancellation aborts an ordinary request before its internal deadline", async () => {
   const controller = new AbortController()
   let requestSignal: AbortSignal | null | undefined

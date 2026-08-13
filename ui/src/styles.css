@@ -953,6 +953,7 @@ select:focus-visible {
   display: flex;
   min-width: 0;
   min-height: 64px;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1331,6 +1332,136 @@ select:focus-visible {
   grid-column: 1 / -1;
   color: var(--critical-text);
   font-size: 11px;
+}
+
+/* The card's mail (§9): a quiet summary line that opens a drawer. Machine
+   voice at the summary — it is a count, not speech. */
+.session-card__mail {
+  display: flex;
+  flex: 1 0 100%;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.session-card__mail-toggle {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-field);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 11px;
+  transition: var(--transition-hover);
+}
+
+.session-card__mail-toggle:hover {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.session-card__mail-toggle--unread {
+  color: var(--accent);
+}
+
+.session-card__mail-unread {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.session-card__mail-drawer {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-drawer);
+  background: var(--surface);
+}
+
+.session-card__mail-note {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.session-card__mail-messages {
+  display: grid;
+  max-height: 220px;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.session-card__message {
+  display: grid;
+  gap: 2px;
+  user-select: text;
+}
+
+.session-card__message-author {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Print for the user and for context code; the hand only where the wire says
+   an agent spoke — the same face the agent's card slot wears. */
+.session-card__message-body {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.session-card__message--hand .session-card__message-body {
+  font-family: var(--hand);
+  font-size: 17px;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+}
+
+.session-card__mail-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.session-card__mail-label {
+  min-width: 0;
+  color: var(--muted);
+}
+
+.session-card__mail-label span {
+  font-size: 12px;
+}
+
+.session-card__mail-label input {
+  min-width: 0;
+  font-family: var(--mono);
+}
+
+.session-card__mail-send {
+  color: var(--accent);
+  font-family: var(--sans);
+}
+
+.session-card__mail-error {
+  grid-column: 1 / -1;
+  color: var(--critical-text);
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .session-card__revive-error {

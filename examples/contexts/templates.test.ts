@@ -1,10 +1,13 @@
-import { describe, expect, test } from "bun:test"
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises"
+import { afterEach, describe, expect, test } from "bun:test"
+import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve, sep } from "node:path"
 
 import { buildAndLoadContext } from "../../src/context-build"
 import { buildContextViewModule } from "../../src/context-view"
+import { startContextHosting } from "../../src/context-hosting"
+import { createSessionHost } from "../../src/session-host"
+import { openStateWriter } from "../../src/state-writer"
 
 const templates = [
   ["shells", "Shells"],
@@ -14,7 +17,63 @@ const templates = [
   ["pr-reviewers", "PR Reviewers"],
 ] as const
 
+/* The reactive templates' one call to action each (§13). `access: "user"` is
+   the same declaration the hosting projection reads to keep an action out of
+   every agent's tools and to refuse a session credential at the boundary. */
+const userOnlyActions: Readonly<Record<string, string>> = {
+  planner: "plan",
+  "pr-babysitters": "babysit",
+  "pr-reviewers": "review",
+}
+
+const hosted: Array<() => Promise<void>> = []
+afterEach(async () => {
+  for (const close of hosted.splice(0)) await close()
+})
+
 describe("the copied context templates", () => {
+  test("keeps every call to action out of an agent's tools", async () => {
+    const isolated = await mkdtemp(join(tmpdir(), "tend-template-access-"))
+    const contextsRoot = join(isolated, "contexts")
+    const stateDirectory = join(isolated, "state")
+    await mkdir(contextsRoot, { recursive: true })
+    for (const id of Object.keys(userOnlyActions)) {
+      await cp(join(import.meta.dir, id), join(contextsRoot, id), {
+        recursive: true,
+      })
+    }
+    const writer = await openStateWriter({ stateDirectory })
+    const sessions = createSessionHost({
+      writer,
+      socketPath: join(isolated, "tend.sock"),
+    })
+    /* The loops declare seconds-long cadences and defer their first run, so
+       hosting these real templates activates them without letting a loop
+       reach GitHub or Linear inside this test. */
+    const host = startContextHosting({
+      contextsRoot,
+      stateDirectory,
+      writer,
+      pollIntervalMs: 0,
+      sessions,
+    })
+    sessions.wireHosting(host)
+    hosted.push(async () => {
+      await host.stop()
+      await writer.close()
+      await rm(isolated, { recursive: true, force: true })
+    })
+    await host.tick()
+
+    const forUser = host.actionTools({ kind: "user" }).map((tool) => tool.name)
+    for (const [id, action] of Object.entries(userOnlyActions)) {
+      expect(forUser).toContain(`actions.${id}.${action}`)
+      expect(
+        host.actionTools({ kind: "agent", contextId: id }).map((tool) => tool.name),
+      ).toEqual([])
+    }
+  })
+
   for (const [id, title] of templates) {
     test(`${id} builds as a complete context and browser view`, async () => {
       const isolated = await mkdtemp(
@@ -57,6 +116,10 @@ describe("the copied context templates", () => {
 
         expect(context.id).toBe(id)
         expect(context.title).toBe(title)
+        const userOnly = userOnlyActions[id]
+        if (userOnly !== undefined) {
+          expect(context.actions?.[userOnly]?.access).toBe("user")
+        }
         expect(view.length).toBeGreaterThan(0)
         expect(testFiles.length).toBeGreaterThan(0)
         expect(tests.success).toBe(true)

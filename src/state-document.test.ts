@@ -150,6 +150,7 @@ describe("projectSnapshot", () => {
               alive: true,
               machine: "local",
               terminal: "zellij",
+              mail: { revision: 0, count: 0 },
               card: {
                 context: { title: "PR #15", tone: "active" },
                 agent: null,
@@ -233,6 +234,152 @@ describe("decodeStateDocument", () => {
         retainedInvocations: [],
       }),
     ).toThrow(/extra/)
+  })
+
+  test("a session written before mail existed restores with no mailbox", () => {
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    expect(Object.hasOwn(raw.contexts[0].sessions[0], "mail")).toBe(false)
+
+    const restored = decodeStateDocument(raw)
+
+    expect(restored.contexts[0]?.sessions[0]?.mail).toBeUndefined()
+    /* Absent is empty, and the wire says so in numbers either way. */
+    expect(projectSnapshot(restored).contexts[0]?.sessions[0]?.mail).toEqual({
+      revision: 0,
+      count: 0,
+    })
+  })
+
+  test("a lifecycle owner rides the record and never the wire", () => {
+    const document = populatedDocument()
+    const owned: StateDocument = {
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) => ({
+          ...session,
+          lifecycleOwner: { contextId: "workers" },
+        })),
+      })),
+    }
+
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(owned)))).toEqual(owned)
+    /* Document-internal, like the token and the launch: the dispatch address
+       is core's, not the renderer's. */
+    expect(
+      Object.hasOwn(
+        projectSnapshot(owned).contexts[0]!.sessions[0]!,
+        "lifecycleOwner",
+      ),
+    ).toBe(false)
+    /* And a document written before owners existed still restores. */
+    const raw = JSON.parse(JSON.stringify(populatedDocument()))
+    expect(
+      Object.hasOwn(raw.contexts[0].sessions[0], "lifecycleOwner"),
+    ).toBe(false)
+    expect(
+      decodeStateDocument(raw).contexts[0]?.sessions[0]?.lifecycleOwner,
+    ).toBeUndefined()
+  })
+
+  test("a malformed lifecycle owner refuses loudly rather than booting without it", () => {
+    const withOwner = (lifecycleOwner: unknown) => {
+      const raw = JSON.parse(JSON.stringify(populatedDocument()))
+      raw.contexts[0].sessions[0].lifecycleOwner = lifecycleOwner
+      return raw
+    }
+    expect(() => decodeStateDocument(withOwner("workers"))).toThrow(
+      /lifecycleOwner must be an object/,
+    )
+    expect(() => decodeStateDocument(withOwner({}))).toThrow(/contextId/)
+    expect(() =>
+      decodeStateDocument(withOwner({ contextId: "workers", why: "cleanup" })),
+    ).toThrow(/why/)
+  })
+
+  test("a mailbox round-trips whole, authors and all", () => {
+    const document = populatedDocument()
+    const withMail: StateDocument = {
+      ...document,
+      contexts: document.contexts.map((context) => ({
+        ...context,
+        sessions: context.sessions.map((session) => ({
+          ...session,
+          mail: {
+            revision: 2,
+            bytes: 9,
+            messages: [
+              {
+                id: "msg-1",
+                revision: 1,
+                from: { kind: "user" as const },
+                body: "hello",
+                createdAt: "2026-08-12T09:00:00.000Z",
+              },
+              {
+                id: "msg-2",
+                revision: 2,
+                from: { kind: "agent" as const, sessionId: "sess-b2" },
+                body: "hi",
+                createdAt: "2026-08-12T09:01:00.000Z",
+              },
+            ],
+          },
+        })),
+      })),
+    }
+
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(withMail)))).toEqual(
+      withMail,
+    )
+    expect(projectSnapshot(withMail).contexts[0]?.sessions[0]?.mail).toEqual({
+      revision: 2,
+      count: 2,
+    })
+  })
+
+  test("a malformed mailbox refuses loudly rather than booting without it", () => {
+    const withMailbox = (mail: unknown) => {
+      const raw = JSON.parse(JSON.stringify(populatedDocument()))
+      raw.contexts[0].sessions[0].mail = mail
+      return raw
+    }
+    const message = {
+      id: "msg-1",
+      revision: 1,
+      from: { kind: "user" },
+      body: "hello",
+      createdAt: "2026-08-12T09:00:00.000Z",
+    }
+
+    expect(() =>
+      decodeStateDocument(
+        withMailbox({ revision: 1, bytes: 5, messages: [message], extra: 1 }),
+      ),
+    ).toThrow(/extra/)
+    expect(() =>
+      decodeStateDocument(
+        withMailbox({
+          revision: 1,
+          bytes: 5,
+          messages: [{ ...message, from: { kind: "nobody" } }],
+        }),
+      ),
+    ).toThrow(/from\.kind must be "user", "agent", or "context"/)
+    expect(() =>
+      decodeStateDocument(
+        withMailbox({
+          revision: 2,
+          bytes: 10,
+          messages: [{ ...message, revision: 2 }, message],
+        }),
+      ),
+    ).toThrow(/ascending revision order/)
+    expect(() =>
+      decodeStateDocument(
+        withMailbox({ revision: 0, bytes: 5, messages: [message] }),
+      ),
+    ).toThrow(/older than its newest message/)
   })
 
   test("an unknown key on a session is refused", () => {

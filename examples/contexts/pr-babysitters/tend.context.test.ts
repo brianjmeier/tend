@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test"
 import type { Tend } from "tend"
 
-import context, { synchronizeBabysitters } from "./tend.context"
+import context, {
+  babysitPullRequest,
+  observePullRequests,
+} from "./tend.context"
 import type { BabysitterCard, PullRequest } from "./types"
 
 const pullRequest: PullRequest = {
@@ -49,15 +52,85 @@ const recordingTend = () => {
 }
 
 describe("the PR Babysitters context", () => {
-  test("spawns one authored-PR babysitter and puts CI trouble on its card", async () => {
+  test("draws the authored pull requests and starts nothing", async () => {
     const recording = recordingTend()
 
-    await synchronizeBabysitters(
+    await observePullRequests(
       recording.tend,
       { id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
       async () => [pullRequest],
     )
 
+    expect(recording.regions).toEqual([{ pullRequests: [pullRequest] }])
+    expect(recording.spawned).toEqual([])
+    expect(recording.drawn).toEqual([])
+    expect(recording.revived).toEqual([])
+    expect(recording.archived).toEqual([])
+  })
+
+  test("leaves a resting babysitter resting", async () => {
+    const recording = recordingTend()
+
+    await observePullRequests(
+      recording.tend,
+      {
+        id: "pr-babysitters",
+        title: "PR Babysitters",
+        sessions: [
+          { id: "babysitter-dead", displayName: "#42 · Ship canvas", alive: false },
+        ],
+      },
+      async () => [pullRequest],
+    )
+
+    expect(recording.revived).toEqual([])
+    expect(recording.spawned).toEqual([])
+  })
+
+  test("draws CI trouble on a babysitter the user started", async () => {
+    const recording = recordingTend()
+
+    await observePullRequests(
+      recording.tend,
+      {
+        id: "pr-babysitters",
+        title: "PR Babysitters",
+        sessions: [
+          { id: "babysitter-live", displayName: "#42 · Ship canvas", alive: true },
+        ],
+      },
+      async () => [pullRequest],
+    )
+
+    expect(recording.drawn).toEqual([
+      [
+        "babysitter-live",
+        {
+          title: "babysitting",
+          chips: ["#42", "CI failing", "test"],
+          tone: "critical",
+        },
+      ],
+    ])
+  })
+
+  test("Babysit re-reads the pull request and spawns one focused session", async () => {
+    const recording = recordingTend()
+    const read: number[] = []
+
+    await expect(
+      babysitPullRequest(
+        recording.tend,
+        { id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+        42,
+        async (number) => {
+          read.push(number)
+          return pullRequest
+        },
+      ),
+    ).resolves.toEqual({ id: "babysitter-1" })
+
+    expect(read).toEqual([42])
     expect(recording.spawned).toEqual([
       {
         displayName: "#42 · Ship canvas",
@@ -72,16 +145,84 @@ describe("the PR Babysitters context", () => {
     expect(recording.drawn).toEqual([
       [
         "babysitter-1",
-        { chips: ["#42", "CI failing", "test"], tone: "critical" },
+        {
+          title: "babysitting",
+          chips: ["#42", "CI failing", "test"],
+          tone: "critical",
+        },
       ],
     ])
-    expect(recording.regions).toEqual([{ pullRequests: [pullRequest] }])
+  })
+
+  test("Babysit refuses a pull request that is no longer open", async () => {
+    const recording = recordingTend()
+
+    await expect(
+      babysitPullRequest(
+        recording.tend,
+        { id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+        42,
+        async () => ({ ...pullRequest, state: "MERGED" }),
+      ),
+    ).rejects.toThrow("Pull request #42 is no longer open.")
+    expect(recording.spawned).toEqual([])
+  })
+
+  test("Babysit refuses a pull request number GitHub cannot be asked for", async () => {
+    const recording = recordingTend()
+
+    await expect(
+      babysitPullRequest(
+        recording.tend,
+        { id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+        0,
+        async () => pullRequest,
+      ),
+    ).rejects.toThrow("The pull request number is invalid.")
+    expect(recording.spawned).toEqual([])
+  })
+
+  test("Babysit returns the session it already started, reviving it at rest", async () => {
+    const recording = recordingTend()
+
+    await expect(
+      babysitPullRequest(
+        recording.tend,
+        {
+          id: "pr-babysitters",
+          title: "PR Babysitters",
+          sessions: [
+            { id: "babysitter-live", displayName: "#42 · Short", alive: false },
+          ],
+        },
+        42,
+        async () => ({ ...pullRequest, title: "x".repeat(100) }),
+      ),
+    ).resolves.toEqual({ id: "babysitter-live" })
+
+    expect(recording.spawned).toEqual([])
+    expect(recording.revived).toEqual(["babysitter-live"])
+    expect(recording.renamed[0]?.[0]).toBe("babysitter-live")
+    expect(recording.renamed[0]?.[1].length).toBeLessThanOrEqual(80)
+  })
+
+  test("Babysit bounds a Unicode pull request title", async () => {
+    const recording = recordingTend()
+    await babysitPullRequest(
+      recording.tend,
+      { id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
+      42,
+      async () => ({ ...pullRequest, title: "🧵".repeat(60) }),
+    )
+    const name = (recording.spawned[0] as { displayName: string }).displayName
+    expect(name.length).toBeLessThanOrEqual(80)
+    expect(name.startsWith("#42 · ")).toBe(true)
   })
 
   test("archives a babysitter after its pull request closes", async () => {
     const recording = recordingTend()
 
-    await synchronizeBabysitters(
+    await observePullRequests(
       recording.tend,
       {
         id: "pr-babysitters",
@@ -92,11 +233,7 @@ describe("the PR Babysitters context", () => {
         ],
       },
       async () => [],
-      async (number) => ({
-        ...pullRequest,
-        number,
-        state: "CLOSED",
-      }),
+      async (number) => ({ ...pullRequest, number, state: "CLOSED" }),
     )
 
     expect(recording.archived).toEqual(["old"])
@@ -105,7 +242,7 @@ describe("the PR Babysitters context", () => {
   test("keeps an authored PR when the open-list feed briefly omits it", async () => {
     const recording = recordingTend()
 
-    await synchronizeBabysitters(
+    await observePullRequests(
       recording.tend,
       {
         id: "pr-babysitters",
@@ -124,55 +261,14 @@ describe("the PR Babysitters context", () => {
     expect(recording.regions).toEqual([{ pullRequests: [pullRequest] }])
   })
 
-  test("bounds Unicode PR names and renames a short title to a long one", async () => {
-    const spawned = recordingTend()
-    await synchronizeBabysitters(
-      spawned.tend,
-      { id: "pr-babysitters", title: "PR Babysitters", sessions: [] },
-      async () => [{ ...pullRequest, title: "🧵".repeat(60) }],
-    )
-    const name = (spawned.spawned[0] as { displayName: string }).displayName
-    expect(name.length).toBeLessThanOrEqual(80)
-    expect(name.startsWith("#42 · ")).toBe(true)
-
-    const existing = recordingTend()
-    await synchronizeBabysitters(
-      existing.tend,
-      {
-        id: "pr-babysitters",
-        title: "PR Babysitters",
-        sessions: [
-          { id: "babysitter-live", displayName: "#42 · Short", alive: true },
-        ],
-      },
-      async () => [{ ...pullRequest, title: "x".repeat(100) }],
-    )
-    expect(existing.renamed[0]?.[0]).toBe("babysitter-live")
-    expect(existing.renamed[0]?.[1].length).toBeLessThanOrEqual(80)
-  })
-
-  test("revives the stable babysitter for an authored open PR", async () => {
-    const recording = recordingTend()
-    await synchronizeBabysitters(
-      recording.tend,
-      {
-        id: "pr-babysitters",
-        title: "PR Babysitters",
-        sessions: [
-          { id: "babysitter-dead", displayName: "#42 · Ship canvas", alive: false },
-        ],
-      },
-      async () => [pullRequest],
-    )
-
-    expect(recording.revived).toEqual(["babysitter-dead"])
-    expect(recording.spawned).toEqual([])
-  })
-
-  test("declares an automatic loop and no command", () => {
+  test("declares the automatic loop and the user-only Babysit action", () => {
     expect(context.id).toBe("pr-babysitters")
     expect(context.title).toBe("PR Babysitters")
     expect(context.loop?.every).toBe("30s")
-    expect(context.commands).toBeUndefined()
+    expect(Object.keys(context.actions ?? {})).toEqual(["babysit"])
+    expect(context.actions?.babysit?.access).toBe("user")
+    expect(context.actions?.babysit?.description).toBe(
+      "Start one babysitting session for an authored pull request.",
+    )
   })
 })

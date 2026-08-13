@@ -8,10 +8,14 @@
 import "./test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "@testing-library/react"
+import { act, cleanup, fireEvent, render } from "@testing-library/react"
 import type { ReactNode } from "react"
 
-import type { TendCanvasContext, TendCanvasSession } from "./client"
+import type {
+  TendCanvasContext,
+  TendCanvasSession,
+  TendSessionMessage,
+} from "./client"
 import {
   Chip,
   DefaultContextView,
@@ -41,6 +45,7 @@ const aSession = (
   alive,
   machine: "local",
   terminal: "zellij",
+  mail: { revision: 0, count: 0 },
   card: { context: null, agent: null },
 })
 
@@ -67,6 +72,9 @@ const someAffordances = (
   move: () => {},
   archive: () => {},
   rename: () => Promise.resolve(),
+  messages: (_session, afterRevision) =>
+    Promise.resolve({ messages: [], nextRevision: afterRevision }),
+  send: () => Promise.resolve(),
   onPointerDown: () => {},
   isDragging: () => false,
   failureFor: () => undefined,
@@ -370,9 +378,11 @@ describe("a session card's authored trailing action", () => {
       }),
     )
 
+    /* Open body, the author's trailing action, Tend's three icons, then the
+       card's own mail summary at the foot. */
     expect(
       view.getAllByRole("button").map((button) => button.textContent),
-    ).toEqual(["PR #15running", "Plan", "", "", ""])
+    ).toEqual(["PR #15running", "Plan", "", "", "", "0"])
     fireEvent.click(view.getByRole("button", { name: "Plan" }))
     expect(reached).toEqual(["plan"])
   })
@@ -469,6 +479,295 @@ describe("a session's affordance icons", () => {
     const view = inRegion(<SessionCard session={aSession("sess-15", "PR #15")} />)
 
     expect(view.container.querySelector(".icon-action")).toBeNull()
+  })
+})
+
+describe("the card's mail", () => {
+  const withMail = (
+    revision: number,
+    count: number,
+    id = "sess-15",
+    displayName = "PR #15",
+  ): TendCanvasSession => ({
+    ...aSession(id, displayName),
+    mail: { revision, count },
+  })
+
+  const aMessage = (
+    revision: number,
+    from: TendSessionMessage["from"],
+    body: string,
+  ): TendSessionMessage => ({
+    id: `msg-${revision}`,
+    revision,
+    from,
+    body,
+    createdAt: "2026-08-12T09:00:00.000Z",
+  })
+
+  /** A mailbox answered the way the read answers it: ascending, paged. */
+  const mailboxOf = (
+    held: readonly TendSessionMessage[],
+    pageSize = 32,
+  ): SessionAffordances["messages"] =>
+    (_session, afterRevision) => {
+      const page = held
+        .filter((message) => message.revision > afterRevision)
+        .slice(0, pageSize)
+      return Promise.resolve({
+        messages: page,
+        nextRevision: page[page.length - 1]?.revision ?? afterRevision,
+      })
+    }
+
+  const openMail = async (view: ReturnType<typeof inRegion>, label: string) => {
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: label }))
+    })
+  }
+
+  test("counts the revisions the card's own cursor has not seen", () => {
+    const view = inRegion(
+      <SessionCard session={withMail(3, 3)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances(),
+    )
+
+    expect(
+      view.getByRole("button", { name: "Mail for PR #15 — 3 unread of 3" }),
+    ).toBeDefined()
+    expect(
+      view.container.querySelector(".session-card__mail-unread")?.textContent,
+    ).toBe("3 unread")
+  })
+
+  test("an unspoken-to mailbox has nothing unread", () => {
+    const view = inRegion(
+      <SessionCard session={withMail(0, 0)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances(),
+    )
+
+    expect(
+      view.getByRole("button", { name: "Mail for PR #15 — 0 unread of 0" }),
+    ).toBeDefined()
+    expect(view.container.querySelector(".session-card__mail-unread")).toBeNull()
+  })
+
+  test("without affordances the card offers no mail at all", () => {
+    const view = inRegion(<SessionCard session={withMail(3, 3)} />)
+
+    expect(view.container.querySelector(".session-card__mail")).toBeNull()
+  })
+
+  test("the drawer fetches nothing until it is opened", async () => {
+    const asked: number[] = []
+    const view = inRegion(
+      <SessionCard session={withMail(1, 1)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({
+        messages: (session, afterRevision) => {
+          asked.push(afterRevision)
+          return mailboxOf([
+            aMessage(1, { kind: "user" }, "ship it"),
+          ])(session, afterRevision)
+        },
+      }),
+    )
+
+    expect(asked).toEqual([])
+    expect(view.container.querySelector(".session-card__mail-drawer")).toBeNull()
+
+    await openMail(view, "Mail for PR #15 — 1 unread of 1")
+
+    expect(asked[0]).toBe(0)
+    expect(view.getByText("ship it")).toBeDefined()
+  })
+
+  test("every author prints in its own voice — the agent's in the hand", async () => {
+    const view = inRegion(
+      <SessionCard session={withMail(3, 3)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({
+        messages: mailboxOf([
+          aMessage(1, { kind: "user" }, "use the 3px ring"),
+          aMessage(2, { kind: "agent", sessionId: "sess-15" }, "on it"),
+          aMessage(3, { kind: "context", contextId: "workers" }, "review done"),
+        ]),
+      }),
+    )
+
+    await openMail(view, "Mail for PR #15 — 3 unread of 3")
+
+    const voices = Array.from(
+      view.container.querySelectorAll(".session-card__message"),
+    ).map((entry) => [
+      entry.getAttribute("data-author-kind"),
+      entry.className.includes("session-card__message--hand") ? "hand" : "print",
+    ])
+    expect(voices).toEqual([
+      ["user", "print"],
+      ["agent", "hand"],
+      ["context", "print"],
+    ])
+    expect(
+      Array.from(
+        view.container.querySelectorAll(".session-card__message-author"),
+      ).map((entry) => entry.textContent),
+    ).toEqual(["you", "sess-15", "workers"])
+  })
+
+  test("the drawer pages forward to the end of the mailbox", async () => {
+    const held = Array.from({ length: 40 }, (_, index) =>
+      aMessage(index + 1, { kind: "user" }, `line ${index + 1}`),
+    )
+    const asked: number[] = []
+    const view = inRegion(
+      <SessionCard session={withMail(40, 40)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({
+        messages: (session, afterRevision) => {
+          asked.push(afterRevision)
+          return mailboxOf(held)(session, afterRevision)
+        },
+      }),
+    )
+
+    await openMail(view, "Mail for PR #15 — 40 unread of 40")
+
+    /* Ascending only: 0 → 32 → 40, then the empty page that ends it. */
+    expect(asked).toEqual([0, 32, 40])
+    expect(
+      view.container.querySelectorAll(".session-card__message"),
+    ).toHaveLength(40)
+  })
+
+  test("reading the mailbox advances the card's cursor past what it showed", async () => {
+    const view = inRegion(
+      <SessionCard session={withMail(2, 2)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({
+        messages: mailboxOf([
+          aMessage(1, { kind: "user" }, "one"),
+          aMessage(2, { kind: "user" }, "two"),
+        ]),
+      }),
+    )
+
+    await openMail(view, "Mail for PR #15 — 2 unread of 2")
+
+    expect(
+      view.getByRole("button", { name: "Mail for PR #15 — 0 unread of 2" }),
+    ).toBeDefined()
+    expect(view.container.querySelector(".session-card__mail-unread")).toBeNull()
+  })
+
+  test("a mailbox that will not open says why, and stays unread", async () => {
+    const view = inRegion(
+      <SessionCard session={withMail(2, 2)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({
+        messages: () =>
+          Promise.reject(new Error("The session “sess-15” does not exist.")),
+      }),
+    )
+
+    await openMail(view, "Mail for PR #15 — 2 unread of 2")
+
+    expect(view.getByRole("alert").textContent).toBe(
+      "The session “sess-15” does not exist.",
+    )
+    expect(
+      view.getByRole("button", { name: "Mail for PR #15 — 2 unread of 2" }),
+    ).toBeDefined()
+  })
+
+  test("the send affordance speaks one line, clears it, and reads the mailbox back", async () => {
+    const spoken: Array<{ id: string; body: string }> = []
+    const held: TendSessionMessage[] = []
+    const view = inRegion(
+      <SessionCard session={withMail(0, 0)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({
+        messages: (session, afterRevision) =>
+          mailboxOf(held)(session, afterRevision),
+        send: (session, body) => {
+          spoken.push({ id: session.id, body })
+          held.push(aMessage(held.length + 1, { kind: "user" }, body))
+          return Promise.resolve()
+        },
+      }),
+    )
+
+    await openMail(view, "Mail for PR #15 — 0 unread of 0")
+    const input = view.getByLabelText("Message PR #15") as HTMLInputElement
+    fireEvent.input(input, { target: { value: "hold the PR" } })
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Send to PR #15" }))
+    })
+
+    expect(spoken).toEqual([{ id: "sess-15", body: "hold the PR" }])
+    expect(input.value).toBe("")
+    expect(view.getByText("hold the PR")).toBeDefined()
+  })
+
+  test("a refused send prints the daemon's sentence where the person is typing", async () => {
+    const view = inRegion(
+      <SessionCard session={withMail(0, 0)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({
+        send: () =>
+          Promise.reject(
+            new Error(
+              'The mailbox for "sess-15" is full at 1000 messages; mail is bounded conversation, not a log.',
+            ),
+          ),
+      }),
+    )
+
+    await openMail(view, "Mail for PR #15 — 0 unread of 0")
+    const input = view.getByLabelText("Message PR #15") as HTMLInputElement
+    fireEvent.input(input, { target: { value: "one more" } })
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Send to PR #15" }))
+    })
+
+    expect(view.getByRole("alert").textContent).toBe(
+      'The mailbox for "sess-15" is full at 1000 messages; mail is bounded conversation, not a log.',
+    )
+    /* The line stays where it was typed, so nothing anyone wrote is lost. */
+    expect(input.value).toBe("one more")
+  })
+
+  test("an empty line is not speech — nothing is sent", async () => {
+    let sends = 0
+    const view = inRegion(
+      <SessionCard session={withMail(0, 0)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances({
+        send: () => {
+          sends += 1
+          return Promise.resolve()
+        },
+      }),
+    )
+
+    await openMail(view, "Mail for PR #15 — 0 unread of 0")
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Send to PR #15" }))
+    })
+
+    expect(sends).toBe(0)
   })
 })
 

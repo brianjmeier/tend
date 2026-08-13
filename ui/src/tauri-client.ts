@@ -29,6 +29,8 @@ import type {
   TendAttachmentPort,
   TendClientPort,
   TendClientState,
+  TendMailboxPage,
+  TendMessageAuthor,
   TendReloadReceipt,
   TendSettings,
 } from "./client"
@@ -270,6 +272,50 @@ const decodeArchivedSessions = (
       displayName: entry.displayName,
     }
   })
+}
+
+const decodeMessageAuthor = (value: unknown): TendMessageAuthor => {
+  if (isRecord(value)) {
+    if (value.kind === "user") return { kind: "user" }
+    if (value.kind === "agent" && typeof value.sessionId === "string") {
+      return { kind: "agent", sessionId: value.sessionId }
+    }
+    if (value.kind === "context" && typeof value.contextId === "string") {
+      return { kind: "context", contextId: value.contextId }
+    }
+  }
+  throw new Error("The daemon answered a malformed mailbox page.")
+}
+
+const decodeMailboxPage = (value: unknown): TendMailboxPage => {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.messages) ||
+    typeof value.nextRevision !== "number"
+  ) {
+    throw new Error("The daemon answered a malformed mailbox page.")
+  }
+  return {
+    messages: value.messages.map((entry) => {
+      if (
+        !isRecord(entry) ||
+        typeof entry.id !== "string" ||
+        typeof entry.revision !== "number" ||
+        typeof entry.body !== "string" ||
+        typeof entry.createdAt !== "string"
+      ) {
+        throw new Error("The daemon answered a malformed mailbox page.")
+      }
+      return {
+        id: entry.id,
+        revision: entry.revision,
+        from: decodeMessageAuthor(entry.from),
+        body: entry.body,
+        createdAt: entry.createdAt,
+      }
+    }),
+    nextRevision: value.nextRevision,
+  }
 }
 
 const attachmentFailure = (): Extract<
@@ -989,19 +1035,29 @@ export const createTauriTendClient = (
       rename: async (id, displayName) => {
         await callProcedure(invoke, "sessions.rename", { id, displayName })
       },
+      send: async (id, body) => {
+        await callProcedure(invoke, "sessions.send", { id, body })
+      },
+      messages: async (id, afterRevision) =>
+        decodeMailboxPage(
+          await callProcedure(invoke, "sessions.messages", {
+            id,
+            afterRevision,
+          }),
+        ),
       archived: async () =>
         decodeArchivedSessions(
           await callProcedure(invoke, "sessions.archived", {}),
         ),
     },
     fetchViewBundle: (href) => fetchViewBundleOverBridge(invoke, href),
-    /* The §8 dispatcher: the context's own command route, the answer's JSON
+    /* The §8 dispatcher: the context's own action route, the answer's JSON
        as the resolution, a 400's speakable sentence as the rejection —
        callProcedure's whole craft, reused. */
-    dispatchCommand: async (contextId, command, input) =>
+    dispatchAction: async (contextId, action, input) =>
       (await callProcedure(
         invoke,
-        `commands.${contextId}.${command}`,
+        `actions.${contextId}.${action}`,
         input as Record<string, unknown>,
       )) as object,
     refreshSettings,

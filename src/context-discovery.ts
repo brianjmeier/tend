@@ -98,8 +98,17 @@ export const discoverContextDirectories = async (
   }
   const found: DiscoveredContextDirectory[] = []
   for (const entry of entries) {
-    if (!entry.isDirectory() || sitsOut(entry.name)) continue
+    if (sitsOut(entry.name)) continue
     const directory = join(contextsRoot, entry.name)
+    let isDirectory = entry.isDirectory()
+    if (!isDirectory && entry.isSymbolicLink()) {
+      try {
+        isDirectory = (await stat(directory)).isDirectory()
+      } catch (error) {
+        if (!isMissingOrLinkCycle(error)) throw error
+      }
+    }
+    if (!isDirectory) continue
     const entryPath = join(directory, CONTEXT_ENTRY_FILENAME)
     const holdsEntry = await stat(entryPath).then(
       (stats) => stats.isFile(),

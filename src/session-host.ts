@@ -29,6 +29,7 @@
 
 import { narrateCondition } from "./condition-narration"
 import { createProgramAdapterPathPolicy } from "./program-adapters/source"
+import { createSessionMail, type SessionMail } from "./session-mail"
 import type {
   SessionRecord,
   StateDocument,
@@ -43,6 +44,7 @@ import {
 import type {
   Launch,
   RetirableTerminalSpawn,
+  SessionRemovalReason,
   Terminal,
 } from "./tend/index"
 import { decodeTendToolInput } from "./tend/index"
@@ -56,6 +58,12 @@ const ORPHAN_CLEANUP_CAPACITY = 64
 const ORPHAN_CLEANUP_MAX_ATTEMPTS = 4
 const ADAPTER_CALL_TIMEOUT_MESSAGE =
   "The terminal adapter did not answer within 5 seconds."
+/** §6's bound on one lifecycle hook invocation. A hook that runs longer has
+ *  stopped being an answer; the verb refuses and stays retryable. Exported
+ *  because a forwarded archive, kill or restore must outlive it. */
+export const SESSION_LIFECYCLE_HOOK_TIMEOUT_MS = 60_000
+const LIFECYCLE_HOOK_TIMEOUT_MESSAGE =
+  "the hook did not answer within 60 seconds"
 
 /* The explicit annotation lets a `speakably(...)` branch end control flow
    for the checker — the guards after it narrow on their own. */
@@ -135,7 +143,8 @@ export type AgentSessionVerbs = {
   draw(card: unknown): Promise<void>
 }
 
-/** What move and arrival need from hosting — wired by the daemon entry. */
+/** What move, arrival and the session lifecycle hooks need from hosting —
+ *  wired by the daemon entry. */
 export type HostingPort = {
   /** The destination's declared facts, when it is running. */
   declaredFacts(
@@ -145,6 +154,24 @@ export type HostingPort = {
   runArrival(
     contextId: string,
     session: { id: string; displayName: string; alive: boolean },
+  ): Promise<void>
+  /** Whether this context's activation declares a `sessionLifecycle`
+   *  section (§6). Spawn records the owner only when it does. */
+  declaresSessionLifecycle(contextId: string): boolean
+  /** The owner's `remove` hook: dispatched after terminal custody stops and
+   *  before archive or kill commits. Resolves when the hook resolves. */
+  runSessionRemoval(
+    contextId: string,
+    event: {
+      reason: SessionRemovalReason
+      session: { id: string; displayName: string; alive: boolean }
+    },
+  ): Promise<void>
+  /** The owner's `restore` hook: dispatched before the archived record
+   *  returns to the canvas. */
+  runSessionRestore(
+    contextId: string,
+    session: { id: string; displayName: string },
   ): Promise<void>
 }
 
@@ -162,6 +189,9 @@ export type PreparedAdapterRegistry = {
 }
 
 export type SessionHost = {
+  /** Mail (§5): the one send and the two reads, for every caller alike —
+   *  the wire scopes them by identity, never by a second implementation. */
+  mail: SessionMail
   /** Hosting's surface for move legality and arrivals. */
   wireHosting(port: HostingPort): void
   /** §7's read procedure: the AttachCommand take-over runs, from the
@@ -179,7 +209,7 @@ export type SessionHost = {
   resolveStartingAgent(token: string): StartingAgentIdentity | undefined
   /** The direct reach routed from the daemon's final identity read. Each
    *  write rechecks the token against the current record. Current context is
-   *  routing data for tools and commands, never self-write authority. */
+   *  routing data for tools and actions, never self-write authority. */
   agentVerbs(sessionId: string, token: string): AgentSessionVerbs
   /** Hosting calls this at activation; the instance is remembered by
    *  Terminal.id too, so sessions outlive their context's code. */
@@ -218,6 +248,7 @@ export const createSessionHost = (options: {
   const { writer, socketPath } = options
   const machineId = options.machineId ?? LOCAL_MACHINE_ID
   const timers = options.timers ?? realTimers
+  const mail = createSessionMail({ writer, timers })
   let byContext = new Map<string, Terminal>()
   let byTerminalId = new Map<string, Terminal>()
   let hostingPort: HostingPort | undefined
@@ -958,6 +989,98 @@ export const createSessionHost = (options: {
     }))
   }
 
+  /** §6's dispatch, in flight. A `remove` hook may archive other sessions
+   *  its context owns — those nested calls take the same one path — but the
+   *  session already inside its own hook refuses rather than recurse. */
+  const lifecycleInFlight = new Set<string>()
+
+  /** One hook invocation, bounded. A hook that outruns the bound keeps
+   *  running in userland; nothing may observe its late answer, and the verb
+   *  it was holding refuses. */
+  const throughLifecycleHook = async (
+    run: () => Promise<void>,
+  ): Promise<void> => {
+    const pending = Promise.resolve().then(run)
+    pending.catch(() => undefined)
+    const timeout = new Error(LIFECYCLE_HOOK_TIMEOUT_MESSAGE)
+    let timeoutHandle: unknown
+    try {
+      await Promise.race([
+        pending,
+        new Promise<never>((_resolve, reject) => {
+          timeoutHandle = timers.setTimeout(
+            () => reject(timeout),
+            SESSION_LIFECYCLE_HOOK_TIMEOUT_MS,
+          )
+        }),
+      ])
+    } finally {
+      if (timeoutHandle !== undefined) timers.clearTimeout(timeoutHandle)
+    }
+  }
+
+  /** §6: the owner's hook runs on its CURRENT activation, outside the writer
+   *  lock, and every failure refuses the verb speakably. An owner that is
+   *  not running refuses before anything is dispatched — that is the law's
+   *  fail-closed edge, not an oversight. */
+  const dispatchLifecycleHook = async (
+    id: string,
+    owner: string,
+    action: "archive" | "kill" | "restore",
+    invoke: (port: HostingPort) => Promise<void>,
+  ): Promise<void> => {
+    const port = hostingPort
+    if (port === undefined || port.declaredFacts(owner) === undefined) {
+      const done =
+        action === "archive"
+          ? "archived"
+          : action === "kill"
+            ? "killed"
+            : "restored"
+      speakably(
+        `The session "${id}" is owned by "${owner}", which is not running; it can be ${done} once that context returns.`,
+      )
+    }
+    lifecycleInFlight.add(id)
+    try {
+      await throughLifecycleHook(() => invoke(port))
+    } catch (error) {
+      const detail = clampDetail(messageOf(error), "the hook failed")
+      speakably(
+        action === "restore"
+          ? `The context "${owner}" could not prepare "${id}" for its restore: ${detail}`
+          : `The context "${owner}" could not release "${id}" before the ${action}: ${detail}`,
+      )
+    } finally {
+      lifecycleInFlight.delete(id)
+    }
+  }
+
+  const refuseNestedDispatch = (id: string, owner: string): void => {
+    if (lifecycleInFlight.has(id)) {
+      speakably(
+        `The session "${id}" is already inside "${owner}"'s lifecycle hook; that hook must finish first.`,
+      )
+    }
+  }
+
+  const dispatchRemoval = (
+    id: string,
+    owner: string,
+    reason: SessionRemovalReason,
+    session: SessionRecord,
+  ): Promise<void> =>
+    dispatchLifecycleHook(id, owner, reason, (port) =>
+      port.runSessionRemoval(owner, {
+        reason,
+        session: {
+          id,
+          displayName: session.displayName,
+          alive: session.alive,
+        },
+      }),
+    )
+
   const spawnInto = async (
     contextId: string,
     rawInput: { displayName: string; launch: Launch },
@@ -977,6 +1100,12 @@ export const createSessionHost = (options: {
         `The context "${contextId}" has no running adapter to spawn into.`,
       )
     }
+    /* §6: the owner is recorded only when the spawning context declares the
+       section — a narrow core fact, never authored metadata. */
+    const lifecycleOwner =
+      hostingPort?.declaresSessionLifecycle(contextId) === true
+        ? { contextId }
+        : undefined
     const id = `sess-${crypto.randomUUID().slice(0, 13)}`
     const token = mintToken()
     const runtimeLaunch = withCredential(launch, token)
@@ -1022,6 +1151,9 @@ export const createSessionHost = (options: {
                         token,
                         launch,
                         card: { context: null, agent: null },
+                        ...(lifecycleOwner === undefined
+                          ? {}
+                          : { lifecycleOwner }),
                       },
                     ],
                   }
@@ -1061,6 +1193,8 @@ export const createSessionHost = (options: {
       withinContextId,
       "a context kills only its own sessions",
     )
+    const lifecycleOwner = found.session.lifecycleOwner?.contextId
+    if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
     const adapter = adapterFor(found.contextId, found.session.terminal)
     const terminalSessionId = found.session.terminalSessionId
     const expected = incarnationOf(found.session)
@@ -1084,6 +1218,12 @@ export const createSessionHost = (options: {
       killedExternally = true
     }
     try {
+      /* §5's ordering: custody is stopped above, the owner's hook runs here —
+         outside the writer lock — and only its success reaches the commit
+         below. A refusal leaves the stopped session resting on the canvas. */
+      if (lifecycleOwner !== undefined) {
+        await dispatchRemoval(id, lifecycleOwner, "kill", found.session)
+      }
       await writer.write((document: StateDocument) => {
         lease?.assertLive()
         const current = requireCurrentIncarnation(
@@ -1360,6 +1500,8 @@ export const createSessionHost = (options: {
       withinContextId,
       "a context archives only its own sessions",
     )
+    const lifecycleOwner = found.session.lifecycleOwner?.contextId
+    if (lifecycleOwner !== undefined) refuseNestedDispatch(id, lifecycleOwner)
     /* The record survives; the terminal's session does not. A gone adapter
        still archives — the record is the point, and the terminal side is
        already beyond reach. */
@@ -1379,6 +1521,11 @@ export const createSessionHost = (options: {
       killedExternally = true
     }
     try {
+      /* §5's ordering, archive's half: custody stopped, then the owner's
+         hook outside the writer lock, and only then the disposition. */
+      if (lifecycleOwner !== undefined) {
+        await dispatchRemoval(id, lifecycleOwner, "archive", found.session)
+      }
       await writer.write((document: StateDocument) => {
         lease?.assertLive()
         /* The world may have moved while the adapter call was in flight — a
@@ -1442,6 +1589,22 @@ export const createSessionHost = (options: {
       withinContextId,
       "a context restores only its own sessions",
     )
+    /* §6: the owner reprovisions what a later revive will need, before the
+       record returns. A refusal leaves it archived, and retry is safe. */
+    const lifecycleOwner = entry.session.lifecycleOwner?.contextId
+    if (lifecycleOwner !== undefined) {
+      refuseNestedDispatch(id, lifecycleOwner)
+      await dispatchLifecycleHook(
+        id,
+        lifecycleOwner,
+        "restore",
+        (port) =>
+          port.runSessionRestore(lifecycleOwner, {
+            id,
+            displayName: entry.session.displayName,
+          }),
+      )
+    }
     await writer.write((document: StateDocument) => {
       lease?.assertLive()
       /* Authority lives at commit: a concurrent restore already took the
@@ -1729,7 +1892,16 @@ export const createSessionHost = (options: {
   }
 
   return {
+    mail,
     verbsFor: (contextId, lease): SessionVerbs => ({
+      /* A context speaks in its own voice (§5): the author is stamped here,
+         at the boundary, exactly as the wire stamps an agent's. */
+      send: (input) =>
+        mail.send(input, { kind: "context", contextId }, lease),
+      messages: (input) =>
+        mail.messages(input ?? {}, { kind: "context", contextId }),
+      await: (input, awaitOptions) =>
+        mail.await(input, { kind: "context", contextId }, awaitOptions),
       spawn: (input) => spawnInto(contextId, input, lease),
       kill: (id) => killSession(id, contextId, lease),
       revive: (id) => reviveSession(id, contextId, lease),
@@ -1803,6 +1975,9 @@ export const createSessionHost = (options: {
       if (stopPromise !== null) return stopPromise
       stopPromise = (async () => {
         stopped = true
+        /* Parked waits end first and synchronously: a bounded wait must
+           never be the reason retirement waits (§5). */
+        mail.drain()
         for (const starting of [...startingAgents.values()]) {
           if (starting.phase === "result") starting.settle()
         }

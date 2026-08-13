@@ -13,7 +13,7 @@
  * symbol — the same contract a context importing an unknown name from `tend`
  * already gets. `ui/src/tend-view-runtime.test.ts` refuses a name in this
  * table that its real renderer namespace does not have; the two authored
- * namespaces (`tend/ui` and the five-icon lucide subset) are pinned in both
+ * namespaces (`tend/ui` and the lucide subset it draws with) are pinned in both
  * directions, so neither can quietly promise or hide something.
  */
 
@@ -101,8 +101,10 @@ export const CONTEXT_VIEW_MODULES: Readonly<
   "lucide-react": Object.freeze([
     "Archive",
     "Check",
+    "Mail",
     "Pencil",
     "Play",
+    "Send",
     "X",
   ]),
   "tend/ui": Object.freeze([
@@ -115,6 +117,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "SessionActions",
     "SessionCard",
     "SessionList",
+    "SessionMail",
     "SessionState",
     "SessionTitle",
     "Stamp",

@@ -1811,16 +1811,17 @@ describe("one supervised SSH master per machine", () => {
       env: { ZELLIJ_SOCKET_DIR: "/tmp/tend-zellij-501" },
     })
     expect(attach.env).toBeUndefined()
-    expect(attach.argv.slice(0, 5)).toEqual([
+    expect(attach.argv.slice(0, 6)).toEqual([
       "ssh",
       "-S",
       connection.controlPath,
+      "-tt",
       "--",
       "dev-brian",
     ])
-    expect(attach.argv).toHaveLength(6)
-    expect(attach.argv[5]).toContain("ZELLIJ_SOCKET_DIR")
-    expect(attach.argv[5]).toContain(`'$(touch /tmp/never) '"'"' " ;'`)
+    expect(attach.argv).toHaveLength(7)
+    expect(attach.argv[6]).toContain("ZELLIJ_SOCKET_DIR")
+    expect(attach.argv[6]).toContain(`'$(touch /tmp/never) '"'"' " ;'`)
     await pool.stop()
   })
 
@@ -1892,7 +1893,7 @@ printf '%s|%s|%s\n' "$ZELLIJ_SOCKET_DIR" "$(cat "$ZELLIJ_CONFIG_FILE")" "$*"
         argv: ["zellij", "attach", hostileSession],
         env: { ZELLIJ_SOCKET_DIR: "/tmp/tend-zellij-501" },
       })
-      const child = Bun.spawn(["/bin/sh", "-c", attach.argv[5]!], {
+      const child = Bun.spawn(["/bin/sh", "-c", attach.argv[6]!], {
         env: {
           HOME: home,
           LOGNAME: "tend-test",

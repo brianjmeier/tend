@@ -44,18 +44,32 @@ exactly.
   the shape is the author's own type, declared once and imported
   (type-only) by both the code that draws and the React that renders, so
   the compiler checks the contract Tend refuses to know (§5).
-- **Verb** — one of the nine SDK operations (§4). The only things Tend
-  can do.
+- **Verb** — one of the ten SDK write operations (§4). The only writes
+  Tend can do. The handle also carries two reads — `sessions.messages`
+  and `sessions.await` — which change nothing.
 - **SDK / the `tend` handle** — the object passed into every closure
-  Tend calls. It holds the nine verbs plus `manage`, the public lifecycle
-  boundary for activation-owned asynchronous work. Agents' tools and the
-  app's affordances are derived only from the nine-verb projection.
-- **Command** — a named closure a context defines under `commands`: a
+  Tend calls. It holds the ten verbs, the two reads, and `manage`, the
+  public lifecycle boundary for activation-owned asynchronous work.
+  Agents' tools and the app's affordances are derived only from the one
+  descriptor catalogue (§4) — verbs and reads alike.
+- **Action** — a named closure a context defines under `actions`: a
   declared `input` schema, a `run(tend, input, ctx)` body, a JSON
   result. It is how an agent or the user asks a context to do something
   the context knows how to do — and the door to any power beyond an
-  agent's direct reach (§5): moving or killing other sessions is a
-  command the context chooses to provide.
+  agent's direct reach (§5): moving or killing other sessions is an
+  action the context chooses to provide. An action may declare
+  `access: "user"`; agents cannot reach it (§6). (Renamed from
+  `commands` by amendment, 2026-08-12 — no alias survives; from then on
+  **command** means an actual terminal/shell command and nothing else.)
+- **Mail** — durable, ordered, author-stamped messages addressed to a
+  session, carried by the state document and read on demand (§5). Mail
+  is speech, not authority: receiving it never executes anything,
+  revives a session, or grants a capability.
+- **Lifecycle owner** — the context recorded on a session at spawn when
+  its spawning context declares a `sessionLifecycle` section (§6). The
+  one archive/kill/restore implementation dispatches that context's
+  hooks before committing; the fact is immutable and rides the live and
+  archived record through moves.
 - **Loop** — the closure Tend schedules on its `every`: looks at the
   world, restates the context's UI with verbs.
 - **Managed work** — asynchronous userland work registered synchronously
@@ -127,7 +141,7 @@ exactly.
   document + one writer, the wire (health / canvas stream / rpc with
   stored answers), the `tend` and `tend/terminals` authoring modules,
   discovery/build/hosting with hot reload, the loop host, the session
-  host (nine verbs), the command schema language, and the §8 view
+  host (the verbs), the action schema language, and the §8 view
   bundler. `wire-vocabulary.ts` and `context-view-surface.ts` remain
   the cross-language vocabulary (Rust reads them at compile time).
   Progress ledger: `.scratch/rebuild/` (progress.md, tickets, gates).
@@ -157,10 +171,15 @@ There are no magic export names and no implicit contracts:
 write plain `async`/`await` TypeScript; Effect stays inside the daemon.
 
 *One SDK.* The `tend` handle is passed into every closure Tend calls. Its
-nine verbs are the same SDK for the user's context code, for agents, and
-for the app: an agent's toolset and the app's affordances are mechanically
-derived from the verb projection — one list read twice — and callers differ
-only in scope, enforced by identity (§5). The handle also exposes
+ten verbs and two reads are the same SDK for the user's context code, for
+agents, and for the app: an agent's toolset and the app's affordances are
+mechanically derived from the one descriptor catalogue — each entry
+`kind: "verb"` or `kind: "read"`, one list read twice — and callers differ
+only in scope, enforced by identity (§5). Projections never fork behavior:
+an app affordance, a context closure, a direct API caller, and an
+authorized agent all reach the same verb implementation — there are no
+caller-specific archive, kill, restore, or cleanup paths (amendment,
+2026-08-12). The handle also exposes
 activation-local lifecycle hosting through `manage`; it performs no write and
 never becomes an agent tool or app affordance. Every write carries its author
 on the wire;
@@ -168,8 +187,9 @@ the default components render the agent's slot in the hand while
 everything else prints — a convention that travels with the component
 files (§9), while authorship itself is wire truth.
 
-**The nine verbs — all Tend can do** (three joined by amendment,
-2026-08-03: the archive box and the rename pencil kept their meanings):
+**The ten verbs — all Tend can do** (three joined by amendment,
+2026-08-03: the archive box and the rename pencil kept their meanings;
+send joined by amendment, 2026-08-12):
 
 - draw to the context
 - move sessions to another context
@@ -180,8 +200,13 @@ files (§9), while authorship itself is wire truth.
 - archive a session
 - restore an archived session
 - rename a session
+- send a message to a session
 
-`tend.manage` is public lifecycle machinery, not a tenth verb, tool, or wire
+Beside the verbs, the catalogue carries two reads — `sessions.messages`
+and `sessions.await` — which change nothing and are projected with the
+same one-list discipline.
+
+`tend.manage` is public lifecycle machinery, not a verb, tool, or wire
 procedure. It lets context code register an operation synchronously so hosting
 owns the operation before it can race a reload. It does not add a capability to
 the canvas or cross the wire.
@@ -200,13 +225,13 @@ reads or carries hosting — it can change nothing.
 **Everything is explicit.** A context states every choice in its file;
 an omitted field never means something. The flagship case: `machine` is
 always written — `local({...})` or `ssh({...})` (§10). Explicitness
-governs choices, not powers: a section — loop, commands, view,
-arrival — may be absent, and absence means the context does not have
+governs choices, not powers: a section — loop, actions, view,
+arrival, sessionLifecycle — may be absent, and absence means the context does not have
 one, never a silent default choice.
 
 **The context is a component, one level up.** Facts in, UI derived: the
 loop looks at the world and restates what it sees each pass. A fact born
-elsewhere (a command, an arrival) uses the same verbs.
+elsewhere (an action, an arrival) uses the same verbs.
 
 ## 5. The SDK
 
@@ -250,7 +275,44 @@ export interface Tend<Region = unknown, Card = unknown> {
     restore(id: string): Promise<void>
     /** Verb: rename a session — the display name, validated like spawn's. */
     rename(id: string, displayName: string): Promise<void>
+    /** Verb: send a message to a session's mailbox. The author is stamped
+     *  from the caller's credential, never from input. Sending never
+     *  revives, executes, or authorizes anything. */
+    send(input: { id: string; body: string }): Promise<void>
+    /** Read: a mailbox page in revision order. An agent reads only its own
+     *  inbox (its `id` is implied and another is refused); the user and
+     *  context code may address any session. */
+    messages(input?: {
+      id?: string
+      afterRevision?: number
+      limit?: number
+    }): Promise<{ messages: SessionMessage[]; nextRevision: number }>
+    /** Read: park until mail arrives past a revision, a session's
+     *  lifecycle reaches a state, or the bounded wait times out. Never
+     *  polls, never holds the state writer. */
+    await(input: {
+      message?: { afterRevision: number }
+      session?: { id: string; until: "resting" | "alive" | "gone" }
+      timeoutMs?: number
+    }): Promise<
+      | { kind: "message"; revision: number }
+      | { kind: "session"; state: "resting" | "alive" | "gone" }
+      | { kind: "timeout" }
+    >
   }
+}
+
+export type MessageAuthor =
+  | { kind: "user" }
+  | { kind: "agent"; sessionId: string }
+  | { kind: "context"; contextId: string }
+
+export type SessionMessage = {
+  id: string
+  revision: number       // per-mailbox, monotonic from 1
+  from: MessageAuthor
+  body: string
+  createdAt: string
 }
 
 export type ManagedWork<T> = {
@@ -259,12 +321,43 @@ export type ManagedWork<T> = {
 }
 ```
 
-- **Reads are props.** The nine verbs are all writes. What a closure
+- **Reads are props.** The ten verbs are all writes. What a closure
   needs to know arrives as an argument: `loop.run(tend, ctx)` and
   `run(tend, input, ctx)` receive `ctx` as `{id, title, sessions}` — the
   context's own identity and its sessions as
   `{id, displayName, alive}[]`. State comes in as props, effects go out
-  as verbs.
+  as verbs. The two mail reads (`messages`, `await`) are the deliberate
+  exception: mail is fetched on demand precisely so its bodies never ride
+  the snapshot (amendment, 2026-08-12).
+- **Mail is durable, bounded speech.** `send` commits to the recipient's
+  mailbox through the one writer: ordered, author-stamped from the wire
+  credential, idempotent under the existing invocation identity. Mail to
+  a resting session accumulates without reviving it. Move and daemon
+  restart preserve the mailbox; archive preserves it; kill deletes it
+  with the record. Bounds are explicit and fail speakably: a body is at
+  most 16 KiB, and a mailbox retains at most 1,000 messages and 1 MiB —
+  a full mailbox refuses further `send` rather than silently dropping
+  speech. The snapshot carries only each session's
+  `mail: { revision, count }` summary; bodies are fetched through
+  `messages` (at most 32 per page), so no mailbox is copied through the
+  wire and renderer on every snapshot. The read cursor is
+  receiver/client-owned presentation, never a shared write. `await`
+  parks without polling or holding the writer, wakes on mail, lifecycle
+  change, timeout (default 10 minutes, at most 2 hours per call —
+  re-awaiting is ordinary), cancellation, or shutdown drain.
+- **One implementation per verb, lifecycle hooks included.** The one
+  `sessions.archive` / `sessions.kill` implementation resolves the
+  session's recorded lifecycle owner (§6), stops terminal custody so the
+  process can no longer write into its workspace, invokes that context's
+  `sessionLifecycle.remove` hook outside the state-writer lock, and only
+  after the hook succeeds commits the one requested disposition —
+  archive retains the whole dead record, kill removes it. Failure is
+  fail-closed and visible: a hook that throws, exceeds its bound, or
+  cannot be reached refuses the verb with the speakable error, and the
+  stopped session stays on the canvas as resting — retry is safe.
+  `sessions.restore` likewise runs the owner's `restore` hook before the
+  archived record returns; failure leaves it archived. Move is not
+  removal: it runs no cleanup and rewrites no ownership.
 - **Managed work belongs to an activation.** `start` is called synchronously
   and must synchronously return `{ result: Promise<T>, teardown }`; an async
   `start` is refused. Result settlement or activation retirement claims the
@@ -300,17 +393,26 @@ export type ManagedWork<T> = {
 - Errors are plain thrown `Error`s with speakable messages.
 
 **The agent's direct reach.** An agent may draw its own card slot, kill
-itself, and invoke its owning context's commands — resolved at call
-time, so a moved session's tools follow its new owner automatically.
+itself, send mail to any session on its hosting daemon, read its own
+inbox, await its own mail or any session's lifecycle, and invoke its
+owning context's actions — resolved at call time, so a moved session's
+tools follow its new owner automatically. An action declaring
+`access: "user"` is outside every agent's reach: omitted from its served
+tools and refused at the daemon boundary when called with a session
+credential (§6). An agent never reads another session's inbox and never
+impersonates an author — authorship is stamped from the credential.
 Everything else — spawning, killing or moving other sessions, drawing
-the region — is reached through commands the context provides. No hard
+the region — is reached through actions the context provides. No hard
 limit anywhere: all power beyond the direct reach is behind the context
 author's configuration.
 
 **The context's reach.** A context closure acts within its own walls:
 its region, spawning into itself, and its own sessions — kill, revive,
 archive, restore, rename, card-draw the context slot, move away to
-another context. `move`
+another context. Mail widens like the agent's: a context closure may
+send to any session on its hosting daemon (author stamped
+`{ kind: "context" }`) and, holding the user's trust (§11), read or
+await any session's mailbox there. `move`
 belongs to the session's current owner — and to the user.
 
 **How agents hold it.** At spawn, Tend injects a credential into the
@@ -319,10 +421,11 @@ token — `TEND_SOCKET` and `TEND_SESSION_TOKEN`. The token is minted at
 spawn and at revive, lives in the state document, and stays valid
 across daemon retirement. The daemon serves the derived tool surface
 against it — the
-direct reach plus the owning context's commands, one tool per entry.
+direct reach plus the owning context's actions, one tool per entry;
+actions declaring `access: "user"` are never served to an agent.
 Tool schemas are written once as data beside the `Tend` interface and
 pinned equal to it by test (one list read twice) — what a caller is
-served is its scoped subset of that list; a command's tool schema is
+served is its scoped subset of that list; an action's tool schema is
 its own declared `input`. A program adapter registers the tools inside
 the agent; Tend ships the pi adapter — a pi extension, salvaged from
 the archive. The surface follows ownership: the adapter watches the
@@ -334,7 +437,7 @@ stamps each write into its author's slot and enforces the reach from it.
 **How the user holds it.** The app is the user's hand on the same SDK:
 the default components ship session affordances — take-over, kill,
 move — wired to the verbs, and a view can dispatch its own context's
-commands (a button in `tend.view.tsx` invokes `babysit-pr`). Same
+actions (a button in `tend.view.tsx` invokes `babysit-pr`). Same
 routes, same scope model; the user's identity is the app. The user's
 reach is every verb on every context — the shipped affordances are
 what the default components render, not a scope limit. The user's
@@ -382,7 +485,7 @@ export default defineContext<BabysitterRegion, BabysitterCard>({
     },
   },
 
-  commands: {
+  actions: {
     "babysit-pr": {
       description: "Watch a PR in a new session.",
       input: { url: "string" },  // declared schema — it is also the tool schema
@@ -401,9 +504,13 @@ export default defineContext<BabysitterRegion, BabysitterCard>({
 Hosting behavior — Tend's, never authored:
 
 - **The config value is closed.** `id`, `title`, `machine` are
-  required; `loop`, `commands`, `arrival` are the optional sections;
+  required; `loop`, `actions`, `arrival`, `sessionLifecycle` are the
+  optional sections;
   unknown keys are refused. `arrival` is an object like `loop` —
   `{ async run(tend, session, ctx) }`. `every` is `"<n>s"` or `"<n>m"`.
+  A config still carrying the pre-amendment `commands:` key receives one
+  targeted load error telling its author to rename the section to
+  `actions:` — there is no alias and no dual registration.
 - **The file's top level runs once per activation.** That is all the
   setup there is; there is no setup hook. An activation is each (re)load
   of the file by its hosting daemon: daemon boot, a passing rebuild
@@ -454,15 +561,36 @@ Hosting behavior — Tend's, never authored:
   moves; daemon shutdown joins those old loops and reports their failures with
   the same settled aggregate used for current activations.
 - **Closures run concurrently.** The loop never overlaps itself;
-  commands and arrivals run when called, mid-loop included — verbs
+  actions and arrivals run when called, mid-loop included — verbs
   serialize at the writer (§5), and userland state shared between
   closures is the author's to guard.
-- **Commands** are invocable by agents through the derived tools and by
-  the user through the app (§5). A command invoked twice with the same
+- **Actions** are invocable by agents through the derived tools and by
+  the user through the app (§5). An action invoked twice with the same
   invocation id returns the same result — retries are safe. Stored
   answers live in the state document: they survive restart, errors
   replay like results, and a duplicate id arriving mid-run waits for
   the first answer.
+- **An action knows its caller** (amendment, 2026-08-12). While an
+  action runs, its `ctx` carries `caller`, resolved from the verified
+  wire credential and never from input:
+
+  ```ts
+  type ActionCaller =
+    | { kind: "user" }
+    | { kind: "agent"; sessionId: string }
+
+  type ActionAccess = "all" | "user"
+  ```
+
+  An action may declare `access: "user"`; absent means `"all"` — today's
+  user-and-agent behavior, the same absent-means-required discipline the
+  schema language already uses. A user-only action is omitted from every
+  agent's served tools and refused at the daemon boundary when called
+  with a session credential. `ActionCaller` deliberately holds only the
+  principals that authenticate an action route — user and agent
+  session. Context loops and closures never call action routes; they
+  call shared functions or the SDK directly, so context provenance is
+  not an authorization kind here.
 - **The `input` schema language** is a JSON Schema subset. Each field is
   a `"string"` / `"number"` / `"boolean"` shorthand or an object node —
   `{ type, optional?, enum?, description? }` for scalars,
@@ -482,10 +610,53 @@ Hosting behavior — Tend's, never authored:
   `{id, displayName, alive}`. It runs after the move commits, and its
   failure lands on the frame. Richer semantics (veto) are settled when
   first needed.
+- **Session lifecycle hooks** (amendment, 2026-08-12). A context whose
+  sessions own external resources — a managed clone, a checkout —
+  declares one explicit section:
+
+  ```ts
+  type SessionRemovalReason = "archive" | "kill"
+
+  type SessionLifecycleSection<Region, Card> = {
+    remove(
+      tend: Tend<Region, Card>,
+      event: {
+        reason: SessionRemovalReason
+        session: { id: string; displayName: string; alive: boolean }
+      },
+      ctx: ContextProps,
+    ): Promise<void> | void
+
+    restore?(
+      tend: Tend<Region, Card>,
+      session: { id: string; displayName: string },
+      ctx: ContextProps,
+    ): Promise<void> | void
+  }
+  ```
+
+  When the section exists, spawn records one narrow core fact on the
+  session: `SessionLifecycleOwner = { contextId }`. It is not authored
+  metadata and carries no Worker semantics — it is the durable dispatch
+  address that lets move, daemon restart, archive, and restore still
+  reach the code owning the session's external resources. It rides the
+  live and archived record and never changes on move. The one
+  archive/kill implementation dispatches `remove` per §5's ordering
+  (custody stopped first, hook outside the writer lock, bounded at 60
+  seconds per invocation, commit only after success); `restore`
+  dispatches before an archived record returns, so the owner can
+  reprovision what a later revive will need. The hook runs on the
+  owner's current activation with its ordinary context-scoped handle —
+  it may itself archive other sessions it manages, each nested call
+  taking the same one path. Core never deletes an arbitrary `cwd`; only
+  the owning context can prove a path is its own managed, disposable
+  resource. Failure anywhere refuses the verb, keeps the stopped
+  session visible as resting, and is safe to retry; hooks are therefore
+  written idempotent, with durable intent recorded before side effects.
 
 ## 7. The wire
 
-**RPC semantics, HTTP framing — not REST.** Every verb and command is a
+**RPC semantics, HTTP framing — not REST.** Every verb and action is a
 procedure call: `POST`, JSON message in, JSON answer out, schema from the
 one list (§5). The `GET`s are the canvas stream, the view bundles (§8),
 and the probe `/v1/health`; everything else is `POST`. Nothing else of
@@ -501,10 +672,11 @@ socket. A framing that any of those three cannot speak plainly is the
 wrong framing.
 
 Procedure routes are one namespace: `POST /v1/rpc/<name>`. The
-namespace, whole: the nine verbs and `commands.<contextId>.<command>`,
+namespace, whole: the ten verbs and `actions.<contextId>.<action>`,
 mirroring the SDK; the read procedures — `sessions.attach` (answers the
 `AttachCommand`, §10), `sessions.archived` (the archived records, for
-the Session-history drawer), and `tools` (the caller's scoped tool
+the Session-history drawer), `sessions.messages` and `sessions.await`
+(the mail reads, §5), and `tools` (the caller's scoped tool
 list); and
 the hosting procedures daemons speak to each other, `host.sync` and
 `host.activate` (§10). A call's body is the SDK signature's parameters
@@ -543,7 +715,11 @@ recovery. An error
 is status 400 carrying `{"error": {"message": "…"}}` — the
 speakable message, nothing more. The stream and every read are open to
 socket holders — the socket is user-private (§11); the token exists to
-stamp agent authorship and scope writes, not to gate reads.
+stamp agent authorship and scope writes, not to gate reads. Mail is the
+one scoped read (amendment, 2026-08-12): a call carrying a session
+credential reads only that session's inbox — not a secrecy boundary
+against the user, who holds the socket, but the guarantee that an agent
+never reads as someone else.
 
 Every stream line wears the envelope
 `{protocolVersion, daemonInstanceId, streamId, sequence, type}`:
@@ -576,6 +752,9 @@ One snapshot document, complete and immutable, revision-monotonic:
           "machine": "local", "terminal": "zellij",
                                  // ^ Machine.id + the adapter's self-declared
                                  //   Terminal.id — compared, never interpreted
+          "mail": { "revision": 3, "count": 3 },
+                                 // ^ the whole mail summary — bodies never
+                                 //   ride the snapshot; fetch sessions.messages
           "card": {
             "context": { /* opaque */ },
             "agent":   { /* opaque — the default card renders this in the hand */ }
@@ -646,7 +825,7 @@ plain React, full liberty: any component, any layout, `tend/ui` is
 convenience, not a vocabulary. **The view receives the whole region as
 props** — the context's draw, the sessions with their facts and both
 card slots, the frame — plus a dispatcher for its own context's
-commands; the props are generic over the same draw types the context
+actions; the props are generic over the same draw types the context
 declared, imported type-only, so both halves of the contract are
 compiler-checked:
 
@@ -656,10 +835,11 @@ type RegionProps<Region, Card> = {
   sessions: Array<{
     id: string; displayName: string; alive: boolean
     machine: string; terminal: string
+    mail: { revision: number; count: number }  // the §5 summary — bodies stay behind sessions.messages
     card: { context: Card | null; agent: unknown }  // the agent's shape is its own
   }>
   frame: { kind: string; detail: string } | null
-  dispatch: (command: string, input: object) => Promise<object>  // rejects speakably
+  dispatch: (action: string, input: object) => Promise<object>  // rejects speakably
 }
 ```
 
@@ -699,6 +879,15 @@ type DefaultCardDraw = {
 
 The convention belongs to whoever holds the file: copy the card, change
 the shape.
+
+The default card also carries the mail affordances (amendment,
+2026-08-12): a small unread summary from the snapshot's
+`mail: { revision, count }`, a drawer that fetches bodies through
+`sessions.messages` only when opened, and a user send affordance wired
+to the `sessions.send` verb. Message typography extends the two voices:
+user and context mail print, agent mail wears the hand — authorship is
+wire truth either way. All of it is droppable source under this
+section's deal; none of it knows what a Worker is.
 
 The same deal covers every adapter Tend ships: the zellij and tmux
 terminals (`tend/terminals`) are free defaults implemented purely against
@@ -812,7 +1001,7 @@ the `AttachCommand`, and runs it in its own PTY — the daemon the app
 talks to answers it, obtaining the terminal's attach argv from the
 hosting daemon over the tunnel and wrapping it in the master
 connection's ssh argv (`ControlPath`), which joins the master as a
-channel. A verb or command on a remote-hosted
+channel. A verb or action on a remote-hosted
 context rides the tunnel to the daemon hosting it: that daemon's
 writer applies it and its accept resolves the promise; the hub only
 merges streams. While a machine is unreachable, its contexts stand at
@@ -989,7 +1178,7 @@ adapter registration, and the active generation before remote sync can publish
 the new owner. With no retained sessions the local record leaves; with retained
 sessions it becomes only a `context-unavailable` historical record. Once the
 remote declaration publishes, that historical record is not an active context
-claimant: the merged canvas projects the remote context, content, and commands
+claimant: the merged canvas projects the remote context, content, and actions
 once, while attaching the historical sessions once and routing their verbs to
 the local machine that spawned them. A genuinely active local claimant still
 collides with a remote declaration and routes nowhere. Once the handoff is
@@ -1041,7 +1230,7 @@ remote machine and activates neither claimant. If a duplicate arrives after
 one claimant is running, that exact claimant's last-good title, draw, sessions,
 and version stay frozen even when it has zero sessions; upgrades wait until the
 collision disappears. One `duplicate-id` frame stands on the merged record,
-and command, view, verb, move-destination, and session routes fail closed while
+and action, view, verb, move-destination, and session routes fail closed while
 ownership is ambiguous, with `The context "<id>" has duplicate declarations.`
 as both the standing frame detail and explicit reload/routing refusal. Removal
 of the duplicate resumes the frozen claimant.
@@ -1096,6 +1285,18 @@ complete aggregate finishes.
   is validated and the local transport hardened.
 - **The product guardrail.** Every feature ships through the same SDK
   every user has; personal configurations are examples.
+- **Roles are userland** (amendment, 2026-08-12). Worker roles,
+  hierarchy, rosters, delegation and workspace policy, and every other
+  orchestration meaning live in per-context user configuration. Core
+  carries no Worker registry, no role enum, no parent field, no generic
+  authored-metadata bag, and no capacity enforcement — its contribution
+  to collaboration is exactly the authenticated action caller, the mail
+  verbs and reads, and the session lifecycle dispatch, all generic.
+- **Observation is not execution** (amendment, 2026-08-12). A context
+  loop may fetch, reconcile, and draw external facts automatically; the
+  reactive shipped templates (§13) create sessions only on an explicit
+  user action. Being technically able to spawn from context code is not
+  permission for a loop to auto-spawn.
 - **Where Effect lives.** Inside the daemon, where concurrency, typed
   failure, resources and streams are real; plain TypeScript for plain
   data. The authoring surface never sees it.
@@ -1174,15 +1375,15 @@ possible.
   `ManagedWork` and `tend.manage`; activation replacement, removal, and shutdown
   prove synchronous ownership, exact-once cleanup, the fixed five-second bound,
   and primary-error preservation. The derived tools/procedures remain exactly
-  the nine verbs.
+  the catalogue's verbs and reads — `manage` joins neither.
 - **Sessions.** `spawn` / `kill` / `move` over the `Terminal` seam,
   the daemon knowing only the interface; the two free default adapters
   land in `tend/terminals` — zellij salvaged from the archive, tmux
-  written fresh — against the public interface alone; commands land
+  written fresh — against the public interface alone; actions land
   whole — the schema language, validation, the invocation store, the
-  `commands.*` routes; cards appear; take-over works through both;
+  `actions.*` routes; cards appear; take-over works through both;
   revive returns; a move triggers `arrival`. Manual smoke per adapter:
-  spawn from a command (`curl` against its route — §7's complete
+  spawn from an action (`curl` against its route — §7's complete
   integration), attach, type, kill.
 - **Cards + views.** `sessions.draw` with both slots, the default
   card's documented convention, the `tend.view.tsx` pipeline with the
@@ -1203,18 +1404,27 @@ possible.
     planning session named for the ticket, and a link out to the ticket
     itself. Sessions never spawn on their own — the human pulls the
     trigger. This template proves view dispatch alongside grouping.
-  - **pr-babysitters** — a session per watched PR; stacked PRs read as
-    stacks in the region, and a PR with CI trouble wears it on its
-    card. Its authored-PR GraphQL feed follows cursors to exhaustion.
-  - **pr-reviewers** — a session stands ready for every incoming PR:
-    spawned on arrival, holding the PR, waiting. The review starts on
-    the card's **Review** CTA; a second CTA links out to the PR. Stacks
-    and CI state read visually clear, the same claims from the
-    reviewer's side. When a PR merges, its session is killed and its
-    clone/checkout cleared — reviewed or not; no merged PR leaves a
-    checkout behind. This template proves the middle ground: sessions
-    spawn on their own, work starts on the human's word, and the
-    context cleans up after the world moves on.
+  - **pr-babysitters** — the region lists the user's authored PRs and
+    their actionable state; stacked PRs read as stacks, and a PR with
+    CI trouble wears it visibly. Discovery draws objects only
+    (amendment, 2026-08-12): no session, checkout, or process exists
+    until the human's user-only **Babysit** action re-reads the chosen
+    PR and spawns one focused session for it. Its authored-PR GraphQL
+    feed follows cursors to exhaustion.
+  - **pr-reviewers** — the region lists incoming review requests with
+    stack and CI facts, the same claims from the reviewer's side.
+    Discovery draws objects only (amendment, 2026-08-12): no waiting
+    shell, checkout, or session exists until the human's user-only
+    **Review** action point-reads the chosen PR, prepares its private
+    checkout, and spawns the reviewing session; a second CTA links out
+    to the PR. When a PR merges, cleanup goes through the one
+    `sessions.archive` implementation: the context's lifecycle hook
+    removes the managed checkout before the archive commits — reviewed
+    or not, no merged PR leaves a checkout behind, and a failed cleanup
+    leaves the session visible and recoverable. This template proves
+    the middle ground: the world is seen automatically, work starts on
+    the human's word, and the context cleans up after the world moves
+    on.
     Its review-request GraphQL feed follows cursors to exhaustion. Checkout
     state lives under a private repository-namespaced root: configured ancestor
     aliases are canonicalized, while the final root and every Tend-owned
@@ -1222,8 +1432,17 @@ possible.
   - **workers** — a session per assigned ticket, driven to done; the
     cards-and-views proof.
 - **Agents hold the SDK.** Credential injection at spawn, the tool
-  surface derived from the `Tend` interface (direct reach + commands),
+  surface derived from the `Tend` interface (direct reach + actions),
   the pi program adapter, the agent slot wearing the hand.
+- **Collaboration primitives** (amendment, 2026-08-12). The action
+  caller with `access: "user"` enforcement, the mail verb and its two
+  reads with the §5 bounds, the default card's mail affordances, and
+  the session lifecycle hooks with their recorded owner — landed in
+  law order: caller identity, then mail, then lifecycle dispatch, each
+  proven across app, context, API, and agent projections of the same
+  implementation. Worker semantics stay in user configuration (§11);
+  `tend/.scratch/workers-collaboration/plan.md` is the implementation
+  brief that consumes these primitives.
 - **The Context Builder returns** (added 2026-08-03). Rebuilt on the
   law instead of beside it: an app affordance spawns a builder
   *session* — an ordinary session running an agent that interviews the

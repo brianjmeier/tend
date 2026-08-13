@@ -29,7 +29,7 @@ import {
 } from "./daemon-sidecar-lifecycle"
 import { startDaemonServer } from "./daemon-server"
 import { captureRemoteArtifactGeneration } from "./artifact-generation-capture"
-import { buildProcedures, makeCommandProcedureResolver } from "./procedures"
+import { buildProcedures, makeActionProcedureResolver } from "./procedures"
 import {
   assertEmbeddedProgramAdapterSources,
   materializeProgramAdapters,
@@ -265,10 +265,9 @@ const boot = bootDaemonWithRollback({
       )
     }
 
-    sessions.wireHosting({
-      declaredFacts: (contextId) => hosting.declaredFacts(contextId),
-      runArrival: (contextId, session) => hosting.runArrival(contextId, session),
-    })
+    /* Hosting IS the port (§6): move legality, arrivals and the session
+       lifecycle hooks all read the same activations. */
+    sessions.wireHosting(hosting)
 
     /* Boot reconciliation, before the wire opens: local discovery and durable
        remote declarations publish an honest first snapshot while network
@@ -283,19 +282,19 @@ const boot = bootDaemonWithRollback({
     const localProcedures = buildProcedures({
       sessions,
       drawContext: (contextId, view) => hosting.drawContext(contextId, view),
-      commandTools: (contextId) => hosting.commandTools(contextId),
+      actionTools: (audience) => hosting.actionTools(audience),
       reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
         hosting.reload(contextId, expectedFingerprint, retainedInvocationId),
       remoteHosting,
     })
-    const localCommandResolver = makeCommandProcedureResolver(
-      hosting.invokeCommand,
+    const localActionResolver = makeActionProcedureResolver(
+      hosting.invokeAction,
     )
     const routedProcedures =
       remoteContexts !== undefined && mergedSnapshots !== undefined
         ? createRemoteProcedureRouter({
             local: localProcedures,
-            localCommand: localCommandResolver,
+            localAction: localActionResolver,
             merger: mergedSnapshots,
             remote: remoteContexts,
             localFacts: hosting.declaredFacts,
@@ -320,7 +319,7 @@ const boot = bootDaemonWithRollback({
       resolveAgent: (token) => sessions.resolveAgent(token),
       resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
       resolveProcedure:
-        routedProcedures?.resolveProcedure ?? localCommandResolver,
+        routedProcedures?.resolveProcedure ?? localActionResolver,
     })
     custody.addOwner(() => server.stop())
     await socketEndpoint.capture()

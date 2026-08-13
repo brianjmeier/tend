@@ -7,7 +7,7 @@ import {
 } from "tend"
 import { zellij } from "tend/terminals"
 
-import { pullRequestByNumber, watchedPullRequests } from "./github"
+import { authoredPullRequests, pullRequestByNumber } from "./github"
 import type {
   BabysitterCard,
   BabysitterRegion,
@@ -23,6 +23,9 @@ const numberFrom = (displayName: string): number | undefined => {
   return match == null ? undefined : Number(match[1])
 }
 
+const displayNameFor = (pullRequest: PullRequest): string =>
+  boundedDisplayName(`#${pullRequest.number}`, pullRequest.title)
+
 const launchFor = (pullRequest: PullRequest): Launch => ({
   executable: agentArgv[0],
   args: [
@@ -31,80 +34,106 @@ const launchFor = (pullRequest: PullRequest): Launch => ({
   ],
 })
 
-const cardFor = (pullRequest: PullRequest): BabysitterCard => {
-  const chips = [
+const cardFor = (pullRequest: PullRequest): BabysitterCard => ({
+  title: "babysitting",
+  chips: [
     `#${pullRequest.number}`,
     ...(pullRequest.checks.state === "running" ? ["CI running"] : []),
     ...(pullRequest.checks.state === "failing"
       ? ["CI failing", ...pullRequest.checks.failing]
       : []),
-  ]
-  return {
-    chips,
-    ...(pullRequest.checks.state === "failing"
-      ? { tone: "critical" as const }
-      : pullRequest.checks.state === "running"
-        ? { tone: "active" as const }
-        : {}),
-  }
-}
+  ],
+  ...(pullRequest.checks.state === "failing"
+    ? { tone: "critical" as const }
+    : pullRequest.checks.state === "running"
+      ? { tone: "active" as const }
+      : {}),
+})
 
-export const synchronizeBabysitters = async (
+/**
+ * Discovery draws objects only (§13). The loop reads the authored pull
+ * requests, keeps the cards of the sessions the user already started honest,
+ * and archives a babysitter whose pull request has left the world. It never
+ * spawns and never revives: observation is not execution (§11).
+ */
+export const observePullRequests = async (
   tend: Tend<BabysitterRegion, BabysitterCard>,
   ctx: ContextProps,
   readPullRequests: () => Promise<PullRequest[]> = () =>
-    watchedPullRequests(createCommandRunner(tend)),
+    authoredPullRequests(createCommandRunner(tend)),
   readPullRequest: (number: number) => Promise<PullRequest> = (number) =>
     pullRequestByNumber(number, createCommandRunner(tend)),
 ): Promise<void> => {
-  const trackedByNumber = new Map(
-    (await readPullRequests()).map((pullRequest) => [pullRequest.number, pullRequest]),
+  const byNumber = new Map(
+    (await readPullRequests()).map((pullRequest) => [
+      pullRequest.number,
+      pullRequest,
+    ]),
   )
+  /* A session outlives one page of the feed: ask GitHub about its pull
+     request directly before concluding the work here is over. */
   for (const session of ctx.sessions) {
     const number = numberFrom(session.displayName)
-    if (number === undefined || trackedByNumber.has(number)) continue
+    if (number === undefined || byNumber.has(number)) continue
     const tracked = await readPullRequest(number)
     if (tracked.state === "OPEN") {
-      trackedByNumber.set(number, tracked)
+      byNumber.set(number, tracked)
     } else {
       await tend.sessions.archive(session.id)
     }
   }
-  const pullRequests = [...trackedByNumber.values()]
-  const sessionByNumber = new Map(
-    ctx.sessions.flatMap((session) => {
-      const number = numberFrom(session.displayName)
-      return number === undefined ? [] : [[number, session] as const]
-    }),
-  )
 
-  for (const pullRequest of pullRequests) {
-    const displayName = boundedDisplayName(
-      `#${pullRequest.number}`,
-      pullRequest.title,
-    )
-    const existing = sessionByNumber.get(pullRequest.number)
-    if (existing !== undefined) {
-      if (!existing.alive) await tend.sessions.revive(existing.id)
-      if (existing.displayName !== displayName) {
-        await tend.sessions.rename(existing.id, displayName)
-      }
-      await tend.sessions.draw(existing.id, cardFor(pullRequest))
-      continue
+  for (const session of ctx.sessions) {
+    const number = numberFrom(session.displayName)
+    const pullRequest = number === undefined ? undefined : byNumber.get(number)
+    if (pullRequest === undefined) continue
+    const displayName = displayNameFor(pullRequest)
+    if (session.displayName !== displayName) {
+      await tend.sessions.rename(session.id, displayName)
     }
-    const spawned = await tend.sessions.spawn({
-      displayName,
-      launch: launchFor(pullRequest),
-    })
-    sessionByNumber.set(pullRequest.number, {
-      id: spawned.id,
-      displayName,
-      alive: true,
-    })
-    await tend.sessions.draw(spawned.id, cardFor(pullRequest))
+    await tend.sessions.draw(session.id, cardFor(pullRequest))
   }
 
-  await tend.draw({ pullRequests })
+  await tend.draw({ pullRequests: [...byNumber.values()] })
+}
+
+/**
+ * The user's word (§13): re-read the chosen pull request, refuse a stale
+ * identity, and spawn the one focused session that babysits it. Clicking
+ * Babysit again returns the session already on the canvas.
+ */
+export const babysitPullRequest = async (
+  tend: Tend<BabysitterRegion, BabysitterCard>,
+  ctx: ContextProps,
+  number: number,
+  readPullRequest: (number: number) => Promise<PullRequest> = (candidate) =>
+    pullRequestByNumber(candidate, createCommandRunner(tend)),
+): Promise<{ id: string }> => {
+  if (!Number.isSafeInteger(number) || number < 1) {
+    throw new Error("The pull request number is invalid.")
+  }
+  const pullRequest = await readPullRequest(number)
+  if (pullRequest.state !== "OPEN") {
+    throw new Error(`Pull request #${number} is no longer open.`)
+  }
+  const displayName = displayNameFor(pullRequest)
+  const existing = ctx.sessions.find(
+    (session) => numberFrom(session.displayName) === number,
+  )
+  if (existing !== undefined) {
+    if (!existing.alive) await tend.sessions.revive(existing.id)
+    if (existing.displayName !== displayName) {
+      await tend.sessions.rename(existing.id, displayName)
+    }
+    await tend.sessions.draw(existing.id, cardFor(pullRequest))
+    return { id: existing.id }
+  }
+  const spawned = await tend.sessions.spawn({
+    displayName,
+    launch: launchFor(pullRequest),
+  })
+  await tend.sessions.draw(spawned.id, cardFor(pullRequest))
+  return { id: spawned.id }
 }
 
 export default defineContext<BabysitterRegion, BabysitterCard>({
@@ -113,6 +142,15 @@ export default defineContext<BabysitterRegion, BabysitterCard>({
   machine: local({ terminal: zellij() }),
   loop: {
     every: "30s",
-    run: synchronizeBabysitters,
+    run: observePullRequests,
+  },
+  actions: {
+    babysit: {
+      description: "Start one babysitting session for an authored pull request.",
+      input: { number: "number" },
+      access: "user",
+      run: (tend, input: { number: number }, ctx) =>
+        babysitPullRequest(tend, ctx, input.number),
+    },
   },
 })

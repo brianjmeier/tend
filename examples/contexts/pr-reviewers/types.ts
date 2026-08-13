@@ -19,7 +19,7 @@ export type ReviewerRegion = {
 }
 
 export type ReviewerCard = {
-  title?: "waiting" | "reviewing"
+  title?: "reviewing"
   chips?: string[]
   tone?: "neutral" | "active" | "warning" | "critical"
 }

@@ -129,7 +129,7 @@ const decodeSearchPage = (
   }
 }
 
-export const watchedPullRequests = async (
+export const authoredPullRequests = async (
   runner: CommandRunner,
 ): Promise<PullRequest[]> => {
   const pullRequests: PullRequest[] = []

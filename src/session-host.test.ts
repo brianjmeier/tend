@@ -5,10 +5,12 @@ import { join } from "node:path"
 
 import {
   createSessionHost,
+  type HostingPort,
   type StartingAgentIdentity,
 } from "./session-host"
 import type { ContextRecord } from "./state-document"
 import { openStateWriter, type StateWriter } from "./state-writer"
+import type { Timers } from "./loop-host"
 import { makeTendHandle } from "./tend-handle"
 import { fakeTerminalSpawn, gatedTerminalSpawn } from "./test-terminal"
 import type { Launch, RetirableTerminalSpawn, Terminal } from "./tend/index"
@@ -78,6 +80,7 @@ const openWorld = async (
     programAdapterBinDirectory?: string
     inheritedPath?: string
     orphanCleanupCapacity?: number
+    timers?: Timers
   } = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
@@ -96,6 +99,18 @@ const openWorld = async (
   host.registerAdapter("planner", fake.terminal)
   return { writer, host, fake }
 }
+
+/** The hosting port, with the parts a test does not speak about answering
+ *  the quiet truth: no arrival, no context declaring a session lifecycle. */
+const hostingPort = (
+  port: Partial<HostingPort> & Pick<HostingPort, "declaredFacts">,
+): HostingPort => ({
+  runArrival: async () => {},
+  declaresSessionLifecycle: () => false,
+  runSessionRemoval: async () => {},
+  runSessionRestore: async () => {},
+  ...port,
+})
 
 const sessionsOf = (writer: StateWriter, contextId: string) =>
   writer.current().contexts.find((context) => context.id === contextId)
@@ -1063,17 +1078,19 @@ describe("move", () => {
   const wireWorld = async () => {
     const world = await openWorld()
     const arrivals: Array<{ contextId: string; sessionId: string }> = []
-    world.host.wireHosting({
-      declaredFacts: (contextId) =>
-        contextId === "workers" || contextId === "planner"
-          ? { machine: "local", terminal: "fake" }
-          : contextId === "elsewhere"
-            ? { machine: "local", terminal: "other" }
-            : undefined,
-      runArrival: async (contextId, session) => {
-        arrivals.push({ contextId, sessionId: session.id })
-      },
-    })
+    world.host.wireHosting(
+      hostingPort({
+        declaredFacts: (contextId) =>
+          contextId === "workers" || contextId === "planner"
+            ? { machine: "local", terminal: "fake" }
+            : contextId === "elsewhere"
+              ? { machine: "local", terminal: "other" }
+              : undefined,
+        runArrival: async (contextId, session) => {
+          arrivals.push({ contextId, sessionId: session.id })
+        },
+      }),
+    )
     return { ...world, arrivals }
   }
 
@@ -1160,13 +1177,15 @@ describe("move", () => {
 describe("the agent's direct self reach", () => {
   const movableWorld = async () => {
     const world = await openWorld()
-    world.host.wireHosting({
-      declaredFacts: (contextId) =>
-        contextId === "workers" || contextId === "planner"
-          ? { machine: "local", terminal: "fake" }
-          : undefined,
-      runArrival: async () => {},
-    })
+    world.host.wireHosting(
+      hostingPort({
+        declaredFacts: (contextId) =>
+          contextId === "workers" || contextId === "planner"
+            ? { machine: "local", terminal: "fake" }
+            : undefined,
+        runArrival: async () => {},
+      }),
+    )
     return world
   }
 
@@ -1460,13 +1479,15 @@ describe("the arc-B review pins", () => {
 
   test("move authority is the owner at commit, not at precheck (F4)", async () => {
     const { writer, host } = await openWorld()
-    host.wireHosting({
-      declaredFacts: (contextId) =>
-        contextId === "workers" || contextId === "planner"
-          ? { machine: "local", terminal: "fake" }
-          : undefined,
-      runArrival: async () => {},
-    })
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: (contextId) =>
+          contextId === "workers" || contextId === "planner"
+            ? { machine: "local", terminal: "fake" }
+            : undefined,
+        runArrival: async () => {},
+      }),
+    )
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Contested",
       launch: { executable: "sh" },
@@ -1483,13 +1504,15 @@ describe("the arc-B review pins", () => {
 
   test("a context card draw rechecks ownership behind a queued move", async () => {
     const { writer, host } = await openWorld()
-    host.wireHosting({
-      declaredFacts: (contextId) =>
-        contextId === "workers" || contextId === "planner"
-          ? { machine: "local", terminal: "fake" }
-          : undefined,
-      runArrival: async () => {},
-    })
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: (contextId) =>
+          contextId === "workers" || contextId === "planner"
+            ? { machine: "local", terminal: "fake" }
+            : undefined,
+        runArrival: async () => {},
+      }),
+    )
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Contested card",
       launch: { executable: "sh" },
@@ -1508,15 +1531,17 @@ describe("the arc-B review pins", () => {
   test("a move rechecks the destination's current terminal facts at commit", async () => {
     const { writer, host } = await openWorld()
     let plannerTerminal = "fake"
-    host.wireHosting({
-      declaredFacts: (contextId) =>
-        contextId === "workers"
-          ? { machine: "local", terminal: "fake" }
-          : contextId === "planner"
-            ? { machine: "local", terminal: plannerTerminal }
-            : undefined,
-      runArrival: async () => {},
-    })
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: (contextId) =>
+          contextId === "workers"
+            ? { machine: "local", terminal: "fake" }
+            : contextId === "planner"
+              ? { machine: "local", terminal: plannerTerminal }
+              : undefined,
+        runArrival: async () => {},
+      }),
+    )
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Destination lease",
       launch: { executable: "sh" },
@@ -1799,13 +1824,15 @@ describe("the arc-C review pins — CAS width", () => {
 
   test("a death queued behind its precheck does not refuse a move — a dead session stays owned and movable (F2)", async () => {
     const { writer, host } = await openWorld()
-    host.wireHosting({
-      declaredFacts: (contextId) =>
-        contextId === "workers" || contextId === "planner"
-          ? { machine: "local", terminal: "fake" }
-          : undefined,
-      runArrival: async () => {},
-    })
+    host.wireHosting(
+      hostingPort({
+        declaredFacts: (contextId) =>
+          contextId === "workers" || contextId === "planner"
+            ? { machine: "local", terminal: "fake" }
+            : undefined,
+        runArrival: async () => {},
+      }),
+    )
     const { id } = await host.verbsFor("workers").spawn({
       displayName: "Dying mover",
       launch: { executable: "sh" },
@@ -3205,5 +3232,353 @@ describe("the user's procedures", () => {
     await host.userVerbs().revive(id)
     expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
     await writer.close()
+  })
+})
+
+describe("session lifecycle hooks (§6)", () => {
+  type RemovalCall = {
+    contextId: string
+    reason: "archive" | "kill"
+    session: { id: string; displayName: string; alive: boolean }
+    /** What the canvas still held while the hook was running. */
+    onCanvas: string[]
+    killedTerminals: string[]
+  }
+
+  const lifecycleWorld = async (options: { timers?: Timers } = {}) => {
+    const world = await openWorld(options)
+    const removals: RemovalCall[] = []
+    const restores: Array<{
+      contextId: string
+      session: { id: string; displayName: string }
+      archived: string[]
+    }> = []
+    const hooks = {
+      removals,
+      restores,
+      /** Contexts whose config declares the section. */
+      declaring: new Set<string>(["workers"]),
+      /** Contexts with a running activation. */
+      running: new Set<string>(["workers", "planner"]),
+      onRemove: undefined as
+        | undefined
+        | ((call: RemovalCall) => Promise<void> | void),
+      onRestore: undefined as undefined | (() => Promise<void> | void),
+    }
+    world.host.wireHosting(
+      hostingPort({
+        declaredFacts: (contextId) =>
+          hooks.running.has(contextId)
+            ? { machine: "local", terminal: "fake" }
+            : undefined,
+        declaresSessionLifecycle: (contextId) => hooks.declaring.has(contextId),
+        runSessionRemoval: async (contextId, event) => {
+          const call: RemovalCall = {
+            contextId,
+            reason: event.reason,
+            session: event.session,
+            onCanvas: world.writer
+              .current()
+              .contexts.flatMap((context) =>
+                context.sessions.map((session) => session.id),
+              ),
+            killedTerminals: [...world.fake.kills],
+          }
+          removals.push(call)
+          await hooks.onRemove?.(call)
+        },
+        runSessionRestore: async (contextId, session) => {
+          restores.push({
+            contextId,
+            session,
+            archived: world.writer
+              .current()
+              .archived.map((entry) => entry.session.id),
+          })
+          await hooks.onRestore?.()
+        },
+      }),
+    )
+    return { ...world, hooks }
+  }
+
+  const spawnOwned = async (
+    world: Awaited<ReturnType<typeof lifecycleWorld>>,
+    displayName = "Owned",
+    contextId = "workers",
+  ) => {
+    const { id } = await world.host.verbsFor(contextId).spawn({
+      displayName,
+      launch: { executable: "sh" },
+    })
+    return id
+  }
+
+  test("spawn records the owner only when the spawning context declares the section", async () => {
+    const world = await lifecycleWorld()
+    const owned = await spawnOwned(world)
+    const { id: plain } = await world.host.verbsFor("planner").spawn({
+      displayName: "Plain",
+      launch: { executable: "sh" },
+    })
+
+    expect(
+      sessionsOf(world.writer, "workers").find((session) => session.id === owned)
+        ?.lifecycleOwner,
+    ).toEqual({ contextId: "workers" })
+    expect(
+      Object.hasOwn(
+        sessionsOf(world.writer, "planner").find(
+          (session) => session.id === plain,
+        )!,
+        "lifecycleOwner",
+      ),
+    ).toBe(false)
+    await world.writer.close()
+  })
+
+  test("a session with no owner archives and kills exactly as it always did", async () => {
+    const world = await lifecycleWorld()
+    const { id } = await world.host.verbsFor("planner").spawn({
+      displayName: "Plain",
+      launch: { executable: "sh" },
+    })
+
+    await world.host.userVerbs().archive(id)
+    await world.host.userVerbs().restore(id)
+    await world.host.userVerbs().kill(id)
+
+    expect(world.hooks.removals).toEqual([])
+    expect(world.hooks.restores).toEqual([])
+    await world.writer.close()
+  })
+
+  test("archive stops custody, runs the owner's remove hook, then commits the disposition", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Clone holder")
+
+    await world.host.userVerbs().archive(id)
+
+    expect(world.hooks.removals).toHaveLength(1)
+    const [call] = world.hooks.removals
+    expect(call.contextId).toBe("workers")
+    expect(call.reason).toBe("archive")
+    expect(call.session).toEqual({
+      id,
+      displayName: "Clone holder",
+      alive: true,
+    })
+    /* Custody first: the terminal session was already killed when the hook
+       ran, and nothing had been committed yet. */
+    expect(call.killedTerminals).toEqual(["fake-1"])
+    expect(call.onCanvas).toEqual([id])
+    expect(sessionsOf(world.writer, "workers")).toEqual([])
+    expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
+      id,
+    ])
+    await world.writer.close()
+  })
+
+  test("kill runs the same hook with its own reason and then removes the record", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world)
+
+    await world.host.userVerbs().kill(id)
+
+    expect(world.hooks.removals.map((call) => call.reason)).toEqual(["kill"])
+    expect(world.hooks.removals[0].onCanvas).toEqual([id])
+    expect(sessionsOf(world.writer, "workers")).toEqual([])
+    expect(world.writer.current().archived).toEqual([])
+    await world.writer.close()
+  })
+
+  test("a hook that throws refuses the verb, leaves the session resting, and lets a retry through", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Stubborn")
+    world.hooks.onRemove = () => {
+      throw new Error("the clone is still checked out")
+    }
+
+    await expect(world.host.userVerbs().archive(id)).rejects.toThrow(
+      `The context "workers" could not release "${id}" before the archive: the clone is still checked out`,
+    )
+
+    /* The process is gone but the record is not: it rests on the canvas. */
+    const [resting] = sessionsOf(world.writer, "workers")
+    expect(resting.id).toBe(id)
+    expect(resting.alive).toBe(false)
+    expect(world.writer.current().archived).toEqual([])
+
+    world.hooks.onRemove = undefined
+    await world.host.userVerbs().archive(id)
+    expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
+      id,
+    ])
+    expect(world.hooks.removals).toHaveLength(2)
+    await world.writer.close()
+  })
+
+  test("a hook that outruns its sixty seconds refuses the verb", async () => {
+    const scheduled: Array<{ callback: () => void; delayMs: number }> = []
+    const world = await lifecycleWorld({
+      timers: {
+        setTimeout: (callback: () => void, delayMs: number) => {
+          const entry = { callback, delayMs }
+          scheduled.push(entry)
+          return entry
+        },
+        clearTimeout: () => {},
+      },
+    })
+    const id = await spawnOwned(world, "Hung")
+    let entered!: () => void
+    const running = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    world.hooks.onRemove = () => {
+      entered()
+      return new Promise<void>(() => {})
+    }
+
+    const archive = world.host.userVerbs().archive(id)
+    await running
+    const bound = scheduled.find((entry) => entry.delayMs === 60_000)
+    expect(bound).toBeDefined()
+    bound!.callback()
+
+    await expect(archive).rejects.toThrow(
+      `The context "workers" could not release "${id}" before the archive: the hook did not answer within 60 seconds`,
+    )
+    expect(sessionsOf(world.writer, "workers")[0].alive).toBe(false)
+    await world.writer.close()
+  })
+
+  test("a session whose owner is not running cannot be archived or killed until it returns", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Orphaned")
+    world.hooks.running.delete("workers")
+
+    await expect(world.host.userVerbs().archive(id)).rejects.toThrow(
+      `The session "${id}" is owned by "workers", which is not running; it can be archived once that context returns.`,
+    )
+    await expect(world.host.userVerbs().kill(id)).rejects.toThrow(
+      `The session "${id}" is owned by "workers", which is not running; it can be killed once that context returns.`,
+    )
+    /* Nothing ran and nothing left: the refusal is the whole event. */
+    expect(world.hooks.removals).toEqual([])
+    expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([
+      id,
+    ])
+
+    world.hooks.running.add("workers")
+    await world.host.userVerbs().archive(id)
+    expect(world.hooks.removals).toHaveLength(1)
+    await world.writer.close()
+  })
+
+  test("restore runs the owner's restore hook before the archived record returns", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Returning")
+    await world.host.userVerbs().archive(id)
+
+    await world.host.userVerbs().restore(id)
+
+    expect(world.hooks.restores).toHaveLength(1)
+    const [call] = world.hooks.restores
+    expect(call.contextId).toBe("workers")
+    expect(call.session).toEqual({ id, displayName: "Returning" })
+    /* Still archived while the owner reprovisions. */
+    expect(call.archived).toEqual([id])
+    expect(sessionsOf(world.writer, "workers").map((session) => session.id)).toEqual([
+      id,
+    ])
+    await world.writer.close()
+  })
+
+  test("a restore hook that fails leaves the record archived", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Stuck")
+    await world.host.userVerbs().archive(id)
+    world.hooks.onRestore = () => {
+      throw new Error("the clone directory is gone")
+    }
+
+    await expect(world.host.userVerbs().restore(id)).rejects.toThrow(
+      `The context "workers" could not prepare "${id}" for its restore: the clone directory is gone`,
+    )
+    expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
+      id,
+    ])
+    expect(sessionsOf(world.writer, "workers")).toEqual([])
+    await world.writer.close()
+  })
+
+  test("a move keeps the owner, so the original context still cleans up", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Traveller")
+
+    await world.host.userVerbs().move(id, "planner")
+
+    expect(
+      sessionsOf(world.writer, "planner")[0]?.lifecycleOwner,
+    ).toEqual({ contextId: "workers" })
+
+    await world.host.userVerbs().archive(id)
+
+    /* The session sits in "planner" now; the code that made its resources
+       is still "workers", and that is who is asked to release them. */
+    expect(world.hooks.removals.map((call) => call.contextId)).toEqual([
+      "workers",
+    ])
+    expect(
+      world.writer.current().archived[0]?.session.lifecycleOwner,
+    ).toEqual({ contextId: "workers" })
+    await world.writer.close()
+  })
+
+  test("a remove hook may archive the other sessions it owns — nested calls take the same one path", async () => {
+    const world = await lifecycleWorld()
+    const first = await spawnOwned(world, "First")
+    const second = await spawnOwned(world, "Second")
+    world.hooks.onRemove = async (call) => {
+      if (call.session.id !== first) return
+      await world.host.verbsFor("workers").archive(second)
+    }
+
+    await world.host.userVerbs().archive(first)
+
+    expect(world.hooks.removals.map((call) => call.session.id)).toEqual([
+      first,
+      second,
+    ])
+    expect(
+      world.writer.current().archived.map((entry) => entry.session.id).sort(),
+    ).toEqual([first, second].sort())
+    await world.writer.close()
+  })
+
+  test("a hook that archives the very session it is handling is refused, not recursed", async () => {
+    const world = await lifecycleWorld()
+    const id = await spawnOwned(world, "Ouroboros")
+    let nested: unknown
+    world.hooks.onRemove = async () => {
+      nested = await world.host
+        .verbsFor("workers")
+        .archive(id)
+        .then(() => undefined)
+        .catch((error: unknown) => error)
+    }
+
+    await world.host.userVerbs().archive(id)
+
+    expect((nested as Error).message).toBe(
+      `The session "${id}" is already inside "workers"'s lifecycle hook; that hook must finish first.`,
+    )
+    /* One dispatch, one disposition — the outer verb still committed. */
+    expect(world.hooks.removals).toHaveLength(1)
+    expect(world.writer.current().archived.map((entry) => entry.session.id)).toEqual([
+      id,
+    ])
+    await world.writer.close()
   })
 })

@@ -14,7 +14,7 @@ import {
 import type { TendCanvasSnapshot } from "../ui/src/client"
 import { startContextHosting, type ContextHost } from "./context-hosting"
 import { startDaemonServer, type DaemonServer } from "./daemon-server"
-import { buildProcedures, makeCommandProcedureResolver } from "./procedures"
+import { buildProcedures, makeActionProcedureResolver } from "./procedures"
 import {
   createTendPiExtension,
   piToolNameFor,
@@ -31,6 +31,16 @@ import { openStateWriter, type StateWriter } from "./state-writer"
  * "one context file on disk renders on the canvas" — with no fakes between
  * the file and the pixels' input.
  */
+
+/** §5's direct reach, in catalogue order: draw and kill itself, speak to any
+ *  session, read its own inbox, and wait. */
+const AGENT_DIRECT_REACH = [
+  "sessions.kill",
+  "sessions.draw",
+  "sessions.send",
+  "sessions.messages",
+  "sessions.await",
+] as const
 
 type World = {
   contextsRoot: string
@@ -204,24 +214,21 @@ const openWorld = async (): Promise<World> => {
     pollIntervalMs: 0,
     sessions,
   })
-  sessions.wireHosting({
-    declaredFacts: (contextId) => host.declaredFacts(contextId),
-    runArrival: (contextId, session) => host.runArrival(contextId, session),
-  })
+  sessions.wireHosting(host)
   const server = await startDaemonServer({
     socketPath,
     writer,
     procedures: buildProcedures({
       sessions,
       drawContext: (contextId, view) => host.drawContext(contextId, view),
-      commandTools: (contextId) => host.commandTools(contextId),
+      actionTools: (audience) => host.actionTools(audience),
       reloadContext: (contextId, expectedFingerprint, retainedInvocationId) =>
         host.reload(contextId, expectedFingerprint, retainedInvocationId),
     }),
     views: host.views,
     resolveAgent: (token) => sessions.resolveAgent(token),
     resolveStartingAgent: (token) => sessions.resolveStartingAgent(token),
-    resolveProcedure: makeCommandProcedureResolver(host.invokeCommand),
+    resolveProcedure: makeActionProcedureResolver(host.invokeAction),
   })
   const world = { contextsRoot, writer, host, server, socketPath }
   running.push(world)
@@ -265,7 +272,7 @@ const installContext = async (
 }
 
 const installMovePair = async (world: World) => {
-  for (const [id, command] of [
+  for (const [id, action] of [
     ["workers", "work"],
     ["reviewers", "review"],
   ] as const) {
@@ -286,9 +293,9 @@ const installMovePair = async (world: World) => {
         id: ${JSON.stringify(id)},
         title: ${JSON.stringify(id)},
         machine: local({ terminal }),
-        commands: {
-          ${JSON.stringify(command)}: {
-            description: ${JSON.stringify(`${command} here.`)},
+        actions: {
+          ${JSON.stringify(action)}: {
+            description: ${JSON.stringify(`${action} here.`)},
             input: { note: "string" },
             async run(_tend, input: { note: string }, ctx) {
               return { contextId: ctx.id, note: input.note }
@@ -371,8 +378,8 @@ const decodeUntil = async (
   return answer
 }
 
-describe("a command over the wire — §7's complete integration", () => {
-  test("POST /v1/rpc/commands.<contextId>.<command> answers the JSON result", async () => {
+describe("an action over the wire — §7's complete integration", () => {
+  test("POST /v1/rpc/actions.<contextId>.<action> answers the JSON result", async () => {
     const world = await openWorld()
     const directory = join(world.contextsRoot, "workers")
     await mkdir(directory, { recursive: true })
@@ -391,7 +398,7 @@ describe("a command over the wire — §7's complete integration", () => {
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
-        commands: {
+        actions: {
           "hello": {
             description: "Say hello.",
             input: { name: "string" },
@@ -405,7 +412,7 @@ describe("a command over the wire — §7's complete integration", () => {
     )
     await world.host.tick()
     const response = await fetch(
-      "http://tend.local/v1/rpc/commands.workers.hello",
+      "http://tend.local/v1/rpc/actions.workers.hello",
       {
         method: "POST",
         unix: world.socketPath,
@@ -418,7 +425,7 @@ describe("a command over the wire — §7's complete integration", () => {
 
     /* The stored answer replays — retries are safe everywhere (§7). */
     const replay = await fetch(
-      "http://tend.local/v1/rpc/commands.workers.hello",
+      "http://tend.local/v1/rpc/actions.workers.hello",
       {
         method: "POST",
         unix: world.socketPath,
@@ -429,7 +436,7 @@ describe("a command over the wire — §7's complete integration", () => {
     expect(await replay.json()).toEqual({ greeting: "hi brian" })
 
     const refused = await fetch(
-      "http://tend.local/v1/rpc/commands.workers.hello",
+      "http://tend.local/v1/rpc/actions.workers.hello",
       {
         method: "POST",
         unix: world.socketPath,
@@ -441,7 +448,7 @@ describe("a command over the wire — §7's complete integration", () => {
     expect((await refused.json()).error.message).toContain("name")
   })
 
-  test("a real hosted command carries key-sensitive toJSON results exactly", async () => {
+  test("a real hosted action carries key-sensitive toJSON results exactly", async () => {
     const world = await openWorld()
     const directory = join(world.contextsRoot, "workers")
     await mkdir(directory, { recursive: true })
@@ -460,7 +467,7 @@ describe("a command over the wire — §7's complete integration", () => {
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
-        commands: {
+        actions: {
           keys: {
             description: "Return key-sensitive JSON.",
             input: {},
@@ -500,7 +507,7 @@ describe("a command over the wire — §7's complete integration", () => {
     await world.host.tick()
 
     const response = await fetch(
-      "http://tend.local/v1/rpc/commands.workers.keys",
+      "http://tend.local/v1/rpc/actions.workers.keys",
       {
         method: "POST",
         unix: world.socketPath,
@@ -521,7 +528,7 @@ describe("a command over the wire — §7's complete integration", () => {
     })
   })
 
-  test("a real UDS command carries boxed primitives without array hooks", async () => {
+  test("a real UDS action carries boxed primitives without array hooks", async () => {
     const world = await openWorld()
     const directory = join(world.contextsRoot, "workers")
     await mkdir(directory, { recursive: true })
@@ -540,7 +547,7 @@ describe("a command over the wire — §7's complete integration", () => {
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
-        commands: {
+        actions: {
           boxed: {
             description: "Return boxed JSON.",
             input: {},
@@ -569,7 +576,7 @@ describe("a command over the wire — §7's complete integration", () => {
     await world.host.tick()
 
     const boxed = await fetch(
-      "http://tend.local/v1/rpc/commands.workers.boxed",
+      "http://tend.local/v1/rpc/actions.workers.boxed",
       {
         method: "POST",
         unix: world.socketPath,
@@ -586,7 +593,7 @@ describe("a command over the wire — §7's complete integration", () => {
     })
 
     const boxedBigInt = await fetch(
-      "http://tend.local/v1/rpc/commands.workers.boxed-bigint",
+      "http://tend.local/v1/rpc/actions.workers.boxed-bigint",
       {
         method: "POST",
         unix: world.socketPath,
@@ -598,12 +605,12 @@ describe("a command over the wire — §7's complete integration", () => {
     expect(await boxedBigInt.json()).toEqual({
       error: {
         message:
-          "the command result.value is a bigint, which JSON cannot carry.",
+          "the action result.value is a bigint, which JSON cannot carry.",
       },
     })
   })
 
-  test("tools serves the nine verbs and each active context command from its declared input", async () => {
+  test("tools serves the ten verbs, the two reads, and each active context action from its declared input", async () => {
     const world = await openWorld()
     const directory = join(world.contextsRoot, "workers")
     await mkdir(directory, { recursive: true })
@@ -622,7 +629,7 @@ describe("a command over the wire — §7's complete integration", () => {
         id: "workers",
         title: "Workers",
         machine: local({ terminal }),
-        commands: {
+        actions: {
           plan: {
             description: "Plan the named work.",
             input: { title: "string", urgency: { type: "number", optional: true } },
@@ -655,10 +662,13 @@ describe("a command over the wire — §7's complete integration", () => {
       "sessions.archive",
       "sessions.restore",
       "sessions.rename",
-      "commands.workers.plan",
+      "sessions.send",
+      "sessions.messages",
+      "sessions.await",
+      "actions.workers.plan",
     ])
     expect(answer.tools.at(-1)).toEqual({
-      name: "commands.workers.plan",
+      name: "actions.workers.plan",
       description: "Plan the named work.",
       input: {
         type: "object",
@@ -694,9 +704,8 @@ describe("a command over the wire — §7's complete integration", () => {
 
     const before = await readTools()
     expect(before.tools.map(({ name }) => name)).toEqual([
-      "sessions.kill",
-      "sessions.draw",
-      "commands.workers.work",
+      ...AGENT_DIRECT_REACH,
+      "actions.workers.work",
     ])
     expect(before.tools[0]!.input).toEqual({
       type: "object",
@@ -713,9 +722,8 @@ describe("a command over the wire — §7's complete integration", () => {
     })
     expect(moved.status).toBe(200)
     expect((await readTools()).tools.map(({ name }) => name)).toEqual([
-      "sessions.kill",
-      "sessions.draw",
-      "commands.reviewers.review",
+      ...AGENT_DIRECT_REACH,
+      "actions.reviewers.review",
     ])
   })
 
@@ -730,7 +738,7 @@ describe("a command over the wire — §7's complete integration", () => {
       (tools.body as { tools: Array<{ name: string }> }).tools.map(
         ({ name }) => name,
       ),
-    ).toEqual(["sessions.kill", "sessions.draw"])
+    ).toEqual([...AGENT_DIRECT_REACH])
     const draw = await rawRpc(world.socketPath, token, "sessions.draw", {
       card: { title: "agent wrote", chips: ["authenticated"] },
     })
@@ -928,7 +936,7 @@ describe("a command over the wire — §7's complete integration", () => {
       for (const [name, input] of [
         ["tools", {}],
         ["sessions.draw", { card: { refused: true } }],
-        ["commands.workers.work", { note: "refused" }],
+        ["actions.workers.work", { note: "refused" }],
         [
           "host.reload",
           { contextId: "workers", expectedFingerprint: "refused" },
@@ -1111,11 +1119,11 @@ describe("a command over the wire — §7's complete integration", () => {
     )
   })
 
-  test("authenticated command reach follows the session's current owner", async () => {
+  test("authenticated action reach follows the session's current owner", async () => {
     const world = await openWorld()
     await installMovePair(world)
     const { id, token } = await spawnAgent(world, "Agent")
-    const command = (name: string, note: string, invocationId?: string) =>
+    const action = (name: string, note: string, invocationId?: string) =>
       fetch(`http://tend.local/v1/rpc/${name}`, {
         method: "POST",
         unix: world.socketPath,
@@ -1131,7 +1139,7 @@ describe("a command over the wire — §7's complete integration", () => {
 
     expect(
       await (
-        await command("commands.workers.work", "first", "same-call")
+        await action("actions.workers.work", "first", "same-call")
       ).json(),
     ).toEqual({ contextId: "workers", note: "first" })
     await fetch("http://tend.local/v1/rpc/sessions.move", {
@@ -1141,18 +1149,99 @@ describe("a command over the wire — §7's complete integration", () => {
       body: JSON.stringify({ id, contextId: "reviewers" }),
     })
     /* Simulate a request whose identity was workers before the move but whose
-       command reaches hosting after it. Execution re-resolves the token. */
+       action reaches hosting after it. Execution re-resolves the token. */
     await expect(
-      world.host.invokeCommand("workers", "work", { note: "raced" }, token),
+      world.host.invokeAction("workers", "work", { note: "raced" }, token),
     ).rejects.toThrow("cannot reach")
-    const oldOwner = await command("commands.workers.work", "stale")
+    const oldOwner = await action("actions.workers.work", "stale")
     expect(oldOwner.status).toBe(400)
     expect(JSON.stringify(await oldOwner.json())).toContain("cannot reach")
     expect(
       await (
-        await command("commands.reviewers.review", "second", "same-call")
+        await action("actions.reviewers.review", "second", "same-call")
       ).json(),
     ).toEqual({ contextId: "reviewers", note: "second" })
+  })
+
+  test("a user-only action is served to the user alone and refuses a session credential", async () => {
+    const world = await openWorld()
+    const directory = join(world.contextsRoot, "workers")
+    await mkdir(directory, { recursive: true })
+    await writeFile(
+      join(directory, "tend.context.ts"),
+      `
+      import { defineContext, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineContext({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        actions: {
+          work: {
+            description: "Work here.",
+            input: {},
+            run(_tend, _input, ctx) {
+              return { caller: ctx.caller }
+            },
+          },
+          "shut-down": {
+            description: "Only the user shuts the shop.",
+            input: {},
+            access: "user",
+            run() {
+              return { closed: true }
+            },
+          },
+        },
+      })
+      `,
+    )
+    await world.host.tick()
+    const { id, token } = await spawnAgent(world, "Agent")
+    const call = (name: string, credential?: string) =>
+      fetch(`http://tend.local/v1/rpc/${name}`, {
+        method: "POST",
+        unix: world.socketPath,
+        headers: {
+          "content-type": "application/json",
+          ...(credential === undefined
+            ? {}
+            : { authorization: `Bearer ${credential}` }),
+        },
+        body: "{}",
+      })
+    const toolNames = async (credential?: string) =>
+      ((await (await call("tools", credential)).json()) as {
+        tools: Array<{ name: string }>
+      }).tools.map((tool) => tool.name)
+
+    const forAgent = await toolNames(token)
+    expect(forAgent).toContain("actions.workers.work")
+    expect(forAgent).not.toContain("actions.workers.shut-down")
+    const forUser = await toolNames()
+    expect(forUser).toContain("actions.workers.work")
+    expect(forUser).toContain("actions.workers.shut-down")
+
+    const refused = await call("actions.workers.shut-down", token)
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toEqual({
+      error: {
+        message:
+          'The action "shut-down" is the user\'s; the Tend session credential cannot reach it.',
+      },
+    })
+    expect(await (await call("actions.workers.work", token)).json()).toEqual({
+      caller: { kind: "agent", sessionId: id },
+    })
+    const allowed = await call("actions.workers.shut-down")
+    expect(allowed.status).toBe(200)
+    expect(await allowed.json()).toEqual({ closed: true })
   })
 
   test("the Pi adapter follows a real move through the canvas stream", async () => {
@@ -1185,7 +1274,7 @@ describe("a command over the wire — §7's complete integration", () => {
       },
     })
     await start?.()
-    expect(active).toContain(piToolNameFor("commands.workers.work"))
+    expect(active).toContain(piToolNameFor("actions.workers.work"))
 
     const moved = await fetch("http://tend.local/v1/rpc/sessions.move", {
       method: "POST",
@@ -1194,12 +1283,12 @@ describe("a command over the wire — §7's complete integration", () => {
       body: JSON.stringify({ id, contextId: "reviewers" }),
     })
     expect(moved.status).toBe(200)
-    const reviewName = piToolNameFor("commands.reviewers.review")
+    const reviewName = piToolNameFor("actions.reviewers.review")
     const deadline = Date.now() + 2_000
     while (!active.includes(reviewName) && Date.now() < deadline) {
       await Bun.sleep(10)
     }
-    expect(active).not.toContain(piToolNameFor("commands.workers.work"))
+    expect(active).not.toContain(piToolNameFor("actions.workers.work"))
     expect(active).toContain(reviewName)
     expect(JSON.stringify({ active, tools: [...registered] })).not.toContain(
       token,
@@ -1447,5 +1536,235 @@ describe("the walking skeleton, end to end", () => {
     expect(snapshot.contexts[0].title).toBe("PR Babysitters")
     expect(snapshot.contexts[0].frame?.kind).toBe("reload-failing")
     expect(snapshot.contexts[0].frame?.detail).toContain("busted edit")
+  })
+})
+
+describe("mail over the wire — two agents, one socket (§5)", () => {
+  test("one session speaks to another, reads only its own inbox, and wakes on the next word", async () => {
+    const world = await openWorld()
+    await installContext(world)
+    const speaker = await spawnAgent(world, "Speaker")
+    const listener = await spawnAgent(world, "Listener")
+
+    const sent = await rawRpc(world.socketPath, speaker.token, "sessions.send", {
+      id: listener.id,
+      body: "take PR #15",
+    })
+    expect(sent).toEqual({ status: 200, body: {} })
+
+    /* The listener's own inbox needs no id; the speaker's is not its to read. */
+    const inbox = await rawRpc(
+      world.socketPath,
+      listener.token,
+      "sessions.messages",
+      {},
+    )
+    expect(inbox.status).toBe(200)
+    expect(inbox.body).toEqual({
+      messages: [
+        {
+          id: expect.stringMatching(/^msg-/),
+          revision: 1,
+          from: { kind: "agent", sessionId: speaker.id },
+          body: "take PR #15",
+          createdAt: expect.any(String),
+        },
+      ],
+      nextRevision: 1,
+    })
+    const trespass = await rawRpc(
+      world.socketPath,
+      listener.token,
+      "sessions.messages",
+      { id: speaker.id },
+    )
+    expect(trespass).toEqual({
+      status: 400,
+      body: { error: { message: "A session credential reads only its own inbox." } },
+    })
+
+    /* A parked wait wakes on the next message — no polling anywhere. */
+    const parked = rawRpc(world.socketPath, listener.token, "sessions.await", {
+      message: { afterRevision: 1 },
+    })
+    await rawRpc(world.socketPath, speaker.token, "sessions.send", {
+      id: listener.id,
+      body: "and #16",
+    })
+    expect(await parked).toEqual({
+      status: 200,
+      body: { kind: "message", revision: 2 },
+    })
+
+    /* A retry of the exact invocation delivers once, like every other call. */
+    const retried = { id: listener.id, body: "once", invocationId: "inv-mail" }
+    const first = await rawRpc(
+      world.socketPath,
+      speaker.token,
+      "sessions.send",
+      retried,
+    )
+    const again = await rawRpc(
+      world.socketPath,
+      speaker.token,
+      "sessions.send",
+      retried,
+    )
+    expect([first.status, again.status]).toEqual([200, 200])
+
+    const snapshot = await decodeUntil(
+      world,
+      (candidate) =>
+        candidate.contexts[0]?.sessions.some(
+          (session) => session.id === listener.id && session.mail.count === 3,
+        ) === true,
+    )
+    const carried = snapshot.contexts[0]!.sessions.find(
+      (session) => session.id === listener.id,
+    )!
+    expect(carried.mail).toEqual({ revision: 3, count: 3 })
+    expect(
+      snapshot.contexts[0]!.sessions.find(
+        (session) => session.id === speaker.id,
+      )!.mail,
+    ).toEqual({ revision: 0, count: 0 })
+  })
+})
+
+describe("session lifecycle hooks over the wire — §6's one dispatch", () => {
+  /** A context that keeps something outside Tend for each of its sessions,
+   *  and writes down every hook it is asked to run. */
+  const keepersSource = (log: string) => `
+import { defineContext, local, type Terminal } from "tend"
+import { appendFile } from "node:fs/promises"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+const note = (line: string) => appendFile(${JSON.stringify(log)}, line + "\\n")
+export default defineContext({
+  id: "keepers",
+  title: "Keepers",
+  machine: local({ terminal }),
+  actions: {
+    retire: {
+      description: "Archive one of this context's sessions.",
+      input: { id: "string" },
+      async run(tend, input: { id: string }, ctx) {
+        await tend.sessions.archive(input.id)
+        return { retired: input.id, by: ctx.caller.kind }
+      },
+    },
+  },
+  sessionLifecycle: {
+    async remove(_tend, event, ctx) {
+      await note(\`remove:\${event.reason}:\${event.session.displayName}:\${ctx.id}\`)
+    },
+    async restore(_tend, session, ctx) {
+      await note(\`restore:\${session.displayName}:\${ctx.id}\`)
+    },
+  },
+})
+`
+
+  const installKeepers = async (world: World, log: string) => {
+    const directory = join(world.contextsRoot, "keepers")
+    await mkdir(directory, { recursive: true })
+    await writeFile(join(directory, "tend.context.ts"), keepersSource(log))
+    await world.host.tick()
+  }
+
+  const logLines = async (log: string): Promise<string[]> => {
+    const file = Bun.file(log)
+    if (!(await file.exists())) return []
+    return (await file.text()).split("\n").filter((line) => line.length > 0)
+  }
+
+  const post = async (
+    world: World,
+    name: string,
+    input: Record<string, unknown>,
+    token?: string,
+  ): Promise<{ status: number; body: unknown }> => {
+    const response = await fetch(`http://tend.local/v1/rpc/${name}`, {
+      method: "POST",
+      unix: world.socketPath,
+      headers: {
+        "content-type": "application/json",
+        ...(token === undefined ? {} : { authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify(input),
+    })
+    return { status: response.status, body: await response.json() }
+  }
+
+  test("one remove hook answers the user's wire call, the context's own closure, and an agent's action alike", async () => {
+    const world = await openWorld()
+    const log = join(await mkdtemp(join(tmpdir(), "tend-lifecycle-")), "hooks")
+    await installKeepers(world, log)
+    const alpha = await spawnAgent(world, "Alpha", "keepers")
+    const beta = await spawnAgent(world, "Beta", "keepers")
+    const gamma = await spawnAgent(world, "Gamma", "keepers")
+    const delta = await spawnAgent(world, "Delta", "keepers")
+
+    /* Every one of them carries the owner the declaration earned. */
+    expect(
+      world.writer
+        .current()
+        .contexts.flatMap((context) => context.sessions)
+        .map((session) => session.lifecycleOwner?.contextId),
+    ).toEqual(["keepers", "keepers", "keepers", "keepers"])
+
+    /* (a) the user, straight at the verb. */
+    expect(await post(world, "sessions.archive", { id: alpha.id })).toEqual({
+      status: 200,
+      body: {},
+    })
+    /* (b) the context's own closure, through an action the user invokes. */
+    expect(
+      await post(world, "actions.keepers.retire", { id: beta.id }),
+    ).toEqual({ status: 200, body: { retired: beta.id, by: "user" } })
+    /* (c) the same action, invoked with an agent's credential. */
+    expect(
+      await post(world, "actions.keepers.retire", { id: delta.id }, gamma.token),
+    ).toEqual({ status: 200, body: { retired: delta.id, by: "agent" } })
+
+    expect(await logLines(log)).toEqual([
+      "remove:archive:Alpha:keepers",
+      "remove:archive:Beta:keepers",
+      "remove:archive:Delta:keepers",
+    ])
+    expect(
+      world.writer.current().archived.map((entry) => entry.session.displayName),
+    ).toEqual(["Alpha", "Beta", "Delta"])
+
+    /* (d) restore runs the owner's other hook before the record returns. */
+    expect(await post(world, "sessions.restore", { id: alpha.id })).toEqual({
+      status: 200,
+      body: {},
+    })
+    expect(await logLines(log)).toEqual([
+      "remove:archive:Alpha:keepers",
+      "remove:archive:Beta:keepers",
+      "remove:archive:Delta:keepers",
+      "restore:Alpha:keepers",
+    ])
+    expect(
+      world.writer
+        .current()
+        .contexts.flatMap((context) => context.sessions)
+        .map((session) => session.displayName)
+        .sort(),
+    ).toEqual(["Alpha", "Gamma"])
+
+    /* An agent killing itself takes the same one path, reason and all. */
+    expect(await post(world, "sessions.kill", {}, gamma.token)).toEqual({
+      status: 200,
+      body: {},
+    })
+    expect((await logLines(log)).at(-1)).toBe("remove:kill:Gamma:keepers")
   })
 })

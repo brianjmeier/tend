@@ -102,26 +102,20 @@ describe("review workspaces", () => {
     )
   })
 
-  test("refuses ready and review-control symlinks without truncating outside files", async () => {
-    for (const control of [".pr-42-ready", ".pr-42-review"]) {
-      const root = await mkdtemp(join(tmpdir(), "tend-reviewers-"))
-      const outside = await mkdtemp(join(tmpdir(), "tend-reviewers-outside-"))
-      roots.push(root, outside)
-      await mkdir(join(root, "pr-42", ".git"), { recursive: true })
-      const victim = join(outside, "victim.txt")
-      await writeFile(victim, "outside bytes")
-      await symlink(victim, join(root, control))
-      const runner = repositoryRunner({ head: "a".repeat(40) })
-      const workspaces = createReviewWorkspaces({ root, runner })
+  test("refuses a ready-control symlink without truncating outside files", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-reviewers-"))
+    const outside = await mkdtemp(join(tmpdir(), "tend-reviewers-outside-"))
+    roots.push(root, outside)
+    await mkdir(join(root, "pr-42", ".git"), { recursive: true })
+    const victim = join(outside, "victim.txt")
+    await writeFile(victim, "outside bytes")
+    await symlink(victim, join(root, ".pr-42-ready"))
+    const runner = repositoryRunner({ head: "a".repeat(40) })
 
-      const operation = control.endsWith("ready")
-        ? workspaces.prepare(42)
-        : workspaces.start(42)
-      await expect(operation).rejects.toThrow(
-        "The review workspace is not owned state.",
-      )
-      expect(await readFile(victim, "utf8")).toBe("outside bytes")
-    }
+    await expect(
+      createReviewWorkspaces({ root, runner }).prepare(42),
+    ).rejects.toThrow("The review workspace is not owned state.")
+    expect(await readFile(victim, "utf8")).toBe("outside bytes")
   })
 
   test("revalidates root and checkout identities after external commands", async () => {
@@ -158,7 +152,7 @@ describe("review workspaces", () => {
   })
 
   test("fails closed when controls or cleanup targets change at mutation time", async () => {
-    for (const target of ["ready", "review", "cleanup", "quarantine"] as const) {
+    for (const target of ["ready", "cleanup", "quarantine"] as const) {
       const root = await mkdtemp(join(tmpdir(), "tend-reviewers-"))
       const outside = await mkdtemp(join(tmpdir(), "tend-reviewers-outside-"))
       roots.push(root, outside)
@@ -179,7 +173,7 @@ describe("review workspaces", () => {
               )
             : target === "cleanup"
               ? join(root, "pr-42")
-              : join(root, target === "ready" ? ".pr-42-ready" : ".pr-42-review")
+              : join(root, ".pr-42-ready")
           await rm(path, { recursive: true, force: true })
           await symlink(target === "cleanup" ? outside : victim, path)
         },
@@ -191,19 +185,9 @@ describe("review workspaces", () => {
         )
       } else {
         await workspaces.prepare(42)
-        if (target === "review") {
-          await expect(workspaces.start(42)).rejects.toThrow(
-            "The review workspace is not owned state.",
-          )
-        } else if (target === "cleanup") {
-          await expect(workspaces.remove(42)).rejects.toThrow(
-            "The review workspace is not owned state.",
-          )
-        } else {
-          await expect(workspaces.remove(42)).rejects.toThrow(
-            "The review workspace is not owned state.",
-          )
-        }
+        await expect(workspaces.remove(42)).rejects.toThrow(
+          "The review workspace is not owned state.",
+        )
       }
       expect(await readFile(victim, "utf8")).toBe("outside bytes")
     }
@@ -307,7 +291,7 @@ describe("review workspaces", () => {
     ).rejects.toThrow("The review checkout is not clean.")
   })
 
-  test("prepares, signals, and removes one contained checkout", async () => {
+  test("prepares and removes one contained checkout", async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-reviewers-"))
     roots.push(root)
     const runner = repositoryRunner({
@@ -319,7 +303,6 @@ describe("review workspaces", () => {
     const prepared = await workspaces.prepare(42)
     const canonicalRoot = await realpath(root)
     expect(prepared.checkout).toBe(join(canonicalRoot, "pr-42"))
-    expect(prepared.signal).toBe(join(canonicalRoot, ".pr-42-review"))
     expect(runner.calls).toContainEqual([
       "gh",
       "repo",
@@ -339,13 +322,11 @@ describe("review workspaces", () => {
       "--detach",
     ])
 
-    expect(await workspaces.started(42)).toBe(false)
-    await workspaces.start(42)
-    expect(await readFile(prepared.signal, "utf8")).toBe("")
-    expect(await workspaces.started(42)).toBe(true)
     await workspaces.remove(42)
     await expect(stat(prepared.checkout)).rejects.toThrow()
-    await expect(stat(prepared.signal)).rejects.toThrow()
+    await expect(
+      stat(join(canonicalRoot, ".pr-42-ready")),
+    ).rejects.toThrow()
   })
 
   test("retries cleanup after an interruption in quarantine", async () => {
@@ -382,22 +363,6 @@ describe("review workspaces", () => {
     await expect(workspaces.prepare(42)).rejects.toThrow(
       "The review workspace is not owned state.",
     )
-  })
-
-  test("refuses to signal a checkout replaced by an escaping symlink", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-reviewers-"))
-    const outside = await mkdtemp(join(tmpdir(), "tend-reviewers-outside-"))
-    roots.push(root, outside)
-    const checkout = join(root, "pr-42")
-    await mkdir(checkout)
-    await rm(checkout, { recursive: true })
-    await symlink(outside, checkout)
-    const workspaces = createReviewWorkspaces({ root })
-
-    await expect(workspaces.start(42)).rejects.toThrow(
-      "The review workspace is not owned state.",
-    )
-    await expect(stat(join(outside, ".tend-review"))).rejects.toThrow()
   })
 
   test("retries PR checkout when cloning succeeded before checkout failed", async () => {
@@ -451,23 +416,6 @@ describe("review workspaces", () => {
     expect(checkoutAttempts).toBe(2)
   })
 
-  test("keeps review control outside files supplied by the PR checkout", async () => {
-    const root = await mkdtemp(join(tmpdir(), "tend-reviewers-"))
-    roots.push(root)
-    const checkout = join(root, "pr-42")
-    await mkdir(join(checkout, ".git"), { recursive: true })
-    await writeFile(join(checkout, ".tend-review"), "pull request content")
-    const runner = repositoryRunner({ head: "a".repeat(40) })
-    const workspaces = createReviewWorkspaces({ root, runner })
-
-    await workspaces.prepare(42)
-    expect(await workspaces.started(42)).toBe(false)
-    await workspaces.start(42)
-    expect(await workspaces.started(42)).toBe(true)
-    expect(await readFile(join(checkout, ".tend-review"), "utf8")).toBe(
-      "pull request content",
-    )
-  })
 })
 
 const repositoryRunner = ({

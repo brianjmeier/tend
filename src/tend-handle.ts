@@ -26,7 +26,14 @@ import {
 
 import type { StateDocument } from "./state-document"
 import type { StateWriter } from "./state-writer"
-import type { Launch, Tend } from "./tend/index"
+import type {
+  Launch,
+  SessionAwaitAnswer,
+  SessionAwaitInput,
+  SessionMessagesAnswer,
+  SessionMessagesInput,
+  Tend,
+} from "./tend/index"
 import {
   createManagedWorkScope,
   type ManagedWorkScope,
@@ -58,7 +65,7 @@ const boxedPrimitiveOf = (
  * `Date` and friends serialize through their own `toJSON`, faithfully to
  * what the wire will carry.
  */
-/* Exported again the moment it grew a second caller: command results cross
+/* Exported again the moment it grew a second caller: action results cross
    the wire as JSON too, and hosting refuses what JSON cannot carry with the
    same walk and the same path-naming voice. */
 export const toJsonPaint = (value: unknown, path: string): unknown => {
@@ -166,7 +173,9 @@ const paint = (value: unknown, what: string): unknown => {
   return toJsonPaint(value, what)
 }
 
-/** The session verbs, as a seam: sessions land as an implementation of this. */
+/** The session verbs and the two mail reads, as a seam: sessions land as an
+ *  implementation of this. `await` takes the caller's cancellation so a
+ *  retired activation's parked wait ends with the activation. */
 export type SessionVerbs = {
   spawn(input: { displayName: string; launch: Launch }): Promise<{ id: string }>
   kill(id: string): Promise<void>
@@ -176,6 +185,12 @@ export type SessionVerbs = {
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
   rename(id: string, displayName: string): Promise<void>
+  send(input: { id: string; body: string }): Promise<void>
+  messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
+  await(
+    input: SessionAwaitInput,
+    options?: { signal?: AbortSignal },
+  ): Promise<SessionAwaitAnswer>
 }
 
 /** A context activation's commit authority. Async session work carries this
@@ -201,6 +216,9 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   archive: () => notBuilt("archive"),
   restore: () => notBuilt("restore"),
   rename: () => notBuilt("rename"),
+  send: () => notBuilt("send"),
+  messages: () => notBuilt("messages"),
+  await: () => notBuilt("await"),
 }
 
 export const makeTendHandle = (options: {
@@ -281,6 +299,29 @@ export const makeTendHandle = (options: {
       rename: async (id, displayName) => {
         assertLive()
         return sessionVerbs.rename(id, displayName)
+      },
+      send: async (input) => {
+        assertLive()
+        return sessionVerbs.send(input)
+      },
+      messages: async (input) => {
+        assertLive()
+        return sessionVerbs.messages(input)
+      },
+      /* A wait can outlive the closure that started it, so it is managed
+         work: retirement claims it and its teardown cancels the wait
+         instead of leaving a waiter parked for a version that is gone. */
+      await: async (input) => {
+        assertLive()
+        return managedWork.manage(() => {
+          const cancellation = new AbortController()
+          return {
+            result: sessionVerbs.await(input, {
+              signal: cancellation.signal,
+            }),
+            teardown: () => cancellation.abort(),
+          }
+        })
       },
     },
   }

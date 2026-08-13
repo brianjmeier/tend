@@ -44,11 +44,13 @@ export const planTicket = async (
   if (pending !== undefined) return pending
 
   const plan = (async () => {
+    /* The point-read: the ticket is read again at the moment the user asks
+       for it, and a stale identity is refused rather than planned. */
     const ticket = (await readTickets()).find(
       (candidate) => candidate.identifier === identifier,
     )
     if (ticket === undefined) {
-      throw new Error("Linear returned an invalid response.")
+      throw new Error(`${identifier} is no longer an assigned ticket.`)
     }
     const existing = ctx.sessions.find(
       (session) => identifierFrom(session.displayName) === ticket.identifier,
@@ -83,10 +85,11 @@ export default defineContext<PlannerRegion>({
     every: "30s",
     run: (tend) => refreshPlanner(tend),
   },
-  commands: {
+  actions: {
     plan: {
       description: "Start a planning session for an assigned Linear ticket.",
       input: { identifier: "string" },
+      access: "user",
       run: (tend, input: { identifier: string }, ctx) =>
         planTicket(tend, ctx, input.identifier),
     },

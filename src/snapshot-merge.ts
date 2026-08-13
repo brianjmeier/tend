@@ -71,6 +71,7 @@ const cloneContext = (context: WireContext): WireContext => ({
     context.pendingVersion === null ? null : { ...context.pendingVersion },
   sessions: context.sessions.map((session) => ({
     ...session,
+    mail: { ...session.mail },
     card: { ...session.card },
   })),
   frame: context.frame === null ? null : { ...context.frame },
@@ -249,6 +250,7 @@ export const createSnapshotMerger = (options: {
               sessionIds.add(session.id)
               claimant.sessions.push({
                 ...session,
+                mail: { ...session.mail },
                 card: { ...session.card },
               })
             }

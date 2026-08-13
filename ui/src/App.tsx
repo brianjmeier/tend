@@ -726,6 +726,12 @@ export function TendApp({
        through untouched rather than landing on the card's failure line. */
     rename: (session, displayName) =>
       client.sessions.rename(session.id, displayName),
+    /* Mail's own surfaces print their own refusals inside the drawer, where
+       the person is reading and typing, so both promises pass through
+       untouched rather than landing on the card's failure line. */
+    messages: (session, afterRevision) =>
+      client.sessions.messages(session.id, afterRevision),
+    send: (session, body) => client.sessions.send(session.id, body),
     onPointerDown: (event, session) =>
       beginSessionDrag(event, session, context.id),
     isDragging: (session) =>

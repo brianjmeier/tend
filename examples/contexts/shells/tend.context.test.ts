@@ -4,7 +4,7 @@ import type { Tend } from "tend"
 import context, { plainLoginShell } from "./tend.context"
 
 describe("the Shells context", () => {
-  test("offers one command that opens one plain login shell", async () => {
+  test("offers one action that opens one plain login shell", async () => {
     const spawned: unknown[] = []
     const tend = {
       sessions: {
@@ -17,15 +17,15 @@ describe("the Shells context", () => {
 
     expect(context.id).toBe("shells")
     expect(context.title).toBe("Shells")
-    expect(Object.keys(context.commands ?? {})).toEqual(["open-shell"])
-    expect(context.commands?.["open-shell"]?.description).toBe(
+    expect(Object.keys(context.actions ?? {})).toEqual(["open-shell"])
+    expect(context.actions?.["open-shell"]?.description).toBe(
       "Open a plain shell session.",
     )
 
-    const result = await context.commands?.["open-shell"]?.run(
+    const result = await context.actions?.["open-shell"]?.run(
       tend,
       undefined as never,
-      { id: "shells", title: "Shells", sessions: [] },
+      { id: "shells", title: "Shells", sessions: [], caller: { kind: "user" } },
     )
 
     expect(spawned).toEqual([
