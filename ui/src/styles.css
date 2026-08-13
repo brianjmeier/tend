@@ -3237,6 +3237,28 @@ select:focus-visible {
   display: block;
 }
 
+/* ————— the tree of stacks —————
+   A run flows flat, each card one step deeper than the one it grows on;
+   a fork's closed section steps in beside it. The stylesheet owns the
+   rhythm — the component hands it only the depth. */
+.tree-stack__row {
+  display: grid;
+  gap: 2px;
+  padding-left: calc(var(--tree-depth, 0) * 22px);
+}
+
+.tree-stack__fork {
+  padding-left: calc((var(--tree-depth, 0) + 1) * 22px);
+}
+
+/* What a card in a tree says about the one it grows on. */
+.tree-stack__crumb {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10px;
+}
+
 /* The folder: the holder's card sitting on its own pressed stack. */
 .disclosure {
   display: grid;

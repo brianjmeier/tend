@@ -237,9 +237,14 @@ and the alias is first-class core surface from the start.
   tsconfig), and `copyDefaultSourceToSharedUi` retargets the §9 copy:
   what you copy lands in the shared layer, owned once, imported
   everywhere — instead of forked per context.
-- The 48-line PR-stack graph stays duplicated between the two PR
-  templates deliberately — shipped templates stand alone when copied —
-  and is the canonical case for the user's own `@ui/stacks`.
+- The generic half of the PR-stack graph (tree walking, fork folding,
+  the session join) moved into the kit's high middle — `TreeStack`,
+  `treeOf`, `GroupedSections`, `useSessionIndex` — leaving each PR
+  template a single thin component. What still appears twice is domain
+  only (branch-name parenting, CI tone words, chips): shipped templates
+  stand alone when copied, and lifting *domain* into the kit would make
+  it GitHub-aware. A user who wants the twins to share their domain half
+  writes their own `@ui/stacks` — still the canonical case.
 
 ## 3. The rest of the plan (proposal, in order)
 

@@ -28,6 +28,7 @@ import {
 } from "lucide-react"
 import {
   Children,
+  Fragment,
   createContext,
   useContext,
   useEffect,
@@ -274,6 +275,7 @@ type CardSlotReading = {
   readonly title?: string
   readonly chips: readonly string[]
   readonly tone?: CardTone
+  readonly key?: string
 }
 
 const readCardSlot = (draw: unknown): CardSlotReading => {
@@ -286,10 +288,19 @@ const readCardSlot = (draw: unknown): CardSlotReading => {
     ? slot.chips.filter((chip): chip is string => typeof chip === "string")
     : []
   const tone = CARD_TONES.find((candidate) => candidate === slot.tone)
+  /* The pinned shape says string, but a loop drawing a bare number meant
+     the same correlation — read it, speak it as a string. */
+  const key =
+    typeof slot.key === "string"
+      ? slot.key
+      : typeof slot.key === "number"
+        ? String(slot.key)
+        : undefined
   return {
     ...(title === undefined ? {} : { title }),
     chips,
     ...(tone === undefined ? {} : { tone }),
+    ...(key === undefined ? {} : { key }),
   }
 }
 
@@ -298,23 +309,30 @@ const readCardSlot = (draw: unknown): CardSlotReading => {
 const chipToneOf = (tone: CardTone | undefined): TendTone =>
   tone === undefined ? "neutral" : tone === "active" ? "positive" : tone
 
-/* The card wears the strongest tone either slot drew; neutral is the card as
-   it stands. */
-const strongestCardTone = (
-  ...readings: readonly CardSlotReading[]
+/* The one strength fold: the strongest non-neutral tone in the set, ranked
+   by the `CARD_TONES` order. Every layer that bubbles state — cards,
+   sections, trees, groups — folds through here. */
+const strongestToneOf = (
+  tones: Iterable<CardTone | undefined>,
 ): CardTone | undefined => {
   let strongest: CardTone | undefined
-  for (const reading of readings) {
-    if (reading.tone === undefined || reading.tone === "neutral") continue
+  for (const tone of tones) {
+    if (tone === undefined || tone === "neutral") continue
     if (
       strongest === undefined ||
-      CARD_TONES.indexOf(reading.tone) > CARD_TONES.indexOf(strongest)
+      CARD_TONES.indexOf(tone) > CARD_TONES.indexOf(strongest)
     ) {
-      strongest = reading.tone
+      strongest = tone
     }
   }
   return strongest
 }
+
+/* The card wears the strongest tone either slot drew; neutral is the card as
+   it stands. */
+const strongestCardTone = (
+  ...readings: readonly CardSlotReading[]
+): CardTone | undefined => strongestToneOf(readings.map(({ tone }) => tone))
 
 /* ————— atoms ————— */
 
@@ -752,6 +770,248 @@ export function Disclosure({
       </CardStack>
     </div>
   )
+}
+
+/* ————— the high middle: policies over the primitives —————
+   The kit serves three hands: contexts that pick up a template whole,
+   views that want a policy without rebuilding it, and views composing the
+   primitives raw. These components are the second hand's shelf — each one
+   is a policy (how trees fold, how groups file, how sessions join) that a
+   template is a single thin component over. */
+
+export type StackTreeNode<T> = {
+  readonly key: string
+  readonly item: T
+  readonly children: ReadonlyArray<StackTreeNode<T>>
+}
+
+/**
+ * Chains flat items into the forest `TreeStack` renders. Order belongs to
+ * the caller: roots and children keep the order of `items`, so sort first.
+ * An item whose parent key is unknown roots its own tree, and one a cycle
+ * makes unreachable still roots — nothing hidden.
+ */
+export const treeOf = <T,>(
+  items: readonly T[],
+  keyOf: (item: T) => string | number,
+  parentKeyOf: (item: T) => string | number | undefined,
+): Array<StackTreeNode<T>> => {
+  const idOf = (item: T): string => String(keyOf(item))
+  const parentIdOf = (item: T): string | undefined => {
+    const parent = parentKeyOf(item)
+    return parent === undefined ? undefined : String(parent)
+  }
+  const keys = new Set(items.map(idOf))
+  const childrenBy = new Map<string, T[]>()
+  for (const item of items) {
+    const parent = parentIdOf(item)
+    if (parent === undefined || !keys.has(parent)) continue
+    const siblings = childrenBy.get(parent)
+    if (siblings === undefined) childrenBy.set(parent, [item])
+    else siblings.push(item)
+  }
+  const placed = new Set<string>()
+  const build = (item: T): StackTreeNode<T> => {
+    const key = idOf(item)
+    placed.add(key)
+    return {
+      key,
+      item,
+      children: (childrenBy.get(key) ?? []).flatMap((child) =>
+        placed.has(idOf(child)) ? [] : [build(child)],
+      ),
+    }
+  }
+  const roots: Array<StackTreeNode<T>> = []
+  for (const item of items) {
+    const parent = parentIdOf(item)
+    if (parent !== undefined && keys.has(parent)) continue
+    /* Two items sharing a key would build twice — the first one stands. */
+    if (!placed.has(idOf(item))) roots.push(build(item))
+  }
+  for (const item of items) {
+    if (!placed.has(idOf(item))) roots.push(build(item))
+  }
+  return roots
+}
+
+const treeSizeOf = <T,>(node: StackTreeNode<T>): number =>
+  1 + node.children.reduce((sum, child) => sum + treeSizeOf(child), 0)
+
+/**
+ * A forest of cards rendered as stacks you navigate — and the room they
+ * stand in. Each tree is a section named "Stack <speech>" (a lone card
+ * stands plain); inside, a linear run flows flat with a crumb naming what
+ * each card grows on, and at a fork each side branch folds into a nested
+ * closed section right where it leaves — dealt open as you walk down.
+ * `unplaced` sessions render at the tail, so the nothing-hidden law is
+ * discharged by the layer that states it. Feed it `treeOf`, or any forest
+ * of the same shape.
+ */
+export function TreeStack<T>({
+  nodes,
+  row,
+  speechFor,
+  crumbFor,
+  toneOf,
+  unplaced = [],
+}: {
+  readonly nodes: ReadonlyArray<StackTreeNode<T>>
+  /** The card an item wears — a session's card, a shell, anything. */
+  readonly row: (item: T) => ReactNode
+  /** Names an item wherever the tree speaks of it — sections and forks. */
+  readonly speechFor: (item: T) => string
+  /** What a card says about the one it grows on; "on <speech>" unless told. */
+  readonly crumbFor?: (parent: T) => string
+  /** The strongest state a single card carries. */
+  readonly toneOf?: (item: T) => DefaultCardDraw["tone"]
+  /** Sessions the tree does not know — they still render, at the tail. */
+  readonly unplaced?: readonly TendCanvasSession[]
+}) {
+  const crumb = crumbFor ?? ((parent: T) => `on ${speechFor(parent)}`)
+  const toneIn = (node: StackTreeNode<T>): DefaultCardDraw["tone"] =>
+    strongestToneOf([toneOf?.(node.item), ...node.children.map(toneIn)])
+  const rows = (
+    node: StackTreeNode<T>,
+    depth: number,
+    parent?: T,
+  ): ReactNode[] => {
+    const [runsOn, ...forks] = node.children
+    const lift = { "--tree-depth": depth } as CSSProperties
+    return [
+      <div key={node.key} className="tree-stack__row" style={lift}>
+        {parent === undefined ? null : (
+          <p className="tree-stack__crumb">{crumb(parent)}</p>
+        )}
+        {row(node.item)}
+      </div>,
+      ...forks.map((fork) => (
+        <div key={`fork-${fork.key}`} className="tree-stack__fork" style={lift}>
+          <Section
+            label={speechFor(fork.item)}
+            count={treeSizeOf(fork)}
+            tone={toneIn(fork)}
+            defaultOpen={false}
+          >
+            {rows(fork, 0, node.item)}
+          </Section>
+        </div>
+      )),
+      ...(runsOn === undefined ? [] : rows(runsOn, depth + 1, node.item)),
+    ]
+  }
+  return (
+    <SessionList>
+      {nodes.map((root) =>
+        root.children.length === 0 ? (
+          <Fragment key={root.key}>{row(root.item)}</Fragment>
+        ) : (
+          <Section
+            key={root.key}
+            label={`Stack ${speechFor(root.item)}`}
+            count={treeSizeOf(root)}
+            tone={toneIn(root)}
+          >
+            {rows(root, 0)}
+          </Section>
+        ),
+      )}
+      {unplaced.map((session) => (
+        <SessionCard key={session.id} session={session} />
+      ))}
+    </SessionList>
+  )
+}
+
+/**
+ * Items filed under their group's section, the groupless gathered last
+ * under `ungrouped` — and when nothing names a group at all, the plain
+ * list stands (a lone ungrouped header would just be noise). Each section
+ * folds, wearing its count and the strongest warning or critical inside.
+ */
+export function GroupedSections<T>({
+  items,
+  groupOf,
+  ungrouped,
+  row,
+  toneOf,
+}: {
+  readonly items: readonly T[]
+  readonly groupOf: (item: T) => string | undefined
+  /** The name the groupless file under. */
+  readonly ungrouped: string
+  /** The card an item wears; the element carries its own key. */
+  readonly row: (item: T) => ReactNode
+  /** The strongest state a single item carries. */
+  readonly toneOf?: (item: T) => DefaultCardDraw["tone"]
+}) {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const group = groupOf(item) ?? ungrouped
+    const members = groups.get(group)
+    if (members === undefined) groups.set(group, [item])
+    else members.push(item)
+  }
+  if (groups.size === 1 && groups.has(ungrouped)) {
+    return <SessionList>{items.map(row)}</SessionList>
+  }
+  const sections = [...groups].sort(
+    ([left], [right]) => Number(left === ungrouped) - Number(right === ungrouped),
+  )
+  return (
+    <Stack>
+      {sections.map(([label, members]) => (
+        <Section
+          key={label}
+          label={label}
+          count={members.length}
+          tone={
+            toneOf === undefined ? undefined : strongestToneOf(members.map(toneOf))
+          }
+        >
+          {members.map(row)}
+        </Section>
+      ))}
+    </Stack>
+  )
+}
+
+/**
+ * The draw↔session join, one level up from `useContextView`: a session
+ * stands for the object whose key its card carries. The card's own `key`
+ * is the correlation; `fallback` (usually a read of the display name)
+ * joins only the sessions whose cards have not been drawn yet. `unplaced`
+ * keeps the nothing-hidden law — every session the draw does not know,
+ * keyless ones included, still renders somewhere.
+ */
+export const useSessionIndex = (
+  fallback?: (session: TendCanvasSession) => string | number | undefined,
+): {
+  readonly sessionFor: (key: string | number) => TendCanvasSession | undefined
+  readonly unplaced: (known: Iterable<string | number>) => TendCanvasSession[]
+} => {
+  const { sessions } = useContextView()
+  /* Each session's key, derived once: the card read through the one pinned
+     reader, then the caller's fallback. */
+  const keyed = sessions.map((session) => {
+    const drawn = readCardSlot(session.card.context).key
+    if (drawn !== undefined) return [drawn, session] as const
+    const fell = fallback?.(session)
+    return [fell === undefined ? undefined : String(fell), session] as const
+  })
+  const index = new Map<string, TendCanvasSession>()
+  for (const [key, session] of keyed) {
+    if (key !== undefined) index.set(key, session)
+  }
+  return {
+    sessionFor: (key) => index.get(String(key)),
+    unplaced: (known) => {
+      const drawn = new Set([...known].map(String))
+      return keyed
+        .filter(([key]) => key === undefined || !drawn.has(key))
+        .map(([, session]) => session)
+    },
+  }
 }
 
 /**

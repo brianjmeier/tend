@@ -22,9 +22,13 @@ import {
   Disclosure,
   EmptyState,
   ExternalLink,
+  GroupedSections,
   RegionFrame,
   RegionTitle,
   Section,
+  TreeStack,
+  treeOf,
+  useSessionIndex,
   SessionCard,
   SessionList,
   SessionMail,
@@ -1217,5 +1221,125 @@ describe("the region runtime", () => {
     expect(() => render(<ContextTitle />)).toThrow(
       "Tend view components must be rendered inside a region.",
     )
+  })
+})
+
+describe("the high middle", () => {
+  type Ticket = { readonly id: string; readonly on?: string }
+  const chain = (items: readonly Ticket[]) =>
+    treeOf(
+      items,
+      (ticket) => ticket.id,
+      (ticket) => ticket.on,
+    )
+
+  test("treeOf keeps the caller's order and roots what it cannot reach", () => {
+    const forest = chain([
+      { id: "a" },
+      { id: "b", on: "a" },
+      { id: "c", on: "a" },
+      { id: "d", on: "missing" },
+      { id: "e", on: "f" },
+      { id: "f", on: "e" },
+    ])
+    expect(forest.map((root) => root.key)).toEqual(["a", "d", "e"])
+    expect(forest[0]!.children.map((child) => child.key)).toEqual(["b", "c"])
+    /* The cycle roots at its first item and keeps the rest inside. */
+    expect(forest[2]!.children.map((child) => child.key)).toEqual(["f"])
+  })
+
+  test("a TreeStack folds each fork in place, its plate counting the branch", () => {
+    const forest = chain([
+      { id: "40" },
+      { id: "42", on: "40" },
+      { id: "43", on: "40" },
+      { id: "44", on: "43" },
+    ])
+    const view = inRegion(
+      <TreeStack
+        nodes={forest}
+        row={(ticket) => <p>{`ticket ${ticket.id}`}</p>}
+        speechFor={(ticket) => `#${ticket.id}`}
+        toneOf={(ticket) => (ticket.id === "44" ? "critical" : "neutral")}
+      />,
+    )
+
+    /* The run flows flat; the fork is sealed until walked into, and its
+       plate carries the branch's count and its fire. */
+    expect(view.getByText("ticket 42").closest("[inert]")).toBeNull()
+    expect(view.getByText("ticket 44").closest("[inert]")).not.toBeNull()
+    const plate = view.getByRole("button", { name: "Unstack #43" })
+    expect(plate.textContent).toContain("2")
+    expect(plate.querySelector(".card-stack__fire--critical")).not.toBeNull()
+    fireEvent.click(plate)
+    expect(view.getByText("ticket 44").closest("[inert]")).toBeNull()
+    /* The section speaks for the whole tree. */
+    expect(
+      view.getByRole("button", { name: "Stack Stack #40" }).textContent,
+    ).toContain("4")
+  })
+
+  test("GroupedSections files the grouped, gathers the rest, or stands plain", () => {
+    const grouped = inRegion(
+      <GroupedSections
+        items={[
+          { name: "loose", place: undefined },
+          { name: "filed", place: "Canvas" },
+        ]}
+        groupOf={(item) => item.place}
+        ungrouped="No place"
+        row={(item) => <p key={item.name}>{item.name}</p>}
+      />,
+    )
+    const labels = Array.from(
+      grouped.container.querySelectorAll(".section-label"),
+    ).map((label) => label.textContent)
+    expect(labels).toEqual(["Canvas", "No place"])
+  })
+
+  test("GroupedSections stands plain when nothing names a group", () => {
+    const plain = inRegion(
+      <GroupedSections
+        items={[{ name: "loose", place: undefined }]}
+        groupOf={(item) => item.place}
+        ungrouped="No place"
+        row={(item) => <p key={item.name}>{item.name}</p>}
+      />,
+    )
+    expect(plain.queryByText("No place")).toBeNull()
+    expect(plain.getByText("loose")).toBeDefined()
+  })
+
+  test("useSessionIndex joins by the card's key first, the fallback after", () => {
+    const drawn = {
+      ...aSession("sess-drawn", "#99 · misleading name"),
+      card: { context: { key: "40" }, agent: null },
+    }
+    const named = aSession("sess-named", "#42 · by name")
+    const keyless = aSession("sess-keyless", "no number here")
+    let seen: {
+      sessionFor: (key: string | number) => TendCanvasSession | undefined
+      unplaced: (known: Iterable<string | number>) => TendCanvasSession[]
+    } | null = null
+    const Probe = () => {
+      seen = useSessionIndex((session) => {
+        const match = session.displayName.match(/^#(\d+) · /)
+        return match === null ? undefined : Number(match[1])
+      })
+      return null
+    }
+    inRegion(
+      <Probe />,
+      aContext({ sessions: [drawn, named, keyless] }),
+    )
+
+    expect(seen!.sessionFor(40)?.id).toBe("sess-drawn")
+    expect(seen!.sessionFor(42)?.id).toBe("sess-named")
+    /* The drawn key wins over the name's number. */
+    expect(seen!.sessionFor(99)).toBeUndefined()
+    /* The keyless session is always unplaced — nothing hidden. */
+    expect(seen!.unplaced([40, 42]).map(({ id }) => id)).toEqual([
+      "sess-keyless",
+    ])
   })
 })
