@@ -518,60 +518,38 @@ export function Stack({ children }: { readonly children: ReactNode }) {
 
 /* ————— the fold: stacked cards —————
    One containment primitive for everything that holds more: a stack of
-   cards. Closed, the cards ARE the component — pressed flat into their
-   edges, one edge per card up to three, the count and any fire riding the
-   top edge. The stack itself is the only handle: clicking it deals the
-   cards out, each rising from the pile into its slot; the hand-drawn
-   arrow at the foot stacks them back, bottom card first. Nothing floats
-   anywhere else — the thing you click is the thing that moves. Every
-   travel distance and both heights are measured from the real layout,
-   never guessed, so the motion is exact for any mix of cards and rows.
-   Open state is component state — a snapshot tick never re-stacks what
-   the user dealt out. */
-
-/** The arrow the hand drew — bowed shaft, open head. Stacks the cards back. */
-function DrawnUpArrow() {
-  return (
-    <svg width="15" height="18" viewBox="0 0 15 18" aria-hidden="true">
-      <path
-        d="M7.8 16.2 C 7.1 12.6, 8.1 8.6, 7.4 4.3"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-      />
-      <path
-        d="M4.2 8.1 C 5.3 6.7, 6.4 5.4, 7.4 4 C 8.6 5.6, 9.9 6.9, 11.2 7.9"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
+   cards under a plate. The plate — the name and its drawn line — is
+   always visible and is the single toggle: nothing floats anywhere else.
+   Stacked, the cards travel up under the plate and press flat into drawn
+   edges, one edge per card up to three, the count and any fire riding
+   the plate's line. Dealt, the edges release and the cards drop back
+   into their slots. Every travel distance and the body's height are
+   measured from the real layout, never guessed, so the motion is exact
+   for any mix of cards and rows. Open state is component state — a
+   snapshot tick never re-stacks what the user dealt out. */
 
 /**
  * The stack of cards. `speech` names it whole — "Unstack <speech>" /
- * "Stack <speech>"; the top edge says `edge` (the card count unless told
- * otherwise) and wears the fire while pressed, so stacking never hides one
- * silently.
+ * "Stack <speech>"; `label` is what the plate prints (a bare drawn dash
+ * when nameless); the plate's line says `edge` (the card count unless
+ * told otherwise) and wears the fire while pressed, so stacking never
+ * hides one silently.
  *
  * The state is one synchronous fact — open or pressed — and every bit of
- * motion is a CSS transition between those two class states: the two slots
- * trade their `grid-template-rows` (0fr ↔ 1fr, so no height is ever
- * measured for the container), and each card slides between its slot and
- * the pile with its own delay — travel first, press second, bottom card
- * leading the gather. Transitions, not phases: a click mid-flight simply
- * reverses, and no clock runs anywhere. Pressed cards are not removed;
+ * motion is a CSS transition between those two class states. Heights are
+ * pixels, never `fr` tricks: interpolating `grid-template-rows` collapses
+ * on a curve the choreography can't share, so the body's height is a
+ * layout read after render, like each card's travel distance. Cards slide
+ * between their slots and the pile with their own delays — travel first,
+ * press second, bottom card leading the gather — and a click mid-flight
+ * simply reverses; no clock runs anywhere. Pressed cards are not removed;
  * they are sealed — `inert` and hidden from the tree — which is what the
- * tests assert. The only measurement is each card's travel distance, a
- * layout read after render. Open state is component state — a snapshot
- * tick never re-stacks what the user dealt out.
+ * tests assert. Open state is component state — a snapshot tick never
+ * re-stacks what the user dealt out.
  */
 export function CardStack({
   speech,
+  label,
   edge,
   fire,
   defaultOpen = false,
@@ -579,23 +557,33 @@ export function CardStack({
 }: {
   /** The stack's name, spoken whole: "Unstack <speech>" / "Stack <speech>". */
   readonly speech: string
-  /** What the pressed stack's top edge prints; defaults to the card count. */
+  /** What the plate prints; a bare drawn dash when omitted. */
+  readonly label?: ReactNode
+  /** What the pressed stack's plate line prints; defaults to the card count. */
   readonly edge?: string
-  /** The strongest state pressed inside, marked on the edge. */
+  /** The strongest state pressed inside, marked on the plate while pressed. */
   readonly fire?: "warning" | "critical"
   readonly defaultOpen?: boolean
   readonly children: ReactNode
 }) {
   const [open, setOpen] = useState(defaultOpen)
+  const bodyRef = useRef<HTMLDivElement | null>(null)
   const itemsRef = useRef<HTMLDivElement | null>(null)
   const items = Children.toArray(children)
+  const edges = Math.min(items.length, 3)
 
-  /* Each card's travel is its real offset to the pile at the container's
-     top — a layout read, no clock. Re-measured every render, so cards that
-     grow or reorder keep landing exactly. */
+  /* The two measured numbers, read from the real layout every render so
+     cards that grow or reorder keep landing exactly: the body's natural
+     height (the slot glides between it and 0), and each card's offset to
+     the pile at the container's top. */
   useLayoutEffect(() => {
+    const body = bodyRef.current
     const rows = itemsRef.current
-    if (rows === null) return
+    if (body === null || rows === null) return
+    body.parentElement?.style.setProperty(
+      "--stack-height",
+      `${body.offsetHeight}px`,
+    )
     for (const child of Array.from(rows.children)) {
       if (child instanceof HTMLElement && child.dataset.stackItem === "true") {
         child.style.setProperty("--stack-lift", `${-child.offsetTop}px`)
@@ -606,38 +594,44 @@ export function CardStack({
   if (items.length === 0) return null
   return (
     <div className={`card-stack${open ? " card-stack--open" : ""}`}>
-      <div
-        className="card-stack__face-slot"
-        inert={open}
-        aria-hidden={open || undefined}
+      <button
+        className="card-stack__plate"
+        type="button"
+        aria-expanded={open}
+        aria-label={`${open ? "Stack" : "Unstack"} ${speech}`}
+        onClick={() => setOpen((wasOpen) => !wasOpen)}
       >
-        <button
-          className="card-stack__face"
-          type="button"
-          aria-expanded={false}
-          aria-label={`Unstack ${speech}`}
-          onClick={() => setOpen(true)}
-        >
-          {Array.from({ length: Math.min(items.length, 3) }, (_, index) => (
-            <span
-              key={index}
-              className={`card-stack__line card-stack__line--${index + 1}`}
-            />
-          ))}
+        <span className="card-stack__plate-row">
+          {label === undefined ? (
+            <span className="card-stack__dash" />
+          ) : (
+            <span className="section-label">{label}</span>
+          )}
           <span className="card-stack__edge">
             {fire === undefined ? null : (
               <span className={`card-stack__fire card-stack__fire--${fire}`} />
             )}
             {edge ?? String(items.length)}
           </span>
-        </button>
-      </div>
+        </span>
+        <span
+          className="card-stack__under"
+          style={{ "--under-height": `${edges * 6 + (edges - 1) * 3}px` } as CSSProperties}
+        >
+          {Array.from({ length: edges }, (_, index) => (
+            <span
+              key={index}
+              className={`card-stack__line card-stack__line--${index + 1}`}
+            />
+          ))}
+        </span>
+      </button>
       <div
         className="card-stack__body-slot"
         inert={!open}
         aria-hidden={!open || undefined}
       >
-        <div className="card-stack__body">
+        <div className="card-stack__body" ref={bodyRef}>
           <div className="card-stack__items" ref={itemsRef}>
             {items.map((item, index) => (
               <div
@@ -655,15 +649,6 @@ export function CardStack({
               </div>
             ))}
           </div>
-          <button
-            className="card-stack__up"
-            type="button"
-            aria-expanded={true}
-            aria-label={`Stack ${speech}`}
-            onClick={() => setOpen(false)}
-          >
-            <DrawnUpArrow />
-          </button>
         </div>
       </div>
     </div>
@@ -671,11 +656,11 @@ export function CardStack({
 }
 
 /**
- * A named group of stacked cards: the eyebrow names the place, the stack
- * under it carries the whole interaction. Open by default — a section is
- * a room, not a drawer; folded, the section is literally its cards
- * pressed flat, the count and any warning or critical still speaking
- * from the top edge.
+ * A named group of stacked cards: the plate is the eyebrow — the name and
+ * its drawn line — and the whole interaction lives on it. Open by default —
+ * a section is a room, not a drawer; folded, the section is literally its
+ * cards pressed flat under the name, the count and any warning or critical
+ * still speaking from the plate.
  */
 export function Section({
   label,
@@ -693,11 +678,9 @@ export function Section({
 }) {
   return (
     <section className="tend-section">
-      <span className="tend-section__head">
-        <span className="section-label">{label}</span>
-      </span>
       <CardStack
         speech={label}
+        label={label}
         {...(count === undefined ? {} : { edge: String(count) })}
         {...(tone === "warning" || tone === "critical" ? { fire: tone } : {})}
         defaultOpen={defaultOpen}

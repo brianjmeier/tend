@@ -3029,116 +3029,76 @@ select:focus-visible {
 }
 
 /* ————— the fold: stacked cards —————
-   One containment primitive for everything that holds more. Pressed, the
-   cards ARE the component — flat edges, one per card up to three, count
-   and fire riding the top edge — and the stack itself is the only handle.
-   Every bit of motion is a transition between the two class states: the
-   face and body slots trade their rows (0fr and 1fr, so no height is
-   ever measured), and each card slides between its slot and the pile
-   with its own delay — travel first, press second, the bottom card
-   leading the gather. Transitions, not phases: a click mid-flight
-   reverses cleanly. */
-.card-stack__face-slot,
-.card-stack__body-slot {
-  display: grid;
-  transition: grid-template-rows 280ms var(--ease-out);
-}
-
-.card-stack__face-slot {
-  grid-template-rows: 1fr;
-}
-
-.card-stack--open .card-stack__face-slot {
-  grid-template-rows: 0fr;
-}
-
-.card-stack__body-slot {
-  grid-template-rows: 0fr;
-}
-
-.card-stack--open .card-stack__body-slot {
-  grid-template-rows: 1fr;
-}
-
-.card-stack__face-slot > *,
-.card-stack__body-slot > * {
-  overflow: hidden;
-  min-height: 0;
-}
-
-.card-stack__face {
-  position: relative;
-  display: grid;
-  gap: 3px;
+   One containment primitive for everything that holds more. The plate —
+   the name and its drawn line — is always visible and is the single
+   handle. Pressed, the cards lie flat under it as drawn edges, one per
+   card up to three, the count and any fire riding the line. Every bit of
+   motion is a transition between the two class states, and every height
+   is a measured pixel: interpolated fr rows collapse on a curve the
+   cards can't share, so the body glides between 0 and its measured
+   height while each card slides between its slot and the pile with its
+   own delay — travel first, press second, the bottom card leading the
+   gather. Transitions, not phases: a click mid-flight reverses cleanly.
+   Stacks nest (a deck rides inside a section), so every --open rule
+   binds through child combinators — a descendant selector would hold a
+   pressed inner stack open whenever its outer stack is dealt. */
+.card-stack__plate {
+  display: block;
   width: 100%;
   margin: 0;
-  padding: 6px 0 2px;
+  padding: 0;
   border: 0;
   background: transparent;
   cursor: pointer;
+  text-align: left;
+}
+
+.card-stack__plate-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.card-stack__plate:hover .section-label {
+  color: var(--ink);
+}
+
+/* The nameless plate — a folder with no words: just the drawn dash. */
+.card-stack__dash {
+  width: 44px;
+  height: 1px;
+  background: var(--hairline);
+  opacity: 0.5;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.card-stack__plate:hover .card-stack__dash {
   opacity: 1;
-  transition: opacity 180ms var(--ease-out) 160ms;
 }
 
-.card-stack--open .card-stack__face {
-  opacity: 0;
-  transition-delay: 0ms;
-}
-
-.card-stack__line {
-  height: 6px;
-  border: 1px solid var(--card-border, var(--line));
-  border-radius: 3px;
-  background: var(--surface-strong);
-  transition:
-    transform var(--motion-fast) var(--ease-out),
-    border-color var(--motion-fast) var(--ease-out);
-}
-
-.card-stack__line--2 {
-  margin: 0 9px;
-  opacity: 0.8;
-}
-
-.card-stack__line--3 {
-  margin: 0 19px;
-  opacity: 0.55;
-}
-
-.card-stack__face:hover .card-stack__line {
-  border-color: var(--line);
-}
-
-/* The stack breathes apart on hover — the hint that it opens. */
-.card-stack__face:hover .card-stack__line--2 {
-  transform: translateY(1.5px);
-}
-
-.card-stack__face:hover .card-stack__line--3 {
-  transform: translateY(3px);
-}
-
+/* The count (and fire) ride the plate's line while pressed. */
 .card-stack__edge {
-  position: absolute;
-  top: -3px;
-  right: 10px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 0 6px;
-  background: var(--surface);
+  margin-left: auto;
   color: var(--muted);
   font-family: var(--mono);
   font-size: 10px;
   line-height: 1.4;
-  transition: color var(--motion-fast) var(--ease-out);
+  opacity: 1;
+  transition: opacity 140ms var(--ease-out) 280ms;
 }
 
-.card-stack__face:hover .card-stack__edge {
+.card-stack--open > .card-stack__plate .card-stack__edge {
+  opacity: 0;
+  transition-delay: 0ms;
+}
+
+.card-stack__plate:hover .card-stack__edge {
   color: var(--ink);
 }
 
-/* The fire pressed inside stays visible on the edge. */
 .card-stack__fire {
   width: 5px;
   height: 5px;
@@ -3154,9 +3114,67 @@ select:focus-visible {
   background: var(--danger);
 }
 
-.card-stack__body {
+/* The pressed edges under the plate: they fade in only after the cards
+   have pressed into them, and give way first when the stack deals. */
+.card-stack__under {
   display: grid;
-  gap: 4px;
+  gap: 3px;
+  height: var(--under-height, 24px);
+  margin-top: 7px;
+  overflow: hidden;
+  opacity: 1;
+  transition:
+    height 200ms var(--ease-out) 180ms,
+    opacity 160ms var(--ease-out) 220ms;
+}
+
+.card-stack--open > .card-stack__plate > .card-stack__under {
+  height: 0;
+  opacity: 0;
+  transition:
+    height 200ms var(--ease-out) 40ms,
+    opacity 120ms var(--ease-out);
+}
+
+.card-stack__line {
+  height: 6px;
+  border: 1px solid var(--card-border, var(--line));
+  border-radius: 3px;
+  background: var(--surface-strong);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.card-stack__line--2 {
+  margin: 0 9px;
+  opacity: 0.8;
+}
+
+.card-stack__line--3 {
+  margin: 0 19px;
+  opacity: 0.55;
+}
+
+/* The pressed stack breathes apart on hover — the hint that it deals. */
+.card-stack__plate:hover .card-stack__line--2 {
+  transform: translateY(1.5px);
+}
+
+.card-stack__plate:hover .card-stack__line--3 {
+  transform: translateY(3px);
+}
+
+/* The body glides between 0 and its measured height — pixels, so the
+   pace is honest. Gathering it waits a beat, chasing the cards up;
+   dealing it leads, opening the ground the cards drop into. */
+.card-stack__body-slot {
+  height: 0;
+  overflow: hidden;
+  transition: height 340ms var(--ease-out) 60ms;
+}
+
+.card-stack--open > .card-stack__body-slot {
+  height: var(--stack-height, auto);
+  transition-delay: 0ms;
 }
 
 .card-stack__items {
@@ -3166,75 +3184,47 @@ select:focus-visible {
 }
 
 /* Pressed (the base state): each card sits on the pile at the top,
-   pressed flat; gathering, travel goes first and the press lands second,
-   the bottom card leading. Open: the press releases first and the travel
-   deals the card down into its slot, top card leading. */
+   pressed flat and faded into the drawn edges; gathering, travel goes
+   first and the press lands second, the bottom card leading. Open: the
+   press releases first and the travel deals the card down into its
+   slot, top card leading. The pile keeps the first card on top, so a
+   card slides UNDER the ones above it, and the press wrapper wears the
+   surface so a passing card never ghosts through another. */
 .card-stack__item {
+  position: relative;
+  z-index: calc(var(--stack-rindex) + 1);
   transform: translateY(var(--stack-lift, 0px));
-  transition: transform 200ms var(--ease-out);
-  transition-delay: calc(var(--stack-rindex) * 60ms);
+  transition: transform 240ms var(--ease-out);
+  transition-delay: calc(var(--stack-rindex) * 50ms);
 }
 
 .card-stack__press {
-  transform: scaleY(0.12);
-  transform-origin: 50% 0;
-  opacity: 0.85;
-  transition:
-    transform 140ms var(--ease-out),
-    opacity 140ms var(--ease-out);
-  transition-delay: calc(var(--stack-rindex) * 60ms + 190ms);
-}
-
-.card-stack--open .card-stack__item {
-  transform: none;
-  transition-delay: calc(var(--stack-index) * 70ms + 120ms);
-}
-
-.card-stack--open .card-stack__press {
-  transform: none;
-  opacity: 1;
-  transition-delay: calc(var(--stack-index) * 70ms);
-}
-
-/* The drawn arrow: the hand says "back up they go". */
-.card-stack__up {
-  display: inline-flex;
-  justify-self: end;
-  margin: -4px 8px 0 0;
-  padding: 3px 6px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
+  border-radius: var(--radius-card);
+  background: var(--surface);
   opacity: 0;
+  transform: scaleY(0.1);
+  transform-origin: 50% 0;
   transition:
-    color var(--motion-fast) var(--ease-out),
-    opacity 180ms var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
+    transform 170ms var(--ease-out),
+    opacity 170ms var(--ease-out);
+  transition-delay: calc(var(--stack-rindex) * 50ms + 180ms);
 }
 
-.card-stack--open .card-stack__up {
+.card-stack--open > .card-stack__body-slot > .card-stack__body > .card-stack__items > .card-stack__item {
+  transform: none;
+  transition-delay: calc(var(--stack-index) * 50ms + 90ms);
+}
+
+.card-stack--open > .card-stack__body-slot > .card-stack__body > .card-stack__items > .card-stack__item > .card-stack__press {
   opacity: 1;
-  transition-delay: 200ms;
+  transform: none;
+  transition-delay: calc(var(--stack-index) * 50ms);
 }
 
-.card-stack__up:hover {
-  color: var(--ink);
-  transform: translateY(-2px);
-}
-
-/* The section of stacked cards: the eyebrow names the place; the stack
-   under it carries the whole interaction. */
+/* The section of stacked cards: the plate is the eyebrow — the name and
+   its drawn line — and the whole interaction lives on it. */
 .tend-section {
-  display: grid;
-  gap: 10px;
-}
-
-.tend-section__head {
-  display: flex;
-  width: fit-content;
-  align-items: center;
-  gap: 10px;
+  display: block;
 }
 
 /* The folder: the holder's card sitting on its own pressed stack. */
