@@ -59,6 +59,36 @@ const answer = (value: unknown): never => {
 }
 
 if (argv[0] === "api" && argv[1] === "graphql") {
+  const query = argv.find((argument) => argument.startsWith("query="))
+  if (query === undefined) refuse(`no query field in ${JSON.stringify(argv)}`)
+  /* The reader's second shape: names for the failing cards, one aliased
+     point-read per failing number. */
+  if (query!.includes("TendFailingChecks")) {
+    const aliases: Record<string, unknown> = {}
+    const requested = query!.match(/pullRequest\(/g)?.length ?? 0
+    const wellFormed = [...query!.matchAll(/pr(\d+): pullRequest\(number: \1\)/g)]
+    if (wellFormed.length !== requested) {
+      refuse(`an alias does not restate its own number: ${query}`)
+    }
+    for (const match of wellFormed) {
+      const pullRequest = fixture.pullRequests.find(
+        (candidate) => candidate.number === Number(match[1]),
+      )
+      aliases[`pr${match[1]}`] =
+        pullRequest === undefined
+          ? null
+          : {
+              statusCheckRollup: {
+                contexts: {
+                  nodes: checkNodes(pullRequest.checks),
+                  pageInfo: { hasNextPage: false, endCursor: null },
+                },
+              },
+            }
+    }
+    if (Object.keys(aliases).length === 0) refuse(`no aliases in ${query}`)
+    answer({ data: { repository: aliases } })
+  }
   const search = argv.find((argument) => argument.startsWith("search="))
   if (search === undefined) refuse(`no search field in ${JSON.stringify(argv)}`)
   if (argv.some((argument) => argument.startsWith("after="))) {
@@ -72,6 +102,8 @@ if (argv[0] === "api" && argv[1] === "graphql") {
     : search!.includes("author:@me")
       ? (candidate: Fixture["pullRequests"][number]) => candidate.authored === true
       : refuse(`unknown search ${search}`)
+  const rollupState = (checks: Fixture["pullRequests"][number]["checks"]) =>
+    checks === "passing" ? "SUCCESS" : checks === "running" ? "PENDING" : "FAILURE"
   answer({
     data: {
       search: {
@@ -80,12 +112,7 @@ if (argv[0] === "api" && argv[1] === "graphql") {
           .filter(wanted as (value: Fixture["pullRequests"][number]) => boolean)
           .map((pullRequest) => ({
             ...base(pullRequest),
-            statusCheckRollup: {
-              contexts: {
-                nodes: checkNodes(pullRequest.checks),
-                pageInfo: { hasNextPage: false, endCursor: null },
-              },
-            },
+            statusCheckRollup: { state: rollupState(pullRequest.checks) },
           })),
         pageInfo: { hasNextPage: false, endCursor: null },
       },
