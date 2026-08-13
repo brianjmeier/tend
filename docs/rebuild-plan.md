@@ -880,14 +880,18 @@ type DefaultCardDraw = {
 The convention belongs to whoever holds the file: copy the card, change
 the shape.
 
-The default card also carries the mail affordances (amendment,
-2026-08-12): a small unread summary from the snapshot's
-`mail: { revision, count }`, a drawer that fetches bodies through
-`sessions.messages` only when opened, and a user send affordance wired
-to the `sessions.send` verb. Message typography extends the two voices:
-user and context mail print, agent mail wears the hand — authorship is
-wire truth either way. All of it is droppable source under this
-section's deal; none of it knows what a Worker is.
+The mail affordances are published, not imposed (amended 2026-08-13;
+the 2026-08-12 amendment mounted them on the default card, and the UI
+rework deliberately unmounted them — the default card glances, it does
+not converse). `tend/ui` exports `SessionMail`: a small unread summary
+from the snapshot's `mail: { revision, count }`, a drawer that fetches
+bodies through `sessions.messages` only when opened, and a user send
+affordance wired to the `sessions.send` verb. Any view that wants a
+mailbox mounts it; the default card does not. Message typography
+extends the two voices wherever it is mounted: user and context mail
+print, agent mail wears the hand — authorship is wire truth either
+way. All of it is droppable source under this section's deal; none of
+it knows what a Worker is.
 
 The same deal covers every adapter Tend ships: the zellij and tmux
 terminals (`tend/terminals`) are free defaults implemented purely against
@@ -1436,7 +1440,9 @@ possible.
   the pi program adapter, the agent slot wearing the hand.
 - **Collaboration primitives** (amendment, 2026-08-12). The action
   caller with `access: "user"` enforcement, the mail verb and its two
-  reads with the §5 bounds, the default card's mail affordances, and
+  reads with the §5 bounds, the published `SessionMail` affordance
+  (amended 2026-08-13: the default card glances; a view that wants the
+  mailbox mounts it), and
   the session lifecycle hooks with their recorded owner — landed in
   law order: caller identity, then mail, then lifecycle dispatch, each
   proven across app, context, API, and agent projections of the same
