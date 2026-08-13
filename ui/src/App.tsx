@@ -339,7 +339,8 @@ export function TendApp({
   )
   const snapshot = state.snapshot
   const availableSettings = state.settings
-  const appearance = availableSettings?.appearance ?? "light"
+  /* Dark is Tend's default face; light is the choice. */
+  const appearance = availableSettings?.appearance ?? "dark"
 
   const [canvasSearch, setCanvasSearch] = useState("")
   const [appVisible, setAppVisible] = useState(true)

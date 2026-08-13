@@ -521,7 +521,7 @@ mod tests {
                 "protocolVersion": 1,
                 "socketPath": "/runtime/tend.sock",
                 "settings": {
-                    "appearance": "light",
+                    "appearance": "dark",
                     "contextsDirectory": "/contexts",
                     "repositoryPath": "/repository",
                 },
