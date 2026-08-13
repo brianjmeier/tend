@@ -3063,10 +3063,11 @@ select:focus-visible {
   color: var(--ink);
 }
 
-/* The nameless plate — a folder with no words: just the drawn dash. */
+/* The nameless plate — a folder with no words: the drawer's seam, drawn
+   edge to edge so the hand can find it, the count always riding it. */
 .card-stack__dash {
-  width: 44px;
   height: 1px;
+  flex: 1 1 auto;
   background: var(--hairline);
   opacity: 0.5;
   transition: opacity var(--motion-fast) var(--ease-out);
@@ -3074,6 +3075,15 @@ select:focus-visible {
 
 .card-stack__plate:hover .card-stack__dash {
   opacity: 1;
+}
+
+.card-stack--bare > .card-stack__plate {
+  padding: 5px 0;
+}
+
+.card-stack--bare.card-stack--open > .card-stack__plate .card-stack__edge {
+  opacity: 1;
+  transition-delay: 0ms;
 }
 
 /* The count (and fire) ride the plate's line while pressed. */

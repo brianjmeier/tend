@@ -592,8 +592,13 @@ export function CardStack({
   })
 
   if (items.length === 0) return null
+  const bare = label === undefined
   return (
-    <div className={`card-stack${open ? " card-stack--open" : ""}`}>
+    <div
+      className={`card-stack${open ? " card-stack--open" : ""}${
+        bare ? " card-stack--bare" : ""
+      }`}
+    >
       <button
         className="card-stack__plate"
         type="button"
@@ -602,7 +607,7 @@ export function CardStack({
         onClick={() => setOpen((wasOpen) => !wasOpen)}
       >
         <span className="card-stack__plate-row">
-          {label === undefined ? (
+          {bare ? (
             <span className="card-stack__dash" />
           ) : (
             <span className="section-label">{label}</span>
