@@ -147,6 +147,50 @@ describe("makeDirectoryFingerprinter", () => {
     expect(afterSource).not.toBe(beforeSource)
   })
 
+  test("a symlinked context directory shares the ui root its view builds against", async () => {
+    const root = await temporaryRoot()
+    const contexts = join(root, "contexts")
+    /* The link's target lives under its own parent, so the ui directory
+       beside the contexts root is not the one beside the target. */
+    const source = await contextDirectory(
+      join(root, "elsewhere", "versions"),
+      "planner",
+    )
+    await mkdir(contexts)
+    await symlink(source, join(contexts, "planner"))
+    const directory = join(contexts, "planner")
+    const button = join(root, "ui", "button.tsx")
+    await mkdir(join(root, "ui"))
+    await writeFile(button, `export const Button = () => "one"`)
+    const viewPath = join(directory, "tend.view.tsx")
+    await writeFile(
+      viewPath,
+      [
+        `import { Button } from "@ui/button"`,
+        `export default () => Button()`,
+      ].join("\n"),
+    )
+
+    const beforeSource = await buildContextViewModule(viewPath)
+    const before = await collectContextTransferSnapshotInProcess(directory)
+    await writeFile(button, `export const Button = () => "two"`)
+    const afterSource = await buildContextViewModule(viewPath)
+    const after = await collectContextTransferSnapshotInProcess(directory)
+
+    /* The builder resolved the ui beside the contexts root; discovery
+       carried and hashed that same file rather than one beside the link's
+       target — where nothing exists at all. */
+    expect(beforeSource).toContain("one")
+    expect(afterSource).toContain("two")
+    expect(
+      before.files
+        .filter((file) => file.path === ".tend-ui/button.tsx")
+        .map((file) => Buffer.from(file.contents, "base64").toString()),
+    ).toEqual([`export const Button = () => "one"`])
+    expect(after.fingerprint.whole).not.toBe(before.fingerprint.whole)
+    expect(after.fingerprint.activation).toBe(before.fingerprint.activation)
+  })
+
   test("a directory-linked dependency used only by the view participates in whole", async () => {
     const root = await temporaryRoot()
     const directory = await contextDirectory(root, "workers")

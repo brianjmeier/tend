@@ -468,7 +468,7 @@ export const collectContextTransferSnapshotInProcess = async (
         "tend-context-transfer-view-graph",
         "browser",
         capture,
-        sharedUiProbeRootsFor(canonicalDirectory),
+        sharedUiProbeRootsFor(directory),
       )
     }
   } catch (error) {
@@ -483,11 +483,19 @@ export const collectContextTransferSnapshotInProcess = async (
       posix.isAbsolute(identity)
     )
   }
-  const authoredSharedUiRoot = await (async () => {
+  /* The shared root is derived from the logical directory the canvas
+     addresses — the derivation the view build uses — so a symlinked context
+     directory cannot leave discovery hashing a different `ui` directory than
+     the one the view resolves against. Both the derived root and its
+     canonical form answer for the modules underneath it: the resolver reports
+     the path it was handed, while a link above the root moves the realpath. */
+  const authoredSharedUiRoots = await (async () => {
+    const derived = stablePath(sharedUiRootFor(directory))
     try {
-      return stablePath(await realpath(sharedUiRootFor(canonicalDirectory)))
+      const canonical = stablePath(await realpath(sharedUiRootFor(directory)))
+      return canonical === derived ? [derived] : [derived, canonical]
     } catch {
-      return undefined
+      return [derived]
     }
   })()
   const projectPackageBoundaries = async (
@@ -553,10 +561,10 @@ export const collectContextTransferSnapshotInProcess = async (
            inside the tree under `.tend-ui/` — the same idiom as the
            node_modules projection below, and the layout a promoted remote
            tree answers the alias from. */
-        if (
-          authoredSharedUiRoot !== undefined &&
-          physicalPath.startsWith(`${authoredSharedUiRoot}/`)
-        ) {
+        const authoredSharedUiRoot = authoredSharedUiRoots.find((root) =>
+          physicalPath.startsWith(`${root}/`),
+        )
+        if (authoredSharedUiRoot !== undefined) {
           projected = posix.join(
             ".tend-ui",
             physicalPath.slice(authoredSharedUiRoot.length + 1),
@@ -647,7 +655,7 @@ export const collectContextTransferSnapshotInProcess = async (
           "tend-context-transfer-view-component",
           "browser",
           capture,
-          sharedUiProbeRootsFor(canonicalDirectory),
+          sharedUiProbeRootsFor(directory),
         ),
       )
     }

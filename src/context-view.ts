@@ -34,6 +34,12 @@ import {
  * contexts root. A context directory is one level under that root, so the
  * rule is one derivation everywhere — discovery, hosting, and the editor
  * types all agree by construction.
+ *
+ * The derivation takes the **logical** context directory, the path the canvas
+ * addresses, never its realpath: a context directory that is a symlink still
+ * belongs to the contexts root it is linked into, and canonicalizing first
+ * would send discovery to a `ui` directory beside the link's target while the
+ * view built against the one beside the root.
  */
 export const sharedUiRootFor = (contextDirectory: string): string =>
   resolve(contextDirectory, "..", "..", "ui")
