@@ -7,34 +7,39 @@ export function renderWipPage({ invalidPassword = false, unavailable = false } =
   <meta name="robots" content="noindex, nofollow, noarchive">
   <title>Tend — private preview</title>
   <style>
+    /* Dark is the default, exactly like the app (tend/ui's warm ramp);
+       light follows only an explicit OS preference. */
     :root {
-      color-scheme: light dark;
-      --paper: #faf7f0;
-      --card: #fffdf8;
-      --ink: #202022;
-      --muted: #676460;
-      --line: #5d5a56;
-      --accent: #2653c5;
-      --on-accent: #faf7f0;
-      --line-soft: color-mix(in srgb, var(--line) 28%, transparent);
-      --line-faint: color-mix(in srgb, var(--line) 14%, transparent);
-      --grain: color-mix(in srgb, var(--line) 16%, transparent);
-      --shadow: 0 1px 2px rgb(32 32 34 / .05), 0 18px 48px rgb(32 32 34 / .12);
+      color-scheme: dark;
+      --paper: #191712;
+      --card: #211e18;
+      --ink: #f4ead9;
+      --muted: #b7ac9a;
+      --line: #9c9181;
+      --accent: #d8ab66;
+      --on-accent: #191712;
+      --line-soft: rgb(244 234 217 / 7%);
+      --line-faint: rgb(244 234 217 / 6%);
+      --grain: rgb(244 234 217 / 8%);
+      --shadow: 0 1px 2px rgb(0 0 0 / .25), 0 22px 58px rgb(0 0 0 / .44);
       --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
       --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
     }
 
-    @media (prefers-color-scheme: dark) {
+    @media (prefers-color-scheme: light) {
       :root {
-        --paper: #1c1a17;
-        --card: #2b2822;
-        --ink: #f4ead9;
-        --muted: #c4b9a8;
-        --line: #756e61;
-        --accent: #d8ab66;
-        --on-accent: #1c1a17;
-        --grain: color-mix(in srgb, var(--line) 22%, transparent);
-        --shadow: 0 1px 2px rgb(0 0 0 / .25), 0 22px 58px rgb(0 0 0 / .44);
+        color-scheme: light;
+        --paper: #faf7f0;
+        --card: #fffdf8;
+        --ink: #202022;
+        --muted: #676460;
+        --line: #5d5a56;
+        --accent: #2653c5;
+        --on-accent: #faf7f0;
+        --line-soft: color-mix(in srgb, var(--line) 28%, transparent);
+        --line-faint: color-mix(in srgb, var(--line) 14%, transparent);
+        --grain: color-mix(in srgb, var(--line) 16%, transparent);
+        --shadow: 0 1px 2px rgb(32 32 34 / .05), 0 18px 48px rgb(32 32 34 / .12);
       }
     }
 
@@ -155,12 +160,12 @@ export function renderWipPage({ invalidPassword = false, unavailable = false } =
 
     .error {
       margin: -10px 0 18px;
-      color: #a2543f;
+      color: #d99a7c;
       font: 600 11px/1.45 var(--mono);
     }
 
-    @media (prefers-color-scheme: dark) {
-      .error { color: #d99a7c; }
+    @media (prefers-color-scheme: light) {
+      .error { color: #a2543f; }
     }
 
     label {
