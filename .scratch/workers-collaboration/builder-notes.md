@@ -1,3 +1,7 @@
+> **STATUS: COMPLETE 2026-08-13 — kept as history.** The build these notes
+> steered is committed (`44f59213`, merge `00d44c2d`). Open flags moved to
+> `docs/ui-reimagine-handoff.md` and `sdk-firmness.md`.
+
 # Builder notes — workers collaboration implementation
 
 Working notes for the one builder session. Evidence lives in

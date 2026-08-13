@@ -1,11 +1,12 @@
 # UI Reimagine — Handoff
 
 State at handoff, 2026-08-13. Branch `claude/ui-reimagine`, built in the
-worktree `/Users/brianmeier/dev/tend-wt-ui`. Merging to local `main` is
-a clean fast-forward (main never moved past the fork point `3e1bf29f`;
-this branch is main + 21 commits), run from the main checkout on Brian's
-go: `git -C /Users/brianmeier/dev/michiadas merge --ff-only
-claude/ui-reimagine`. Nothing is pushed. The design record — diagnosis, laws, and the
+worktree `/Users/brianmeier/dev/tend-wt-ui`. **MERGED to local `main`
+2026-08-13** as `00d44c2d`, on top of the workers-collaboration build
+commit `44f59213` (main had moved past the fork point, so it was a real
+merge, not the fast-forward this paragraph originally predicted; the
+resolutions are described under "The merge", below). Nothing is pushed.
+The design record — diagnosis, laws, and the
 remaining §5 decisions — is `docs/ui-reimagine.md`; this file is the
 working state a fresh session needs on top of it.
 
@@ -122,6 +123,56 @@ From `/Users/brianmeier/dev/tend-wt-ui/tend` (zoxide resets cwd — always
   five-verbs cutover, which is a DIFFERENT arc on `claude/fresh-canvas`).
 - Do not push anything; local only.
 - Do not "fix" the daemon-sidecar red.
+
+## The merge (2026-08-13)
+
+`44f59213` committed the complete workers-collaboration build; the merge
+resolved four semantic overlaps in its favor or the branch's, whichever
+was the later deliberate rework: `tend-ui.tsx` / `tend-ui.test.tsx` /
+`template-visual.tsx` / `tend-view-runtime.ts` took the branch (built on
+top of the mail work, adds ArrowUpRight + SessionRow), `acceptance/`
+took main (the branch's copies were stale snapshots), the examples took
+the branch (its view rework preserves Arc R's object-first + lifecycle
+invariants — verified), `context-view-surface.ts` is the union, and one
+silent mismerge was repaired by hand: the B3-era App-level mail-drawer
+test was deleted to match the branch's design (the default card glances;
+`SessionMail` stays published for views that want it — its coverage
+lives in `tend-ui.test.tsx`). Merged-tree gates: `bun test` 1436 pass /
+10 skip / 1 known red (the SIGTERM test), acceptance suite 18/1/0,
+`check-types` clean, cargo 72/0.
+
+## The SDK hardening underneath (same day, commit `44f59213`)
+
+The kit now sits on the amended law — read
+`.scratch/workers-collaboration/sdk-firmness.md` for the full map. In
+one line each: `sessions.send` is the tenth verb with `messages`/`await`
+as kind-split catalogue reads; context `commands` became `actions` (one
+targeted migration error, no alias); actions know their wire-verified
+`caller` and may declare `access: "user"`; mail is durable bounded
+speech (16 KiB / 1,000 msgs / 1 MiB, refuse-on-full, parked waits);
+archive/kill/restore dispatch the recorded lifecycle owner's hooks on
+one fail-closed path; Brian's Workers roster (no cap, intent-first,
+cascade + crash-safe clone reclamation) and the object-first PR/planner
+contexts ride on it; the Pi `tend` profile hard-disables subagent
+surfaces. The live-acceptance runbook became `tend/acceptance/` — an
+opt-in integration suite (`TEND_ACCEPTANCE=1 bun test acceptance/`,
+real daemon + scripted credentialed agents) that already caught one
+shipping blocker (Tend session ids validated against Pi's UUID shape)
+and one silent fan-in undercount. Known flag for daily driving: a
+mailbox never drains while its session lives — a weeks-old coordinator
+can hit the cap and make senders refuse (watch at CP-3).
+
+## Next steps (Brian, 2026-08-13)
+
+1. **Website**: update `site/` to the new UI; remove the experimental
+   board that ships off-by-default; fix the demo so it makes sense —
+   it currently moves a session from Workers to Reviewers, and it
+   should move it to Babysitters.
+2. **Codex CLI review + devbox test**: have Codex review the latest
+   commits (`44f59213` + `00d44c2d`) so Brian can start using the
+   build, and run the residual live checklist on the devbox
+   (`~/dev/ai-sharing/brian-setup/tend/docs/live-acceptance.md`,
+   P1–P3 + L1–L4).
 
 ## Open threads
 

@@ -1,3 +1,12 @@
+> **STATUS: BUILD COMPLETE — 2026-08-13.** Every arc in this plan is
+> implemented, reviewed, and committed on local main (`44f59213`; UI merge
+> `00d44c2d`). UI work was descoped mid-build (Brian builds it; see the
+> superseding `docs/ui-reimagine.md` + `docs/ui-reimagine-handoff.md`).
+> The manual live acceptance became the `tend/acceptance/` integration
+> suite; only the residual live checklist (brian-setup
+> `tend/docs/live-acceptance.md` P1–P3 + L1–L4) and the Codex review
+> remain. Do NOT re-implement anything here; this file is now history.
+
 # Workers collaboration and reactive contexts
 
 ## Implementation handoff — read this first

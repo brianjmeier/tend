@@ -1,3 +1,9 @@
+> **STATUS: SUPERSEDED 2026-08-13.** The Workers UI was descoped to Brian
+> and the `claude/ui-reimagine` kit (merged `00d44c2d`) now owns the visual
+> language. This spec survives only as reference for a future userland
+> Workers view (the folder model it records matches Brian's stated
+> direction). Do not implement from it without rechecking `tend/ui`.
+
 # Workers UI — state and interaction specification (Arc W3 / F1)
 
 Implementation-ready design for the Workers region interior
