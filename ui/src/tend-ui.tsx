@@ -508,7 +508,7 @@ export function Disclosure({
   readonly label: string
   readonly count?: number
   readonly defaultOpen?: boolean
-  /** The always-visible row — typically the holder's own card. */
+  /** The always-visible layer — typically the holder's own card. */
   readonly summary: ReactNode
   readonly children: ReactNode
 }) {
@@ -516,31 +516,86 @@ export function Disclosure({
   const innerId = useId()
   return (
     <div className={`disclosure${open ? " disclosure--open" : ""}`}>
-      <button
-        className="disclosure__spine"
-        type="button"
-        aria-expanded={open}
-        aria-controls={innerId}
-        aria-label={`${open ? "Hide" : "Show"} ${label}`}
-        onClick={() => setOpen((standing) => !standing)}
-      >
-        {open ? (
-          <ChevronDown size={14} aria-hidden="true" />
-        ) : (
-          <ChevronRight size={14} aria-hidden="true" />
-        )}
-        {count === undefined ? null : (
-          <span className="disclosure__count">{count}</span>
-        )}
-      </button>
-      <div className="disclosure__content">
+      <div className="disclosure__deck">
         {summary}
-        {!open ? null : (
-          <div className="disclosure__inner" id={innerId}>
-            {children}
-          </div>
+        {open ? null : (
+          <>
+            <span
+              className="disclosure__sheet disclosure__sheet--one"
+              aria-hidden="true"
+            />
+            <span
+              className="disclosure__sheet disclosure__sheet--two"
+              aria-hidden="true"
+            />
+          </>
         )}
+        <button
+          className="disclosure__badge"
+          type="button"
+          aria-expanded={open}
+          aria-controls={innerId}
+          aria-label={`${open ? "Hide" : "Show"} ${label}`}
+          onClick={() => setOpen((standing) => !standing)}
+        >
+          {open ? (
+            <ChevronDown size={12} aria-hidden="true" />
+          ) : (
+            <ChevronRight size={12} aria-hidden="true" />
+          )}
+          {count === undefined ? null : (
+            <span className="disclosure__count">{count}</span>
+          )}
+        </button>
       </div>
+      {!open ? null : (
+        <div className="disclosure__rows" id={innerId}>
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * A session in miniature — the row a folder's interior is made of: the
+ * liveness dot, the name (click takes the session over), and the agent's
+ * latest word in its own hand, truncated to one line. The full card is one
+ * layer up; this row is what lets a holder contain many without the region
+ * growing by a card each.
+ */
+export function SessionRow({
+  session,
+  trailing,
+}: {
+  readonly session: TendCanvasSession
+  readonly trailing?: ReactNode
+}) {
+  const { affordances } = useRuntime()
+  const title = titleOf(session)
+  const agent = readCardSlot(session.card.agent)
+  return (
+    <div className="session-row" data-session-id={session.id}>
+      <span
+        className={`session-row__dot${
+          session.alive ? " session-row__dot--running" : ""
+        }`}
+        aria-hidden="true"
+      />
+      <button
+        className="session-row__open"
+        type="button"
+        aria-label={`Open ${title} — ${session.alive ? "running" : "resting"}`}
+        title={`Open ${title}`}
+        disabled={affordances === undefined}
+        onClick={() => affordances?.takeOver(session)}
+      >
+        <span className="session-row__name">{title}</span>
+      </button>
+      {agent.title === undefined ? null : (
+        <span className="session-row__hand">{agent.title}</span>
+      )}
+      {trailing}
     </div>
   )
 }
@@ -954,6 +1009,12 @@ export function SessionMail({
       <button
         className={`session-card__mail-toggle${
           unread === 0 ? "" : " session-card__mail-toggle--unread"
+        }${
+          /* An empty, unopened mailbox is an affordance, not news — it
+             surfaces with the card's other machine controls on hover. */
+          session.mail.count === 0 && !open
+            ? " session-card__mail-toggle--quiet"
+            : ""
         }`}
         type="button"
         title="Mail"

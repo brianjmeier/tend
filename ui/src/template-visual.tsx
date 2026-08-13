@@ -5,12 +5,15 @@ import type { ComponentType } from "react"
 import PrBabysittersView from "../../examples/contexts/pr-babysitters/tend.view"
 import PrReviewersView from "../../examples/contexts/pr-reviewers/tend.view"
 import ShellsView from "../../examples/contexts/shells/tend.view"
-import WorkersView from "../../examples/contexts/workers/tend.view"
 import type { TendCanvasContext } from "./client"
 import {
   DefaultContextView,
+  Disclosure,
   RegionFrame,
   RegionTitle,
+  SessionCard,
+  SessionList,
+  SessionRow,
   TendViewProvider,
   type RegionProps,
   type SessionAffordances,
@@ -20,12 +23,13 @@ import "./styles.css"
 const parameters = new URLSearchParams(window.location.search)
 const empty = parameters.get("mode") === "empty"
 document.documentElement.dataset.appearance =
-  parameters.get("theme") === "dark" ? "dark" : "light"
+  parameters.get("theme") === "light" ? "light" : "dark"
 
 const session = (
   id: string,
   displayName: string,
   contextDraw: unknown,
+  agentDraw: unknown = null,
 ): TendCanvasContext["sessions"][number] => ({
   id,
   displayName,
@@ -33,8 +37,28 @@ const session = (
   machine: "local",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: contextDraw, agent: null },
+  card: { context: contextDraw, agent: agentDraw },
 })
+
+/* The Workers region demonstrates the deck: the frontline session's card
+   holds its delegated workers as compact rows, one click away. */
+function WorkersDeckView({ sessions }: RegionProps) {
+  const [head, ...inside] = sessions
+  if (head === undefined) return <SessionList />
+  return (
+    <SessionList>
+      <Disclosure
+        label={`the ${inside.length} workers inside ${head.displayName}`}
+        count={inside.length}
+        summary={<SessionCard session={head} />}
+      >
+        {inside.map((worker) => (
+          <SessionRow key={worker.id} session={worker} />
+        ))}
+      </Disclosure>
+    </SessionList>
+  )
+}
 
 const pullRequests = [
   {
@@ -87,20 +111,28 @@ const contexts: Array<{
       sessions: empty
         ? []
         : [
-            session("worker-15", "TEN-15 · Ship workers", {
-              title: "working",
-              chips: ["TEN-15", "Canvas"],
-              tone: "active",
-            }),
-            session("worker-16", "TEN-16 · Ship planner", {
-              title: "working",
-              chips: ["TEN-16", "Canvas"],
-              tone: "active",
-            }),
+            session(
+              "worker-15",
+              "Checkout implementation",
+              { key: "TEN-15", chips: ["TEN-15", "CANVAS"], tone: "active" },
+              { title: "reconciling the payment retry path" },
+            ),
+            session(
+              "worker-16",
+              "checkout-tests",
+              null,
+              { title: "rebasing onto main — tests green so far" },
+            ),
+            {
+              ...session("worker-17", "api-docs", null, {
+                title: "ready for review",
+              }),
+              alive: false,
+            },
           ],
       frame: null,
     },
-    View: WorkersView,
+    View: WorkersDeckView,
   },
   {
     context: {
@@ -158,7 +190,11 @@ const contexts: Array<{
       pendingVersion: null,
       sessions: empty
         ? []
-        : [session("plan-15", "TEN-15 · Ship workers", null)],
+        : [
+            session("plan-15", "TEN-15 · Ship workers", null, {
+              title: "drafting the plan",
+            }),
+          ],
       frame: null,
     },
     View: DefaultContextView,
@@ -174,13 +210,18 @@ const contexts: Array<{
       sessions: empty
         ? []
         : [
-            session("babysitter-40", "#40 · Canvas base", {
-              chips: ["#40"],
-            }),
-            session("babysitter-42", "#42 · Template views", {
-              chips: ["#42", "CI failing", "test"],
-              tone: "critical",
-            }),
+            session(
+              "babysitter-40",
+              "#40 · Canvas base",
+              { chips: ["#40"] },
+              { title: "rebasing onto main — tests green so far" },
+            ),
+            session(
+              "babysitter-42",
+              "#42 · Template views",
+              { chips: ["#42", "CI failing", "test"], tone: "critical" },
+              { title: "CI went red — I need a call on the fixture." },
+            ),
           ],
       frame: null,
     },
@@ -197,15 +238,22 @@ const contexts: Array<{
       sessions: empty
         ? []
         : [
-            session("reviewer-40", "#40 · Canvas base", {
-              title: "reviewing",
-              chips: ["#40"],
-            }),
-            session("reviewer-42", "#42 · Template views", {
-              title: "waiting",
-              chips: ["#42", "CI failing", "test"],
-              tone: "critical",
-            }),
+            session(
+              "reviewer-40",
+              "#40 · Canvas base",
+              { title: "reviewing", chips: ["#40"] },
+              { title: "reading the diff now" },
+            ),
+            session(
+              "reviewer-42",
+              "#42 · Template views",
+              {
+                title: "waiting",
+                chips: ["#42", "CI failing", "test"],
+                tone: "critical",
+              },
+              { title: "left two notes, nothing blocking" },
+            ),
           ],
       frame: null,
     },

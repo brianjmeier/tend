@@ -26,6 +26,7 @@ import {
   RegionTitle,
   SessionCard,
   SessionList,
+  SessionRow,
   SessionState,
   SessionTitle,
   Stamp,
@@ -1032,6 +1033,44 @@ describe("the authored middle", () => {
       </TendViewProvider>,
     )
     expect(view.getByText("idempotency worker")).toBeDefined()
+  })
+
+  test("a session row is the session in miniature — dot, name, the agent's word", () => {
+    const taken: string[] = []
+    const view = inRegion(
+      <SessionRow
+        session={{
+          ...aSession("worker-16", "checkout-tests"),
+          card: {
+            context: null,
+            agent: { title: "rebasing onto main — tests green so far" },
+          },
+        }}
+      />,
+      aContext(),
+      "context-title-0",
+      someAffordances({ takeOver: (session) => taken.push(session.id) }),
+    )
+
+    expect(
+      view.getByText("rebasing onto main — tests green so far"),
+    ).toBeDefined()
+    fireEvent.click(
+      view.getByRole("button", { name: "Open checkout-tests — running" }),
+    )
+    expect(taken).toEqual(["worker-16"])
+  })
+
+  test("a resting session row says so to the screen reader", () => {
+    const view = inRegion(
+      <SessionRow session={aSession("worker-17", "api-docs", false)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances(),
+    )
+    expect(
+      view.getByRole("button", { name: "Open api-docs — resting" }),
+    ).toBeDefined()
   })
 
   test("an external link leaves, marked as leaving", () => {
