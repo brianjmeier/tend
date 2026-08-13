@@ -116,7 +116,7 @@ describe("the PR Reviewers view", () => {
     expect(view.getByText("Stack #40 · 2 PRs")).toBeDefined()
     expect(view.getByText("on #40")).toBeDefined()
     expect(view.getByText("CI failing").closest(".session-card--critical")).not.toBeNull()
-    const links = view.getAllByRole("link", { name: "GitHub ↗" })
+    const links = view.getAllByRole("link", { name: "GitHub" })
     expect(links[1]?.getAttribute("href")).toBe(
       "https://github.com/brianjmeier/michiadas/pull/42",
     )
@@ -214,12 +214,10 @@ describe("the PR Reviewers view", () => {
     ).map((element) => element.getAttribute("aria-label") ?? element.textContent)
     expect(focusOrder).toEqual([
       "Open #42 · Top",
-      "GitHub ↗",
+      "GitHub",
       "Rename #42 · Top",
       "Archive #42 · Top",
       "Kill #42 · Top",
-      /* The card's own mail summary closes the row, after Tend's icons. */
-      "Mail for #42 · Top — 0 unread of 0",
     ])
   })
 

@@ -43,7 +43,7 @@ describe("the Shells view", () => {
 
     const button = view.getByRole("button", { name: "Open shell" })
     const emptyState = view.getByText("No shell sessions.")
-    expect(button.parentElement?.classList.contains("artifact-stack")).toBe(true)
+    expect(button.parentElement?.classList.contains("tend-stack")).toBe(true)
     expect(button.parentElement?.contains(emptyState)).toBe(true)
     fireEvent.click(button)
     expect(dispatched).toEqual([["open-shell", {}]])

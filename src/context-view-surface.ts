@@ -130,6 +130,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "SessionRow",
     "SessionState",
     "SessionTitle",
+    "Stack",
     "Stamp",
     "StatusNote",
     "TendViewProvider",

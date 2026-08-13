@@ -1,8 +1,6 @@
 import {
   ActionButton,
   CardShell,
-  Chip,
-  ChipRow,
   EmptyState,
   ExternalLink,
   SectionLabel,
@@ -135,11 +133,12 @@ export default function PrBabysittersView({
     if (session !== undefined) {
       return <SessionCard key={session.id} session={session} trailing={link} />
     }
-    const tone = checkTone(pullRequest)
     return (
       <CardShell
         key={`pr-${pullRequest.number}`}
-        tone={tone}
+        tone={checkTone(pullRequest)}
+        title={pullRequest.title}
+        chips={chipsFor(pullRequest)}
         trailing={
           <>
             <ActionButton
@@ -152,16 +151,7 @@ export default function PrBabysittersView({
             {link}
           </>
         }
-      >
-        <span className="session-card__title">{pullRequest.title}</span>
-        <ChipRow>
-          {chipsFor(pullRequest).map((chip) => (
-            <Chip key={chip} tone={tone === "active" ? "positive" : tone}>
-              {chip}
-            </Chip>
-          ))}
-        </ChipRow>
-      </CardShell>
+      />
     )
   }
 

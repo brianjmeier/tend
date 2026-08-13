@@ -33,6 +33,48 @@ afterEach(async () => {
 })
 
 describe("the copied context templates", () => {
+  test("template views are built from the design system, never the app's private classes", async () => {
+    /* The app stylesheet's class names are not authored surface: a view that
+       reaches for one is depending on pixels the design system never
+       promised, and it drifts the day the app changes. Everything a template
+       looks like must come through tend/ui — that is what makes the shipped
+       contexts one coherent canvas and the kit worth copying. */
+    const privateClassPrefixes = [
+      "artifact-",
+      "session-card",
+      "context-region",
+      "icon-action",
+      "compact-action",
+      "empty-context",
+      "tend-chip",
+      "tend-stack",
+      "disclosure",
+      "session-row",
+      "region-section",
+      "section-label",
+      "chip-row",
+      "quiet-link",
+      "action-button",
+    ]
+    for (const [id] of templates) {
+      const sources = await Array.fromAsync(
+        new Bun.Glob("**/*.tsx").scan({
+          cwd: join(import.meta.dir, id),
+          absolute: true,
+        }),
+      )
+      for (const file of sources) {
+        const source = await readFile(file, "utf8")
+        for (const prefix of privateClassPrefixes) {
+          expect(
+            source.includes(`className="${prefix}`),
+            `${file} reaches for the private class "${prefix}…" — compose tend/ui instead`,
+          ).toBe(false)
+        }
+      }
+    }
+  })
+
   test("keeps every call to action out of an agent's tools", async () => {
     const isolated = await mkdtemp(join(tmpdir(), "tend-template-access-"))
     const contextsRoot = join(isolated, "contexts")

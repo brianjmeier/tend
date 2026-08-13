@@ -467,13 +467,19 @@ export function ActionButton({
 export function CardShell({
   tone,
   sessionId,
+  title,
+  chips,
   trailing,
   children,
 }: {
   readonly tone?: DefaultCardDraw["tone"]
   readonly sessionId?: string
+  /** The row's one-line name, in the card's own face. */
+  readonly title?: string
+  /** Quiet facts under the title, toned with the shell. */
+  readonly chips?: readonly string[]
   readonly trailing?: ReactNode
-  readonly children: ReactNode
+  readonly children?: ReactNode
 }) {
   return (
     <article
@@ -482,12 +488,31 @@ export function CardShell({
       }`}
       {...(sessionId === undefined ? {} : { "data-session-id": sessionId })}
     >
-      <span className="session-card__body">{children}</span>
+      <span className="session-card__body">
+        {title === undefined ? null : (
+          <span className="session-card__title">{title}</span>
+        )}
+        {chips === undefined || chips.length === 0 ? null : (
+          <ChipRow>
+            {chips.map((chip, index) => (
+              <Chip key={`${index}-${chip}`} tone={chipToneOf(tone)}>
+                {chip}
+              </Chip>
+            ))}
+          </ChipRow>
+        )}
+        {children}
+      </span>
       {trailing === undefined ? null : (
         <div className="session-card__trailing">{trailing}</div>
       )}
     </article>
   )
+}
+
+/** The vertical rhythm a region interior stacks in — sections, rows, decks. */
+export function Stack({ children }: { readonly children: ReactNode }) {
+  return <div className="tend-stack">{children}</div>
 }
 
 /**
@@ -1372,18 +1397,12 @@ function DefaultRegionItemRow({
       </>
     )
   return (
-    <CardShell tone={item.tone} trailing={trailing}>
-      <span className="session-card__title">{item.title}</span>
-      {item.chips.length === 0 ? null : (
-        <ChipRow>
-          {item.chips.map((chip, index) => (
-            <Chip key={`${index}-${chip}`} tone={chipToneOf(item.tone)}>
-              {chip}
-            </Chip>
-          ))}
-        </ChipRow>
-      )}
-    </CardShell>
+    <CardShell
+      tone={item.tone}
+      title={item.title}
+      chips={item.chips}
+      trailing={trailing}
+    />
   )
 }
 

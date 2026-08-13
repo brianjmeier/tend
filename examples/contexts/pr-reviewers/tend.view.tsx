@@ -1,35 +1,34 @@
-import { useState } from "react"
 import {
-  Chip,
+  ActionButton,
+  CardShell,
   EmptyState,
+  ExternalLink,
+  SectionLabel,
   SessionCard,
   SessionList,
+  tokens,
   type RegionProps,
 } from "tend/ui"
 
-import type { PullRequest, ReviewerCard, ReviewerRegion } from "./types"
+import type {
+  PullRequest,
+  ReviewerCard,
+  ReviewerRegion,
+} from "./types"
 
-const laneStyle = { display: "grid", gap: 12 } as const
+type Session = RegionProps<ReviewerRegion, ReviewerCard>["sessions"][number]
 
-const laneTitleStyle = {
-  margin: 0,
-  color: "var(--muted)",
-  fontFamily: "var(--sans)",
-  fontSize: 9,
-  fontWeight: 700,
-  letterSpacing: "0.13em",
-  textTransform: "uppercase",
-} as const
-
-const chipRowStyle = {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: 6,
-} as const
-
+/* The fallback join only: a session whose card has not been drawn yet is
+   matched by the number in its display name. Once the loop draws the card,
+   the slot's own `key` is the correlation and the name is just a name. */
 const numberFrom = (displayName: string): number | undefined => {
   const match = displayName.match(/^#([1-9][0-9]*) · /)
   return match === null ? undefined : Number(match[1])
+}
+
+const numberOf = (session: Session): number | undefined => {
+  const key = session.card.context?.key
+  return key === undefined ? numberFrom(session.displayName) : Number(key)
 }
 
 const checkTone = (pullRequest: PullRequest): "neutral" | "active" | "critical" =>
@@ -97,60 +96,12 @@ const stackInfo = (pullRequests: PullRequest[]) => {
     }))
 }
 
-function GitHubLink({ pullRequest }: { pullRequest: PullRequest }) {
-  return (
-    <a
-      className="artifact-action"
-      href={pullRequest.url}
-      target="_blank"
-      rel="noreferrer"
-    >
-      GitHub ↗
-    </a>
-  )
-}
-
-function ReviewButton({
-  pullRequest,
-  dispatch,
-}: {
-  pullRequest: PullRequest
-  dispatch: RegionProps["dispatch"]
-}) {
-  const [pending, setPending] = useState(false)
-  const [error, setError] = useState<string>()
-  return (
-    <span style={{ display: "grid", gap: 4 }}>
-      <button
-        className="artifact-action"
-        type="button"
-        disabled={pending}
-        aria-busy={pending || undefined}
-        onClick={() => {
-          setPending(true)
-          setError(undefined)
-          void dispatch("review", { number: pullRequest.number }).then(
-            () => setPending(false),
-            (failure) => {
-              setPending(false)
-              setError(
-                failure instanceof Error ? failure.message : String(failure),
-              )
-            },
-          )
-        }}
-      >
-        Review
-      </button>
-      {error === undefined ? null : <span role="alert">{error}</span>}
-    </span>
-  )
-}
-
 /**
  * Every incoming review request is drawn — with its stack, its CI state, a
- * Review call to action, and a link out. Nothing here has a session until the
- * user chooses Review; the ones that do wear their session's card instead.
+ * Review call to action, and a link out. Nothing here has a session until
+ * the user chooses Review; the ones that do wear their session's card
+ * instead. Everything visual is the kit; this file keeps only what the
+ * context knows — what a stack is, and which pull request a session serves.
  */
 export default function PrReviewersView({
   draw,
@@ -163,47 +114,40 @@ export default function PrReviewersView({
   }
   const sessionByNumber = new Map(
     sessions.flatMap((session) => {
-      const number = numberFrom(session.displayName)
+      const number = numberOf(session)
       return number === undefined ? [] : [[number, session] as const]
     }),
   )
   const knownNumbers = new Set(pullRequests.map(({ number }) => number))
   const unplaced = sessions.filter(
-    (session) => !knownNumbers.has(numberFrom(session.displayName) ?? -1),
+    (session) => !knownNumbers.has(numberOf(session) ?? -1),
   )
 
   const row = (pullRequest: PullRequest) => {
     const session = sessionByNumber.get(pullRequest.number)
+    const link = <ExternalLink href={pullRequest.url}>GitHub</ExternalLink>
     if (session !== undefined) {
-      return (
-        <SessionCard
-          key={session.id}
-          session={session}
-          trailing={<GitHubLink pullRequest={pullRequest} />}
-        />
-      )
+      return <SessionCard key={session.id} session={session} trailing={link} />
     }
-    const tone = checkTone(pullRequest)
     return (
-      <article
-        className={`session-card${tone === "neutral" ? "" : ` session-card--${tone}`}`}
+      <CardShell
         key={`pr-${pullRequest.number}`}
-        style={{ cursor: "default" }}
-      >
-        <span className="session-card__body">
-          <span className="session-card__title">{pullRequest.title}</span>
-          <span style={chipRowStyle}>
-            {chipsFor(pullRequest).map((chip) => (
-              /* The chip palette says `positive` where a card says `active`. */
-              <Chip key={chip} tone={tone === "active" ? "positive" : tone}>
-                {chip}
-              </Chip>
-            ))}
-          </span>
-        </span>
-        <ReviewButton pullRequest={pullRequest} dispatch={dispatch} />
-        <GitHubLink pullRequest={pullRequest} />
-      </article>
+        tone={checkTone(pullRequest)}
+        title={pullRequest.title}
+        chips={chipsFor(pullRequest)}
+        trailing={
+          <>
+            <ActionButton
+              action="review"
+              input={{ number: pullRequest.number }}
+              dispatch={dispatch}
+            >
+              Review
+            </ActionButton>
+            {link}
+          </>
+        }
+      />
     )
   }
 
@@ -212,10 +156,13 @@ export default function PrReviewersView({
       {stackInfo(pullRequests).map((stack) => {
         if (stack.members.length === 1) return row(stack.members[0]!)
         return (
-          <section key={stack.root} style={laneStyle}>
-            <p style={laneTitleStyle}>
+          <section
+            key={stack.root}
+            style={{ display: "grid", gap: tokens.space[3] }}
+          >
+            <SectionLabel>
               {`Stack #${stack.root} · ${stack.members.length} PRs`}
-            </p>
+            </SectionLabel>
             {stack.members.map((pullRequest) => {
               const parent = stack.parentOf(pullRequest)
               return (
@@ -228,7 +175,14 @@ export default function PrReviewersView({
                   }}
                 >
                   {parent === undefined ? null : (
-                    <p style={{ margin: 0, color: "var(--muted)", fontSize: 10 }}>
+                    <p
+                      style={{
+                        margin: 0,
+                        color: tokens.color.muted,
+                        fontFamily: tokens.font.sans,
+                        fontSize: 10,
+                      }}
+                    >
                       {`on #${parent.number}`}
                     </p>
                   )}

@@ -148,7 +148,7 @@ describe("the PR Reviewers context", () => {
     expect(recording.drawn).toEqual([
       [
         "reviewer-1",
-        { title: "reviewing", chips: ["#42", "CI running"], tone: "active" },
+        { key: "42", title: "reviewing", chips: ["#42", "CI running"], tone: "active" },
       ],
     ])
   })
@@ -302,7 +302,7 @@ describe("the PR Reviewers context", () => {
     expect(recording.archived).toEqual([])
     expect(recording.drawn).toContainEqual([
       "reviewed",
-      { title: "reviewing", chips: ["#42", "CI running"], tone: "active" },
+      { key: "42", title: "reviewing", chips: ["#42", "CI running"], tone: "active" },
     ])
     expect(recording.regions).toEqual([{ pullRequests: [pullRequest] }])
   })
