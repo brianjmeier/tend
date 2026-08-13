@@ -172,6 +172,37 @@ proven by a *draw* rather than a view. The plan should be amended — the
 planner's proof shifts from "view dispatch alongside grouping" to
 "the default region draw carries grouping and dispatch with no view".
 
+### 2.3 The calm pass (`b78ecc9b`, `de3c3fbd`) — Brian's direction, 2026-08-13
+
+Directive: the landing is cleaner than the app; match it, keep the
+sketch; dark becomes the default; the child-workers treatment is too
+big — think in UI elements, transitions, things inside other things.
+Executed against screenshots of both surfaces:
+
+- **Layer by value.** Dark now separates with a three-step warm ramp
+  (ground → region → card) behind new `--region-border` /
+  `--card-border` / `--region-shadow` tokens: light keeps its ink
+  lines, dark drops them to a whisper and one soft shadow — the
+  landing's ramp. Grain up a notch.
+- **Calm cards.** Tone is a leading-edge tick, never a ring; active
+  adds nothing (the RUNNING stamp already says it — a living state gets
+  the stamp, resting prints). Neutral chips sit back as soft tokens.
+  Machine affordances (icons, an empty mailbox) reveal on hover/focus;
+  news (unread, refusals) stays visible on its own. Section labels
+  close with the landing's short rule.
+- **The deck.** `Disclosure` reimagined: closed, the holder's card sits
+  on two peeking sheets with a count badge — containment visible,
+  contents not; one click unfolds `SessionRow` miniatures (liveness
+  dot · name · the agent's latest word in the hand) inside the holder's
+  footprint. Nothing inside renders until asked for. `SessionRow`
+  joined the published surface.
+- **Dark default** across shell settings default, serde default,
+  bootstrap pin, and renderer fallback; light is the choice.
+- Harness defaults dark; its Workers region demonstrates the deck and
+  its fixtures speak in the agent's hand. Evidence: `before-dark.png` /
+  `round2-dark.png` / `round2-light.png` / `after-dark-deck-open.png`
+  at the worktree root (untracked).
+
 ## 3. The rest of the plan (proposal, in order)
 
 ### 3.1 Publish the visual contract; split the stylesheet
