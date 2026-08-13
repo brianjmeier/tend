@@ -939,9 +939,11 @@ const authorOf = (
       : { voice: "print", name: "you" }
 
 /**
- * The default card's mail affordances (§9): the snapshot's summary as an
+ * The mail affordances as composable source: the snapshot's summary as an
  * unread count, a drawer that fetches bodies only once it is opened, and the
- * user's own line into the mailbox.
+ * user's own line into the mailbox. The default card deliberately does not
+ * render this — on the canvas you glance; you talk to a session inside the
+ * session. It stays published for a view that wants a mailbox anyway.
  *
  * The read cursor is this renderer's presentation and nothing else (§11,
  * decision 6): unread is whatever the mailbox's revision has run past what
@@ -1189,7 +1191,6 @@ export function SessionCard({
             <span>{failure}</span>
           </div>
         )}
-        <SessionMail session={session} />
       </article>
     </SessionEditContext.Provider>
   )

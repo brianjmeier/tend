@@ -26,6 +26,7 @@ import {
   RegionTitle,
   SessionCard,
   SessionList,
+  SessionMail,
   SessionRow,
   SessionState,
   SessionTitle,
@@ -384,11 +385,11 @@ describe("a session card's authored trailing action", () => {
       }),
     )
 
-    /* Open body, the author's trailing action, Tend's three icons, then the
-       card's own mail summary at the foot. */
+    /* Open body, then the machine edge: the author's trailing action ahead
+       of Tend's three icons. Mail lives inside the session, not here. */
     expect(
       view.getAllByRole("button").map((button) => button.textContent),
-    ).toEqual(["PR #15running", "Plan", "", "", "", "0"])
+    ).toEqual(["PR #15running", "Plan", "", "", ""])
     fireEvent.click(view.getByRole("button", { name: "Plan" }))
     expect(reached).toEqual(["plan"])
   })
@@ -534,7 +535,7 @@ describe("the card's mail", () => {
 
   test("counts the revisions the card's own cursor has not seen", () => {
     const view = inRegion(
-      <SessionCard session={withMail(3, 3)} />,
+      <SessionMail session={withMail(3, 3)} />,
       aContext(),
       "context-title-0",
       someAffordances(),
@@ -550,7 +551,7 @@ describe("the card's mail", () => {
 
   test("an unspoken-to mailbox has nothing unread", () => {
     const view = inRegion(
-      <SessionCard session={withMail(0, 0)} />,
+      <SessionMail session={withMail(0, 0)} />,
       aContext(),
       "context-title-0",
       someAffordances(),
@@ -563,7 +564,7 @@ describe("the card's mail", () => {
   })
 
   test("without affordances the card offers no mail at all", () => {
-    const view = inRegion(<SessionCard session={withMail(3, 3)} />)
+    const view = inRegion(<SessionMail session={withMail(3, 3)} />)
 
     expect(view.container.querySelector(".session-card__mail")).toBeNull()
   })
@@ -571,7 +572,7 @@ describe("the card's mail", () => {
   test("the drawer fetches nothing until it is opened", async () => {
     const asked: number[] = []
     const view = inRegion(
-      <SessionCard session={withMail(1, 1)} />,
+      <SessionMail session={withMail(1, 1)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -595,7 +596,7 @@ describe("the card's mail", () => {
 
   test("every author prints in its own voice — the agent's in the hand", async () => {
     const view = inRegion(
-      <SessionCard session={withMail(3, 3)} />,
+      <SessionMail session={withMail(3, 3)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -633,7 +634,7 @@ describe("the card's mail", () => {
     )
     const asked: number[] = []
     const view = inRegion(
-      <SessionCard session={withMail(40, 40)} />,
+      <SessionMail session={withMail(40, 40)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -655,7 +656,7 @@ describe("the card's mail", () => {
 
   test("reading the mailbox advances the card's cursor past what it showed", async () => {
     const view = inRegion(
-      <SessionCard session={withMail(2, 2)} />,
+      <SessionMail session={withMail(2, 2)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -676,7 +677,7 @@ describe("the card's mail", () => {
 
   test("a mailbox that will not open says why, and stays unread", async () => {
     const view = inRegion(
-      <SessionCard session={withMail(2, 2)} />,
+      <SessionMail session={withMail(2, 2)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -699,7 +700,7 @@ describe("the card's mail", () => {
     const spoken: Array<{ id: string; body: string }> = []
     const held: TendSessionMessage[] = []
     const view = inRegion(
-      <SessionCard session={withMail(0, 0)} />,
+      <SessionMail session={withMail(0, 0)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -727,7 +728,7 @@ describe("the card's mail", () => {
 
   test("a refused send prints the daemon's sentence where the person is typing", async () => {
     const view = inRegion(
-      <SessionCard session={withMail(0, 0)} />,
+      <SessionMail session={withMail(0, 0)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -757,7 +758,7 @@ describe("the card's mail", () => {
   test("an empty line is not speech — nothing is sent", async () => {
     let sends = 0
     const view = inRegion(
-      <SessionCard session={withMail(0, 0)} />,
+      <SessionMail session={withMail(0, 0)} />,
       aContext(),
       "context-title-0",
       someAffordances({
