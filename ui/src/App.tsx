@@ -972,9 +972,6 @@ export function TendApp({
       contextsDirectory: String(
         data.get("contextsDirectory") ?? settingsDraft.contextsDirectory,
       ),
-      repositoryPath: String(
-        data.get("repositoryPath") ?? settingsDraft.repositoryPath,
-      ),
     }
   }
 
@@ -1425,13 +1422,6 @@ export function TendApp({
                   label="Contexts directory"
                   name="contextsDirectory"
                   defaultValue={settingsDraft.contextsDirectory}
-                  disabled={false}
-                  suggest={directorySuggestions}
-                />
-                <PathField
-                  label="Repository path"
-                  name="repositoryPath"
-                  defaultValue={settingsDraft.repositoryPath}
                   disabled={false}
                   suggest={directorySuggestions}
                 />

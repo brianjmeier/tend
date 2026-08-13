@@ -29,7 +29,6 @@ const settings: TendSettings = {
   appearance: "light",
   contextOrder: "recent",
   contextsDirectory: "/Users/sample/.config/tend/contexts",
-  repositoryPath: "/Users/sample/dev/tend",
 }
 
 const bootstrapPayload = (overrides: Record<string, unknown> = {}) => ({

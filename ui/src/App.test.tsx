@@ -79,7 +79,6 @@ const someSettings: TendSettings = {
   appearance: "light",
   contextOrder: "recent",
   contextsDirectory: "/Users/sample/.config/tend/contexts",
-  repositoryPath: "/Users/sample/dev",
 }
 
 const aSession = (
@@ -1582,9 +1581,7 @@ describe("settings", () => {
     expect(
       (view.getByLabelText("Contexts directory") as HTMLInputElement).value,
     ).toBe("/Users/sample/.config/tend/contexts")
-    expect(
-      (view.getByLabelText("Repository path") as HTMLInputElement).value,
-    ).toBe("/Users/sample/dev")
+    expect(view.queryByLabelText("Repository path")).toBeNull()
     const [light, dark] = view.getAllByRole("radio") as HTMLInputElement[]
     expect(light?.checked).toBe(true)
     expect(dark?.checked).toBe(false)
@@ -1616,7 +1613,6 @@ describe("settings", () => {
       appearance: "dark",
       contextOrder: "recent",
       contextsDirectory: "/Users/sample/.config/tend/contexts",
-      repositoryPath: "/Users/sample/dev",
     })
   })
 

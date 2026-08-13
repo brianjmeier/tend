@@ -1266,8 +1266,7 @@ mod tests {
         std::fs::remove_dir_all(directory).expect("remove retirement fixture");
     }
 
-    /// Exactly five flags, and the settings' `repository_path` deliberately not
-    /// among them: the rebuilt daemon derives its state directory from the
+    /// Exactly five flags: the daemon derives its state directory from the
     /// socket path and holds no repository and no registry. A flag added here
     /// is a flag the daemon has to be taught to refuse or obey — the command
     /// line is a wire contract like any other.
@@ -1276,7 +1275,7 @@ mod tests {
         let settings = TendSettings {
             appearance: Default::default(),
             contexts_directory: "/contexts".into(),
-            repository_path: "/repository".into(),
+            repository_path: None,
             context_order: Default::default(),
             board_enabled: false,
         };

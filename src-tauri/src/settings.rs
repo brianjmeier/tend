@@ -44,7 +44,13 @@ pub struct TendSettings {
     #[serde(default)]
     pub appearance: TendAppearance,
     pub contexts_directory: String,
-    pub repository_path: String,
+    /// 0.1.10 and earlier wrote a repository path here; nothing ever consumed
+    /// it. The field exists only so an old file still decodes — a save drops
+    /// the key, which is the whole migration. (A downgrade past that save
+    /// would find the key missing and refuse the file; restoring the old
+    /// line by hand is the recovery.)
+    #[serde(default, skip_serializing)]
+    pub repository_path: Option<String>,
     /// Recent is the ordinary canvas policy. Omitting it keeps a default
     /// settings file readable by builds that predate ordering.
     #[serde(default, skip_serializing_if = "context_order_is_recent")]
@@ -64,7 +70,7 @@ impl TendSettings {
                 .join(".config/tend/contexts")
                 .to_string_lossy()
                 .into_owned(),
-            repository_path: home_directory.to_string_lossy().into_owned(),
+            repository_path: None,
             context_order: TendContextOrder::Recent,
             board_enabled: false,
         }
@@ -106,9 +112,7 @@ fn is_unambiguous_absolute_path(value: &str) -> bool {
 }
 
 pub fn validate_settings(settings: &TendSettings) -> Result<(), &'static str> {
-    if is_unambiguous_absolute_path(&settings.contexts_directory)
-        && is_unambiguous_absolute_path(&settings.repository_path)
-    {
+    if is_unambiguous_absolute_path(&settings.contexts_directory) {
         Ok(())
     } else {
         Err(INVALID_SETTINGS_MESSAGE)
@@ -246,7 +250,7 @@ mod tests {
         let invalid = TendSettings {
             appearance: Default::default(),
             contexts_directory: "/Users/brian/.config/tend/../other".into(),
-            repository_path: "relative/repository".into(),
+            repository_path: None,
             context_order: Default::default(),
             board_enabled: false,
         };
@@ -260,14 +264,14 @@ mod tests {
     #[test]
     fn settings_reject_untrimmed_and_nul_paths() {
         for invalid_path in [
-            " /Users/tester/repo",
-            "/Users/tester/repo ",
-            "/Users/tester/\0repo",
+            " /Users/tester/contexts",
+            "/Users/tester/contexts ",
+            "/Users/tester/\0contexts",
         ] {
             let settings = TendSettings {
                 appearance: Default::default(),
-                contexts_directory: "/Users/tester/.config/tend/contexts".into(),
-                repository_path: invalid_path.into(),
+                contexts_directory: invalid_path.into(),
+                repository_path: None,
                 context_order: Default::default(),
                 board_enabled: false,
             };
@@ -278,6 +282,20 @@ mod tests {
                 "accepted {invalid_path:?}",
             );
         }
+    }
+
+    /// 0.1.10 and earlier wrote `repositoryPath`; nothing consumed it. An old
+    /// file must still decode, and the next save must drop the key for good.
+    #[test]
+    fn settings_tolerate_and_shed_the_legacy_repository_path() {
+        let decoded = serde_json::from_str::<TendSettings>(
+            r#"{"contextsDirectory":"/contexts","repositoryPath":"/repo"}"#,
+        )
+        .expect("a 0.1.10 settings file decodes");
+        assert_eq!(decoded.repository_path.as_deref(), Some("/repo"));
+
+        let encoded = serde_json::to_value(decoded).expect("serialize migrated settings");
+        assert!(encoded.get("repositoryPath").is_none());
     }
 
     #[test]
@@ -370,7 +388,7 @@ mod tests {
         let custom = TendSettings {
             appearance: Default::default(),
             contexts_directory: custom_contexts_directory.to_string_lossy().into_owned(),
-            repository_path: directory.join("repository").to_string_lossy().into_owned(),
+            repository_path: None,
             context_order: Default::default(),
             board_enabled: false,
         };

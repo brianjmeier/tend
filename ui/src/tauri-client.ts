@@ -467,7 +467,7 @@ const createNativeCanvasTransportDecoder = (
 }
 
 const decodeNativeSettings = (value: unknown): TendSettings => {
-  const keys = ["appearance", "contextsDirectory", "repositoryPath"]
+  const keys = ["appearance", "contextsDirectory"]
   /* The shell still serializes the retired board flag when an old settings
      file carries it; tolerated and dropped here until the shell's settings
      surface is trimmed with the take-over work. */
@@ -484,8 +484,7 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
     (Object.hasOwn(value, "contextOrder") &&
       value.contextOrder !== "recent" &&
       value.contextOrder !== "directory") ||
-    !isUnambiguousAbsolutePath(value.contextsDirectory) ||
-    !isUnambiguousAbsolutePath(value.repositoryPath)
+    !isUnambiguousAbsolutePath(value.contextsDirectory)
   ) {
     throw new Error(
       "Tend received an invalid response from its native settings service.",
@@ -496,7 +495,6 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
     contextOrder:
       value.contextOrder === "directory" ? "directory" : "recent",
     contextsDirectory: value.contextsDirectory,
-    repositoryPath: value.repositoryPath,
   }
 }
 

@@ -14,7 +14,6 @@ const someSettings: TendSettings = {
   appearance: "light",
   contextOrder: "recent",
   contextsDirectory: "/Users/sample/.config/tend/contexts",
-  repositoryPath: "/Users/sample/dev",
 }
 
 describe("the visual client", () => {

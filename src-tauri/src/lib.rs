@@ -629,7 +629,7 @@ mod tests {
             settings: TendSettings {
                 appearance: Default::default(),
                 contexts_directory: "/contexts".into(),
-                repository_path: "/repository".into(),
+                repository_path: None,
                 context_order: Default::default(),
                 board_enabled: false,
             },
@@ -648,7 +648,6 @@ mod tests {
                 "settings": {
                     "appearance": "dark",
                     "contextsDirectory": "/contexts",
-                    "repositoryPath": "/repository",
                 },
                 "daemon": { "status": "joined" },
                 "loginAutostartEnabled": false,
