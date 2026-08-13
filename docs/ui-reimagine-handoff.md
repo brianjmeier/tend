@@ -49,11 +49,19 @@ deliberately not done) serves three hands:
    single thin component of domain knowledge only. The PR twins are ~25
    lines each (`act`/`cta`/`empty` + types); workers is "group by
    project" + an empty state.
-2. **The high middle** — policies, pinned on the `tend/ui` surface:
-   - `PullRequestStack` — the whole GitHub policy: CI tone/chips,
-     CTA→dispatch, session join, branch-name chaining (cross-repo never
-     parents), the navigable tree, unplaced tail, empty sentence. The
-     kit owns a minimal `PullRequest` type (structural floor).
+2. **The high middle** — split by Brian's ruling (2026-08-13): a policy
+   about a *workflow* is source we give the user, never a `tend/ui`
+   export ("Tend renders the workflow; it never defines one" —
+   AGENTS.md), while a policy about *drawing* stays in the kit. So
+   `PullRequestStack` — the whole GitHub policy: CI tone/chips,
+   CTA→dispatch, session join, branch-name chaining (cross-repo never
+   parents), the `PullRequest` structural floor — moved out to
+   `examples/ui/pull-request-stack.tsx`, the shared template-side layer
+   the twins import as `@ui/pull-request-stack` (§9's shared `ui`
+   directory beside the contexts root); it composes the kit and names no
+   class of its own, so the stylesheet is unchanged and the ratchet
+   sweeps it with the templates. The generic policies stay pinned on
+   `tend/ui`:
    - `TreeStack` + `treeOf` — any forest as navigable stacks; cycles and
      orphans root their own tree (nothing hidden). Owns its
      `SessionList` container and the `unplaced` tail.

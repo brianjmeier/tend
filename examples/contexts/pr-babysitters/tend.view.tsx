@@ -1,4 +1,5 @@
-import { PullRequestStack, type RegionProps } from "tend/ui"
+import type { RegionProps } from "tend/ui"
+import { PullRequestStack } from "@ui/pull-request-stack"
 
 import type { BabysitterCard, BabysitterRegion } from "./types"
 
@@ -7,8 +8,8 @@ import type { BabysitterCard, BabysitterRegion } from "./types"
  * drawn whether or not a session is babysitting it. A pull request the
  * user has not started wears its CI state and a Babysit call to action;
  * the one they started wears its session's card instead. The whole policy
- * is the kit's `PullRequestStack`; this file keeps only the context's
- * words.
+ * is the shared `@ui/pull-request-stack` — source you own; this file keeps
+ * only the context's words.
  */
 export default function PrBabysittersView({
   draw,

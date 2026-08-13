@@ -7,7 +7,13 @@
     "paths": {
       "tend": ["src/tend/index.ts"],
       "tend/terminals": ["src/tend/terminals.ts"],
-      "tend/ui": ["ui/src/tend-ui.tsx"]
+      "tend/ui": ["ui/src/tend-ui.tsx"],
+      /* The shared component layer, as a context meets it: `@ui/…` resolves
+         into the `ui` directory beside the contexts root — here
+         `examples/ui`, the same derivation the build performs
+         (`src/context-view.ts`) and the installed types declare
+         (`src/install-context-types.ts`). */
+      "@ui/*": ["examples/ui/*"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx"]

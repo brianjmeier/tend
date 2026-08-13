@@ -5,7 +5,11 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve, sep } from "node:path"
 
 import { buildAndLoadContext } from "../../src/context-build"
-import { buildContextViewModule } from "../../src/context-view"
+import {
+  buildContextViewModule,
+  sharedUiProbeRootsFor,
+  sharedUiResolvePlugin,
+} from "../../src/context-view"
 import { startContextHosting } from "../../src/context-hosting"
 import { createSessionHost } from "../../src/session-host"
 import { openStateWriter } from "../../src/state-writer"
@@ -26,6 +30,11 @@ const userOnlyActions: Readonly<Record<string, string>> = {
   "pr-babysitters": "babysit",
   "pr-reviewers": "review",
 }
+
+/* The shared component layer these templates import as `@ui/…`: the `ui`
+   directory beside this contexts root, the same derivation the view build
+   makes (`src/context-view.ts`). */
+const sharedUi = join(import.meta.dir, "..", "ui")
 
 const hosted: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -60,10 +69,15 @@ describe("the copied context templates", () => {
       "quiet-link",
       "action-button",
     ]
-    for (const [id] of templates) {
+    /* The shipped shared layer is swept with them (2026-08-13): a workflow
+       policy that moved out of the kit into `@ui/…` is still source we hand
+       the user, so it composes tend/ui exactly as a template does — it draws
+       through the kit's components and names no class of its own. */
+    const swept = [...templates.map(([id]) => join(import.meta.dir, id)), sharedUi]
+    for (const directory of swept) {
       const sources = await Array.fromAsync(
         new Bun.Glob("**/*.tsx").scan({
-          cwd: join(import.meta.dir, id),
+          cwd: directory,
           absolute: true,
         }),
       )
@@ -127,9 +141,15 @@ describe("the copied context templates", () => {
         join(tmpdir(), `tend-template-${id}-`),
       )
       try {
-        const copiedDirectory = join(isolated, id)
+        /* The copy stands in the layout a user's own contexts have — the
+           context one level under a contexts root, the shared components in
+           `ui` beside that root — because `@ui/…` resolves off exactly that
+           shape, and a template that imports the shared layer has to build
+           where it really lands. */
+        const copiedDirectory = join(isolated, "contexts", id)
         const stateDirectory = join(isolated, "state")
         await cp(join(import.meta.dir, id), copiedDirectory, { recursive: true })
+        await cp(sharedUi, join(isolated, "ui"), { recursive: true })
         const context = await buildAndLoadContext({
           entryPath: join(copiedDirectory, "tend.context.ts"),
           directoryName: id,
@@ -153,6 +173,10 @@ describe("the copied context templates", () => {
           entrypoints: testFiles,
           outdir: join(isolated, "test-build"),
           target: "bun",
+          /* A template's own tests reach the shared layer through the same
+             alias its view does, so they compile against the real files
+             beside the contexts root — never a stub. */
+          plugins: [sharedUiResolvePlugin(sharedUiProbeRootsFor(copiedDirectory))],
           external: [
             "bun:test",
             "happy-dom",

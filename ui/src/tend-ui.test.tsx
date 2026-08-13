@@ -25,7 +25,6 @@ import {
   EmptyState,
   ExternalLink,
   GroupedSections,
-  PullRequestStack,
   RegionFrame,
   RegionTitle,
   Section,
@@ -1559,48 +1558,5 @@ describe("the high middle", () => {
     /* And the new card is the one that is free to act. */
     const fresh = view.getByRole("button", { name: "Plan REG-9" })
     expect((fresh as HTMLButtonElement).disabled).toBe(false)
-  })
-
-  test("a PR stack's plate carries the fire its session card wears", () => {
-    const aPullRequest = (
-      number: number,
-      baseRefName: string,
-    ): Parameters<typeof PullRequestStack>[0]["pullRequests"][number] => ({
-      number,
-      title: `PR #${number}`,
-      url: `https://github.com/tend/tend/pull/${number}`,
-      headRefName: `pr-${number}`,
-      baseRefName,
-      isCrossRepository: false,
-      checks: { state: "passing", failing: [] },
-    })
-    const babysitter: TendCanvasSession = {
-      ...aSession("sess-41", "#41 · babysitting"),
-      card: {
-        context: null,
-        agent: { title: "CodeRabbit will not re-review", tone: "critical" },
-      },
-    }
-    const view = inRegion(
-      <PullRequestStack
-        pullRequests={[aPullRequest(40, "main"), aPullRequest(41, "pr-40")]}
-        act="babysit"
-        cta="Babysit"
-        empty="No open pull requests."
-        dispatch={() => Promise.resolve({})}
-      />,
-      aContext({ sessions: [babysitter] }),
-    )
-
-    /* The card is critical although CI is green — the plate has to say the
-       same thing, or stacking hides the agent that is stuck. */
-    expect(
-      view.container.querySelector('[data-session-id="sess-41"]')?.className,
-    ).toContain("session-card--critical")
-    expect(
-      view
-        .getByRole("button", { name: "Stack #40" })
-        .querySelector(".card-stack__fire--critical"),
-    ).not.toBeNull()
   })
 })
