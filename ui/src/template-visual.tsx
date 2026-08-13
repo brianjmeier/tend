@@ -2,15 +2,19 @@ import { Leaf } from "lucide-react"
 import { createRoot } from "react-dom/client"
 import type { ComponentType } from "react"
 
-import PlannerView from "../../examples/contexts/planner/tend.view"
 import PrBabysittersView from "../../examples/contexts/pr-babysitters/tend.view"
 import PrReviewersView from "../../examples/contexts/pr-reviewers/tend.view"
 import ShellsView from "../../examples/contexts/shells/tend.view"
-import WorkersView from "../../examples/contexts/workers/tend.view"
 import type { TendCanvasContext } from "./client"
 import {
+  DefaultContextView,
+  Disclosure,
   RegionFrame,
   RegionTitle,
+  Section,
+  SessionCard,
+  SessionList,
+  Stack,
   TendViewProvider,
   type RegionProps,
   type SessionAffordances,
@@ -20,12 +24,13 @@ import "./styles.css"
 const parameters = new URLSearchParams(window.location.search)
 const empty = parameters.get("mode") === "empty"
 document.documentElement.dataset.appearance =
-  parameters.get("theme") === "dark" ? "dark" : "light"
+  parameters.get("theme") === "light" ? "light" : "dark"
 
 const session = (
   id: string,
   displayName: string,
   contextDraw: unknown,
+  agentDraw: unknown = null,
 ): TendCanvasContext["sessions"][number] => ({
   id,
   displayName,
@@ -33,8 +38,43 @@ const session = (
   machine: "local",
   terminal: "zellij",
   mail: { revision: 0, count: 0 },
-  card: { context: contextDraw, agent: null },
+  card: { context: contextDraw, agent: agentDraw },
 })
+
+/* The Workers region demonstrates the fold at both scales: projects are
+   sections that fold to their headers, and inside one, the frontline
+   session's card is a deck holding its delegated workers — the same mark
+   on the section's eyebrow and the card's edge. */
+function WorkersProjectsView({ sessions }: RegionProps) {
+  const [head, ...rest] = sessions
+  if (head === undefined) return <SessionList />
+  const inside = rest.slice(0, -1)
+  const loose = rest.slice(-1)
+  return (
+    <Stack>
+      <Section label="Canvas" count={1}>
+        <Disclosure
+          label={`the ${inside.length} workers inside ${head.displayName}`}
+          count={inside.length}
+          summary={<SessionCard session={head} />}
+        >
+          {inside.map((worker) => (
+            <div key={worker.id} style={{ paddingLeft: 22 }}>
+              <SessionCard session={worker} />
+            </div>
+          ))}
+        </Disclosure>
+      </Section>
+      {loose.length === 0 ? null : (
+        <Section label="No project" count={loose.length}>
+          {loose.map((worker) => (
+            <SessionCard key={worker.id} session={worker} />
+          ))}
+        </Section>
+      )}
+    </Stack>
+  )
+}
 
 const pullRequests = [
   {
@@ -56,6 +96,38 @@ const pullRequests = [
     baseRefName: "canvas-base",
     isCrossRepository: false,
     checks: { state: "failing" as const, failing: ["test"] },
+  },
+  /* The tree is not linear: #43 forks off #40 beside #42, and each branch
+     grows on — two stacks that share a base. */
+  {
+    number: 43,
+    title: "Board drag",
+    url: "https://github.com/brianjmeier/michiadas/pull/43",
+    state: "OPEN",
+    headRefName: "board-drag",
+    baseRefName: "canvas-base",
+    isCrossRepository: false,
+    checks: { state: "passing" as const, failing: [] },
+  },
+  {
+    number: 44,
+    title: "Board drop",
+    url: "https://github.com/brianjmeier/michiadas/pull/44",
+    state: "OPEN",
+    headRefName: "board-drop",
+    baseRefName: "board-drag",
+    isCrossRepository: false,
+    checks: { state: "running" as const, failing: [] },
+  },
+  {
+    number: 45,
+    title: "Template polish",
+    url: "https://github.com/brianjmeier/michiadas/pull/45",
+    state: "OPEN",
+    headRefName: "template-polish",
+    baseRefName: "template-views",
+    isCrossRepository: false,
+    checks: { state: "passing" as const, failing: [] },
   },
 ]
 
@@ -87,58 +159,99 @@ const contexts: Array<{
       sessions: empty
         ? []
         : [
-            session("worker-15", "TEN-15 · Ship workers", {
-              title: "working",
-              chips: ["TEN-15", "Canvas"],
-              tone: "active",
-            }),
-            session("worker-16", "TEN-16 · Ship planner", {
-              title: "working",
-              chips: ["TEN-16", "Canvas"],
-              tone: "active",
-            }),
+            session(
+              "worker-15",
+              "Checkout implementation",
+              { key: "TEN-15", chips: ["TEN-15"], tone: "active" },
+              { title: "reconciling the payment retry path" },
+            ),
+            session(
+              "worker-16",
+              "checkout-tests",
+              null,
+              { title: "rebasing onto main — tests green so far" },
+            ),
+            session(
+              "worker-18",
+              "checkout-perf",
+              { chips: ["TEN-15"], tone: "active" },
+              { title: "profiling the hot path" },
+            ),
+            {
+              ...session("worker-17", "api-docs", null, {
+                title: "ready for review",
+              }),
+              alive: false,
+            },
           ],
       frame: null,
     },
-    View: WorkersView,
+    View: WorkersProjectsView,
   },
   {
     context: {
       id: "planner",
       title: "Planner",
       updatedRevision: 1,
-      draw: {
-        tickets: empty
-          ? []
-          : [
+      /* The planner ships no view: its loop draws the default components'
+         own region shape and the default view renders it whole. */
+      draw: empty
+        ? { note: "No assigned tickets.", sections: [] }
+        : {
+            sections: [
               {
-                identifier: "TEN-15",
-                title: "Ship workers",
-                url: "https://linear.app/tend/issue/TEN-15",
-                project: "Canvas",
+                label: "Canvas",
+                items: [
+                  {
+                    key: "TEN-15",
+                    title: "Ship workers",
+                    chips: ["TEN-15"],
+                    href: "https://linear.app/tend/issue/TEN-15",
+                    sessionId: "plan-15",
+                  },
+                  {
+                    key: "TEN-16",
+                    title: "Ship planner",
+                    chips: ["TEN-16"],
+                    href: "https://linear.app/tend/issue/TEN-16",
+                    action: {
+                      label: "Plan",
+                      name: "plan",
+                      input: { identifier: "TEN-16" },
+                    },
+                  },
+                ],
               },
               {
-                identifier: "TEN-16",
-                title: "Ship planner",
-                url: "https://linear.app/tend/issue/TEN-16",
-                project: "Canvas",
-              },
-              {
-                identifier: "TEN-17",
-                title: "Polish templates",
-                url: "https://linear.app/tend/issue/TEN-17",
-                project: null,
+                label: "No project",
+                items: [
+                  {
+                    key: "TEN-17",
+                    title: "Polish templates",
+                    chips: ["TEN-17"],
+                    href: "https://linear.app/tend/issue/TEN-17",
+                    action: {
+                      label: "Plan",
+                      name: "plan",
+                      input: { identifier: "TEN-17" },
+                    },
+                  },
+                ],
               },
             ],
-      },
+          },
       view: null,
       pendingVersion: null,
       sessions: empty
         ? []
-        : [session("plan-15", "TEN-15 · Ship workers", null)],
+        : [
+            session("plan-15", "TEN-15 · Ship workers", null, {
+              title: "drafting the plan",
+            }),
+          ],
       frame: null,
     },
-    View: PlannerView,
+    View: DefaultContextView,
   },
   {
     context: {
@@ -151,13 +264,18 @@ const contexts: Array<{
       sessions: empty
         ? []
         : [
-            session("babysitter-40", "#40 · Canvas base", {
-              chips: ["#40"],
-            }),
-            session("babysitter-42", "#42 · Template views", {
-              chips: ["#42", "CI failing", "test"],
-              tone: "critical",
-            }),
+            session(
+              "babysitter-40",
+              "#40 · Canvas base",
+              { chips: ["#40"] },
+              { title: "rebasing onto main — tests green so far" },
+            ),
+            session(
+              "babysitter-42",
+              "#42 · Template views",
+              { chips: ["#42", "CI failing", "test"], tone: "critical" },
+              { title: "CI went red — I need a call on the fixture." },
+            ),
           ],
       frame: null,
     },
@@ -174,15 +292,22 @@ const contexts: Array<{
       sessions: empty
         ? []
         : [
-            session("reviewer-40", "#40 · Canvas base", {
-              title: "reviewing",
-              chips: ["#40"],
-            }),
-            session("reviewer-42", "#42 · Template views", {
-              title: "waiting",
-              chips: ["#42", "CI failing", "test"],
-              tone: "critical",
-            }),
+            session(
+              "reviewer-40",
+              "#40 · Canvas base",
+              { title: "reviewing", chips: ["#40"] },
+              { title: "reading the diff now" },
+            ),
+            session(
+              "reviewer-42",
+              "#42 · Template views",
+              {
+                title: "waiting",
+                chips: ["#42", "CI failing", "test"],
+                tone: "critical",
+              },
+              { title: "left two notes, nothing blocking" },
+            ),
           ],
       frame: null,
     },
@@ -218,7 +343,14 @@ function TemplateRegion({
 }) {
   const titleId = `template-context-${index}`
   return (
-    <TendViewProvider runtime={{ context, titleId, affordances }}>
+    <TendViewProvider
+      runtime={{
+        context,
+        titleId,
+        affordances,
+        dispatch: () => new Promise(() => {}),
+      }}
+    >
       <section
         className={`context-region${index === contexts.length - 1 ? " context-region--wide" : ""}`}
         aria-labelledby={titleId}

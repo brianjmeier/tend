@@ -35,10 +35,13 @@ const identifierFrom = (displayName: string): string | undefined => {
   return isLinearIdentifier(identity) ? identity : undefined
 }
 
+/* The project is a place, not a fact: it files the worker under its
+   section in the view instead of riding the card as a chip. */
 const cardFor = (ticket: LinearTicket): WorkerCard => ({
   title: "working",
-  chips: [ticket.identifier, ...(ticket.project === null ? [] : [ticket.project])],
+  chips: [ticket.identifier],
   tone: "active",
+  ...(ticket.project === null ? {} : { project: ticket.project }),
 })
 
 export const synchronizeWorkers = async (

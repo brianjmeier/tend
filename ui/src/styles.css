@@ -46,6 +46,14 @@
   --drop-eligible-outline: rgb(38 83 197 / 25%);
   --grain-dot: rgb(93 90 86 / 3%);
   --selection: rgb(38 83 197 / 18%);
+  /* Layering: light separates with ink lines on close paper values; dark
+     separates with paper values and drops the lines (the landing's ramp).
+     Chrome reads these, never --line directly, so each appearance chooses
+     its own separation strategy. */
+  --region-border: var(--line);
+  --card-border: var(--line);
+  --region-shadow: none;
+  --chip-bg: rgb(32 32 34 / 5%);
   /* Two voices: the machine prints (--sans chrome, --mono data); agents and
      people handwrite (--hand). --hand is reserved for agent-authored text and
      the wordmark — never for static chrome. */
@@ -106,12 +114,12 @@
 
 :root[data-appearance="dark"] {
   color-scheme: dark;
-  --paper: #1c1a17;
-  --paper-deep: #24211d;
-  --surface: #292620;
-  --surface-strong: #302c25;
+  --paper: #191712;
+  --paper-deep: #221f19;
+  --surface: #262218;
+  --surface-strong: #2e2a21;
   --ink: #f4ead9;
-  --muted: #c4b9a8;
+  --muted: #b7ac9a;
   --line: #9c9181;
   /* Dark interaction accent is warm brass — cool cobalt reads alien on the
      warm obsidian ramp. Light keeps fountain-ink cobalt. */
@@ -120,9 +128,9 @@
   --accent-wash: rgb(216 171 102 / 15%);
   --danger: #ef8b7d;
   --shadow: rgb(0 0 0 / 45%);
-  --app-bar-bg: rgb(28 26 23 / 96%);
-  --region-bg: #2b2822;
-  --card-bg: #343028;
+  --app-bar-bg: rgb(25 23 18 / 96%);
+  --region-bg: #211e18;
+  --card-bg: #2b2720;
   --error-bg: #3a2522;
   --error-text: #ffb0a5;
   --positive-text: #b5dfa8;
@@ -141,8 +149,15 @@
   --accent-line: rgb(216 171 102 / 65%);
   --accent-soft: rgb(216 171 102 / 10%);
   --drop-eligible-outline: rgb(216 171 102 / 36%);
-  --grain-dot: rgb(244 234 217 / 5%);
+  --grain-dot: rgb(244 234 217 / 7%);
   --selection: rgb(216 171 102 / 26%);
+  /* Dark layers by value, not by line: regions and cards are lighter steps
+     of the same warm ground, borders fade to a whisper, and depth comes
+     from one soft shadow — the landing's ramp. */
+  --region-border: rgb(244 234 217 / 6%);
+  --card-border: rgb(244 234 217 / 7%);
+  --region-shadow: 0 22px 44px -30px rgb(0 0 0 / 62%);
+  --chip-bg: rgb(244 234 217 / 8%);
   --green: #9cc184;
   --brick: #d99a7c;
   --canvas-paper: #2b2822;
@@ -638,9 +653,10 @@ select:focus-visible {
 
 .context-region {
   padding: 26px 32px 30px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--region-border);
   border-radius: var(--radius-region);
   background: var(--region-bg);
+  box-shadow: var(--region-shadow);
   transition:
     border-color var(--motion-fast) var(--ease-out),
     outline-color var(--motion-fast) var(--ease-out),
@@ -958,7 +974,7 @@ select:focus-visible {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 18px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--card-border);
   border-radius: var(--radius-card);
   background: var(--card-bg);
   cursor: grab;
@@ -994,6 +1010,17 @@ select:focus-visible {
 
 .session-card__trailing {
   display: contents;
+}
+
+/* The card's machine edge: the authored trailing content and Tend's icon
+   affordances travel as one cluster pinned to the row's end — they wrap
+   together or not at all, never one icon at a time. */
+.session-card__side {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .session-card__open:hover .session-card__title {
@@ -1060,8 +1087,18 @@ select:focus-visible {
   letter-spacing: 0.04em;
 }
 
+/* A living state gets the stamp; a passive one just prints (the landing's
+   rule). "running" is the one liveness that is alive. */
 .session-card__liveness--running {
+  padding: 3px 7px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
   color: var(--positive-text);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
 }
 
 /* Optional authored stamps keep their firmer glance-token geometry. */
@@ -1121,19 +1158,16 @@ select:focus-visible {
   gap: 4px;
 }
 
-/* The default card's tone (§9): the strongest tone either slot drew tints
-   the card's edge. Active borrows the running green; neutral is the card as
-   it stands. */
-.session-card--active {
-  border-color: var(--positive-text);
-}
-
+/* The default card's tone (§9): attention temperatures wear a quiet ink
+   tick on the card's leading edge — never a full ring, which shouted on
+   every running card. Active adds nothing: the stamp and the chips already
+   say it, and a calm canvas is the point. */
 .session-card--warning {
-  border-color: var(--warning-text);
+  box-shadow: inset 2.5px 0 0 var(--warning-dot);
 }
 
 .session-card--critical {
-  border-color: var(--critical-text);
+  box-shadow: inset 2.5px 0 0 var(--danger);
 }
 
 /* `Tend.Chip` — the stamp's geometry in the tone palette, for the short facts a
@@ -1146,8 +1180,9 @@ select:focus-visible {
   max-width: 180px;
   overflow: hidden;
   padding: 3px 7px;
-  border: 1px solid currentColor;
+  border: 1px solid transparent;
   border-radius: 4px;
+  background: var(--chip-bg);
   color: var(--muted);
   font-family: var(--sans);
   font-size: 9px;
@@ -1159,15 +1194,23 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+/* A toned chip is a glance token and keeps the stamp's outline; the quiet
+   neutral majority sit back as soft tokens on the paper. */
 .tend-chip--positive {
+  border-color: currentColor;
+  background: transparent;
   color: var(--positive-text);
 }
 
 .tend-chip--warning {
+  border-color: currentColor;
+  background: transparent;
   color: var(--warning-text);
 }
 
 .tend-chip--critical {
+  border-color: currentColor;
+  background: transparent;
   color: var(--critical-text);
 }
 
@@ -2865,4 +2908,455 @@ select:focus-visible {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ————— the authored middle (tend/ui primitives) —————
+   The classes behind the components a view composes: SectionLabel, ChipRow,
+   ExternalLink, ActionButton, CardShell, Disclosure, and the default
+   region's sections. These are published surface — a view reaches this look
+   only through the components, and the components reach it only here. */
+
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  transition: color var(--motion-fast) var(--ease-out);
+}
+
+/* The landing's short rule after an eyebrow — a quiet full stop. */
+.section-label::after {
+  content: "";
+  width: 44px;
+  height: 1px;
+  background: var(--hairline);
+  opacity: 0.5;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The one dress every text control wears: the same box as .action-button,
+   so "Plan" and "Open" sit on a row as equals. What still tells them apart
+   is the mark, not the weight — a link out carries the leaving arrow. */
+.quiet-link {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-field);
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.quiet-link:hover {
+  color: var(--accent-hover);
+  background: var(--accent-wash);
+}
+
+.action-button {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.2;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.action-button:hover:not(:disabled) {
+  color: var(--accent-hover);
+  background: var(--accent-wash);
+}
+
+.action-button:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
+.action-refusal {
+  color: var(--critical-text);
+  font-family: var(--sans);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.session-card--shell {
+  cursor: default;
+}
+
+/* An object row groups its calls to action on the trailing edge, the way
+   the landing keeps a row's right side for what you can do about it. */
+.session-card--shell .session-card__trailing {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+
+/* ————— the fold: stacked cards —————
+   One containment primitive for everything that holds more. The plate —
+   the name and its drawn line — is always visible and is the single
+   handle. Pressed, the cards lie flat under it as drawn edges, one per
+   card up to three, the count and any fire riding the line. Every bit of
+   motion is a transition between the two class states, and every height
+   is a measured pixel: interpolated fr rows collapse on a curve the
+   cards can't share, so the body glides between 0 and its measured
+   height while each card slides between its slot and the pile with its
+   own delay — travel first, press second, the bottom card leading the
+   gather. Transitions, not phases: a click mid-flight reverses cleanly.
+   Stacks nest (a deck rides inside a section), so every --open rule
+   binds through child combinators — a descendant selector would hold a
+   pressed inner stack open whenever its outer stack is dealt. */
+.card-stack__plate {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.card-stack__plate-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.card-stack__plate:hover .section-label {
+  color: var(--ink);
+}
+
+/* The nameless plate — a folder with no words: the drawer's seam, drawn
+   edge to edge so the hand can find it, the count always riding it. */
+.card-stack__dash {
+  height: 1px;
+  flex: 1 1 auto;
+  background: var(--hairline);
+  opacity: 0.5;
+  transition: opacity var(--motion-fast) var(--ease-out);
+}
+
+.card-stack__plate:hover .card-stack__dash {
+  opacity: 1;
+}
+
+.card-stack--bare > .card-stack__plate {
+  padding: 5px 0;
+}
+
+.card-stack--bare.card-stack--open > .card-stack__plate .card-stack__edge {
+  opacity: 1;
+  transition-delay: 0ms;
+}
+
+/* The count (and fire) ride the plate's line while pressed. */
+.card-stack__edge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.4;
+  opacity: 1;
+  transition: opacity 140ms var(--ease-out) 280ms;
+}
+
+.card-stack--open > .card-stack__plate .card-stack__edge {
+  opacity: 0;
+  transition-delay: 0ms;
+}
+
+.card-stack__plate:hover .card-stack__edge {
+  color: var(--ink);
+}
+
+.card-stack__fire {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+
+.card-stack__fire--warning {
+  background: var(--warning-dot);
+}
+
+.card-stack__fire--critical {
+  background: var(--danger);
+}
+
+/* The pressed edges under the plate: they fade in only after the cards
+   have pressed into them, and give way first when the stack deals. */
+.card-stack__under {
+  display: grid;
+  gap: 3px;
+  height: var(--under-height, 24px);
+  margin-top: 7px;
+  overflow: hidden;
+  opacity: 1;
+  transition:
+    height 200ms var(--ease-out) 180ms,
+    opacity 160ms var(--ease-out) 220ms;
+}
+
+.card-stack--open > .card-stack__plate > .card-stack__under {
+  height: 0;
+  opacity: 0;
+  transition:
+    height 200ms var(--ease-out) 40ms,
+    opacity 120ms var(--ease-out);
+}
+
+.card-stack__line {
+  height: 6px;
+  border: 1px solid var(--card-border, var(--line));
+  border-radius: 3px;
+  background: var(--surface-strong);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.card-stack__line--2 {
+  margin: 0 9px;
+  opacity: 0.8;
+}
+
+.card-stack__line--3 {
+  margin: 0 19px;
+  opacity: 0.55;
+}
+
+/* The pressed stack breathes apart on hover — the hint that it deals. */
+.card-stack__plate:hover .card-stack__line--2 {
+  transform: translateY(1.5px);
+}
+
+.card-stack__plate:hover .card-stack__line--3 {
+  transform: translateY(3px);
+}
+
+/* The body glides between 0 and its measured height — pixels, so the
+   pace is honest. Gathering it waits a beat, chasing the cards up;
+   dealing it leads, opening the ground the cards drop into. */
+.card-stack__body-slot {
+  height: 0;
+  overflow: hidden;
+  transition: height 340ms var(--ease-out) 60ms;
+}
+
+.card-stack--open > .card-stack__body-slot {
+  height: var(--stack-height, auto);
+  transition-delay: 0ms;
+}
+
+.card-stack__items {
+  position: relative;
+  display: grid;
+  gap: 10px;
+}
+
+/* Pressed (the base state): each card sits on the pile at the top,
+   pressed flat and faded into the drawn edges; gathering, travel goes
+   first and the press lands second, the bottom card leading. Open: the
+   press releases first and the travel deals the card down into its
+   slot, top card leading. The pile keeps the first card on top, so a
+   card slides UNDER the ones above it, and the press wrapper wears the
+   surface so a passing card never ghosts through another. */
+.card-stack__item {
+  position: relative;
+  z-index: calc(var(--stack-rindex) + 1);
+  transform: translateY(var(--stack-lift, 0px));
+  transition: transform 240ms var(--ease-out);
+  transition-delay: calc(var(--stack-rindex) * 50ms);
+}
+
+.card-stack__press {
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  opacity: 0;
+  transform: scaleY(0.1);
+  transform-origin: 50% 0;
+  transition:
+    transform 170ms var(--ease-out),
+    opacity 170ms var(--ease-out);
+  transition-delay: calc(var(--stack-rindex) * 50ms + 180ms);
+}
+
+.card-stack--open > .card-stack__body-slot > .card-stack__body > .card-stack__items > .card-stack__item {
+  transform: none;
+  transition-delay: calc(var(--stack-index) * 50ms + 90ms);
+}
+
+.card-stack--open > .card-stack__body-slot > .card-stack__body > .card-stack__items > .card-stack__item > .card-stack__press {
+  opacity: 1;
+  transform: none;
+  transition-delay: calc(var(--stack-index) * 50ms);
+}
+
+/* The section of stacked cards: the plate is the eyebrow — the name and
+   its drawn line — and the whole interaction lives on it. */
+.tend-section {
+  display: block;
+}
+
+/* ————— the tree of stacks —————
+   A run flows flat, each card one step deeper than the one it grows on;
+   a fork's closed section steps in beside it. The stylesheet owns the
+   rhythm — the component hands it only the depth. */
+.tree-stack__row {
+  display: grid;
+  gap: 2px;
+  padding-left: calc(var(--tree-depth, 0) * 22px);
+}
+
+.tree-stack__fork {
+  padding-left: calc((var(--tree-depth, 0) + 1) * 22px);
+}
+
+/* What a card in a tree says about the one it grows on. */
+.tree-stack__crumb {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10px;
+}
+
+/* The folder: the holder's card sitting on its own pressed stack. */
+.disclosure {
+  display: grid;
+  gap: 6px;
+}
+
+/* The compact session row — a session in miniature for the inside of a
+   folder: the liveness dot, the name, the agent's latest word in its own
+   hand, and nothing else until hover. */
+.session-row {
+  display: flex;
+  min-width: 0;
+  min-height: 32px;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 10px;
+  border-radius: var(--radius-control);
+  font-family: var(--mono);
+  transition: background-color var(--motion-fast) var(--ease-out);
+}
+
+.session-row:hover {
+  background: var(--paper-deep);
+}
+
+.session-row__dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border: 1.5px solid var(--hairline);
+  border-radius: 50%;
+}
+
+.session-row__dot--running {
+  border-color: var(--positive-dot);
+  background: var(--positive-dot);
+}
+
+.session-row__open {
+  min-width: 0;
+  flex: 0 1 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.session-row__name {
+  display: block;
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color var(--motion-fast) var(--ease-out);
+}
+
+.session-row__open:hover .session-row__name {
+  color: var(--accent);
+}
+
+.session-row__hand {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--hand);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-row > .icon-action {
+  width: 30px;
+  height: 30px;
+}
+
+.region-sections {
+  display: grid;
+  gap: 18px;
+}
+
+.region-section {
+  display: grid;
+  gap: 10px;
+}
+
+.region-note {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tend-stack {
+  display: grid;
+  gap: 18px;
 }

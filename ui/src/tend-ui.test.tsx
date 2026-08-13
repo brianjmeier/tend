@@ -19,16 +19,26 @@ import type {
 import {
   Chip,
   DefaultContextView,
+  Disclosure,
   EmptyState,
+  ExternalLink,
+  GroupedSections,
   RegionFrame,
   RegionTitle,
+  Section,
+  TreeStack,
+  treeOf,
+  useSessionIndex,
   SessionCard,
   SessionList,
+  SessionMail,
+  SessionRow,
   SessionState,
   SessionTitle,
   Stamp,
   StatusNote,
   TendViewProvider,
+  tokens,
   useContextView,
   type SessionAffordances,
 } from "./tend-ui"
@@ -86,6 +96,7 @@ const inRegion = (
   context: TendCanvasContext = aContext(),
   titleId = "context-title-0",
   affordances?: SessionAffordances,
+  dispatch?: (action: string, input: object) => Promise<object>,
 ) =>
   render(
     <TendViewProvider
@@ -93,6 +104,7 @@ const inRegion = (
         context,
         titleId,
         ...(affordances === undefined ? {} : { affordances }),
+        ...(dispatch === undefined ? {} : { dispatch }),
       }}
     >
       {children}
@@ -378,11 +390,11 @@ describe("a session card's authored trailing action", () => {
       }),
     )
 
-    /* Open body, the author's trailing action, Tend's three icons, then the
-       card's own mail summary at the foot. */
+    /* Open body, then the machine edge: the author's trailing action ahead
+       of Tend's three icons. Mail lives inside the session, not here. */
     expect(
       view.getAllByRole("button").map((button) => button.textContent),
-    ).toEqual(["PR #15running", "Plan", "", "", "", "0"])
+    ).toEqual(["PR #15running", "Plan", "", "", ""])
     fireEvent.click(view.getByRole("button", { name: "Plan" }))
     expect(reached).toEqual(["plan"])
   })
@@ -528,7 +540,7 @@ describe("the card's mail", () => {
 
   test("counts the revisions the card's own cursor has not seen", () => {
     const view = inRegion(
-      <SessionCard session={withMail(3, 3)} />,
+      <SessionMail session={withMail(3, 3)} />,
       aContext(),
       "context-title-0",
       someAffordances(),
@@ -544,7 +556,7 @@ describe("the card's mail", () => {
 
   test("an unspoken-to mailbox has nothing unread", () => {
     const view = inRegion(
-      <SessionCard session={withMail(0, 0)} />,
+      <SessionMail session={withMail(0, 0)} />,
       aContext(),
       "context-title-0",
       someAffordances(),
@@ -557,7 +569,7 @@ describe("the card's mail", () => {
   })
 
   test("without affordances the card offers no mail at all", () => {
-    const view = inRegion(<SessionCard session={withMail(3, 3)} />)
+    const view = inRegion(<SessionMail session={withMail(3, 3)} />)
 
     expect(view.container.querySelector(".session-card__mail")).toBeNull()
   })
@@ -565,7 +577,7 @@ describe("the card's mail", () => {
   test("the drawer fetches nothing until it is opened", async () => {
     const asked: number[] = []
     const view = inRegion(
-      <SessionCard session={withMail(1, 1)} />,
+      <SessionMail session={withMail(1, 1)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -589,7 +601,7 @@ describe("the card's mail", () => {
 
   test("every author prints in its own voice — the agent's in the hand", async () => {
     const view = inRegion(
-      <SessionCard session={withMail(3, 3)} />,
+      <SessionMail session={withMail(3, 3)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -627,7 +639,7 @@ describe("the card's mail", () => {
     )
     const asked: number[] = []
     const view = inRegion(
-      <SessionCard session={withMail(40, 40)} />,
+      <SessionMail session={withMail(40, 40)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -649,7 +661,7 @@ describe("the card's mail", () => {
 
   test("reading the mailbox advances the card's cursor past what it showed", async () => {
     const view = inRegion(
-      <SessionCard session={withMail(2, 2)} />,
+      <SessionMail session={withMail(2, 2)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -670,7 +682,7 @@ describe("the card's mail", () => {
 
   test("a mailbox that will not open says why, and stays unread", async () => {
     const view = inRegion(
-      <SessionCard session={withMail(2, 2)} />,
+      <SessionMail session={withMail(2, 2)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -693,7 +705,7 @@ describe("the card's mail", () => {
     const spoken: Array<{ id: string; body: string }> = []
     const held: TendSessionMessage[] = []
     const view = inRegion(
-      <SessionCard session={withMail(0, 0)} />,
+      <SessionMail session={withMail(0, 0)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -721,7 +733,7 @@ describe("the card's mail", () => {
 
   test("a refused send prints the daemon's sentence where the person is typing", async () => {
     const view = inRegion(
-      <SessionCard session={withMail(0, 0)} />,
+      <SessionMail session={withMail(0, 0)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -751,7 +763,7 @@ describe("the card's mail", () => {
   test("an empty line is not speech — nothing is sent", async () => {
     let sends = 0
     const view = inRegion(
-      <SessionCard session={withMail(0, 0)} />,
+      <SessionMail session={withMail(0, 0)} />,
       aContext(),
       "context-title-0",
       someAffordances({
@@ -866,13 +878,287 @@ describe("the default view", () => {
     expect(view.getByText("running")).toBeDefined()
   })
 
-  test("does not render the region's opaque draw", () => {
+  test("a draw outside the pinned shape renders as nothing matched", () => {
     const view = inRegion(
       <DefaultContextView />,
       aContext({ draw: { headline: "never printed" }, sessions: [] }),
     )
 
     expect(view.queryByText("never printed")).toBeNull()
+  })
+})
+
+describe("the default region draw", () => {
+  const aRegionDraw = () => ({
+    note: "Assigned tickets, grouped the way Linear groups them.",
+    sections: [
+      {
+        label: "Registro",
+        items: [
+          {
+            key: "REG-12",
+            title: "REG-12 · wheel picker snaps",
+            chips: ["In Progress"],
+            tone: "active",
+            href: "https://linear.app/registro/REG-12",
+            action: {
+              label: "Plan",
+              name: "plan",
+              input: { identifier: "REG-12" },
+            },
+          },
+        ],
+      },
+    ],
+  })
+
+  test("a loop-only context has a face: note, sections, facts, and a CTA", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({ draw: aRegionDraw(), sessions: [] }),
+      "context-title-0",
+      undefined,
+      (action, input) => {
+        calls.push({ action, input })
+        return Promise.resolve({})
+      },
+    )
+
+    expect(
+      view.getByText("Assigned tickets, grouped the way Linear groups them."),
+    ).toBeDefined()
+    expect(view.getByText("Registro")).toBeDefined()
+    expect(view.getByText("REG-12 · wheel picker snaps")).toBeDefined()
+    expect(view.getByText("In Progress")).toBeDefined()
+    const link = view.getByRole("link", { name: "Open" })
+    expect(link.getAttribute("href")).toBe(
+      "https://linear.app/registro/REG-12",
+    )
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Plan" }))
+    })
+    expect(calls).toEqual([
+      { action: "plan", input: { identifier: "REG-12" } },
+    ])
+  })
+
+  test("a drawn section stacks flat — the count keeps speaking", () => {
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({ draw: aRegionDraw(), sessions: [] }),
+    )
+
+    const arrow = view.getByRole("button", { name: "Stack Registro" })
+    expect(arrow.getAttribute("aria-expanded")).toBe("true")
+    fireEvent.click(arrow)
+    /* Pressed cards are sealed, not removed. */
+    expect(
+      view.getByText("REG-12 · wheel picker snaps").closest("[inert]"),
+    ).not.toBeNull()
+    const pressed = view.getByRole("button", { name: "Unstack Registro" })
+    expect(pressed.getAttribute("aria-expanded")).toBe("false")
+    expect(pressed.textContent).toContain("1")
+  })
+
+  test("an item a session stands for renders the live card, not a row", () => {
+    const draw = {
+      sections: [
+        {
+          items: [
+            {
+              key: "REG-12",
+              title: "REG-12 · wheel picker snaps",
+              sessionId: "sess-15",
+            },
+          ],
+        },
+      ],
+    }
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({
+        draw,
+        sessions: [aSession("sess-15", "Plan REG-12 · wheel picker")],
+      }),
+    )
+
+    expect(view.getByText("Plan REG-12 · wheel picker")).toBeDefined()
+    expect(view.queryByText("REG-12 · wheel picker snaps")).toBeNull()
+  })
+
+  test("a session the draw did not place renders anyway — nothing hidden", () => {
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({
+        draw: aRegionDraw(),
+        sessions: [aSession("sess-9", "moved in from another context")],
+      }),
+    )
+
+    expect(view.getByText("REG-12 · wheel picker snaps")).toBeDefined()
+    expect(view.getByText("moved in from another context")).toBeDefined()
+  })
+
+  test("a refused CTA prints the daemon's sentence until the next success", async () => {
+    let refuse = true
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({ draw: aRegionDraw(), sessions: [] }),
+      "context-title-0",
+      undefined,
+      () =>
+        refuse
+          ? Promise.reject(new Error("REG-12 is no longer an assigned ticket."))
+          : Promise.resolve({}),
+    )
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Plan" }))
+    })
+    expect(
+      view.getByRole("alert").textContent,
+    ).toBe("REG-12 is no longer an assigned ticket.")
+
+    refuse = false
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Plan" }))
+    })
+    expect(view.queryByRole("alert")).toBeNull()
+  })
+})
+
+describe("the authored middle", () => {
+  test("a disclosure holds its contents one click away, and a tick keeps it open", () => {
+    const view = inRegion(
+      <Disclosure label="the 2 workers inside checkout" count={2} summary={<p>checkout</p>}>
+        <p>idempotency worker</p>
+      </Disclosure>,
+    )
+
+    /* Closed by default: the worker is sealed under the pressed stack. */
+    expect(
+      view.getByText("idempotency worker").closest("[inert]"),
+    ).not.toBeNull()
+    const pressed = view.getByRole("button", {
+      name: "Unstack the 2 workers inside checkout",
+    })
+    expect(pressed.getAttribute("aria-expanded")).toBe("false")
+    expect(pressed.textContent).toContain("2")
+    fireEvent.click(pressed)
+    expect(view.getByText("idempotency worker").closest("[inert]")).toBeNull()
+    expect(
+      view
+        .getByRole("button", { name: "Stack the 2 workers inside checkout" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true")
+
+    /* A snapshot tick re-renders the region; the stack stays dealt out. */
+    view.rerender(
+      <TendViewProvider
+        runtime={{ context: aContext(), titleId: "context-title-0" }}
+      >
+        <Disclosure label="the 2 workers inside checkout" count={2} summary={<p>checkout</p>}>
+          <p>idempotency worker</p>
+        </Disclosure>
+      </TendViewProvider>,
+    )
+    expect(view.getByText("idempotency worker").closest("[inert]")).toBeNull()
+  })
+
+  test("a section stacks flat, and the count keeps speaking", () => {
+    const view = inRegion(
+      <Section label="Canvas" count={2}>
+        <p>idempotency worker</p>
+        <p>payment worker</p>
+      </Section>,
+    )
+
+    /* A section is a room: open by default, nothing sealed. */
+    expect(view.getByText("idempotency worker").closest("[inert]")).toBeNull()
+    const arrow = view.getByRole("button", { name: "Stack Canvas" })
+    expect(arrow.getAttribute("aria-expanded")).toBe("true")
+
+    fireEvent.click(arrow)
+    expect(
+      view.getByText("idempotency worker").closest("[inert]"),
+    ).not.toBeNull()
+    const pressed = view.getByRole("button", { name: "Unstack Canvas" })
+    expect(pressed.getAttribute("aria-expanded")).toBe("false")
+    expect(pressed.textContent).toContain("2")
+
+    /* And the pressed stack deals back out. */
+    fireEvent.click(pressed)
+    expect(view.getByText("payment worker").closest("[inert]")).toBeNull()
+  })
+
+  test("a fire pressed inside marks the stack's edge", () => {
+    const view = inRegion(
+      <Section label="Canvas" count={1} tone="critical" defaultOpen={false}>
+        <p>failing worker</p>
+      </Section>,
+    )
+
+    expect(view.getByText("failing worker").closest("[inert]")).not.toBeNull()
+    expect(
+      view
+        .getByRole("button", { name: "Unstack Canvas" })
+        .querySelector(".card-stack__fire--critical"),
+    ).not.toBeNull()
+  })
+
+  test("a session row is the session in miniature — dot, name, the agent's word", () => {
+    const taken: string[] = []
+    const view = inRegion(
+      <SessionRow
+        session={{
+          ...aSession("worker-16", "checkout-tests"),
+          card: {
+            context: null,
+            agent: { title: "rebasing onto main — tests green so far" },
+          },
+        }}
+      />,
+      aContext(),
+      "context-title-0",
+      someAffordances({ takeOver: (session) => taken.push(session.id) }),
+    )
+
+    expect(
+      view.getByText("rebasing onto main — tests green so far"),
+    ).toBeDefined()
+    fireEvent.click(
+      view.getByRole("button", { name: "Open checkout-tests — running" }),
+    )
+    expect(taken).toEqual(["worker-16"])
+  })
+
+  test("a resting session row says so to the screen reader", () => {
+    const view = inRegion(
+      <SessionRow session={aSession("worker-17", "api-docs", false)} />,
+      aContext(),
+      "context-title-0",
+      someAffordances(),
+    )
+    expect(
+      view.getByRole("button", { name: "Open api-docs — resting" }),
+    ).toBeDefined()
+  })
+
+  test("an external link leaves, marked as leaving", () => {
+    const view = inRegion(
+      <ExternalLink href="https://github.com/pr/15">PR #15</ExternalLink>,
+    )
+    const link = view.getByRole("link", { name: /PR #15/ })
+    expect(link.getAttribute("target")).toBe("_blank")
+    expect(link.getAttribute("rel")).toBe("noreferrer")
+  })
+
+  test("the tokens speak the stylesheet's own names", () => {
+    expect(tokens.color.muted).toBe("var(--muted)")
+    expect(tokens.font.hand).toBe("var(--hand)")
+    expect(tokens.space[4]).toBe("var(--space-4)")
   })
 })
 
@@ -935,5 +1221,125 @@ describe("the region runtime", () => {
     expect(() => render(<ContextTitle />)).toThrow(
       "Tend view components must be rendered inside a region.",
     )
+  })
+})
+
+describe("the high middle", () => {
+  type Ticket = { readonly id: string; readonly on?: string }
+  const chain = (items: readonly Ticket[]) =>
+    treeOf(
+      items,
+      (ticket) => ticket.id,
+      (ticket) => ticket.on,
+    )
+
+  test("treeOf keeps the caller's order and roots what it cannot reach", () => {
+    const forest = chain([
+      { id: "a" },
+      { id: "b", on: "a" },
+      { id: "c", on: "a" },
+      { id: "d", on: "missing" },
+      { id: "e", on: "f" },
+      { id: "f", on: "e" },
+    ])
+    expect(forest.map((root) => root.key)).toEqual(["a", "d", "e"])
+    expect(forest[0]!.children.map((child) => child.key)).toEqual(["b", "c"])
+    /* The cycle roots at its first item and keeps the rest inside. */
+    expect(forest[2]!.children.map((child) => child.key)).toEqual(["f"])
+  })
+
+  test("a TreeStack folds each fork in place, its plate counting the branch", () => {
+    const forest = chain([
+      { id: "40" },
+      { id: "42", on: "40" },
+      { id: "43", on: "40" },
+      { id: "44", on: "43" },
+    ])
+    const view = inRegion(
+      <TreeStack
+        nodes={forest}
+        row={(ticket) => <p>{`ticket ${ticket.id}`}</p>}
+        speechFor={(ticket) => `#${ticket.id}`}
+        toneOf={(ticket) => (ticket.id === "44" ? "critical" : "neutral")}
+      />,
+    )
+
+    /* The run flows flat; the fork is sealed until walked into, and its
+       plate carries the branch's count and its fire. */
+    expect(view.getByText("ticket 42").closest("[inert]")).toBeNull()
+    expect(view.getByText("ticket 44").closest("[inert]")).not.toBeNull()
+    const plate = view.getByRole("button", { name: "Unstack #43" })
+    expect(plate.textContent).toContain("2")
+    expect(plate.querySelector(".card-stack__fire--critical")).not.toBeNull()
+    fireEvent.click(plate)
+    expect(view.getByText("ticket 44").closest("[inert]")).toBeNull()
+    /* The section speaks for the whole tree. */
+    expect(
+      view.getByRole("button", { name: "Stack #40" }).textContent,
+    ).toContain("4")
+  })
+
+  test("GroupedSections files the grouped, gathers the rest, or stands plain", () => {
+    const grouped = inRegion(
+      <GroupedSections
+        items={[
+          { name: "loose", place: undefined },
+          { name: "filed", place: "Canvas" },
+        ]}
+        groupOf={(item) => item.place}
+        ungrouped="No place"
+        row={(item) => <p key={item.name}>{item.name}</p>}
+      />,
+    )
+    const labels = Array.from(
+      grouped.container.querySelectorAll(".section-label"),
+    ).map((label) => label.textContent)
+    expect(labels).toEqual(["Canvas", "No place"])
+  })
+
+  test("GroupedSections stands plain when nothing names a group", () => {
+    const plain = inRegion(
+      <GroupedSections
+        items={[{ name: "loose", place: undefined }]}
+        groupOf={(item) => item.place}
+        ungrouped="No place"
+        row={(item) => <p key={item.name}>{item.name}</p>}
+      />,
+    )
+    expect(plain.queryByText("No place")).toBeNull()
+    expect(plain.getByText("loose")).toBeDefined()
+  })
+
+  test("useSessionIndex joins by the card's key first, the fallback after", () => {
+    const drawn = {
+      ...aSession("sess-drawn", "#99 · misleading name"),
+      card: { context: { key: "40" }, agent: null },
+    }
+    const named = aSession("sess-named", "#42 · by name")
+    const keyless = aSession("sess-keyless", "no number here")
+    let seen: {
+      sessionFor: (key: string | number) => TendCanvasSession | undefined
+      unplaced: (known: Iterable<string | number>) => TendCanvasSession[]
+    } | null = null
+    const Probe = () => {
+      seen = useSessionIndex((session) => {
+        const match = session.displayName.match(/^#(\d+) · /)
+        return match === null ? undefined : Number(match[1])
+      })
+      return null
+    }
+    inRegion(
+      <Probe />,
+      aContext({ sessions: [drawn, named, keyless] }),
+    )
+
+    expect(seen!.sessionFor(40)?.id).toBe("sess-drawn")
+    expect(seen!.sessionFor(42)?.id).toBe("sess-named")
+    /* The drawn key wins over the name's number. */
+    expect(seen!.sessionFor(99)).toBeUndefined()
+    /* The keyless session is always unplaced — nothing hidden. */
+    expect(seen!.unplaced([40, 42]).map(({ id }) => id)).toEqual([
+      "sess-keyless",
+    ])
   })
 })

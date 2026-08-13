@@ -38,6 +38,7 @@ const launchFor = (
 })
 
 const cardFor = (pullRequest: PullRequest): ReviewerCard => ({
+  key: String(pullRequest.number),
   title: "reviewing",
   chips: [
     `#${pullRequest.number}`,

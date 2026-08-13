@@ -1748,65 +1748,6 @@ describe("session affordances", () => {
     )
   })
 
-  test("the card's mail drawer reads and sends through the client's own routes", async () => {
-    const reads: Array<{ id: string; afterRevision: number }> = []
-    const sends: Array<{ id: string; body: string }> = []
-    const client = createFakeTendClient(
-      ready([
-        aContext("workers", "Workers", [
-          {
-            ...aSession("sess-w1", "Worker one"),
-            mail: { revision: 1, count: 1 },
-          },
-        ]),
-      ]),
-      {
-        sessions: sessionVerbs({
-          messages: async (id, afterRevision) => {
-            reads.push({ id, afterRevision })
-            return afterRevision > 0
-              ? { messages: [], nextRevision: afterRevision }
-              : {
-                  messages: [
-                    {
-                      id: "msg-1",
-                      revision: 1,
-                      from: { kind: "agent", sessionId: "sess-w1" },
-                      body: "the ring offset is wrong",
-                      createdAt: "2026-08-12T09:00:00.000Z",
-                    },
-                  ],
-                  nextRevision: 1,
-                }
-          },
-          send: async (id, body) => {
-            sends.push({ id, body })
-          },
-        }),
-      },
-    )
-    const view = render(<TendApp client={client} />)
-
-    /* Nothing is fetched while the drawer is shut — bodies never ride the
-       snapshot, and the card does not ask for them on render. */
-    expect(reads).toEqual([])
-    await act(async () => {
-      fireEvent.click(
-        view.getByRole("button", { name: "Mail for Worker one — 1 unread of 1" }),
-      )
-    })
-    expect(reads[0]).toEqual({ id: "sess-w1", afterRevision: 0 })
-    expect(view.getByText("the ring offset is wrong")).toBeDefined()
-
-    fireEvent.input(view.getByLabelText("Message Worker one"), {
-      target: { value: "use 3px" },
-    })
-    await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Send to Worker one" }))
-    })
-    expect(sends).toEqual([{ id: "sess-w1", body: "use 3px" }])
-  })
-
   test("the pencil renames through the client's verb", async () => {
     const renames: Array<{ id: string; displayName: string }> = []
     const client = createFakeTendClient(

@@ -320,6 +320,7 @@ export function RegionView({
         context: renderedContext,
         titleId,
         ...(affordances === undefined ? {} : { affordances }),
+        dispatch,
       }}
     >
       <ViewErrorBoundary key={loaded.href} revision={compatible.revision}>

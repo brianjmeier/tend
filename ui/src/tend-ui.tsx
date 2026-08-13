@@ -16,11 +16,26 @@
  * The dispatch surface (§8's `RegionProps.dispatch`) arrives with views.
  */
 
-import { Archive, Check, Mail, Pencil, Play, Send, X } from "lucide-react"
 import {
+  Archive,
+  ArrowUpRight,
+  Check,
+  Mail,
+  Pencil,
+  Play,
+  Send,
+  X,
+} from "lucide-react"
+import {
+  Children,
+  Fragment,
   createContext,
   useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react"
@@ -50,6 +65,59 @@ export type {
 export type { FrameKind } from "../../src/wire-vocabulary"
 
 export type TendTone = "neutral" | "positive" | "warning" | "critical"
+
+/**
+ * The design tokens, as typed references to the stylesheet's custom
+ * properties. A view that colors with `tokens.color.muted` instead of a
+ * literal is on the palette in both appearances by construction — the same
+ * `var()` strings the components themselves use, but spelled once here so a
+ * typo is a compile error instead of a quietly wrong pixel. The values are
+ * plain strings; use them anywhere React accepts a style.
+ */
+export const tokens = Object.freeze({
+  font: Object.freeze({
+    /** The agent's live voice — nothing else wears it (§9). */
+    hand: "var(--hand)",
+    sans: "var(--sans)",
+    mono: "var(--mono)",
+  }),
+  color: Object.freeze({
+    ink: "var(--ink)",
+    muted: "var(--muted)",
+    accent: "var(--accent)",
+    danger: "var(--danger)",
+    line: "var(--line)",
+    hairline: "var(--hairline)",
+    paper: "var(--paper)",
+    paperDeep: "var(--paper-deep)",
+    surface: "var(--surface)",
+    positive: "var(--positive-text)",
+    warning: "var(--warning-text)",
+    critical: "var(--critical-text)",
+  }),
+  /** The spacing scale — 4 to 40, the rhythm the canvas is laid out in. */
+  space: Object.freeze({
+    1: "var(--space-1)",
+    2: "var(--space-2)",
+    3: "var(--space-3)",
+    4: "var(--space-4)",
+    5: "var(--space-5)",
+    6: "var(--space-6)",
+    7: "var(--space-7)",
+    8: "var(--space-8)",
+  }),
+  radius: Object.freeze({
+    region: "var(--radius-region)",
+    card: "var(--radius-card)",
+    control: "var(--radius-control)",
+    field: "var(--radius-field)",
+  }),
+  motion: Object.freeze({
+    fast: "var(--motion-fast)",
+    med: "var(--motion-med)",
+    easeOut: "var(--ease-out)",
+  }),
+})
 
 /**
  * §8, pinned: a custom view receives the whole region as props — the
@@ -125,6 +193,10 @@ export interface TendViewRuntime {
   readonly context: TendCanvasContext
   readonly titleId: string
   readonly affordances?: SessionAffordances
+  /** This context's action dispatcher — the same one `RegionProps` carries,
+   *  lent to the runtime so the default interior can offer a CTA without an
+   *  authored view. Optional so a harness can render without a daemon. */
+  readonly dispatch?: (action: string, input: object) => Promise<object>
 }
 
 const RuntimeContext = createContext<TendViewRuntime | undefined>(undefined)
@@ -153,6 +225,13 @@ export function TendViewProvider({
 /** The region's context, live — re-rendered on every snapshot. */
 export const useContextView = (): TendCanvasContext => useRuntime().context
 
+/** The runtime's dispatcher, when the shell lent one. A custom view already
+ *  holds `props.dispatch`; this is how the default interior and shared
+ *  components reach the same hand. */
+export const useDispatch = ():
+  | ((action: string, input: object) => Promise<object>)
+  | undefined => useRuntime().dispatch
+
 const titleOf = (session: TendCanvasSession) =>
   session.displayName.length > 0 ? session.displayName : session.id
 
@@ -172,6 +251,11 @@ export type DefaultCardDraw = {
   /** quiet facts */
   chips?: string[]
   tone?: "neutral" | "active" | "warning" | "critical"
+  /** A correlation handle, never rendered: the author's own id for the
+   *  domain object this session serves (a PR number, a ticket identifier),
+   *  so a view can join sessions to the objects they came from instead of
+   *  parsing display names. */
+  key?: string
 }
 
 type CardTone = NonNullable<DefaultCardDraw["tone"]>
@@ -191,6 +275,7 @@ type CardSlotReading = {
   readonly title?: string
   readonly chips: readonly string[]
   readonly tone?: CardTone
+  readonly key?: string
 }
 
 const readCardSlot = (draw: unknown): CardSlotReading => {
@@ -203,10 +288,19 @@ const readCardSlot = (draw: unknown): CardSlotReading => {
     ? slot.chips.filter((chip): chip is string => typeof chip === "string")
     : []
   const tone = CARD_TONES.find((candidate) => candidate === slot.tone)
+  /* The pinned shape says string, but a loop drawing a bare number meant
+     the same correlation — read it, speak it as a string. */
+  const key =
+    typeof slot.key === "string"
+      ? slot.key
+      : typeof slot.key === "number"
+        ? String(slot.key)
+        : undefined
   return {
     ...(title === undefined ? {} : { title }),
     chips,
     ...(tone === undefined ? {} : { tone }),
+    ...(key === undefined ? {} : { key }),
   }
 }
 
@@ -215,23 +309,30 @@ const readCardSlot = (draw: unknown): CardSlotReading => {
 const chipToneOf = (tone: CardTone | undefined): TendTone =>
   tone === undefined ? "neutral" : tone === "active" ? "positive" : tone
 
-/* The card wears the strongest tone either slot drew; neutral is the card as
-   it stands. */
-const strongestCardTone = (
-  ...readings: readonly CardSlotReading[]
+/* The one strength fold: the strongest non-neutral tone in the set, ranked
+   by the `CARD_TONES` order. Every layer that bubbles state — cards,
+   sections, trees, groups — folds through here. */
+const strongestToneOf = (
+  tones: Iterable<CardTone | undefined>,
 ): CardTone | undefined => {
   let strongest: CardTone | undefined
-  for (const reading of readings) {
-    if (reading.tone === undefined || reading.tone === "neutral") continue
+  for (const tone of tones) {
+    if (tone === undefined || tone === "neutral") continue
     if (
       strongest === undefined ||
-      CARD_TONES.indexOf(reading.tone) > CARD_TONES.indexOf(strongest)
+      CARD_TONES.indexOf(tone) > CARD_TONES.indexOf(strongest)
     ) {
-      strongest = reading.tone
+      strongest = tone
     }
   }
   return strongest
 }
+
+/* The card wears the strongest tone either slot drew; neutral is the card as
+   it stands. */
+const strongestCardTone = (
+  ...readings: readonly CardSlotReading[]
+): CardTone | undefined => strongestToneOf(readings.map(({ tone }) => tone))
 
 /* ————— atoms ————— */
 
@@ -273,6 +374,816 @@ export function Stamp({
     >
       {children}
     </span>
+  )
+}
+
+/* ————— the authored middle —————
+   The primitives every shipped view used to hand-roll: the quiet section
+   label, the chip row, the link out, the dispatch button with its pending
+   and refusal states, the card-shaped shell for an object that has no
+   session yet, and the folder. They exist so the cheapest way to build a
+   region is also the one that looks native — the same deal as everything
+   else here: import them, or copy the source and own them. */
+
+/** The quiet uppercase eyebrow a group of things sits under. */
+export function SectionLabel({ children }: { readonly children: ReactNode }) {
+  return <p className="section-label">{children}</p>
+}
+
+/** Chips, side by side, wrapping — the row every card and item lays out. */
+export function ChipRow({ children }: { readonly children: ReactNode }) {
+  return <span className="chip-row">{children}</span>
+}
+
+/** A link that leaves Tend — opens outside, wears the leaving mark. */
+export function ExternalLink({
+  href,
+  children,
+}: {
+  readonly href: string
+  readonly children: ReactNode
+}) {
+  return (
+    <a className="quiet-link" href={href} target="_blank" rel="noreferrer">
+      {children}
+      <ArrowUpRight size={12} aria-hidden="true" />
+    </a>
+  )
+}
+
+/**
+ * A CTA wired to one of this context's actions, carrying the states every
+ * shipped view rebuilt by hand: disabled and `aria-busy` while the dispatch
+ * is in flight, and the daemon's refusal printed beside it — persisting
+ * until this control's next success, so a refusal cannot vanish on a
+ * snapshot tick before it has been read.
+ *
+ * Inside the default interior the runtime's dispatcher answers; a custom
+ * view passes its own `props.dispatch`.
+ */
+export function ActionButton({
+  action,
+  input,
+  dispatch,
+  icon,
+  children,
+}: {
+  readonly action: string
+  readonly input?: object
+  readonly dispatch?: (action: string, input: object) => Promise<object>
+  readonly icon?: ReactNode
+  readonly children: ReactNode
+}) {
+  const runtime = useRuntime()
+  const send = dispatch ?? runtime.dispatch
+  const [pending, setPending] = useState(false)
+  const [refusal, setRefusal] = useState<string | undefined>()
+  return (
+    <>
+      <button
+        className="action-button"
+        type="button"
+        disabled={pending || send === undefined}
+        aria-busy={pending || undefined}
+        onClick={() => {
+          if (send === undefined || pending) return
+          setPending(true)
+          void send(action, input ?? {}).then(
+            () => {
+              setPending(false)
+              setRefusal(undefined)
+            },
+            (failure) => {
+              setPending(false)
+              setRefusal(
+                speakableRefusal(
+                  failure,
+                  "Tend could not run this action. Try again.",
+                ),
+              )
+            },
+          )
+        }}
+      >
+        {icon}
+        {children}
+      </button>
+      {refusal === undefined ? null : (
+        <span className="action-refusal" role="alert">
+          {refusal}
+        </span>
+      )}
+    </>
+  )
+}
+
+/**
+ * The card's geometry without a session behind it: for the domain objects a
+ * loop discovered that no one has started yet — a PR with no babysitter, a
+ * delegation still pending. It shares the real card's skin, so an object row
+ * and a live session read as the same species; `sessionId` marks a shell
+ * standing in for a known session so the move layer can still measure it.
+ */
+export function CardShell({
+  tone,
+  sessionId,
+  title,
+  chips,
+  trailing,
+  children,
+}: {
+  readonly tone?: DefaultCardDraw["tone"]
+  readonly sessionId?: string
+  /** The row's one-line name, in the card's own face. */
+  readonly title?: string
+  /** Quiet facts under the title, toned with the shell. */
+  readonly chips?: readonly string[]
+  readonly trailing?: ReactNode
+  readonly children?: ReactNode
+}) {
+  return (
+    <article
+      className={`session-card session-card--shell${
+        tone === undefined || tone === "neutral" ? "" : ` session-card--${tone}`
+      }`}
+      {...(sessionId === undefined ? {} : { "data-session-id": sessionId })}
+    >
+      <span className="session-card__body">
+        {title === undefined ? null : (
+          <span className="session-card__title">{title}</span>
+        )}
+        {chips === undefined || chips.length === 0 ? null : (
+          <ChipRow>
+            {chips.map((chip, index) => (
+              <Chip key={`${index}-${chip}`} tone={chipToneOf(tone)}>
+                {chip}
+              </Chip>
+            ))}
+          </ChipRow>
+        )}
+        {children}
+      </span>
+      {trailing === undefined ? null : (
+        <div className="session-card__trailing">{trailing}</div>
+      )}
+    </article>
+  )
+}
+
+/** The vertical rhythm a region interior stacks in — sections, rows, decks. */
+export function Stack({ children }: { readonly children: ReactNode }) {
+  return <div className="tend-stack">{children}</div>
+}
+
+/* ————— the fold: stacked cards —————
+   One containment primitive for everything that holds more: a stack of
+   cards under a plate. The plate — the name and its drawn line — is
+   always visible and is the single toggle: nothing floats anywhere else.
+   Stacked, the cards travel up under the plate and press flat into drawn
+   edges, one edge per card up to three, the count and any fire riding
+   the plate's line. Dealt, the edges release and the cards drop back
+   into their slots. Every travel distance and the body's height are
+   measured from the real layout, never guessed, so the motion is exact
+   for any mix of cards and rows. Open state is component state — a
+   snapshot tick never re-stacks what the user dealt out. */
+
+/**
+ * The stack of cards. `speech` names it whole — "Unstack <speech>" /
+ * "Stack <speech>"; `label` is what the plate prints (a bare drawn dash
+ * when nameless); the plate's line says `edge` (the card count unless
+ * told otherwise) and wears the fire while pressed, so stacking never
+ * hides one silently.
+ *
+ * The state is one synchronous fact — open or pressed — and every bit of
+ * motion is a CSS transition between those two class states. Heights are
+ * pixels, never `fr` tricks: interpolating `grid-template-rows` collapses
+ * on a curve the choreography can't share, so the body's height is a
+ * layout read after render, like each card's travel distance. Cards slide
+ * between their slots and the pile with their own delays — travel first,
+ * press second, bottom card leading the gather — and a click mid-flight
+ * simply reverses; no clock runs anywhere. Pressed cards are not removed;
+ * they are sealed — `inert` and hidden from the tree — which is what the
+ * tests assert. Open state is component state — a snapshot tick never
+ * re-stacks what the user dealt out.
+ */
+export function CardStack({
+  speech,
+  label,
+  edge,
+  fire,
+  defaultOpen = false,
+  children,
+}: {
+  /** The stack's name, spoken whole: "Unstack <speech>" / "Stack <speech>". */
+  readonly speech: string
+  /** What the plate prints; a bare drawn dash when omitted. */
+  readonly label?: ReactNode
+  /** What the pressed stack's plate line prints; defaults to the card count. */
+  readonly edge?: string
+  /** The strongest state pressed inside, marked on the plate while pressed. */
+  readonly fire?: "warning" | "critical"
+  readonly defaultOpen?: boolean
+  readonly children: ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  const bodyRef = useRef<HTMLDivElement | null>(null)
+  const itemsRef = useRef<HTMLDivElement | null>(null)
+  const items = Children.toArray(children)
+  const edges = Math.min(items.length, 3)
+
+  /* The two measured numbers, read from the real layout every render so
+     cards that grow or reorder keep landing exactly: the body's natural
+     height (the slot glides between it and 0), and each card's offset to
+     the pile at the container's top. */
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    const rows = itemsRef.current
+    if (body === null || rows === null) return
+    body.parentElement?.style.setProperty(
+      "--stack-height",
+      `${body.offsetHeight}px`,
+    )
+    for (const child of Array.from(rows.children)) {
+      if (child instanceof HTMLElement && child.dataset.stackItem === "true") {
+        child.style.setProperty("--stack-lift", `${-child.offsetTop}px`)
+      }
+    }
+  })
+
+  /* The body's height is a live number between renders too: a nested
+     stack dealing open, or any card growing, resizes the body without
+     this component rendering — the observer keeps the slot's measured
+     height honest, and the height transition turns the update into a
+     glide. Still no clock: the observer speaks only when layout does. */
+  useEffect(() => {
+    const body = bodyRef.current
+    if (body === null || typeof ResizeObserver === "undefined") return
+    const follow = new ResizeObserver(() => {
+      body.parentElement?.style.setProperty(
+        "--stack-height",
+        `${body.offsetHeight}px`,
+      )
+    })
+    follow.observe(body)
+    return () => follow.disconnect()
+  }, [])
+
+  if (items.length === 0) return null
+  const bare = label === undefined
+  return (
+    <div
+      className={`card-stack${open ? " card-stack--open" : ""}${
+        bare ? " card-stack--bare" : ""
+      }`}
+    >
+      <button
+        className="card-stack__plate"
+        type="button"
+        aria-expanded={open}
+        aria-label={`${open ? "Stack" : "Unstack"} ${speech}`}
+        onClick={() => setOpen((wasOpen) => !wasOpen)}
+      >
+        <span className="card-stack__plate-row">
+          {bare ? (
+            <span className="card-stack__dash" />
+          ) : (
+            <span className="section-label">{label}</span>
+          )}
+          <span className="card-stack__edge">
+            {fire === undefined ? null : (
+              <span className={`card-stack__fire card-stack__fire--${fire}`} />
+            )}
+            {edge ?? String(items.length)}
+          </span>
+        </span>
+        <span
+          className="card-stack__under"
+          style={{ "--under-height": `${edges * 6 + (edges - 1) * 3}px` } as CSSProperties}
+        >
+          {Array.from({ length: edges }, (_, index) => (
+            <span
+              key={index}
+              className={`card-stack__line card-stack__line--${index + 1}`}
+            />
+          ))}
+        </span>
+      </button>
+      <div
+        className="card-stack__body-slot"
+        inert={!open}
+        aria-hidden={!open || undefined}
+      >
+        <div className="card-stack__body" ref={bodyRef}>
+          <div className="card-stack__items" ref={itemsRef}>
+            {items.map((item, index) => (
+              <div
+                key={index}
+                className="card-stack__item"
+                data-stack-item="true"
+                style={
+                  {
+                    "--stack-index": index,
+                    "--stack-rindex": items.length - 1 - index,
+                  } as CSSProperties
+                }
+              >
+                <div className="card-stack__press">{item}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * A named group of stacked cards: the plate is the eyebrow — the name and
+ * its drawn line — and the whole interaction lives on it. Open by default —
+ * a section is a room, not a drawer; folded, the section is literally its
+ * cards pressed flat under the name, the count and any warning or critical
+ * still speaking from the plate.
+ */
+export function Section({
+  label,
+  speech = label,
+  count,
+  tone,
+  defaultOpen = true,
+  children,
+}: {
+  readonly label: string
+  /** How the fold speaks of it — "Stack <speech>" / "Unstack <speech>";
+   *  the label unless told. A label that already says what the pile is
+   *  ("Stack #40") passes the bare name here so the verb never stutters. */
+  readonly speech?: string
+  readonly count?: number
+  /** The strongest state inside — only warning and critical mark the stack. */
+  readonly tone?: DefaultCardDraw["tone"]
+  readonly defaultOpen?: boolean
+  readonly children: ReactNode
+}) {
+  return (
+    <section className="tend-section">
+      <CardStack
+        speech={speech}
+        label={label}
+        {...(count === undefined ? {} : { edge: String(count) })}
+        {...(tone === "warning" || tone === "critical" ? { fire: tone } : {})}
+        defaultOpen={defaultOpen}
+      >
+        {children}
+      </CardStack>
+    </section>
+  )
+}
+
+/**
+ * A folder: the holder's card sitting on its own pressed stack. Closed by
+ * default — a drawer, not a room; the same stacked-cards grammar as
+ * `Section`, fed rows instead of cards. Open state is component state — a
+ * snapshot tick never re-stacks a folder the user dealt out.
+ */
+export function Disclosure({
+  label,
+  count,
+  tone,
+  defaultOpen = false,
+  summary,
+  children,
+}: {
+  /** What unstacking reveals, spoken whole: "Unstack <label>" / "Stack <label>". */
+  readonly label: string
+  readonly count?: number
+  /** The strongest state inside — only warning and critical mark the stack. */
+  readonly tone?: DefaultCardDraw["tone"]
+  readonly defaultOpen?: boolean
+  /** The always-visible layer — typically the holder's own card. */
+  readonly summary: ReactNode
+  readonly children: ReactNode
+}) {
+  return (
+    <div className="disclosure">
+      {summary}
+      <CardStack
+        speech={label}
+        {...(count === undefined ? {} : { edge: String(count) })}
+        {...(tone === "warning" || tone === "critical" ? { fire: tone } : {})}
+        defaultOpen={defaultOpen}
+      >
+        {children}
+      </CardStack>
+    </div>
+  )
+}
+
+/* ————— the high middle: policies over the primitives —————
+   The kit serves three hands: contexts that pick up a template whole,
+   views that want a policy without rebuilding it, and views composing the
+   primitives raw. These components are the second hand's shelf — each one
+   is a policy (how trees fold, how groups file, how sessions join) that a
+   template is a single thin component over. */
+
+export type StackTreeNode<T> = {
+  readonly key: string
+  readonly item: T
+  readonly children: ReadonlyArray<StackTreeNode<T>>
+}
+
+/**
+ * Chains flat items into the forest `TreeStack` renders. Order belongs to
+ * the caller: roots and children keep the order of `items`, so sort first.
+ * An item whose parent key is unknown roots its own tree, and one a cycle
+ * makes unreachable still roots — nothing hidden.
+ */
+export const treeOf = <T,>(
+  items: readonly T[],
+  keyOf: (item: T) => string | number,
+  parentKeyOf: (item: T) => string | number | undefined,
+): Array<StackTreeNode<T>> => {
+  const idOf = (item: T): string => String(keyOf(item))
+  const parentIdOf = (item: T): string | undefined => {
+    const parent = parentKeyOf(item)
+    return parent === undefined ? undefined : String(parent)
+  }
+  const keys = new Set(items.map(idOf))
+  const childrenBy = new Map<string, T[]>()
+  for (const item of items) {
+    const parent = parentIdOf(item)
+    if (parent === undefined || !keys.has(parent)) continue
+    const siblings = childrenBy.get(parent)
+    if (siblings === undefined) childrenBy.set(parent, [item])
+    else siblings.push(item)
+  }
+  const placed = new Set<string>()
+  const build = (item: T): StackTreeNode<T> => {
+    const key = idOf(item)
+    placed.add(key)
+    return {
+      key,
+      item,
+      children: (childrenBy.get(key) ?? []).flatMap((child) =>
+        placed.has(idOf(child)) ? [] : [build(child)],
+      ),
+    }
+  }
+  const roots: Array<StackTreeNode<T>> = []
+  for (const item of items) {
+    const parent = parentIdOf(item)
+    if (parent !== undefined && keys.has(parent)) continue
+    /* Two items sharing a key would build twice — the first one stands. */
+    if (!placed.has(idOf(item))) roots.push(build(item))
+  }
+  for (const item of items) {
+    if (!placed.has(idOf(item))) roots.push(build(item))
+  }
+  return roots
+}
+
+const treeSizeOf = <T,>(node: StackTreeNode<T>): number =>
+  1 + node.children.reduce((sum, child) => sum + treeSizeOf(child), 0)
+
+/**
+ * A forest of cards rendered as stacks you navigate — and the room they
+ * stand in. Each tree is a section named "Stack <speech>" (a lone card
+ * stands plain); inside, a linear run flows flat with a crumb naming what
+ * each card grows on, and at a fork each side branch folds into a nested
+ * closed section right where it leaves — dealt open as you walk down.
+ * `unplaced` sessions render at the tail, so the nothing-hidden law is
+ * discharged by the layer that states it. Feed it `treeOf`, or any forest
+ * of the same shape.
+ */
+export function TreeStack<T>({
+  nodes,
+  row,
+  speechFor,
+  crumbFor,
+  toneOf,
+  unplaced = [],
+}: {
+  readonly nodes: ReadonlyArray<StackTreeNode<T>>
+  /** The card an item wears — a session's card, a shell, anything. */
+  readonly row: (item: T) => ReactNode
+  /** Names an item wherever the tree speaks of it — sections and forks. */
+  readonly speechFor: (item: T) => string
+  /** What a card says about the one it grows on; "on <speech>" unless told. */
+  readonly crumbFor?: (parent: T) => string
+  /** The strongest state a single card carries. */
+  readonly toneOf?: (item: T) => DefaultCardDraw["tone"]
+  /** Sessions the tree does not know — they still render, at the tail. */
+  readonly unplaced?: readonly TendCanvasSession[]
+}) {
+  const crumb = crumbFor ?? ((parent: T) => `on ${speechFor(parent)}`)
+  const toneIn = (node: StackTreeNode<T>): DefaultCardDraw["tone"] =>
+    strongestToneOf([toneOf?.(node.item), ...node.children.map(toneIn)])
+  const rows = (
+    node: StackTreeNode<T>,
+    depth: number,
+    parent?: T,
+  ): ReactNode[] => {
+    const [runsOn, ...forks] = node.children
+    const lift = { "--tree-depth": depth } as CSSProperties
+    return [
+      <div key={node.key} className="tree-stack__row" style={lift}>
+        {parent === undefined ? null : (
+          <p className="tree-stack__crumb">{crumb(parent)}</p>
+        )}
+        {row(node.item)}
+      </div>,
+      ...forks.map((fork) => (
+        <div key={`fork-${fork.key}`} className="tree-stack__fork" style={lift}>
+          <Section
+            label={speechFor(fork.item)}
+            count={treeSizeOf(fork)}
+            tone={toneIn(fork)}
+            defaultOpen={false}
+          >
+            {rows(fork, 0, node.item)}
+          </Section>
+        </div>
+      )),
+      ...(runsOn === undefined ? [] : rows(runsOn, depth + 1, node.item)),
+    ]
+  }
+  return (
+    <SessionList>
+      {nodes.map((root) =>
+        root.children.length === 0 ? (
+          <Fragment key={root.key}>{row(root.item)}</Fragment>
+        ) : (
+          <Section
+            key={root.key}
+            label={`Stack ${speechFor(root.item)}`}
+            speech={speechFor(root.item)}
+            count={treeSizeOf(root)}
+            tone={toneIn(root)}
+          >
+            {rows(root, 0)}
+          </Section>
+        ),
+      )}
+      {unplaced.map((session) => (
+        <SessionCard key={session.id} session={session} />
+      ))}
+    </SessionList>
+  )
+}
+
+/**
+ * Items filed under their group's section, the groupless gathered last
+ * under `ungrouped` — and when nothing names a group at all, the plain
+ * list stands (a lone ungrouped header would just be noise). Each section
+ * folds, wearing its count and the strongest warning or critical inside.
+ */
+export function GroupedSections<T>({
+  items,
+  groupOf,
+  ungrouped,
+  row,
+  toneOf,
+}: {
+  readonly items: readonly T[]
+  readonly groupOf: (item: T) => string | undefined
+  /** The name the groupless file under. */
+  readonly ungrouped: string
+  /** The card an item wears; the element carries its own key. */
+  readonly row: (item: T) => ReactNode
+  /** The strongest state a single item carries. */
+  readonly toneOf?: (item: T) => DefaultCardDraw["tone"]
+}) {
+  const groups = new Map<string, T[]>()
+  for (const item of items) {
+    const group = groupOf(item) ?? ungrouped
+    const members = groups.get(group)
+    if (members === undefined) groups.set(group, [item])
+    else members.push(item)
+  }
+  if (groups.size === 1 && groups.has(ungrouped)) {
+    return <SessionList>{items.map(row)}</SessionList>
+  }
+  const sections = [...groups].sort(
+    ([left], [right]) => Number(left === ungrouped) - Number(right === ungrouped),
+  )
+  return (
+    <Stack>
+      {sections.map(([label, members]) => (
+        <Section
+          key={label}
+          label={label}
+          count={members.length}
+          tone={
+            toneOf === undefined ? undefined : strongestToneOf(members.map(toneOf))
+          }
+        >
+          {members.map(row)}
+        </Section>
+      ))}
+    </Stack>
+  )
+}
+
+/**
+ * The draw↔session join, one level up from `useContextView`: a session
+ * stands for the object whose key its card carries. The card's own `key`
+ * is the correlation; `fallback` (usually a read of the display name)
+ * joins only the sessions whose cards have not been drawn yet. `unplaced`
+ * keeps the nothing-hidden law — every session the draw does not know,
+ * keyless ones included, still renders somewhere.
+ */
+export const useSessionIndex = (
+  fallback?: (session: TendCanvasSession) => string | number | undefined,
+): {
+  readonly sessionFor: (key: string | number) => TendCanvasSession | undefined
+  readonly unplaced: (known: Iterable<string | number>) => TendCanvasSession[]
+} => {
+  const { sessions } = useContextView()
+  /* Each session's key, derived once: the card read through the one pinned
+     reader, then the caller's fallback. */
+  const keyed = sessions.map((session) => {
+    const drawn = readCardSlot(session.card.context).key
+    if (drawn !== undefined) return [drawn, session] as const
+    const fell = fallback?.(session)
+    return [fell === undefined ? undefined : String(fell), session] as const
+  })
+  const index = new Map<string, TendCanvasSession>()
+  for (const [key, session] of keyed) {
+    if (key !== undefined) index.set(key, session)
+  }
+  return {
+    sessionFor: (key) => index.get(String(key)),
+    unplaced: (known) => {
+      const drawn = new Set([...known].map(String))
+      return keyed
+        .filter(([key]) => key === undefined || !drawn.has(key))
+        .map(([, session]) => session)
+    },
+  }
+}
+
+/**
+ * The pull request as the kit draws it — the fields the stack policy
+ * reads, nothing more. A context's own draw shape may carry extra fields
+ * freely; this is the structural floor.
+ */
+export type PullRequest = {
+  readonly number: number
+  readonly title: string
+  readonly url: string
+  readonly headRefName: string
+  readonly baseRefName: string
+  readonly isCrossRepository: boolean
+  readonly checks: {
+    readonly state: "passing" | "running" | "failing"
+    readonly failing: readonly string[]
+  }
+}
+
+const prTone = (
+  pullRequest: PullRequest,
+): "neutral" | "active" | "critical" =>
+  pullRequest.checks.state === "failing"
+    ? "critical"
+    : pullRequest.checks.state === "running"
+      ? "active"
+      : "neutral"
+
+const prChips = (pullRequest: PullRequest): string[] => [
+  `#${pullRequest.number}`,
+  ...(pullRequest.checks.state === "running" ? ["CI running"] : []),
+  ...(pullRequest.checks.state === "failing"
+    ? ["CI failing", ...pullRequest.checks.failing]
+    : []),
+]
+
+/* The fallback join only: a session whose card has not been drawn yet is
+   matched by the number in its display name. Once the loop draws the card,
+   the slot's own `key` is the correlation and the name is just a name. */
+const prNumberFrom = (session: TendCanvasSession): number | undefined => {
+  const match = session.displayName.match(/^#([1-9][0-9]*) · /)
+  return match === null ? undefined : Number(match[1])
+}
+
+/**
+ * GitHub pull requests as stacks you navigate — the whole policy, one
+ * component. Every pull request is drawn with its CI state, a call to
+ * action dispatching `act`, and a link out; one with a session wears the
+ * session's card instead. They chain into trees by branch names — a
+ * fork's head lives in another repo, so a cross-repository pull request
+ * never parents — and the tree renders through `TreeStack`: runs flow
+ * flat, side branches fold in place, sessions the draw does not know
+ * still render at the tail.
+ */
+export function PullRequestStack({
+  pullRequests,
+  act,
+  cta,
+  empty,
+  dispatch,
+}: {
+  readonly pullRequests: readonly PullRequest[]
+  /** The context action a card's button dispatches, fed `{ number }`. */
+  readonly act: string
+  /** The word on that button. */
+  readonly cta: string
+  /** The sentence when nothing is drawn and no session stands. */
+  readonly empty: string
+  readonly dispatch: (action: string, input: object) => Promise<object>
+}) {
+  const { sessionFor, unplaced } = useSessionIndex(prNumberFrom)
+  const loose = unplaced(pullRequests.map(({ number }) => number))
+  if (pullRequests.length === 0 && loose.length === 0) {
+    return <EmptyState>{empty}</EmptyState>
+  }
+
+  const byHead = new Map(
+    pullRequests
+      .filter((pullRequest) => !pullRequest.isCrossRepository)
+      .map((pullRequest) => [pullRequest.headRefName, pullRequest]),
+  )
+  const nodes = treeOf(
+    [...pullRequests].sort((left, right) => left.number - right.number),
+    (pullRequest) => pullRequest.number,
+    (pullRequest) => byHead.get(pullRequest.baseRefName)?.number,
+  )
+
+  const row = (pullRequest: PullRequest) => {
+    const session = sessionFor(pullRequest.number)
+    const link = <ExternalLink href={pullRequest.url}>GitHub</ExternalLink>
+    if (session !== undefined) {
+      return <SessionCard session={session} trailing={link} />
+    }
+    return (
+      <CardShell
+        tone={prTone(pullRequest)}
+        title={pullRequest.title}
+        chips={prChips(pullRequest)}
+        trailing={
+          <>
+            <ActionButton
+              action={act}
+              input={{ number: pullRequest.number }}
+              dispatch={dispatch}
+            >
+              {cta}
+            </ActionButton>
+            {link}
+          </>
+        }
+      />
+    )
+  }
+
+  return (
+    <TreeStack
+      nodes={nodes}
+      row={row}
+      speechFor={(pullRequest) => `#${pullRequest.number}`}
+      toneOf={prTone}
+      unplaced={loose}
+    />
+  )
+}
+
+/**
+ * A session in miniature — the row a folder's interior is made of: the
+ * liveness dot, the name (click takes the session over), and the agent's
+ * latest word in its own hand, truncated to one line. The full card is one
+ * layer up; this row is what lets a holder contain many without the region
+ * growing by a card each.
+ */
+export function SessionRow({
+  session,
+  trailing,
+}: {
+  readonly session: TendCanvasSession
+  readonly trailing?: ReactNode
+}) {
+  const { affordances } = useRuntime()
+  const title = titleOf(session)
+  const agent = readCardSlot(session.card.agent)
+  return (
+    <div className="session-row" data-session-id={session.id}>
+      <span
+        className={`session-row__dot${
+          session.alive ? " session-row__dot--running" : ""
+        }`}
+        aria-hidden="true"
+      />
+      <button
+        className="session-row__open"
+        type="button"
+        aria-label={`Open ${title} — ${session.alive ? "running" : "resting"}`}
+        title={`Open ${title}`}
+        disabled={affordances === undefined}
+        onClick={() => affordances?.takeOver(session)}
+      >
+        <span className="session-row__name">{title}</span>
+      </button>
+      {agent.title === undefined ? null : (
+        <span className="session-row__hand">{agent.title}</span>
+      )}
+      {trailing}
+    </div>
   )
 }
 
@@ -615,9 +1526,11 @@ const authorOf = (
       : { voice: "print", name: "you" }
 
 /**
- * The default card's mail affordances (§9): the snapshot's summary as an
+ * The mail affordances as composable source: the snapshot's summary as an
  * unread count, a drawer that fetches bodies only once it is opened, and the
- * user's own line into the mailbox.
+ * user's own line into the mailbox. The default card deliberately does not
+ * render this — on the canvas you glance; you talk to a session inside the
+ * session. It stays published for a view that wants a mailbox anyway.
  *
  * The read cursor is this renderer's presentation and nothing else (§11,
  * decision 6): unread is whatever the mailbox's revision has run past what
@@ -854,16 +1767,17 @@ export function SessionCard({
           </span>
           <SessionState session={session} />
         </button>
-        {trailing === undefined ? null : (
-          <div className="session-card__trailing">{trailing}</div>
-        )}
-        <SessionActions session={session} />
+        <span className="session-card__side">
+          {trailing === undefined ? null : (
+            <div className="session-card__trailing">{trailing}</div>
+          )}
+          <SessionActions session={session} />
+        </span>
         {failure === undefined ? null : (
           <div className="session-card__mutation-error" role="alert">
             <span>{failure}</span>
           </div>
         )}
-        <SessionMail session={session} />
       </article>
     </SessionEditContext.Provider>
   )
@@ -887,13 +1801,262 @@ export function SessionList({ children }: { readonly children?: ReactNode }) {
 /* ————— the default view ————— */
 
 /**
+ * tend/ui's default region — the pinned shape the default view renders when
+ * a context draws it. The mirror of `DefaultCardDraw`, one level up: a
+ * context with no view of its own draws this and has a face — sections of
+ * labeled items, each with its facts, a link out, a CTA into the context's
+ * own actions, or the live session standing in its place. Like the card
+ * shape, this is a convention of the default components, not a schema Tend
+ * core knows: the draw stays opaque on the wire, a foreign shape renders as
+ * nothing matched, and a copied default view may change it freely.
+ */
+export type DefaultRegionDraw = {
+  /** one quiet line above everything */
+  note?: string
+  sections?: Array<{
+    /** printed as the section's eyebrow */
+    label?: string
+    items?: Array<DefaultRegionItem>
+  }>
+}
+
+export type DefaultRegionItem = {
+  /** the author's own id for this object — a stable React key, and the
+   *  join to a session card slot's `key` */
+  key?: string
+  /** one line */
+  title: string
+  /** quiet facts */
+  chips?: string[]
+  tone?: "neutral" | "active" | "warning" | "critical"
+  /** a link out of Tend */
+  href?: string
+  /** a CTA dispatching one of this context's actions */
+  action?: { label: string; name: string; input?: object }
+  /** a session standing for this item: its live card renders here instead
+   *  of an object row */
+  sessionId?: string
+}
+
+/* What the region draw actually said in the pinned vocabulary — the same
+   discipline as `readCardSlot`: take what matches, ignore the rest, never
+   crash on a foreign shape. `null` means nothing matched at all and the
+   default view falls back to the plain session list. */
+type RegionItemReading = {
+  readonly key?: string
+  readonly title: string
+  readonly chips: readonly string[]
+  readonly tone?: CardTone
+  readonly href?: string
+  readonly action?: {
+    readonly label: string
+    readonly name: string
+    readonly input: object
+  }
+  readonly sessionId?: string
+}
+
+type RegionDrawReading = {
+  readonly note?: string
+  readonly sections: ReadonlyArray<{
+    readonly label?: string
+    readonly items: readonly RegionItemReading[]
+  }>
+}
+
+const readRegionItem = (candidate: unknown): RegionItemReading | undefined => {
+  if (
+    typeof candidate !== "object" ||
+    candidate === null ||
+    Array.isArray(candidate)
+  ) {
+    return undefined
+  }
+  const item = candidate as Record<string, unknown>
+  if (typeof item.title !== "string") return undefined
+  const chips = Array.isArray(item.chips)
+    ? item.chips.filter((chip): chip is string => typeof chip === "string")
+    : []
+  const tone = CARD_TONES.find((tone) => tone === item.tone)
+  const action =
+    typeof item.action === "object" &&
+    item.action !== null &&
+    typeof (item.action as Record<string, unknown>).label === "string" &&
+    typeof (item.action as Record<string, unknown>).name === "string"
+      ? {
+          label: (item.action as { label: string }).label,
+          name: (item.action as { name: string }).name,
+          input:
+            typeof (item.action as Record<string, unknown>).input === "object" &&
+            (item.action as Record<string, unknown>).input !== null
+              ? ((item.action as { input: object }).input)
+              : {},
+        }
+      : undefined
+  return {
+    ...(typeof item.key === "string" ? { key: item.key } : {}),
+    title: item.title,
+    chips,
+    ...(tone === undefined ? {} : { tone }),
+    ...(typeof item.href === "string" ? { href: item.href } : {}),
+    ...(action === undefined ? {} : { action }),
+    ...(typeof item.sessionId === "string" ? { sessionId: item.sessionId } : {}),
+  }
+}
+
+const readRegionDraw = (draw: unknown): RegionDrawReading | null => {
+  if (typeof draw !== "object" || draw === null || Array.isArray(draw)) {
+    return null
+  }
+  const region = draw as Record<string, unknown>
+  const note = typeof region.note === "string" ? region.note : undefined
+  const sections = Array.isArray(region.sections)
+    ? region.sections.flatMap((candidate) => {
+        if (
+          typeof candidate !== "object" ||
+          candidate === null ||
+          Array.isArray(candidate)
+        ) {
+          return []
+        }
+        const section = candidate as Record<string, unknown>
+        const label =
+          typeof section.label === "string" ? section.label : undefined
+        const items = Array.isArray(section.items)
+          ? section.items.flatMap((item) => {
+              const reading = readRegionItem(item)
+              return reading === undefined ? [] : [reading]
+            })
+          : []
+        return [{ ...(label === undefined ? {} : { label }), items }]
+      })
+    : undefined
+  if (note === undefined && sections === undefined) return null
+  return { ...(note === undefined ? {} : { note }), sections: sections ?? [] }
+}
+
+/* One drawn item: the live session's whole card when it stands for one, an
+   object row in the card's shell otherwise. */
+function DefaultRegionItemRow({
+  item,
+  session,
+}: {
+  readonly item: RegionItemReading
+  readonly session: TendCanvasSession | undefined
+}) {
+  if (session !== undefined) return <SessionCard session={session} />
+  const trailing =
+    item.action === undefined && item.href === undefined ? undefined : (
+      <>
+        {item.action === undefined ? null : (
+          <ActionButton action={item.action.name} input={item.action.input}>
+            {item.action.label}
+          </ActionButton>
+        )}
+        {item.href === undefined ? null : (
+          <ExternalLink href={item.href}>Open</ExternalLink>
+        )}
+      </>
+    )
+  return (
+    <CardShell
+      tone={item.tone}
+      title={item.title}
+      chips={item.chips}
+      trailing={trailing}
+    />
+  )
+}
+
+/**
  * The region interior a context gets when it ships no view of its own —
- * and exactly what a custom view replaces (§8). The sessions as cards; the
- * region draw is not rendered here, because its shape belongs to the
- * context's own view and Tend does not guess. The chrome around this — the
- * title, the frame — is the shell's, which is what lets a failing loop
- * gray the interior from outside it.
+ * and exactly what a custom view replaces (§8). A draw in the pinned
+ * `DefaultRegionDraw` shape renders as sections of items — which is what
+ * makes a loop-only context a complete workflow surface; any other draw
+ * belongs to a custom view's own shape and renders as it always did: the
+ * sessions as cards. Sessions the draw did not place render below the
+ * sections regardless, so nothing on the canvas is ever hidden by a stale
+ * or partial draw. The chrome around this — the title, the frame — is the
+ * shell's, which is what lets a failing loop gray the interior from
+ * outside it.
  */
 export function DefaultContextView() {
-  return <SessionList />
+  const { context } = useRuntime()
+  const reading = readRegionDraw(context.draw ?? null)
+  if (reading === null) return <SessionList />
+
+  const placed = new Set<string>()
+  for (const section of reading.sections) {
+    for (const item of section.items) {
+      if (item.sessionId !== undefined) placed.add(item.sessionId)
+    }
+  }
+  const loose = context.sessions.filter((session) => !placed.has(session.id))
+  const drewNothing = reading.sections.every(
+    (section) => section.items.length === 0,
+  )
+
+  return (
+    <div className="region-sections">
+      {reading.note === undefined ? null : (
+        <p className="region-note">{reading.note}</p>
+      )}
+      {reading.sections.map((section, index) => {
+        const rows = section.items.map((item, itemIndex) => ({
+          item,
+          key: item.key ?? item.sessionId ?? `${index}-${itemIndex}`,
+          session:
+            item.sessionId === undefined
+              ? undefined
+              : context.sessions.find(
+                  (session) => session.id === item.sessionId,
+                ),
+        }))
+        /* A nameless section cannot fold — the stack's speech needs a name. */
+        if (section.label === undefined) {
+          return (
+            <section className="region-section" key={index}>
+              <div className="session-grid">
+                {rows.map(({ item, key, session }) => (
+                  <DefaultRegionItemRow key={key} item={item} session={session} />
+                ))}
+              </div>
+            </section>
+          )
+        }
+        return (
+          <Section
+            key={section.label}
+            label={section.label}
+            count={rows.length}
+            tone={strongestCardTone(
+              ...rows.map(({ item, session }) =>
+                session === undefined
+                  ? {
+                      chips: [],
+                      ...(item.tone === undefined ? {} : { tone: item.tone }),
+                    }
+                  : readCardSlot(session.card.context),
+              ),
+            )}
+          >
+            {rows.map(({ item, key, session }) => (
+              <DefaultRegionItemRow key={key} item={item} session={session} />
+            ))}
+          </Section>
+        )
+      })}
+      {loose.length === 0 ? (
+        drewNothing && reading.note === undefined ? (
+          <EmptyState />
+        ) : null
+      ) : (
+        <div className="session-grid">
+          {loose.map((session) => (
+            <SessionCard key={session.id} session={session} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }

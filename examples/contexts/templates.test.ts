@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
+import { existsSync } from "node:fs"
 import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve, sep } from "node:path"
@@ -32,6 +33,52 @@ afterEach(async () => {
 })
 
 describe("the copied context templates", () => {
+  test("template views are built from the design system, never the app's private classes", async () => {
+    /* The app stylesheet's class names are not authored surface: a view that
+       reaches for one is depending on pixels the design system never
+       promised, and it drifts the day the app changes. Everything a template
+       looks like must come through tend/ui — that is what makes the shipped
+       contexts one coherent canvas and the kit worth copying. */
+    const privateClassPrefixes = [
+      "artifact-",
+      "session-card",
+      "context-region",
+      "icon-action",
+      "compact-action",
+      "empty-context",
+      "tend-chip",
+      "tend-stack",
+      "disclosure",
+      "session-row",
+      "region-section",
+      "section-label",
+      "tend-section",
+      "fold-badge",
+      "card-stack",
+      "tree-stack",
+      "chip-row",
+      "quiet-link",
+      "action-button",
+    ]
+    for (const [id] of templates) {
+      const sources = await Array.fromAsync(
+        new Bun.Glob("**/*.tsx").scan({
+          cwd: join(import.meta.dir, id),
+          absolute: true,
+        }),
+      )
+      for (const file of sources) {
+        const source = await readFile(file, "utf8")
+        for (const prefix of privateClassPrefixes) {
+          expect(
+            source.includes(`className="${prefix}`),
+            `${file} reaches for the private class "${prefix}…" — compose tend/ui instead`,
+          ).toBe(false)
+        }
+      }
+    }
+  })
+
   test("keeps every call to action out of an agent's tools", async () => {
     const isolated = await mkdtemp(join(tmpdir(), "tend-template-access-"))
     const contextsRoot = join(isolated, "contexts")
@@ -88,9 +135,13 @@ describe("the copied context templates", () => {
           directoryName: id,
           stateDirectory,
         })
-        const view = await buildContextViewModule(
-          join(copiedDirectory, "tend.view.tsx"),
-        )
+        /* A view is optional (§8): a template that draws the default region
+           shape ships none, and the default view is its face. When one
+           exists it must build through the real pipeline. */
+        const viewPath = join(copiedDirectory, "tend.view.tsx")
+        const view = existsSync(viewPath)
+          ? await buildContextViewModule(viewPath)
+          : null
         const sourceFiles = await Array.fromAsync(
           new Bun.Glob("**/*.{ts,tsx}").scan({
             cwd: copiedDirectory,
@@ -120,7 +171,7 @@ describe("the copied context templates", () => {
         if (userOnly !== undefined) {
           expect(context.actions?.[userOnly]?.access).toBe("user")
         }
-        expect(view.length).toBeGreaterThan(0)
+        if (view !== null) expect(view.length).toBeGreaterThan(0)
         expect(testFiles.length).toBeGreaterThan(0)
         expect(tests.success).toBe(true)
         if (id !== "shells") {

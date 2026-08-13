@@ -14,8 +14,8 @@ const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TendAppearance {
-    #[default]
     Light,
+    #[default]
     Dark,
 }
 
@@ -59,7 +59,7 @@ pub struct TendSettings {
 impl TendSettings {
     pub fn defaults(home_directory: &Path) -> Self {
         Self {
-            appearance: TendAppearance::Light,
+            appearance: TendAppearance::Dark,
             contexts_directory: home_directory
                 .join(".config/tend/contexts")
                 .to_string_lossy()
@@ -317,7 +317,7 @@ mod tests {
         let existing = store
             .load_or_create()
             .expect("bootstrap settings written before appearance existed");
-        assert_eq!(existing.appearance, TendAppearance::Light);
+        assert_eq!(existing.appearance, TendAppearance::Dark);
 
         let dark = TendSettings {
             appearance: TendAppearance::Dark,
