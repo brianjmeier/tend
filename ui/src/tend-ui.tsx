@@ -16,10 +16,22 @@
  * The dispatch surface (§8's `RegionProps.dispatch`) arrives with views.
  */
 
-import { Archive, Check, Mail, Pencil, Play, Send, X } from "lucide-react"
+import {
+  Archive,
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Mail,
+  Pencil,
+  Play,
+  Send,
+  X,
+} from "lucide-react"
 import {
   createContext,
   useContext,
+  useId,
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -50,6 +62,59 @@ export type {
 export type { FrameKind } from "../../src/wire-vocabulary"
 
 export type TendTone = "neutral" | "positive" | "warning" | "critical"
+
+/**
+ * The design tokens, as typed references to the stylesheet's custom
+ * properties. A view that colors with `tokens.color.muted` instead of a
+ * literal is on the palette in both appearances by construction — the same
+ * `var()` strings the components themselves use, but spelled once here so a
+ * typo is a compile error instead of a quietly wrong pixel. The values are
+ * plain strings; use them anywhere React accepts a style.
+ */
+export const tokens = Object.freeze({
+  font: Object.freeze({
+    /** The agent's live voice — nothing else wears it (§9). */
+    hand: "var(--hand)",
+    sans: "var(--sans)",
+    mono: "var(--mono)",
+  }),
+  color: Object.freeze({
+    ink: "var(--ink)",
+    muted: "var(--muted)",
+    accent: "var(--accent)",
+    danger: "var(--danger)",
+    line: "var(--line)",
+    hairline: "var(--hairline)",
+    paper: "var(--paper)",
+    paperDeep: "var(--paper-deep)",
+    surface: "var(--surface)",
+    positive: "var(--positive-text)",
+    warning: "var(--warning-text)",
+    critical: "var(--critical-text)",
+  }),
+  /** The spacing scale — 4 to 40, the rhythm the canvas is laid out in. */
+  space: Object.freeze({
+    1: "var(--space-1)",
+    2: "var(--space-2)",
+    3: "var(--space-3)",
+    4: "var(--space-4)",
+    5: "var(--space-5)",
+    6: "var(--space-6)",
+    7: "var(--space-7)",
+    8: "var(--space-8)",
+  }),
+  radius: Object.freeze({
+    region: "var(--radius-region)",
+    card: "var(--radius-card)",
+    control: "var(--radius-control)",
+    field: "var(--radius-field)",
+  }),
+  motion: Object.freeze({
+    fast: "var(--motion-fast)",
+    med: "var(--motion-med)",
+    easeOut: "var(--ease-out)",
+  }),
+})
 
 /**
  * §8, pinned: a custom view receives the whole region as props — the
@@ -125,6 +190,10 @@ export interface TendViewRuntime {
   readonly context: TendCanvasContext
   readonly titleId: string
   readonly affordances?: SessionAffordances
+  /** This context's action dispatcher — the same one `RegionProps` carries,
+   *  lent to the runtime so the default interior can offer a CTA without an
+   *  authored view. Optional so a harness can render without a daemon. */
+  readonly dispatch?: (action: string, input: object) => Promise<object>
 }
 
 const RuntimeContext = createContext<TendViewRuntime | undefined>(undefined)
@@ -153,6 +222,13 @@ export function TendViewProvider({
 /** The region's context, live — re-rendered on every snapshot. */
 export const useContextView = (): TendCanvasContext => useRuntime().context
 
+/** The runtime's dispatcher, when the shell lent one. A custom view already
+ *  holds `props.dispatch`; this is how the default interior and shared
+ *  components reach the same hand. */
+export const useDispatch = ():
+  | ((action: string, input: object) => Promise<object>)
+  | undefined => useRuntime().dispatch
+
 const titleOf = (session: TendCanvasSession) =>
   session.displayName.length > 0 ? session.displayName : session.id
 
@@ -172,6 +248,11 @@ export type DefaultCardDraw = {
   /** quiet facts */
   chips?: string[]
   tone?: "neutral" | "active" | "warning" | "critical"
+  /** A correlation handle, never rendered: the author's own id for the
+   *  domain object this session serves (a PR number, a ticket identifier),
+   *  so a view can join sessions to the objects they came from instead of
+   *  parsing display names. */
+  key?: string
 }
 
 type CardTone = NonNullable<DefaultCardDraw["tone"]>
@@ -273,6 +354,194 @@ export function Stamp({
     >
       {children}
     </span>
+  )
+}
+
+/* ————— the authored middle —————
+   The primitives every shipped view used to hand-roll: the quiet section
+   label, the chip row, the link out, the dispatch button with its pending
+   and refusal states, the card-shaped shell for an object that has no
+   session yet, and the folder. They exist so the cheapest way to build a
+   region is also the one that looks native — the same deal as everything
+   else here: import them, or copy the source and own them. */
+
+/** The quiet uppercase eyebrow a group of things sits under. */
+export function SectionLabel({ children }: { readonly children: ReactNode }) {
+  return <p className="section-label">{children}</p>
+}
+
+/** Chips, side by side, wrapping — the row every card and item lays out. */
+export function ChipRow({ children }: { readonly children: ReactNode }) {
+  return <span className="chip-row">{children}</span>
+}
+
+/** A link that leaves Tend — opens outside, wears the leaving mark. */
+export function ExternalLink({
+  href,
+  children,
+}: {
+  readonly href: string
+  readonly children: ReactNode
+}) {
+  return (
+    <a className="quiet-link" href={href} target="_blank" rel="noreferrer">
+      {children}
+      <ArrowUpRight size={12} aria-hidden="true" />
+    </a>
+  )
+}
+
+/**
+ * A CTA wired to one of this context's actions, carrying the states every
+ * shipped view rebuilt by hand: disabled and `aria-busy` while the dispatch
+ * is in flight, and the daemon's refusal printed beside it — persisting
+ * until this control's next success, so a refusal cannot vanish on a
+ * snapshot tick before it has been read.
+ *
+ * Inside the default interior the runtime's dispatcher answers; a custom
+ * view passes its own `props.dispatch`.
+ */
+export function ActionButton({
+  action,
+  input,
+  dispatch,
+  icon,
+  children,
+}: {
+  readonly action: string
+  readonly input?: object
+  readonly dispatch?: (action: string, input: object) => Promise<object>
+  readonly icon?: ReactNode
+  readonly children: ReactNode
+}) {
+  const runtime = useRuntime()
+  const send = dispatch ?? runtime.dispatch
+  const [pending, setPending] = useState(false)
+  const [refusal, setRefusal] = useState<string | undefined>()
+  return (
+    <>
+      <button
+        className="action-button"
+        type="button"
+        disabled={pending || send === undefined}
+        aria-busy={pending || undefined}
+        onClick={() => {
+          if (send === undefined || pending) return
+          setPending(true)
+          void send(action, input ?? {}).then(
+            () => {
+              setPending(false)
+              setRefusal(undefined)
+            },
+            (failure) => {
+              setPending(false)
+              setRefusal(
+                speakableRefusal(
+                  failure,
+                  "Tend could not run this action. Try again.",
+                ),
+              )
+            },
+          )
+        }}
+      >
+        {icon}
+        {children}
+      </button>
+      {refusal === undefined ? null : (
+        <span className="action-refusal" role="alert">
+          {refusal}
+        </span>
+      )}
+    </>
+  )
+}
+
+/**
+ * The card's geometry without a session behind it: for the domain objects a
+ * loop discovered that no one has started yet — a PR with no babysitter, a
+ * delegation still pending. It shares the real card's skin, so an object row
+ * and a live session read as the same species; `sessionId` marks a shell
+ * standing in for a known session so the move layer can still measure it.
+ */
+export function CardShell({
+  tone,
+  sessionId,
+  trailing,
+  children,
+}: {
+  readonly tone?: DefaultCardDraw["tone"]
+  readonly sessionId?: string
+  readonly trailing?: ReactNode
+  readonly children: ReactNode
+}) {
+  return (
+    <article
+      className={`session-card session-card--shell${
+        tone === undefined || tone === "neutral" ? "" : ` session-card--${tone}`
+      }`}
+      {...(sessionId === undefined ? {} : { "data-session-id": sessionId })}
+    >
+      <span className="session-card__body">{children}</span>
+      {trailing === undefined ? null : (
+        <div className="session-card__trailing">{trailing}</div>
+      )}
+    </article>
+  )
+}
+
+/**
+ * A folder: a summary row that visibly holds more, and one click that
+ * reveals it. The spine carries the chevron the W3 view had to design
+ * around, the count of what is inside, and the aria wiring; the interior is
+ * an inset column behind a hairline. Open state is component state — a
+ * snapshot tick never closes a folder the user opened.
+ */
+export function Disclosure({
+  label,
+  count,
+  defaultOpen = false,
+  summary,
+  children,
+}: {
+  /** What opening reveals, spoken whole: "Show <label>" / "Hide <label>". */
+  readonly label: string
+  readonly count?: number
+  readonly defaultOpen?: boolean
+  /** The always-visible row — typically the holder's own card. */
+  readonly summary: ReactNode
+  readonly children: ReactNode
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  const innerId = useId()
+  return (
+    <div className={`disclosure${open ? " disclosure--open" : ""}`}>
+      <button
+        className="disclosure__spine"
+        type="button"
+        aria-expanded={open}
+        aria-controls={innerId}
+        aria-label={`${open ? "Hide" : "Show"} ${label}`}
+        onClick={() => setOpen((standing) => !standing)}
+      >
+        {open ? (
+          <ChevronDown size={14} aria-hidden="true" />
+        ) : (
+          <ChevronRight size={14} aria-hidden="true" />
+        )}
+        {count === undefined ? null : (
+          <span className="disclosure__count">{count}</span>
+        )}
+      </button>
+      <div className="disclosure__content">
+        {summary}
+        {!open ? null : (
+          <div className="disclosure__inner" id={innerId}>
+            {children}
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -887,13 +1156,245 @@ export function SessionList({ children }: { readonly children?: ReactNode }) {
 /* ————— the default view ————— */
 
 /**
+ * tend/ui's default region — the pinned shape the default view renders when
+ * a context draws it. The mirror of `DefaultCardDraw`, one level up: a
+ * context with no view of its own draws this and has a face — sections of
+ * labeled items, each with its facts, a link out, a CTA into the context's
+ * own actions, or the live session standing in its place. Like the card
+ * shape, this is a convention of the default components, not a schema Tend
+ * core knows: the draw stays opaque on the wire, a foreign shape renders as
+ * nothing matched, and a copied default view may change it freely.
+ */
+export type DefaultRegionDraw = {
+  /** one quiet line above everything */
+  note?: string
+  sections?: Array<{
+    /** printed as the section's eyebrow */
+    label?: string
+    items?: Array<DefaultRegionItem>
+  }>
+}
+
+export type DefaultRegionItem = {
+  /** the author's own id for this object — a stable React key, and the
+   *  join to a session card slot's `key` */
+  key?: string
+  /** one line */
+  title: string
+  /** quiet facts */
+  chips?: string[]
+  tone?: "neutral" | "active" | "warning" | "critical"
+  /** a link out of Tend */
+  href?: string
+  /** a CTA dispatching one of this context's actions */
+  action?: { label: string; name: string; input?: object }
+  /** a session standing for this item: its live card renders here instead
+   *  of an object row */
+  sessionId?: string
+}
+
+/* What the region draw actually said in the pinned vocabulary — the same
+   discipline as `readCardSlot`: take what matches, ignore the rest, never
+   crash on a foreign shape. `null` means nothing matched at all and the
+   default view falls back to the plain session list. */
+type RegionItemReading = {
+  readonly key?: string
+  readonly title: string
+  readonly chips: readonly string[]
+  readonly tone?: CardTone
+  readonly href?: string
+  readonly action?: {
+    readonly label: string
+    readonly name: string
+    readonly input: object
+  }
+  readonly sessionId?: string
+}
+
+type RegionDrawReading = {
+  readonly note?: string
+  readonly sections: ReadonlyArray<{
+    readonly label?: string
+    readonly items: readonly RegionItemReading[]
+  }>
+}
+
+const readRegionItem = (candidate: unknown): RegionItemReading | undefined => {
+  if (
+    typeof candidate !== "object" ||
+    candidate === null ||
+    Array.isArray(candidate)
+  ) {
+    return undefined
+  }
+  const item = candidate as Record<string, unknown>
+  if (typeof item.title !== "string") return undefined
+  const chips = Array.isArray(item.chips)
+    ? item.chips.filter((chip): chip is string => typeof chip === "string")
+    : []
+  const tone = CARD_TONES.find((tone) => tone === item.tone)
+  const action =
+    typeof item.action === "object" &&
+    item.action !== null &&
+    typeof (item.action as Record<string, unknown>).label === "string" &&
+    typeof (item.action as Record<string, unknown>).name === "string"
+      ? {
+          label: (item.action as { label: string }).label,
+          name: (item.action as { name: string }).name,
+          input:
+            typeof (item.action as Record<string, unknown>).input === "object" &&
+            (item.action as Record<string, unknown>).input !== null
+              ? ((item.action as { input: object }).input)
+              : {},
+        }
+      : undefined
+  return {
+    ...(typeof item.key === "string" ? { key: item.key } : {}),
+    title: item.title,
+    chips,
+    ...(tone === undefined ? {} : { tone }),
+    ...(typeof item.href === "string" ? { href: item.href } : {}),
+    ...(action === undefined ? {} : { action }),
+    ...(typeof item.sessionId === "string" ? { sessionId: item.sessionId } : {}),
+  }
+}
+
+const readRegionDraw = (draw: unknown): RegionDrawReading | null => {
+  if (typeof draw !== "object" || draw === null || Array.isArray(draw)) {
+    return null
+  }
+  const region = draw as Record<string, unknown>
+  const note = typeof region.note === "string" ? region.note : undefined
+  const sections = Array.isArray(region.sections)
+    ? region.sections.flatMap((candidate) => {
+        if (
+          typeof candidate !== "object" ||
+          candidate === null ||
+          Array.isArray(candidate)
+        ) {
+          return []
+        }
+        const section = candidate as Record<string, unknown>
+        const label =
+          typeof section.label === "string" ? section.label : undefined
+        const items = Array.isArray(section.items)
+          ? section.items.flatMap((item) => {
+              const reading = readRegionItem(item)
+              return reading === undefined ? [] : [reading]
+            })
+          : []
+        return [{ ...(label === undefined ? {} : { label }), items }]
+      })
+    : undefined
+  if (note === undefined && sections === undefined) return null
+  return { ...(note === undefined ? {} : { note }), sections: sections ?? [] }
+}
+
+/* One drawn item: the live session's whole card when it stands for one, an
+   object row in the card's shell otherwise. */
+function DefaultRegionItemRow({
+  item,
+  session,
+}: {
+  readonly item: RegionItemReading
+  readonly session: TendCanvasSession | undefined
+}) {
+  if (session !== undefined) return <SessionCard session={session} />
+  const trailing =
+    item.action === undefined && item.href === undefined ? undefined : (
+      <>
+        {item.action === undefined ? null : (
+          <ActionButton action={item.action.name} input={item.action.input}>
+            {item.action.label}
+          </ActionButton>
+        )}
+        {item.href === undefined ? null : (
+          <ExternalLink href={item.href}>open</ExternalLink>
+        )}
+      </>
+    )
+  return (
+    <CardShell tone={item.tone} trailing={trailing}>
+      <span className="session-card__title">{item.title}</span>
+      {item.chips.length === 0 ? null : (
+        <ChipRow>
+          {item.chips.map((chip, index) => (
+            <Chip key={`${index}-${chip}`} tone={chipToneOf(item.tone)}>
+              {chip}
+            </Chip>
+          ))}
+        </ChipRow>
+      )}
+    </CardShell>
+  )
+}
+
+/**
  * The region interior a context gets when it ships no view of its own —
- * and exactly what a custom view replaces (§8). The sessions as cards; the
- * region draw is not rendered here, because its shape belongs to the
- * context's own view and Tend does not guess. The chrome around this — the
- * title, the frame — is the shell's, which is what lets a failing loop
- * gray the interior from outside it.
+ * and exactly what a custom view replaces (§8). A draw in the pinned
+ * `DefaultRegionDraw` shape renders as sections of items — which is what
+ * makes a loop-only context a complete workflow surface; any other draw
+ * belongs to a custom view's own shape and renders as it always did: the
+ * sessions as cards. Sessions the draw did not place render below the
+ * sections regardless, so nothing on the canvas is ever hidden by a stale
+ * or partial draw. The chrome around this — the title, the frame — is the
+ * shell's, which is what lets a failing loop gray the interior from
+ * outside it.
  */
 export function DefaultContextView() {
-  return <SessionList />
+  const { context } = useRuntime()
+  const reading = readRegionDraw(context.draw ?? null)
+  if (reading === null) return <SessionList />
+
+  const placed = new Set<string>()
+  for (const section of reading.sections) {
+    for (const item of section.items) {
+      if (item.sessionId !== undefined) placed.add(item.sessionId)
+    }
+  }
+  const loose = context.sessions.filter((session) => !placed.has(session.id))
+  const drewNothing = reading.sections.every(
+    (section) => section.items.length === 0,
+  )
+
+  return (
+    <div className="region-sections">
+      {reading.note === undefined ? null : (
+        <p className="region-note">{reading.note}</p>
+      )}
+      {reading.sections.map((section, index) => (
+        <section className="region-section" key={section.label ?? index}>
+          {section.label === undefined ? null : (
+            <SectionLabel>{section.label}</SectionLabel>
+          )}
+          <div className="session-grid">
+            {section.items.map((item, itemIndex) => (
+              <DefaultRegionItemRow
+                key={item.key ?? item.sessionId ?? `${index}-${itemIndex}`}
+                item={item}
+                session={
+                  item.sessionId === undefined
+                    ? undefined
+                    : context.sessions.find(
+                        (session) => session.id === item.sessionId,
+                      )
+                }
+              />
+            ))}
+          </div>
+        </section>
+      ))}
+      {loose.length === 0 ? (
+        drewNothing ? (
+          <EmptyState />
+        ) : null
+      ) : (
+        <div className="session-grid">
+          {loose.map((session) => (
+            <SessionCard key={session.id} session={session} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }

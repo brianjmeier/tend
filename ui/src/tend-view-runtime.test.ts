@@ -130,7 +130,10 @@ describe("the complete view runtime surface", () => {
   test("lucide-react promises exactly the icons tend/ui imports", () => {
     expect(CONTEXT_VIEW_MODULES["lucide-react"]).toEqual([
       "Archive",
+      "ArrowUpRight",
       "Check",
+      "ChevronDown",
+      "ChevronRight",
       "Mail",
       "Pencil",
       "Play",

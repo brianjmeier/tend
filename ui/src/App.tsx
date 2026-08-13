@@ -208,6 +208,11 @@ function ContextRegion({
     context,
     titleId: `context-title-${index}`,
     ...(affordances === undefined ? {} : { affordances }),
+    /* The default interior's hand on this context's actions — the same
+       dispatcher a custom view receives as props (§8), so a CTA the draw
+       asks for needs no authored view behind it. */
+    dispatch: (action, input) =>
+      client.dispatchAction(context.id, action, input),
   }
   const critical =
     context.frame !== null && isCriticalFrameKind(context.frame.kind)

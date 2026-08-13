@@ -19,7 +19,9 @@ import type {
 import {
   Chip,
   DefaultContextView,
+  Disclosure,
   EmptyState,
+  ExternalLink,
   RegionFrame,
   RegionTitle,
   SessionCard,
@@ -29,6 +31,7 @@ import {
   Stamp,
   StatusNote,
   TendViewProvider,
+  tokens,
   useContextView,
   type SessionAffordances,
 } from "./tend-ui"
@@ -86,6 +89,7 @@ const inRegion = (
   context: TendCanvasContext = aContext(),
   titleId = "context-title-0",
   affordances?: SessionAffordances,
+  dispatch?: (action: string, input: object) => Promise<object>,
 ) =>
   render(
     <TendViewProvider
@@ -93,6 +97,7 @@ const inRegion = (
         context,
         titleId,
         ...(affordances === undefined ? {} : { affordances }),
+        ...(dispatch === undefined ? {} : { dispatch }),
       }}
     >
       {children}
@@ -866,13 +871,182 @@ describe("the default view", () => {
     expect(view.getByText("running")).toBeDefined()
   })
 
-  test("does not render the region's opaque draw", () => {
+  test("a draw outside the pinned shape renders as nothing matched", () => {
     const view = inRegion(
       <DefaultContextView />,
       aContext({ draw: { headline: "never printed" }, sessions: [] }),
     )
 
     expect(view.queryByText("never printed")).toBeNull()
+  })
+})
+
+describe("the default region draw", () => {
+  const aRegionDraw = () => ({
+    note: "Assigned tickets, grouped the way Linear groups them.",
+    sections: [
+      {
+        label: "Registro",
+        items: [
+          {
+            key: "REG-12",
+            title: "REG-12 · wheel picker snaps",
+            chips: ["In Progress"],
+            tone: "active",
+            href: "https://linear.app/registro/REG-12",
+            action: {
+              label: "Plan",
+              name: "plan",
+              input: { identifier: "REG-12" },
+            },
+          },
+        ],
+      },
+    ],
+  })
+
+  test("a loop-only context has a face: note, sections, facts, and a CTA", async () => {
+    const calls: Array<{ action: string; input: object }> = []
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({ draw: aRegionDraw(), sessions: [] }),
+      "context-title-0",
+      undefined,
+      (action, input) => {
+        calls.push({ action, input })
+        return Promise.resolve({})
+      },
+    )
+
+    expect(
+      view.getByText("Assigned tickets, grouped the way Linear groups them."),
+    ).toBeDefined()
+    expect(view.getByText("Registro")).toBeDefined()
+    expect(view.getByText("REG-12 · wheel picker snaps")).toBeDefined()
+    expect(view.getByText("In Progress")).toBeDefined()
+    const link = view.getByRole("link", { name: /open/ })
+    expect(link.getAttribute("href")).toBe(
+      "https://linear.app/registro/REG-12",
+    )
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Plan" }))
+    })
+    expect(calls).toEqual([
+      { action: "plan", input: { identifier: "REG-12" } },
+    ])
+  })
+
+  test("an item a session stands for renders the live card, not a row", () => {
+    const draw = {
+      sections: [
+        {
+          items: [
+            {
+              key: "REG-12",
+              title: "REG-12 · wheel picker snaps",
+              sessionId: "sess-15",
+            },
+          ],
+        },
+      ],
+    }
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({
+        draw,
+        sessions: [aSession("sess-15", "Plan REG-12 · wheel picker")],
+      }),
+    )
+
+    expect(view.getByText("Plan REG-12 · wheel picker")).toBeDefined()
+    expect(view.queryByText("REG-12 · wheel picker snaps")).toBeNull()
+  })
+
+  test("a session the draw did not place renders anyway — nothing hidden", () => {
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({
+        draw: aRegionDraw(),
+        sessions: [aSession("sess-9", "moved in from another context")],
+      }),
+    )
+
+    expect(view.getByText("REG-12 · wheel picker snaps")).toBeDefined()
+    expect(view.getByText("moved in from another context")).toBeDefined()
+  })
+
+  test("a refused CTA prints the daemon's sentence until the next success", async () => {
+    let refuse = true
+    const view = inRegion(
+      <DefaultContextView />,
+      aContext({ draw: aRegionDraw(), sessions: [] }),
+      "context-title-0",
+      undefined,
+      () =>
+        refuse
+          ? Promise.reject(new Error("REG-12 is no longer an assigned ticket."))
+          : Promise.resolve({}),
+    )
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Plan" }))
+    })
+    expect(
+      view.getByRole("alert").textContent,
+    ).toBe("REG-12 is no longer an assigned ticket.")
+
+    refuse = false
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Plan" }))
+    })
+    expect(view.queryByRole("alert")).toBeNull()
+  })
+})
+
+describe("the authored middle", () => {
+  test("a disclosure holds its contents one click away, and a tick keeps it open", () => {
+    const view = inRegion(
+      <Disclosure label="the 2 workers inside checkout" count={2} summary={<p>checkout</p>}>
+        <p>idempotency worker</p>
+      </Disclosure>,
+    )
+
+    expect(view.queryByText("idempotency worker")).toBeNull()
+    expect(view.getByText("2")).toBeDefined()
+    const spine = view.getByRole("button", {
+      name: "Show the 2 workers inside checkout",
+    })
+    fireEvent.click(spine)
+    expect(view.getByText("idempotency worker")).toBeDefined()
+    expect(spine.getAttribute("aria-expanded")).toBe("true")
+
+    /* A snapshot tick re-renders the region; the folder stays open. */
+    view.rerender(
+      <TendViewProvider
+        runtime={{ context: aContext(), titleId: "context-title-0" }}
+      >
+        <Disclosure label="the 2 workers inside checkout" count={2} summary={<p>checkout</p>}>
+          <p>idempotency worker</p>
+        </Disclosure>
+      </TendViewProvider>,
+    )
+    expect(view.getByText("idempotency worker")).toBeDefined()
+  })
+
+  test("an external link leaves, marked as leaving", () => {
+    const view = inRegion(
+      <ExternalLink href="https://github.com/pr/15">PR #15</ExternalLink>,
+    )
+    const link = view.getByRole("link", { name: /PR #15/ })
+    expect(link.getAttribute("target")).toBe("_blank")
+    expect(link.getAttribute("rel")).toBe("noreferrer")
+  })
+
+  test("the tokens speak the stylesheet's own names", () => {
+    expect(tokens.color.muted).toBe("var(--muted)")
+    expect(tokens.font.hand).toBe("var(--hand)")
+    expect(tokens.space[4]).toBe("var(--space-4)")
   })
 })
 

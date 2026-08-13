@@ -20,7 +20,18 @@ import * as React from "react"
 import * as ReactJsxRuntime from "react/jsx-runtime"
 import * as ReactJsxDevRuntime from "react/jsx-dev-runtime"
 import * as ReactDom from "react-dom"
-import { Archive, Check, Mail, Pencil, Play, Send, X } from "lucide-react"
+import {
+  Archive,
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Mail,
+  Pencil,
+  Play,
+  Send,
+  X,
+} from "lucide-react"
 
 import { CONTEXT_VIEW_MODULES } from "../../src/context-view-surface"
 import * as TendUi from "./tend-ui"
@@ -59,7 +70,18 @@ const runtimes: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   "react/jsx-runtime": ReactJsxRuntime,
   "react/jsx-dev-runtime": jsxDevRuntime,
   "react-dom": ReactDom,
-  "lucide-react": { Archive, Check, Mail, Pencil, Play, Send, X },
+  "lucide-react": {
+    Archive,
+    ArrowUpRight,
+    Check,
+    ChevronDown,
+    ChevronRight,
+    Mail,
+    Pencil,
+    Play,
+    Send,
+    X,
+  },
   "tend/ui": TendUi,
 }
 

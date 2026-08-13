@@ -2866,3 +2866,150 @@ select:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ————— the authored middle (tend/ui primitives) —————
+   The classes behind the components a view composes: SectionLabel, ChipRow,
+   ExternalLink, ActionButton, CardShell, Disclosure, and the default
+   region's sections. These are published surface — a view reaches this look
+   only through the components, and the components reach it only here. */
+
+.section-label {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.quiet-link {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: var(--transition-hover);
+}
+
+.quiet-link:hover {
+  text-decoration: underline;
+}
+
+.action-button {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-field);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: 13px;
+  line-height: 1.2;
+  transition:
+    color var(--motion-fast) var(--ease-out),
+    background-color var(--motion-fast) var(--ease-out);
+}
+
+.action-button:hover:not(:disabled) {
+  color: var(--accent-hover);
+  background: var(--accent-wash);
+}
+
+.action-button:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
+.action-refusal {
+  color: var(--critical-text);
+  font-family: var(--sans);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.session-card--shell {
+  cursor: default;
+}
+
+.disclosure {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.disclosure__spine {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 5px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  background: var(--paper-deep);
+  color: var(--muted);
+  cursor: pointer;
+  transition: var(--transition-hover);
+}
+
+.disclosure__spine:hover {
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.disclosure__count {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.disclosure__content {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 10px;
+  align-content: start;
+}
+
+.disclosure__inner {
+  display: grid;
+  gap: 10px;
+  padding-left: 12px;
+  border-left: 1px solid var(--hairline);
+}
+
+.region-sections {
+  display: grid;
+  gap: 18px;
+}
+
+.region-section {
+  display: grid;
+  gap: 10px;
+}
+
+.region-note {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.5;
+}
