@@ -8,6 +8,7 @@ import {
   readBoardPreferences,
   reloadBoardPreferences,
   rememberAppearance,
+  setBoardContextOrder,
   setContextCardOrder,
   setContextCollapsed,
   subscribeBoardPreferences,
@@ -180,6 +181,40 @@ describe("forgetting the contexts that left the board", () => {
 
     pruneBoardPreferences(["workers", "reviewers"])
 
+    expect(readBoardPreferences()).toBe(standing)
+  })
+
+  test("a dragged context order sheds the contexts that left, keeping its order", () => {
+    setBoardContextOrder(["planner", "retired", "workers"])
+
+    pruneBoardPreferences(["workers", "planner"])
+
+    expect(readBoardPreferences().contextOrder).toEqual(["planner", "workers"])
+  })
+})
+
+describe("the order the contexts were dragged into", () => {
+  test("stands in the one document and is read back", () => {
+    setBoardContextOrder(["planner", "workers", "reviewers"])
+    expect(stored().contextOrder).toEqual(["planner", "workers", "reviewers"])
+    expect(readBoardPreferences().contextOrder).toEqual([
+      "planner",
+      "workers",
+      "reviewers",
+    ])
+  })
+
+  test("an empty order forgets the preference entirely", () => {
+    setBoardContextOrder(["planner", "workers"])
+    setBoardContextOrder([])
+    expect(readBoardPreferences().contextOrder).toBeUndefined()
+    expect(stored().contextOrder).toBeUndefined()
+  })
+
+  test("writing the same order again is not a write", () => {
+    setBoardContextOrder(["planner", "workers"])
+    const standing = readBoardPreferences()
+    setBoardContextOrder(["planner", "workers"])
     expect(readBoardPreferences()).toBe(standing)
   })
 })

@@ -34,6 +34,12 @@ export type BoardPreferences = {
   readonly collapsedContextIds: ReadonlySet<string>
   /** Per context: the card keys in the order the user dragged them into. */
   readonly cardOrders: ReadonlyMap<string, readonly string[]>
+  /** The context ids in the order this person dragged the columns into —
+   *  absent until they move one. Like the modes themselves, this is the
+   *  renderer's own furniture: the settings document keeps its recency and
+   *  directory policies, and a dragged order stands over either until the
+   *  person chooses a policy again. */
+  readonly contextOrder?: readonly string[]
   /** The appearance this board last stood in. The settings document is the
    *  source of truth; this is the renderer's memory of what it last showed,
    *  so the first paint of the next launch is already the right ramp instead
@@ -81,10 +87,11 @@ const load = (): BoardPreferences => {
     return EMPTY
   }
   if (typeof document !== "object" || document === null) return EMPTY
-  const { appearance, collapsed, orders } = document as {
+  const { appearance, collapsed, orders, contextOrder } = document as {
     readonly appearance?: unknown
     readonly collapsed?: unknown
     readonly orders?: unknown
+    readonly contextOrder?: unknown
   }
   const cardOrders = new Map<string, readonly string[]>()
   if (typeof orders === "object" && orders !== null) {
@@ -93,9 +100,11 @@ const load = (): BoardPreferences => {
       if (keys.length > 0) cardOrders.set(contextId, keys)
     }
   }
+  const contextIds = stringsIn(contextOrder)
   return {
     collapsedContextIds: new Set(stringsIn(collapsed)),
     cardOrders,
+    ...(contextIds.length === 0 ? {} : { contextOrder: contextIds }),
     ...(appearance === "light" || appearance === "dark" ? { appearance } : {}),
   }
 }
@@ -107,6 +116,9 @@ const serialize = (preferences: BoardPreferences): string =>
       : { appearance: preferences.appearance }),
     collapsed: [...preferences.collapsedContextIds],
     orders: Object.fromEntries(preferences.cardOrders),
+    ...(preferences.contextOrder === undefined
+      ? {}
+      : { contextOrder: preferences.contextOrder }),
   })
 
 let snapshot: BoardPreferences | null = null
@@ -183,6 +195,25 @@ export const setContextCardOrder = (
     return { ...current, cardOrders }
   })
 
+/** The order this person dragged the contexts into; empty forgets it and
+ *  hands ordering back to the settings policy. */
+export const setBoardContextOrder = (ids: readonly string[]): void =>
+  commit((current) => {
+    const standing = current.contextOrder
+    const unchanged =
+      ids.length === 0
+        ? standing === undefined
+        : standing !== undefined &&
+          standing.length === ids.length &&
+          standing.every((id, index) => id === ids[index])
+    if (unchanged) return current
+    if (ids.length === 0) {
+      const { contextOrder: _, ...rest } = current
+      return rest
+    }
+    return { ...current, contextOrder: [...ids] }
+  })
+
 /** Remembers the appearance the board is standing in. */
 export const rememberAppearance = (appearance: "light" | "dark"): void =>
   commit((current) =>
@@ -203,16 +234,22 @@ export const pruneBoardPreferences = (
       live.has(id),
     )
     const orders = [...current.cardOrders].filter(([id]) => live.has(id))
+    const contextOrder = current.contextOrder?.filter((id) => live.has(id))
     if (
       collapsed.length === current.collapsedContextIds.size &&
-      orders.length === current.cardOrders.size
+      orders.length === current.cardOrders.size &&
+      (contextOrder?.length ?? 0) === (current.contextOrder?.length ?? 0)
     ) {
       return current
     }
+    const { contextOrder: _, ...rest } = current
     return {
-      ...current,
+      ...rest,
       collapsedContextIds: new Set(collapsed),
       cardOrders: new Map(orders),
+      ...(contextOrder === undefined || contextOrder.length === 0
+        ? {}
+        : { contextOrder }),
     }
   })
 

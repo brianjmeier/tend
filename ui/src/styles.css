@@ -853,11 +853,23 @@ select:focus-visible {
   background: var(--drop-bg);
 }
 
+/* Another context is being dragged and would take this one's slot — a
+   quieter mark than a session drop, because nothing is moving between
+   regions, only the row order. */
+.context-region--reorder-target {
+  outline: 2px solid var(--drop-eligible-outline);
+  outline-offset: 3px;
+}
+
+/* The title bar doubles as the region's own drag handle: dragging it
+   reorders the contexts, in both modes. */
 .context-region__header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+  cursor: grab;
+  user-select: none;
 }
 
 .context-region__title {

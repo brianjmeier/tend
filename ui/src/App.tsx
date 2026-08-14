@@ -46,6 +46,7 @@ import {
   pruneBoardPreferences,
   readBoardPreferences,
   rememberAppearance,
+  setBoardContextOrder,
   setContextCardOrder,
   setContextCollapsed,
   subscribeBoardPreferences,
@@ -109,24 +110,29 @@ const filterBoardContexts = (
 const orderBoardContexts = (
   contexts: readonly TendBoardContext[],
   order: TendSettings["contextOrder"],
+  /** The order this person dragged the contexts into — the renderer's own
+   *  preference, standing over the settings policy while it exists. */
+  draggedOrder: readonly string[] | undefined,
   frozenIds: readonly string[] | null,
 ): readonly TendBoardContext[] => {
   const ordered =
-    order === "directory"
-      ? [...contexts]
-      : contexts
-          .map((context, index) => ({ context, index }))
-          .sort((left, right) => {
-            if (
-              left.context.updatedRevision !== right.context.updatedRevision
-            ) {
-              return left.context.updatedRevision > right.context.updatedRevision
-                ? -1
-                : 1
-            }
-            return left.index - right.index
-          })
-          .map(({ context }) => context)
+    draggedOrder !== undefined && draggedOrder.length > 0
+      ? applyCardOrder(contexts, (context) => context.id, draggedOrder)
+      : order === "directory"
+        ? [...contexts]
+        : contexts
+            .map((context, index) => ({ context, index }))
+            .sort((left, right) => {
+              if (
+                left.context.updatedRevision !== right.context.updatedRevision
+              ) {
+                return left.context.updatedRevision > right.context.updatedRevision
+                  ? -1
+                  : 1
+              }
+              return left.index - right.index
+            })
+            .map(({ context }) => context)
   if (frozenIds === null) return ordered
   const byId = new Map(contexts.map((context) => [context.id, context]))
   const frozen = frozenIds.flatMap((id) => {
@@ -204,6 +210,8 @@ function ContextRegion({
   dragVisual,
   dragTargetId,
   onDragTargetChange,
+  onTitleBarPointerDown,
+  reorderTarget,
   reloading,
   reloadTarget,
   onReloadPresented,
@@ -229,6 +237,14 @@ function ContextRegion({
     pointerId: number,
     contextId: string | null,
   ) => void
+  /** The title bar is the region's own drag handle: reordering the contexts
+   *  is the shell's gesture, so the shell hears the pointer. */
+  readonly onTitleBarPointerDown: (
+    event: ReactPointerEvent<HTMLElement>,
+    contextId: string,
+  ) => void
+  /** Another region is being dragged and would take this one's slot. */
+  readonly reorderTarget: boolean
   readonly reloading: boolean
   readonly reloadTarget?: TendReloadReceipt
   readonly onReloadPresented: (
@@ -305,7 +321,9 @@ function ContextRegion({
         isDropEligible && dragTargetId === context.id
           ? " context-region--drop-target"
           : ""
-      }${collapsed ? " context-region--collapsed" : ""}`}
+      }${reorderTarget ? " context-region--reorder-target" : ""}${
+        collapsed ? " context-region--collapsed" : ""
+      }`}
       aria-labelledby={runtime.titleId}
       data-context-id={context.id}
       onPointerEnter={(event) => {
@@ -318,7 +336,20 @@ function ContextRegion({
       }}
     >
       <TendViewProvider runtime={runtime}>
-        <header className="context-region__header">
+        <header
+          className="context-region__header"
+          onPointerDown={(event) => {
+            /* The fold toggle keeps its own pointer; everything else on the
+               title bar is the handle for dragging the context itself. */
+            if (
+              event.target instanceof HTMLElement &&
+              event.target.closest("button") !== null
+            ) {
+              return
+            }
+            onTitleBarPointerDown(event, context.id)
+          }}
+        >
           <RegionTitle />
           {/* The one handle on the region's fold: the title bar is what a
               closed context keeps, so the toggle lives on it. The fire rides
@@ -572,6 +603,7 @@ export function TendApp({
       : orderBoardContexts(
           [...contextsInCardOrder.values()],
           availableSettings?.contextOrder ?? "recent",
+          preferences.contextOrder,
           frozenContextOrder,
         )
   const visibleContexts = filterBoardContexts(orderedContexts, boardSearch)
@@ -879,6 +911,127 @@ export function TendApp({
     if (dragCandidate.current?.pointerId === pointerId) {
       setDragTargetId(contextId)
     }
+  }
+
+  /* ————— dragging a context itself —————
+     The title bar is the handle; the drop takes the target's slot, exactly
+     the rule the cards follow inside a region. The landed order becomes the
+     renderer's own preference — the settings policies stay untouched and the
+     select shows "Custom" until a policy is chosen again. One gesture, both
+     modes: columns across the Board, folders down the rail. */
+  const contextDragCandidate = useRef<{
+    readonly pointerId: number
+    readonly contextId: string
+    readonly title: string
+    readonly startX: number
+    readonly startY: number
+    dragging: boolean
+  } | null>(null)
+  const [contextDragVisual, setContextDragVisual] = useState<{
+    readonly title: string
+    readonly x: number
+    readonly y: number
+  } | null>(null)
+  const [reorderTargetId, setReorderTargetId] = useState<string | null>(null)
+  /* The order on screen at any moment, for the drop to permute — read from
+     a ref because the window hears the release, not the render. */
+  const orderedContextIds = useRef<readonly string[]>([])
+  orderedContextIds.current = orderedContexts.map((context) => context.id)
+
+  useEffect(() => {
+    const clearContextDrag = () => {
+      contextDragCandidate.current = null
+      setContextDragVisual(null)
+      setReorderTargetId(null)
+      setFrozenContextOrder(null)
+    }
+    const regionUnder = (event: PointerEvent): string | undefined => {
+      const element =
+        document.elementFromPoint?.(event.clientX, event.clientY) ??
+        (event.target instanceof HTMLElement ? event.target : null)
+      return element?.closest<HTMLElement>("[data-context-id]")?.dataset
+        .contextId
+    }
+    const moveContextDrag = (event: PointerEvent) => {
+      const candidate = contextDragCandidate.current
+      if (candidate === null || event.pointerId !== candidate.pointerId) return
+      if (!candidate.dragging) {
+        const distance = Math.hypot(
+          event.clientX - candidate.startX,
+          event.clientY - candidate.startY,
+        )
+        if (distance < 7) return
+        candidate.dragging = true
+      }
+      event.preventDefault()
+      setContextDragVisual({
+        title: candidate.title,
+        x: event.clientX,
+        y: event.clientY,
+      })
+      const over = regionUnder(event)
+      setReorderTargetId(
+        over === undefined || over === candidate.contextId ? null : over,
+      )
+    }
+    const finishContextDrag = (event: PointerEvent) => {
+      const candidate = contextDragCandidate.current
+      if (candidate === null || event.pointerId !== candidate.pointerId) return
+      const target = candidate.dragging ? regionUnder(event) : undefined
+      clearContextDrag()
+      if (target === undefined || target === candidate.contextId) return
+      const reordered = reorderedKeys(
+        orderedContextIds.current,
+        candidate.contextId,
+        target,
+      )
+      /* Dragging materializes whatever order was on screen as the custom
+         one, so the landed picture is exactly the kept picture. */
+      if (reordered !== null) setBoardContextOrder(reordered)
+    }
+    const cancelContextDrag = (event: PointerEvent) => {
+      const candidate = contextDragCandidate.current
+      if (candidate === null || event.pointerId !== candidate.pointerId) return
+      clearContextDrag()
+    }
+    const clearOnBlur = () => clearContextDrag()
+    window.addEventListener("pointermove", moveContextDrag, { passive: false })
+    window.addEventListener("pointerup", finishContextDrag)
+    window.addEventListener("pointercancel", cancelContextDrag)
+    window.addEventListener("blur", clearOnBlur)
+    return () => {
+      window.removeEventListener("pointermove", moveContextDrag)
+      window.removeEventListener("pointerup", finishContextDrag)
+      window.removeEventListener("pointercancel", cancelContextDrag)
+      window.removeEventListener("blur", clearOnBlur)
+    }
+  }, [])
+
+  const beginContextDrag = (
+    event: ReactPointerEvent<HTMLElement>,
+    contextId: string,
+  ) => {
+    if (
+      event.button !== 0 ||
+      contextDragCandidate.current !== null ||
+      dragCandidate.current !== null
+    ) {
+      return
+    }
+    const context = orderedContexts.find(
+      (candidate) => candidate.id === contextId,
+    )
+    contextDragCandidate.current = {
+      pointerId: event.pointerId,
+      contextId,
+      title: context?.title ?? contextId,
+      startX: event.clientX,
+      startY: event.clientY,
+      dragging: false,
+    }
+    /* The screen must hold still under the drag: freeze the order the drop
+       will permute. */
+    setFrozenContextOrder(orderedContexts.map((candidate) => candidate.id))
   }
 
   /* ————— the fold's flight (FLIP) —————
@@ -1323,20 +1476,29 @@ export function TendApp({
             <ArrowUpDown size={14} strokeWidth={1.8} aria-hidden="true" />
             <select
               aria-label="Order contexts"
-              value={availableSettings?.contextOrder ?? "recent"}
+              /* A dragged order stands over the settings policy: the select
+                 says Custom while one exists, and choosing a policy again is
+                 what lets go of it. */
+              value={
+                preferences.contextOrder !== undefined
+                  ? "custom"
+                  : availableSettings?.contextOrder ?? "recent"
+              }
               disabled={
                 availableSettings === undefined ||
                 contextOrderSaving ||
                 settingsDraft !== null
               }
-              onChange={(event) =>
-                saveContextOrder(
-                  event.currentTarget.value === "directory"
-                    ? "directory"
-                    : "recent",
-                )
-              }
+              onChange={(event) => {
+                const chosen = event.currentTarget.value
+                if (chosen === "custom") return
+                setBoardContextOrder([])
+                saveContextOrder(chosen === "directory" ? "directory" : "recent")
+              }}
             >
+              {preferences.contextOrder === undefined ? null : (
+                <option value="custom">Dragged order</option>
+              )}
               <option value="recent">Recently updated</option>
               <option value="directory">Directory order</option>
             </select>
@@ -1452,6 +1614,8 @@ export function TendApp({
                   dragVisual={dragVisual}
                   dragTargetId={dragTargetId}
                   onDragTargetChange={changeDragTarget}
+                  onTitleBarPointerDown={beginContextDrag}
+                  reorderTarget={reorderTargetId === context.id}
                   reloading={reloadingContextIds.has(context.id)}
                   reloadTarget={reloadTargets.get(context.id)}
                   onReloadPresented={completeReloadPresentation}
@@ -1592,6 +1756,19 @@ export function TendApp({
           }}
         >
           {dragVisual.title}
+        </div>
+      )}
+      {contextDragVisual === null ? null : (
+        <div
+          className="session-drag-preview"
+          role="status"
+          aria-label={`Reordering ${contextDragVisual.title}`}
+          style={{
+            left: contextDragVisual.x + 14,
+            top: contextDragVisual.y + 14,
+          }}
+        >
+          {contextDragVisual.title}
         </div>
       )}
       {settingsDraft === null ? null : (

@@ -44,6 +44,7 @@ const rememberedBoard = (): {
   appearance?: string
   collapsed?: string[]
   orders?: Record<string, string[]>
+  contextOrder?: string[]
 } => JSON.parse(window.localStorage.getItem("tend.board") ?? "{}")
 
 /** What a previous run left behind, ready for the next render. */
@@ -51,6 +52,7 @@ const boardLeftAs = (document: {
   appearance?: string
   collapsed?: string[]
   orders?: Record<string, string[]>
+  contextOrder?: string[]
 }) => {
   window.localStorage.setItem("tend.board", JSON.stringify(document))
   reloadBoardPreferences()
@@ -2422,6 +2424,95 @@ describe("closing a context into its title bar", () => {
         .querySelector("[data-region-fire]")
         ?.getAttribute("data-region-fire"),
     ).toBe("critical")
+  })
+})
+
+describe("dragging a context by its title bar", () => {
+  const threeContexts = () =>
+    ready([
+      aContext("workers", "Workers"),
+      aContext("reviewers", "Reviewers"),
+      aContext("planner", "Planner"),
+    ])
+
+  const headerOf = (view: RenderResult, contextId: string) =>
+    regionOf(view, contextId).querySelector(
+      ".context-region__header",
+    ) as HTMLElement
+
+  test("a drop on another region takes its slot, and the order becomes the dragged preference", async () => {
+    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+    expect(regionIds(view)).toEqual(["workers", "reviewers", "planner"])
+
+    fireEvent.pointerDown(headerOf(view, "planner"), {
+      pointerId: 41,
+      button: 0,
+      clientX: 700,
+      clientY: 40,
+    })
+    fireEvent.pointerMove(window, { pointerId: 41, clientX: 400, clientY: 60 })
+    await act(async () => {
+      fireEvent.pointerUp(regionOf(view, "workers"), {
+        pointerId: 41,
+        clientX: 100,
+        clientY: 60,
+      })
+    })
+
+    expect(regionIds(view)).toEqual(["planner", "workers", "reviewers"])
+    expect(rememberedBoard().contextOrder).toEqual([
+      "planner",
+      "workers",
+      "reviewers",
+    ])
+    /* The select owns the truth about ordering: it says the order is the
+       dragged one now. */
+    const order = view.getByRole("combobox", {
+      name: "Order contexts",
+    }) as HTMLSelectElement
+    expect(order.value).toBe("custom")
+  })
+
+  test("the dragged order is the order the next run opens in", () => {
+    boardLeftAs({ contextOrder: ["planner", "workers", "reviewers"] })
+    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+    expect(regionIds(view)).toEqual(["planner", "workers", "reviewers"])
+  })
+
+  test("choosing a policy again lets go of the dragged order", async () => {
+    boardLeftAs({ contextOrder: ["planner", "workers", "reviewers"] })
+    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+
+    await act(async () => {
+      fireEvent.change(view.getByRole("combobox", { name: "Order contexts" }), {
+        target: { value: "recent" },
+      })
+    })
+
+    expect(rememberedBoard().contextOrder).toBeUndefined()
+    expect(regionIds(view)).toEqual(["workers", "reviewers", "planner"])
+  })
+
+  test("the fold toggle keeps its own pointer — it never starts a drag", async () => {
+    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+    const fold = view.getByRole("button", { name: "Stack Workers" })
+
+    fireEvent.pointerDown(fold, {
+      pointerId: 42,
+      button: 0,
+      clientX: 300,
+      clientY: 40,
+    })
+    fireEvent.pointerMove(window, { pointerId: 42, clientX: 500, clientY: 60 })
+    await act(async () => {
+      fireEvent.pointerUp(regionOf(view, "reviewers"), {
+        pointerId: 42,
+        clientX: 500,
+        clientY: 60,
+      })
+    })
+
+    expect(rememberedBoard().contextOrder).toBeUndefined()
   })
 })
 
