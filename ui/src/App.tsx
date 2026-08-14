@@ -32,6 +32,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -158,6 +159,13 @@ type DragVisual = {
   readonly y: number
   readonly width: number
 }
+
+/* Session ids are the daemon's own tokens, but a selector must survive
+   anything; the test DOM has no CSS.escape, so quotes are enough there. */
+const escapeSelector = (value: string): string =>
+  typeof CSS !== "undefined" && typeof CSS.escape === "function"
+    ? CSS.escape(value)
+    : value.replace(/["\\]/g, "\\$&")
 
 /* A reload receipt and the merged board use independent revision clocks.
  * For a default view, publication is observable when this exact fingerprint
@@ -873,10 +881,139 @@ export function TendApp({
     }
   }
 
+  /* ————— the fold's flight (FLIP) —————
+     The morph is the elements themselves moving: on open, every column is
+     measured where it stands, the layout folds, and each region plays from
+     its column rect to its rail rect while the opened card grows from its
+     miniature onto the stage's card; close reverses and lands on the origin
+     card. Rects are captured by whoever changes the mode and consumed by one
+     layout effect after React commits the other layout — before paint, so
+     nothing flashes at its destination first. Reduced motion captures
+     nothing and the change is instant. */
+  const morphCapture = useRef<{
+    readonly regions: ReadonlyMap<string, DOMRect>
+    readonly card?: DOMRect
+    readonly cardSessionId?: string
+  } | null>(null)
+
+  const captureMorph = (cardSessionId: string, cardSelector: string) => {
+    const board = boardElement.current
+    if (
+      board === null ||
+      (typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    ) {
+      return
+    }
+    const regions = new Map<string, DOMRect>()
+    for (const element of board.querySelectorAll<HTMLElement>(
+      ".context-region",
+    )) {
+      const id = element.dataset.contextId
+      if (id !== undefined) regions.set(id, element.getBoundingClientRect())
+    }
+    const card =
+      board.querySelector<HTMLElement>(cardSelector)?.getBoundingClientRect()
+    morphCapture.current = {
+      regions,
+      cardSessionId,
+      ...(card === undefined ? {} : { card }),
+    }
+  }
+
+  const openFocus = (contextId: string, sessionId: string) => {
+    if (focus === null) {
+      captureMorph(
+        sessionId,
+        `.context-board [data-session-id="${escapeSelector(sessionId)}"]`,
+      )
+    }
+    setFocus({ contextId, sessionId })
+  }
+
+  const closeFocus = () => {
+    if (focus !== null) {
+      captureMorph(focus.sessionId, ".stage .session-card")
+    }
+    setFocus(null)
+  }
+  const closeFocusRef = useRef(closeFocus)
+  closeFocusRef.current = closeFocus
+
+  const focusOpen = focus !== null
+  useLayoutEffect(() => {
+    const pending = morphCapture.current
+    morphCapture.current = null
+    if (pending === null) return
+    const board = boardElement.current
+    if (board === null) return
+    const play = (element: HTMLElement, from: DOMRect, layer: string) => {
+      if (typeof element.animate !== "function") return
+      const to = element.getBoundingClientRect()
+      const dx = from.left - to.left
+      const dy = from.top - to.top
+      if (
+        dx === 0 &&
+        dy === 0 &&
+        from.width === to.width &&
+        from.height === to.height
+      ) {
+        return
+      }
+      /* Elevated and clipped for the flight only: a region crossing the
+         stage must ride above it, and a body mid-resize must not spill. */
+      element.style.position = "relative"
+      element.style.zIndex = layer
+      element.style.overflow = "hidden"
+      const flight = element.animate(
+        [
+          {
+            transform: `translate(${dx}px, ${dy}px)`,
+            width: `${from.width}px`,
+            height: `${from.height}px`,
+          },
+          {
+            transform: "none",
+            width: `${to.width}px`,
+            height: `${to.height}px`,
+          },
+        ],
+        { duration: 340, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)" },
+      )
+      flight.addEventListener("finish", () => {
+        element.style.position = ""
+        element.style.zIndex = ""
+        element.style.overflow = ""
+      })
+    }
+    for (const element of board.querySelectorAll<HTMLElement>(
+      ".context-region",
+    )) {
+      const from = pending.regions.get(element.dataset.contextId ?? "")
+      if (from !== undefined) play(element, from, "30")
+    }
+    if (pending.card !== undefined) {
+      /* Open grows the stage's card out of the miniature; close shrinks the
+         stage back onto the origin card, which is scrolled into reach. */
+      const target = focusOpen
+        ? board.querySelector<HTMLElement>(".stage .session-card")
+        : pending.cardSessionId === undefined
+          ? null
+          : board.querySelector<HTMLElement>(
+              `.context-board [data-session-id="${escapeSelector(
+                pending.cardSessionId,
+              )}"]`,
+            )
+      if (target !== null) {
+        play(target, pending.card, "40")
+        if (!focusOpen) target.scrollIntoView({ block: "nearest" })
+      }
+    }
+  }, [focusOpen])
+
   /* Esc closes the fold — from anywhere except the places Esc already
      belongs: the terminal (a TUI's own key), a dialog or drawer (their own
      close), and the forms that stop propagation themselves. */
-  const focusOpen = focus !== null
   useEffect(() => {
     if (!focusOpen) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -889,7 +1026,7 @@ export function TendApp({
       ) {
         return
       }
-      setFocus(null)
+      closeFocusRef.current()
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
@@ -907,20 +1044,16 @@ export function TendApp({
       marked.classList.remove("session-card--staged")
     }
     if (focus === null) return
-    /* Session ids are the daemon's own tokens, but the selector must survive
-       anything; the test DOM has no CSS.escape, so quotes are enough. */
-    const escaped =
-      typeof CSS !== "undefined" && typeof CSS.escape === "function"
-        ? CSS.escape(focus.sessionId)
-        : focus.sessionId.replace(/["\\]/g, "\\$&")
     board
-      .querySelector(`.context-board [data-session-id="${escaped}"]`)
+      .querySelector(
+        `.context-board [data-session-id="${escapeSelector(focus.sessionId)}"]`,
+      )
       ?.classList.add("session-card--staged")
   })
 
   const popOutFocused = (session: TendBoardSession) => {
     const contextTitle = focusedContext?.title
-    setFocus(null)
+    closeFocus()
     attachmentWindows.current?.open({
       attachmentId: session.id,
       title: session.displayName,
@@ -937,7 +1070,7 @@ export function TendApp({
     takeOver: (session) => {
       if (suppressedSessionOpen.current.delete(session.id)) return
       clearFailure(session.id)
-      setFocus({ contextId: context.id, sessionId: session.id })
+      openFocus(context.id, session.id)
     },
     kill: (session) => {
       clearFailure(session.id)
@@ -1142,7 +1275,7 @@ export function TendApp({
             type="button"
             aria-label="Back to the Board"
             title="Back to the Board (Esc)"
-            onClick={() => setFocus(null)}
+            onClick={closeFocus}
           >
             <ArrowLeft size={14} aria-hidden="true" />
             <span>Board</span>

@@ -742,6 +742,26 @@ select:focus-visible {
   padding: 20px 26px 30px;
 }
 
+/* The stage arrives under the flight: it mounts only when the fold opens
+   (switching focus inside the rail re-renders it, never remounts it), so a
+   mount animation is exactly the open. The card's own growth is the FLIP
+   the shell plays; this is just the room lighting up around it. */
+@media (prefers-reduced-motion: no-preference) {
+  .stage {
+    animation: stage-arrive var(--fold-duration) var(--ease-out);
+  }
+}
+
+@keyframes stage-arrive {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
 .stage__inner {
   max-width: 920px;
 }
