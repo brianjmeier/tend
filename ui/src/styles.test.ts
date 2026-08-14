@@ -85,7 +85,7 @@ describe("a region closed into its title bar", () => {
   /* The gap under the title bar is inside the thing that collapses, which is
      why a closed region needs no override rule to take it back. */
   test("keeps its header gap inside the collapsing slot", () => {
-    expect(declaration(".context-region__fold-body", "padding-top")).toBe("28px")
+    expect(declaration(".context-region__fold-body", "padding-top")).toBe("12px")
     expect(() => declaration(".context-region__header", "margin-bottom")).toThrow()
   })
 })

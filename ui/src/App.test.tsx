@@ -2336,7 +2336,7 @@ describe("closing a context into its title bar", () => {
     expect(foldSlotOf(view, "reviewers").hasAttribute("inert")).toBe(false)
   })
 
-  test("a closed context still calls for help — the strongest fire rides its title", () => {
+  test("the strongest fire rides the title, open or closed — a column scrolls, the header stays", () => {
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [
@@ -2347,10 +2347,13 @@ describe("closing a context into its title bar", () => {
     )
     const view = render(<TendApp client={client} />)
 
-    /* Open, the cards say it themselves — only the fold wears the fire. */
+    /* Open, a burning card may sit below the column's own scroll — the
+       header is the one line always in view, so the fire rides it. */
     expect(
-      regionOf(view, "workers").querySelector("[data-region-fire]"),
-    ).toBeNull()
+      regionOf(view, "workers")
+        .querySelector("[data-region-fire]")
+        ?.getAttribute("data-region-fire"),
+    ).toBe("critical")
     fireEvent.click(view.getByRole("button", { name: "Stack Workers" }))
     expect(
       regionOf(view, "workers")

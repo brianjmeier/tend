@@ -280,12 +280,13 @@ function ContextRegion({
      keeps gliding. */
   const foldBody = useRef<HTMLDivElement | null>(null)
   useMeasuredHeight(foldBody, "--region-height")
-  /* A closed context still receives every snapshot, so it can still call:
-     the strongest warning or critical inside rides its title bar as a fire.
-     Open, the cards say it themselves — the same rule the plates keep. The
-     WHOLE context is asked, not the search-narrowed copy — a query matching
-     one calm session must not hide another's alarm. */
-  const fire = collapsed ? attentionToneOf(wholeContext) : undefined
+  /* The strongest warning or critical inside rides the title bar as a fire,
+     open or closed: a column scrolls its own interior now, so a burning card
+     may sit below the column's fold — the header is the one line always in
+     view, the same reason the plates carry fires. The WHOLE context is
+     asked, not the search-narrowed copy — a query matching one calm session
+     must not hide another's alarm. */
+  const fire = attentionToneOf(wholeContext)
   return (
     <section
       className={`context-region${wide ? " context-region--wide" : ""}${
@@ -1209,10 +1210,10 @@ export function TendApp({
                 }
                 revision={snapshot.revision}
                 index={index}
-                wide={
-                  visibleContexts.length % 2 === 1 &&
-                  index === visibleContexts.length - 1
-                }
+                /* A crowded column earns more of the row — the board's only
+                   width rule. The shell can count sessions, not an authored
+                   draw's rows, so the growth is a session-count fact. */
+                wide={context.sessions.length >= 8}
                 client={client}
                 affordances={affordancesFor(context)}
                 cardOrder={preferences.cardOrders.get(context.id)}
