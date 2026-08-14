@@ -151,6 +151,7 @@ export const CONTEXT_VIEW_MODULES: Readonly<
     "TendViewProvider",
     "TreeStack",
     "attentionToneOf",
+    "chipsThatFit",
     "isCriticalFrameKind",
     "tokens",
     "treeOf",

@@ -25,6 +25,7 @@ import {
   ActionButton,
   attentionToneOf,
   Chip,
+  chipsThatFit,
   DefaultContextView,
   Disclosure,
   EmptyState,
@@ -314,6 +315,22 @@ describe("the default card's slots", () => {
     ).toBeNull()
   })
 
+  /* A chip clamps at 140px and ends in an ellipsis, so what it says can be
+     longer than what it prints; the tooltip is what the pointer gets back. */
+  test("a chip carries its whole string as its tooltip", () => {
+    const view = inRegion(
+      <SessionCard
+        session={aDrawnSession({
+          context: { chips: ["docker-build-apps-and-push"] },
+        })}
+      />,
+    )
+
+    expect(
+      view.getByText("docker-build-apps-and-push").getAttribute("title"),
+    ).toBe("docker-build-apps-and-push")
+  })
+
   test("the card wears the strongest tone either slot drew", () => {
     const view = inRegion(
       <SessionCard
@@ -370,6 +387,181 @@ describe("the default card's slots", () => {
     expect(
       view.container.querySelector('[data-session-id="sess-15"]')?.className,
     ).toBe("session-card")
+  })
+})
+
+/**
+ * The arithmetic on its own, where a row's width and its chips' widths are
+ * just numbers — which is the only way to test it, because the test DOM
+ * draws nothing and hands every measurement back as zero.
+ */
+describe("how many chips fit a row", () => {
+  const fit = (
+    rowWidth: number,
+    chipWidths: readonly number[],
+    overflowWidth = 30,
+    gap = 4,
+  ) => chipsThatFit({ rowWidth, chipWidths, overflowWidth, gap })
+
+  test("prints every chip when the row has room for all of them", () => {
+    expect(fit(400, [100, 100, 100])).toBe(3)
+  })
+
+  test("keeps the row's end free for the +N", () => {
+    /* Two chips measure 204 with the gap between them, which fits a row of
+       230 on its own — and does not once the third chip has put a +N on the
+       row's end. */
+    expect(fit(230, [100, 100, 100])).toBe(1)
+    expect(fit(250, [100, 100, 100])).toBe(2)
+  })
+
+  test("prints one chip however narrow the row", () => {
+    expect(fit(40, [100, 100])).toBe(1)
+  })
+
+  test("prints every chip when there is no layout to read", () => {
+    /* An undrawn row — a test DOM, the first pass anywhere — measures zero,
+       and a zero is no evidence that anything does not fit. */
+    expect(fit(0, [100, 100, 100])).toBe(3)
+    expect(fit(250, [0, 0, 0])).toBe(3)
+  })
+
+  test("an empty row prints nothing", () => {
+    expect(fit(250, [])).toBe(0)
+  })
+})
+
+/**
+ * The row itself. happy-dom draws nothing, so these tests stage a layout —
+ * a width per chip and a width for the row — which is exactly the numbers a
+ * browser would hand the same code.
+ */
+describe("a card's chip row", () => {
+  const drawnAs = (width: (element: HTMLElement) => number) => {
+    const drawn = ["offsetWidth", "clientWidth"].map(
+      (property) =>
+        [
+          property,
+          Object.getOwnPropertyDescriptor(HTMLElement.prototype, property),
+        ] as const,
+    )
+    for (const [property] of drawn) {
+      Object.defineProperty(HTMLElement.prototype, property, {
+        configurable: true,
+        get(this: HTMLElement) {
+          return width(this)
+        },
+      })
+    }
+    return () => {
+      for (const [property, descriptor] of drawn) {
+        if (descriptor === undefined) {
+          Reflect.deleteProperty(HTMLElement.prototype, property)
+        } else {
+          Object.defineProperty(HTMLElement.prototype, property, descriptor)
+        }
+      }
+    }
+  }
+
+  /* Twenty pixels a character, a row 220 wide: "alpha" and its neighbours
+     cannot all print, and the +N takes the row's end. */
+  const asDrawn = (element: HTMLElement) =>
+    element.className.includes("tend-chip-row")
+      ? 220
+      : (element.textContent?.length ?? 0) * 20
+
+  const aChippedCard = () => (
+    <SessionCard
+      session={aDrawnSession({
+        context: { chips: ["alpha", "bravo", "charlie"] },
+      })}
+    />
+  )
+
+  test("prints every chip when nothing can be measured", () => {
+    const view = inRegion(aChippedCard())
+
+    expect(view.getByText("alpha")).toBeDefined()
+    expect(view.getByText("bravo")).toBeDefined()
+    expect(view.getByText("charlie")).toBeDefined()
+    expect(view.queryByRole("button", { name: /more/ })).toBeNull()
+  })
+
+  test("prints what fits and hands the rest to a +N", () => {
+    const undo = drawnAs(asDrawn)
+    try {
+      const view = inRegion(aChippedCard())
+
+      expect(view.getByText("alpha")).toBeDefined()
+      expect(view.queryByText("bravo")).toBeNull()
+      expect(view.queryByText("charlie")).toBeNull()
+      expect(view.getByText("+2").className).toContain("tend-chip--overflow")
+    } finally {
+      undo()
+    }
+  })
+
+  test("the +N reveals the labels the row could not print", () => {
+    const undo = drawnAs(asDrawn)
+    try {
+      const view = inRegion(aChippedCard())
+      const more = view.getByText("+2")
+      expect(more.getAttribute("aria-expanded")).toBe("false")
+
+      act(() => {
+        fireEvent.click(more)
+      })
+
+      expect(more.getAttribute("aria-expanded")).toBe("true")
+      const revealed = view.getByRole("list")
+      expect(revealed.textContent).toContain("bravo")
+      expect(revealed.textContent).toContain("charlie")
+      /* Fixed against the chip's own box, so a scrolling column cannot cut
+         it off. */
+      expect(revealed.getAttribute("style")).toContain("left")
+
+      act(() => {
+        fireEvent.click(more)
+      })
+      expect(view.queryByRole("list")).toBeNull()
+    } finally {
+      undo()
+    }
+  })
+
+  test("the keyboard reaches the +N and a scroll closes it again", () => {
+    const undo = drawnAs(asDrawn)
+    try {
+      const view = inRegion(aChippedCard())
+      const more = view.getByText("+2")
+      expect(more.getAttribute("tabindex")).toBe("0")
+
+      act(() => {
+        fireEvent.focusIn(more)
+      })
+      expect(view.getByRole("list").textContent).toContain("bravo")
+
+      act(() => {
+        fireEvent.scroll(window)
+      })
+      expect(view.queryByRole("list")).toBeNull()
+    } finally {
+      undo()
+    }
+  })
+
+  test("the +N speaks what it stands for", () => {
+    const undo = drawnAs(asDrawn)
+    try {
+      const view = inRegion(aChippedCard())
+
+      expect(view.getByText("+2").getAttribute("aria-label")).toBe(
+        "2 more: bravo, charlie",
+      )
+    } finally {
+      undo()
+    }
   })
 })
 

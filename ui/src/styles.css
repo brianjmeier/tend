@@ -1546,11 +1546,16 @@ select:focus-visible {
   white-space: nowrap;
 }
 
-/* A slot's quiet facts, in a row under its title line. */
+/* A slot's quiet facts, in a row under its title line — one line of it. A
+   second row of stamps would push every card under this one down the column
+   for facts nobody reads at a glance; what does not fit goes behind the
+   row's `+N` instead. */
 .session-card__chips {
   display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
+  flex-wrap: nowrap;
   gap: 4px;
+  overflow: hidden;
 }
 
 /* The default card's tone (§9): attention temperatures wear a quiet ink
@@ -3310,6 +3315,83 @@ select:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+
+/* A row of chips the kit lays out itself is one line, wherever it sits —
+   the rule wins over whatever class the row also wears, which is why it is
+   declared after them. What did not fit is not lost: the row ends in a `+N`
+   that reveals it. */
+.tend-chip-row {
+  position: relative;
+  /* The card's take-over target is drawn over the card's whole box, chips
+     included, and a pointer that never reaches a chip gets neither its
+     tooltip nor its `+N`. The row rides above that reach the way the card's
+     other children do; a click on a chip still lands on the button around
+     it, so the card is still one button. */
+  z-index: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+/* The measuring pass, which no one sees: the row asks its chips how wide
+   they want to be, and flex must not answer by squeezing them into the room
+   it already has. */
+.tend-chip-row--measuring .tend-chip {
+  flex: 0 0 auto;
+}
+
+/* The remainder, as a chip: it never yields its own width — a `+N` that
+   truncated would be the one thing on the row that cannot say what it
+   means — and it reads as a control, because it opens the rest. */
+.tend-chip--overflow {
+  flex: 0 0 auto;
+  border-style: dashed;
+  cursor: pointer;
+}
+
+/* A toned `+N` keeps its tone's outline; the quiet neutral one takes the
+   hairline, so the row's last token still reads as a chip with more behind
+   it rather than as a stamp of its own. */
+.tend-chip--neutral.tend-chip--overflow {
+  border-color: var(--hairline);
+}
+
+.tend-chip--overflow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* What the row could not print, revealed under the `+N`.
+
+   Fixed, and placed from the chip's own box at open time: a column scrolls
+   its interior, so a list positioned inside the card would be cut off at the
+   column's edge. The position is only true while the page holds still, which
+   is why the row closes the list on any scroll or resize. */
+.tend-chip-overflow {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: grid;
+  width: max-content;
+  gap: 5px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-drawer);
+  background: var(--card-bg);
+  box-shadow: 0 10px 28px var(--shadow);
+}
+
+.tend-chip-overflow__item {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 /* The one dress every text control wears: the same box as .action-button,

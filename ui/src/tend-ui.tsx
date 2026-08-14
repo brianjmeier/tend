@@ -369,6 +369,12 @@ const sessionTone = (session: TendBoardSession): CardTone | undefined =>
 /**
  * A firm chip in one of the four tones. The stamp's geometry with the tone
  * palette's colour — a glance token, not a sentence.
+ *
+ * The chip clamps its width and ends in an ellipsis, so what it says can be
+ * longer than what it prints; the whole string rides along as the native
+ * tooltip, which costs nothing and is the one reveal that works before the
+ * pointer has decided anything. A chip drawn from something other than text
+ * has no such string, and asks for none.
  */
 export function Chip({
   tone = "neutral",
@@ -377,7 +383,236 @@ export function Chip({
   readonly tone?: TendTone
   readonly children: ReactNode
 }) {
-  return <span className={`tend-chip tend-chip--${tone}`}>{children}</span>
+  const spoken =
+    typeof children === "string" || typeof children === "number"
+      ? String(children)
+      : undefined
+  return (
+    <span
+      className={`tend-chip tend-chip--${tone}`}
+      data-chip="true"
+      {...(spoken === undefined ? {} : { title: spoken })}
+    >
+      {children}
+    </span>
+  )
+}
+
+/**
+ * How many chips of a row print before the overflow chip takes the rest.
+ *
+ * A chip row is one line. A card that grows a second row of stamps pushes
+ * every card under it down the column for facts nobody was reading, so the
+ * row prints the chips that fit whole and hands the remainder to a single
+ * `+N`. The arithmetic is the same every time: the widths, the gap between
+ * neighbours, and the room the `+N` itself needs at the end of the row.
+ *
+ * Layout is the one thing this file cannot assume it has. Under a test DOM —
+ * and before the first paint anywhere — every width reads zero, and a row
+ * that trusted those numbers would hide chips it has no evidence do not fit.
+ * Unmeasured therefore means every chip prints: the row exactly as it stood
+ * before this rule.
+ */
+export function chipsThatFit({
+  rowWidth,
+  chipWidths,
+  overflowWidth,
+  gap,
+}: {
+  /** the row's own inner width */
+  readonly rowWidth: number
+  /** each chip's drawn width, in the order they print */
+  readonly chipWidths: readonly number[]
+  /** what the `+N` chip needs at the end of the row */
+  readonly overflowWidth: number
+  /** the space between two neighbours */
+  readonly gap: number
+}): number {
+  const count = chipWidths.length
+  if (count === 0) return 0
+  if (rowWidth <= 0 || chipWidths.some((width) => width <= 0)) return count
+  const whole =
+    chipWidths.reduce((total, width) => total + width, 0) + gap * (count - 1)
+  if (whole <= rowWidth) return count
+  let used = 0
+  let printed = 0
+  for (const width of chipWidths) {
+    const reach = used + (printed === 0 ? 0 : gap) + width + gap + overflowWidth
+    if (reach > rowWidth) break
+    used += (printed === 0 ? 0 : gap) + width
+    printed += 1
+  }
+  /* One chip always prints: it truncates to an ellipsis, which still says
+     something, where a row reading only "+4" says nothing at all. */
+  return Math.min(Math.max(printed, 1), count - 1)
+}
+
+/**
+ * The row every card lays its chips in: one line, with whatever did not fit
+ * behind a `+N` that reveals it on hover or focus.
+ *
+ * The count is measured rather than guessed, so the row renders twice on
+ * purpose — a pass carrying every chip and a `+N` at its natural width, then
+ * the row as it stands. The first pass is never painted, because the layout
+ * effect that reads it resolves before the browser draws; `--measuring`
+ * holds the chips at their own width for it, since flex would otherwise
+ * shrink them into fitting and the row would conclude that everything fits.
+ *
+ * The revealed list is placed against numbers read when it opens. A column
+ * scrolls its interior, so a list positioned inside the card would be cut
+ * off at the column's edge; a fixed one is only ever wrong once the page has
+ * moved under it, which is why scrolling and resizing close it.
+ */
+function ChipsRow({
+  chips,
+  tone,
+  className,
+}: {
+  readonly chips: readonly string[]
+  readonly tone: TendTone
+  readonly className: string
+}) {
+  const rowRef = useRef<HTMLSpanElement | null>(null)
+  /* One row is one set of chips; a different set measures again. */
+  const key = JSON.stringify(chips)
+  const [measured, setMeasured] = useState<
+    | {
+        readonly key: string
+        readonly width: number
+        readonly printed: number
+      }
+    | undefined
+  >(undefined)
+  const [revealed, setRevealed] = useState<CSSProperties | undefined>(undefined)
+  /* A different set of chips is a different row: it measures again rather
+     than printing the last row's count. */
+  const printed = measured?.key === key ? measured.printed : undefined
+
+  useLayoutEffect(() => {
+    if (printed !== undefined) return
+    const row = rowRef.current
+    if (row === null) return
+    const drawn = Array.from(row.querySelectorAll<HTMLElement>("[data-chip]"))
+    const overflow = row.querySelector<HTMLElement>("[data-chip-overflow]")
+    const last = drawn[drawn.length - 1]
+    setMeasured({
+      key,
+      width: row.clientWidth,
+      printed: chipsThatFit({
+        rowWidth: row.clientWidth,
+        chipWidths: drawn.map((chip) => chip.offsetWidth),
+        overflowWidth: overflow?.offsetWidth ?? 0,
+        /* The gap as drawn, read off the measuring pass rather than
+           repeated here from the stylesheet. */
+        gap:
+          overflow === null || last === undefined
+            ? 0
+            : Math.max(
+                0,
+                overflow.offsetLeft - last.offsetLeft - last.offsetWidth,
+              ),
+      }),
+    })
+  })
+
+  /* The row's width is a live number between renders: a column resizes, a
+     region folds open, the window changes. No clock — the observer speaks
+     only when layout does — and a width that did not move measures nothing,
+     so the observer cannot talk the row into a loop. */
+  useEffect(() => {
+    const row = rowRef.current
+    if (row === null || typeof ResizeObserver === "undefined") return
+    const follow = new ResizeObserver(() => {
+      setMeasured((was) =>
+        was === undefined || was.width === row.clientWidth ? was : undefined,
+      )
+    })
+    follow.observe(row)
+    return () => follow.disconnect()
+  }, [])
+
+  useEffect(() => {
+    if (revealed === undefined) return
+    const close = () => setRevealed(undefined)
+    window.addEventListener("scroll", close, true)
+    window.addEventListener("resize", close)
+    return () => {
+      window.removeEventListener("scroll", close, true)
+      window.removeEventListener("resize", close)
+    }
+  }, [revealed])
+
+  const measuring = printed === undefined
+  const shown = printed ?? chips.length
+  const hidden = chips.slice(shown)
+  const reveal = (chip: HTMLElement) => {
+    const box = chip.getBoundingClientRect()
+    setRevealed({
+      left: box.left,
+      top: box.bottom + 6,
+      /* The list stays on the screen it opened against. */
+      maxWidth: Math.max(120, window.innerWidth - box.left - 8),
+    })
+  }
+
+  return (
+    <span
+      ref={rowRef}
+      className={`tend-chip-row ${className}${
+        measuring ? " tend-chip-row--measuring" : ""
+      }`}
+    >
+      {chips.slice(0, shown).map((chip, index) => (
+        <Chip key={`${index}-${chip}`} tone={tone}>
+          {chip}
+        </Chip>
+      ))}
+      {measuring || hidden.length > 0 ? (
+        <span
+          className={`tend-chip tend-chip--${tone} tend-chip--overflow`}
+          data-chip-overflow="true"
+          /* Not a `button`: the whole card already is one, and a button
+             inside a button is neither valid nor clickable the way it
+             reads. The role and the tab stop give the keyboard the same
+             reach, and the stopped click keeps the card from taking over
+             underneath it. */
+          role="button"
+          tabIndex={0}
+          aria-expanded={revealed !== undefined}
+          aria-label={`${hidden.length} more: ${hidden.join(", ")}`}
+          onPointerEnter={(event) => reveal(event.currentTarget)}
+          onPointerLeave={() => setRevealed(undefined)}
+          onFocus={(event) => reveal(event.currentTarget)}
+          onBlur={() => setRevealed(undefined)}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            event.preventDefault()
+            if (revealed === undefined) reveal(event.currentTarget)
+            else setRevealed(undefined)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setRevealed(undefined)
+          }}
+        >
+          {`+${measuring ? chips.length : hidden.length}`}
+        </span>
+      ) : null}
+      {revealed === undefined || hidden.length === 0 ? null : (
+        <span className="tend-chip-overflow" role="list" style={revealed}>
+          {hidden.map((chip, index) => (
+            <span
+              key={`${index}-${chip}`}
+              className="tend-chip-overflow__item"
+              role="listitem"
+            >
+              {chip}
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
+  )
 }
 
 /**
@@ -420,7 +655,12 @@ export function SectionLabel({ children }: { readonly children: ReactNode }) {
   return <p className="section-label">{children}</p>
 }
 
-/** Chips, side by side, wrapping — the row every card and item lays out. */
+/**
+ * Chips, side by side — the row for children an author composes themselves.
+ * It wraps, because it cannot know what it is holding; a row of plain chip
+ * strings goes through the card's own one-line row instead, which measures
+ * what fits and hands the rest to a `+N`.
+ */
 export function ChipRow({ children }: { readonly children: ReactNode }) {
   return <span className="chip-row">{children}</span>
 }
@@ -563,13 +803,11 @@ export function CardShell({
           <span className="session-card__title">{title}</span>
         )}
         {chips === undefined || chips.length === 0 ? null : (
-          <ChipRow>
-            {chips.map((chip, index) => (
-              <Chip key={`${index}-${chip}`} tone={chipToneOf(tone)}>
-                {chip}
-              </Chip>
-            ))}
-          </ChipRow>
+          <ChipsRow
+            className="chip-row"
+            chips={chips}
+            tone={chipToneOf(tone)}
+          />
         )}
         {children}
       </span>
@@ -1285,13 +1523,11 @@ function CardSlot({
         </span>
       )}
       {reading.chips.length === 0 ? null : (
-        <span className="session-card__chips">
-          {reading.chips.map((chip, index) => (
-            <Chip key={`${index}-${chip}`} tone={chipToneOf(reading.tone)}>
-              {chip}
-            </Chip>
-          ))}
-        </span>
+        <ChipsRow
+          className="session-card__chips"
+          chips={reading.chips}
+          tone={chipToneOf(reading.tone)}
+        />
       )}
     </span>
   )

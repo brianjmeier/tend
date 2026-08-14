@@ -60,6 +60,30 @@ describe("a chip is a glance token", () => {
   test("gives the clamp room by keeping its tracking tight", () => {
     expect(declaration(".tend-chip", "letter-spacing")).toBe("0.08em")
   })
+
+  /* A row of chips is one line: a second row would push every card under it
+     down the column. What did not fit waits behind the row's +N. */
+  test("a row of them never wraps to a second line", () => {
+    expect(declaration(".tend-chip-row", "flex-wrap")).toBe("nowrap")
+    expect(declaration(".tend-chip-row", "overflow")).toBe("hidden")
+    expect(declaration(".session-card__chips", "flex-wrap")).toBe("nowrap")
+  })
+
+  /* The measuring pass asks the chips how wide they want to be; flex must
+     not answer by squeezing them into the room the row already has. */
+  test("lets the chips state their own width while the row measures", () => {
+    expect(declaration(".tend-chip-row--measuring .tend-chip", "flex")).toBe(
+      "0 0 auto",
+    )
+  })
+
+  /* A column scrolls its interior, so the revealed list is placed against
+     the viewport — inside the card it would be cut off at the column's
+     edge. */
+  test("the revealed overflow list escapes the column that scrolls", () => {
+    expect(declaration(".tend-chip-overflow", "position")).toBe("fixed")
+    expect(declaration(".tend-chip-overflow", "z-index")).toBe("var(--z-menu)")
+  })
 })
 
 describe("a region closed into its title bar", () => {
