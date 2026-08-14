@@ -390,50 +390,6 @@ select:focus-visible {
   font-size: 11px;
 }
 
-.board-order {
-  display: inline-flex;
-  height: 33px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--line) 32%, transparent);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--muted);
-  transition: var(--transition-hover);
-}
-
-.board-order:focus-within {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.board-order select {
-  max-width: 150px;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--ink);
-  font-family: var(--mono);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.board-order:has(select:disabled) {
-  opacity: 0.42;
-}
-
-.board-order select:disabled {
-  cursor: default;
-}
-
-.app-bar__order-failure {
-  max-width: min(260px, 24vw);
-  color: var(--critical-text);
-  font-family: var(--mono);
-  font-size: 11px;
-}
-
 .board-search {
   display: flex;
   width: min(290px, 28vw);
@@ -1071,12 +1027,14 @@ select:focus-visible {
   background: var(--drop-bg);
 }
 
-/* Another context is being dragged and would take this one's slot — a
-   quieter mark than a session drop, because nothing is moving between
-   regions, only the row order. */
-.context-region--reorder-target {
-  outline: 2px solid var(--drop-eligible-outline);
-  outline-offset: 3px;
+/* The dragged context, lifted: the column dims in place while its ghost
+   rides the pointer, and the neighbours glide through the room it holds.
+   The glide itself is a FLIP the renderer plays — no transition here, or
+   it would fight the measured flight. */
+.context-region--lifting {
+  position: relative;
+  z-index: 5;
+  opacity: 0.45;
 }
 
 /* The title bar doubles as the region's own drag handle: dragging it

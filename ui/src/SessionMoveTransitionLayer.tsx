@@ -18,6 +18,8 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
+import { reducedMotionIsRequested } from "./a11y"
+
 import type { TendBoardSnapshot } from "./client"
 
 type SessionLocation = {
@@ -66,9 +68,6 @@ const cardRectsIn = (board: HTMLElement): ReadonlyMap<string, DOMRect> =>
         : [[sessionId, rect] as const]
     }),
   )
-
-const reducedMotionIsRequested = (): boolean =>
-  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true
 
 export function SessionMoveTransitionLayer({
   snapshot,

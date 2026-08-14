@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react"
 
 import type { TendClientPort } from "./client"
 import type { TendAppearance } from "./appearance"
+import { reducedMotionIsRequested } from "./a11y"
 import {
   createTerminalAttachmentController,
   type TerminalAttachmentState,
@@ -105,13 +106,9 @@ export const applyTerminalAppearance = (
   terminal.options.theme = attachmentTerminalTheme(appearance)
 }
 
-const prefersReducedMotion = () =>
-  typeof window.matchMedia === "function" &&
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches
-
 export const createAttachmentTerminal = (appearance: TendAppearance = "light") =>
   new Terminal({
-    cursorBlink: !prefersReducedMotion(),
+    cursorBlink: !reducedMotionIsRequested(),
     cursorStyle: "bar",
     fontFamily:
       'ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace',

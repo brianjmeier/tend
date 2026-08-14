@@ -51,3 +51,7 @@ export const trapTabKey = (
     first.focus()
   }
 }
+
+/** One question, asked one way: does this person want motion kept still? */
+export const reducedMotionIsRequested = (): boolean =>
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true

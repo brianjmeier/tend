@@ -35,10 +35,9 @@ export type BoardPreferences = {
   /** Per context: the card keys in the order the user dragged them into. */
   readonly cardOrders: ReadonlyMap<string, readonly string[]>
   /** The context ids in the order this person dragged the columns into —
-   *  absent until they move one. Like the modes themselves, this is the
-   *  renderer's own furniture: the settings document keeps its recency and
-   *  directory policies, and a dragged order stands over either until the
-   *  person chooses a policy again. */
+   *  absent until they move one. This is the one ordering preference there
+   *  is: without it the Board stands in the daemon's own listing order, and
+   *  dragging is the one way to change it. */
   readonly contextOrder?: readonly string[]
   /** The appearance this board last stood in. The settings document is the
    *  source of truth; this is the renderer's memory of what it last showed,

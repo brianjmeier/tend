@@ -79,7 +79,6 @@ const sessionVerbs = (
 
 const someSettings: TendSettings = {
   appearance: "light",
-  contextOrder: "recent",
   contextsDirectory: "/Users/sample/.config/tend/contexts",
 }
 
@@ -319,79 +318,22 @@ describe("context ordering", () => {
     { ...aContext("done", "Done"), updatedRevision: 9 },
   ]
 
-  test("defaults to newest first with discovery order as the stable tie-break", () => {
+  test("the Board is deterministic: the daemon's own order, and no chooser", () => {
     const view = render(
       <TendApp client={createFakeTendClient(ready(contexts))} />,
     )
 
-    expect(regionIds(view)).toEqual(["prove", "done", "intake"])
-    expect(
-      (view.getByRole("combobox", {
-        name: "Order contexts",
-      }) as HTMLSelectElement).value,
-    ).toBe("recent")
-  })
-
-  test("directory order preserves the snapshot's discovery order", () => {
-    const view = render(
-      <TendApp
-        client={createFakeTendClient(
-          ready(contexts, { ...someSettings, contextOrder: "directory" }),
-        )}
-      />,
-    )
-
+    /* Revisions bump all day; the columns hold still. Dragging is the one
+       way to change the order, so no select offers policies any more. */
     expect(regionIds(view)).toEqual(["intake", "prove", "done"])
-  })
-
-  test("the ordering affordance persists the choice and follows the served setting", async () => {
-    const saved: TendSettings[] = []
-    let client: ReturnType<typeof createFakeTendClient>
-    client = createFakeTendClient(ready(contexts), {
-      updateSettings: async (settings) => {
-        saved.push(settings)
-        client.publish(ready(contexts, settings))
-      },
-    })
-    const view = render(<TendApp client={client} />)
-
-    fireEvent.change(view.getByRole("combobox", { name: "Order contexts" }), {
-      target: { value: "directory" },
-    })
-
-    await waitFor(() => expect(saved).toHaveLength(1))
-    expect(saved[0]).toEqual({ ...someSettings, contextOrder: "directory" })
-    expect(regionIds(view)).toEqual(["intake", "prove", "done"])
-  })
-
-  test("a refused ordering save keeps the served order and says why", async () => {
-    const client = createFakeTendClient(ready(contexts), {
-      updateSettings: async () => {
-        throw new Error("The context order could not be saved.")
-      },
-    })
-    const view = render(<TendApp client={client} />)
-
-    fireEvent.change(view.getByRole("combobox", { name: "Order contexts" }), {
-      target: { value: "directory" },
-    })
-
-    expect((await view.findByRole("alert")).textContent).toBe(
-      "The context order could not be saved.",
-    )
-    expect(regionIds(view)).toEqual(["prove", "done", "intake"])
-    expect(
-      (view.getByRole("combobox", {
-        name: "Order contexts",
-      }) as HTMLSelectElement).value,
-    ).toBe("recent")
+    expect(view.queryByRole("combobox", { name: "Order contexts" })).toBeNull()
   })
 
   test("freezes the visible order from pointer-down through drag cancellation", () => {
     const session = aSession("sess-1", "Worker one")
     const initial = [
-      { ...aContext("intake", "Intake", [session]), updatedRevision: 2 },
-      { ...aContext("done", "Done"), updatedRevision: 1 },
+      aContext("intake", "Intake", [session]),
+      aContext("done", "Done"),
     ]
     const client = createFakeTendClient(ready(initial))
     const view = render(<TendApp client={client} />)
@@ -403,16 +345,14 @@ describe("context ordering", () => {
       clientX: 100,
       clientY: 100,
     })
+    /* The daemon re-lists the contexts the other way around mid-drag: the
+       frozen order holds the floor under the pointer... */
     act(() => {
-      client.publish(
-        ready([
-          { ...initial[0]!, updatedRevision: 2 },
-          { ...initial[1]!, updatedRevision: 3 },
-        ]),
-      )
+      client.publish(ready([initial[1]!, initial[0]!]))
     })
     expect(regionIds(view)).toEqual(["intake", "done"])
 
+    /* ...and only letting go follows the served order again. */
     fireEvent.pointerCancel(window, { pointerId: 23 })
     expect(regionIds(view)).toEqual(["done", "intake"])
   })
@@ -1613,7 +1553,6 @@ describe("settings", () => {
     await waitFor(() => expect(saved).toHaveLength(1))
     expect(saved[0]).toEqual({
       appearance: "dark",
-      contextOrder: "recent",
       contextsDirectory: "/Users/sample/.config/tend/contexts",
     })
   })
@@ -2489,7 +2428,36 @@ describe("dragging a context by its title bar", () => {
       ".context-region__header",
     ) as HTMLElement
 
-  test("a drop on another region takes its slot, and the order becomes the dragged preference", async () => {
+  test("crossing another column rehearses the permute live, and cancel puts it back", async () => {
+    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
+    expect(regionIds(view)).toEqual(["workers", "reviewers", "planner"])
+
+    fireEvent.pointerDown(headerOf(view, "planner"), {
+      pointerId: 44,
+      button: 0,
+      clientX: 700,
+      clientY: 40,
+    })
+    await act(async () => {
+      fireEvent.pointerMove(regionOf(view, "workers"), {
+        pointerId: 44,
+        clientX: 100,
+        clientY: 60,
+      })
+    })
+
+    /* The Board already shows the drop before it lands... */
+    expect(regionIds(view)).toEqual(["planner", "workers", "reviewers"])
+
+    /* ...and a cancelled drag keeps none of the rehearsal. */
+    await act(async () => {
+      fireEvent.pointerCancel(window, { pointerId: 44 })
+    })
+    expect(regionIds(view)).toEqual(["workers", "reviewers", "planner"])
+    expect(rememberedBoard().contextOrder).toBeUndefined()
+  })
+
+  test("letting go keeps the rehearsed picture as the dragged preference", async () => {
     const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
     expect(regionIds(view)).toEqual(["workers", "reviewers", "planner"])
 
@@ -2499,9 +2467,15 @@ describe("dragging a context by its title bar", () => {
       clientX: 700,
       clientY: 40,
     })
-    fireEvent.pointerMove(window, { pointerId: 41, clientX: 400, clientY: 60 })
     await act(async () => {
-      fireEvent.pointerUp(regionOf(view, "workers"), {
+      fireEvent.pointerMove(regionOf(view, "workers"), {
+        pointerId: 41,
+        clientX: 100,
+        clientY: 60,
+      })
+    })
+    await act(async () => {
+      fireEvent.pointerUp(window, {
         pointerId: 41,
         clientX: 100,
         clientY: 60,
@@ -2514,32 +2488,12 @@ describe("dragging a context by its title bar", () => {
       "workers",
       "reviewers",
     ])
-    /* The select owns the truth about ordering: it says the order is the
-       dragged one now. */
-    const order = view.getByRole("combobox", {
-      name: "Order contexts",
-    }) as HTMLSelectElement
-    expect(order.value).toBe("custom")
   })
 
   test("the dragged order is the order the next run opens in", () => {
     boardLeftAs({ contextOrder: ["planner", "workers", "reviewers"] })
     const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
     expect(regionIds(view)).toEqual(["planner", "workers", "reviewers"])
-  })
-
-  test("choosing a policy again lets go of the dragged order", async () => {
-    boardLeftAs({ contextOrder: ["planner", "workers", "reviewers"] })
-    const view = render(<TendApp client={createFakeTendClient(threeContexts())} />)
-
-    await act(async () => {
-      fireEvent.change(view.getByRole("combobox", { name: "Order contexts" }), {
-        target: { value: "recent" },
-      })
-    })
-
-    expect(rememberedBoard().contextOrder).toBeUndefined()
-    expect(regionIds(view)).toEqual(["workers", "reviewers", "planner"])
   })
 
   test("the fold toggle keeps its own pointer — it never starts a drag", async () => {
