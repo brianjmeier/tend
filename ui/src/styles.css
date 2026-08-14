@@ -724,15 +724,17 @@ select:focus-visible {
   background: var(--region-bg);
 }
 
-/* Folded into the rail, a region is a drawer in a cabinet, not a floating
-   plate: full-bleed, flat, a hairline between neighbours. The chrome the
-   flat drawer gives up is re-said below for the states that need a mark. */
+/* Folded into the rail, a region is a group in a sidebar, not a floating
+   plate: flat on the rail's own ground, separated by rhythm rather than
+   rules — the grammar every sidebar this one benchmarks against speaks
+   (groups breathe, rows are pills, hierarchy is indentation). The chrome
+   the flat group gives up is re-said below for the states that need a
+   mark. */
 .board-scroll--focus .context-region {
   min-width: 0;
   flex: 0 0 auto;
-  padding: 10px 12px 12px;
+  padding: 6px 10px 10px;
   border: 0;
-  border-bottom: 1px solid var(--hairline);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
@@ -800,6 +802,38 @@ select:focus-visible {
   content: none;
 }
 
+/* A pressed stack in the rail is its name and a caret, exactly like a
+   context folder — the drawn edges that say "cards wait here" belong to
+   the Board's columns, where there is room for the metaphor. */
+.board-scroll--focus .context-board .card-stack__under,
+.board-scroll--focus .context-board .card-stack__dash {
+  display: none;
+}
+
+.board-scroll--focus .context-board .card-stack__plate {
+  padding: 3px 0;
+}
+
+.board-scroll--focus .context-board .card-stack__plate-row::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  margin-right: 3px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform var(--motion-med) var(--ease-out);
+}
+
+.board-scroll--focus
+  .context-board
+  .card-stack--open
+  > .card-stack__plate
+  .card-stack__plate-row::after {
+  transform: rotate(45deg);
+}
+
 /* The rail scrolls as one; a folder does not scroll inside it — and the
    drawer keeps no header rule of its own, the hairline between drawers is
    enough line for the rail. */
@@ -815,11 +849,12 @@ select:focus-visible {
   margin: 24px 14px;
 }
 
-/* Rail cards are the mockup's sidebar rows: quiet borderless lines, a
-   title and the hand, the tone tick for temperature. The card box itself
-   dissolves — the rail's ground is the surface. */
+/* Rail rows are sidebar pills: borderless, a constant dot gutter for
+   temperature, hover and selection as washes. The card box dissolves —
+   the rail's ground is the surface. */
 .board-scroll--focus .context-board .session-card {
-  padding: 7px 10px;
+  min-height: 28px;
+  padding: 5px 8px 5px 24px;
   border: 0;
   border-radius: var(--radius-field);
   background: transparent;
@@ -831,10 +866,41 @@ select:focus-visible {
 
 .board-scroll--focus .context-board .session-card--staged {
   background: var(--accent-soft);
+  box-shadow: none;
+}
+
+/* Temperature is a dot in the gutter, not a bar on the edge: the same
+   mark the fires already speak, at rest beside the row it belongs to.
+   Calm rows keep the gutter and no dot, so titles align. */
+.board-scroll--focus .context-board .session-card::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+
+.board-scroll--focus .context-board .session-card--warning {
+  box-shadow: none;
+}
+
+.board-scroll--focus .context-board .session-card--critical {
+  box-shadow: none;
+}
+
+.board-scroll--focus .context-board .session-card--warning::before {
+  background: var(--warning-dot);
+}
+
+.board-scroll--focus .context-board .session-card--critical::before {
+  background: var(--danger);
 }
 
 .board-scroll--focus .context-board .session-grid {
-  gap: 3px;
+  gap: 2px;
 }
 
 .board-scroll--focus .context-board .session-card__title {
