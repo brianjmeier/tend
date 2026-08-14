@@ -1830,9 +1830,8 @@ describe("session affordances", () => {
     expect(view.getByLabelText("Session display name")).toBeDefined()
   })
 
-  test("clicking the title is the take-over — a window opens for the session", async () => {
-    /* A quiet attachment port: the fake's default rejects every attach and
-       a failed attachment closes the window it just opened. */
+  test("clicking the title opens the fold — the session takes the stage", async () => {
+    /* A quiet attachment port so the stage's terminal can attach. */
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
@@ -1848,43 +1847,68 @@ describe("session affordances", () => {
     )
     const view = render(<TendApp client={client} />)
     const open = view.getByRole("button", { name: "Open Worker one" })
-    open.focus()
     await act(async () => {
       fireEvent.click(open)
     })
-    /* Take-over owns the viewport and accessibility tree until it shrinks. */
+    /* Focus: the Board folds into the rail, the session takes the stage
+       with its live terminal — no window opens. */
     expect(
-      view.getAllByText("Worker one").length,
-    ).toBeGreaterThanOrEqual(2)
-    const takeOver = view.getByRole("dialog", { name: "Session Worker one" })
-    expect(takeOver.getAttribute("aria-modal")).toBe("true")
-    expect(document.activeElement).toBe(
-      view.getByRole("group", { name: /^Window frame for Worker one/ }),
-    )
-    expect(view.container.querySelector(".app-bar")?.hasAttribute("inert")).toBe(
-      true,
-    )
+      view.container.querySelector(".board-scroll--focus"),
+    ).not.toBeNull()
+    const stage = view.container.querySelector(".stage")
+    expect(stage).not.toBeNull()
+    expect(stage?.querySelector(".terminal-panel")).not.toBeNull()
+    expect(view.queryByRole("dialog", { name: "Session Worker one" })).toBeNull()
+    /* The rail's copy of the staged session wears the selection. */
     expect(
-      view.container.querySelector(".board-scroll")?.hasAttribute("inert"),
-    ).toBe(true)
+      view.container.querySelector(
+        '.context-board [data-session-id="sess-w1"].session-card--staged',
+      ),
+    ).not.toBeNull()
 
-    fireEvent.click(
-      view.getByRole("button", {
-        name: "Shrink Worker one to floating window",
-      }),
-    )
-    expect(takeOver.getAttribute("aria-modal")).toBe("false")
-    expect(view.container.querySelector(".app-bar")?.hasAttribute("inert")).toBe(
-      false,
-    )
+    /* The way back stands beside the wordmark, and it folds the stage away. */
     await act(async () => {
-      fireEvent.click(
-        view.getByRole("button", {
-          name: "Return to board from Worker one",
-        }),
-      )
+      fireEvent.click(view.getByRole("button", { name: "Back to the Board" }))
     })
-    expect(document.activeElement === open).toBe(true)
+    expect(view.container.querySelector(".board-scroll--focus")).toBeNull()
+    expect(view.container.querySelector(".stage")).toBeNull()
+  })
+
+  test("Esc returns to the Board; Pop out hands the stage to a floating window", async () => {
+    const client = createFakeTendClient(
+      ready([
+        aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
+      ]),
+      {
+        attachment: {
+          attach: async () => {},
+          write: async () => {},
+          resize: async () => {},
+          detach: async () => {},
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    })
+    expect(view.container.querySelector(".stage")).not.toBeNull()
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "Escape" })
+    })
+    expect(view.container.querySelector(".stage")).toBeNull()
+
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
+    })
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Pop out" }))
+    })
+    /* The window is the session's home now; the fold closes behind it. */
+    expect(view.container.querySelector(".stage")).toBeNull()
+    expect(
+      view.getByRole("dialog", { name: "Session Worker one" }),
+    ).toBeDefined()
   })
 })
 

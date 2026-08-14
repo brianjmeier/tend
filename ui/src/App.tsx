@@ -20,6 +20,7 @@
 
 import {
   Archive,
+  ArrowLeft,
   ArrowUpDown,
   ChevronDown,
   Leaf,
@@ -65,6 +66,7 @@ import { openExternalHref } from "./external-links"
 import type { MainWindowVisibilityPort } from "./main-window-visibility"
 import { PathField } from "./PathField"
 import { RegionView } from "./RegionView"
+import { Stage } from "./Stage"
 import { SessionMoveTransitionLayer } from "./SessionMoveTransitionLayer"
 import {
   attentionToneOf,
@@ -464,6 +466,14 @@ export function TendApp({
   const draggedSessionMoves = useRef(new Set<string>())
   const [dragVisual, setDragVisual] = useState<DragVisual | null>(null)
   const [dragTargetId, setDragTargetId] = useState<string | null>(null)
+  /* Focus: the one thing opened onto the stage, or null for the Board whole.
+     Renderer state only — the daemon never hears about views (views.md). The
+     session id is the selection; the context id is where it was opened, kept
+     so a session that leaves the snapshot still names a place to stand. */
+  const [focus, setFocus] = useState<{
+    readonly contextId: string
+    readonly sessionId: string
+  } | null>(null)
   const [archivedSessionsSurface, setArchivedSessionsSurface] =
     useState<ArchivedSessionsSurface | null>(null)
   const archivedSessionsRequest = useRef(0)
@@ -557,6 +567,20 @@ export function TendApp({
           frozenContextOrder,
         )
   const visibleContexts = filterBoardContexts(orderedContexts, boardSearch)
+  /* The focused session is found by its id first — a move mid-focus follows
+     the session to its new context — and only then by the remembered
+     context, so a session that left entirely still leaves a stage standing
+     where it stood. The card-ordered copy is used, the same object the rail
+     renders. */
+  const focusedContext =
+    focus === null
+      ? undefined
+      : [...contextsInCardOrder.values()].find((context) =>
+          context.sessions.some((session) => session.id === focus.sessionId),
+        ) ?? contextsInCardOrder.get(focus.contextId)
+  const focusedSession = focusedContext?.sessions.find(
+    (session) => session.id === focus?.sessionId,
+  )
   const pendingContexts =
     snapshot?.contexts.filter((context) => context.pendingVersion !== null) ?? []
   const reloadingContextIds = new Set(
@@ -849,16 +873,71 @@ export function TendApp({
     }
   }
 
+  /* Esc closes the fold — from anywhere except the places Esc already
+     belongs: the terminal (a TUI's own key), a dialog or drawer (their own
+     close), and the forms that stop propagation themselves. */
+  const focusOpen = focus !== null
+  useEffect(() => {
+    if (!focusOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest(
+          ".terminal-panel, .dialog-layer, .archived-sessions, .session-window",
+        ) !== null
+      ) {
+        return
+      }
+      setFocus(null)
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [focusOpen])
+
+  /* The rail's copy of the staged session wears the selection. The class is
+     painted from here because the card is the kit's — the shell knows which
+     one is on stage, the kit does not, and a prop for it would put view
+     state on the kit's surface. Re-applied every render: a snapshot redraw
+     rewrites className and this puts the mark back before paint. */
+  useEffect(() => {
+    const board = boardElement.current
+    if (board === null) return
+    for (const marked of board.querySelectorAll(".session-card--staged")) {
+      marked.classList.remove("session-card--staged")
+    }
+    if (focus === null) return
+    /* Session ids are the daemon's own tokens, but the selector must survive
+       anything; the test DOM has no CSS.escape, so quotes are enough. */
+    const escaped =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(focus.sessionId)
+        : focus.sessionId.replace(/["\\]/g, "\\$&")
+    board
+      .querySelector(`.context-board [data-session-id="${escaped}"]`)
+      ?.classList.add("session-card--staged")
+  })
+
+  const popOutFocused = (session: TendBoardSession) => {
+    const contextTitle = focusedContext?.title
+    setFocus(null)
+    attachmentWindows.current?.open({
+      attachmentId: session.id,
+      title: session.displayName,
+      ...(contextTitle === undefined ? {} : { contextTitle }),
+      retention: "board",
+    })
+  }
+
   const affordancesFor = (context: TendBoardContext): SessionAffordances => ({
+    /* Opening a session is now the fold into focus: the Board becomes the
+       rail and the session takes the stage with its live terminal. The
+       floating windows remain — the stage's Pop out reaches them — but the
+       click goes to focus first. */
     takeOver: (session) => {
       if (suppressedSessionOpen.current.delete(session.id)) return
       clearFailure(session.id)
-      attachmentWindows.current?.open({
-        attachmentId: session.id,
-        title: session.displayName,
-        contextTitle: context.title,
-        retention: "board",
-      })
+      setFocus({ contextId: context.id, sessionId: session.id })
     },
     kill: (session) => {
       clearFailure(session.id)
@@ -1057,6 +1136,18 @@ export function TendApp({
           <Leaf className="brand__mark" aria-hidden="true" />
           <span className="brand__name">Tend</span>
         </div>
+        {focus === null ? null : (
+          <button
+            className="app-bar__back"
+            type="button"
+            aria-label="Back to the Board"
+            title="Back to the Board (Esc)"
+            onClick={() => setFocus(null)}
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+            <span>Board</span>
+          </button>
+        )}
         {state.status === "unavailable" ? (
           <div className="connection-issue" role="alert">
             <span className="connection-issue__dot" aria-hidden="true" />
@@ -1174,7 +1265,9 @@ export function TendApp({
       </header>
       <main
         ref={boardElement}
-        className="board-scroll"
+        className={`board-scroll${
+          focus === null ? "" : " board-scroll--focus"
+        }`}
         aria-label="Tend board"
         inert={fullScreenTakeOver ? true : undefined}
       >
@@ -1200,33 +1293,66 @@ export function TendApp({
             No matching contexts or sessions.
           </p>
         ) : (
-          <div className="context-board">
-            {visibleContexts.map((context, index) => (
-              <ContextRegion
-                key={context.id}
-                context={context}
-                wholeContext={
-                  contextsInCardOrder.get(context.id) ?? context
-                }
-                revision={snapshot.revision}
-                index={index}
-                /* A crowded column earns more of the row — the board's only
-                   width rule. The shell can count sessions, not an authored
-                   draw's rows, so the growth is a session-count fact. */
-                wide={context.sessions.length >= 8}
+          /* One shell, two states: the Board whole, or the same region
+             elements folded into a rail beside the stage. The regions never
+             unmount between the two, which is what the morph flies on. */
+          <div className="board-shell">
+            <div className="context-board">
+              {visibleContexts.map((context, index) => (
+                <ContextRegion
+                  key={context.id}
+                  context={context}
+                  wholeContext={
+                    contextsInCardOrder.get(context.id) ?? context
+                  }
+                  revision={snapshot.revision}
+                  index={index}
+                  /* A crowded column earns more of the row — the board's only
+                     width rule. The shell can count sessions, not an authored
+                     draw's rows, so the growth is a session-count fact. */
+                  wide={context.sessions.length >= 8}
+                  client={client}
+                  affordances={affordancesFor(context)}
+                  cardOrder={preferences.cardOrders.get(context.id)}
+                  collapsed={preferences.collapsedContextIds.has(context.id)}
+                  onCollapsedChange={setContextCollapsed}
+                  dragVisual={dragVisual}
+                  dragTargetId={dragTargetId}
+                  onDragTargetChange={changeDragTarget}
+                  reloading={reloadingContextIds.has(context.id)}
+                  reloadTarget={reloadTargets.get(context.id)}
+                  onReloadPresented={completeReloadPresentation}
+                />
+              ))}
+            </div>
+            {focus === null ? null : focusedContext === undefined ? (
+              <Stage
                 client={client}
-                affordances={affordancesFor(context)}
-                cardOrder={preferences.cardOrders.get(context.id)}
-                collapsed={preferences.collapsedContextIds.has(context.id)}
-                onCollapsedChange={setContextCollapsed}
-                dragVisual={dragVisual}
-                dragTargetId={dragTargetId}
-                onDragTargetChange={changeDragTarget}
-                reloading={reloadingContextIds.has(context.id)}
-                reloadTarget={reloadTargets.get(context.id)}
-                onReloadPresented={completeReloadPresentation}
+                appearance={appearance}
+                session={undefined}
+                onPopOut={popOutFocused}
               />
-            ))}
+            ) : (
+              /* The stage speaks the same affordances the rail speaks, lent
+                 the same way a region's interior is lent them. */
+              <TendViewProvider
+                runtime={{
+                  context: focusedContext,
+                  titleId: "stage-title",
+                  affordances: affordancesFor(focusedContext),
+                  openExternal: openExternalHref,
+                  dispatch: (action, input) =>
+                    client.dispatchAction(focusedContext.id, action, input),
+                }}
+              >
+                <Stage
+                  client={client}
+                  appearance={appearance}
+                  session={focusedSession}
+                  onPopOut={popOutFocused}
+                />
+              </TendViewProvider>
+            )}
           </div>
         )}
       </main>

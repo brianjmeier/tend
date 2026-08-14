@@ -674,6 +674,149 @@ select:focus-visible {
   flex-grow: 1.7;
 }
 
+/* ————— focus: the Board folds into a rail, the opened thing takes the
+   stage —————
+   One shell, two states. The same region elements stand in both: columns
+   across the row, or stacked into a 300px rail on the left with the stage
+   filling the rest. Nothing unmounts on the way — the fold (the morph) is
+   these elements moving, not a swap. */
+.board-shell {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+}
+
+.board-scroll--focus {
+  overflow: hidden;
+}
+
+.board-scroll--focus .context-board {
+  flex: 0 0 300px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  height: calc(100vh - 56px);
+  overflow: hidden auto;
+  padding: 10px;
+  border-right: 1px solid var(--hairline);
+}
+
+.board-scroll--focus .context-region {
+  min-width: 0;
+  flex: 0 0 auto;
+  padding: 8px 8px 10px;
+}
+
+.board-scroll--focus .context-region--wide {
+  flex-grow: 0;
+}
+
+/* The rail scrolls as one; a folder does not scroll inside it. */
+.board-scroll--focus .context-region__fold-body {
+  overflow-y: visible;
+  max-height: none;
+}
+
+/* Rail cards speak one line each; the stage carries the reading size. */
+.board-scroll--focus .context-board .session-card__title {
+  -webkit-line-clamp: 1;
+}
+
+.board-scroll--focus .context-board .session-card__agent-status {
+  -webkit-line-clamp: 1;
+  font-size: 14px;
+}
+
+/* The rail's copy of what stands on the stage. Painted by the shell — the
+   kit does not know about views. */
+.session-card--staged {
+  background: var(--accent-soft);
+  box-shadow: inset 2.5px 0 0 var(--accent);
+}
+
+.stage {
+  min-width: 0;
+  flex: 1 1 auto;
+  height: calc(100vh - 56px);
+  overflow-y: auto;
+  padding: 20px 26px 30px;
+}
+
+.stage__inner {
+  max-width: 920px;
+}
+
+.stage .session-card {
+  gap: 12px;
+  padding: 14px 18px;
+}
+
+.stage .session-card__title {
+  font-size: 17px;
+  -webkit-line-clamp: 3;
+}
+
+.stage .session-card__agent-status {
+  font-size: 19px;
+}
+
+.stage .session-card__context-status {
+  font-size: 12.5px;
+}
+
+.stage__terminal {
+  overflow: hidden;
+  margin-top: 14px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+}
+
+.stage__terminal .terminal-panel {
+  height: min(56vh, 620px);
+}
+
+.stage__terminal .terminal-panel__screen {
+  height: 100%;
+}
+
+.stage__acts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.stage__empty {
+  max-width: 480px;
+  margin: 64px auto 0;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* The way back, beside the wordmark — visible only while something is on
+   the stage. */
+.app-bar__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 12px;
+  transition: var(--transition-hover);
+}
+
+.app-bar__back:hover {
+  background: var(--accent-wash);
+}
+
 .context-region--error {
   box-shadow: inset 4px 0 0 var(--danger);
 }
