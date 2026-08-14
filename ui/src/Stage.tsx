@@ -14,10 +14,20 @@
  * A selection whose session has left the snapshot still holds the stage —
  * exiting on the session's behalf would yank the person out of a fold they
  * chose. The stage says what happened and the rail stays live beside it.
+ *
+ * A session that is present but resting — its agent finished, its terminal
+ * closed — is not an error to apologize for: the stage offers Wake, which
+ * revives it through the ordinary verb. The launch is replayed verbatim,
+ * and a launch that pinned its conversation store resumes exactly where it
+ * rested, so waking a reviewer is how a changed pull request gets its
+ * second look without losing the first.
  */
+
+import { useEffect, useState } from "react"
 
 import type { TendAppearance } from "./appearance"
 import type { TendBoardSession, TendClientPort } from "./client"
+import { TendLoader } from "./tend-ui"
 import { TerminalAttachmentPanel } from "./TerminalAttachmentPanel"
 
 export function Stage({
@@ -35,6 +45,18 @@ export function Stage({
    *  closed-but-running Tend never keeps a PTY mirrored to nothing. */
   readonly visible: boolean
 }) {
+  const [waking, setWaking] = useState(false)
+  const [refusal, setRefusal] = useState<string>()
+  /* The snapshot answers the wake: alive flipping true retires the waiting
+     state, and the terminal below attaches on the same render. Switching to
+     another session retires it too — the wait belonged to the old one. */
+  const sessionId = session?.id
+  const alive = session?.alive === true
+  useEffect(() => {
+    setWaking(false)
+    setRefusal(undefined)
+  }, [sessionId, alive])
+
   if (session === undefined) {
     return (
       <section className="stage" aria-label="Stage">
@@ -45,13 +67,48 @@ export function Stage({
       </section>
     )
   }
+  const name = session.displayName.length > 0 ? session.displayName : session.id
+  if (!session.alive) {
+    return (
+      <section className="stage" aria-label={`${name} on stage`}>
+        <div className="stage__resting">
+          <p className="stage__empty" role="status">
+            This session is resting — its agent finished and the terminal
+            closed. Wake it to pick the same conversation back up.
+          </p>
+          {waking ? (
+            <TendLoader label="Waking…" />
+          ) : (
+            <button
+              className="compact-action"
+              type="button"
+              onClick={() => {
+                setWaking(true)
+                setRefusal(undefined)
+                client.sessions.revive(session.id).catch((error: unknown) => {
+                  setWaking(false)
+                  setRefusal(
+                    error instanceof Error && error.message.length > 0
+                      ? error.message
+                      : "Tend could not wake this session. Try again.",
+                  )
+                })
+              }}
+            >
+              Wake
+            </button>
+          )}
+          {refusal === undefined ? null : (
+            <p className="stage__refusal" role="alert">
+              {refusal}
+            </p>
+          )}
+        </div>
+      </section>
+    )
+  }
   return (
-    <section
-      className="stage"
-      aria-label={`${
-        session.displayName.length > 0 ? session.displayName : session.id
-      } on stage`}
-    >
+    <section className="stage" aria-label={`${name} on stage`}>
       <div className="stage__terminal">
         {/* Keyed on the session so switching focus in the rail opens the
             new session's attachment instead of writing into the old one. */}

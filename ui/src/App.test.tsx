@@ -1815,6 +1815,60 @@ describe("session affordances", () => {
     expect(view.container.querySelector(".stage")).toBeNull()
   })
 
+  test("a resting session's stage offers Wake, and the terminal follows the revive", async () => {
+    const revived: string[] = []
+    const client = createFakeTendClient(
+      ready([
+        aContext("pr-reviewers", "PR Reviewers", [
+          aSession("sess-r1", "Reviewer one", false),
+        ]),
+      ]),
+      {
+        sessions: sessionVerbs({
+          revive: async (id) => {
+            revived.push(id)
+          },
+        }),
+        attachment: {
+          attach: async () => {},
+          write: async () => {},
+          resize: async () => {},
+          detach: async () => {},
+        },
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Open Reviewer one" }))
+    })
+
+    /* Resting: no terminal, no apology — the one thing to do is Wake. */
+    const stage = view.container.querySelector(".stage")
+    expect(stage).not.toBeNull()
+    expect(stage?.querySelector(".terminal-panel")).toBeNull()
+    await act(async () => {
+      fireEvent.click(view.getByRole("button", { name: "Wake" }))
+    })
+    expect(revived).toEqual(["sess-r1"])
+    /* The wait wears the leaf until the snapshot answers. */
+    expect(view.getByRole("status", { name: "Waking…" })).toBeDefined()
+
+    /* The snapshot flips alive: the stage attaches on the same render. */
+    await act(async () => {
+      client.publish(
+        ready([
+          aContext("pr-reviewers", "PR Reviewers", [
+            aSession("sess-r1", "Reviewer one", true),
+          ]),
+        ]),
+      )
+    })
+    expect(
+      view.container.querySelector(".stage .terminal-panel"),
+    ).not.toBeNull()
+    expect(view.queryByRole("button", { name: "Wake" })).toBeNull()
+  })
+
   test("search that empties the rail leaves the stage standing", async () => {
     const client = createFakeTendClient(
       ready([
