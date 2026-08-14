@@ -328,10 +328,6 @@ function ContextRegion({
      asked, not the search-narrowed copy — a query matching one calm session
      must not hide another's alarm. */
   const fire = attentionToneOf(wholeContext)
-  /* A lifted region folds to its title for the flight — the same closed
-     presentation stacking gives it, without touching the kept preference.
-     The fold's own height transition plays the collapse and the return. */
-  const folded = collapsed || lifting
   return (
     <section
       className={`context-region${wide ? " context-region--wide" : ""}${
@@ -341,7 +337,7 @@ function ContextRegion({
           ? " context-region--drop-target"
           : ""
       }${lifting ? " context-region--lifting" : ""}${
-        folded ? " context-region--collapsed" : ""
+        collapsed ? " context-region--collapsed" : ""
       }`}
       aria-labelledby={runtime.titleId}
       data-context-id={context.id}
@@ -396,8 +392,8 @@ function ContextRegion({
         </header>
         <div
           className="context-region__fold-slot"
-          inert={folded}
-          aria-hidden={folded || undefined}
+          inert={collapsed}
+          aria-hidden={collapsed || undefined}
         >
           <div className="context-region__fold-body" ref={foldBody}>
             <RegionFrame />
@@ -927,36 +923,52 @@ export function TendApp({
   }
 
   /* ————— dragging a context itself —————
-     The title bar is the handle, and the Board rehearses the drop as the
-     pointer travels: crossing another column permutes the frozen order on
-     the spot, the columns glide to their rehearsed slots, and letting go
-     keeps exactly the picture on screen as the dragged order. Cancel puts
-     everything back. One gesture, both modes: columns across the Board,
-     folders down the rail. */
+     The title bar is the handle, and the column itself rides the pointer —
+     still a column, never a chip — while the Board rehearses the drop under
+     it: crossing another column permutes the frozen order on the spot, the
+     neighbours glide to their rehearsed slots, and letting go keeps exactly
+     the picture on screen as the dragged order. Cancel puts everything
+     back. One gesture, both modes: columns across the Board, folders down
+     the rail. */
   const contextDragCandidate = useRef<{
     readonly pointerId: number
     readonly contextId: string
-    readonly title: string
     readonly startX: number
     readonly startY: number
+    /** Where inside the column the hand took hold, so the column stays
+     *  under the same knuckle for the whole flight. */
+    readonly grabX: number
+    readonly grabY: number
     dragging: boolean
   } | null>(null)
-  const [contextDragVisual, setContextDragVisual] = useState<{
-    readonly contextId: string
-    readonly title: string
-  } | null>(null)
-  /* The ghost rides the pointer by direct style writes: pointer moves are
-     not tree changes, so they must not reconcile the app. State carries
-     only that a drag stands and whose; the coordinates live here. */
-  const ghostElement = useRef<HTMLDivElement | null>(null)
-  const ghostPoint = useRef({ x: 0, y: 0 })
-  const placeGhost = (element: HTMLDivElement | null) => {
-    ghostElement.current = element
-    if (element !== null) {
-      element.style.transform = `translate(${ghostPoint.current.x + 14}px, ${
-        ghostPoint.current.y + 14
-      }px)`
-    }
+  const [carriedContextId, setCarriedContextId] = useState<string | null>(null)
+  /* The carried column moves by direct style writes: pointer moves are not
+     tree changes, so they must not reconcile the app. State carries only
+     that a drag stands and whose; the coordinates live here. */
+  const pointerPoint = useRef({ x: 0, y: 0 })
+  const dragTranslate = useRef({ x: 0, y: 0 })
+  const liftedElement = (): HTMLElement | null => {
+    const id = contextDragCandidate.current?.contextId
+    if (id === undefined) return null
+    return (
+      boardRegions().find((element) => element.dataset.contextId === id) ?? null
+    )
+  }
+  /** Carry the column to the pointer: translate = where the hand is minus
+   *  where the layout put it. The layout position is read through the
+   *  standing translate, so a permute that moved the slot re-anchors the
+   *  same visual position instead of jumping. */
+  const carryLifted = (element: HTMLElement) => {
+    const rect = element.getBoundingClientRect()
+    if (rect.width === 0 && rect.height === 0) return
+    const candidate = contextDragCandidate.current
+    if (candidate === null) return
+    const layoutX = rect.left - dragTranslate.current.x
+    const layoutY = rect.top - dragTranslate.current.y
+    const x = pointerPoint.current.x - candidate.grabX - layoutX
+    const y = pointerPoint.current.y - candidate.grabY - layoutY
+    dragTranslate.current = { x, y }
+    element.style.transform = `translate(${x}px, ${y}px)`
   }
   /* The order on screen at any moment, for the drop to permute — read from
      a ref because the window hears the release, not the render. */
@@ -987,11 +999,16 @@ export function TendApp({
 
   useEffect(() => {
     const clearContextDrag = () => {
-      contextDragCandidate.current = null
-      /* The commit after the drag ends still glides: a kept order settles
-         in place, a cancelled one glides home. */
+      /* The capture reads the carried column where the hand left it — the
+         rects include the standing translate — and then the translate goes,
+         so the landing glides from the hand to the slot: a kept order
+         settles in place, a cancelled one glides home. */
       captureGlide()
-      setContextDragVisual(null)
+      const carried = liftedElement()
+      if (carried !== null) carried.style.transform = ""
+      dragTranslate.current = { x: 0, y: 0 }
+      contextDragCandidate.current = null
+      setCarriedContextId(null)
       setFrozenContextOrder(null)
     }
     /* The crossing that permutes. Never elementFromPoint: mid-glide the
@@ -1049,21 +1066,12 @@ export function TendApp({
       if (!candidate.dragging) {
         if (!movedPastThreshold(event, candidate)) return
         candidate.dragging = true
-        /* The lift folds the column to its title; the fold's own height
-           transition plays it, so nothing is captured for this commit. */
-        setContextDragVisual({
-          contextId: candidate.contextId,
-          title: candidate.title,
-        })
+        setCarriedContextId(candidate.contextId)
       }
       event.preventDefault()
-      ghostPoint.current = { x: event.clientX, y: event.clientY }
-      const ghost = ghostElement.current
-      if (ghost !== null) {
-        ghost.style.transform = `translate(${event.clientX + 14}px, ${
-          event.clientY + 14
-        }px)`
-      }
+      pointerPoint.current = { x: event.clientX, y: event.clientY }
+      const carried = liftedElement()
+      if (carried !== null) carryLifted(carried)
       const over = crossedRegion(event, candidate.contextId)
       if (over === undefined) return
       const rehearsed = reorderedKeys(
@@ -1111,9 +1119,17 @@ export function TendApp({
     const captured = glideCapture.current
     if (captured === null) return
     glideCapture.current = null
+    const carriedId = contextDragCandidate.current?.contextId
     for (const element of boardRegions()) {
       const id = element.dataset.contextId
       if (id === undefined || typeof element.animate !== "function") continue
+      if (id === carriedId) {
+        /* The carried column never glides mid-drag — the hand holds it.
+           Its slot just moved under it, so the translate is re-anchored
+           before paint and the column stays under the same knuckle. */
+        carryLifted(element)
+        continue
+      }
       const before = captured.get(id)
       if (before === undefined) continue
       const rect = element.getBoundingClientRect()
@@ -1142,15 +1158,16 @@ export function TendApp({
     ) {
       return
     }
-    const context = orderedContexts.find(
-      (candidate) => candidate.id === contextId,
-    )
+    const grabbed = event.currentTarget
+      .closest<HTMLElement>("[data-context-id]")
+      ?.getBoundingClientRect()
     contextDragCandidate.current = {
       pointerId: event.pointerId,
       contextId,
-      title: context?.title ?? contextId,
       startX: event.clientX,
       startY: event.clientY,
+      grabX: event.clientX - (grabbed?.left ?? 0),
+      grabY: event.clientY - (grabbed?.top ?? 0),
       dragging: false,
     }
     /* The screen must hold still under the drag: freeze the order the drop
@@ -1739,7 +1756,7 @@ export function TendApp({
                   dragTargetId={dragTargetId}
                   onDragTargetChange={changeDragTarget}
                   onTitleBarPointerDown={beginContextDrag}
-                  lifting={contextDragVisual?.contextId === context.id}
+                  lifting={carriedContextId === context.id}
                   reloading={reloadingContextIds.has(context.id)}
                   reloadTarget={reloadTargets.get(context.id)}
                   onReloadPresented={completeReloadPresentation}
@@ -1874,17 +1891,9 @@ export function TendApp({
           {dragVisual.title}
         </div>
       )}
-      {contextDragVisual === null ? null : (
-        <div
-          ref={placeGhost}
-          className="session-drag-preview"
-          role="status"
-          aria-label={`Reordering ${contextDragVisual.title}`}
-          style={{ left: 0, top: 0 }}
-        >
-          {contextDragVisual.title}
-        </div>
-      )}
+      {/* No ghost for a context drag: the column itself is carried, and a
+          screen reader hears the same fact through the lifted region's own
+          landmarks. */}
       {settingsDraft === null ? null : (
         <div
           className="dialog-layer dialog-layer--settings"

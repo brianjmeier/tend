@@ -1058,14 +1058,18 @@ select:focus-visible {
   background: var(--drop-bg);
 }
 
-/* The dragged context, lifted: the column dims in place while its ghost
-   rides the pointer, and the neighbours glide through the room it holds.
-   The glide itself is a FLIP the renderer plays — no transition here, or
-   it would fight the measured flight. */
+/* The dragged context, lifted: the column itself rides the pointer — still
+   a column, never a chip — carried by an inline transform the drag writes
+   directly. It floats above its neighbours, deaf to the pointer so nothing
+   under the hand lights up, while its empty slot shows where it stands in
+   the rehearsed order. No transition on transform here: the drag writes it
+   per move, and the landing is a FLIP the renderer plays. */
 .context-region--lifting {
   position: relative;
   z-index: 5;
-  opacity: 0.45;
+  opacity: 0.92;
+  box-shadow: 0 18px 44px var(--shadow);
+  pointer-events: none;
 }
 
 /* The title bar doubles as the region's own drag handle: dragging it
