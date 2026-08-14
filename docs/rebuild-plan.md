@@ -97,7 +97,7 @@ exactly.
   stream opens with `hello` (build id) and `status` envelope lines;
   snapshots are its payload.
 - **Snapshot** — one complete, immutable state document with a
-  monotonically increasing revision; the canvas stream's payload.
+  monotonically increasing revision; the board stream's payload.
 - **Frame** — a region's single slot for Tend's own line about its
   machinery: a failing loop, provisioning progress, an unavailable
   context. Narration is successive frame replacements; the latest state
@@ -660,7 +660,7 @@ Hosting behavior — Tend's, never authored:
 
 **RPC semantics, HTTP framing — not REST.** Every verb and action is a
 procedure call: `POST`, JSON message in, JSON answer out, schema from the
-one list (§5). The `GET`s are the canvas stream, the view bundles (§8),
+one list (§5). The `GET`s are the board stream, the view bundles (§8),
 and the probe `/v1/health`; everything else is `POST`. Nothing else of
 HTTP is used: no resource modeling,
 no method semantics, no status-code vocabulary beyond ok and a speakable
@@ -737,7 +737,7 @@ probe judges join-or-retire on that `buildId` (§12).
 One snapshot document, complete and immutable, revision-monotonic:
 
 ```jsonc
-// GET /v1/canvas/stream — NDJSON: hello, status, then snapshots
+// GET /v1/board/stream — NDJSON: hello, status, then snapshots
 {
   "revision": 41,                // the reading daemon's own counter — merged
                                  // machine streams are renumbered here
@@ -808,7 +808,7 @@ One snapshot document, complete and immutable, revision-monotonic:
   finish or cancellation so ordering cannot move a target under the pointer.
   Within a context, `sessions` is spawn order; a moved session appends to its
   new context.
-- The renderer's client layer (`ui/src/client.ts` / `canvas-stream.ts` /
+- The renderer's client layer (`ui/src/client.ts` / `board-stream.ts` /
   `tauri-client.ts`) is re-cut to this shape. Components stay; App's
   data wiring adapts; the cards-and-views work grows the default card
   and the view pipeline on top.
@@ -1341,7 +1341,7 @@ complete aggregate finishes.
 - Every daemon route gets its `uds.rs` allowlist arm; a route without one
   is refused as `bridge-invalid-request` and wears the symptoms of a dead
   daemon. POST bodies cap at 64 KiB, responses 1 MiB (bridge properties;
-  the canvas stream is exempt).
+  the board stream is exempt).
 - A daemon lets the next one retire it: write the pid lock, exit on
   SIGTERM cleaning socket and lock.
 - Worktree `/Users/brianmeier/dev/tend-wt-canvas/tend`, branch

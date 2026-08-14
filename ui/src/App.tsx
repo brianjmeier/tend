@@ -1107,7 +1107,7 @@ export function TendApp({
     /* One attachment key has one owner: a floating window still holding this
        session hands it back before the stage mounts its own panel — the
        window's detach is issued on unmount, ahead of the stage's attach. */
-    attachmentWindows.current?.close(sessionId)
+    attachmentWindows.current?.handBack(sessionId)
     if (focus === null) captureMorph(sessionId, boardCardSelector(sessionId))
     setFocus({ contextId, sessionId })
   }

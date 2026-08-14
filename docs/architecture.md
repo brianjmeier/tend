@@ -113,7 +113,7 @@ explicit alternative.
 ### The wire
 
 `src/daemon-server.ts` serves HTTP framing — not REST — over the unix
-socket: `GET /v1/health`, `GET /v1/canvas/stream` (NDJSON: `hello` with
+socket: `GET /v1/health`, `GET /v1/board/stream` (NDJSON: `hello` with
 build identity and optional deployment generation, `status`, then coalesced
 snapshots, every line in the
 `{protocolVersion, daemonInstanceId, streamId, sequence, type}` envelope),
@@ -324,7 +324,7 @@ authorship is wire truth either way.
 
 - `uds.rs` — the unary bridge. Three allowlist arms exactly (`/v1/health`,
   view GETs, rpc POSTs ≤ 64 KiB); responses cap at 1 MiB; the canvas
-  stream rides its own channel (`canvas_stream.rs`) and is exempt. The
+  stream rides its own channel (`board_stream.rs`) and is exempt. The
   bridge moves bytes and knows no field names.
 - `daemon.rs` — ensure/probe/retire. It keeps the exact spawned `Child` while
   available, recognizes a live owner-private PID lock as cross-process startup
@@ -332,7 +332,7 @@ authorship is wire truth either way.
   through the lock (SIGTERM, wait, SIGKILL). Destructive replacement still
   requires valid adjacent Tend health. Sessions survive retirement because
   they live in the terminal, not the daemon.
-- `canvas_stream.rs` — the native stream pump and startup wait. It waits
+- `board_stream.rs` — the native stream pump and startup wait. It waits
   cancellably for a live lock owner to publish its socket, so the bounded local
   restore/discovery barrier remains **Opening Tend…** without an arbitrary
   timeout or a duplicate sidecar. SSH deployment and stream convergence begin
@@ -606,7 +606,7 @@ own `ssh -G` result reduced to canonical `user@hostname`; aliases that resolve
 to the same identity share one connection. The connection pool in
 [`src/machine-ssh.ts`](../src/machine-ssh.ts) owns one foreground
 `ControlMaster` per canonical id. Provisioning commands, context RPCs, and the
-canvas stream are multiplexed over it. The transaction holder is the deliberate
+board stream are multiplexed over it. The transaction holder is the deliberate
 exception: it uses one dedicated non-multiplexed `BatchMode` connection because
 terminating a mux slave does not causally or promptly close the master-owned
 remote channel. Each take-over remains its own SSH process because it owns a
@@ -776,7 +776,7 @@ The recurring laws, and where tests cross each interface:
   discovery-order ties. Visible frames count as updates. First remote
   observations remain neutral, live wires require the stamp, and old persisted
   documents migrate missing stamps to 0 (`state-writer.test.ts`,
-  `snapshot-merge.test.ts`, `canvas-stream.test.ts`).
+  `snapshot-merge.test.ts`, `board-stream.test.ts`).
 - **Frames re-derive; every kind has one owner.** Conditions are replaced
   per-kind (`condition-narration.test.ts`); the earliest active kind in
   pinned order stands (`state-document.test.ts`).

@@ -43,10 +43,13 @@ export type OpenAttachmentWindowInput = {
 export type AttachmentWindowManagerHandle = {
   readonly open: (input: OpenAttachmentWindowInput) => void
   readonly minimizeTopmost: () => boolean
-  /** Closes the window holding this attachment, if one is open. The stage
-   *  calls it before embedding the same session: one attachment key has one
-   *  owner, and the daemon refuses a second. */
-  readonly close: (attachmentId: string) => void
+  /** Closes the window holding this attachment, if one is open, without the
+   *  hand-close ceremonies: no `onClosed` report (the file's invariant —
+   *  only a hand close reports outward — holds) and no focus return, which
+   *  would yank focus to a Board card exactly as the stage mounts. The
+   *  stage calls it before embedding the same session: one attachment key
+   *  has one owner, and the daemon refuses a second. */
+  readonly handBack: (attachmentId: string) => void
 }
 
 export type AttachmentWindowClosed = {
@@ -569,10 +572,28 @@ export const AttachmentWindowManager = forwardRef<
     queueMicrotask(() => closing.returnFocus?.focus())
   }, [])
 
+  const handBack = useCallback((attachmentId: string) => {
+    if (
+      !windowsRef.current.some(
+        (sessionWindow) => sessionWindow.attachmentId === attachmentId,
+      )
+    ) {
+      return
+    }
+    windowsRef.current = windowsRef.current.filter(
+      (sessionWindow) => sessionWindow.attachmentId !== attachmentId,
+    )
+    setWindows((current) =>
+      current.filter(
+        (sessionWindow) => sessionWindow.attachmentId !== attachmentId,
+      ),
+    )
+  }, [])
+
   useImperativeHandle(
     ref,
-    () => ({ open, minimizeTopmost, close }),
-    [open, minimizeTopmost, close],
+    () => ({ open, minimizeTopmost, handBack }),
+    [open, minimizeTopmost, handBack],
   )
 
   return (
