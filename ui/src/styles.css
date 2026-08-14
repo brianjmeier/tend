@@ -1086,6 +1086,14 @@ select:focus-visible {
   user-select: none;
 }
 
+/* Air between the title bar and the rule below it: the + (and its hover
+   wash) reaches lower than the words, so without this it sits on the line.
+   Scoped to open regions — a closed card's title bar is its last line, and
+   owes nothing below itself. */
+.context-region:not(.context-region--collapsed) > .context-region__header {
+  margin-bottom: 7px;
+}
+
 /* Name and count share the title line, the count kept to the right — the
    mockup's column header — instead of stacking into a two-line block. */
 .context-region__title {
@@ -1260,6 +1268,116 @@ select:focus-visible {
 .region-add__glyph {
   font-size: 15px;
   line-height: 1;
+}
+
+/* ————— Tend's loader —————
+   The brand's leaf, swaying in the wind: an irregular rock about its stem
+   with a little sideways drift, so it reads as weather rather than as a
+   spinner's clockwork. One animation, uneven keyframes — the unevenness is
+   what makes it a leaf. */
+.tend-loader {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.tend-loader__leaf {
+  transform-origin: 25% 90%;
+  animation: tend-leaf-sway 2.8s ease-in-out infinite;
+}
+
+@keyframes tend-leaf-sway {
+  0% {
+    transform: rotate(-12deg) translateX(0);
+  }
+  30% {
+    transform: rotate(8deg) translateX(1.5px);
+  }
+  50% {
+    transform: rotate(-3deg) translateX(0.5px);
+  }
+  72% {
+    transform: rotate(11deg) translateX(2px);
+  }
+  100% {
+    transform: rotate(-12deg) translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tend-loader__leaf {
+    animation: tend-leaf-breathe 2.4s ease-in-out infinite alternate;
+  }
+
+  @keyframes tend-leaf-breathe {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0.35;
+    }
+  }
+}
+
+/* ————— the skeleton card —————
+   A session card's paper holding placeholder bars: the shimmer slides a
+   brighter band through each bar so the column shows where the arriving
+   session will land. Geometry mirrors `.session-card`. */
+.skeleton-card {
+  display: grid;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+}
+
+.skeleton-card__row {
+  display: flex;
+  gap: 8px;
+}
+
+.skeleton-card__bar {
+  display: block;
+  height: 10px;
+  border-radius: var(--radius-bar);
+  background: linear-gradient(
+    90deg,
+    var(--hairline) 25%,
+    var(--line) 50%,
+    var(--hairline) 75%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.8s linear infinite;
+}
+
+.skeleton-card__bar--title {
+  width: 62%;
+}
+
+.skeleton-card__bar--chip {
+  width: 64px;
+  height: 14px;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-card__bar {
+    animation: none;
+    background: var(--hairline);
+  }
 }
 
 /* The panel a choosing + opens: fixed and measured from the button when it

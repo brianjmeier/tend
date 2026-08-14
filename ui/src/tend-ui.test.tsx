@@ -44,8 +44,10 @@ import {
   SessionRow,
   SessionState,
   SessionTitle,
+  SkeletonCard,
   Stamp,
   StatusNote,
+  TendLoader,
   TendViewProvider,
   tokens,
   useContextView,
@@ -287,6 +289,36 @@ describe("the region's +", () => {
     const view = inRegion(<RegionAdd label="New worker" onPress={() => {}} />)
 
     expect(view.queryByRole("button")).toBeNull()
+  })
+
+  test("a busy + disables itself and sways the leaf beside it", () => {
+    const view = render(
+      <RegionWithAdd
+        add={<RegionAdd label="New worker" busy onPress={() => {}} />}
+      />,
+    )
+
+    const button = view.getByRole("button", { name: "New worker" })
+    expect((button as HTMLButtonElement).disabled).toBe(true)
+    const loader = view.getByRole("status", { name: "Working…" })
+    expect(loader.querySelector(".tend-loader__leaf")).not.toBeNull()
+  })
+})
+
+describe("the loader and the skeleton card", () => {
+  test("the leaf announces what it is waiting on", () => {
+    const view = render(<TendLoader label="Preparing a clone…" />)
+
+    const loader = view.getByRole("status", { name: "Preparing a clone…" })
+    expect(loader.querySelector(".tend-loader__leaf")).not.toBeNull()
+  })
+
+  test("the skeleton card wears the card's paper and says it is loading", () => {
+    const view = render(<SkeletonCard />)
+
+    const card = view.getByRole("status", { name: "Preparing a session…" })
+    expect(card.className).toContain("skeleton-card")
+    expect(card.querySelectorAll(".skeleton-card__bar").length).toBeGreaterThan(1)
   })
 })
 

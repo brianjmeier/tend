@@ -20,6 +20,7 @@ import {
   Archive,
   ArrowUpRight,
   Check,
+  Leaf,
   Mail,
   Pencil,
   Play,
@@ -1427,6 +1428,49 @@ export function RegionTitle({ children }: { readonly children?: ReactNode }) {
   )
 }
 
+/* ————— Tend's loader ————— */
+
+/**
+ * Tend's one loader: the brand's leaf, swaying in the wind while something
+ * grows — a clone being prepared, a session being spawned. Anywhere the app
+ * waits on real work, this is the mark it wears; the generic turning ring
+ * is for controls too small to hold a leaf.
+ */
+export function TendLoader({
+  label = "Working…",
+}: {
+  readonly label?: string
+}) {
+  return (
+    <span className="tend-loader" role="status" aria-label={label} title={label}>
+      <Leaf className="tend-loader__leaf" size={15} aria-hidden="true" />
+    </span>
+  )
+}
+
+/**
+ * The card a session will be, while it is still being prepared: the same
+ * paper and geometry as `SessionCard`, holding placeholder bars instead of
+ * facts. Rendered by a view from the moment its + is pressed until the
+ * snapshot brings the real card, so the column shows where the work will
+ * land rather than nothing.
+ */
+export function SkeletonCard({
+  label = "Preparing a session…",
+}: {
+  readonly label?: string
+}) {
+  return (
+    <div className="skeleton-card" role="status" aria-label={label}>
+      <span className="skeleton-card__bar skeleton-card__bar--title" />
+      <span className="skeleton-card__row">
+        <span className="skeleton-card__bar skeleton-card__bar--chip" />
+        <span className="skeleton-card__bar skeleton-card__bar--chip" />
+      </span>
+    </div>
+  )
+}
+
 /* ————— the region's + ————— */
 
 const REGION_ADD_PANEL_WIDTH = 320
@@ -1533,7 +1577,7 @@ export function RegionAdd({
         ref={buttonRef}
         label={label}
         {...(title === undefined ? {} : { title })}
-        {...(busy === undefined ? {} : { busy })}
+        disabled={busy === true}
         {...(children === undefined ? {} : { expanded: open, hasPopup: "dialog" as const })}
         onClick={press}
       >
@@ -1543,6 +1587,10 @@ export function RegionAdd({
           +
         </span>
       </IconActionButton>
+      {/* While the press is being answered, the leaf sways beside the + —
+          Tend's loader, not the generic ring: the work behind this button
+          clones repositories, and the wait deserves the brand's own mark. */}
+      {busy === true ? <TendLoader /> : null}
       {open && children !== undefined ? (
         <div
           ref={panelRef}
