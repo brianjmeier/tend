@@ -21,7 +21,6 @@ import type { FrameKind } from "../../src/wire-vocabulary"
 
 export interface TendSettings {
   readonly appearance: "light" | "dark"
-  readonly contextOrder: "recent" | "directory"
   readonly contextsDirectory: string
 }
 

@@ -12,7 +12,6 @@ import { createVisualTendClient } from "./visual-client"
 
 const someSettings: TendSettings = {
   appearance: "light",
-  contextOrder: "recent",
   contextsDirectory: "/Users/sample/.config/tend/contexts",
 }
 

@@ -27,7 +27,6 @@ import {
 
 const settings: TendSettings = {
   appearance: "light",
-  contextOrder: "recent",
   contextsDirectory: "/Users/sample/.config/tend/contexts",
 }
 
@@ -678,7 +677,6 @@ describe("createTauriTendClient", () => {
     const saved: TendSettings = {
       ...settings,
       appearance: "dark",
-      contextOrder: "directory",
     }
     const world = await started({ settingsUpdate: () => saved })
 
@@ -722,23 +720,13 @@ describe("createTauriTendClient", () => {
     expect(settingsOf(world.client.getState()).appearance).toBe("dark")
   })
 
-  test("settings written before ordering default to recent", async () => {
-    const { contextOrder: _, ...legacy } = settings
-    const world = await started({ settingsUpdate: () => legacy })
+  test("a legacy context order key from the shell is tolerated and dropped", async () => {
+    const world = await started({
+      settingsUpdate: () => ({ ...settings, contextOrder: "directory" }),
+    })
 
     await world.client.updateSettings(settings)
 
-    expect(settingsOf(world.client.getState()).contextOrder).toBe("recent")
-  })
-
-  test("a malformed native context order is refused", async () => {
-    const world = await started({
-      settingsUpdate: () => ({ ...settings, contextOrder: "arrival" }),
-    })
-
-    await expect(world.client.updateSettings(settings)).rejects.toThrow(
-      "invalid response from its native settings service",
-    )
     expect(settingsOf(world.client.getState())).toEqual(settings)
   })
 

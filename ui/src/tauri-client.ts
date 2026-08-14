@@ -474,6 +474,8 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
   if (isRecord(value) && Object.hasOwn(value, "boardEnabled")) {
     keys.push("boardEnabled")
   }
+  /* The retired ordering policy, tolerated and dropped the same way: the
+     Board is deterministic and dragging owns the order now. */
   if (isRecord(value) && Object.hasOwn(value, "contextOrder")) {
     keys.push("contextOrder")
   }
@@ -481,9 +483,6 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
     !isRecord(value) ||
     !hasExactKeys(value, keys) ||
     (value.appearance !== "light" && value.appearance !== "dark") ||
-    (Object.hasOwn(value, "contextOrder") &&
-      value.contextOrder !== "recent" &&
-      value.contextOrder !== "directory") ||
     !isUnambiguousAbsolutePath(value.contextsDirectory)
   ) {
     throw new Error(
@@ -492,8 +491,6 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
   }
   return {
     appearance: value.appearance,
-    contextOrder:
-      value.contextOrder === "directory" ? "directory" : "recent",
     contextsDirectory: value.contextsDirectory,
   }
 }

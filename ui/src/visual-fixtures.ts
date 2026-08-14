@@ -20,7 +20,6 @@ import { LOCAL_BUILD_SKEW_ISSUE } from "./tauri-client"
 
 const settings = (appearance: TendSettings["appearance"]): TendSettings => ({
   appearance,
-  contextOrder: "recent",
   contextsDirectory: "/Users/sample/.config/tend/contexts",
 })
 
