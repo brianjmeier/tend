@@ -64,7 +64,27 @@ const populatedContexts: readonly TendBoardContext[] = [
     session("sess-w1", "TICKET-114 · wheel focus ring"),
     session("sess-w2", "TICKET-118 · journal export"),
   ]),
-  context("planner", "Planner", []),
+  {
+    ...context("planner", "Planner", []),
+    /* A sectioned draw, so the rail and the columns both show the default
+       view's project plates — the fold the sections carry is part of what
+       the harness must let a browser pass press. */
+    draw: {
+      sections: [
+        {
+          label: "Notification system",
+          items: [
+            { key: "N-1", title: "[1] Notification architecture" },
+            { key: "N-2", title: "[5C] Notification top bar" },
+          ],
+        },
+        {
+          label: "Metrics Q&A",
+          items: [{ key: "M-1", title: "One-time data pull" }],
+        },
+      ],
+    },
+  },
 ]
 
 const pendingContexts: readonly TendBoardContext[] = populatedContexts.map(

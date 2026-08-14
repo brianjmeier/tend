@@ -1908,7 +1908,7 @@ describe("session affordances", () => {
     ).toBe("No matching contexts or sessions.")
   })
 
-  test("opening the fold takes the session back from its floating window", async () => {
+  test("the stage is the terminal alone, named small in the app bar", async () => {
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
@@ -1923,25 +1923,20 @@ describe("session affordances", () => {
       },
     )
     const view = render(<TendApp client={client} />)
-    /* Onto the stage, out to a window, then open again: one attachment key
-       has one owner, so the second open must close the window first. */
     await act(async () => {
       fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
     })
-    await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Pop out" }))
-    })
-    expect(
-      view.getByRole("dialog", { name: "Session Worker one" }),
-    ).toBeDefined()
-    await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
-    })
-    expect(view.queryByRole("dialog", { name: "Session Worker one" })).toBeNull()
+    /* The terminal is the main character: no card strip, no mailbox, no
+       Pop out share the room with it — the name prints in the app bar. */
     expect(view.container.querySelector(".stage .terminal-panel")).not.toBeNull()
+    expect(view.container.querySelector(".stage .session-card")).toBeNull()
+    expect(view.queryByRole("button", { name: "Pop out" })).toBeNull()
+    expect(
+      view.container.querySelector(".app-bar__session")?.textContent,
+    ).toBe("Worker one")
   })
 
-  test("Esc returns to the Board; Pop out hands the stage to a floating window", async () => {
+  test("Esc returns to the Board and the app bar lets the name go", async () => {
     const client = createFakeTendClient(
       ready([
         aContext("workers", "Workers", [aSession("sess-w1", "Worker one")]),
@@ -1964,18 +1959,7 @@ describe("session affordances", () => {
       fireEvent.keyDown(window, { key: "Escape" })
     })
     expect(view.container.querySelector(".stage")).toBeNull()
-
-    await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Open Worker one" }))
-    })
-    await act(async () => {
-      fireEvent.click(view.getByRole("button", { name: "Pop out" }))
-    })
-    /* The window is the session's home now; the fold closes behind it. */
-    expect(view.container.querySelector(".stage")).toBeNull()
-    expect(
-      view.getByRole("dialog", { name: "Session Worker one" }),
-    ).toBeDefined()
+    expect(view.container.querySelector(".app-bar__session")).toBeNull()
   })
 })
 

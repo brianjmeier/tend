@@ -730,7 +730,7 @@ select:focus-visible {
 .board-scroll--focus .context-region {
   min-width: 0;
   flex: 0 0 auto;
-  padding: 8px 10px 10px;
+  padding: 10px 12px 12px;
   border: 0;
   border-bottom: 1px solid var(--hairline);
   border-radius: 0;
@@ -773,13 +773,31 @@ select:focus-visible {
 }
 
 .board-scroll--focus .context-region__fold-body {
-  padding-top: 4px;
+  padding-top: 6px;
 }
 
-/* A folder lists its items, nothing else: the context's presentation —
-   its description and its own buttons — belongs to the open Board. */
-.board-scroll--focus .context-board .context-presentation {
+/* A folder lists its items, nothing else: the context's presentation and
+   any prose a view prints beside its list — descriptions, artifact copy —
+   belong to the open Board. */
+.board-scroll--focus .context-board .context-presentation,
+.board-scroll--focus .context-board .artifact-copy {
   display: none;
+}
+
+/* A section's name collapses to one line like every other rail text — a
+   project title wrapping to three lines undoes the drawer. The drawn dash
+   after the eyebrow gives its room back to the words. */
+.board-scroll--focus .context-board .section-label {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  flex: 1 1 auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-scroll--focus .context-board .section-label::after {
+  content: none;
 }
 
 /* The rail scrolls as one; a folder does not scroll inside it — and the
@@ -801,7 +819,7 @@ select:focus-visible {
    title and the hand, the tone tick for temperature. The card box itself
    dissolves — the rail's ground is the surface. */
 .board-scroll--focus .context-board .session-card {
-  padding: 5px 10px;
+  padding: 7px 10px;
   border: 0;
   border-radius: var(--radius-field);
   background: transparent;
@@ -816,7 +834,7 @@ select:focus-visible {
 }
 
 .board-scroll--focus .context-board .session-grid {
-  gap: 1px;
+  gap: 3px;
 }
 
 .board-scroll--focus .context-board .session-card__title {
@@ -871,7 +889,6 @@ select:focus-visible {
    their quiet fade; the card swaps crisp. */
 @media (prefers-reduced-motion: no-preference) {
   .stage__terminal,
-  .stage__tools,
   .stage__empty {
     animation: stage-arrive var(--fold-duration) var(--ease-out);
   }
@@ -912,63 +929,17 @@ select:focus-visible {
   }
 }
 
-/* The head: the same card the rail draws, worn as a one-line strip. The
-   terminal below says everything the card's slots would repeat, so the
-   strip keeps only the name, the stamp, and the tone tick — operating a
-   session (rename, archive, kill) belongs to the Board, not to the room
-   where its terminal is speaking. */
-.stage__head {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 10px;
-}
-
-.stage__head .session-card {
+/* The session's name prints small in the app bar, beside the way back —
+   the stage below is all terminal, and a name line there would cost the
+   screen a row. */
+.app-bar__session {
+  overflow: hidden;
   min-width: 0;
-  flex: 1 1 auto;
-}
-
-.stage .session-card {
-  gap: 10px;
-  padding: 8px 12px;
-}
-
-.stage .session-card__title {
-  font-size: 15px;
-  -webkit-line-clamp: 1;
-}
-
-.stage .session-card__side,
-.stage .session-card__context-status,
-.stage .session-card__agent-status,
-.stage .session-card__chips,
-.stage .session-card .tend-chip,
-.stage .session-card .chip-row {
-  display: none;
-}
-
-.stage__tools {
-  position: relative;
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-}
-
-/* On a card the mailbox spans the card's full width; in the head's tool
-   cluster it is one control, and its drawer hangs below the cluster so
-   opening it never reflows the terminal. */
-.stage__tools .session-card__mail {
-  flex: 0 0 auto;
-}
-
-.stage__tools .session-card__mail-drawer {
-  position: absolute;
-  z-index: var(--z-panel);
-  top: calc(100% + 8px);
-  right: 0;
-  width: min(390px, 60vw);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .stage__terminal {

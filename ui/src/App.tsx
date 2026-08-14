@@ -1114,7 +1114,7 @@ export function TendApp({
 
   const closeFocus = () => {
     if (focus !== null) {
-      captureMorph(focus.sessionId, ".stage .session-card")
+      captureMorph(focus.sessionId, ".stage__terminal")
     }
     setFocus(null)
   }
@@ -1210,12 +1210,11 @@ export function TendApp({
       if (from !== undefined) play(element, from, "30")
     }
     if (pending.card !== undefined) {
-      /* Open grows the stage's card out of the miniature; close shrinks the
-         stage back onto the origin card, which is scrolled into reach. */
+      /* Open grows the terminal's room out of the miniature — the card you
+         open becomes the screen it was standing for; close shrinks it back
+         onto the origin card, which is scrolled into reach. */
       const target = board.querySelector<HTMLElement>(
-        focusOpen
-          ? ".stage .session-card"
-          : boardCardSelector(pending.cardSessionId),
+        focusOpen ? ".stage__terminal" : boardCardSelector(pending.cardSessionId),
       )
       if (target !== null) {
         play(target, pending.card, "40")
@@ -1267,22 +1266,12 @@ export function TendApp({
       ?.classList.add("session-card--staged")
   })
 
-  const popOutFocused = (session: TendBoardSession) => {
-    const contextTitle = focusedContext?.title
-    closeFocus()
-    attachmentWindows.current?.open({
-      attachmentId: session.id,
-      title: session.displayName,
-      ...(contextTitle === undefined ? {} : { contextTitle }),
-      retention: "board",
-    })
-  }
-
   const affordancesFor = (context: TendBoardContext): SessionAffordances => ({
     /* Opening a session is now the fold into focus: the Board becomes the
        rail and the session takes the stage with its live terminal. The
-       floating windows remain — the stage's Pop out reaches them — but the
-       click goes to focus first. */
+       floating-window machinery remains for the windows that already
+       exist, but nothing on the stage opens new ones — collapsing the rail
+       is the planned equivalent. */
     takeOver: (session) => {
       if (suppressedSessionOpen.current.delete(session.id)) return
       clearFailure(session.id)
@@ -1485,7 +1474,6 @@ export function TendApp({
         appearance={appearance}
         session={focusedSession}
         visible={appVisible}
-        onPopOut={popOutFocused}
       />
     )
 
@@ -1501,16 +1489,28 @@ export function TendApp({
           <span className="brand__name">Tend</span>
         </div>
         {focus === null ? null : (
-          <button
-            className="app-bar__back"
-            type="button"
-            aria-label="Back to the Board"
-            title="Back to the Board (Esc)"
-            onClick={closeFocus}
-          >
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Board</span>
-          </button>
+          <>
+            <button
+              className="app-bar__back"
+              type="button"
+              aria-label="Back to the Board"
+              title="Back to the Board (Esc)"
+              onClick={closeFocus}
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span>Board</span>
+            </button>
+            {/* The session's name, small, where a path would print: the
+                stage below is all terminal, so the name lives up here
+                instead of costing the terminal a line. */}
+            {focusedSession === undefined ? null : (
+              <span className="app-bar__session" data-tauri-drag-region>
+                {focusedSession.displayName.length > 0
+                  ? focusedSession.displayName
+                  : focusedSession.id}
+              </span>
+            )}
+          </>
         )}
         {state.status === "unavailable" ? (
           <div className="connection-issue" role="alert">
